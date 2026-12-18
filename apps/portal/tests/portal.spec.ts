@@ -12,6 +12,8 @@ async function fixtures(context: BrowserContext) {
     const ok = (json: unknown) => route.fulfill({ json });
     if (req.method() !== "GET" && req.headers()["x-csrf"] !== csrf)
       return route.fulfill({ status: 403 });
+    if (path === "/api/webauthn/options")
+      return ok({ required: false, options: null });
     if (path === "/api/session")
       return ok({ unlocked, initialized: true, csrf, idleMinutes: 5 });
     if (path === "/api/session/unlock") {

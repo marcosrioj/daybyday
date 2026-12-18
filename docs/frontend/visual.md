@@ -23,3 +23,13 @@ As duas imagens abaixo saíram da matriz com dados sintéticos. O restante das c
 2. Alterne o tema do sistema, reduza o movimento e confira o zoom real a 200%. Use apenas o teclado para alternar o idioma, abrir a navegação, editar, salvar, voltar e bloquear.
 3. Leia a sequência de títulos, botões, avisos e validações com Orca ou VoiceOver. Confira se o cadeado continua disponível em cada janela. O leitor de tela e um Mac físico não foram validados neste ambiente.
 4. Para uma verificação manual de suspensão, deixe o editor aberto em duas abas, suspenda a máquina por mais que o limite e retorne. Confirme a exigência da frase antes de qualquer nova leitura. Não use dados pessoais para esse ensaio.
+
+## Segundo fator
+
+O [ensaio opcional](../../apps/portal/live.sh) usa Chromium no Linux, além de Firefox. A CA descartável entra apenas nos bancos NSS do diretório de teste usado como HOME do processo Chromium. O [teste de WebAuthn](../../apps/portal/scripts/second-factor.mjs) usa o autenticador virtual CTAP2 com armazenamento de credencial descobrível e verificação de usuário. A sequência cobre cadastro após validar a frase, bloqueio, recusa de acesso sem a resposta do autenticador, desbloqueio com os dois fatores, remoção do segundo fator e novo desbloqueio com a frase. A verificação física com chave USB, biometria ou autenticador de plataforma em um Mac fica pendente. Os [testes do Portal](../../apps/portal/tests/portal.test.tsx) também verificam a recusa de RP diferente de localhost ou de um pedido sem verificação obrigatória do usuário.
+
+## Resultado do ensaio HTTPS
+
+Em 17/12/2026 no Linux amd64, o ensaio de [tests/native.sh](../../tests/native.sh) com o Portal compilado, Kestrel e PostgreSQL local passou nas duas etapas. Firefox desbloqueou, capturou uma tarefa, simulou uma rotina com recibo novo, recusou acesso em outro perfil e confirmou o bloqueio entre abas. Chromium cadastrou o autenticador virtual, confirmou HTTP 401 com a frase sem a resposta do segundo fator, abriu o cofre com os dois fatores, removeu o cadastro e voltou a abrir com a frase. A instalação de teste e a confiança da CA foram temporárias. O Docker e as contas dos provedores não participam desse ensaio nativo.
+
+Também passaram os seis testes Vitest, a verificação dos 266 pares pt-BR e en-CA, lint, tipos, build e a comparação do código gerado com o esquema OpenAPI. A instalação limpa pelo lockfile e a auditoria npm retornaram zero vulnerabilidades conhecidas naquela consulta.

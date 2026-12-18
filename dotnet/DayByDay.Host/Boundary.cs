@@ -30,7 +30,7 @@ public sealed class Boundary(RequestDelegate next)
                 throw new ApiErrorException("invalid_origin", 403);
             if (mutate && !mcp && (r.Cookies[SessionController.Anti] is not { Length: 64 } anti || !Crypto.Equal(anti, r.Headers["X-CSRF"].ToString())))
                 throw new ApiErrorException("csrf", 403);
-            if (context.GetEndpoint() == null || (!mutate && path == "/api/session") || path is "/api/session/setup" or "/api/session/unlock")
+            if (context.GetEndpoint() == null || (!mutate && path == "/api/session") || path is "/api/session/setup" or "/api/session/unlock" or "/api/webauthn/options")
             {
                 await next(context);
                 return;
@@ -45,7 +45,7 @@ public sealed class Boundary(RequestDelegate next)
                 throw ApiErrorException.Denied;
             var generation = vault.Authorize(r.Cookies[SessionController.Cookie], mcp);
             using var request = CancellationTokenSource.CreateLinkedTokenSource(ct, generation);
-            if (path is not ("/api/session/lock" or "/api/session/change"))
+            if (path is not ("/api/session/lock" or "/api/session/change" or "/api/webauthn/configure"))
                 context.RequestAborted = request.Token;
             await next(context);
             if (mcp)

@@ -1,3 +1,4 @@
+import { SecondFactor } from "../security/second-factor";
 import { Connections } from "./connections";
 import { Recovery } from "./recovery";
 import { useState, useMemo, type FormEvent } from "react";
@@ -406,7 +407,12 @@ export function Settings({ backup = false }: { backup?: boolean }) {
           </p>
         </section>
       )}
-      {tab === 1 && <Security />}
+      {tab === 1 && (
+        <>
+          <Security />
+          <SecondFactor />
+        </>
+      )}
       {tab === 2 && <Backups />}
       {tab === 3 && <Connections />}
       {tab === 4 && <Muse />}

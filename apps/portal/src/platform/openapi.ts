@@ -885,6 +885,154 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/webauthn/configure": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/*+json": components["schemas"]["FactorRequest"];
+          "application/json": components["schemas"]["FactorRequest"];
+          "text/json": components["schemas"]["FactorRequest"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": boolean;
+            "text/json": boolean;
+            "text/plain": boolean;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/webauthn/options": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/*+json": components["schemas"]["OptionsRequest"];
+          "application/json": components["schemas"]["OptionsRequest"];
+          "text/json": components["schemas"]["OptionsRequest"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/webauthn/register-options": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/webauthn/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -913,9 +1061,19 @@ export interface components {
       newPassphrase: string;
       passphrase: string;
     };
+    FactorRequest: {
+      credential: components["schemas"]["JsonElement"];
+      enabled: boolean;
+      passphrase: string;
+    };
     GrantRequest: {
       enabled: boolean;
       passphrase: string;
+    };
+    JsonElement: unknown;
+    OptionsRequest: {
+      /** @default false */
+      disable: boolean;
     };
     Routine: {
       cron: string;
@@ -1002,6 +1160,7 @@ export interface components {
       zone: string;
     };
     UnlockRequest: {
+      assertion?: unknown;
       passphrase: string;
     };
   };

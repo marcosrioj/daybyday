@@ -55,6 +55,7 @@ services.AddOpenApi();
 services.AddSignalR();
 services.AddHostedService<Watchdog>();
 services.AddHttpContextAccessor();
+services.AddSingleton<WebAuthn>();
 services.AddMcpServer().WithHttpTransport(o => o.SessionMode = HttpServerSessionMode.Stateless)
     .WithTools<Muse>().WithResources<Muse>();
 services.AddRateLimiter(o =>

@@ -1,3 +1,4 @@
+using DayByDay.Automation;
 using System.Security.Cryptography;
 using DayByDay.Security;
 using Npgsql;
@@ -51,13 +52,17 @@ public static class Maintenance
                         }
                         Console.WriteLine($"{table} verified {count}");
                     }
+                    await CheckAutomation(connection, dek, operation == "--recover-kit" ? machine : null);
                     if (operation == "--recover-kit")
                     {
-                        var updated = await envelope.Wrap(Console.ReadLine()!, 5, dek);
+                        var updated = (await envelope.Wrap(Console.ReadLine()!, 5, dek)) with
+                        {
+                            Factor = null
+                        };
                         await using var q = new NpgsqlCommand("update security.owner set envelope=$1", connection);
                         q.Parameters.AddWithValue(machine.SignOwner(updated));
                         await q.ExecuteNonQueryAsync();
-                        await new NpgsqlCommand("truncate security.muse,automation.runs,automation.routines,planning.outbox,operations.locks", connection).ExecuteNonQueryAsync();
+                        await new NpgsqlCommand("truncate security.muse,planning.outbox,operations.locks", connection).ExecuteNonQueryAsync();
                     }
                 }
                 finally { CryptographicOperations.ZeroMemory(dek); }
@@ -67,5 +72,51 @@ public static class Maintenance
         }
         await tx.CommitAsync();
         Console.WriteLine("OK");
+    }
+
+    private static async Task CheckAutomation(NpgsqlConnection connection, byte[] dek, Machine? replacement)
+    {
+        using var vault = new Vault(TimeProvider.System);
+        vault.Start(dek, 60);
+        List<Routine> definitions = [];
+        await using (var read = new NpgsqlCommand("select id,version,snapshot from automation.routines order by id limit 65", connection))
+        await using (var rows = await read.ExecuteReaderAsync())
+        {
+            while (await rows.ReadAsync())
+            {
+                var id = rows.GetGuid(0);
+                var version = rows.GetInt32(1);
+                var routine = vault.Decrypt<Routine>($"snapshot/{id}/{version}", (byte[])rows[2]);
+                if (routine.Id != id || routine.Version != version || definitions.Count >= 64)
+                    throw new CryptographicException();
+                definitions.Add(routine);
+            }
+        }
+        await using (var read = new NpgsqlCommand("select id,result from automation.runs where result is not null", connection))
+        await using (var rows = await read.ExecuteReaderAsync())
+        {
+            while (await rows.ReadAsync())
+            {
+                var plain = Crypto.Open(dek, $"result/{rows.GetGuid(0)}", (byte[])rows[1]);
+                CryptographicOperations.ZeroMemory(plain);
+            }
+        }
+        if (replacement == null)
+            return;
+        foreach (var r in definitions)
+        {
+            var name = vault.Encrypt($"name/{r.Id}/{r.Version}", r.Name);
+            var schedule = new Schedule(r.Id, r.Version, r.Kind, name, r.Cron, r.Zone, true, DateTimeOffset.UnixEpoch);
+            await using var update = new NpgsqlCommand("update automation.routines set definition=$1 where id=$2", connection);
+            update.Parameters.AddWithValue(replacement.Protect($"schedule/{r.Id}/{r.Version}", schedule));
+            update.Parameters.AddWithValue(r.Id);
+            await update.ExecuteNonQueryAsync();
+        }
+        // Keep historical results, destroy outstanding capabilities and require new requests.
+        await new NpgsqlCommand("""
+          update automation.runs set ticket=''::bytea, status=case
+            when status in ('failed','cancelled','rejected','completed') then status else 'cancelled' end,
+            finished_utc=coalesce(finished_utc,now())
+          """, connection).ExecuteNonQueryAsync();
     }
 }

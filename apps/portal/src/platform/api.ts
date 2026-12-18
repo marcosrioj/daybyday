@@ -1,3 +1,9 @@
+import {
+  assertKey,
+  registerKey,
+  AuthenticatorError,
+  type AssertionRequest,
+} from "./webauthn";
 import type {
   Session,
   Schema,
@@ -14,6 +20,11 @@ export class ApiFailure extends Error {
   }
 }
 export function message(error: unknown, t: Translator) {
+  if (error instanceof AuthenticatorError)
+    return t(
+      "Verificação do autenticador cancelada ou indisponível. Confira o dispositivo e o suporte a WebAuthn no navegador.",
+      "Authenticator verification cancelled or unavailable. Check the device and browser WebAuthn support.",
+    );
   const status = error instanceof ApiFailure ? error.status : 0;
   if (status === 409)
     return t(
@@ -52,19 +63,35 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 export const getSession = () =>
   request<Session>("session", { signal: AbortSignal.timeout(8000) });
-export const authenticate = (
+export const authenticate = async (
   csrf: string,
   credentials: Schema["SetupRequest"] | Schema["UnlockRequest"],
-) =>
-  request<unknown>(
+  signal: AbortSignal,
+) => {
+  const options =
+    "bootstrap" in credentials
+      ? null
+      : await request<AssertionRequest>("webauthn/options", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRF": csrf },
+          body: "{}",
+          signal,
+        });
+  if (options && typeof options.required !== "boolean")
+    throw new AuthenticatorError();
+  const assertion = options?.required
+    ? await assertKey(options.options, signal)
+    : undefined;
+  return request<unknown>(
     "session/" + ("bootstrap" in credentials ? "setup" : "unlock"),
     {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-CSRF": csrf },
-      body: JSON.stringify(credentials),
-      signal: AbortSignal.timeout(30000),
+      body: JSON.stringify({ ...credentials, assertion }),
+      signal,
     },
   );
+};
 export function client(session: Session, onDenied: () => void) {
   const lifetime = new AbortController();
   const headers = {
@@ -101,6 +128,45 @@ export function client(session: Session, onDenied: () => void) {
     }
   }
   return {
+    factorStatus: () => send<{ enabled: boolean }>("webauthn/status"),
+    configureFactor: async (
+      passphrase: string,
+      enabled: boolean,
+      clientSignal: AbortSignal,
+    ) => {
+      const signal = AbortSignal.any([
+        lifetime.signal,
+        clientSignal,
+        AbortSignal.timeout(120000),
+      ]);
+      const credential = enabled
+        ? await registerKey(
+            await send<PublicKeyCredentialCreationOptionsJSON>(
+              "webauthn/register-options",
+              {},
+              "POST",
+              signal,
+            ),
+            signal,
+          )
+        : await assertKey(
+            (
+              await send<AssertionRequest>(
+                "webauthn/options",
+                { disable: true } satisfies Schema["OptionsRequest"],
+                "POST",
+                signal,
+              )
+            ).options,
+            signal,
+          );
+      return send<boolean>(
+        "webauthn/configure",
+        { passphrase, enabled, credential } satisfies Schema["FactorRequest"],
+        "POST",
+        signal,
+      );
+    },
     dispose: () => lifetime.abort(),
     locked: () => lifetime.signal.aborted,
     lock: () =>

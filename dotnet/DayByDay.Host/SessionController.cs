@@ -2,13 +2,8 @@ using DayByDay.Security;
 using Microsoft.AspNetCore.Mvc;
 namespace DayByDay.Host;
 
-public sealed record SetupRequest(string Bootstrap, string Passphrase, string RecoveryKey);
-public sealed record UnlockRequest(string Passphrase);
-public sealed record ChangeRequest(string Passphrase, string NewPassphrase, int IdleMinutes);
-public sealed record GrantRequest(string Passphrase, bool Enabled);
-
 [ApiController, Route("api/session")]
-public sealed class SessionController(Access access, Vault vault) : ControllerBase
+public sealed class SessionController(Access access, Vault vault, WebAuthn webAuthn) : ControllerBase
 {
     public const string Cookie = "__Host-Day";
     public const string Anti = "__Host-Anti";
@@ -48,7 +43,7 @@ public sealed class SessionController(Access access, Vault vault) : ControllerBa
         Issued(await access.Attempt("setup", () => access.Setup(body.Bootstrap, body.Passphrase, body.RecoveryKey, ct), ct));
     [HttpPost("unlock")]
     public async Task<IActionResult> Unlock(UnlockRequest body, CancellationToken ct) =>
-        Issued(await access.Attempt("unlock", () => access.Unlock(body.Passphrase, ct), ct));
+        Issued(await access.Attempt("unlock", () => access.Unlock(body.Passphrase, ct, factor => webAuthn.Verify(factor, body.Assertion, ct)), ct));
     [HttpPost("change")]
     public async Task<bool> Change(ChangeRequest body, CancellationToken ct) =>
         await access.Attempt("change", async () => { await access.Reauthenticate(body.Passphrase, ct, body.NewPassphrase, body.IdleMinutes); return true; }, ct);

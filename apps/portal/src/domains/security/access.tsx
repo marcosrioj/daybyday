@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect, useRef, type FormEvent } from "react";
 import { ArrowRight, LockKeyhole, ShieldCheck } from "lucide-react";
 import type { Session } from "../../shared/types/contracts";
 import { authenticate, getSession, message } from "../../platform/api";
@@ -17,9 +17,11 @@ export function Access({
   const { t } = useLocale();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const attempt = useRef<AbortController | null>(null);
   const setup = !session.initialized;
   useEffect(() => {
     const clear = () => {
+      attempt.current?.abort();
       document.querySelector<HTMLFormElement>("#access")?.reset();
     };
     window.addEventListener("pagehide", clear);
@@ -40,20 +42,29 @@ export function Access({
     setBusy(true);
     setError("");
     try {
+      attempt.current = new AbortController();
+      const signal = AbortSignal.any([
+        attempt.current.signal,
+        AbortSignal.timeout(120000),
+      ]);
       const current = await getSession();
       if (current.initialized !== session.initialized) {
         open({ ...current, unlocked: false });
         return;
       }
-      await authenticate(current.csrf, {
-        passphrase,
-        ...(setup
-          ? {
-              bootstrap: String(fields.get("bootstrap")).trim(),
-              recoveryKey: String(fields.get("recoveryKey")).trim(),
-            }
-          : {}),
-      });
+      await authenticate(
+        current.csrf,
+        {
+          passphrase,
+          ...(setup
+            ? {
+                bootstrap: String(fields.get("bootstrap")).trim(),
+                recoveryKey: String(fields.get("recoveryKey")).trim(),
+              }
+            : {}),
+        },
+        signal,
+      );
       const next = await getSession();
       if (!next.unlocked) throw new Error();
       open(next);

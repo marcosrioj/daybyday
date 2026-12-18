@@ -99,3 +99,37 @@ it("meets AA contrast for base text pairs and dark mode", () => {
     );
   }
 });
+
+it("refuses WebAuthn challenges that weaken RP or verification requirements", async () => {
+  const { assertKey, registerKey, AuthenticatorError } =
+    await import("../src/platform/webauthn");
+  const signal = new AbortController().signal;
+  expect(() =>
+    assertKey(
+      {
+        challenge: "AA",
+        rpId: "example.invalid",
+        userVerification: "required",
+      },
+      signal,
+    ),
+  ).toThrow(AuthenticatorError);
+  expect(() =>
+    assertKey(
+      { challenge: "AA", rpId: "localhost", userVerification: "preferred" },
+      signal,
+    ),
+  ).toThrow(AuthenticatorError);
+  expect(() =>
+    registerKey(
+      {
+        challenge: "AA",
+        rp: { id: "localhost", name: "DayByDay" },
+        user: { id: "AA", name: "demo", displayName: "demo" },
+        pubKeyCredParams: [],
+        authenticatorSelection: { userVerification: "discouraged" },
+      },
+      signal,
+    ),
+  ).toThrow(AuthenticatorError);
+});

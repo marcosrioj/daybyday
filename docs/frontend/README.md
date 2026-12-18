@@ -53,3 +53,7 @@ Consulte a [revisão visual](visual.md) para evidências e limites.
 ### Atualizar o contrato
 
 Com a solução compilada, execute na raiz `DAY_EXPORT_SCHEMA="$PWD/docs/backend/openapi.json" tests/native.sh`. O teste consulta o documento OpenAPI em sessão autenticada de dados sintéticos. Inspecione o diff de [openapi.json](../backend/openapi.json). Em `apps/portal`, execute `npm run api:generate` e `npm run typecheck`. O [arquivo gerado](../../apps/portal/src/platform/openapi.ts) alimenta os tipos de leitura e os contratos de escrita. O [mapeamento da interface](../../apps/portal/src/shared/types/contracts.ts) restringe enums, números e campos de leitura conforme o que o servidor emite. As respostas anônimas de sessão e perfil têm tipos locais. Mantenha geração, implementação e testes sincronizados.
+
+## Verificação em duas etapas
+
+Abra **Configurações → Segurança → Segundo fator**. O [guia de WebAuthn](../security/webauthn.md) contém o passo a passo de preparação, cadastro, revogação e recuperação. O [adaptador do navegador](../../apps/portal/src/platform/webauthn.ts) verifica o RP local e exige verificação do usuário antes de converter as opções de [cadastro](https://developer.mozilla.org/en-US/docs/Web/API/PublicKeyCredential/parseCreationOptionsFromJSON_static) e autenticação. O Portal [envia a resposta em JSON](https://developer.mozilla.org/en-US/docs/Web/API/PublicKeyCredential/toJSON) e não grava a credencial no armazenamento da página.

@@ -76,12 +76,27 @@ public sealed class Access(NpgsqlDataSource db, Machine machine, Vault vault, Ti
         }
         finally { CryptographicOperations.ZeroMemory(kit); CryptographicOperations.ZeroMemory(dek); }
     }
-    public async Task<string> Unlock(string phrase, CancellationToken ct)
+    public async Task<string> Unlock(string phrase, CancellationToken ct, Func<byte[], Task<byte[]>> verifyFactor)
     {
-        var owner = machine.Owner(await ReadOwner(ct) ?? throw ApiErrorException.Denied);
+        var raw = await ReadOwner(ct) ?? throw ApiErrorException.Denied;
+        var owner = machine.Owner(raw);
         var dek = await owner.Unlock(phrase);
         try
         {
+            if (owner.Factor is { } factor)
+            {
+                var verified = await verifyFactor(factor);
+                if (verified is not { Length: > 0 })
+                    throw ApiErrorException.Denied;
+                await using var q = db.CreateCommand("update security.owner set envelope=$1 where envelope=$2");
+                q.Parameters.AddWithValue(machine.SignOwner(owner with
+                {
+                    Factor = verified
+                }));
+                q.Parameters.AddWithValue(raw);
+                if (await q.ExecuteNonQueryAsync(ct) != 1)
+                    throw ApiErrorException.Denied;
+            }
             return vault.Start(dek, owner.Idle);
         }
         finally { CryptographicOperations.ZeroMemory(dek); }

@@ -98,6 +98,25 @@
         ],
         "type": "object"
       },
+      "FactorRequest": {
+        "properties": {
+          "credential": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "passphrase": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "passphrase",
+          "credential"
+        ],
+        "type": "object"
+      },
       "GrantRequest": {
         "properties": {
           "enabled": {
@@ -111,6 +130,16 @@
           "passphrase",
           "enabled"
         ],
+        "type": "object"
+      },
+      "JsonElement": {},
+      "OptionsRequest": {
+        "properties": {
+          "disable": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "Routine": {
@@ -378,6 +407,7 @@
       },
       "UnlockRequest": {
         "properties": {
+          "assertion": {},
           "passphrase": {
             "type": "string"
           }
@@ -1368,6 +1398,111 @@
           "Session"
         ]
       }
+    },
+    "/api/webauthn/configure": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactorRequest"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactorRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "WebAuthn"
+        ]
+      }
+    },
+    "/api/webauthn/options": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionsRequest"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionsRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "WebAuthn"
+        ]
+      }
+    },
+    "/api/webauthn/register-options": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "WebAuthn"
+        ]
+      }
+    },
+    "/api/webauthn/status": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "WebAuthn"
+        ]
+      }
     }
   },
   "servers": [
@@ -1387,6 +1522,9 @@
     },
     {
       "name": "TaskItem"
+    },
+    {
+      "name": "WebAuthn"
     }
   ]
 }

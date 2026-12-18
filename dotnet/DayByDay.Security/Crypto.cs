@@ -68,7 +68,7 @@ public sealed class Machine(string path)
     }
 }
 
-public record Envelope(int Revision, int Idle, byte[] Salt, byte[] Wrapped, byte[] Recovery, byte[] Proof)
+public record Envelope(int Revision, int Idle, byte[] Salt, byte[] Wrapped, byte[] Recovery, byte[] Proof, byte[]? Factor = null)
 {
     public static Envelope ReadOffline(byte[] value) => JsonSerializer.Deserialize<Envelope>(value.AsSpan(32))!;
     public static void Validate(string phrase, int idle)
