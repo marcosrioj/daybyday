@@ -1,8 +1,9 @@
 **
 !Directory.*.props
+!.editorconfig
 !global.json
-!dotnet/**/**.cs
-!dotnet/**/**.csproj
+!dotnet/**/*.cs
+!dotnet/**/*.csproj
 !dotnet/**/packages.lock.json
 !dotnet/**/*.sql
 !apps/portal/package*.json

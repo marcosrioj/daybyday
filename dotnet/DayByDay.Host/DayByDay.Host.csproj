@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../DayByDay.Automation.Business.Routine/DayByDay.Automation.Business.Routine.csproj" />
+    <ProjectReference Include="../DayByDay.Operations.Business.Backup/DayByDay.Operations.Business.Backup.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <EmbeddedResource Include="Migrations/*.sql" />
+  </ItemGroup>
+</Project>

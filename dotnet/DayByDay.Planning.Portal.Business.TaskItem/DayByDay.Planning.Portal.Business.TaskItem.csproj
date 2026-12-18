@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../DayByDay.Security/DayByDay.Security.csproj" />
+    <ProjectReference Include="../DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />
+    <ProjectReference Include="../DayByDay.Planning.Common.Domain/DayByDay.Planning.Common.Domain.csproj" />
+    <ProjectReference Include="../DayByDay.Planning.Common.Persistence/DayByDay.Planning.Common.Persistence.csproj" />
+    <PackageReference Include="MediatR" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>
