@@ -1,6 +1,6 @@
 # Local backups and recovery
 
-A restore drill proves you can open encrypted records in a separate installation without the original database. **You need the encrypted backup, its manifest and the matching recovery kit.** Run the first drill before storing personal data and repeat it after upgrades.
+A restore drill proves you can open encrypted records in a separate installation without the original database. **You need the encrypted backup, its manifest and the matching recovery kit.** Have the kit passphrase available to unlock `recovery.dby`. Run the first drill before storing personal data and repeat it after upgrades.
 
 ## Create and verify a backup
 
@@ -33,7 +33,7 @@ The utility and the server use the same PostgreSQL 19.0 base. [pg_dump](https://
 | Backup data | Protected owner envelope, tasks, history, calendar, audit records, routines and their runs. |
 | Excluded data | In-memory sessions, MCP access grants, outbox, backup and lock requests, the `migrations` and `ef_migrations` tables in all four schemas, cluster roles and passwords. |
 | Private machine folder | Infrastructure credentials, TLS material, machine secret, private signing key, public keys, configuration and any optional tunnel token and hostname. Do not transfer this folder as a recovery method. |
-| Recovery kit | `key` opens the recovery envelope. `identity` decrypts the age file. `verify.pem` authenticates the manifest. `verify.sha256` identifies the verification key. Check its fingerprint against your separately stored copy. |
+| [Encrypted recovery kit](README.md#encrypted-recovery-kits) | `recovery.dby` holds the key that opens the vault recovery envelope, the private age identity that decrypts the backup, the public key that verifies the manifest and its SHA-256 fingerprint. |
 
 The dump streams directly to [age 1.4.0](https://github.com/FiloSottile/age/releases/tag/v1.4.0). The backup worker knows only the public age recipient. Its pinned hash lives outside the database and the shared folder. The worker checks both process exit codes and writes only encrypted dump bytes to that folder. It syncs the files and the directory before reporting success.
 
@@ -41,18 +41,14 @@ The manifest payload contains the format version, UUID, UTC timestamp, PostgreSQ
 
 ## Isolated restore drill
 
-Set `KIT` to the current recovery kit folder. It can share a disk with the installation as long as the kit, backup and configuration folders stay separate. If the original machine is unavailable, obtain the same project revision, install the [prerequisites](README.md#prepare-the-machine) and gather the kit and encrypted backup pair.
+Set `KIT` to the folder containing `recovery.dby` on this computer or a mounted USB drive. The CLI also accepts an [older plaintext kit](README.md#encrypt-an-existing-kit) without a kit passphrase. If the original machine is unavailable, obtain the same project revision, install the [prerequisites](README.md#prepare-the-machine) and gather the kit and encrypted backup pair.
 
 For a pair copied from OneDrive, follow the [Graph recovery guide](../integrations/onedrive.md) or download both files through an authorized channel and keep their names unchanged. Once both files are local, restore requires no external account and does not authorize Graph.
 
+To start the drill from the configured backup folder, use the backup ID from the [verification step](#create-and-verify-a-backup). Enter the kit passphrase at the hidden prompt. Compare the displayed SHA-256 fingerprint with the one saved at setup. Stop if they differ. To check the fingerprint before starting Docker, use [`export-verification`](../integrations/onedrive.md#recover-without-the-old-installation).
+
 ```sh
 KIT="$HOME/DayByDay/kit"
-openssl dgst -sha256 "$KIT/verify.pem"
-```
-
-Compare the fingerprint printed by OpenSSL with the one stored separately. If they match, start the drill from the configured backup folder.
-
-```sh
 ./daybyday restore --dry-run "$ID" --kit "$KIT"
 ```
 
@@ -63,21 +59,24 @@ SOURCE="$HOME/DayByDay/backups"
 ./daybyday restore --dry-run "$ID" --kit "$KIT" --from "$SOURCE"
 ```
 
-You must own the local, private source folder. Its path must contain no symbolic links. The tool accepts only a UUID as the backup identifier. The drill uses a random Compose project, an internal network, disposable credentials and no published ports. It starts only the database and temporary processes. The web server, routine scheduler and periodic backup worker stay off. The temporary recovery tool mounts the age identity read-only. The data recovery key goes to the isolated verifier through standard input.
+You must own the local, private backup source folder. Its path must contain no symbolic links. The tool accepts only a UUID as the backup identifier. The drill uses a random Compose project, an internal network, disposable credentials and no published ports. It starts only the database and temporary processes. The web server, routine scheduler and periodic backup worker stay off.
 
-The CLI creates a private temporary folder under `$TMPDIR`, falling back to `$HOME` when the variable is empty or unset. With Docker Desktop, check that Docker can access that location, the backup folder and the kit folder. The CLI removes the temporary folder when the drill finishes.
+The CLI unlocks the kit locally. It sends the age identity and public verification key through standard input to the temporary recovery container, which uses tmpfs. The isolated verifier receives the vault recovery key separately through standard input. Docker needs no access to the kit folder.
+
+The CLI creates a private temporary folder under `$TMPDIR`, falling back to `$HOME` when the variable is empty or unset. With Docker Desktop, check that Docker can access that location and the backup folder. The CLI removes the temporary folder when the drill finishes.
 
 ```mermaid
 flowchart LR
     Pair[Encrypted backup pair] --> Signature[Signature and age identity]
-    Kit[Recovery kit] --> Signature
+    Kit[Encrypted recovery kit] --> Unlock[Unlock in the local CLI]
+    Unlock --> Signature
     Signature --> Hash[Hash private frozen copy]
     Hash --> Stream[Decrypt age stream]
     Schema[EF migrations and permissions] --> Restore[Transactional pg_restore]
     Stream --> Restore
     Restore --> Verify[Constraints and row counts]
     Verify --> AEAD[Sentinel and encrypted records]
-    Kit --> AEAD
+    Unlock --> AEAD
     AEAD -->|Drill| Drop[Remove temporary volume]
     AEAD -->|Confirmed new installation| New[Rewrap keys and keep services stopped]
 ```
@@ -92,7 +91,7 @@ If the drill fails, check the kit and pair match, then check versions, permissio
 
 Run the drill above first, including when moving between macOS and Linux. Keep the current database, a recent verified backup and a rollback plan. Stop the old DayByDay installation with `./daybyday down` before starting a new one. The CLI refuses to promote over an existing database.
 
-Set `SOURCE` to the folder containing the encrypted pair and `KIT` to the original kit folder. Choose three new, separate folders for configuration, the new kit and backups. Confirm the backup ID and enter a new passphrase at the terminal. Promotion uses no browser session.
+Set `SOURCE` to the folder containing the encrypted pair and `KIT` to the original kit folder. Choose three new, separate folders for configuration, the new kit and backups. Unlock the original kit, confirm the backup ID and choose separate passphrases for the new vault and new kit. Promotion uses no browser session.
 
 ```sh
 NEW_HOME="$HOME/.local/share/daybyday-recovered"
@@ -103,11 +102,11 @@ export DAY_HOME="$NEW_HOME"
 ./daybyday doctor
 ```
 
-Promotion repeats verification in a new volume, retains the data key and envelope recovery key, replaces the machine secret and generates a new age recipient and signing identity. The new passphrase rewraps the data key. [Local MCP](../integrations/mcp.md) starts with the recovered app. Recovery leaves the vault without a client key and the [optional tunnel](../integrations/cloudflare-tunnel.md) disabled. Register the second factor again if you used one.
+Promotion repeats verification in a new volume, retains the data key and envelope recovery key, replaces the machine secret and generates a new age recipient and signing identity. The new vault passphrase rewraps the data key. The new kit passphrase protects the new `recovery.dby`. Record the new verification fingerprint for future backups. [Local MCP](../integrations/mcp.md) starts with the recovered app. Recovery leaves the vault without a client key and the [optional tunnel](../integrations/cloudflare-tunnel.md) disabled. Register the second factor again if you used one.
 
 Recovery recreates custom routine definitions in a paused state and keeps historical results. It cancels incomplete runs and invalidates previous authorization tickets. Preserve the original backup for auditing. Re-enable each routine only after reconciling any external effects.
 
-Install the new CA from `$NEW_HOME/app/ca.crt` as described in the [installation guide](README.md#trust-https). Run `./daybyday up`, unlock with the new passphrase, check the tasks and calendar, create a new backup pair and run a drill with the new kit. For subsequent commands, set `KIT` to the path you supplied to `--new-kit`. **Keep the original kit for older backups.**
+Install the new CA from `$NEW_HOME/app/ca.crt` as described in the [installation guide](README.md#trust-https). Run `./daybyday up`, unlock with the new vault passphrase, check the tasks and calendar, create a new backup pair and run a drill with the new kit. For subsequent commands, set `KIT` to the path you supplied to `--new-kit`. **Older backups still need the original kit and its passphrase.**
 
 To roll back, stop the recovered installation and select the previous configuration through `DAY_HOME`. Changes made after the switch will not merge. Never run both installations at once.
 
@@ -115,7 +114,7 @@ A failed promotion leaves a `restoring` marker in a blocked installation. Never 
 
 ## Rotate the data key offline
 
-Rotation changes the key that encrypts content. Keep the current passphrase and the same kit. **If the kit was exposed, rotating the data key alone is insufficient.** The recovery key can still open the new envelope, and old backups remain readable with the corresponding kit.
+Rotation changes the key that encrypts content. It preserves the vault passphrase and the recovery kit. **If the decrypted kit was exposed, rotating the data key alone is insufficient.** The recovery key can still open the new envelope, and old backups remain readable with the corresponding kit.
 
 1. Reserve enough space for a fresh backup, a temporary volume and a rewrite of all protected records. Use a private terminal. Keep the app stopped in all other windows during rotation.
 2. Check that `DAY_HOME` and `KIT` refer to the current installation. Stop the installation and start rotation.
@@ -125,7 +124,7 @@ Rotation changes the key that encrypts content. Keep the current passphrase and 
    ./daybyday rotate-key --kit "$KIT"
    ```
 
-3. Wait for verification of the pre-rotation backup. The CLI requires a stopped app. It creates and authenticates a new pair, completes an isolated restore drill, then prompts for the current passphrase without echoing it. It rejects a backup ID older than 30 minutes, already used for rotation or lacking a confirmed success. The tool checks the original machine key, passphrase and kit while holding an exclusive database lock.
+3. Enter the kit passphrase when prompted. The CLI requires a stopped app. It creates and authenticates a new pair, completes an isolated restore drill, then prompts for the current vault passphrase without echoing it. It rejects a backup ID older than 30 minutes, already used for rotation or lacking a confirmed success. The tool checks the original machine key, passphrase and kit while holding an exclusive database lock.
 4. The transaction re-encrypts planning items, history, routine names and definitions, and run results. The envelope receives a new revision with the same passphrase and recovery key. Rotation invalidates the MCP key and records completion in the audit log. PostgreSQL rolls back all changes if interrupted before commit. If the response was lost after commit, confirm the outcome before retrying. Each independent CLI invocation creates its own backup.
 5. After success, run `./daybyday up`, unlock with the current passphrase and check tasks, history and routines. Queue a fresh backup and run another drill with the same kit. A configured tunnel reconnects at startup, but the previous MCP key remains invalid. Issue a new MCP key only if a client still needs access.
 

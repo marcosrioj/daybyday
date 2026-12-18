@@ -16,18 +16,18 @@ From the checked-out repository, open a private terminal with recording disabled
 ./setup.sh
 ```
 
-1. Review the host package prompts. The installer checks Python 3.10+, OpenSSL 3, Docker Engine 28+, Compose and Buildx. The first publication downloads dependencies. Docker must be reachable by your user over a local Unix socket.
-2. On a new installation, choose separate private folders for your recovery kit and encrypted backups. Enter an absolute path or use `~/` without shell quotes. Press Return for the suggested locations and the six-hour backup interval. Set `DAY_HOME` before launch if you want a different configuration folder. Keep that setting for future commands.
+1. Review the host package prompts. The installer checks Python 3.10+ with `cryptography`, OpenSSL 3, Docker Engine 28+, Compose and Buildx. The first publication downloads dependencies. Docker must be reachable by your user over a local Unix socket.
+2. On a new installation, choose separate folders for the [encrypted recovery kit](#encrypted-recovery-kits) and encrypted backups. Enter an absolute path or use `~/` without shell quotes. Press Return for the suggested locations and the six-hour backup interval. Set `DAY_HOME` before launch if you want a different configuration folder. Keep that setting for future commands.
 3. The [production image](../../devops/local/docker/App.Dockerfile) uses `npm ci` and Vite production mode for the frontend. The backend uses a locked NuGet restore and `dotnet publish -c Release`. The runtime serves the compiled web assets and ASP.NET Core API together with both .NET environment variables set to `Production`. Node, the SDK, source maps and debug symbols stay out of the runtime image.
-4. The installer displays the setup code once, along with the backup and local CA fingerprints. [Configure browser trust](#trust-https) after checking the local CA fingerprint. Press Return to check the backup mount, apply EF migrations and grants, start the services and verify HTTPS.
-5. When the installer prints [https://localhost:7443](https://localhost:7443), open it and [create the vault](../frontend/README.md#first-use). The browser displays the [initial MCP key](../integrations/mcp.md#first-vault-key) once. The installer has already started the services, so skip the manual `up` step below.
+4. At the hidden prompts choose and confirm your **kit passphrase**. The installer displays the setup code once, along with the backup verification and local CA fingerprints. Store the verification fingerprint separately. [Configure browser trust](#trust-https) after checking the local CA fingerprint. Press Return to check the backup mount, apply EF migrations and grants, start the services and verify HTTPS.
+5. When the installer prints [https://localhost:7443](https://localhost:7443), open it. Run the printed `show-key` command in a private terminal and [create the vault](../../README.md#create-my-vault). The browser displays the [initial MCP key](../integrations/mcp.md#first-vault-key) once. The installer has already started the services, so skip the manual `up` step below.
 
 ### Host packages and Docker access
 
 Run `./setup.sh --prerequisites-only` to check and install host tools without preparing images or starting DayByDay. Use `./daybyday doctor` to check Docker Engine access and `./daybyday start` to run the guided installation with those tools. The [individual commands](../../README.md#individual-commands) let you run each operation separately.
 
 - On [Ubuntu](https://docs.docker.com/engine/install/ubuntu/) and [Debian](https://docs.docker.com/engine/install/debian/), the installer offers to install missing packages using APT. If Docker Engine is missing and Docker's package repository is unavailable, a separate prompt asks to add it. The installer checks the downloaded signing key against a pinned SHA-256 digest. If verification fails, check the official installation instructions before retrying. On Fedora the installer offers distribution packages through DNF.
-- On macOS, the installer can use [Homebrew](https://docs.brew.sh/Installation) to install Python, [OpenSSL 3](https://formulae.brew.sh/formula/openssl@3) and [Docker Desktop](https://formulae.brew.sh/cask/docker-desktop). If Homebrew is needed, install it when prompted. Complete Docker Desktop's first launch in the app. Both launchers look for Homebrew's OpenSSL without changing your shell profile.
+- On macOS, the installer can use [Homebrew](https://docs.brew.sh/Installation) to install Python, [cryptography](https://formulae.brew.sh/formula/cryptography), [OpenSSL 3](https://formulae.brew.sh/formula/openssl@3) and [Docker Desktop](https://formulae.brew.sh/cask/docker-desktop). If Homebrew is needed, install it when prompted. Complete Docker Desktop's first launch in the app. Both launchers look for Homebrew's OpenSSL without changing your shell profile.
 - If your package manager is unsupported, a plugin is missing or a tool is too old, follow [Prepare the machine](#prepare-the-machine) and rerun the installer. On Linux, if `docker info` fails with a permission error, review [Docker's post-installation instructions](https://docs.docker.com/engine/install/linux-postinstall/). Docker group membership grants root-level privileges. The installer leaves group membership unchanged. Never run DayByDay with sudo.
 
 ### Repeat runs
@@ -45,19 +45,49 @@ Use a private terminal. At an interactive folder prompt, type an absolute path o
 | Prompt or command | What to enter | What happens |
 |---|---|---|
 | Host package or Docker service approval | `y` to allow the stated action, `n` or Return to decline | If the system asks for sudo authorization, use your operating system credentials. |
-| Recovery kit folder (new or empty) | A directory where setup can create files | Setup writes `key`, `identity`, `verify.pem` and `verify.sha256`. |
+| Recovery kit folder (new or empty) | A writable folder on this computer or a mounted USB drive | Setup writes one encrypted file, `recovery.dby`. |
 | Encrypted backup folder | A separate new or empty directory | The backup worker writes encrypted backups here. |
 | Hours between automatic backups | A whole number from 1 to 168, or Return for 6 | Sets the backup interval in hours. |
+| New kit passphrase | A unique phrase of 16–256 characters with at least six distinct characters, entered twice | Protects the kit. You need this phrase to open it again. |
 | Publish and restart | `y` to deploy or `n` to keep the running version | A running app can check setup status without restarting. |
 | Missing database volume | Type `INITIALIZE` only for an unfinished first install | This creates an empty database. Check the Docker context first if you already had a vault. |
 | [Setup code and recovery key](#setup-code-and-recovery-key) | `0` or Return to keep both, `1` for a new code, `2` for a new kit and code | Both replacements require confirmation before vault creation. |
-| Recovery kit folder (existing) | The directory containing `key` | DayByDay reads and verifies the file automatically. |
+| Recovery kit folder (existing) | The folder containing `recovery.dby` or an [older kit](#encrypt-an-existing-kit) | DayByDay asks for the kit passphrase when it reads an encrypted kit. |
+| `show-key` | Unlock the kit at the hidden prompt | Verifies the key against the installation and displays it for the **Vault recovery key** field. |
 | `tunnel configure` | The [Cloudflare Tunnel token](../integrations/cloudflare-tunnel.md#connect-the-installation) at the hidden prompt | Saves the local connector settings. Keep your MCP client key separate. |
-| `restore --promote` | Confirm the full backup ID, then enter a new vault passphrase twice | [Promotes a backup](recovery.md#move-to-another-machine-or-promote-a-backup) into a new installation. |
-| `rotate-key` | Your current vault passphrase after the backup check | [Rotates the data key](recovery.md#rotate-the-data-key-offline) and revokes the MCP key. |
+| `restore --promote` | Unlock the original kit, confirm the full backup ID and choose separate passphrases for the new vault and kit | [Promotes a backup](recovery.md#move-to-another-machine-or-promote-a-backup) into a new installation. |
+| `rotate-key` | Unlock the kit for the restore drill and enter your current vault passphrase when asked | [Rotates the data key](recovery.md#rotate-the-data-key-offline) and revokes the MCP key. |
 | `renew` | Type `RENEW` to confirm | Replaces the local HTTPS certificate and CA. [Update browser trust](#renew-tls). |
 
 Hidden prompts suppress typing feedback. Press Ctrl+C to cancel a prompt. Use `./daybyday --help` to list commands and `./daybyday restore --help` for an example of command-specific inputs.
+
+### Encrypted recovery kits
+
+DayByDay encrypts all [kit contents](recovery.md#format-and-limits) in `recovery.dby`. **The USB drive itself needs no encryption.** DayByDay leaves the drive's permissions alone. The kit folder needs no particular Unix owner, file mode or hard link support. You can also use a folder on this computer.
+
+Choose a new or empty folder on the mounted drive. For example, enter `/media/alex/USB/DayByDay` on Linux or `/Volumes/USB/DayByDay` on macOS, replacing the sample mount path with the actual one. Use the **folder** as `--kit` even after you move the file. The installation does not record the path or need the drive for daily use or scheduled backups.
+
+Keep the **kit passphrase** separate from the **vault passphrase** you choose in the browser. The terminal asks for the kit passphrase to open the file. The vault passphrase unlocks the app. Neither the setup code nor the vault passphrase can substitute for a missing kit passphrase.
+
+When creating the vault, run `./daybyday show-key` in a private terminal and select the kit folder. You can also pass the folder directly. This example uses the default path.
+
+```sh
+./daybyday show-key --kit "$HOME/DayByDay/kit"
+```
+
+Copy only the displayed recovery key into **Vault recovery key**. The terminal may retain it in scrollback.
+
+### Encrypt an existing kit
+
+Older kits contain four separate files, `key`, `identity`, `verify.pem` and `verify.sha256`. The CLI can still read them. To keep the same keys and protect a copy, use a separate new or empty destination. This works without a running app or an installed vault.
+
+```sh
+./daybyday encrypt-kit --kit "$HOME/DayByDay/kit" --new-kit "$HOME/DayByDay/encrypted-kit"
+```
+
+Enter and confirm a kit passphrase. **Any plaintext originals remain readable.** The copy keeps the same vault recovery key, backup identity and verification key. It works with the same backups. To change a kit passphrase, use the encrypted folder as the source and choose another empty destination. Each encrypted copy still opens with its own passphrase.
+
+On the matching installation, run `./daybyday check-key --kit "$HOME/DayByDay/encrypted-kit"` and [rehearse recovery](recovery.md#isolated-restore-drill) using the new folder. If unlocking fails, check the folder, file and kit passphrase before retrying.
 
 ### Setup code and recovery key
 
@@ -68,8 +98,8 @@ Run `./daybyday setup-code` in a private terminal with the app running. The same
 | Choice | Folder | Result |
 |---|---|---|
 | **0** or Return | None | Keep the current code and kit. |
-| **1** | Existing kit folder (`--kit`) | Verify its `key` file and replace only the setup code after confirmation. The app keeps running. |
-| **2** | New or empty folder (`--new-kit`) | Generate a new recovery key, backup identity and setup code after confirmation. No previous key is required. |
+| **1** | Existing kit folder (`--kit`) | Unlock the kit, verify the recovery key and replace only the setup code after confirmation. The app keeps running. |
+| **2** | New or empty folder (`--new-kit`) | Confirm and choose a kit passphrase to generate a new recovery key, backup identity and setup code. No previous key is required. |
 
 **Generate a new kit and code** with local Docker available. Supply a folder that meets the [installation path requirements](#prepare-the-machine). DayByDay leaves existing kit files untouched.
 
@@ -85,18 +115,18 @@ DayByDay briefly restarts the app to close pending registration requests and rec
 ./daybyday setup-code --kit "$HOME/DayByDay/kit"
 ```
 
-Both commands show the new code once in the terminal. Use it in **Setup code** and enter the contents of the selected folder's `key` file in **Vault recovery key**. A failed folder check or declined confirmation leaves the current code and key unchanged.
+Both commands show the new code once in the terminal. Use it in **Setup code** and run [`show-key`](#encrypted-recovery-kits) for **Vault recovery key**. A failed folder check or declined confirmation leaves the current code and key unchanged.
 
 For a read-only check, `./daybyday check-key --kit "$HOME/DayByDay/kit"` compares the decoded key with the installation's digest offline. It does not display the key or test the backup identity. See [backup verification](recovery.md#isolated-restore-drill) for a full restore drill.
 
 ## Prepare the machine
 
-1. Use a local Docker context over a Unix socket. The CLI blocks TCP and SSH contexts. Use a dedicated local account with a private session, screen lock and disk encryption. Restrict Docker access to trusted administrators. Anyone who controls the daemon can read mounted secrets.
-2. Use Linux or macOS on amd64 or arm64, a POSIX shell, Python 3.10 or later, OpenSSL 3 and Docker Engine 28 or later with a recent Compose v2 or v5 and BuildKit. The Engine version requirement addresses an [earlier loopback publishing issue](https://docs.docker.com/engine/network/port-publishing/). The first build downloads images, packages, Rubik and tools. Daily local use requires no external login.
+1. Use a local Docker context over a Unix socket. The CLI blocks TCP and SSH contexts. Use a dedicated local account with a private session, screen lock and encryption on the workstation's system disk. Restrict Docker access to trusted administrators. Anyone who controls the daemon can read mounted secrets.
+2. Use Linux or macOS on amd64 or arm64, a POSIX shell, Python 3.10 or later with `cryptography`, OpenSSL 3 and Docker Engine 28 or later with a recent Compose v2 or v5 and BuildKit. The Engine version requirement addresses an [earlier loopback publishing issue](https://docs.docker.com/engine/network/port-publishing/). The first build downloads images, packages, Rubik and tools. Daily local use requires no external login.
 3. On Linux, use a non-root account with access to the local daemon. Bind mounts depend on matching UIDs and GIDs. The diagnostic check rejects [rootless Docker](https://docs.docker.com/engine/security/rootless/) with UID remapping until ACL support has been validated. Keep permissions private when troubleshooting.
-4. On macOS, start Docker Desktop. In **Settings → Resources → File Sharing**, check that Docker can access the configuration, backups and recovery kit folders when needed. Use a current version of Python and put OpenSSL 3 ahead of LibreSSL on `PATH`. Check with `openssl version`. Operation on a Mac still needs validation.
-5. Choose the recovery kit folder. It can be on the same disk as the installation. The CLI requires no external media and does not check disk encryption.
-6. Use canonical absolute paths outside the repository, without symbolic links. The CLI rejects common sync folder names such as OneDrive and Dropbox. Keep configuration (default `$HOME/.local/share/daybyday`, configurable through `DAY_HOME`), backups and the recovery kit in three separate folders. None can contain another. Setup creates any missing folders. Existing folders must be empty, owned by you and set to mode `0700`. Files are created with mode `0600`.
+4. On macOS, start Docker Desktop. In **Settings → Resources → File Sharing**, check that Docker can access the configuration and backup folders. The kit drive needs no Docker sharing. Use a current version of Python and put OpenSSL 3 ahead of LibreSSL on `PATH`. Check with `openssl version`. Operation on a Mac still needs validation.
+5. Use canonical absolute paths outside the repository, without symbolic links. The CLI rejects common sync folder names such as OneDrive and Dropbox. Keep configuration (default `$HOME/.local/share/daybyday`, configurable through `DAY_HOME`), backups and the [recovery kit](#encrypted-recovery-kits) in three separate folders. None can contain another.
+6. Choose new or empty destinations. Setup creates missing folders and secures empty configuration and backup folders owned by your account. Keep those two folders on a filesystem that supports private Unix permissions.
 
 ## Set up and start DayByDay
 
@@ -139,7 +169,7 @@ For a manual installation, start the services and check their status.
 
 The `up` command checks HTTPS against the local CA and waits for a valid response from the session API before printing the URL. If it fails, use `status` to check that Docker published the port only on `127.0.0.1`. Port publishing still needs testing on macOS. Keep the host bound to loopback while troubleshooting.
 
-Open [https://localhost:7443](https://localhost:7443). On the initial screen, enter the **Setup code**, a unique **Passphrase** of at least 16 characters and the contents of `key` as the **Vault recovery key**. The server tests recovery by opening an encrypted sentinel. Discard the setup code and add a sample task. Restart with `./daybyday down` followed by `./daybyday up`. The vault should start locked. Unlock it and check that the task is still there. Run a [restore drill](recovery.md#isolated-restore-drill) now.
+Open [https://localhost:7443](https://localhost:7443) and [create the vault](../../README.md#create-my-vault) with the setup code, the key from `show-key` and a unique vault passphrase. The server tests recovery by opening an encrypted sentinel. Discard the setup code and add a sample task. Restart with `./daybyday down` followed by `./daybyday up`. The vault should start locked. Unlock it and check that the task is still there. Run a [restore drill](recovery.md#isolated-restore-drill) now.
 
 ### Daily operation
 
@@ -193,7 +223,7 @@ The initialization script installs [SCRAM and HBA rules](../../devops/local/dock
 
 ### Respond to an incident
 
-Lock and stop the services, preserve the encrypted backup and manifest, and investigate on a trusted machine. If the signing key was exposed, treat subsequent backups as untrusted. If the kit was exposed, changing the passphrase cannot protect earlier backups. Revoke external access directly with each provider. For a [suspected tunnel compromise](../integrations/cloudflare-tunnel.md#disable-replace-or-recover-access), disable the connector, rotate its token, disconnect replicas and revoke the MCP key. Do not widen permissions to work around corruption, a mount failure or a full disk.
+Lock and stop the services, preserve the encrypted backup and manifest, and investigate on a trusted machine. If the signing key was exposed, treat subsequent backups as untrusted. If the decrypted kit was exposed, changing the vault passphrase cannot protect earlier backups. Revoke external access directly with each provider. For a [suspected tunnel compromise](../integrations/cloudflare-tunnel.md#disable-replace-or-recover-access), disable the connector, rotate its token, disconnect replicas and revoke the MCP key. Do not widen permissions to work around corruption, a mount failure or a full disk.
 
 ### Remove an installation
 

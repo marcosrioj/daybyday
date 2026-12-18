@@ -15,7 +15,7 @@ Check the [verification record](verification.md) for actual activation and test 
 | Stage | Local result | Follow-up |
 |---|---|---|
 | 1 | [References](architecture/reference-map.md), [threat model](security/daybyday-threat-model.md), solution and Compose in place | Run the relevant [local checks](quality/local-verification.md) before publishing changes. |
-| 2 | Native PostgreSQL 19 and TLS on Linux. Verified backup, rotation with rollback and a recovered session in a new database. Restore on Docker Desktop for Linux after relocating the kit folder. | Repeat on Mac and test rotation inside containers. |
+| 2 | Native PostgreSQL 19 and TLS on Linux. Verified backup, rotation with rollback and a recovered session in a new database. Docker Desktop for Linux verified rotation and recovery with a relocated encrypted kit. | Repeat on a Mac and a physical USB drive. |
 | 3 | Verified the daily planning workflow, calendar and notes, three templates, persistent execution, proposals and approval. | Extend rules and scheduling according to the [backlog](future/README.md). |
 | 4 | CLI adapters with synthetic contracts, [scoped MCP access](integrations/mcp.md) and optional [Cloudflare Tunnel configuration](integrations/cloudflare-tunnel.md). No external provider or public route enabled. | Check client compatibility, account linking from the web interface and consent with authorized test accounts. |
 | 5 | Build, local tests, visual validation and [evidence matrix](verification.md). | Validate the Compose workflow on a test workstation before entering personal content. |

@@ -17,6 +17,7 @@
 *.pfx
 *.crt
 *.age
+*.dby
 *.dump
 .env*
 __pycache__/

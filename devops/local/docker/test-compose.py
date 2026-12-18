@@ -1,4 +1,5 @@
 """Destructive only to its own random test project. Requires local Docker."""
+import base64
 import errno
 import http.cookiejar
 import json
@@ -20,6 +21,9 @@ ORIGIN = "https://localhost:7443"
 SETUP_OPTION = b"Choose a setup option [0]"
 REPLACE_CODE = b"Generate a replacement setup code?"
 NEW_KIT = b"Generate a new recovery kit and setup code?"
+NEW_PHRASE = b"Enter a new kit passphrase"
+REPEAT_PHRASE = b"Repeat the new kit passphrase"
+OPEN_KIT = b"Enter the kit passphrase for recovery.dby"
 
 
 def expect_setup_rejection(option, folder, *hints):
@@ -27,7 +31,7 @@ def expect_setup_rejection(option, folder, *hints):
     master, slave = os.openpty()
     try:
         result = subprocess.run([cli.REPO / "daybyday", "setup-code", option, folder], timeout=10,
-                                stdin=slave, stdout=slave, stderr=slave)
+                                stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
         os.set_blocking(master, False)
         output = os.read(master, 8192)
         cli.check(result.returncode != 0 and REPLACE_CODE not in output and NEW_KIT not in output
@@ -37,20 +41,22 @@ def expect_setup_rejection(option, folder, *hints):
         os.close(master)
 
 
-def launch_release(home, answers, *, hidden=()):
-    # Keep the one-time setup code in a private pseudo-terminal, never in test logs.
+def terminal(home, command, answers, *, hidden=(), timeout=30):
+    # A separate session keeps getpass on this disposable terminal even when the caller has a TTY.
     master, slave = os.openpty()
     prompts = iter(answers)
     expected = next(prompts, None)
     output = bytearray()
+    offset = 0
     try:
-        with subprocess.Popen([cli.REPO / "setup.sh"], env={**os.environ, "DAY_HOME": str(home)},
-                              stdin=slave, stdout=slave, stderr=slave) as process:
+        with subprocess.Popen(command, env={**os.environ, "DAY_HOME": str(home)},
+                              stdin=slave, stdout=slave, stderr=slave, start_new_session=True) as process:
             os.close(slave)
             slave = None
             try:
                 while True:
-                    cli.check(select.select([master], [], [], 600)[0], "Setup stopped responding.")
+                    step = expected[0].decode() if expected else "completion"
+                    cli.check(select.select([master], [], [], timeout)[0], f"Command timed out before {step}.")
                     try:
                         block = os.read(master, 8192)
                     except OSError as error:
@@ -60,22 +66,24 @@ def launch_release(home, answers, *, hidden=()):
                     if not block:
                         break
                     output.extend(block)
-                    for question in (SETUP_OPTION, REPLACE_CODE, NEW_KIT):
+                    for question in (SETUP_OPTION, REPLACE_CODE, NEW_KIT, NEW_PHRASE, REPEAT_PHRASE, OPEN_KIT):
                         cli.check(question not in output or any(prompt == question for prompt, _ in answers),
-                                  "Unexpected setup code recovery prompt.")
+                                  "Unexpected setup or kit prompt.")
                     if REPLACE_CODE in output:
                         cli.check(b"Verified the vault recovery key" in output[:output.index(REPLACE_CODE)],
                                   "Asked for replacement before verifying the key.")
-                    if expected and expected[0] in output:
+                    if expected and expected[0] in output[offset:]:
                         os.write(master, (str(expected[1]) + "\n").encode())
+                        offset = len(output)
                         expected = next(prompts, None)
                 if process.wait(timeout=10) or expected is not None:
                     reason = next((hint for hint in ("Port 7443 is in use", "Check Docker", "Setup cancelled",
                                                      "Release preparation failed", "Command interrupted",
-                                                     "configuration error", "Some services stopped")
+                                                     "configuration error", "Some services stopped",
+                                                     "Incorrect kit passphrase", "cannot load cryptography")
                                    if hint.encode() in output), "unexpected output")
                     step = expected[0].decode() if expected else "completion"
-                    raise SystemExit(f"Release launch failed before {step} ({reason}).")
+                    raise SystemExit(f"Command failed before {step} ({reason}).")
             finally:
                 if process.poll() is None:
                     process.kill()
@@ -83,12 +91,32 @@ def launch_release(home, answers, *, hidden=()):
         if slave is not None:
             os.close(slave)
         os.close(master)
+    cli.check(all(secret not in output for secret in hidden) and b"AGE-SECRET-KEY-" not in output,
+              "Command disclosed a credential or recovery secret.")
+    return output
+
+
+def launch_release(home, answers, *, hidden=()):
+    output = terminal(home, [cli.REPO / "setup.sh"], answers, hidden=hidden, timeout=600)
     cli.check(b"Open https://localhost:7443" in output, "Missing startup confirmation.")
     cli.check(b"Local MCP running at https://localhost:7443/api/mcp" in output, "Missing MCP readiness check.")
-    cli.check(all(secret not in output for secret in hidden) and b"AGE-SECRET-KEY-" not in output,
-              "Setup disclosed a previous credential or recovery secret.")
+    cli.check(not re.search(rb"(?m)^[A-Za-z0-9+/]{43}=\r?$", output), "Setup displayed a recovery key.")
     code = re.search(rb"Setup code \(64 characters, shown once\)\r?\n([0-9a-f]{64})\r?\n", output)
     return code[1].decode() if code else None
+
+
+def show_key(home, kit, passphrase):
+    bundle = kit / "recovery.dby"
+    cli.check(list(kit.iterdir()) == [bundle], "Expected a single encrypted recovery kit.")
+    output = terminal(home, [cli.REPO / "daybyday", "show-key", "--kit", kit],
+                      [(OPEN_KIT, passphrase)], hidden=(passphrase.encode(),))
+    match = re.search(rb"Vault recovery key \(copy this value into the browser\)\r?\n([A-Za-z0-9+/]{43}=)\r?\n", output)
+    cli.check(match, "Missing vault recovery key.")
+    contents = bundle.read_bytes()
+    cli.check(all(value not in contents for value in
+                  (match[1], base64.b64decode(match[1]), passphrase.encode(), b"AGE-SECRET-KEY-")),
+              "Found unencrypted recovery material.")
+    return match[1]
 
 
 class Browser:
@@ -164,6 +192,32 @@ for route, credential, status in [('/api/mcp', '', 401), ('/api/mcp', key, 200),
     print("MCP-only bridge, public route challenge and credential reuse across restart OK")
 
 
+def check_promotion(home, identifier, kit, kit_phrase, recovery, title, hidden):
+    target = home.parent / "recovered"
+    destination, copies = home.parent / "recovered kit", home.parent / "recovered backups"
+    password, new_phrase = secrets.token_hex(32), secrets.token_hex(32)
+    try:
+        output = terminal(home, [cli.REPO / "daybyday", "restore", "--promote", identifier, "--kit", kit,
+                                 "--new-home", target, "--new-kit", destination, "--backups", copies],
+                          [(OPEN_KIT, kit_phrase), (b"Enter the full backup ID", identifier),
+                           (b"Enter the new vault passphrase", password), (b"Repeat the new vault passphrase", password),
+                           (NEW_PHRASE, new_phrase), (REPEAT_PHRASE, new_phrase)],
+                          hidden=(*hidden, password.encode(), new_phrase.encode()), timeout=600)
+        cli.check(b"Restore and vault unlock verified." in output, "Promotion did not complete.")
+        cli.check(show_key(target, destination, new_phrase) == recovery, "Promotion lost the recovery key.")
+        cli.load(target)
+        cli.call(cli.REPO / "daybyday", "up")
+        restored = Browser(target / "app/ca.crt")
+        restored.request("session/unlock", dict(passphrase=password))
+        cli.check(restored.request("planning/tasks")[0]["title"] == title, "Missing task after promotion.")
+        print("Encrypted kit promotion OK")
+    finally:
+        if (target / "config.json").is_file():
+            cli.load(target, incomplete=True)
+            cli.compose("down", "--volumes")
+        cli.load(home)
+
+
 def main():
     os.umask(0o077)
     cli.check(cli.port_free(), "The test requires port 7443 to be free.")
@@ -184,8 +238,13 @@ def main():
                 raise AssertionError("Backup accepted before the installation was ready.")
 
         try:
+            kit.mkdir(parents=True)
+            kit.chmod(0o755)
+            kit_phrase = secrets.token_hex(32)
+            hidden = (kit_phrase.encode(),)
             proof = launch_release(home, [(b"Recovery kit folder", kit), (b"Encrypted backup folder", backups),
-                                          (b"Hours between automatic backups", ""), (b"Press Return to start", "")])
+                                          (b"Hours between automatic backups", ""), (NEW_PHRASE, kit_phrase),
+                                          (REPEAT_PHRASE, kit_phrase), (b"Press Return to start", "")], hidden=hidden)
             cli.check(proof, "Missing setup code.")
             original = cli.load(home)
             ca = home / "app/ca.crt"
@@ -205,18 +264,19 @@ def main():
             """)
             keep_running = (b"restart the running services?", "n")
             digest = home / "app/bootstrap.sha256"
-            recovery = cli.read(kit / "key")
-            hidden = (proof.encode(), recovery)
+            recovery = show_key(home, kit, kit_phrase)
+            hidden += (proof.encode(), recovery)
             new_kit = root / "empty kit"
             new_kit.mkdir()
-            expect_setup_rejection("--kit", new_kit, b"folder is empty", os.fsencode(new_kit / "key"), b"--new-kit")
+            new_kit.chmod(0o755)
+            expect_setup_rejection("--kit", new_kit, b"folder is empty", os.fsencode(new_kit / "recovery.dby"), b"--new-kit")
             cli.check(not launch_release(home, [keep_running, (SETUP_OPTION, "")], hidden=hidden)
                       and cli.read(digest).decode() == cli.sha(proof.encode()), "Setup code changed without consent.")
             run("down")
             run("setup")
-            checked = run("check-key", "--kit", kit, capture=True)
-            cli.check(b"Verified the vault recovery key" in checked and recovery not in checked,
-                      "Offline recovery key check failed.")
+            checked = terminal(home, [cli.REPO / "daybyday", "check-key", "--kit", kit],
+                               [(OPEN_KIT, kit_phrase)], hidden=hidden)
+            cli.check(b"Verified the vault recovery key" in checked, "Offline recovery key check failed.")
             run("doctor")
             expect_backup_blocked(b"./daybyday up")
             run("migrate")
@@ -236,24 +296,30 @@ def main():
             cli.check(not cli.compose("run", "--rm", "--no-deps", "-T", "backup", "status",
                                       capture=True).strip(), "Backup queued without an owner.")
             replacement = launch_release(home, [keep_running, (SETUP_OPTION, "1"), (b"Recovery kit folder", kit),
-                                                (REPLACE_CODE, "y")],
+                                                (OPEN_KIT, kit_phrase), (REPLACE_CODE, "y")],
                                          hidden=hidden)
             cli.check(replacement and replacement != proof
                       and cli.read(digest).decode() == cli.sha(replacement.encode()),
                       "The replacement setup code was not installed.")
             owner.reject_setup(proof, recovery, phrase)
-            hidden += (replacement.encode(),)
-            old_files = {p: cli.sha(cli.read(p)) for p in kit.iterdir()}
+            kit_phrase = secrets.token_hex(32)
+            hidden += (replacement.encode(), kit_phrase.encode())
+            old_files = {p: cli.sha(p.read_bytes()) for p in kit.iterdir()}
             code = launch_release(home, [keep_running, (SETUP_OPTION, "2"), (b"New recovery kit folder", new_kit),
-                                         (NEW_KIT, "y")], hidden=hidden)
+                                         (NEW_KIT, "y"), (NEW_PHRASE, kit_phrase), (REPEAT_PHRASE, kit_phrase)],
+                                  hidden=hidden)
             conf = cli.load(home)
             cli.check(code and code != replacement and cli.read(digest).decode() == cli.sha(code.encode()),
                       "Missing setup code for the new kit.")
-            cli.check(old_files == {p: cli.sha(cli.read(p)) for p in kit.iterdir()}, "The previous kit changed.")
+            cli.check(old_files == {p: cli.sha(p.read_bytes()) for p in kit.iterdir()}, "The previous kit changed.")
             kit = new_kit
-            new_recovery = cli.read(kit / "key")
-            checked = run("check-key", "--kit", kit, capture=True)
-            cli.check(new_recovery != recovery and new_recovery not in checked, "Invalid replacement recovery key.")
+            (kit / "recovery.dby").chmod(0o644)
+            new_recovery = show_key(home, kit, kit_phrase)
+            hidden += (code.encode(), new_recovery)
+            checked = terminal(home, [cli.REPO / "daybyday", "check-key", "--kit", kit],
+                               [(OPEN_KIT, kit_phrase)], hidden=hidden)
+            cli.check(new_recovery != recovery and b"Verified the vault recovery key" in checked,
+                      "Invalid replacement recovery key.")
             pin = cli.compose("exec", "-T", "backup", "printenv", "DAY_RECIPIENT_ID", capture=True)
             cli.check(pin.decode().strip() == conf["recipient"] != original["recipient"],
                       "The running worker did not adopt the new recipient.")
@@ -261,7 +327,7 @@ def main():
             key = owner.request("session/setup", dict(bootstrap=code, passphrase=phrase,
                                                       recoveryKey=new_recovery.decode()))
             cli.check(isinstance(key, str) and re.fullmatch("[a-f0-9]{64}", key), "Missing initial MCP key.")
-            hidden += (code.encode(), new_recovery, key.encode(), phrase.encode())
+            hidden += (key.encode(), phrase.encode())
             refused = root / "after signup"
             expect_setup_rejection("--new-kit", refused, b"vault already exists")
             cli.check(not refused.exists(), "An initialized installation created another recovery kit.")
@@ -302,11 +368,25 @@ def main():
             cli.check(b"Local MCP stopped" in run("status", capture=True), "Unexpected MCP state with app stopped.")
             run("verify", identifier)
             kit = kit.rename(root / "moved kit")
-            run("restore", "--dry-run", identifier, "--kit", kit)
+            restored = terminal(home, [cli.REPO / "daybyday", "restore", "--dry-run", identifier, "--kit", kit],
+                                [(OPEN_KIT, kit_phrase)], hidden=hidden, timeout=600)
+            cli.check(b"Restore and vault unlock verified." in restored, "Restore verification did not complete.")
             run("retention")
             check_mcp_network(home, owner, phrase, key)
             logs = cli.compose("logs", capture=True, include_tunnel=True)
             cli.check(all(value not in logs for value in (*hidden, title.encode())), "Private data found in logs.")
+            run("down")
+            rotated = terminal(home, [cli.REPO / "daybyday", "rotate-key", "--kit", kit],
+                               [(OPEN_KIT, kit_phrase), (b"Enter your current vault passphrase", phrase)],
+                               hidden=hidden, timeout=600)
+            cli.check(b"Data key rotated." in rotated, "Rotation did not complete.")
+            run("up")
+            owner.request("session/unlock", dict(passphrase=phrase))
+            cli.check(owner.request("planning/tasks")[0]["title"] == title, "Missing task after rotation.")
+            cli.check(not owner.request("mcp-access")["enabled"], "Rotation retained the MCP key.")
+            print("Encrypted kit rotation OK")
+            run("down")
+            check_promotion(home, identifier, kit, kit_phrase, new_recovery, title, hidden)
             print("Docker acceptance OK")
         finally:
             if (home / "config.json").is_file():

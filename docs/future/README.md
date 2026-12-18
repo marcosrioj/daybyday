@@ -3,7 +3,7 @@
 ## Before using personal data
 
 1. Repeat the Docker Desktop for Linux rehearsal on native Docker Engine and macOS. Check private permissions, UID and GID mapping, loopback isolation from another machine, outbound access restrictions and volume persistence after recreation. The current profile rejects rootless remapping. ARM64 hardware still needs validation. The application has no general outbound firewall.
-2. Test recovery between Linux and macOS after moving the kit folder, without access to the original installation. Measure with a representative data volume and simulate an actual full disk and abrupt shutdown. Retention supports simulation only. Promotion requires a fresh destination and cannot replace an installation in place.
+2. Test recovery between Linux and macOS with an [encrypted kit](../operations/README.md#encrypted-recovery-kits) on physical FAT32 and exFAT USB drives, without access to the original installation. Measure with a representative data volume and simulate an actual full disk and abrupt shutdown. Retention supports simulation only. Promotion requires a fresh destination and cannot replace an installation in place.
 3. Calibrate Argon2id on the target machine and review machine keys and rollback protection. Define selective deletion and retention policies for history and audit records. Keep routines that use secrets from running while the vault is locked.
 4. Test accessibility with a screen reader and browser zoom, system sleep, physical security keys and tab expiry in real browsers. The virtual authenticator covers the protocol. The owner's hardware still needs a hands-on test.
 

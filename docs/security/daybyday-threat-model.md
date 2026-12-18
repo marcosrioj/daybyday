@@ -17,8 +17,12 @@ flowchart LR
   DB -->|dump by daybackup| Backup
   Backup -->|age and signature| Folder
   Folder -->|read-only| RestoreDrill
-  Kit -->|local path| RestoreDrill
+  Kit[Encrypted recovery kit] -->|recovery.dby| CLI
+  Owner -->|kit passphrase| CLI
+  CLI -->|age identity and verification key| RestoreDrill
+  CLI -->|vault recovery key| Verifier
   RestoreDrill --> IsolatedDatabase
+  Verifier --> IsolatedDatabase
 ```
 
 ## Priority threats
@@ -27,7 +31,8 @@ flowchart LR
 |---|---|---|
 | A hostile page tries to register the owner, capture a session or edit a task | High on a shared browser / high | Critical. Bind to loopback. Enforce Host, Origin, CSRF and local setup code checks in DayByDay.Api.Host and the session feature. Enforce owner uniqueness in the database. |
 | Another person views a tab or reuses a cookie | Medium / high | High. Check server-side lock, deadlines, request cancellation, CSP and cleanup of browser state. An open screen exposes content. |
-| An attacker steals a disk or backup and guesses the passphrase | Medium / high | High. Verify Argon2id, authenticated envelope encryption and age. Anyone with the kit and matching encrypted pair can recover without the original passphrase. Restrict kit access and protect the disk. |
+| An attacker steals a disk or backup and guesses the vault passphrase | Medium / high | High. Verify Argon2id, authenticated envelope encryption and age. The vault passphrase alone cannot decrypt a backup. |
+| Someone copies or alters a kit on a local or USB drive | Medium / high | High. Check [scrypt and authenticated encryption](README.md#keys-and-sessions) and reject tampered files. Copying the encrypted file allows offline guesses. An unlocked kit or a legacy plaintext kit and the matching backup allow recovery without the original vault passphrase. |
 | A compromised database swaps fields, authorization or a cron expression, or the backup folder supplies a hostile dump | Medium / high | High. Authenticate context and revision, sign manifests and run isolated drills without external effects. Detecting a full rollback requires an independent, current reference. |
 | An extension, hostile prompt or client with a stolen MCP key reads private notes or changes a schedule | Medium / high | High. Require an unlocked vault, validate the active grant and scope on each call, filter discovery and audit requests. The initial counts-only key has no automatic expiry. Revoke it if unused. Use short expiries for additional permissions, separate read and write scopes, and require client approval before changes. Keep proposal decisions in the web interface. |
 | A public request targets a session route, another hostname or the web interface through the connector | Medium when enabled / high | High. Keep the listener unpublished. Restrict the private listener to the exact MCP POST and configured hostname, reject cookies and cross-site requests, and check the forwarded protocol and client IP. Reject forwarded requests on the local HTTPS listener. |
@@ -37,7 +42,7 @@ flowchart LR
 
 ## Limits and review
 
-Control of the Docker daemon or root access can expose keys in use and allow program replacement. Malware in the user session and extensions with page access can capture input and visible data. Use a dedicated system account, screen locking, updates and FileVault or LUKS. Rootless Docker is appropriate only where compatible. The current [installation profile](../operations/README.md#prepare-the-machine) rejects rootless UID remapping.
+Control of the Docker daemon or root access can expose keys in use and allow program replacement. Malware in the user session and extensions with page access can capture input and visible data. Use a dedicated system account, screen locking, updates and FileVault or LUKS on the workstation's system disk. The kit drive requires no volume encryption. Rootless Docker is appropriate only where compatible. The current [installation profile](../operations/README.md#prepare-the-machine) rejects rootless UID remapping.
 
 Remote MCP requires trust in Cloudflare, the Cloudflare account administrators and the client. Cloudflare [terminates client TLS](https://developers.cloudflare.com/ssl/get-started/) and can inspect the Bearer credential and content. The connector shares a Docker network with the app and can reach its HTTPS port internally. The [ingress checks](../../dotnet/DayByDay.Api.Host/Configuration/McpIngress.cs) reject forwarded traffic on that listener even if a route overrides the Host header. Header checks protect against misrouting. They cannot establish the identity of a compromised connector or local administrator. Forwarding headers never replace the MCP key and unlocked vault checks.
 

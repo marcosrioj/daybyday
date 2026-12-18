@@ -369,7 +369,11 @@ for (const action of ["dismiss", "pagehide", "lock"]) {
       await page.goto("/");
       await expect(page.getByText(/issues a read-only MCP key/)).toBeVisible();
       await page.getByLabel("Setup code").fill("test-code");
-      await page.getByLabel("Vault recovery key").fill("test-recovery");
+      const recovery = page.getByLabel("Vault recovery key");
+      await expect(recovery).toHaveAccessibleDescription(
+        /show-key --kit "FOLDER".*kit passphrase only in the terminal/,
+      );
+      await recovery.fill("test-recovery");
       await page.getByLabel("Passphrase", { exact: true }).fill(phrase);
       await page.getByLabel("Repeat passphrase").fill(phrase);
       await page.getByRole("button", { name: "Create and open" }).click();

@@ -20,9 +20,16 @@ Uploads and recovery run on demand outside Docker using the SDK specified in [gl
 
 ## Recover without the old installation
 
-1. Gather the original recovery kit, backup UUID and public client registration. On the new machine with the project and SDK, run `dotnet run --project dotnet/DayByDay.Tools.Integrations -- onedrive download`. The lookup requires no database. Enter the UUID and the absolute, canonical path to the trusted kit. The download command needs only the public files `verify.pem` and `verify.sha256`. Never send private key material to the cloud.
-2. Review and authorize `Files.Read`. Check the account and destination, then confirm the download. The CLI verifies the backup and manifest against the kit's public key and stores them in a private temporary folder. Record the displayed path. Authenticity still depends on independent trust in the kit.
-3. With Docker ready, run `./daybyday restore --dry-run UUID --kit "/path/to/kit" --from "/temporary/folder"`. The isolated utility checks the recipient, decrypts the backup, restores it and tests opening the vault. On macOS use canonical physical paths for Docker Desktop. If the rehearsal fails, stop before promotion. Once you have checked the rehearsal, remove the temporary folder identified by the CLI.
+1. Gather the matching [recovery kit](../operations/README.md#encrypted-recovery-kits), kit passphrase, backup UUID and public client registration. On the new machine with the project, SDK and [host tools](../operations/README.md#host-packages-and-docker-access), export the public verification files to a new or empty local folder. Use the actual kit path and enter its passphrase only at the hidden prompt.
+
+   ```sh
+   KIT="$HOME/DayByDay/kit"
+   ./daybyday export-verification --kit "$KIT" --out "$HOME/DayByDay/verification"
+   ```
+
+2. Compare the displayed fingerprint with the one you recorded separately. If they match, run `dotnet run --project dotnet/DayByDay.Tools.Integrations -c Release -- onedrive download`. Enter the UUID and the absolute, canonical path to the **exported folder** containing only `verify.pem` and `verify.sha256`. The download needs no database or private key material.
+3. Review and authorize `Files.Read`. Check the account and destination, then confirm the download. The CLI verifies the backup and manifest against the kit's public key and stores them in a private temporary folder. Record the displayed path. Authenticity still depends on independent trust in the kit.
+4. With Docker ready, run `./daybyday restore --dry-run UUID --kit "$KIT" --from "/temporary/folder"` using the actual UUID and temporary path. This step uses the original kit. The isolated utility checks the recipient, decrypts the backup, restores it and tests opening the vault. On macOS use canonical physical paths for Docker Desktop. If the rehearsal fails, stop before promotion. Once you have checked the rehearsal, remove the temporary folder identified by the CLI.
 
 ## Troubleshooting and revocation
 

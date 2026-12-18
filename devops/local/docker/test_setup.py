@@ -61,7 +61,9 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("setup.sh", result.stdout)
         self.assertIn("--prerequisites-only", result.stdout)
-        self.assertIn("folder containing the file named key", result.stdout)
+        self.assertIn("local or USB drive", result.stdout)
+        self.assertIn("kit passphrase at the hidden prompts to encrypt recovery.dby", result.stdout)
+        self.assertIn("./daybyday show-key --kit FOLDER", result.stdout)
         for name in ("probes", "changes"):
             self.assertFalse((self.home / name).exists())
 
@@ -136,7 +138,7 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("Docker CLI was not found", output)
         self.assertIn("sudo may ask for your system password", output)
         self.assertIn("press Return to cancel setup", output)
-        self.assertIn("Install python3 moby-engine docker-compose docker-buildx with sudo dnf? [y/N]", output)
+        self.assertIn("Install python3 python3-cryptography moby-engine docker-compose docker-buildx with sudo dnf? [y/N]", output)
         self.assertIn("Setup cancelled", output)
         self.assertNotIn("daybyday start", output)
 
@@ -186,6 +188,59 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("daybyday start", output)
         self.assertEqual((self.home / "packages").read_text().splitlines(),
                          ["apt-get update", "apt-get install --no-remove openssl"])
+
+    def test_apt_installs_and_rechecks_the_kit_encryption_dependency(self):
+        executable(self.bin / "python3", """
+            case "$*" in
+                *version_info*) exit 0 ;;
+                '-I -B -c '*AESGCM*Scrypt*) test -f "$HOME/installed" ;;
+                *) exit 1 ;;
+            esac
+        """)
+        executable(self.bin / "apt-get", "exit 1")
+        executable(self.bin / "sudo", """
+            case "$*" in
+                'apt-get update') ;;
+                'apt-get install --no-remove python3-cryptography') : > "$HOME/installed" ;;
+                *) exit 1 ;;
+            esac
+        """)
+        status, output = self.launch(answer=b"y\n")
+        self.assertEqual(status, 0, output)
+        self.assertIn("install python3-cryptography? [y/N]", output)
+        self.assertIn("daybyday start", output)
+
+    def test_dnf_stops_when_the_selected_python_still_lacks_cryptography(self):
+        executable(self.bin / "python3", 'case "$*" in *cryptography*) exit 1 ;; esac')
+        executable(self.bin / "dnf", "exit 1")
+        executable(self.bin / "sudo", 'test "$*" = "dnf install python3-cryptography"')
+        status, output = self.launch("--prerequisites-only", answer=b"y\n")
+        self.assertNotEqual(status, 0, output)
+        self.assertIn("cannot load cryptography", output)
+        self.assertIn("rerun ./setup.sh --prerequisites-only", output)
+        self.assertNotIn("Host tools are ready", output)
+        self.assertFalse((self.home / "probes").exists())
+
+    def test_macos_uses_homebrew_python_for_cryptography(self):
+        self.env.update(SYSTEM="Darwin", CPU="arm64")
+        executable(self.bin / "python3", 'case "$*" in *cryptography*) exit 1 ;; esac')
+        executable(self.bin / "brew", """
+            case "$*" in
+                '--prefix') echo "$HOME/brew" ;;
+                'install python3 cryptography') : > "$HOME/installed" ;;
+                *) exit 1 ;;
+            esac
+        """)
+        executable(self.home / "brew/bin/python3", """
+            case "$*" in
+                *cryptography*) test -f "$HOME/installed" ;;
+                *) exit 0 ;;
+            esac
+        """)
+        status, output = self.launch(answer=b"y\n")
+        self.assertEqual(status, 0, output)
+        self.assertIn("Install python3 cryptography with Homebrew?", output)
+        self.assertIn("daybyday start", output)
 
     def test_macos_can_install_missing_openssl_and_continue(self):
         self.env["SYSTEM"] = "Darwin"

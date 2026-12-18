@@ -88,7 +88,7 @@ export function Access({
           <h1>{setup ? "Create my vault" : "Unlock"}</h1>
           <p>
             {setup
-              ? "Use the terminal code and the contents of the “key” file in your recovery kit. Never share the contents of “identity”."
+              ? "Enter the setup code from your terminal."
               : "Enter your passphrase to open your calendar, tasks and notes."}
           </p>
           <form
@@ -112,11 +112,18 @@ export function Access({
                   Vault recovery key
                   <input
                     name="recoveryKey"
+                    aria-describedby="recovery-key-help"
                     required
                     type="password"
                     autoComplete="off"
                   />
                 </label>
+                <p id="recovery-key-help" className="hint">
+                  To see your recovery key, run this in the project folder.
+                  Replace FOLDER with the full path to your kit.
+                  <code>./daybyday show-key --kit "FOLDER"</code>
+                  Enter your kit passphrase only in the terminal.
+                </p>
               </>
             )}
             <label>
@@ -134,8 +141,8 @@ export function Access({
               <>
                 <ContextHint>
                   Choose 16 to 256 characters with at least 6 distinct
-                  characters. Use a phrase different from your computer
-                  password.
+                  characters. Keep your vault passphrase separate from your kit
+                  passphrase and computer password.
                 </ContextHint>
                 <label>
                   Repeat passphrase

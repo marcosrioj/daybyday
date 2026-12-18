@@ -14,7 +14,7 @@ From the repository root, run the [guided installer](docs/operations/README.md#g
 ./setup.sh
 ```
 
-1. Approve any missing host tools. Choose separate private folders for your recovery kit and encrypted backups. Both can be on this computer.
+1. Approve any missing host tools. Choose separate folders for your recovery kit and backups. The kit can go on this computer or an **unencrypted USB drive**. Choose and confirm a separate **kit passphrase**. DayByDay encrypts the kit in one file, `recovery.dby`.
 2. The terminal shows the **setup code** once. [Configure browser trust](docs/operations/README.md#trust-https) using the certificate fingerprint and press Return to start DayByDay.
 3. Wait for the HTTPS check, then open [https://localhost:7443/](https://localhost:7443/). Setup has already started the services.
 
@@ -22,11 +22,17 @@ Setup restores dependencies, publishes .NET in Release, packages the production 
 
 ## Create my vault
 
+Run the `show-key` command printed by setup in a private terminal. For the default folder, use the command below. For a USB drive, substitute the [kit folder](docs/operations/README.md#encrypted-recovery-kits) you chose. Enter the **kit passphrase** only at the hidden terminal prompt.
+
+```sh
+./daybyday show-key --kit "$HOME/DayByDay/kit"
+```
+
 | Field | What to enter |
 |---|---|
 | **Setup code** | The 64-character code printed by the installer or [generated before registration](#setup-code-and-recovery-key). |
-| **Vault recovery key** | The contents of the file named `key` in the selected kit folder. The default path is `~/DayByDay/kit/key`. |
-| **Passphrase** | Choose a unique phrase of 16–256 characters with at least six distinct characters. Use a different phrase from your computer password. |
+| **Vault recovery key** | The key displayed by `show-key`. |
+| **Passphrase** | Choose a unique vault passphrase of 16–256 characters with at least six distinct characters. Keep it separate from your kit passphrase and computer password. |
 | **Repeat passphrase** | Enter the same phrase again. |
 
 Select **Create and open**. The browser shows the MCP key once. It reads today's counts until replaced or revoked under **Settings → MCP access**. The vault must be unlocked for MCP access. [Remote access through Cloudflare Tunnel](docs/integrations/cloudflare-tunnel.md) is optional and exposes only MCP.
@@ -38,8 +44,8 @@ Select **Create and open**. The browser shows the MCP key once. It reads today's
 | Choice | Result |
 |---|---|
 | **0** or Return | Keep the current setup code and recovery key. |
-| **1** | Verify the selected kit's `key` file and issue a new setup code. |
-| **2** | Generate a recovery kit in a new or empty folder and display a new setup code. No previous key is required. |
+| **1** | Unlock the existing kit, verify its recovery key and issue a new setup code. |
+| **2** | Generate an encrypted kit in a new or empty folder and display a new setup code. No previous key is required. |
 
 To generate a new key directly, choose a new or empty folder and confirm when prompted.
 
@@ -47,7 +53,9 @@ To generate a new key directly, choose a new or empty folder and confirm when pr
 ./daybyday setup-code --new-kit "$HOME/DayByDay/kit"
 ```
 
-Generating a [new kit](docs/operations/README.md#setup-code-and-recovery-key) briefly restarts the app. The old code and key stop working for registration. Enter the new code and the contents of the new `key` file in the [two browser fields](#create-my-vault). Once a vault exists, these setup options are unavailable.
+Generating a [new kit](docs/operations/README.md#setup-code-and-recovery-key) briefly restarts the app. The old code and key stop working for registration. Use the new code and run `show-key` on the new folder to [create your vault](#create-my-vault). Once a vault exists, these setup options are unavailable.
+
+**Already have an older plaintext kit?** [Make an encrypted copy](docs/operations/README.md#encrypt-an-existing-kit) with `encrypt-kit`. This preserves your keys and works after vault creation. The original files stay unchanged and readable.
 
 ## Individual commands
 
@@ -63,7 +71,10 @@ Run only the command you need. The examples use the default folders. See [what e
 | Apply EF migrations and grants with the app and backup worker stopped | `./daybyday migrate` |
 | Start the installed release, including migrations | `./daybyday up` |
 | Find the web address and check services and MCP | `./daybyday status` |
+| Show the recovery key for the browser | `./daybyday show-key --kit "$HOME/DayByDay/kit"` |
 | Verify the vault recovery key offline without displaying it | `./daybyday check-key --kit "$HOME/DayByDay/kit"` |
+| Encrypt a copy of an existing kit | `./daybyday encrypt-kit --kit "$HOME/DayByDay/kit" --new-kit "$HOME/DayByDay/encrypted-kit"` |
+| Export only the public [backup verification files](docs/integrations/onedrive.md#recover-without-the-old-installation) | `./daybyday export-verification --kit "$HOME/DayByDay/kit" --out "$HOME/DayByDay/verification"` |
 | Issue a new setup code with the existing recovery key | `./daybyday setup-code --kit "$HOME/DayByDay/kit"` |
 | Generate a new recovery kit and setup code | `./daybyday setup-code --new-kit "$HOME/DayByDay/kit"` |
 | Lock the vault | `./daybyday lock` |

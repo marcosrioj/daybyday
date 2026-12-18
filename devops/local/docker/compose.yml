@@ -162,16 +162,6 @@ services:
         target: /backups
         read_only: true
         bind: {create_host_path: false}
-      - type: bind
-        source: "${DAY_IDENTITY:-${DAY_HOME}/config.json}"
-        target: /kit/identity
-        read_only: true
-        bind: {create_host_path: false}
-      - type: bind
-        source: "${DAY_PUBLIC:-${DAY_HOME}/config.json}"
-        target: /kit/verify.pem
-        read_only: true
-        bind: {create_host_path: false}
 
 networks:
   local:

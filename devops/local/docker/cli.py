@@ -10,6 +10,7 @@ import os
 import platform
 import re
 import secrets
+import shlex
 import shutil
 import socket
 import ssl
@@ -24,6 +25,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+# The isolated interpreter excludes even the script's own directory.
+if sys.flags.isolated:
+    sys.path.insert(0, str(HERE))
+import recovery_kit
+
 REPO = HERE.parents[2]
 HOME = Path(os.getenv("DAY_HOME", Path.home() / ".local/share/daybyday"))
 DEFAULT_BACKUPS = Path.home() / "DayByDay/backups"
@@ -59,16 +65,27 @@ def validate(path, *, private=True, exists=True, empty=False):
     if exists or path.exists():
         check(path.is_dir(), "Missing or invalid folder.")
         if private:
-            check(path.stat().st_uid == os.getuid() and path.stat().st_mode & 0o777 == 0o700,
-                  "You must own the private folder and set its permissions to 0700.")
+            check(path.stat().st_uid == os.getuid(), "Choose a configuration or backup folder owned by your account.")
+            check(empty or path.stat().st_mode & 0o777 == 0o700,
+                  "The configuration or backup folder is accessible to other accounts. Check its permissions.")
         if empty:
             check(not any(path.iterdir()), "Choose a new or empty folder.")
 
 
-def make_dir(path):
-    validate(path, exists=False, empty=True)
+def make_dir(path, *, private=True):
+    validate(path, private=private, exists=False, empty=True)
     path.mkdir(parents=True, mode=0o700, exist_ok=True)
-    validate(path)
+    if private:
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            check(os.fstat(fd).st_uid == os.getuid() and not os.listdir(fd),
+                  "Choose a new or empty private folder owned by your account.")
+            if os.fstat(fd).st_mode & 0o777 != 0o700:
+                os.fchmod(fd, 0o700)
+        finally:
+            os.close(fd)
+    validate(path, private=private)
+    check(os.access(path, os.W_OK | os.X_OK), "Cannot write to the selected folder. Check that the drive is writable.")
 
 
 def separate(*paths):
@@ -131,11 +148,81 @@ def generate_identity():
     return secret, recipient
 
 
-def write_kit(folder, recovery, identity, public):
-    write(folder / "key", base64.b64encode(recovery))
-    write(folder / "identity", identity)
-    write(folder / "verify.pem", public)
-    write(folder / "verify.sha256", sha(public))
+def new_kit_passphrase():
+    print("Choose a separate passphrase for the encrypted recovery kit. You will need it to open the kit.")
+    print("Use 16 to 256 characters with at least six distinct characters. DayByDay cannot reset it.")
+    phrase = read_hidden("Enter a new kit passphrase")
+    check(16 <= len(phrase.strip()) and len(phrase) <= 256 and len(set(phrase)) >= 6,
+          "Use 16 to 256 characters with at least six distinct characters.")
+    check(phrase == read_hidden("Repeat the new kit passphrase"), "The kit passphrases do not match.")
+    return phrase
+
+
+def open_kit(folder, *, key_only=False):
+    validate(folder, private=False)
+    bundle = folder / recovery_kit.NAME
+    if os.path.lexists(bundle):
+        data = recovery_kit.read_file(bundle)
+        material = recovery_kit.decrypt(data, read_hidden("Enter the kit passphrase for recovery.dby"))
+        return material.recovery if key_only else material
+    if not os.path.lexists(folder / "key"):
+        reason = "The kit folder is empty." if not any(folder.iterdir()) else "The kit folder has no recovery.dby or 'key' file."
+        raise SystemExit(f"{reason} Expected {bundle}")
+    print("This legacy kit is unencrypted. Use ./daybyday encrypt-kit to make an encrypted copy.")
+    if key_only:
+        return recovery_kit.decode_key(recovery_kit.read_file(folder / "key", 256))
+    return recovery_kit.legacy(folder)
+
+
+def write_kit_file(path, data, undo):
+    # Exclusive creation works on drives without hard links. Never remove a replacement file.
+    def remove_created(created):
+        try:
+            if os.path.samestat(created, path.lstat()):
+                path.unlink()
+        except FileNotFoundError:
+            pass
+
+    try:
+        with path.open("xb") as file:
+            undo.callback(remove_created, os.fstat(file.fileno()))
+            file.write(data)
+            file.flush()
+            os.fsync(file.fileno())
+        check(recovery_kit.read_file(path) == data, "Could not verify the saved kit file.")
+    except OSError:
+        raise SystemExit("Could not write the kit file. Check free space and write access on the selected drive.") from None
+
+
+def write_kit(folder, material, passphrase, undo):
+    encrypted = recovery_kit.encrypt(material, passphrase)
+    write_kit_file(folder / recovery_kit.NAME, encrypted, undo)
+
+
+def copy_kit(args):
+    public_only = args.command == "export-verification"
+    target = args.out if public_only else args.new_kit
+    validate(target, private=False, exists=False, empty=True)
+    paths = [args.kit, target, HOME]
+    if (HOME / "config.json").is_file():
+        paths.append(Path(load(incomplete=True)["backups"]))
+    separate(*paths)
+    material = open_kit(args.kit)
+    if not public_only:
+        phrase = new_kit_passphrase()
+    make_dir(target, private=False)
+    separate(*paths)
+    with ExitStack() as undo:
+        if public_only:
+            write_kit_file(target / "verify.pem", material.public, undo)
+            write_kit_file(target / "verify.sha256", material.fingerprint.encode(), undo)
+            print("Exported only the public verification files to", target)
+        else:
+            write_kit(target, material, phrase, undo)
+            print("Encrypted copy saved to", target / recovery_kit.NAME)
+            print("The original files and keys are unchanged. Any existing plaintext copies remain unencrypted.")
+        undo.pop_all()
+    print("Backup verification key • SHA-256 fingerprint", material.fingerprint)
 
 
 def settings(home, conf):
@@ -144,8 +231,6 @@ def settings(home, conf):
                       DAY_GID=str(os.getgid()), DAY_RECIPIENT_ID=conf["recipient"], DAY_MCP_HOSTNAME="")
     os.environ.pop("COMPOSE_PROFILES", None)
     os.environ.pop("DAY_SOURCE", None)
-    os.environ.pop("DAY_IDENTITY", None)
-    os.environ.pop("DAY_PUBLIC", None)
     os.environ.pop("DAY_MIGRATOR", None)
 
 
@@ -228,13 +313,31 @@ def check_mount():
 def prepare(home, backups, kit, hours, *, recover=None, dry=False):
     separate(home, backups, kit)
     for directory in (home, backups, kit):
-        validate(directory, exists=False, empty=True)
+        validate(directory, private=directory != kit, exists=False, empty=True)
     check(1 <= hours <= 168, "Choose a backup interval between 1 and 168 hours.")
     for directory in (home, backups, kit):
-        make_dir(directory)
+        make_dir(directory, private=directory != kit)
     # Recheck file identities before writing any keys into newly created folders.
     separate(home, backups, kit)
     enough(backups)
+    passphrase = None if dry else new_kit_passphrase()
+    # A failed USB write must leave an empty configuration folder for the next attempt.
+    with tempfile.TemporaryDirectory(dir=home) as staging, ExitStack() as undo:
+        stage = Path(staging)
+        code, recipient = prepare_credentials(stage, kit, recover, passphrase, undo)
+        conf = dict(backups=str(backups), project="daybyday-" + secrets.token_hex(8),
+                    hours=hours, recipient=recipient)
+        write(stage / "config.json", json.dumps(conf))
+        for name in ("app", "backup", "postgres", "migrator", "config.json"):
+            check(not os.path.lexists(home / name), "Installation folder changed during setup.")
+            (stage / name).rename(home / name)
+            undo.callback((home / name).rename, stage / name)
+        undo.pop_all()
+    settings(home, conf)
+    return code
+
+
+def prepare_credentials(home, kit, recover, passphrase, undo):
     app, backup, pg, migration = (home / part for part in ("app", "backup", "postgres", "migrator"))
     for path in (app, backup, pg, migration):
         path.mkdir()
@@ -244,12 +347,8 @@ def prepare(home, backups, kit, hours, *, recover=None, dry=False):
         write(pg / name, password)
         if directory:
             write(directory / "database", password)
-    if dry:
-        conf = dict(backups=str(backups), project="daybyday-" + secrets.token_hex(8),
-                    hours=hours, recipient="unused")
-        write(home / "config.json", json.dumps(conf))
-        settings(home, conf)
-        return
+    if passphrase is None:
+        return None, "unused"
     issue(app)
     machine = base64.b64encode(secrets.token_bytes(32))
     bootstrap = secrets.token_hex(32)
@@ -263,12 +362,8 @@ def prepare(home, backups, kit, hours, *, recover=None, dry=False):
     public = openssl("pkey", "-in", backup / "sign.pem", "-pubout")
     for path in (app, backup):
         write(path / "verify.pem", public)
-    write_kit(kit, recovery, identity, public)
-    conf = dict(backups=str(backups), project="daybyday-" + secrets.token_hex(8),
-                hours=hours, recipient=sha(recipient))
-    write(home / "config.json", json.dumps(conf))
-    settings(home, conf)
-    return bootstrap
+    write_kit(kit, recovery_kit.Material(recovery, identity, public), passphrase, undo)
+    return bootstrap, sha(recipient)
 
 
 def setup(args):
@@ -282,7 +377,7 @@ def setup(args):
         return
     check(args.kit and sys.stdin.isatty() and sys.stdout.isatty(),
           'Use a private terminal and specify a new or empty folder with --kit "$HOME/DayByDay/kit".')
-    validate(args.kit, exists=False, empty=True)
+    validate(args.kit, private=False, exists=False, empty=True)
     docker_ready()
     build()
     create_installation(args.kit, args.backups or DEFAULT_BACKUPS, args.hours)
@@ -294,16 +389,15 @@ def create_installation(kit, backups, hours):
     secret = prepare(HOME, backups, kit, hours)
     show_setup_code(secret, kit)
     print("Backup verification key • SHA-256 fingerprint")
-    print(sha(read(kit / "verify.pem")))
+    print(sha(read(HOME / "app/verify.pem")))
     show_certificate()
 
 
 def show_setup_code(secret, kit):
     print("Setup code (64 characters, shown once)")
     print(secret)
-    print("Vault recovery key • File")
-    print(kit / "key")
-    print("Enter the file contents in the browser's Vault recovery key field.")
+    print("In a private terminal, run this command for the browser's Vault recovery key field.")
+    print("./daybyday show-key --kit", shlex.quote(str(kit)))
     print("Choose your own passphrase in the browser and enter it twice.")
 
 
@@ -556,7 +650,25 @@ def maintain(home, operation, data):
             os.environ.pop("DAY_MIGRATOR", None)
 
 
-def recovery(args):
+def restore_backup(identifier, material):
+    # The image already reads DAY_KIT. Supply only the two files it needs on its private tmpfs.
+    # Keep the vault recovery key, the kit passphrase and the USB drive out of this service.
+    script = """
+        umask 077
+        export DAY_KIT=/tmp/kit
+        mkdir "$DAY_KIT"
+        read -r identity
+        read -r public
+        printf %s "$identity" | base64 -d > "$DAY_KIT/identity"
+        printf %s "$public" | base64 -d > "$DAY_KIT/verify.pem"
+        exec python3 -IB /opt/day/backup.py restore "$1"
+    """
+    data = base64.b64encode(material.identity) + b"\n" + base64.b64encode(material.public) + b"\n"
+    compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "sh", "recovery",
+            "-ec", script, "sh", identifier, data=data)
+
+
+def recovery(args, *, material=None):
     previous = None
     source = args.source
     if source is None:
@@ -565,31 +677,24 @@ def recovery(args):
     check(source.is_dir(), "Backup folder not found. Use --from with the folder containing the .age and .json files.")
     check(args.kit.is_dir(), "Use --kit with the original recovery kit folder for this backup.")
     validate(source)
-    validate(args.kit)
+    validate(args.kit, private=False)
     separate(source, args.kit)
     identifier = str(args.id)
     for ext in ("age", "json"):
         file = source / f"{identifier}.{ext}"
         check(file.is_file() and not file.is_symlink(),
               f"Missing or invalid {file.name}. Check the backup ID and source folder (--from).")
-    print("Reading key, identity, verify.pem and verify.sha256 from the original kit folder (--kit).")
-    identity = args.kit / "identity"
-    check(identity.is_file() and not identity.is_symlink(), "Missing or invalid identity file in the --kit folder.")
-    check(sha(read(args.kit / "verify.pem")) == read(args.kit / "verify.sha256").decode(),
-          "Recovery kit fingerprint mismatch.")
-    recovery_key = read(args.kit / "key").strip()
-    try:
-        raw = base64.b64decode(recovery_key, validate=True)
-    except ValueError:
-        raw = b""
-    check(len(raw) == 32, "Invalid key file. Use the original recovery kit for this backup.")
+    if material is None:
+        material = open_kit(args.kit)
+    print("Backup verification key • SHA-256 fingerprint", material.fingerprint)
+    recovery_key = material.key
     password = None
     if args.promote:
         check(args.new_home and args.new_kit and args.backups and sys.stdin.isatty(),
               "Promotion requires --new-home, --new-kit, --backups and an interactive terminal.")
         separate(source, args.kit, args.new_home, args.new_kit, args.backups)
         for folder in (args.new_home, args.new_kit, args.backups):
-            validate(folder, exists=False, empty=True)
+            validate(folder, private=folder != args.new_kit, exists=False, empty=True)
         if (HOME / "config.json").exists():
             installed = load()
             separate(HOME, Path(installed["backups"]), args.new_home, args.new_kit, args.backups)
@@ -616,21 +721,17 @@ def recovery(args):
         home = args.new_home if args.promote else base / "installation"
         backups = args.backups if args.promote else base / "backups"
         kit = args.new_kit if args.promote else base / "kit"
-        prepare(home, backups, kit, 6, recover=raw, dry=args.dry_run)
+        prepare(home, backups, kit, 6, recover=material.recovery, dry=args.dry_run)
         write(home / "restoring", identifier)
-        # Mount only the age identity and trusted verification key. The data
-        # recovery key goes to the isolated verifier exclusively on stdin.
-        read(identity)
-        os.environ.update(DAY_SOURCE=str(source), DAY_IDENTITY=str(identity),
-                          DAY_PUBLIC=str(args.kit / "verify.pem"))
+        os.environ["DAY_SOURCE"] = str(source)
         try:
             migrate()
-            run = ("run", "--rm", "--no-deps", "-T")
-            compose(*run, "recovery", "restore", identifier)
-            compose(*run, "migrate", "--verify-kit", data=recovery_key + b"\n")
+            restore_backup(identifier, material)
+            compose("run", "--rm", "--no-deps", "-T", "migrate", "--verify-kit", data=recovery_key + b"\n")
             if args.promote:
                 maintain(home, "--recover-kit", recovery_key + b"\n" + password.encode() + b"\n")
                 (home / "restoring").unlink()
+                print("New backup verification key • SHA-256 fingerprint", sha(read(home / "app/verify.pem")))
                 print("Set DAY_HOME to the --new-home folder, "
                       "configure browser trust and run ./daybyday up.")
             print("Restore and vault unlock verified.")
@@ -647,8 +748,8 @@ def recovery(args):
 
 def rotate(kit):
     check(sys.stdin.isatty(), "Run ./daybyday rotate-key in a private interactive terminal.")
-    check((kit / "key").is_file(), "Use --kit with the existing recovery kit folder containing the 'key' file.")
-    validate(kit)
+    material = open_kit(kit)
+    verify_recovery_key(material.recovery)
     docker_ready()
 
     def running(service):
@@ -665,12 +766,12 @@ def rotate(kit):
         result = compose("run", "--rm", "--no-deps", "-T", "backup", "fresh", capture=True)
         identifier = uuid.UUID(result.decode().strip())
         print("Pre-rotation backup", identifier)
-        recovery(argparse.Namespace(id=identifier, source=None, kit=kit, promote=False, dry_run=True))
+        recovery(argparse.Namespace(id=identifier, source=None, kit=kit, promote=False, dry_run=True), material=material)
         load()
         require_stopped()
         print("Rotation re-encrypts your data and revokes the MCP key. Your passphrase and recovery kit stay the same.")
         phrase = read_hidden("Enter your current vault passphrase to authorize rotation")
-        recovery_key = read(kit / "key").strip()
+        recovery_key = material.key
         maintain(HOME, "--rotate-key",
                  str(identifier).encode() + b"\n" + phrase.encode() + b"\n" + recovery_key + b"\n")
         print("Data key rotated. Run ./daybyday up, unlock the vault and run ./daybyday backup.")
@@ -739,12 +840,12 @@ def prepare_docker():
         raise SystemExit("Docker is unavailable. Check docker info as your own account and rerun ./setup.sh.") from None
 
 
-def ask_folder(label, default, *others):
+def ask_folder(label, default, *others, private=True):
     while True:
         entry = input(f"{label} [{default}] ").strip()
         try:
             folder = Path(entry).expanduser() if entry else default
-            validate(folder, exists=False, empty=True)
+            validate(folder, private=private, exists=False, empty=True)
             separate(folder, *others)
             return folder
         except SystemExit as error:
@@ -763,10 +864,10 @@ def default_data_folder():
 def installation_options():
     validate(HOME, exists=False, empty=True)
     print("First installation • Enter folder paths only. Use an absolute path or ~/ without shell quotes.")
-    print("Choose separate, new or empty private folders. Press Return to accept each suggested path.")
-    print("DayByDay will create the recovery kit in the first folder.")
+    print("Choose separate, new or empty folders. Press Return to accept each suggested path.")
+    print("The kit file is encrypted. Choose a folder on this computer or a USB drive, even an unencrypted drive.")
     base = default_data_folder()
-    kit = ask_folder("Recovery kit folder (new or empty)", base / "kit", HOME)
+    kit = ask_folder("Recovery kit folder (new or empty)", base / "kit", HOME, private=False)
     backups = ask_folder("Encrypted backup folder (new or empty)", base / "backups", HOME, kit)
     while True:
         value = input("Hours between automatic backups, 1 to 168 [6] ").strip() or "6"
@@ -787,27 +888,23 @@ def database_volume_exists(project):
 
 
 def check_recovery_key(kit):
-    validate(HOME / "app")
     check(kit.is_absolute(), "Enter the absolute path to the existing kit folder. Never paste a recovery key here.")
     check(not kit.is_file(), "You selected a file. Use the containing folder as --kit and leave off the filename.")
     check(kit.is_dir(), "Recovery kit folder not found.")
-    validate(kit)
     separate(HOME, kit)
-    key = kit / "key"
-    if not key.is_file():
-        reason = "The kit folder is empty." if not any(kit.iterdir()) else "The kit folder has no 'key' file."
-        raise SystemExit(f"{reason} Expected {key}")
-    check(key.stat().st_size <= 256, "Invalid recovery key.")
-    try:
-        raw = base64.b64decode(read(key).strip(), validate=True)
-    except ValueError:
-        raise SystemExit("Invalid recovery key.") from None
+    raw = open_kit(kit, key_only=True)
+    verify_recovery_key(raw)
+    return raw
+
+
+def verify_recovery_key(raw):
+    validate(HOME / "app")
     check(len(raw) == 32 and secrets.compare_digest(sha(raw).encode(), read(HOME / "app/recovery.sha256")),
           "The recovery key does not match this installation.")
 
 
 def select_kit(kit):
-    print("DayByDay reads the file named 'key' inside the existing recovery kit folder.")
+    print("Select the existing kit folder. Encrypted kits require their kit passphrase.")
     print("Enter the key contents only in the browser.")
     if kit is None:
         check(sys.stdin.isatty() and sys.stdout.isatty(),
@@ -818,16 +915,16 @@ def select_kit(kit):
             entry = input(f"Recovery kit folder (existing) [{default}] ").strip()
             try:
                 kit = Path(entry).expanduser() if entry else default
-                check_recovery_key(kit)
+                raw = check_recovery_key(kit)
                 break
             except SystemExit as error:
                 print(error)
             except (RuntimeError, OSError, ValueError):
                 print("Could not read the kit. Check the folder path and file permissions.")
     else:
-        check_recovery_key(kit)
-    print("Verified the vault recovery key in", kit / "key")
-    return kit
+        raw = check_recovery_key(kit)
+    print("Verified the vault recovery key in", kit)
+    return kit, raw
 
 
 def require_uninitialized():
@@ -866,12 +963,12 @@ def activate_new_kit(kit, conf):
     code = secrets.token_hex(32)
     updated = {**conf, "recipient": sha(recipient)}
     require_uninitialized()
-    make_dir(kit)
+    passphrase = new_kit_passphrase()
+    make_dir(kit, private=False)
     separate(HOME, Path(conf["backups"]), kit)
-    with (tempfile.TemporaryDirectory(dir=kit) as files, tempfile.TemporaryDirectory(dir=HOME) as stage,
-          ExitStack() as worker, ExitStack() as undo):
-        files, stage = Path(files), Path(stage)
-        write_kit(files, recovery, identity, public)
+    with tempfile.TemporaryDirectory(dir=HOME) as stage, ExitStack() as worker, ExitStack() as undo:
+        stage = Path(stage)
+        write_kit(kit, recovery_kit.Material(recovery, identity, public), passphrase, undo)
 
         def replace(path, value):
             original = stage / path.name
@@ -880,16 +977,6 @@ def activate_new_kit(kit, conf):
             write(pending, value)
             pending.replace(path)
             undo.callback(original.replace, path)
-
-        def remove_link(source, destination):
-            if destination.is_file() and not destination.is_symlink() and source.samefile(destination):
-                destination.unlink()
-
-        # Publish without overwriting, and only remove our own links on failure.
-        for source in files.iterdir():
-            destination = kit / source.name
-            os.link(source, destination)
-            undo.callback(remove_link, source, destination)
 
         # Block new registrations with an undisclosed code and drain requests that read the old one.
         replace(app / "bootstrap.sha256", sha(code.encode()))
@@ -912,8 +999,9 @@ def offer_new_kit(kit=None):
     conf = load()
     backups = Path(conf["backups"])
     if kit is None:
-        kit = ask_folder("New recovery kit folder (new or empty)", default_data_folder() / "kit", HOME, backups)
-    validate(kit, exists=False, empty=True)
+        kit = ask_folder("New recovery kit folder (new or empty)", default_data_folder() / "kit", HOME, backups,
+                         private=False)
+    validate(kit, private=False, exists=False, empty=True)
     separate(HOME, backups, kit)
     print("New recovery kit folder", kit)
     print("The previous key and setup code will no longer work for registration.")
@@ -931,7 +1019,7 @@ def offer_new_kit(kit=None):
         code = activate_new_kit(kit, conf)
     show_setup_code(code, kit)
     print("Backup verification key • SHA-256 fingerprint")
-    print(sha(read(kit / "verify.pem")))
+    print(sha(read(HOME / "app/verify.pem")))
 
 
 def offer_setup_code(kit=None, new_kit=None):
@@ -954,7 +1042,7 @@ def offer_setup_code(kit=None, new_kit=None):
     if new_kit is not None:
         return offer_new_kit(new_kit)
     try:
-        kit = select_kit(kit)
+        kit, raw = select_kit(kit)
     except SystemExit as error:
         raise SystemExit(f"{error}\nSetup code unchanged. For a new kit, run ./daybyday setup-code --new-kit FOLDER.") from None
     print("The previous setup code will stop working. Your recovery key will stay the same.")
@@ -966,7 +1054,7 @@ def offer_setup_code(kit=None, new_kit=None):
         secret = secrets.token_hex(32)
         staged = Path(tmp) / "bootstrap.sha256"
         write(staged, sha(secret.encode()))
-        check_recovery_key(kit)
+        verify_recovery_key(raw)
         require_uninitialized()
         staged.replace(HOME / "app/bootstrap.sha256")
     show_setup_code(secret, kit)
@@ -978,7 +1066,7 @@ def show_launch_result(initialized, *, existing):
     if initialized is False:
         if existing:
             offer_setup_code()
-        print("Create your vault with your saved setup code, a new passphrase and the contents of the kit's key file.")
+        print("Create your vault with your saved setup code, the recovery key from ./daybyday show-key and a new vault passphrase.")
         print("Save the MCP key when the app shows it. It reads only today's counts and has no automatic expiry.")
     else:
         print("Your vault already exists. Use your passphrase to unlock it in the browser.")
@@ -1074,8 +1162,18 @@ def command_parser():
         retention.add_argument("--" + label, type=int, default=default, help=f"1 to 3650, default {default}")
     backup_id = "Backup UUID from ./daybyday status"
     command("verify", "Verify a local backup and its signed manifest.").add_argument("id", type=uuid.UUID, help=backup_id)
-    existing_kit = "Absolute path to the existing recovery kit folder containing the file named 'key'."
-    new_kit = "New or empty private folder where DayByDay will create the recovery kit."
+    existing_kit = "Absolute path to the existing recovery kit folder. Enter the kit passphrase when prompted."
+    new_kit = "New or empty folder for the encrypted recovery.dby file on a local or USB drive."
+    command("show-key", "Show the verified recovery key for vault creation in a private terminal.",
+            details="Omit --kit to choose a folder interactively.").add_argument(
+        "--kit", type=Path, metavar="FOLDER", help=existing_kit)
+    encrypt = command("encrypt-kit", "Save an encrypted copy of an existing kit without replacing its keys.",
+                      details="The original files remain unchanged. Use a separate destination.")
+    encrypt.add_argument("--kit", type=Path, required=True, help=existing_kit)
+    encrypt.add_argument("--new-kit", type=Path, required=True, help=new_kit)
+    export = command("export-verification", "Export only the public backup verification files for OneDrive downloads.")
+    export.add_argument("--kit", type=Path, required=True, help=existing_kit)
+    export.add_argument("--out", type=Path, required=True, help="New or empty folder for the public files.")
     command("check-key", "Verify the vault recovery key offline without displaying it.",
             details="Omit --kit to choose a folder interactively.").add_argument(
         "--kit", type=Path, metavar="FOLDER", help=existing_kit)
@@ -1121,7 +1219,15 @@ def main():
         return setup(args)
     if cmd == "restore":
         return recovery(args)
+    if cmd in ("encrypt-kit", "export-verification"):
+        return copy_kit(args)
     conf = load(incomplete=cmd in ("status", "down") or (cmd == "tunnel" and args.action != "configure"))
+    if cmd == "show-key":
+        check(sys.stdin.isatty() and sys.stdout.isatty(), "Use a private interactive terminal to display the recovery key.")
+        _, raw = select_kit(args.kit)
+        print("Vault recovery key (copy this value into the browser)")
+        print(base64.b64encode(raw).decode("ascii"))
+        return
     if cmd == "check-key":
         select_kit(args.kit)
         return

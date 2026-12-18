@@ -39,7 +39,10 @@ case "${1-}" in
         printf '%s\n' 'Usage: ./setup.sh [--prerequisites-only]' \
             'By default, prepare and start the local production release on Linux or macOS.' \
             'Before vault creation, choose a new recovery kit and setup code or replace the code only.' \
-            'For code-only replacement, select the folder containing the file named key.' \
+            'Choose a new or empty folder on a local or USB drive. The drive can remain unencrypted.' \
+            'Enter a separate kit passphrase at the hidden prompts to encrypt recovery.dby.' \
+            'For code-only replacement, select your existing kit folder.' \
+            'Run ./daybyday show-key --kit FOLDER to display the vault recovery key for the browser.' \
             'Use --prerequisites-only to check and install host tools without building or starting DayByDay.' \
             'Run in a private terminal. Set DAY_HOME to select an installation.' \
             'Missing system packages and service restarts require confirmation.'
@@ -59,6 +62,11 @@ root=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
 
 has_python() {
     python3 -I -B -c 'import sys; sys.exit(sys.version_info < (3,10))' 2>/dev/null
+}
+
+has_cryptography() {
+    python3 -I -B -c 'from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.scrypt import Scrypt' 2>/dev/null
 }
 
 has_openssl() {
@@ -101,9 +109,17 @@ if [ "$prerequisites_only" = true ]; then
 else
     printf '%s\n' 'DayByDay • Guided production setup'
 fi
-printf '%s\n' 'Checking Python 3.10+, OpenSSL 3 and the Docker CLI with Compose and Buildx...'
+printf '%s\n' 'Checking Python 3.10+ with cryptography, OpenSSL 3 and the Docker CLI with Compose and Buildx...'
 set --
-has_python || set -- "$@" python3
+if ! has_python || ! has_cryptography; then
+    if [ "$system" = Darwin ]; then
+        # Homebrew builds cryptography for its own Python interpreters.
+        set -- "$@" python3 cryptography
+    else
+        has_python || set -- "$@" python3
+        set -- "$@" python3-cryptography
+    fi
+fi
 if ! has_openssl; then
     if [ "$system" = Darwin ]; then set -- "$@" openssl@3; else set -- "$@" openssl; fi
 fi
@@ -131,22 +147,23 @@ if [ "$#" -gt 0 ] || [ "$need_docker" = true ]; then
     elif command -v apt-get >/dev/null 2>&1; then
         packages="$*"
         if [ "$need_docker" = true ]; then packages="${packages:+$packages, }Docker Engine, Compose and Buildx"; fi
-        printf '%s\n' 'sudo may ask for your system password. Keep your vault passphrase private.'
+        printf '%s\n' 'sudo may ask for your system password. Keep your kit and vault passphrases private.'
         confirm_install "Use sudo to refresh APT package lists and install $packages?"
         sudo apt-get update
         if [ "$#" -gt 0 ]; then sudo apt-get install --no-remove "$@"; fi
         if [ "$need_docker" = true ]; then install_docker_apt; fi
     elif command -v dnf >/dev/null 2>&1; then
         if [ "$need_docker" = true ]; then set -- "$@" moby-engine docker-compose docker-buildx; fi
-        printf '%s\n' 'sudo may ask for your system password. Keep your vault passphrase private.'
+        printf '%s\n' 'sudo may ask for your system password. Keep your kit and vault passphrases private.'
         confirm_install "Install $* with sudo dnf?"
         sudo dnf install "$@"
     else
-        stop_setup "Install Python 3.10+, OpenSSL 3 and Docker Engine 28+ with Compose and Buildx, then rerun $retry."
+        stop_setup "Install Python 3.10+ with cryptography, OpenSSL 3 and Docker Engine 28+ with Compose and Buildx, then rerun $retry."
     fi
 fi
 
 has_python || stop_setup "Put Python 3.10 or newer on PATH, then rerun $retry."
+has_cryptography || stop_setup "The selected Python cannot load cryptography for kit encryption. Put a Python 3.10+ installation with cryptography first on PATH, then rerun $retry."
 has_openssl || stop_setup "Put OpenSSL 3 on PATH, then rerun $retry."
 if [ "$system" = Darwin ] && ! (docker compose version && docker buildx version) >/dev/null 2>&1; then
     printf '%s\n' 'Docker Compose or Buildx is unavailable. Docker Desktop can finish setting up the plugins.'

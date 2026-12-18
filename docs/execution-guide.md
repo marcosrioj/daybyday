@@ -27,7 +27,7 @@ Use every row that applies. Read the linked guides before editing that part of t
 
 ## Local checks
 
-Run all checks on a local development machine. Use the SDK pinned by `global.json`, Node 24.15.0, Python 3.10+ and the checked-in locks. The first restore needs network access.
+Run all checks on a local development machine. Use the SDK pinned by `global.json`, Node 24.15.0, Python 3.10+ with [`cryptography`](operations/README.md#host-packages-and-docker-access) and the checked-in locks. The first restore needs network access.
 
 ```sh
 git status -sb

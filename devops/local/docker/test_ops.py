@@ -13,6 +13,9 @@ from unittest.mock import Mock, call, patch
 
 import backup
 import cli
+import recovery_kit
+
+KIT_PHRASE = "Synthetic kit phrase 123"
 
 
 def synthetic_tunnel_token():
@@ -68,34 +71,46 @@ class InfrastructureTests(unittest.TestCase):
               patch.object(sys.stdout, "isatty", return_value=True),
               patch("builtins.print") as output,
               patch("builtins.input", side_effect=[str(identifier)]) as prompt,
-              patch.object(cli.getpass, "getpass", return_value="synthetic test phrase") as phrase):
+              patch.object(cli.getpass, "getpass", side_effect=[
+                  KIT_PHRASE, KIT_PHRASE, KIT_PHRASE, "synthetic vault phrase", "synthetic vault phrase",
+                  "new synthetic kit phrase", "new synthetic kit phrase"]) as phrase):
             cli.setup(argparse.Namespace(kit=kit, backups=copies, hours=6))
             prompt.assert_not_called()
+            self.assertEqual(phrase.call_count, 2)
             self.assertNotIn(str(kit), (home / "config.json").read_text())
             moved = kit.rename(self.base / "moved kit")
+            moved.chmod(0o755)
+            (moved / recovery_kit.NAME).chmod(0o644)
+            new_kit.mkdir(parents=True)
+            new_kit.chmod(0o755)
             for extension in ("age", "json"):
                 (copies / f"{identifier}.{extension}").touch()
             promotion = argparse.Namespace(
                 id=identifier, source=copies, kit=moved, promote=True, dry_run=False,
                 new_home=self.base / "new state", new_kit=new_kit, backups=self.base / "new copies")
-            (moved / "identity").rename(moved / "missing")
-            with self.assertRaisesRegex(SystemExit, "identity"):
+            (moved / recovery_kit.NAME).rename(moved / "missing")
+            with self.assertRaisesRegex(SystemExit, "recovery.dby"):
                 cli.recovery(promotion)
             prompt.assert_not_called()
-            phrase.assert_not_called()
-            (moved / "missing").rename(moved / "identity")
+            self.assertEqual(phrase.call_count, 2)
+            (moved / "missing").rename(moved / recovery_kit.NAME)
             cli.recovery(promotion)
             prompt.assert_called_once()
             self.assertIn("backup ID", prompt.call_args.args[0])
             self.assertIn(str(identifier), str(output.call_args_list))
             self.assertIn("16 to 256", str(output.call_args_list))
-            self.assertEqual(phrase.call_count, 2)
+            self.assertEqual(phrase.call_count, 7)
+            self.assertIn("new vault passphrase", phrase.call_args_list[3].args[0])
+            self.assertIn("new kit passphrase", phrase.call_args_list[-1].args[0])
             for question in phrase.call_args_list:
-                self.assertIn("new vault passphrase", question.args[0])
                 self.assertIn("hidden", question.args[0])
-            self.assertNotIn("synthetic test phrase", str(output.call_args_list))
-        self.assertEqual(cli.read(new_kit / "key"), cli.read(moved / "key"))
-        self.assertEqual(cli.read(new_kit / "identity"), b"synthetic")
+            for secret in (KIT_PHRASE, "synthetic vault phrase", "new synthetic kit phrase"):
+                self.assertNotIn(secret, str(output.call_args_list))
+        original = recovery_kit.decrypt((moved / recovery_kit.NAME).read_bytes(), KIT_PHRASE)
+        restored = recovery_kit.decrypt((new_kit / recovery_kit.NAME).read_bytes(), "new synthetic kit phrase")
+        self.assertEqual(restored.key, original.key)
+        self.assertEqual(restored.identity, b"synthetic")
+        self.assertNotEqual(restored.public, original.public)
 
     def test_new_kit_does_not_overwrite_existing_files(self):
         kit = self.base / "kit"
@@ -105,6 +120,137 @@ class InfrastructureTests(unittest.TestCase):
             cli.prepare(self.base / "state", self.base / "copies", kit, 6)
         self.assertEqual(cli.read(kit / "key"), b"existing")
         self.assertEqual(list(self.base.iterdir()), [kit])
+
+    def test_encrypt_legacy_kit_preserves_keys_and_exports_only_public_files(self):
+        source, target, public = (self.base / name for name in ("old", "USB kit", "verification"))
+        source.mkdir()
+        source.chmod(0o755)
+        material = recovery_kit.Material(os.urandom(32), b"synthetic private identity", b"synthetic public key")
+        files = {"key": material.key, "identity": material.identity, "verify.pem": material.public,
+                 "verify.sha256": material.fingerprint.encode()}
+        for name, data in files.items():
+            (source / name).write_bytes(data)
+            (source / name).chmod(0o644)
+        with (patch.object(cli, "HOME", self.base / "no installation"),
+              patch.object(cli, "read_hidden", return_value=KIT_PHRASE),
+              patch.object(cli, "call") as external, patch("builtins.print") as output):
+            with patch.object(sys, "argv", ["daybyday", "encrypt-kit", "--kit", str(source), "--new-kit", str(target)]):
+                cli.main()
+                with self.assertRaisesRegex(SystemExit, "empty"):
+                    cli.main()
+            self.assertEqual({item.name: item.read_bytes() for item in source.iterdir()}, files)
+            self.assertEqual(list(target.iterdir()), [target / recovery_kit.NAME])
+            bundle = (target / recovery_kit.NAME).read_bytes()
+            for value in (*files.values(), material.recovery, KIT_PHRASE.encode()):
+                self.assertNotIn(value, bundle)
+            target.chmod(0o755)
+            (target / recovery_kit.NAME).chmod(0o444)
+            with patch.object(os, "getuid", return_value=os.getuid() + 1):
+                self.assertEqual(cli.open_kit(target), material)
+            with patch.object(sys, "argv", ["daybyday", "export-verification", "--kit", str(target), "--out", str(public)]):
+                cli.main()
+            self.assertEqual({item.name: item.read_bytes() for item in public.iterdir()},
+                             {name: value for name, value in files.items() if name.startswith("verify.")})
+            external.assert_not_called()
+            for secret in (material.key.decode(), material.identity.decode(), KIT_PHRASE):
+                self.assertNotIn(secret, str(output.call_args_list))
+
+    def test_kit_rejects_wrong_passphrase_tampering_and_downgrade_to_loose_key(self):
+        home, kit, digest = self.setup_code_fixture()
+        material = recovery_kit.Material(b"k" * 32, b"test identity", b"public")
+        bundle = kit / recovery_kit.NAME
+        encrypted = recovery_kit.encrypt(material, KIT_PHRASE)
+        self.assertNotEqual(encrypted, recovery_kit.encrypt(material, KIT_PHRASE))
+        with (patch.object(cli, "HOME", home), patch.object(cli, "require_uninitialized") as session,
+              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
+              patch("builtins.print") as output, patch("builtins.input") as prompt):
+            for data, phrase in ((encrypted, "incorrect synthetic passphrase"),
+                                 (encrypted[:-1] + bytes([encrypted[-1] ^ 1]), KIT_PHRASE),
+                                 (encrypted[:30], KIT_PHRASE), (b"X" + encrypted[1:], KIT_PHRASE)):
+                bundle.write_bytes(data)
+                with patch.object(cli, "read_hidden", return_value=phrase), self.assertRaisesRegex(SystemExit, "unchanged"):
+                    cli.offer_setup_code(kit)
+            self.assertEqual(cli.read(digest).decode(), cli.sha(b"previous"))
+            session.assert_not_called()
+            prompt.assert_not_called()
+            self.assertNotIn(material.key.decode(), str(output.call_args_list))
+
+    def test_kit_rejects_links_pipes_and_excessive_input_before_prompt(self):
+        kit = self.base / "usb"
+        kit.mkdir()
+        bundle = kit / recovery_kit.NAME
+        with patch.object(cli, "read_hidden") as prompt:
+            bundle.symlink_to(self.base / "missing")
+            with self.assertRaises(SystemExit):
+                cli.open_kit(kit)
+            bundle.unlink()
+            os.mkfifo(bundle)
+            with self.assertRaises(SystemExit):
+                cli.open_kit(kit)
+            bundle.unlink()
+            bundle.write_bytes(b"x" * (recovery_kit.MAX_SIZE + 1))
+            with self.assertRaises(SystemExit):
+                cli.open_kit(kit)
+            prompt.assert_not_called()
+
+    def test_show_key_requires_terminal_and_reveals_only_the_verified_key(self):
+        home, kit, _ = self.setup_code_fixture()
+        material = recovery_kit.Material(b"k" * 32, b"private identity", b"public")
+        (kit / recovery_kit.NAME).write_bytes(recovery_kit.encrypt(material, KIT_PHRASE))
+        with (patch.object(cli, "HOME", home), patch.object(cli, "load"), patch("builtins.print") as output,
+              patch.object(sys, "argv", ["daybyday", "show-key", "--kit", str(kit)]),
+              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=False) as tty,
+              patch.object(cli, "read_hidden", return_value=KIT_PHRASE) as prompt):
+            with self.assertRaisesRegex(SystemExit, "interactive"):
+                cli.main()
+            prompt.assert_not_called()
+            tty.return_value = True
+            cli.main()
+            self.assertEqual(output.call_args.args, (material.key.decode(),))
+            self.assertNotIn(material.identity.decode(), str(output.call_args_list))
+            self.assertNotIn(KIT_PHRASE, str(output.call_args_list))
+
+    def test_invalid_kit_phrase_and_failed_usb_write_leave_activation_unchanged(self):
+        home, conf = self.new_kit_fixture()
+        target = self.base / "usb"
+        before = {p: cli.read(p) for p in home.rglob("*") if p.is_file()}
+        with (patch.object(cli, "HOME", home), patch.object(cli, "require_uninitialized"),
+              patch.object(cli, "generate_identity", return_value=(b"fixture", b"recipient")),
+              patch.object(cli, "compose") as compose, patch("builtins.print")):
+            for phrases in (["short"], ["x" * 20], [KIT_PHRASE, "mismatch"]):
+                with patch.object(cli, "read_hidden", side_effect=phrases), self.assertRaises(SystemExit):
+                    cli.activate_new_kit(target, conf)
+            self.assertFalse(target.exists())
+            with (patch.object(cli, "read_hidden", return_value=KIT_PHRASE), patch.object(os, "fsync", side_effect=OSError()),
+                  self.assertRaisesRegex(SystemExit, "write the kit")):
+                cli.activate_new_kit(target, conf)
+            self.assertFalse(any(target.iterdir()))
+            self.assertEqual({p: cli.read(p) for p in home.rglob("*") if p.is_file()}, before)
+            compose.assert_not_called()
+
+    def test_only_empty_private_destinations_get_automatic_permissions(self):
+        for name in ("config", "backup", "usb", "used"):
+            (self.base / name).mkdir()
+            (self.base / name).chmod(0o755)
+        (self.base / "used" / "existing").touch()
+        with self.assertRaises(SystemExit):
+            cli.make_dir(self.base / "used")
+        with patch.object(cli, "read_hidden") as prompt, patch("builtins.print"):
+            cli.prepare(self.base / "config", self.base / "backup", self.base / "usb", 6, dry=True)
+            prompt.assert_not_called()
+        for name in ("config", "backup", "usb", "used"):
+            expected = 0o700 if name in ("config", "backup") else 0o755
+            self.assertEqual((self.base / name).stat().st_mode & 0o777, expected)
+
+    def test_restore_sends_only_identity_and_public_key_on_stdin(self):
+        material = recovery_kit.Material(os.urandom(32), b"private identity", b"signer")
+        with patch.object(cli, "compose") as compose:
+            cli.restore_backup(str(uuid.uuid4()), material)
+        args = compose.call_args.args
+        self.assertNotIn(material.identity.decode(), str(args))
+        self.assertNotIn(material.key.decode(), str(args))
+        payload = compose.call_args.kwargs["data"]
+        self.assertEqual([base64.b64decode(line) for line in payload.splitlines()], [material.identity, material.public])
 
     def setup_code_fixture(self):
         home = self.base / "installation"
@@ -132,7 +278,11 @@ class InfrastructureTests(unittest.TestCase):
     def test_new_kit_command_does_not_need_the_previous_kit(self):
         home, conf = self.new_kit_fixture()
         new = self.base / "new kit"
+        new.mkdir()
+        new.chmod(0o755)
         with (patch.object(cli, "HOME", home), patch.object(cli, "load", return_value=conf),
+              patch.object(cli, "read_hidden", return_value=KIT_PHRASE),
+              patch.object(os, "link", side_effect=OSError()), patch.object(os, "fchmod", side_effect=OSError()),
               patch.object(sys, "argv", ["daybyday", "setup-code", "--new-kit", str(new)]),
               patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
               patch.object(cli, "local_docker"), patch.object(cli, "running_services", return_value={"app", "backup", "postgres"}),
@@ -145,14 +295,17 @@ class InfrastructureTests(unittest.TestCase):
             self.assertIn("Generate a new recovery kit", prompt.call_args.args[0])
             self.assertEqual(compose.call_args_list[0], call("restart", "--no-deps", "app"))
             self.assertIn("backup", compose.call_args.args)
-            self.assertEqual(cli.read(new / "identity"), b"new identity")
-            self.assertEqual(cli.read(new / "verify.sha256").decode(), cli.sha(cli.read(new / "verify.pem")))
+            self.assertEqual(list(new.iterdir()), [new / recovery_kit.NAME])
+            material = cli.open_kit(new)
+            self.assertEqual(material.identity, b"new identity")
+            self.assertEqual(material.public, b"public")
             cli.check_recovery_key(new)
             self.assertEqual(cli.read(home / "backup/recipient"), b"new recipient")
             self.assertEqual(json.loads(cli.read(home / "config.json")), {**conf, "recipient": cli.sha(b"new recipient")})
             self.assertEqual(os.environ["DAY_RECIPIENT_ID"], cli.sha(b"new recipient"))
             self.assertNotIn("new identity", str(output.call_args_list))
-            self.assertNotIn(cli.read(new / "key").decode(), str(output.call_args_list))
+            self.assertNotIn(material.key.decode(), str(output.call_args_list))
+            self.assertIn("show-key --kit", str(output.call_args_list))
             self.assertNotIn(str(new), (home / "config.json").read_text())
 
     def test_new_kit_decline_and_unsafe_locations_do_not_change_files(self):
@@ -176,6 +329,7 @@ class InfrastructureTests(unittest.TestCase):
         before = {p: cli.read(p) for p in home.rglob("*") if p.is_file()}
         for registered in (True, False):
             with (self.subTest(registered=registered), patch.object(cli, "HOME", home),
+                  patch.object(cli, "read_hidden", return_value=KIT_PHRASE), patch("builtins.print"),
                   patch.object(cli, "generate_identity", return_value=(b"new identity", b"new recipient")),
                   patch.object(cli, "compose"), patch.object(cli, "require_uninitialized"),
                   patch.object(cli, "wait_for_tls", return_value=registered),
@@ -230,14 +384,17 @@ class InfrastructureTests(unittest.TestCase):
             key.write_bytes(b"invalid!")
             with self.assertRaisesRegex(SystemExit, "Invalid recovery key"):
                 cli.main()
+            key.write_bytes(base64.b64encode(b"k" * 32))
+            kit.chmod(0o755)
             key.chmod(0o644)
+            cli.main()
             with self.assertRaisesRegex(SystemExit, "private file"):
-                cli.main()
+                cli.read(key)
             key.rename(kit / "other")
-            with self.assertRaisesRegex(SystemExit, "no 'key' file"):
+            with self.assertRaisesRegex(SystemExit, "no recovery.dby"):
                 cli.main()
             key.symlink_to(kit / "other")
-            with self.assertRaisesRegex(SystemExit, "private file"):
+            with self.assertRaisesRegex(SystemExit, "invalid recovery kit file"):
                 cli.main()
             docker.assert_not_called()
             session.assert_not_called()
@@ -304,7 +461,7 @@ class InfrastructureTests(unittest.TestCase):
                 self.assertIn("Setup code unchanged", str(error.exception))
                 self.assertNotIn("secret-input", str(error.exception))
                 if folder == empty:
-                    self.assertIn(str(empty / "key"), str(error.exception))
+                    self.assertIn(str(empty / recovery_kit.NAME), str(error.exception))
                     self.assertIn("--new-kit", str(error.exception))
             prompt.assert_not_called()
             self.assertIn("only in the browser", str(output.call_args_list))
@@ -529,10 +686,11 @@ class InfrastructureTests(unittest.TestCase):
 
     def test_cli_private_configuration_and_local_ca(self):
         dirs = [self.base / name for name in ("state", "copies", "kit")]
-        with patch.object(cli, "generate_identity", return_value=(b"synthetic", b"recipient")):
+        with (patch.object(cli, "generate_identity", return_value=(b"synthetic", b"recipient")),
+              patch.object(cli, "read_hidden", return_value=KIT_PHRASE), patch("builtins.print")):
             token = cli.prepare(*dirs, 6)
+            raw = cli.open_kit(dirs[2]).key
         home, _, kit = dirs
-        raw = cli.read(kit / "key")
         self.assertEqual(cli.sha(cli.base64.b64decode(raw)), cli.read(home / "app/recovery.sha256").decode())
         self.assertEqual(cli.sha(token.encode()), cli.read(home / "app/bootstrap.sha256").decode())
         self.assertNotIn(token, (home / "config.json").read_text())
@@ -572,7 +730,7 @@ class InfrastructureTests(unittest.TestCase):
                 self.assertTrue(all(volume["read_only"] for volume in service["volumes"]))
             for volume in service["volumes"]:
                 self.assertNotIn("docker.sock", volume["source"])
-                self.assertFalse(volume["target"].startswith("/kit") and name != "recovery")
+                self.assertFalse(volume["target"].startswith("/kit"))
         self.assertIn("/var/lib/postgresql", [v["target"] for v in services["postgres"]["volumes"]])
         permissions = services["permissions"]
         self.assertEqual(permissions["command"], ["permissions"])

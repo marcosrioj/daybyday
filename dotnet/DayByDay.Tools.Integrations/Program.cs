@@ -84,7 +84,8 @@ internal static class Program
         var id = action == "check" ? Guid.Empty : Guid.Parse(Prompt("Completed backup ID"));
         BackupPair? pair = upload ? await BackupPair.OpenAsync(Home, id, ct) : null;
         var signer = action == "download" ? await BackupPair.ReadKitSignerAsync(
-            Prompt("Absolute path to the original recovery kit folder"), ct) : null;
+            Prompt("For an encrypted kit, first run ./daybyday export-verification --kit FOLDER --out EMPTY_FOLDER\n" +
+                   "Absolute path to the public verification folder containing verify.pem and verify.sha256"), ct) : null;
         Confirm(upload ? "Files.ReadWrite allows the app to read and modify all your personal OneDrive files."
             : "Files.Read allows the app to read all your personal OneDrive files.");
         var login = new Authorization(upload ? AccountProvider.OneDrive : AccountProvider.OneDriveRead,

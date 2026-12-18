@@ -87,6 +87,7 @@
   <Folder Name="/Solution Items/Docker/">
     <File Path="devops/local/docker/host.sh" />
     <File Path="devops/local/docker/cli.py" />
+    <File Path="devops/local/docker/recovery_kit.py" />
     <File Path="devops/local/docker/compose.yml" />
     <File Path="devops/local/docker/compose.tunnel.yml" />
     <File Path="devops/local/docker/App.Dockerfile" />
