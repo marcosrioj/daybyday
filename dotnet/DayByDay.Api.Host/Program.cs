@@ -55,6 +55,7 @@ internal static class Program
         app.UseMiddleware<ApiErrorHandlingMiddleware>();
         app.UseRateLimiter();
         app.UseMiddleware<LocalAccessMiddleware>();
+        app.UseMiddleware<DatabaseAccessMiddleware>();
         app.UseDefaultFiles();
         app.UseStaticFiles();
         app.MapControllers();

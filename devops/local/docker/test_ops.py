@@ -259,6 +259,7 @@ class InfrastructureTests(unittest.TestCase):
             if name != "app":
                 self.assertFalse(service.get("ports"))
                 self.assertEqual(service["network_mode"], "none")
+                self.assertNotIn("/run/backups", mounts)
             if name != "postgres":
                 self.assertTrue(mounts["/var/run/postgresql"]["read_only"])
             if name in ("migrate", "permissions"):
@@ -267,10 +268,48 @@ class InfrastructureTests(unittest.TestCase):
             if name == "app":
                 self.assertEqual(service["environment"]["DAY_MCP_HOSTNAME"], "")
                 self.assertTrue(mounts["/run/day"]["read_only"])
+                self.assertEqual(service["environment"]["DAY_BACKUP_DIR"], "/run/backups")
+                backups = mounts["/run/backups"]
+                self.assertEqual(backups["source"], str(self.base / "backups"))
+                self.assertFalse(backups["bind"]["create_host_path"])
                 self.assertEqual(
                     {m for m in mounts if not mounts[m].get("read_only")},
-                    {"/run/google", "/run/mcp"},
+                    {"/run/google", "/run/mcp", "/run/backups"},
                 )
+
+    def test_up_provisions_private_backups_for_existing_installations(self):
+        folder = self.base / "backups"
+        with (
+            patch.object(cli, "HOME", self.base),
+            patch.object(cli, "migrate"),
+            patch.object(cli, "check_mounts"),
+            patch.object(cli, "compose"),
+            patch.object(cli, "wait_for_tls"),
+        ):
+            cli.up()
+            self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+            cli.write(folder / "saved", "synthetic")
+            cli.up()
+            self.assertEqual(cli.read(folder / "saved"), b"synthetic")
+            self.assertFalse((self.base / "exports").exists())
+
+    def test_unsafe_backup_mount_stops_startup_before_migration(self):
+        folder = self.base / "backups"
+        with (
+            patch.object(cli, "HOME", self.base),
+            patch.object(cli, "migrate") as migrate,
+            patch.object(cli, "compose") as compose,
+        ):
+            folder.symlink_to(self.base)
+            with self.assertRaises(SystemExit):
+                cli.up()
+            folder.unlink()
+            folder.mkdir()
+            folder.chmod(0o755)
+            with self.assertRaises(SystemExit):
+                cli.up()
+            migrate.assert_not_called()
+            compose.assert_not_called()
 
     def test_google_import_requires_local_web_client(self):
         (self.base / "google").mkdir()
@@ -354,6 +393,7 @@ class InfrastructureTests(unittest.TestCase):
             cli.write(home / "app/obsolete", "synthetic")
             cli.write(home / "google/google-refresh.json", "synthetic")
             cli.write(home / "mcp/mcp.json", "synthetic")
+            cli.write(home / "backups/saved", "synthetic")
             args = cli.command_parser().parse_args(
                 ["start", "--recreate", "--owner", "second@gmail.com"]
             )
@@ -376,6 +416,8 @@ class InfrastructureTests(unittest.TestCase):
             self.assertEqual(cli.read(home / "app/owner-email"), b"second@gmail.com")
             self.assertEqual(list((home / "google").iterdir()), [])
             self.assertEqual(list((home / "mcp").iterdir()), [])
+            self.assertEqual(list((home / "backups").iterdir()), [])
+            self.assertEqual(cli.read(old / "backups/saved"), b"synthetic")
             for item in (
                 "app/tls.key",
                 "app/ca.crt",

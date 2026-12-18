@@ -3,10 +3,11 @@ import { useLocale } from "../../providers/preferences";
 import type { GoogleResult } from "../../platform/google";
 import { SettingsLayout } from "../../shared/layout/page-layouts";
 import { ZonePicker } from "../../shared/ui/controls";
+import { BackupSettings } from "./backups";
 import { GoogleSettings } from "./google";
 import { McpSettings } from "./mcp";
 
-const tabs = ["Google", "MCP access", "Preferences"] as const;
+const tabs = ["Google", "MCP access", "Backups", "Preferences"] as const;
 export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismiss: () => void }) {
   const [current, setCurrent] = useState<(typeof tabs)[number]>("Google");
   return (
@@ -26,6 +27,7 @@ export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismis
     >
       {current === "Google" && <GoogleSettings feedback={feedback} dismiss={dismiss} />}
       {current === "MCP access" && <McpSettings />}
+      {current === "Backups" && <BackupSettings />}
       {current === "Preferences" && <Preferences />}
     </SettingsLayout>
   );

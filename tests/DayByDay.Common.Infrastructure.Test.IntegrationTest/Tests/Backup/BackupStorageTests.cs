@@ -1,0 +1,125 @@
+using DayByDay.Api.Host.Middleware;
+using DayByDay.Automation.Common.Persistence.Entities;
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Operations.Business.Backup.Archive;
+using DayByDay.Operations.Business.Backup.Persistence;
+using Microsoft.AspNetCore.Http;
+using Xunit;
+
+namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Backup;
+
+public sealed class BackupStorageTests
+{
+    private static BackupSnapshot Empty() => new(DateTimeOffset.UnixEpoch, [], [], [], [], [], []);
+
+    [Fact]
+    public async Task OnlyCompletedPrivateArchivesAreAvailable()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var files = new BackupFiles(folder.FullName, TimeProvider.System);
+            var snapshot = Empty();
+            var bytes = BackupArchive.Encode(snapshot);
+            var id = await files.Save(snapshot, bytes, "manual", default);
+            var saved = Assert.Single(files.List(0, 20).Items);
+            Assert.Equal(id, saved.Id);
+            var path = Path.Combine(folder.FullName, id.ToString("N"), "backup.daybyday.json");
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                files.Save(snapshot, bytes, "safety", cancelled.Token)
+            );
+            Assert.Single(folder.GetDirectories());
+            Assert.Single(files.List(0, 20).Items);
+            Assert.Equal(
+                404,
+                (
+                    await Assert.ThrowsAsync<ApiErrorException>(() => files.Download(Guid.NewGuid(), default))
+                ).Status
+            );
+            bytes[^2] ^= 1;
+            await File.WriteAllBytesAsync(path, bytes, default);
+            Assert.Equal(
+                422,
+                (await Assert.ThrowsAsync<ApiErrorException>(() => files.Load(id, default))).Status
+            );
+            File.Move(path, path + ".hidden");
+            File.CreateSymbolicLink(path, path + ".hidden");
+            Assert.Equal(
+                503,
+                (await Assert.ThrowsAsync<ApiErrorException>(() => files.Download(id, default))).Status
+            );
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task UploadRejectsAnOversizeHeaderBeforeReadingOrTruncatedContent()
+    {
+        await using var stream = new MemoryStream([1, 2, 3]);
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            BackupUpload.Read(stream, BackupArchive.MaxBytes + 1, default)
+        );
+        Assert.Equal(413, error.Status);
+        Assert.Equal(0, stream.Position);
+        error = await Assert.ThrowsAsync<ApiErrorException>(() => BackupUpload.Read(stream, 4, default));
+        Assert.Equal(422, error.Status);
+    }
+
+    [Theory]
+    [InlineData("/api/mcp")]
+    [InlineData("/api/questions")]
+    [InlineData("/api/planning/google-tasks")]
+    public async Task RestoreAndWorkspaceOperationsCannotOverlap(string path)
+    {
+        var gate = new BackupGate();
+        var context = new DefaultHttpContext();
+        context.Request.Path = path;
+        var middleware = new DatabaseAccessMiddleware(_ =>
+        {
+            var busy = Assert.Throws<ApiErrorException>(() => gate.BeginBackup(restore: true));
+            Assert.Equal(409, busy.Status);
+            return Task.CompletedTask;
+        });
+        await middleware.InvokeAsync(context, gate);
+        using (gate.BeginBackup(restore: true))
+        {
+            var busy = await Assert.ThrowsAsync<ApiErrorException>(() =>
+                middleware.InvokeAsync(context, gate)
+            );
+            Assert.Equal(503, busy.Status);
+            Assert.Throws<ApiErrorException>(() => gate.BeginBackup());
+        }
+        await middleware.InvokeAsync(context, gate);
+        using var upload = gate.BeginBackup();
+        Assert.Throws<ApiErrorException>(() => gate.BeginBackup(restore: true));
+    }
+
+    [Fact]
+    public void QueuedWorkIsNeverReplayedAndCompletedWorkIsPreserved()
+    {
+        var queued = new RunRow { Status = "queued", Ticket = "sample" };
+        var finished = new RunRow
+        {
+            Status = "completed",
+            Ticket = "sample",
+            Result = "Summary",
+        };
+        var now = DateTimeOffset.UnixEpoch;
+        BackupDatabase.PauseAutomation(Empty() with { Runs = [queued, finished] }, now);
+        Assert.Equal("cancelled", queued.Status);
+        Assert.Equal(now, queued.FinishedUtc);
+        Assert.Equal("completed", finished.Status);
+        Assert.Equal("Summary", finished.Result);
+    }
+}

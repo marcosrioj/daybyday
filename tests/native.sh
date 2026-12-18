@@ -21,7 +21,7 @@ tmp=$(mktemp -d /tmp/day-test.XXXXXXXX)
 unset PGHOSTADDR PGPASSWORD PGSERVICE PGOPTIONS DAY_MCP_HOSTNAME PGUSER PGPASSFILE
 export PGHOST="$tmp" PGPORT=55439 PGUSER=postgres PGDATABASE=daybyday
 export DAY_CONFIG="$tmp/app" DAY_GOOGLE_DIR="$tmp/google"
-export DAY_MCP_DIR="$tmp/mcp"
+export DAY_MCP_DIR="$tmp/mcp" DAY_BACKUP_DIR="$tmp/backups"
 export ASPNETCORE_URLS=https://127.0.0.1:17443
 export ASPNETCORE_Kestrel__Certificates__Default__Path="$tmp/app/tls.crt"
 export ASPNETCORE_Kestrel__Certificates__Default__KeyPath="$tmp/app/tls.key"
@@ -32,7 +32,7 @@ cleanup(){
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
-mkdir "$DAY_CONFIG" "$DAY_GOOGLE_DIR" "$DAY_MCP_DIR"
+mkdir "$DAY_CONFIG" "$DAY_GOOGLE_DIR" "$DAY_MCP_DIR" "$DAY_BACKUP_DIR"
 python3 -B - "$tmp" <<'PY'
 import socket,sys
 from pathlib import Path
@@ -110,6 +110,24 @@ SQL
 )
 migrate_database
 migrate_database
+grants=$(PGUSER=dayapp psql -XqwAt -v ON_ERROR_STOP=1 <<'SQL'
+SELECT bool_and(
+    has_table_privilege(relation, 'DELETE') = editable
+    AND NOT has_table_privilege(relation, 'TRUNCATE')
+) FROM (VALUES
+    ('automation.routines', true), ('automation.runs', true),
+    ('knowledge.questions', true), ('knowledge.tags', true), ('knowledge.question_tags', true),
+    ('security.activity', true),
+    ('automation.ef_migrations', false), ('automation.migrations', false),
+    ('knowledge.ef_migrations', false), ('knowledge.migrations', false),
+    ('security.ef_migrations', false), ('security.migrations', false)
+) AS expected(relation, editable);
+SQL
+)
+if [ "$grants" != t ]; then
+ echo "Unexpected database restore permissions." >&2
+ exit 1
+fi
 PGUSER=dayapp dotnet "$dll" > "$tmp/app.log" 2>&1 &
 pid=$!
 if test "$configuration" = Debug; then

@@ -26,6 +26,7 @@ def drill(base):
             cli.check(not cli.configured_tunnel(destination), "Unexpected remote access.")
             cli.check(not any((destination / "mcp").iterdir()), "Unexpected key.")
             cli.check(not any((destination / "google").iterdir()), "Unexpected grant.")
+            cli.check(not any((destination / "backups").iterdir()), "Unexpected Settings backup.")
             cli.migrate()
         finally:
             cli.compose("down", "--volumes")

@@ -33,6 +33,18 @@ To let an [MCP client](../integrations/mcp.md) consult the answers, grant `knowl
 3. Select **Copy key** and save it in the MCP client's private credential settings. If clipboard access fails, select the key manually. Closing this dialog hides the key permanently in the browser. Use **Rotate key** if you lose it.
 4. Review the active key ID and permissions before making changes. **Rotate key** replaces the current key with the selected permissions. **Revoke key** removes access. Both require confirmation and affect every client using the key, including [local activity scripts](../integrations/mcp.md).
 
+## Backups
+
+Open **Settings → Backups** in the [installed app](https://localhost:7443/). You can back up questions, answers, tags, routines, runs and activity even when Google is disconnected. Google Tasks, calendar events, credentials and browser preferences stay outside these files.
+
+1. Choose **Create backup**. Check the new **Manual** entry under **Saved backups**. The list shows ten copies per page, most recently saved first. Each row shows the time the data was captured in your selected time zone.
+2. Choose **Download** on that row. Store the `.daybyday.json` file in a private location. It contains unencrypted data and may include sensitive answers and interaction details.
+3. To bring a copy back, choose **Upload backup** and select a trusted, unchanged file of up to 32 MiB. DayByDay checks the file before saving it. The **Uploaded** entry shows both the original date and the upload date. Uploading alone leaves the active database unchanged.
+4. To replace local data, finish pending edits and choose **Restore** on the intended row. Check the date and record counts. Choose **Cancel** to leave everything as it is. To proceed, type `RESTORE` and select **Restore database**. DayByDay saves a **Safety copy** of your previous data before replacing it.
+5. Check the restored data and reload any other open tabs. Restored routines are paused and queued runs are cancelled. Review routines before enabling them. To return to the previous records, restore the corresponding **Safety copy** using the same steps.
+
+If the connection drops, refresh the list and check the current records before retrying. Keep room for a safety copy. See [database recovery](../operations/recovery.md) for storage limits and the separate procedure for PostgreSQL `.dump` files.
+
 ## Activity
 
 Open **Activity** to see interactions in reverse chronological order. Each row shows an action, source, local time, status and a preview of the details or outcome. Use the **Action**, **Status** and **Source** filters together. For example, choose **Create event**, **Failed** and **MCP** to find unsuccessful requests. Clear the filters to return to the full log.
@@ -57,6 +69,7 @@ The sidebar keeps the current page, search, notifications and Google connection 
 - [src/app](../../apps/web/src/app/) binds navigation to the workspace. [src/domains](../../apps/web/src/domains/) contains planning, questions, activity, automation and settings. [src/providers](../../apps/web/src/providers/) manages preferences and local requests. [src/shared](../../apps/web/src/shared/) contains layouts, controls, constants, types and date helpers.
 - The [session provider](../../apps/web/src/providers/session.tsx) reads connection status and an anti-forgery token from the same host. [Google settings](../../apps/web/src/domains/settings/google.tsx) sends the client ID and secret to that host only when configuring a web client. The [redirect check](../../apps/web/src/platform/google.ts) accepts only the Google consent endpoint with the current origin's callback. The server handles the OAuth exchange. The browser clears the returned status marker from the URL before rendering Settings.
 - [MCP settings](../../apps/web/src/domains/settings/mcp.tsx) reads the endpoint and current permissions independently of Google. Key changes include the previous key ID for concurrency checks. A newly issued key stays in component memory until dismissal or page exit.
+- [Backup settings](../../apps/web/src/domains/settings/backups.tsx) lists local copies and transfers files through the same-origin HTTP client. The [restore dialog](../../apps/web/src/domains/settings/restore-backup.tsx) requires explicit confirmation and refreshes local records on success. The development demo displays a reminder to use the installed app.
 - Follow task creation from `Capture` in [rows.tsx](../../apps/web/src/domains/planning/rows.tsx) to `saveItem` in the [HTTP client](../../apps/web/src/platform/api.ts). The browser polls for updates and refreshes after writes. There is no offline write queue.
 - Write visible text, accessible names, errors and fixtures in English. Render user content as text in its original language. Map stable API errors to safe messages without echoing server diagnostics.
 

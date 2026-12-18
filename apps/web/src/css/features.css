@@ -88,3 +88,49 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.backup-heading {
+  border-block: 1px solid var(--line);
+  padding-block: 16px;
+}
+.backup-list {
+  list-style: none;
+  padding: 0;
+}
+.backup-list small {
+  display: block;
+  margin-top: 4px;
+  text-wrap: pretty;
+}
+.backup-list time {
+  color: inherit;
+}
+.backup-counts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 95px), 1fr));
+  background: var(--soft);
+  border-radius: 10px;
+  gap: 12px;
+  padding: 14px;
+}
+.backups .empty {
+  padding-top: 24px;
+  text-align: center;
+}
+@media (max-width: 390px) {
+  .backup-list .grow .actions {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+}
+@media (max-width: 620px) {
+  .backup-controls button,
+  .backup-list button {
+    flex: 1 1 auto;
+    padding-inline: 10px;
+    gap: 6px;
+  }
+  .backup-list .row > .actions {
+    width: 100%;
+  }
+}

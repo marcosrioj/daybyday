@@ -9,6 +9,7 @@ import type {
   GoogleClient,
   McpAccess,
   McpRequest,
+  BackupPage,
   Schema,
   Item,
   Routine,
@@ -32,6 +33,20 @@ export function message(error: unknown) {
   const status = error instanceof ApiFailure ? error.status : 0;
   if (error instanceof ApiFailure) {
     switch (error.code) {
+      case "invalid_backup":
+        return "This backup is invalid or incompatible. Choose an unchanged file from Settings.";
+      case "backup_too_large":
+        return "The data exceeds the 32 MiB limit for Settings backups.";
+      case "backup_busy":
+        return "The database is busy. Wait a moment and try again.";
+      case "backup_unavailable":
+        return "Backup storage is unavailable. Check disk space and access permissions.";
+      case "backup_missing":
+        return "This backup is no longer available. Refresh the list.";
+      case "restore_confirmation":
+        return "Type RESTORE to confirm the change.";
+      case "backup_limit":
+        return "All 100 backup slots are in use. Move older files from the local backup folder to private storage.";
       case "invalid_scopes":
         return "Choose one or more permissions for this key.";
       case "invalid_question":
@@ -91,7 +106,7 @@ export function message(error: unknown) {
   if (status === 400 || status === 422) return "Check the fields and try again.";
   return "Could not confirm the operation. Check the service and refresh.";
 }
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request(path: string, options: RequestInit) {
   const response = await fetch("/api/" + path, {
     cache: "no-store",
     credentials: "same-origin",
@@ -107,31 +122,36 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
         : undefined;
     throw new ApiFailure(response.status, code);
   }
+  return response;
+}
+async function readJson<T>(response: Response): Promise<T> {
   return response.status === 204 ? (undefined as T) : response.json();
 }
-export const getSession = () => request<Session>("session", { signal: AbortSignal.timeout(8000) });
+async function readBackup(response: Response) {
+  const disposition = response.headers.get("Content-Disposition");
+  const name = disposition?.match(
+    /filename="?(daybyday-\d{8}-\d{6}-[a-f0-9]{8}\.daybyday\.json)"?(?:;|$)/i,
+  )?.[1];
+  if (!name) throw new ApiFailure(422, "invalid_backup");
+  return { name, file: await response.blob() };
+}
+export const getSession = () =>
+  request("session", { signal: AbortSignal.timeout(8000) }).then(readJson<Session>);
 export function client(session: Pick<Session, "csrf">, onDenied: () => void) {
   const lifetime = new AbortController();
   const headers = {
     "Content-Type": "application/json",
     "X-CSRF": session.csrf,
   };
-  async function send<T>(
+  async function transfer<T>(
     path: string,
-    body?: unknown,
-    method = "POST",
-    signal?: AbortSignal,
-    etag?: string,
+    options: RequestInit,
+    read: (response: Response) => Promise<T>,
   ) {
-    const joined = AbortSignal.any([lifetime.signal, signal ?? AbortSignal.timeout(30000)]);
+    const joined = AbortSignal.any([lifetime.signal, options.signal ?? AbortSignal.timeout(30000)]);
     try {
-      const result = await request<T>(path, {
-        signal: joined,
-        ...(body === undefined ? {} : { headers, method, body: JSON.stringify(body) }),
-        ...(method === "DELETE"
-          ? { method, headers: etag ? { ...headers, "If-Match": etag } : headers }
-          : {}),
-      });
+      const response = await request(path, { ...options, signal: joined });
+      const result = await read(response);
       joined.throwIfAborted();
       return result;
     } catch (error) {
@@ -143,6 +163,24 @@ export function client(session: Pick<Session, "csrf">, onDenied: () => void) {
         onDenied();
       throw error;
     }
+  }
+  function send<T>(
+    path: string,
+    body?: unknown,
+    method = body === undefined ? "GET" : "POST",
+    signal?: AbortSignal,
+    etag?: string,
+  ) {
+    return transfer(
+      path,
+      {
+        method,
+        signal,
+        body: JSON.stringify(body),
+        headers: method === "GET" ? undefined : etag ? { ...headers, "If-Match": etag } : headers,
+      },
+      readJson<T>,
+    );
   }
   function filtered<T>(
     path: string,
@@ -165,6 +203,33 @@ export function client(session: Pick<Session, "csrf">, onDenied: () => void) {
     disposed: () => lifetime.signal.aborted,
     connectGoogle: (data: GoogleClient) => send<string>("session/google", data),
     disconnectGoogle: () => send<boolean>("session/google", undefined, "DELETE"),
+    backups: (offset: number, limit: number, signal: AbortSignal) =>
+      filtered<BackupPage>("backups", { offset, limit }, signal),
+    createBackup: () => send<string>("backups", undefined, "POST", AbortSignal.timeout(120000)),
+    uploadBackup: (file: File) =>
+      transfer(
+        "backups/upload",
+        {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/octet-stream" },
+          body: file,
+          signal: AbortSignal.timeout(120000),
+        },
+        readJson<string>,
+      ),
+    downloadBackup: (id: string) =>
+      transfer(
+        "backups/" + encodeURIComponent(id) + "/download",
+        { signal: AbortSignal.timeout(120000) },
+        readBackup,
+      ),
+    restoreBackup: (id: string, confirmation: string) =>
+      send<string>(
+        "backups/" + encodeURIComponent(id) + "/restore",
+        { confirmation } satisfies Schema["BackupRestoreRequestDto"],
+        "POST",
+        AbortSignal.timeout(120000),
+      ),
     mcpAccess: () => send<McpAccess>("mcp-access"),
     issueMcpKey: (data: McpRequest) => send<string>("mcp-access", data),
     revokeMcpKey: (expectedKeyId: string) =>

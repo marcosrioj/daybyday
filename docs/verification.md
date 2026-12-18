@@ -1,5 +1,17 @@
 # Verification record
 
+## Database backups in Settings
+
+Linux x86-64, 18 December 2026, following `119c1be`. Tests used disposable data.
+
+- Locked .NET Release restore and build passed with 182 application and 33 integration CLI tests. The [archive and storage tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Backup) cover the size limit, checksums, malformed data, relationship checks, private files, cancellation and concurrent access. All three EF model checks and migration script exports passed. OpenAPI and the web client types were regenerated.
+- The [HTTP drill](../tests/backup_checks.py) passed on a fresh database and after a two-schema upgrade. It checked download, upload above the host's normal 64 KiB limit, byte preservation, required confirmation, restored answers and tag order, paused schedules and rollback from a safety copy. Withholding the activity insert permission forced a failure late in the transaction. The original records remained intact.
+- Both [Compose drills](../devops/local/docker/test-compose.py) verified backup persistence across restart, restored runs and questions, and denial through the tunnel. The [isolated CLI restore](../devops/local/docker/test_restore.py), 18 operations tests and 13 launcher tests passed.
+- Web lint, type, locale and production builds passed with 23 unit tests and 75 browser cases across Chromium, Firefox and WebKit. The [Settings screenshots](frontend/visual.md) use synthetic data. Browser tests used intercepted API responses. The existing main bundle size warning remains.
+- Repository formatting, documentation links, npm audit and the local source secret scan passed. Trivy reported no high or critical findings for the application image. PostgreSQL retained the previous 71 high findings and one critical finding with no fixed versions listed.
+
+After a private CLI export and a normal `./setup.sh` update, `./daybyday doctor` passed. The local web bundle, backup list and OpenAPI endpoints returned 200. The private storage directory passed its permission check. PostgreSQL and the Docker connector were healthy. With public DNS the tunnel returned 403 for `GET /api/backups` and the expected DayByDay 401 challenge for the anonymous MCP root POST. No Settings restore ran against the installed database.
+
 ## Public MCP hostname with an empty Path
 
 Linux x86-64, 18 December 2026, following `f07588a`. The Docker connector received one published route for the configured hostname, with an empty Path and the expected private origin. The running application already handled `POST /`. No container restart was required.

@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
+    <ProjectReference Include="../DayByDay.Operations.Business.Backup/DayByDay.Operations.Business.Backup.csproj" />
     <ProjectReference Include="../DayByDay.Knowledge.Business.Question/DayByDay.Knowledge.Business.Question.csproj" />
     <ProjectReference Include="../DayByDay.Security.Common.Persistence/DayByDay.Security.Common.Persistence.csproj" />
     <ProjectReference Include="../DayByDay.Models.Security/DayByDay.Models.Security.csproj" />

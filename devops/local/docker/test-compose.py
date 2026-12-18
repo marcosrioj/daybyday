@@ -188,7 +188,7 @@ def check_access(client):
     for path in ("/api/questions", "/api/questions/tags"):
         client.request(path, bearer=True, status=403)
         client.request(path, bearer=True, connector=True, status=403)
-    for path in ("/", "/index.html", "/api/openapi/v1.json"):
+    for path in ("/", "/index.html", "/api/openapi/v1.json", "/api/backups"):
         client.request(path, bearer=True, connector=True, status=403)
     for path in (
         "/?query=1",
@@ -199,6 +199,8 @@ def check_access(client):
         "/api/activity",
         "/api/mcp-access",
         "/api/questions",
+        "/api/backups",
+        "/api/backups/upload",
     ):
         client.request(path, {}, bearer=True, connector=True, status=403)
     client.rpc("tools/list", {}, status=403, connector=True, headers={"Cookie": "fixture=1"})
@@ -317,6 +319,38 @@ def check_simulation(client):
     raise SystemExit("The simulated routine did not complete.")
 
 
+def check_backup_restore(client, backup, question):
+    for path in ("/api/backups", f"/api/backups/{backup}/download"):
+        client.request(path, bearer=True, status=401)
+        client.request(path, bearer=True, connector=True, status=403)
+    restore = f"/api/backups/{backup}/restore"
+    confirmation = {"confirmation": "RESTORE"}
+    client.request(restore, confirmation, bearer=True, connector=True, status=403)
+    saved = client.request("/api/backups")["items"][0]
+    cli.check(
+        saved["id"] == backup and saved["runs"] == 1 and saved["questions"] == 1,
+        "Settings backup did not survive restart.",
+    )
+    client.browser(f"/api/questions/{question}?version=1", method="DELETE")
+    client.request("/api/questions/" + question, status=404)
+    safety = client.browser(restore, confirmation)
+    copies = client.request("/api/backups")["items"]
+    cli.check(
+        copies[0]["id"] == safety and copies[0]["source"] == "safety" and len(copies) == 2,
+        "Missing safety copy.",
+    )
+    runs, _ = client.tool("runs_list")
+    cli.check(
+        len(runs) == 1 and runs[0]["status"] == "completed",
+        "Completed run did not survive restore.",
+    )
+    restored, _ = client.tool("question_get", id=question)
+    cli.check(
+        restored["answer"] == "Friday" and restored["tags"] == ["planning"],
+        "Missing restored question or its tag.",
+    )
+
+
 def run(home, *, database_only, origin_port):
     cli.create_installation(home, "daybyday.fixture@gmail.com")
     project = json.loads(cli.read(home / "config.json"))["project"]
@@ -377,6 +411,7 @@ def run(home, *, database_only, origin_port):
             page["items"][0]["id"] == question and page["items"][0]["tags"] == ["planning"],
             "Missing remote question.",
         )
+        backup = client.browser("/api/backups", method="POST", status=201)
         compose("stop", "app")
         compose("run", "--rm", "--no-deps", "-T", "migrate")
         compose("start", "app")
@@ -390,6 +425,7 @@ def run(home, *, database_only, origin_port):
             saved["answer"] == "Friday" and saved["version"] == 1,
             "Question did not survive restart.",
         )
+        check_backup_restore(client, backup, question)
         print("Checking key removal.")
         key_id = client.request("/api/mcp-access")["keyId"]
         client.browser("/api/mcp-access?expectedKeyId=" + key_id, method="DELETE")
@@ -399,7 +435,8 @@ def run(home, *, database_only, origin_port):
     finally:
         compose("down", "--volumes", "--timeout", "15")
     print(
-        "Disposable HTTPS, peer authentication, migration, activity, MCP and simulation checks passed."
+        "Disposable HTTPS, peer authentication, migration, Settings backup, activity, MCP and "
+        "simulation checks passed."
     )
 
 

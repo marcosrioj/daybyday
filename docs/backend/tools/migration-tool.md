@@ -72,6 +72,10 @@ Use the [normal update](../../operations/README.md#daily-operation) after a priv
 
 **Use the deployment runner for upgrades.** The review script shows schema changes only. Running it directly would drop the array without copying the data. To roll back, restore the pre-upgrade export with its matching checkout following the [recovery guide](../../operations/recovery.md#return-to-the-previous-release). The [native drill](../../../tests/native.sh) reconstructs the previous projection from the new links and compares it with synthetic originals.
 
+## Settings backup privileges
+
+The [Settings restore](../../operations/recovery.md#restore-from-settings) uses the existing three EF models. The [permission step](../../../devops/local/docker/permissions.sql) adds `DELETE` on `automation.runs`, `automation.routines` and `security.activity` to the runtime role. Knowledge already permits deletion on its three tables. The runtime role cannot truncate tables or delete migration records. No new schema version or migration is required. A browser restore leaves EF histories and the format markers intact.
+
 ## Upgrade and recovery guarantees
 
 1. [PostgreSQL initialization](../../../devops/local/docker/postgres.sh) creates the database and [roles](../../../devops/local/docker/roles.sql) on a private socket. Peer authentication maps the two application UIDs to `migrator` and `dayapp`. The [Compose migrator](../../../devops/local/docker/compose.yml) runs as UID 22017.

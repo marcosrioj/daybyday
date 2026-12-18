@@ -42,8 +42,13 @@
   <Folder Name="/Models/">
     <Project Path="dotnet/DayByDay.Models.Automation/DayByDay.Models.Automation.csproj" />
     <Project Path="dotnet/DayByDay.Models.Knowledge/DayByDay.Models.Knowledge.csproj" />
+    <Project Path="dotnet/DayByDay.Models.Operations/DayByDay.Models.Operations.csproj" />
     <Project Path="dotnet/DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />
     <Project Path="dotnet/DayByDay.Models.Security/DayByDay.Models.Security.csproj" />
+  </Folder>
+  <Folder Name="/Operations/" />
+  <Folder Name="/Operations/Business/">
+    <Project Path="dotnet/DayByDay.Operations.Business.Backup/DayByDay.Operations.Business.Backup.csproj" />
   </Folder>
   <Folder Name="/Planning/" />
   <Folder Name="/Planning/Business/">

@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { backupFixture, sampleArchive, sampleFileName } from "./backup-fixture";
 import { demoQuestions } from "../dev/questions";
 import { demoActivity } from "../dev/activity";
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
@@ -212,6 +214,10 @@ for (const width of [360, 768, 1440]) {
     await expect(page.getByText("https://example.invalid", { exact: true })).toBeVisible();
     await expect(page.getByText("https://localhost:7443/api/mcp", { exact: true })).toBeVisible();
     await shot("mcp");
+    await backupFixture(context, 3);
+    await page.getByRole("button", { name: "Backups", exact: true }).click();
+    await expect(page.getByText("Safety copy", { exact: true })).toBeVisible();
+    await shot("backups");
     await go("Today");
     await expect(title).toBeVisible();
     expect(errors).toEqual([]);
@@ -1050,4 +1056,103 @@ test("workspace search opens questions by tag from any page", async ({ page, con
     await expect(page.locator(".question-list li")).toHaveCount(focus ? 1 : 2);
     expect(page.url()).not.toContain(term);
   }
+});
+
+test("Settings saves, downloads and uploads backups without changing data until confirmed", async ({
+  page,
+  context,
+}, info) => {
+  await fixtures(context, false);
+  const { actions, backups } = await backupFixture(context);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.goto("/");
+  await button("Settings").click();
+  await button("Backups").click();
+  await expect(page.getByText(/No backups yet/)).toBeVisible();
+  await button("Create backup").click();
+  await expect(page.getByText("Manual")).toBeVisible();
+  const downloading = page.waitForEvent("download");
+  await button("Download").click();
+  const saved = await downloading;
+  expect(saved.suggestedFilename()).toBe(sampleFileName);
+  const copy = info.outputPath(saved.suggestedFilename());
+  await saved.saveAs(copy);
+  expect(await readFile(copy)).toEqual(sampleArchive);
+  const choosing = page.waitForEvent("filechooser");
+  await button("Upload backup").click();
+  await (await choosing).setFiles(copy);
+  await expect(page.getByText(/Backup checked and uploaded/)).toBeVisible();
+  expect(actions).toEqual(["/api/backups", "/api/backups/upload"]);
+  const row = page.getByRole("listitem").filter({ hasText: /Uploaded/ });
+  const start = row.getByRole("button", { name: "Restore" });
+  await start.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("pauses routines and cancels queued runs");
+  await expect(dialog).toContainText("Tags");
+  const field = dialog.getByLabel("Type RESTORE to confirm");
+  await expect(field).toBeFocused();
+  const confirm = button("Restore database");
+  await expect(confirm).toBeDisabled();
+  await field.fill("restore");
+  await expect(confirm).toBeDisabled();
+  await field.press("Escape");
+  await expect(start).toBeFocused();
+  expect(actions).toHaveLength(2);
+  await start.click();
+  const id = backups[0].id;
+  await field.fill("RESTORE");
+  await confirm.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText(/Database restored/)).toBeVisible();
+  await expect(page.getByText("Safety copy", { exact: true })).toBeVisible();
+  expect(actions.slice(2)).toEqual(["/api/backups/" + id + "/restore"]);
+  expect(
+    await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)),
+  ).not.toContain(id);
+});
+
+test("Settings rejects invalid backup files and keeps restoration separate on narrow screens", async ({
+  page,
+  context,
+}, info) => {
+  await fixtures(context, false);
+  const { actions } = await backupFixture(context, 11, true);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.goto("/");
+  await button("Open Google settings").click();
+  await button("Backups").click();
+  await button("Next").click();
+  await expect(page.getByText("Page 2")).toBeVisible();
+  await expect(button("Next")).toBeDisabled();
+  const file = page.getByLabel("Backup file");
+  await file.setInputFiles({
+    name: "other.json",
+    mimeType: "application/json",
+    buffer: sampleArchive,
+  });
+  await expect(page.getByRole("alert")).toContainText("Choose a non-empty");
+  expect(actions).toHaveLength(0);
+  await file.setInputFiles({
+    name: sampleFileName,
+    mimeType: "application/json",
+    buffer: Buffer.from("{}"),
+  });
+  await expect(page.getByRole("alert")).toContainText("invalid or incompatible");
+  await expect(page.getByText("private diagnostic")).toHaveCount(0);
+  await button("Restore").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath("restore.png") });
+  await page.setViewportSize({ width: 720, height: 400 });
+  await page.addStyleTag({ content: "html { font-size: 200% }" });
+  await dialog.getByLabel("Type RESTORE to confirm").fill("RESTORE");
+  await button("Restore database").scrollIntoViewIfNeeded();
+  await expect(button("Restore database")).toBeInViewport();
+  await button("Cancel").click();
+  await expect(dialog).toHaveCount(0);
+  expect(actions).toEqual(["/api/backups/upload"]);
 });

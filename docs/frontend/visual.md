@@ -7,6 +7,7 @@ The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production b
 | Local entry       | Opens Today immediately. Disconnected users can reach Questions, Settings, Activity and MCP controls.                                                                                                                                             |
 | Google            | Web application client file validation, same-tab connection through a simulated Google page, callback status handling and confirmed disconnection.                                                                                                |
 | MCP               | Local and remote endpoint display, default scopes, confirmation, one-time copy fallback, key rotation and revocation.                                                                                                                             |
+| Backups           | Create, download, choose a file, upload, reject invalid files, paginate and review the restore confirmation. Check keyboard cancellation, the required confirmation text and the safety copy after restoration.                                   |
 | Responsive layout | First use, Today, editor, calendar, Questions, routines, Activity and settings at 360, 768 and 1440 px. The 768 px test uses dark mode. Enlarged text is checked separately at 720 × 450 px.                                                      |
 | Keyboard          | Enter saves a task. Escape dismisses suggestions before closing an editor. Ctrl + K opens workspace search. Choosing a tag opens Questions and keeps the preceding words as a text filter. Mobile navigation and calendar views work by keyboard. |
 | Planning          | Selecting a list, completing and undoing tasks, paginating and filtering records, creating, editing and deleting events, conflicts and disconnected provider handling.                                                                            |
@@ -34,6 +35,10 @@ The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production b
 
 ![MCP endpoint and permission selection](mcp.png)
 
+![Database backups with manual, uploaded and safety copies in Settings](backups.png)
+
+![Confirmation to restore a database backup on a narrow screen](restore-mobile.png)
+
 ![Time zone and keyboard shortcuts in the dark theme](settings-dark.png)
 
 ## Review a change
@@ -41,5 +46,7 @@ The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production b
 1. Run the [frontend checks](README.md#local-verification). Compare the synthetic captures in `apps/web/test-results` with these examples. Keep private records and credentials out of screenshots.
 2. Test keyboard navigation, reduced motion, both themes and 200% browser zoom. Review focus order in **Questions**, **Activity**, **Interaction details** and **Add details**. Check that the confirmation controls are reachable in narrow dialogs.
 3. Test navigation, field labels and error messages with a screen reader. Try a disconnected account and a blocked clipboard. Automated checks cover only part of accessibility and device behaviour.
+
+The backup tests use [synthetic file transfers and metadata](../../apps/web/tests/backup-fixture.ts). Chromium and Firefox expose the uploaded bytes to the test interceptor. WebKit exposes only the headers for file uploads. All three browsers check the downloaded bytes and the UI response to accepted and rejected files. See the [verification record](../verification.md) for database checks.
 
 The mocked sign-in flow exercises browser navigation and rendering. It cannot establish that Google consent, a particular account or a public tunnel is configured correctly. Real provider access, physical devices, screen readers and system sleep need separate verification.

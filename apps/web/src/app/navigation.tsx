@@ -59,7 +59,7 @@ export const screens = {
   settings: {
     title: "Settings",
     icon: Settings2,
-    detail: "Manage Google, MCP access and display preferences.",
+    detail: "Manage Google, MCP access, backups and display preferences.",
   },
 };
 

@@ -43,6 +43,10 @@ public sealed class OpenApiTests
         Assert.Contains(SessionCookies.Callback, document.Paths.Keys);
         Assert.DoesNotContain("/api/session/logout", document.Paths.Keys);
         Assert.Contains("/api/activity", document.Paths.Keys);
+        Assert.Contains("/api/backups", document.Paths.Keys);
+        Assert.Contains("/api/backups/upload", document.Paths.Keys);
+        Assert.Contains("/api/backups/{id}/download", document.Paths.Keys);
+        Assert.Contains("/api/backups/{id}/restore", document.Paths.Keys);
         Assert.Contains("/api/questions", document.Paths.Keys);
         Assert.Contains("/api/questions/{id}", document.Paths.Keys);
         Assert.Contains("/api/questions/tags", document.Paths.Keys);

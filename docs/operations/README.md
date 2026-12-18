@@ -44,6 +44,8 @@ Run `./daybyday renew` to replace an expired certificate, confirm the prompt and
 
 If you changed only the tunnel's **Path** field, follow the [route check](../integrations/cloudflare-tunnel.md#deliver-the-root-to-mcp). The running connector receives that change without a rebuild.
 
+For a manual snapshot of application records use [Settings → Backups](recovery.md#restore-from-settings). The installer provisions a private `backups` folder on first use or upgrade and mounts it writable only in the application. The CLI keeps its PostgreSQL exports under `exports` separately.
+
 For a normal update, take a [database export](recovery.md), update the checkout and run `./setup.sh`. It builds first, then stops services, migrates and restarts. Upgrading from an earlier format 2 release adds Questions or [converts existing tags](../backend/tools/migration-tool.md#convert-existing-question-tags) in place and leaves existing keys and scopes unchanged. Do not pass `--recreate` for updates. Confirm `./daybyday doctor` and check Settings. An existing connector starts automatically. Use `./daybyday build` to prepare images without starting services.
 
 ## Maintenance, incidents and removal

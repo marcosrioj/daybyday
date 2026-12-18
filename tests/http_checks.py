@@ -9,6 +9,7 @@ import time
 import uuid
 from pathlib import Path
 
+from backup_checks import check_backups
 from question_checks import check_questions
 
 root = Path(sys.argv[1])
@@ -21,12 +22,15 @@ tls = ssl.create_default_context(cafile=str(root / "app/ca.crt"))
 key = None
 
 
-def request(path, status=200, data=None, *, method=None, **extra):
+def request(path, status=200, data=None, *, method=None, download=False, **extra):
+    payload = data if data is None or isinstance(data, bytes) else json.dumps(data)
     headers = {
         "Host": "localhost:7443",
         "Origin": "https://localhost:7443",
-        "Accept": "application/json, text/event-stream",
-        "Content-Type": "application/json",
+        "Accept": "application/octet-stream" if download else "application/json, text/event-stream",
+        "Content-Type": "application/octet-stream"
+        if isinstance(data, bytes)
+        else "application/json",
         **extra,
     }
     if "Authorization" in headers:
@@ -36,13 +40,20 @@ def request(path, status=200, data=None, *, method=None, **extra):
         client.request(
             method or ("POST" if data is not None else "GET"),
             "/api/" + path,
-            None if data is None else json.dumps(data),
+            payload,
             headers,
         )
         response = client.getresponse()
-        body = response.read().decode()
+        raw = response.read()
         assert response.status == status, (path, response.status, status)
-        assert not key or key not in body
+        assert not key or key.encode() not in raw
+        if download:
+            assert response.getheader("Cache-Control") == "no-store"
+            assert response.getheader("Content-Type") == "application/octet-stream"
+            disposition = response.getheader("Content-Disposition", "")
+            assert disposition.startswith("attachment;") and ".daybyday.json" in disposition
+            return raw
+        body = raw.decode()
         if response.getheader("Content-Type", "").startswith("text/event-stream"):
             body = next(line[5:] for line in body.splitlines() if line.startswith("data:"))
         return json.loads(body) if body and status in (200, 201) else {}
@@ -133,6 +144,7 @@ assert {item["source"] for item in items} == {"mcp", "api", "web"}
 assert items == request(endpoint)
 previous.write_text(interaction)
 check_questions(request, invoke, local, bearer)
+check_backups(request, local, bearer, endpoint, root)
 assert request("mcp-access?expectedKeyId=" + access_id, method="DELETE", **local)
 request("mcp", 401, {}, **bearer)
 request("activity", 401, **bearer)

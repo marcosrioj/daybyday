@@ -8,4 +8,6 @@ GRANT SELECT, INSERT, DELETE ON knowledge.tags, knowledge.question_tags TO dayap
 GRANT SELECT, INSERT, UPDATE ON automation.routines, automation.runs TO dayapp;
 GRANT SELECT, INSERT, UPDATE (status, outcome, finished_utc, target, interaction_id)
     ON security.activity TO dayapp;
+-- A confirmed Settings restore replaces local records in one transaction.
+GRANT DELETE ON automation.runs, automation.routines, security.activity TO dayapp;
 COMMIT;

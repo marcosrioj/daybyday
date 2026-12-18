@@ -10,6 +10,8 @@ using DayByDay.Automation.Business.Run.Extensions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Knowledge.Business.Question.Controllers;
 using DayByDay.Knowledge.Business.Question.Extensions;
+using DayByDay.Operations.Business.Backup.Controllers;
+using DayByDay.Operations.Business.Backup.Extensions;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Controllers;
 using DayByDay.Planning.Business.TaskItem.Extensions;
@@ -56,6 +58,7 @@ public static class ServiceCollectionExtensions
             ProviderClient()
         ));
         services.AddActivityBusiness();
+        services.AddBackupBusiness();
         services.AddQuestionBusiness();
         services.AddRoutineBusiness();
         services.AddRunBusiness();
@@ -69,6 +72,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<RequestCorrelation>();
         services
             .AddControllers()
+            .AddApplicationPart(typeof(BackupController).Assembly)
             .AddApplicationPart(typeof(RoutineController).Assembly)
             .AddApplicationPart(typeof(RunController).Assembly)
             .AddApplicationPart(typeof(CalendarController).Assembly)
@@ -85,7 +89,7 @@ public static class ServiceCollectionExtensions
                     Error(context.HttpContext, "invalid_input")
                 )
             );
-        services.AddOpenApi();
+        services.AddOpenApi(options => options.AddOperationTransformer(BackupFileContract.Describe));
         services.AddDayByDayMcp();
         return services.AddRateLimiter(options =>
         {

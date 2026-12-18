@@ -89,6 +89,7 @@ services:
       PGUSER: dayapp
       DAY_MCP_HOSTNAME: ""
       DAY_CONFIG: /run/day
+      DAY_BACKUP_DIR: /run/backups
       DAY_GOOGLE_DIR: /run/google
       DAY_MCP_DIR: /run/mcp
       ASPNETCORE_URLS: https://+:8443
@@ -101,6 +102,10 @@ services:
         source: "${DAY_HOME}/app"
         target: /run/day
         read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: "${DAY_HOME}/backups"
+        target: /run/backups
         bind: { create_host_path: false }
       - type: bind
         source: "${DAY_HOME}/mcp"

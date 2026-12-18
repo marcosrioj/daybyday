@@ -1,5 +1,32 @@
 # Exports, recreation and rollback
 
+## Choose a backup
+
+| Goal                                                                                    | Create                                                                             | Restore                                                                                      |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Save or transfer DayByDay records                                                       | [Settings → Backups](../frontend/README.md#backups) saves a `.daybyday.json` file. | Review the selected copy in Settings and confirm replacement of local records.               |
+| Preserve the full PostgreSQL database before a release or recover a failed installation | [`./daybyday backup`](#export-a-current-database) creates a `.dump` file.          | Use the [isolated CLI procedure](#isolated-restore-drill) with a new installation directory. |
+
+Both formats contain private plaintext. Keep a copy on a separate private device. Neither includes Google Tasks, calendar events, Google credentials, the MCP key, the tunnel token, browser preferences or local certificates. A restore cannot reverse actions at Google. Downloading an existing Settings backup does not refresh its contents.
+
+## Restore from Settings
+
+Use the [installed workspace](https://localhost:7443/) with Docker running. The Vite demo has no database. Open **Settings → Backups**. Choose **Create backup**, then **Download** on the new row. This saves the six application tables, including versioned questions, ordered tag associations, schedules, run history and the activity log with linked details. The database schema, grants and migration history stay with the installation.
+
+1. Choose an existing row or use **Upload backup** to import a trusted `.daybyday.json` file from another installation. DayByDay verifies the file format, version, checksum, fields and relationships before saving it. Uploading creates a separate copy and leaves the current records intact. PostgreSQL archives and SQL scripts require separate tools.
+2. Finish edits and stop automated clients temporarily. Select **Restore**, check the original date and record counts, type `RESTORE` and choose **Restore database**. This replaces the full local collection, including the activity log. It does not merge changes.
+3. DayByDay validates the saved file again. It creates a **Safety copy** before replacing the records in one database transaction. A failed safety copy prevents replacement. If a later write fails, PostgreSQL rolls back the transaction. A completed safety copy remains in the list even if restoration failed.
+4. Refresh other open tabs and check **Questions**, **Activity** and **Runs**. Review restored routines before enabling them. Restored schedules are paused and queued runs are cancelled so pending work cannot replay. This also applies when returning to a safety copy.
+5. To undo a restore, check the date of the **Safety copy** taken immediately before it and restore that entry. This creates a new safety copy of the current data. Restart automation clients after reviewing the restored records and their access.
+
+### Storage and troubleshooting
+
+- Settings accepts up to **32 MiB per file** and stores up to **100 copies**, including uploads and safety copies. Both the selected file and the current data must fit to restore. For a larger database, use the command-line export and isolated restore.
+- The app stores each backup in its own directory under `DAY_HOME/backups`. The default location is `$HOME/.local/share/daybyday/backups`. Directories use mode `0700` and files use `0600`. The file `backup.daybyday.json` contains the data. Its companion `summary.json` holds the list metadata and file digest. Keep both together.
+- There is no automatic cleanup. Keep at least one free slot for a safety copy and an extra slot if uploading. If full, download copies you need, stop the project with `./daybyday down`, move complete older backup directories to private storage outside the installation, then run `./daybyday up`. Preserve the data files unchanged.
+- If DayByDay is busy, let pending calls finish before trying again. If the browser loses the response, refresh the list and inspect the current records before retrying. A safety copy alone cannot confirm a successful restore.
+- If storage is unavailable, check free space, ownership and permissions. A damaged file or an unsupported format needs a different trusted copy. Never edit checksums to force a restore.
+
 ## Start a new database
 
 For a previous release that used a passphrase, first use that release's backup and verification procedure. Save access to the earlier checkout, configuration, database and any recovery material. Starting over **does not import** earlier routines, run history, local planning records, credentials or MCP keys. Google Tasks and Google Calendar remain with Google.
@@ -8,7 +35,7 @@ For a previous release that used a passphrase, first use that release's backup a
 ./setup.sh --recreate
 ```
 
-Enter the Google owner address, review the prompt and type `RECREATE` only when you intend to start fresh. The installer stages a private configuration and builds both images before stopping services. It renames the old configuration to a sibling folder with suffix `.previous-<old-project>`, keeps the old PostgreSQL volume offline and creates a new Compose project. Only the local HTTPS files and a configured Docker connector carry over. **No MCP key is issued automatically.** Open local Settings to reconnect Google and enable the needed MCP scopes.
+Enter the Google owner address, review the prompt and type `RECREATE` only when you intend to start fresh. The installer stages a private configuration and builds both images before stopping services. It renames the old configuration to a sibling folder with suffix `.previous-<old-project>`, keeps the old PostgreSQL volume offline and creates a new Compose project. Only the local HTTPS files and a configured Docker connector carry over. Settings backups stay in the archived installation directory. Download any required copies before recreation. **No MCP key is issued automatically.** Open local Settings to reconnect Google and enable the needed MCP scopes.
 
 After a normal installation, use `./setup.sh` without recreation for routine updates. A missing volume can mean the wrong Docker context. Check `docker context show` and the original installation location before continuing. Never run `docker volume prune` during recovery.
 

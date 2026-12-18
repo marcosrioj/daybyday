@@ -9,6 +9,50 @@ const session = {
   csrf: "unit-test",
 };
 describe("API contracts", () => {
+  it("uploads the original file as bytes without including its name or contents in the URL", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json("synthetic-id", { status: 201 }));
+    vi.stubGlobal("fetch", fetch);
+    const file = new File(["synthetic text"], "sample.daybyday.json");
+    await expect(client(session, () => {}).uploadBackup(file)).resolves.toBe("synthetic-id");
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/backups/upload",
+      expect.objectContaining({
+        method: "POST",
+        body: file,
+        cache: "no-store",
+        redirect: "error",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/octet-stream", "X-CSRF": session.csrf },
+      }),
+    );
+  });
+
+  it("accepts a backup attachment and rejects unexpected download responses", async () => {
+    const name = "daybyday-20261217-210000-12345678.daybyday.json";
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response("example", {
+          headers: {
+            "Content-Disposition": 'attachment; filename="' + name + "\"; filename*=UTF-8''" + name,
+          },
+        }),
+      )
+      .mockResolvedValueOnce(new Response("other data"))
+      .mockResolvedValueOnce(
+        new Response("other data", {
+          headers: { "Content-Disposition": "attachment; filename=../" + name },
+        }),
+      );
+    vi.stubGlobal("fetch", fetch);
+    const api = client(session, () => {});
+    const download = await api.downloadBackup("sample");
+    expect(download.name).toBe(name);
+    expect(await download.file.text()).toBe("example");
+    await expect(api.downloadBackup("sample")).rejects.toMatchObject({ code: "invalid_backup" });
+    await expect(api.downloadBackup("sample")).rejects.toMatchObject({ code: "invalid_backup" });
+  });
+
   it("uses same-origin CSRF-protected requests for connecting and disconnecting Google", async () => {
     const fetch = vi
       .fn()

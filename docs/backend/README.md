@@ -22,6 +22,20 @@ Use the exact local HTTPS authority. The [public MCP URL](../integrations/cloudf
 
 Caller errors use stable codes. On conflict, refresh the record or key state before trying again. After an uncertain remote write check the original record at Google. Keep provider errors, keys and raw requests out of diagnostics. See [conventions](patterns.md) for additions.
 
+## Database backups
+
+The [backup controller](../../dotnet/DayByDay.Operations.Business.Backup/Controllers/BackupController.cs) uses local HTTPS. Writes require the local browser origin, anti-forgery cookie and `X-CSRF` header. A Bearer key cannot access any backup operation. The connector rejects these routes. See the [recovery workflow](../operations/recovery.md#restore-from-settings) before testing a restore.
+
+| Request                              | Result                                                                                                                                                |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/backups?offset=0&limit=20` | 200 with `items` and `hasMore`, newest save first. Limit 1–100. Each row lists the ID, capture and save times in UTC, size, source and record counts. |
+| `POST /api/backups`                  | 201 with the new manual backup UUID. No body is required.                                                                                             |
+| `GET /api/backups/{id}/download`     | 200 with the validated attachment as `application/octet-stream`. The server supplies a safe download name.                                            |
+| `POST /api/backups/upload`           | Send the raw file as `application/octet-stream`, up to 32 MiB. A validated copy returns 201 with its new UUID.                                        |
+| `POST /api/backups/{id}/restore`     | Send `{"confirmation":"RESTORE"}` for the reviewed UUID. Returns 200 with the safety copy UUID after the replacement commits.                         |
+
+Sources are `manual`, `upload` and `safety`. Missing IDs return 404. A concurrent operation or full backup directory returns 409. Invalid archives or a wrong confirmation return 422. Oversize backups return 413. The UI displays a safe error when the private folder is unavailable. A confirmed restore briefly prevents other API activity.
+
 ## Persistence and installation
 
 [Automation](../../dotnet/DayByDay.Automation.Common.Persistence), [Security](../../dotnet/DayByDay.Security.Common.Persistence) and [Knowledge](../../dotnet/DayByDay.Knowledge.Common.Persistence) own the three EF contexts. The [migration tool](tools/migration-tool.md) runs offline before web startup. [Deployment grants](../../devops/local/docker/permissions.sql) bound what the runtime may change. No PostgreSQL port is published.

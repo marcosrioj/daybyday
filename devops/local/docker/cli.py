@@ -614,11 +614,21 @@ def owner_address(address):
     return normalized
 
 
+def prepare_backups(home):
+    # Existing format 2 installations predate the Settings backup directory.
+    folder = home / "backups"
+    if not folder.exists():
+        make_dir(folder)
+    validate(folder)
+    check(os.access(folder, os.W_OK | os.X_OK), "Cannot write to the Settings backup folder.")
+
+
 def create_installation(home, owner, previous=None):
     make_dir(home)
     make_dir(home / "app")
     make_dir(home / "google")
     make_dir(home / "mcp")
+    prepare_backups(home)
     write(home / "app/owner-email", owner_address(owner))
     if previous:
         for name in (
@@ -715,7 +725,7 @@ def check_mounts(home):
     # A replaced directory may still point to its previous inode on Docker Desktop.
     # Resolve the new sources through the local Docker CLI before Compose uses them.
     mounts = []
-    for name in ("app", "google", "mcp"):
+    for name in ("app", "google", "mcp", "backups"):
         source = home / name
         validate(source)
         field = ("source=" + str(source)).replace('"', '""')
@@ -736,12 +746,14 @@ def check_mounts(home):
         "/bin/sh",
         "daybyday-host:google",
         "-ec",
-        "test -s /run/app/owner-email && test -s /run/app/tls.key && test -x /run/google && test -x /run/mcp",
+        "test -s /run/app/owner-email && test -s /run/app/tls.key && "
+        "test -x /run/google && test -x /run/mcp && test -x /run/backups",
     )
 
 
 def up():
     hostname = configured_tunnel(HOME)
+    prepare_backups(HOME)
     migrate()
     check_mounts(HOME)
     os.environ["DAY_MCP_HOSTNAME"] = hostname
@@ -815,6 +827,8 @@ def guided_start(args):
         ready = Path(staging) / "new"
         if selected:
             create_installation(ready, selected, HOME if existing else None)
+        else:
+            prepare_backups(HOME)
         build()
         if existing:
             check(

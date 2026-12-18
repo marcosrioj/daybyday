@@ -1,0 +1,109 @@
+import { useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useWrite } from "../../providers/session";
+import { useLocale } from "../../providers/preferences";
+import type { Backup } from "../../shared/types/contracts";
+import { Dialog } from "../../shared/ui/controls";
+
+export function RestoreBackup({
+  backup,
+  close,
+  restored,
+}: {
+  backup: Backup;
+  close: () => void;
+  restored: () => void;
+}) {
+  const { intl } = useLocale();
+  const cache = useQueryClient();
+  const { api, write, busy, error } = useWrite();
+  const [confirmation, setConfirmation] = useState("");
+  const confirmed = confirmation === "RESTORE";
+
+  function restore(event: FormEvent) {
+    event.preventDefault();
+    if (!confirmed || busy) return;
+    void write(
+      () => api.restoreBackup(backup.id, confirmation),
+      () => {
+        // Clear cached records before a different revision is opened on another screen.
+        for (const key of [
+          "questions",
+          "question",
+          "question-tags",
+          "activity",
+          "runs",
+          "routines",
+        ])
+          void cache.resetQueries({ queryKey: [key] });
+        restored();
+      },
+      false,
+    );
+  }
+  return (
+    <Dialog
+      title="Restore database?"
+      close={() => {
+        if (!busy) close();
+      }}
+    >
+      <form className="stack" onSubmit={restore}>
+        <div>
+          <h3>
+            Backup from{" "}
+            {intl.formatDate(backup.createdUtc, { dateStyle: "medium", timeStyle: "long" })}
+          </h3>
+          <p>DayByDay saves a safety copy of your current data before replacing these records.</p>
+        </div>
+        <dl className="data backup-counts">
+          <div>
+            <dt>Questions</dt>
+            <dd>{backup.questions}</dd>
+          </div>
+          <div>
+            <dt>Tags</dt>
+            <dd>{backup.tags}</dd>
+          </div>
+          <div>
+            <dt>Routines</dt>
+            <dd>{backup.routines}</dd>
+          </div>
+          <div>
+            <dt>Runs</dt>
+            <dd>{backup.runs}</dd>
+          </div>
+          <div>
+            <dt>Activity entries</dt>
+            <dd>{backup.activity}</dd>
+          </div>
+        </dl>
+        <p className="notice">
+          Restoring replaces your local database, pauses routines and cancels queued runs. Google
+          data and credentials stay unchanged.
+        </p>
+        <label>
+          Type RESTORE to confirm
+          <input
+            data-focus
+            autoComplete="off"
+            spellCheck={false}
+            readOnly={busy}
+            value={confirmation}
+            onChange={(event) => setConfirmation(event.currentTarget.value)}
+          />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        {busy && <p role="status">Saving a safety copy and restoring the database…</p>}
+        <div className="actions">
+          <button type="button" disabled={busy} onClick={close}>
+            Cancel
+          </button>
+          <button type="submit" disabled={busy || !confirmed} className="danger">
+            Restore database
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
