@@ -47,8 +47,8 @@ export function SecondFactor() {
         </p>
         <ContextHint>
           {t(
-            "Se perder o autenticador, será preciso restaurar uma cópia com o kit offline. Verifique a recuperação antes de ativar.",
-            "If you lose the authenticator, recovery requires a backup and the offline kit. Verify recovery before enabling.",
+            "Se perder o autenticador, será preciso restaurar uma cópia com o kit de recuperação. Teste a restauração antes de ativar o segundo fator.",
+            "If you lose your authenticator, you’ll need a backup and your recovery kit. Test the restore process before enabling the second factor.",
           )}
         </ContextHint>
         {supported() ? (

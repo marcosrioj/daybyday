@@ -7,7 +7,7 @@ Referência da Limaple em docs/ecc-practices.md, ecc-applicability.md, ecc-skill
 | dotnet-patterns | Async, cancelamento, DI, validação e EF em Planning | Restore, build e xUnit. Serviços de infraestrutura também usam Npgsql diretamente |
 | react-patterns e react-testing | Hooks, composição, formulários, queries por papel, limites de entrada | Testes Vitest e lint |
 | postgres-patterns | Índices de paginação, SCRAM, papéis e transações | Ensaio real nativo, sem benchmark de índices em escala |
-| docker-patterns | Imagens por digest, privilégios mínimos, redes, volumes, contexto de build | Compose config e testes de utilitário. Execução no daemon pendente |
+| docker-patterns | Imagens por digest, privilégios mínimos, redes, volumes, contexto de build | Compose config, testes de utilitário e [ensaio de recuperação](../verification.md) no Docker Desktop para Linux |
 | e2e-testing | Perfis descartáveis e fixtures | Playwright do Portal e ensaio HTTPS separados |
 | frontend-a11y | Controles semânticos, foco, teclado, movimento e temas | [Revisão de interface](../frontend/visual.md). Leitor de tela presencial pendente |
 | security-review | Segredos, origens, cifragem, revisão do caminho de recuperação, testes negativos | [Modelo](../security/daybyday-threat-model.md), Trivy e testes sintéticos. Sem auditoria externa |

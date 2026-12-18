@@ -4,7 +4,7 @@ O segundo fator começa desligado. Depois de ativado, cada desbloqueio exige a f
 
 ## Preparar e ativar
 
-1. Antes de ativar, confirme que tem acesso ao kit offline, gere uma cópia recente e ensaie a restauração. Se perder o autenticador, precisará do kit e de uma cópia válida para criar uma nova instalação. Alterações posteriores à última cópia podem se perder.
+1. Antes de ativar, confirme que tem acesso ao kit de recuperação, gere uma cópia recente e ensaie a restauração. Se perder o autenticador, precisará do kit e de uma cópia válida para criar uma nova instalação. Alterações posteriores à última cópia podem se perder.
 2. No Linux ou macOS, abra **https://localhost:7443** com o certificado local confiável, em um navegador atualizado que ofereça [WebAuthn com suporte a JSON](https://developer.mozilla.org/en-US/docs/Web/API/PublicKeyCredential/toJSON). Não troque o domínio por um endereço IP. Use um autenticador com suporte a credencial detectável e verificação do usuário. Se a política do seu gerenciador permitir sincronização de chaves, essa credencial poderá ser sincronizada. Para manter tudo fora da nuvem, use um autenticador físico compatível ou um gerenciador configurado exclusivamente no dispositivo.
 3. Desbloqueie o cofre. Nas **Configurações**, encontre **Segundo fator · WebAuthn**, digite a frase e pressione **Ativar segundo fator**. Selecione o autenticador e confirme com PIN ou biometria. A instalação aceita uma credencial de cada vez.
 4. Aguarde o bloqueio do cofre após a mudança. Para testar, informe a frase e confirme o pedido do navegador. Verifique em **Configurações** que o segundo fator aparece ativado. Bloqueie de novo e cancele a próxima solicitação no autenticador. A tela deve continuar bloqueada.

@@ -153,8 +153,8 @@ function Backups() {
           {error && <p role="alert">{error}</p>}
           <ContextHint>
             {t(
-              "OneDrive desconectado. A criação do arquivo não comprova a recuperação. Use o kit offline para ensaiar a restauração no terminal.",
-              "OneDrive disconnected. Creating the file does not verify recovery. Use the offline kit to rehearse recovery in the terminal.",
+              "OneDrive desconectado. Use o kit de recuperação no terminal para verificar se é possível restaurar a cópia.",
+              "OneDrive disconnected. Use your recovery kit in the terminal to check that you can restore the backup.",
             )}
           </ContextHint>
           <Recovery data={data} />

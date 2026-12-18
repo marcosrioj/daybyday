@@ -64,17 +64,18 @@ export function Recovery({ data }: { data: BackupReport }) {
               </li>
               <li>
                 {t(
-                  "Conecte o kit offline. Substitua o exemplo pelo caminho absoluto do kit.",
-                  "Connect the offline kit. Replace the example with the absolute path to your kit.",
+                  "Substitua o caminho de exemplo pela pasta onde você guardou o kit de recuperação.",
+                  "Replace the example path with the folder where you saved your recovery kit.",
                 )}
                 <code>
-                  ./daybyday restore --dry-run {id ?? "UUID"} --kit "/media/kit"
+                  ./daybyday restore --dry-run {id ?? "UUID"} --kit
+                  "$HOME/DayByDay/kit"
                 </code>
               </li>
               <li>
                 {t(
-                  "Confira o resultado no terminal e remova a mídia do kit. Interrompa a recuperação se qualquer verificação falhar.",
-                  "Check the terminal result and remove the kit media. Stop recovery if any check fails.",
+                  "Confira o resultado no terminal. Interrompa a recuperação se qualquer verificação falhar.",
+                  "Check the result in the terminal. Stop recovery if any check fails.",
                 )}
               </li>
             </ol>

@@ -20,7 +20,7 @@ O envio e a recuperação rodam sob demanda, fora do Docker, com o SDK de [globa
 
 ## Recuperar sem a instalação antiga
 
-1. Separe o kit offline original, o UUID e o cadastro público. Na máquina nova com o código e SDK, execute `dotnet run --project dotnet/DayByDay.Integrations -- onedrive download`. A consulta independe do banco. Informe o UUID e o caminho absoluto e canônico do kit confiável. Para esse comando bastam os arquivos públicos `verify.pem` e `verify.sha256`. Nunca entregue material privado à nuvem.
+1. Separe o kit de recuperação original, o UUID e o cadastro público. Na máquina nova com o código e SDK, execute `dotnet run --project dotnet/DayByDay.Integrations -- onedrive download`. A consulta independe do banco. Informe o UUID e o caminho absoluto e canônico do kit confiável. Para esse comando bastam os arquivos públicos `verify.pem` e `verify.sha256`. Nunca entregue material privado à nuvem.
 2. Autorize Files.Read. Confira a conta e o destino e confirme o download. O par é validado contra a chave pública do kit e gravado em uma pasta temporária privada. Anote o caminho indicado. A comprovação de autoria ainda exige confiança independente no kit.
 3. Com Docker pronto, ensaie usando `./daybyday restore --dry-run UUID --kit "/caminho/do/kit" --from "/pasta/temporária"`. O utilitário isolado confere o destinatário, decifra, restaura e testa a abertura do cofre. No macOS use caminhos físicos canônicos para o Docker Desktop. Não promova em caso de falha. Remova a pasta temporária indicada após conferir o ensaio.
 

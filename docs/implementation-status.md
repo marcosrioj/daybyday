@@ -15,7 +15,7 @@ A disponibilidade de um contrato ou uma interface não comprova ativação. [Evi
 | Etapa | Estado local | Continuação |
 |---|---|---|
 | 1 | [Referências](architecture/reference-map.md), [ameaças](security/daybyday-threat-model.md), solução, CI e Compose entregues | Executar CI se o proprietário publicar o código |
-| 2 | Primeiro fluxo vertical comprovado no Linux com PostgreSQL 19 nativo e TLS. Backup verificado, rotação com rollback e sessão recuperada em banco novo | Repetir nos contêineres, em mídia offline e no Mac |
+| 2 | PostgreSQL 19 nativo e TLS no Linux. Backup verificado, rotação com rollback e sessão recuperada em banco novo. Restauração no Docker Desktop para Linux após mover a pasta do kit | Repetir no Mac e testar a rotação nos contêineres |
 | 3 | Portal cotidiano, agenda e notas, três modelos, execução persistente, proposta e aprovação verificadas | Ampliar regras e cronograma nos pontos do [backlog](future/README.md) |
 | 4 | Parcial. Adaptadores na CLI com contratos sintéticos e MCP de leitura local. Nenhum provedor externo ativado | Priorizar o vínculo do Portal, consentimentos e testes em contas de ensaio autorizadas |
 | 5 | Build, testes locais, validação visual e [matriz](verification.md) | Validar o percurso do Compose em estação de testes antes de inserir conteúdo pessoal |
@@ -46,4 +46,4 @@ export PLAYWRIGHT_BROWSERS_PATH=/tmp/day-portal-browsers
 ASPNETCORE_WEBROOT="$PWD/apps/portal/dist" DAY_BROWSER_TEST="$PWD/apps/portal/live.sh" tests/native.sh
 ```
 
-A próxima ação independente de conta é disponibilizar um daemon Docker local descartável e executar `python3 -B devops/local/docker/test-compose.py`. O teste gera uma instalação nova. Não repetir uma ação de provedor para confirmar o resultado de outra. Não há pedidos de envio ou migração pessoal em andamento. Nenhum push realizado nesta entrega.
+Para repetir o ensaio de recuperação com o kit local, execute `python3 -B devops/local/docker/test-compose.py` com Docker e a porta 7443 livre. O teste gera uma instalação descartável. Não repetir uma ação de provedor para confirmar o resultado de outra. Não há pedidos de envio ou migração pessoal em andamento. Nenhum push realizado nesta entrega.

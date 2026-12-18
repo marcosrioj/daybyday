@@ -138,6 +138,11 @@ def compose(*args, **options):
                 "-f", HERE / "compose.yml", *args, **options)
 
 
+def compose_tempdir(prefix):
+    # Docker Desktop may not share the host's /tmp with the containers.
+    return tempfile.TemporaryDirectory(prefix=prefix, dir=os.getenv("TMPDIR") or Path.home())
+
+
 def load(home=HOME, *, incomplete=False):
     validate(home)
     conf = json.loads(read(home / "config.json"))
@@ -202,7 +207,6 @@ def check_mount():
 
 def prepare(home, backups, kit, hours, *, recover=None, dry=False):
     separate(home, backups, kit)
-    check(kit.parent.is_dir(), "Monte a mídia de recuperação. A pasta pai do kit deve existir.")
     for directory in (home, backups, kit):
         validate(directory, exists=False, empty=True)
     check(1 <= hours <= 168, "Escolha um intervalo de 1 a 168 horas.")
@@ -247,18 +251,6 @@ def prepare(home, backups, kit, hours, *, recover=None, dry=False):
     return bootstrap
 
 
-def confirm_kit(kit, home):
-    validate(kit, exists=False, empty=True)
-    check(kit.parent.is_dir(), "Monte a mídia cifrada primeiro. A pasta pai do kit deve existir.")
-    active = next(path for path in (home, *home.parents) if path.exists())
-    location = kit if kit.exists() else kit.parent
-    if location.stat().st_dev == active.stat().st_dev:
-        print("ATENÇÃO. A pasta do kit está no mesmo sistema de arquivos da instalação.")
-        print("Confira a montagem antes de prosseguir. O kit precisa ficar em mídia cifrada externa.")
-        check(sys.stdin.isatty() and input("Digite MIDIA EXTERNA para confirmar a mídia: ") == "MIDIA EXTERNA",
-              "Configuração cancelada antes de gravar o kit.")
-
-
 def setup(args):
     if (HOME / "config.json").exists():
         conf = load()
@@ -266,16 +258,18 @@ def setup(args):
               "A pasta já está fixada. Nenhuma alteração.")
         validate(Path(conf["backups"]))
         print("Instalação existente preservada.")
+        if args.kit:
+            print("Para mudar o kit de lugar, mova a pasta inteira e use o novo caminho em --kit.")
         return
     check(args.kit and sys.stdin.isatty() and sys.stdout.isatty(),
-          "Use um terminal interativo e indique --kit /pasta/externa/nova.")
-    confirm_kit(args.kit, HOME)
+          "Use um terminal interativo e indique --kit /caminho/do/kit.")
+    validate(args.kit, exists=False, empty=True)
     docker_ready()
     build()
     secret = prepare(HOME, args.backups or DEFAULT_BACKUPS, args.kit, args.hours)
     print("Prova de posse de uso único. Guarde temporariamente em seu gerenciador de senhas.")
     print(secret)
-    print("Leia o arquivo key do kit ao criar o cofre. Desconecte o kit em seguida.")
+    print("Ao criar o cofre, use o conteúdo de", args.kit / "key")
     print("Impressão SHA-256 da chave de verificação do backup. Guarde em separado.")
     print(sha(read(args.kit / "verify.pem")))
     print("Confirme a impressão digital e confie na CA local conforme o guia de operação.")
@@ -389,7 +383,7 @@ def recovery(args):
         check(args.new_home and args.new_kit and args.backups and sys.stdin.isatty(),
               "A promoção exige --new-home, --new-kit, --backups e terminal interativo.")
         separate(source, args.kit, args.new_home, args.new_kit, args.backups)
-        confirm_kit(args.new_kit, args.new_home)
+        validate(args.new_kit, exists=False, empty=True)
         if (HOME / "config.json").exists():
             installed = load()
             separate(HOME, Path(installed["backups"]), args.new_home, args.new_kit, args.backups)
@@ -406,7 +400,7 @@ def recovery(args):
              stderr=sp.DEVNULL, capture=True)
     except sp.CalledProcessError:
         build()
-    with tempfile.TemporaryDirectory(prefix="day-recovery-") as tmp:
+    with compose_tempdir("day-recovery-") as tmp:
         base = Path(tmp).resolve()
         home = args.new_home if args.promote else base / "installation"
         backups = args.backups if args.promote else base / "backups"
@@ -482,9 +476,12 @@ def main():
     for label, default in (("days", 7), ("weeks", 4), ("months", 6)):
         retention.add_argument("--" + label, type=int, default=default)
     commands.add_parser("verify").add_argument("id", type=uuid.UUID)
-    commands.add_parser("rotate-key").add_argument("--kit", type=Path, required=True)
+    existing_kit = "Caminho absoluto da pasta privada do kit de recuperação."
+    new_kit = ("Caminho absoluto de uma pasta privada nova ou vazia para o kit de recuperação. "
+               "Pode ficar no mesmo disco da instalação.")
+    commands.add_parser("rotate-key").add_argument("--kit", type=Path, required=True, help=existing_kit)
     start = commands.add_parser("setup")
-    start.add_argument("--kit", type=Path)
+    start.add_argument("--kit", type=Path, help=new_kit)
     start.add_argument("--backups", type=Path)
     start.add_argument("--hours", type=int, default=6)
     restore = commands.add_parser("restore")
@@ -492,10 +489,11 @@ def main():
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--promote", action="store_true")
     restore.add_argument("id", type=uuid.UUID)
-    restore.add_argument("--kit", type=Path, required=True)
+    restore.add_argument("--kit", type=Path, required=True, help=existing_kit)
     restore.add_argument("--from", dest="source", type=Path)
-    for arg in ("new-home", "new-kit", "backups"):
-        restore.add_argument("--" + arg, type=Path)
+    restore.add_argument("--new-home", type=Path)
+    restore.add_argument("--new-kit", type=Path, help=new_kit)
+    restore.add_argument("--backups", type=Path)
     args = parser.parse_args()
     cmd = args.command
     if cmd == "build":

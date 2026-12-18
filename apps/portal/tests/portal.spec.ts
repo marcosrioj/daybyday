@@ -2,6 +2,7 @@ import { test, expect, type BrowserContext } from "@playwright/test";
 import type { Item } from "../src/shared/types/contracts";
 
 const sentinel = "Preparar revisão <script>oops()</script>";
+const backupId = "59666225-0a32-41ad-abc0-f02cf9ab1a79";
 async function fixtures(context: BrowserContext) {
   let unlocked = false;
   const items: Item[] = [];
@@ -44,7 +45,7 @@ async function fixtures(context: BrowserContext) {
         hours: 6,
         items: [
           {
-            id: "backup-test",
+            id: backupId,
             requestedUtc: "2026-12-17T08:00:00Z",
             completedUtc: "2026-12-17T08:01:00Z",
             sizeBytes: 100000,
@@ -136,6 +137,11 @@ for (const width of [360, 768, 1440]) {
     await page.getByRole("button", { name: "Backups" }).click();
     await expect(page.getByText("Backup local")).toBeVisible();
     await shot("backup");
+    await page.getByRole("button", { name: "Ensaiar recuperação" }).click();
+    await expect(page.getByRole("dialog")).toContainText(
+      `./daybyday restore --dry-run ${backupId} --kit "$HOME/DayByDay/kit"`,
+    );
+    await page.keyboard.press("Escape");
     await go("Hoje");
     const second = await context.newPage();
     await second.goto("/");

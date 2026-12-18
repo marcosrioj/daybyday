@@ -5,7 +5,8 @@ ADD --checksum=sha256:2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899
 FROM age-${TARGETARCH}
 RUN tar xzf /age.tar.gz --strip-components=1 -C /usr/local/bin age/age age/age-keygen age/LICENSE \
     && apt-get update && apt-get install -y --no-install-recommends python3 openssl \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && install -d -m 0755 /opt/day
 COPY --chmod=0644 devops/local/docker/backup.py /opt/day/backup.py
 USER postgres
 ENTRYPOINT ["python3","-I","-B","/opt/day/backup.py"]

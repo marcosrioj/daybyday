@@ -5,7 +5,6 @@ import os
 from pathlib import Path
 import secrets
 import ssl
-import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -46,9 +45,9 @@ def main():
     cli.check(cli.port_free(), "O ensaio exige porta 7443 livre.")
     cli.docker_ready()
     cli.build()
-    with tempfile.TemporaryDirectory(prefix="day host ") as directory:
+    with cli.compose_tempdir("day host ") as directory:
         root = Path(directory).resolve()
-        home, backups, kit = (root / name for name in ("installation", "back ups", "kit"))
+        home, backups, kit = (root / name for name in ("installation", "back ups", "local/kit"))
         proof = cli.prepare(home, backups, kit, 6)
         ca = home / "app/ca.crt"
         owner = Browser(ca)
@@ -95,6 +94,7 @@ def main():
                 time.sleep(1)
             run("status")
             run("verify", identifier)
+            kit = kit.rename(root / "moved kit")
             run("restore", "--dry-run", identifier, "--kit", kit)
             run("retention")
             cli.check(title.encode() not in cli.compose("logs", capture=True), "Conteúdo em logs.")

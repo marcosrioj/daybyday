@@ -1,4 +1,5 @@
 """Synthetic checks. No real accounts, home directory, Docker daemon or PostgreSQL."""
+import argparse
 import datetime as dt
 import json
 import os
@@ -6,6 +7,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import uuid
 from unittest.mock import patch
 
 import backup
@@ -37,15 +39,51 @@ class InfrastructureTests(unittest.TestCase):
         self.assertEqual(os.environ["DOCKER_HOST"], "unix:///tmp/synthetic.sock")
         self.assertNotIn("DOCKER_CONTEXT", os.environ)
 
-    def test_kit_missing_mount_and_same_device(self):
+    def test_setup_and_promotion_accept_local_kits_without_media_prompt(self):
+        home = self.base / "state"
+        copies = self.base / "copies"
+        kit = self.base / "my keys" / "kit"
+        new_kit = self.base / "recovered" / "kit"
+        identifier = uuid.uuid4()
+        os.environ["TMPDIR"] = str(self.base)
+        call = cli.call
+
+        def without_docker(program, *args, **options):
+            if program == "docker":
+                return b""
+            return call(program, *args, **options)
+
+        with (patch.object(cli, "HOME", home),
+              patch.object(cli, "load", return_value={"backups": str(copies)}),
+              patch.object(cli, "docker_ready"),
+              patch.object(cli, "call", side_effect=without_docker),
+              patch.object(cli, "generate_identity", return_value=(b"synthetic", b"recipient")),
+              patch.object(sys.stdin, "isatty", return_value=True),
+              patch.object(sys.stdout, "isatty", return_value=True),
+              patch("builtins.print"),
+              patch("builtins.input", side_effect=[str(identifier)]) as prompt,
+              patch.object(cli.getpass, "getpass", return_value="synthetic test phrase")):
+            cli.setup(argparse.Namespace(kit=kit, backups=copies, hours=6))
+            prompt.assert_not_called()
+            self.assertNotIn(str(kit), (home / "config.json").read_text())
+            moved = kit.rename(self.base / "moved kit")
+            for extension in ("age", "json"):
+                (copies / f"{identifier}.{extension}").touch()
+            cli.recovery(argparse.Namespace(
+                id=identifier, source=copies, kit=moved, promote=True, dry_run=False,
+                new_home=self.base / "new state", new_kit=new_kit, backups=self.base / "new copies"))
+            prompt.assert_called_once()
+        self.assertEqual(cli.read(new_kit / "key"), cli.read(moved / "key"))
+        self.assertEqual(cli.read(new_kit / "identity"), b"synthetic")
+
+    def test_new_kit_does_not_overwrite_existing_files(self):
+        kit = self.base / "kit"
+        kit.mkdir()
+        cli.write(kit / "key", "existing")
         with self.assertRaises(SystemExit):
-            cli.confirm_kit(self.base / "missing" / "kit", self.base / "state")
-        with patch.object(sys.stdin, "isatty", return_value=True):
-            with patch("builtins.input", return_value=""), self.assertRaises(SystemExit):
-                cli.confirm_kit(self.base / "kit", self.base / "state")
-            with patch("builtins.input", return_value="MIDIA EXTERNA"):
-                cli.confirm_kit(self.base / "kit", self.base / "state")
-        self.assertEqual(list(self.base.iterdir()), [])
+            cli.prepare(self.base / "state", self.base / "copies", kit, 6)
+        self.assertEqual(cli.read(kit / "key"), b"existing")
+        self.assertEqual(list(self.base.iterdir()), [kit])
 
     def test_readiness_requires_trusted_tls_and_session(self):
         with (patch.object(cli.ssl, "create_default_context") as context,
@@ -62,7 +100,7 @@ class InfrastructureTests(unittest.TestCase):
                 cli.wait_for_tls(self.base)
 
     def test_cli_private_configuration_and_local_ca(self):
-        dirs = [self.base / name for name in ("state", "copies", "offline")]
+        dirs = [self.base / name for name in ("state", "copies", "kit")]
         with patch.object(cli, "generate_identity", return_value=(b"synthetic", b"recipient")):
             token = cli.prepare(*dirs, 6)
         home, _, kit = dirs

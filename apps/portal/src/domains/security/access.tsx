@@ -97,8 +97,8 @@ export function Access({
           <p>
             {setup
               ? t(
-                  "Use o código do terminal e a chave no arquivo “key” do kit offline. Nunca informe o arquivo “identity”. Guarde o kit fora deste computador.",
-                  "Use the terminal code and the offline kit’s “key” file. Never submit the “identity” file. Keep the kit off this computer.",
+                  "Use o código do terminal e o conteúdo do arquivo “key” da pasta escolhida com --kit. Nunca informe o conteúdo de “identity”.",
+                  "Use the terminal code and the contents of the “key” file in the folder you chose with --kit. Never share the contents of “identity”.",
                 )
               : t(
                   "Digite sua frase secreta para acessar a agenda, as tarefas e as notas.",

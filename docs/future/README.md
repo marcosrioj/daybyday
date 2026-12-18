@@ -2,8 +2,8 @@
 
 ## Antes de uso com dados pessoais
 
-1. Executar o ensaio Docker completo em Linux Engine e Desktop e macOS. Confirmar permissões privadas, UID/GID, loopback de fora da máquina, bloqueio de saída e volume após recriação. O perfil atual recusa o remapeamento rootless. Falta validar hardware arm64. Não há firewall geral de saída do app.
-2. Testar material de recuperação em mídia física independente, incluindo Linux ↔ Mac sem a instalação original. Medir com volume representativo e simular exaustão real de disco e desligamento abrupto. Retenção é somente simulação. A promoção é exclusiva de destino novo e não há substituição no lugar.
+1. Repetir o ensaio do Docker Desktop para Linux no Docker Engine nativo e no macOS. Confirmar permissões privadas, UID/GID, loopback de fora da máquina, bloqueio de saída e volume após recriação. O perfil atual recusa o remapeamento rootless. Falta validar hardware arm64. Não há firewall geral de saída do app.
+2. Testar a recuperação entre Linux e Mac após mover a pasta do kit, sem a instalação original. Medir com volume representativo e simular exaustão real de disco e desligamento abrupto. Retenção é somente simulação. A promoção é exclusiva de destino novo e não há substituição no lugar.
 3. Calibrar Argon2id no equipamento, revisar as chaves da máquina e a proteção contra rollback. Falta expurgo seletivo e política de retenção de histórico e auditoria. Nenhuma rotina com segredos deve executar bloqueada.
 4. Exercitar a acessibilidade com leitor de tela e zoom real, suspensão do sistema, teclas do hardware e expiração de abas em navegadores reais. O autenticador virtual não é prova do equipamento do proprietário.
 
