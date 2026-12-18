@@ -63,6 +63,10 @@
 .item-row .title strong {
   line-height: 1.5;
 }
+.scheduled-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
 .done .title strong {
   text-decoration: line-through;
 }
@@ -103,6 +107,13 @@
   }
 }
 @media (max-width: 620px) {
+  .scheduled-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .scheduled-row .provider-link {
+    grid-column: 2;
+    padding-inline: 4px;
+  }
   .item-row {
     gap: 4px;
   }

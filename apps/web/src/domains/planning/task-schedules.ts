@@ -3,27 +3,43 @@ import { useSession } from "../../providers/session";
 import { shift } from "../../shared/lib/time";
 import type { Item, Schema } from "../../shared/types/contracts";
 import { isDay } from "./planning-route";
+import { isTaskLink, mergeScheduledItems } from "./scheduled-items";
 
 type Occurrence = Schema["GoogleTaskOccurrenceDto"];
 
-export function useOccurrences(from: string, days: number) {
+export function useOccurrences(from: string, days: number, enabled = true) {
   const { session, api } = useSession();
   const to = isDay(from) ? shift(from, days) : "";
   const valid = isDay(to);
   const query = useQuery({
     queryKey: ["google-task-occurrences", from, to],
     queryFn: ({ signal }) => api.taskOccurrences(from, to, signal),
-    enabled: valid && !!session.occurrencesConnected,
+    enabled: enabled && valid && !!session.connected && !!session.occurrencesConnected,
     staleTime: 30_000,
+    refetchInterval: 60_000,
     retry: false,
   });
   return { valid, query };
 }
 
+// Share one bounded read across the dashboard, task filters and workspace search.
+// Editors and writes continue to receive only the original Google Tasks records.
+export function useTaskOutlook(items: Item[], today: string, enabled: boolean) {
+  const { query } = useOccurrences(today, 62, enabled);
+  const available = query.isEnabled && query.isSuccess && query.data.connected;
+  return {
+    items: available ? mergeScheduledItems(items, query.data.occurrences, today) : items,
+    checking: query.isEnabled && query.isPending,
+    unavailable: query.isEnabled && !query.isPending && !available,
+    retry: query.refetch,
+    fetching: query.isFetching,
+  };
+}
+
 // The two Google APIs use different identifiers. Only a unique task link on
 // the same day can lead back to a writable, versioned Tasks record.
 export function matchingTask(row: Occurrence, rows: Occurrence[], items: Item[]) {
-  if (!row.webLink || !/^https:\/\/tasks\.google\.com\/task\/[^/?#]+/.test(row.webLink)) return;
+  if (!isTaskLink(row.webLink)) return;
   const matches = items.filter(
     (item) => item.webLink === row.webLink && item.dueDate === row.scheduledDate,
   );

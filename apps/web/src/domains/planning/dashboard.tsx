@@ -41,6 +41,7 @@ export function Overview({
   periods,
   connect,
   tasksPending,
+  checkingSchedules,
 }: Props & { periods: ReturnType<typeof taskPeriods> }) {
   const count = (period: TaskPeriod) =>
     lists.length ? periods.find((filter) => filter.key === period)!.items.length : null;
@@ -53,7 +54,7 @@ export function Overview({
       ? upcomingEvents(calendar.data.events, today, Date.now())
       : null;
   const attention = !!overdue;
-  const quickStart = !!lists.length && !items.length && !events?.length;
+  const quickStart = !checkingSchedules && !!lists.length && !items.length && !events?.length;
   const readouts = [
     {
       label: "Overdue",
@@ -66,8 +67,8 @@ export function Overview({
     },
     {
       label: "Next 7 days",
-      value: count("next"),
-      pending: tasksPending,
+      value: checkingSchedules ? null : count("next"),
+      pending: tasksPending || checkingSchedules,
       text: "Tasks starting tomorrow",
       icon: CalendarRange,
       tone: "info",
@@ -188,12 +189,14 @@ export function FutureTasks({
   today,
   open,
   go,
-}: Pick<TodayProps, "items" | "today" | "open" | "go">) {
+  checkingSchedules,
+}: Pick<TodayProps, "items" | "today" | "open" | "go" | "checkingSchedules">) {
   return (
     <section className="panel" aria-label="Future tasks">
       <div className="between">
         <h2>
-          <CalendarRange /> Future tasks <span className="badge">{items.length}</span>
+          <CalendarRange /> Future tasks{" "}
+          <span className="badge">{checkingSchedules ? "…" : items.length}</span>
         </h2>
         <button className="inline-link" onClick={() => go("tasks", { period: "future" })}>
           View all <ArrowRight />
@@ -201,7 +204,7 @@ export function FutureTasks({
       </div>
       {items.length ? (
         <Rows items={items.toSorted(byDate).slice(0, 3)} today={today} open={open} />
-      ) : (
+      ) : checkingSchedules ? null : (
         <p>No open tasks with a next action after today.</p>
       )}
       <TaskSchedules />

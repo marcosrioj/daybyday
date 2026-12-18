@@ -1,5 +1,15 @@
 # Verification record
 
+## Scheduled dates in Next 7 days and repeating task completion
+
+Linux x86-64, 18 December 2026, following `7be6109`. The [adapter regression tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/GoogleTask/GoogleTaskDayTests.cs) covered different navigation parameters, mismatched paths, ambiguous records and conditional completion. The [web tests](../apps/web/tests/scheduled-items.test.ts) used synthetic occurrences to check date boundaries, separate deadlines, list membership and deduplication. The [browser examples](frontend/visual.md) use intercepted requests.
+
+- Locked Release build, 321 application tests, 33 CLI tests, all three EF model checks and the disposable HTTPS and PostgreSQL drill passed. Both Compose port configurations, the isolated restore drill, 18 operations tests and 13 setup tests passed.
+- Lint, Canadian English, TypeScript, 64 web unit tests and the production build passed. All 180 browser cases passed across Chromium, Firefox and WebKit. After adding a scenario for a saved task replacing a preview, all 15 [focused browser cases](../apps/web/tests/scheduled-items.spec.ts) passed. The existing warning about the main JavaScript bundle exceeding 500 kB remains.
+- Formatting, documentation checks, npm audit and the source secret scan passed. Trivy with its local database reported no high or critical findings in the app image. The PostgreSQL image retained the earlier 71 high findings and one critical finding.
+
+After a private database export, a normal `./setup.sh` update and `./daybyday doctor` passed. A separate read-only check of the installed workspace confirmed that the **Next 7 days** count matched its rows and the day action was enabled on linked overdue repeats. The browser blocked non-GET requests. No task was created or completed for verification. Live write behaviour still needs a [disposable account](future/README.md).
+
 ## Activity comparisons for updates and deletions
 
 Linux x86-64, 18 December 2026. Tests used disposable records and synthetic Google responses. The [viewer examples](frontend/visual.md) show an edited event and a deleted task. No installed data or live provider account was used.

@@ -9,6 +9,14 @@ dialog:has(.planning-editor) {
 .planning-editor fieldset {
   min-width: 0;
 }
+.planning-editor .task-day-action {
+  background: var(--soft);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+.task-day-action time {
+  white-space: nowrap;
+}
 .planning-editor .between > .editor-mode {
   display: inline-flex;
   flex: 0 1 auto;

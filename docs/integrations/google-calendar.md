@@ -89,7 +89,7 @@ For example, schedule a task for 18 December and allow two more days to finish i
 
 ### Find a missing repeat
 
-The [Google Tasks REST resource](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks) has no repeat rule. [Google can display future repetitions](https://support.google.com/tasks/answer/12132599) before the [list request](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/list) returns a separate open task. DayByDay requests all available task dates. A completed occurrence stays in the history. It cannot establish the next date or whether the series is still active.
+The [Google Tasks REST resource](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks) has no repeat rule. [Google can display future repetitions](https://support.google.com/tasks/answer/12132599) before the [list request](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/list) returns a separate open task. The [web interface](../frontend/README.md#find-a-future-task) combines the regular list with up to 62 days of scheduled dates. The [merge](../../apps/web/src/domains/planning/scheduled-items.ts) uses actual open occurrences with recognized task links. It never generates rows from a calculated next date. Completed occurrences stay in the history.
 
 Check the account in **Settings → Google**, then use [Tasks → All future](../frontend/README.md#find-a-future-task). Check the relevant day with [Check schedules](#check-task-schedules). If only a completed occurrence is available, confirm the schedule in Google Tasks before creating another reminder. DayByDay never generates tasks from past payments or turns them into calendar events automatically.
 
@@ -98,6 +98,8 @@ Check the account in **Settings → Google**, then use [Tasks → All future](..
 Select the circle on the intended task. The [task adapter](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleTasks.cs) reads that task in its original list, verifies the ID, current etag, scheduled date (including an absent date) and editability, then conditionally patches just `status`. Reopening follows the same checks. Google controls when another occurrence appears. Undo requires a fresh revision of the same task with the expected fields. It cannot advance to the next date.
 
 The schedule service and the standard Tasks API have separate identifiers. A schedule result can offer completion only when a unique task link and scheduled date lead to a single editable Tasks record with the same title and status. The write uses the Tasks record and its own etag. Other results remain read-only. Never use deletion to mark a repeat done.
+
+Both [task adapters](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleLink.cs) remove the navigation parameters `sa` and `authuser` from recognized Google Tasks links. For example, `https://tasks.google.com/task/example?sa=6` and `https://tasks.google.com/task/example?authuser=0` identify the same task. The task ID is case-sensitive. A different host, an extra path segment, another parameter or a fragment prevents this normalization. A matching title alone cannot authorize a write.
 
 ### Verify the next task before completing this day
 

@@ -17,9 +17,14 @@ export function TaskSchedules() {
 }
 
 export function TaskRepeatHint() {
+  const { session } = useSession();
   return (
     <div>
-      <p>Google Tasks may show future repeats before it shares them with DayByDay.</p>
+      <p>
+        {session.occurrencesConnected
+          ? "DayByDay also checks 62 days of Google schedules starting today. Dates without an editable task are read-only."
+          : "Google Tasks may show future repeats before it shares them with DayByDay."}
+      </p>
       <ProviderLink href="https://tasks.google.com/">Check repeats in Google Tasks</ProviderLink>
     </div>
   );

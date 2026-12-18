@@ -26,6 +26,7 @@ export type TodayProps = PlanningProps & {
   runs: Run[];
   routineError: boolean;
   tasksPending: boolean;
+  checkingSchedules: boolean;
   go: (page: "calendar" | "tasks" | "runs", target?: PlanningTarget) => void;
 };
 
@@ -112,7 +113,7 @@ export function Today(props: TodayProps) {
     items.filter((item) => !item.completed),
     today,
   );
-  const firstUse = items.length === 0 && !!props.lists.length;
+  const firstUse = !props.checkingSchedules && items.length === 0 && !!props.lists.length;
   return (
     <div className="stack dashboard">
       {(!session.connected || firstUse) && <SetupFocus connect={props.connect} />}
@@ -141,7 +142,7 @@ export function Today(props: TodayProps) {
               </div>
               {tasks.length ? (
                 <Rows items={tasks} today={today} open={open} />
-              ) : props.lists.length ? (
+              ) : props.checkingSchedules ? null : props.lists.length ? (
                 <EmptyState title="No tasks left for today.">
                   <p>Use quick add above or review upcoming work.</p>
                 </EmptyState>

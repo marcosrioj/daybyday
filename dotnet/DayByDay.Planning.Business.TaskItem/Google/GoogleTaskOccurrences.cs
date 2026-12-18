@@ -97,7 +97,7 @@ internal sealed class GoogleTaskOccurrences(HttpClient client, IGoogleOccurrence
                             day,
                             entry.Completed,
                             entry.RecurrenceRule?.Describe(day),
-                            GoogleLink.ToGoogle(entry.Link),
+                            GoogleLink.ToTask(entry.Link),
                             entry.LastModified?.ToUniversalTime(),
                             true,
                             entry.Completed ? null : entry.RecurrenceRule?.NextDate(day),

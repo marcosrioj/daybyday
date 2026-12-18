@@ -104,6 +104,15 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
               readOnly={item.readOnly}
             />
           </Field>
+          {repeat && !deleting && (
+            <TaskDayAction
+              item={item}
+              occurrence={repeat.occurrence}
+              busy={busy || repeat.checking}
+              dirty={detailsChanged || completed !== item.completed}
+              complete={(draft) => void write(() => api.completeTaskDay(item.id, draft), close)}
+            />
+          )}
           <div className="pair">
             <SearchSelect
               label="List"
@@ -255,15 +264,6 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
             "Save the task, then set repeats in Google Tasks."
           )}
         </ContextHint>
-        {repeat && !deleting && (
-          <TaskDayAction
-            item={item}
-            occurrence={repeat.occurrence}
-            busy={busy || repeat.checking}
-            dirty={detailsChanged || completed !== item.completed}
-            complete={(draft) => void write(() => api.completeTaskDay(item.id, draft), close)}
-          />
-        )}
         {!item.readOnly && (
           <EditorActions
             busy={busy}

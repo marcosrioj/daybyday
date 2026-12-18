@@ -102,7 +102,7 @@ public sealed class GoogleTaskOccurrencesTests
                                     title = "Pay club dues",
                                     scheduledDate = "2027-01-01",
                                     lastModified = "2026-12-18T16:00:00-08:00",
-                                    link = "https://tasks.google.com/task/dues",
+                                    link = "https://tasks.google.com/task/dues?authuser=0",
                                     recurrenceRule = new
                                     {
                                         weeklySchedule = new { daysOfWeek = new[] { "MONDAY", "FRIDAY" } },

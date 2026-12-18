@@ -56,6 +56,7 @@ public sealed class GoogleTaskDayTests
     {
         private const string Path = "/tasks/v1/lists/personal/tasks";
         public Entry Current { get; set; } = Original;
+        public string ScheduleLink { get; init; } = Link;
         public List<Entry> Following { get; } = [];
         public object? Rule { get; init; } = new { weeklySchedule = new { daysOfWeek = new[] { "FRIDAY" } } };
         public List<string> Steps { get; } = [];
@@ -97,7 +98,7 @@ public sealed class GoogleTaskDayTests
                     scheduledDate = date,
                     title = Original.Title,
                     description = Original.Notes,
-                    link = Link,
+                    link = ScheduleLink,
                     completed = false,
                     recurrenceRule = Rule,
                 };
@@ -198,6 +199,54 @@ public sealed class GoogleTaskDayTests
             exists ? new[] { "verify", "recheck", "complete" } : ["create", "verify", "recheck", "complete"],
             http.Steps
         );
+    }
+
+    [Theory]
+    [InlineData("?sa=6", "?authuser=0")]
+    [InlineData("", "?sa=6&authuser=sample%40example.invalid")]
+    public async Task MatchesOneTaskAcrossGoogleNavigationParameters(string taskQuery, string scheduleQuery)
+    {
+        using var http = new Transport
+        {
+            Current = Original with { WebViewLink = Link + taskQuery },
+            ScheduleLink = Link + scheduleQuery,
+        };
+        await using var services = Services(http);
+        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        Assert.Equal("current", await tasks.CompleteDay("current", Draft, default));
+        Assert.Equal(["create", "verify", "recheck", "complete"], http.Steps);
+    }
+
+    [Theory]
+    [InlineData("https://tasks.google.com/task/Example?authuser=0")]
+    [InlineData("https://tasks.google.com.example.org/task/example?authuser=0")]
+    [InlineData("https://tasks.google.com/task/example/other?sa=6")]
+    [InlineData("https://tasks.google.com/task/example?sa=6&other=1")]
+    [InlineData("https://tasks.google.com/task/example?sa=6#other")]
+    public async Task NeverMatchesAnUnrelatedTaskLink(string link)
+    {
+        using var http = new Transport { ScheduleLink = link };
+        await using var services = Services(http);
+        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            tasks.CompleteDay("current", Draft, default)
+        );
+        Assert.Equal("google_task_repeat_changed", error.Message);
+        Assert.Empty(http.Steps);
+    }
+
+    [Fact]
+    public async Task DuplicateTaskLinksOnTheSameDateBlockDayCompletionEvenWhenTheirQueriesDiffer()
+    {
+        using var http = new Transport();
+        http.Following.Add(Original with { Id = "other", WebViewLink = Link + "?sa=6" });
+        await using var services = Services(http);
+        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            tasks.CompleteDay("current", Draft, default)
+        );
+        Assert.Equal("google_task_repeat_changed", error.Message);
+        Assert.Empty(http.Steps);
     }
 
     [Theory]

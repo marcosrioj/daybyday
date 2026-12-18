@@ -248,7 +248,7 @@ public sealed class GoogleTasksTests
                                         day = 20,
                                     },
                                 },
-                                webViewLink = "https://tasks.google.com/task/1",
+                                webViewLink = "https://tasks.google.com/task/1?sa=6",
                                 updated = "2026-12-18T14:00:00-08:00",
                                 completed = "2026-12-18T13:00:00-08:00",
                                 links = new[]

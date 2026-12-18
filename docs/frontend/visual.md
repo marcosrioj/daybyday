@@ -19,6 +19,8 @@ The [dashboard tests](../../apps/web/tests/outlook.spec.ts) check future tasks a
 
 The [task schedule scenarios](../../apps/web/tests/task-occurrences.spec.ts) distinguish occurrences with identical titles and verify that unmatched dates are read-only. They check the separate day action, unsaved edits, failed verification and the open task on the next date. The [event completion tests](../../apps/web/tests/event-completion.spec.ts) check the selected ID, stale versions, reopening and the remaining series. The [schedule connection tests](../../apps/web/tests/google-settings.spec.ts) exercise a second client with intercepted consent.
 
+The [combined task scenarios](../../apps/web/tests/scheduled-items.spec.ts) compare the dashboard with **Next 7 days** and **All future**, check read-only dates and recovery after a failed schedule read, and open an overdue task from **Today** on a narrow screen.
+
 The [Querify comparison](querify.md) explains how the shell and shared controls map to daily work. The [shell tests](../../apps/web/tests/shell.spec.ts) check the page trail, sidebar preference, drawer, help, search, notifications and failed-run link. The [list scenarios](../../apps/web/tests/list-controls.spec.ts) check 320, 360, 375, 414, 768, 1024, 1279, 1280 and 1440 px, including an unbroken value and browser history. [Form tests](../../apps/web/tests/form-fields.test.tsx) cover searchable options, help associations and required fields.
 
 ## Chromium captures
@@ -30,6 +32,10 @@ The [Querify comparison](querify.md) explains how the shell and shared controls 
 ![First-use guidance for an empty Google Tasks list](welcome.png)
 
 ![Planning totals, future tasks, Google Calendar and upcoming events in Today](today.png)
+
+![Next 7 days counts a saved task and two scheduled dates from Google](scheduled-items.png)
+
+![The day completion button below the title of an overdue repeating task](task-day-action.png)
 
 ![Checking task schedules by date on a narrow screen](task-schedules.png)
 

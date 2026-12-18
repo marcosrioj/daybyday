@@ -120,7 +120,7 @@ internal sealed class GoogleTasks(
                 ReadOnly,
                 Parent,
                 Deadline?.Date?.CompleteDate(),
-                GoogleLink.ToGoogle(WebViewLink),
+                GoogleLink.ToTask(WebViewLink),
                 Updated?.ToUniversalTime(),
                 Completed?.ToUniversalTime(),
                 links.ToArray()

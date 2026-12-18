@@ -17,6 +17,7 @@ import type { PlanningTarget } from "../domains/planning/outlook";
 import { Today, TodayActions } from "../domains/planning/today";
 
 import { useTasks, TaskContent } from "../domains/planning/google-tasks";
+import { useTaskOutlook } from "../domains/planning/task-schedules";
 import { taskItems } from "../domains/planning/items";
 import { Navigation, screens } from "./navigation";
 import { ToolbarActions, useMediaQuery, type Tools } from "./workspace-tools";
@@ -107,6 +108,12 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
   const main = useRef<HTMLElement>(null);
   const today = Temporal.Now.plainDateISO(zone).toString();
   const { lists, items, routines, runs, tasksPending } = useWorkspaceData();
+  const taskView = page === "today" || page === "tasks" || page === "inbox";
+  const outlook = useTaskOutlook(
+    items,
+    today,
+    lists.length > 0 && (taskView || modal === "search"),
+  );
 
   const focusOnNavigation = useRef(false);
 
@@ -219,6 +226,7 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
       visit(route.destination, route.path, !!modal);
     },
   };
+  const display = { ...planning, items: outlook.items };
   function content() {
     switch (page) {
       case "calendar":
@@ -246,18 +254,28 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
       default:
         return (
           <>
+            {outlook.checking && <p role="status">Checking task schedules…</p>}
+            {outlook.unavailable && (
+              <div role="alert" className="actions notice">
+                Task schedules are unavailable. Only regular Google Tasks are shown.
+                <button disabled={outlook.fetching} onClick={() => void outlook.retry()}>
+                  Retry schedules
+                </button>
+              </div>
+            )}
             {page === "today" ? (
               <Today
                 tasksPending={tasksPending}
+                checkingSchedules={outlook.checking}
                 routineError={runs.isError || routines.isError}
-                {...planning}
+                {...display}
                 go={go}
                 routines={routines.data ?? []}
                 runs={runs.data ?? []}
               />
             ) : (
               <TaskContent connect={planning.connect}>
-                <Catalog key={page} {...planning} page={page} />
+                <Catalog key={page} {...display} page={page} />
               </TaskContent>
             )}
           </>
@@ -330,7 +348,7 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
         <Suspense fallback={null}>
           <WorkspaceSearch
             go={go}
-            planning={planning}
+            planning={display}
             close={closeModal}
             showQuestions={(tag, search) => {
               setQuestionFilter({

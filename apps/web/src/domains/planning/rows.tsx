@@ -19,6 +19,8 @@ import type { Entry, CalendarRecord, Item, TaskList } from "../../shared/types/c
 import { shift, dayOf } from "../../shared/lib/time";
 import { conflictingIds } from "./outlook";
 import { createItem } from "./items";
+import { ProviderLink } from "./editor-controls";
+import { isScheduledItem, type ScheduledItem } from "./scheduled-items";
 
 export type PlanningProps = {
   connect: () => void;
@@ -66,6 +68,55 @@ export function Capture({ day, list }: { day: string | null; list: TaskList }) {
   );
 }
 
+function ScheduledRow({
+  item,
+  date,
+  table,
+}: {
+  item: ScheduledItem;
+  date: string;
+  table: boolean;
+}) {
+  const title = (
+    <div className="title">
+      <strong>{item.title || "Untitled task"}</strong>
+      <span className="meta">
+        {!table && <time dateTime={item.dueDate}>{date}</time>}
+        {item.occurrence.recurrence && <span>{item.occurrence.recurrence}</span>}
+        <span className="badge">Read-only</span>
+      </span>
+    </div>
+  );
+  const link = <ProviderLink href={item.webLink}>Open Google Tasks</ProviderLink>;
+  if (table) {
+    return (
+      <ListRow
+        cells={[
+          <div className="list-identity">
+            <span className="row-check" aria-hidden>
+              <Repeat2 />
+            </span>
+            {title}
+          </div>,
+          item.listName,
+          <time dateTime={item.dueDate}>{date}</time>,
+          "—",
+          link,
+        ]}
+      />
+    );
+  }
+  return (
+    <div className="row item-row scheduled-row">
+      <span className="icon-block" aria-hidden>
+        <Repeat2 />
+      </span>
+      {title}
+      {link}
+    </div>
+  );
+}
+
 export function TaskRow({
   item,
   today,
@@ -83,6 +134,8 @@ export function TaskRow({
     const year = value.slice(0, 4);
     return year === today.slice(0, 4) ? date(value) : date(value) + ", " + year;
   };
+  if (isScheduledItem(item))
+    return <ScheduledRow item={item} date={taskDate(item.dueDate)} table={!!check} />;
   const edit = () => open(item);
   function update(changes: Partial<Item>) {
     const next = { ...item, ...changes };

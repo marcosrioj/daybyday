@@ -29,25 +29,26 @@ export function TaskDayAction({ item, occurrence, busy, dirty, complete }: Props
   )
     return null;
   return (
-    <div className="actions">
+    <div className="actions task-day-action">
       <p className="hint" id={hint}>
         {dirty ? (
           "Save or discard your edits before completing this day."
         ) : (
           <>
-            Next date ·{" "}
+            Scheduled · <time dateTime={dueDate}>{dueDate}</time> · Next date ·{" "}
             <strong>
               <time dateTime={nextDate}>{nextDate}</time>
             </strong>
             <br />
             {occurrence.countLimited && "Google must confirm this date is still in the series. "}
-            DayByDay verifies the next task first. If missing, it copies the title and notes to this
-            list for that date only. Google may also add its own repeat.
+            DayByDay checks the next date first. If the task is missing, it copies the title and
+            notes for that date only. Google may also add its own repeat.
           </>
         )}
       </p>
       <button
         type="button"
+        className="primary"
         aria-describedby={hint}
         disabled={busy || dirty}
         onClick={() => complete({ etag, listId, dueDate, nextDate })}
