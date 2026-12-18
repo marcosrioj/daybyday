@@ -12,11 +12,15 @@ import {
 import { message } from "../../platform/api";
 import { useLocale } from "../../providers/preferences";
 import { useSession } from "../../providers/session";
+import { useRoute } from "../../shared/lib/route";
 import type { Backup } from "../../shared/types/contracts";
 import { IconButton } from "../../shared/ui/controls";
 import { RestoreBackup } from "./restore-backup";
 
 const pageSize = 10;
+// The host stores at most 100 summaries. Resolve restore links across pages without fetching files.
+const indexLimit = 100;
+const pagePath = (page: number) => (page > 0 ? ["backups", "page", String(page + 1)] : ["backups"]);
 const sources = new Map([
   ["manual", "Manual"],
   ["upload", "Uploaded"],
@@ -93,20 +97,31 @@ function BackupFiles() {
   const { zone } = useLocale();
   const queries = useQueryClient();
   const picker = useRef<HTMLInputElement>(null);
-  const [page, setPage] = useState(0);
-  const [selected, setSelected] = useState<Backup | null>(null);
+  const { path, navigate } = useRoute();
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const query = useQuery({
-    queryKey: ["backups", page],
-    queryFn: ({ signal }) => api.backups(page * pageSize, pageSize, signal),
+    queryKey: ["backups"],
+    queryFn: ({ signal }) => api.backups(0, indexLimit, signal),
     gcTime: 0,
   });
+  const backups = query.isSuccess ? query.data.items : [];
+  const restoring = path.length === 3 && path[1] === "restore";
+  const selectedIndex = restoring ? backups.findIndex((backup) => backup.id === path[2]) : -1;
+  const selected = backups[selectedIndex];
+  const requestedPage =
+    path.length === 3 && path[1] === "page" && /^[1-9]\d?$/.test(path[2]) ? Number(path[2]) - 1 : 0;
+  const lastPage = Math.max(0, Math.ceil(backups.length / pageSize) - 1);
+  const page = selected ? Math.floor(selectedIndex / pageSize) : Math.min(requestedPage, lastPage);
+  const visible = backups.slice(page * pageSize, (page + 1) * pageSize);
   const busy = !!pending;
+  const route = location.hash;
   function refresh(text: string) {
-    setPage(0);
-    setNotice(text);
+    if (location.hash === route) {
+      navigate(["backups"], true);
+      setNotice(text);
+    }
     void queries.invalidateQueries({ queryKey: ["backups"] });
   }
 
@@ -199,6 +214,9 @@ function BackupFiles() {
         </div>
         {query.isPending && <p role="status">Loading backups…</p>}
         {query.isError && <p role="alert">{message(query.error)}</p>}
+        {query.isSuccess && restoring && !selected && (
+          <p role="alert">This backup is no longer available. Choose a saved backup.</p>
+        )}
         {query.isSuccess && !query.data.items.length && (
           <p className="empty">
             {page ? "No more backups." : "No backups yet. Create a backup or upload a saved copy."}
@@ -206,7 +224,7 @@ function BackupFiles() {
         )}
         {query.isSuccess && (
           <ul className="backup-list" aria-label="Saved backups">
-            {query.data.items.map((backup) => (
+            {visible.map((backup) => (
               <li key={backup.id} className="row">
                 <BackupSummary backup={backup} />
                 <div className="actions">
@@ -223,7 +241,7 @@ function BackupFiles() {
                     onClick={() => {
                       setNotice("");
                       setError("");
-                      setSelected(backup);
+                      navigate(["backups", "restore", backup.id]);
                     }}
                   >
                     <RotateCcw aria-hidden /> Restore
@@ -233,24 +251,27 @@ function BackupFiles() {
             ))}
           </ul>
         )}
-        {(page > 0 || query.data?.hasMore) && (
+        {lastPage > 0 && (
           <nav className="actions pager" aria-label="Backup pages">
-            <button disabled={busy || !page} onClick={() => setPage(page - 1)}>
+            <button disabled={busy || !page} onClick={() => navigate(pagePath(page - 1))}>
               <ChevronLeft aria-hidden /> Previous
             </button>
             <span role="status">Page {page + 1}</span>
-            <button disabled={busy || !query.data?.hasMore} onClick={() => setPage(page + 1)}>
+            <button
+              disabled={busy || page === lastPage}
+              onClick={() => navigate(pagePath(page + 1))}
+            >
               Next <ChevronRight aria-hidden />
             </button>
           </nav>
         )}
       </div>
-      {selected && (
+      {selected && !busy && (
         <RestoreBackup
+          key={selected.id}
           backup={selected}
-          close={() => setSelected(null)}
+          close={() => navigate(pagePath(page), true)}
           restored={() => {
-            setSelected(null);
             refresh(
               "Database restored. Your previous data is saved as a safety copy. Review your routines before enabling them.",
             );

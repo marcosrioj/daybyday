@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronLeft, ChevronRight, Hash, Search } from "lucide-react";
 import { useSession } from "../../providers/session";
+import type { QuestionTagPage } from "../../shared/types/contracts";
 import { IconButton } from "../../shared/ui/controls";
 import { tagName, useSearchTerm } from "./filters";
 
@@ -15,6 +16,7 @@ type TagLookupProps = {
   select: (tag: string) => void;
   selected?: string;
   exclude?: string[];
+  selectionTags?: QuestionTagPage["items"];
   error?: string;
   add?: () => void;
 };
@@ -41,6 +43,7 @@ function useMatchingTags(
   page: number,
   exclude: string[],
   enabled: boolean,
+  selectionTags: TagLookupProps["selectionTags"],
 ) {
   const { api } = useSession();
   const search = useSearchTerm(input);
@@ -52,12 +55,15 @@ function useMatchingTags(
   const query = useQuery({
     queryKey: ["question-tags", filters],
     queryFn: ({ signal }) => api.questionTags(filters, signal),
-    enabled: enabled && search === input,
+    enabled: enabled && !selectionTags && search === input,
     gcTime: 0,
     refetchInterval: directory ? 15_000 : false,
   });
-  const loading = search !== input || query.isPending;
-  const items = !enabled || loading ? [] : (query.data?.items ?? []);
+  const loading = !selectionTags && (search !== input || query.isPending);
+  const items =
+    !enabled || loading
+      ? []
+      : (selectionTags?.filter((row) => row.tag.includes(input)) ?? query.data?.items ?? []);
   const options = directory
     ? items
     : items.filter(({ tag }) => !exclude.includes(tag)).slice(0, suggestionCount);
@@ -74,6 +80,7 @@ export function TagLookup({
   select,
   selected,
   exclude = [],
+  selectionTags,
   error,
   add,
 }: TagLookupProps) {
@@ -87,7 +94,14 @@ export function TagLookup({
   const [highlight, setHighlight] = useState("");
   const input = tagName(term ?? value);
   const lookup = directory || (open && !error && (editor || !!value.trim()) && input.length <= 48);
-  const { query, loading, options } = useMatchingTags(input, directory, page, exclude, lookup);
+  const { query, loading, options } = useMatchingTags(
+    input,
+    directory,
+    page,
+    exclude,
+    lookup,
+    selectionTags,
+  );
   const expanded = lookup && (directory || editor || !!options.length || explicitTag);
   const active = options.findIndex(({ tag }) => tag === highlight);
   const activeId = active < 0 ? undefined : listId + "-" + active;
@@ -173,7 +187,13 @@ export function TagLookup({
         <div className={directory || workspace ? "tag-results" : "tag-popup"}>
           {!directory && !!options.length && (
             <small>
-              {editor ? "Existing tags" : workspace ? "Question tags" : "Filter by tag"}
+              {selectionTags
+                ? "Tags on selected questions"
+                : editor
+                  ? "Existing tags"
+                  : workspace
+                    ? "Question tags"
+                    : "Filter by tag"}
             </small>
           )}
           <div
@@ -203,7 +223,7 @@ export function TagLookup({
           </div>
           {loading ? (
             <p role="status">Finding tags…</p>
-          ) : query.isError ? (
+          ) : !selectionTags && query.isError ? (
             <p role="alert">
               Tags unavailable.{" "}
               {directory && (
@@ -213,7 +233,11 @@ export function TagLookup({
               )}
             </p>
           ) : !options.length ? (
-            <p role="status">{emptyMessage(mode, input, exclude, page)}</p>
+            <p role="status">
+              {selectionTags
+                ? "No matching tags on the selection."
+                : emptyMessage(mode, input, exclude, page)}
+            </p>
           ) : null}
           {directory && (page > 0 || query.data?.hasMore) && (
             <nav className="between" aria-label="Tag pages">

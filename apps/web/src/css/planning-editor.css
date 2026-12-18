@@ -1,0 +1,127 @@
+dialog:has(.planning-editor) {
+  scroll-padding-bottom: 7rem;
+}
+.planning-editor,
+.planning-editor .pair {
+  gap: 14px;
+}
+.planning-editor .pair > label,
+.planning-editor fieldset {
+  min-width: 0;
+}
+.planning-editor .between > .editor-mode {
+  display: inline-flex;
+  flex: 0 1 auto;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  padding: 3px;
+  border-radius: 11px;
+  gap: 4px;
+}
+.editor-mode button {
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+.editor-mode button[aria-pressed="true"] {
+  color: var(--selected-ink);
+  background: var(--surface);
+  border-color: var(--line);
+}
+.editor-details:not([hidden]),
+.repeat-options {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.editor-details {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.repeat-options {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+}
+.repeat-options legend {
+  padding-inline: 6px;
+}
+.repeat-days,
+.reminder-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.reminder-controls > label {
+  flex: 1 1 155px;
+  min-width: 0;
+}
+.editor-details .inline-link {
+  justify-self: start;
+}
+.repeat-days button {
+  flex: 1 1 3rem;
+  padding-inline: 5px;
+  font-size: 0.84rem;
+}
+.repeat-days button[aria-pressed="true"] {
+  color: var(--selected-ink);
+  background: var(--selected);
+  border-color: var(--blue);
+  opacity: 1;
+}
+.repeat-days button:disabled {
+  cursor: default;
+}
+.series-hint,
+.provider-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.87rem;
+  color: var(--selected-ink);
+  font-weight: 700;
+}
+.series-hint {
+  background: var(--selected);
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+.provider-link {
+  width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.provider-link:hover {
+  color: var(--hover);
+}
+.editor-actions {
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+  background: var(--surface);
+}
+.editor-actions .danger {
+  margin-inline-start: auto;
+}
+.editor-actions p {
+  margin-bottom: 12px;
+}
+@media (min-width: 600px) and (min-height: 640px) {
+  .editor-actions {
+    position: sticky;
+    bottom: calc(-1 * var(--panel-pad));
+    padding-bottom: 16px;
+    margin-bottom: -16px;
+  }
+}
+@media (max-width: 600px) {
+  .planning-editor .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .editor-actions button {
+    flex: 1 1 auto;
+  }
+}

@@ -78,6 +78,10 @@ public sealed class GoogleCalendarTests
         {
             var query = QueryHelpers.ParseQuery(request.RequestUri!.Query);
             Assert.Equal("true", query["singleEvents"].ToString());
+            var fields = query["fields"].ToString();
+            Assert.Contains("attendees(responseStatus)", fields);
+            Assert.DoesNotContain("email", fields);
+            Assert.Contains("reminders", fields);
             Assert.Equal(Zone, query["timeZone"].ToString());
             Assert.Equal("2026-03-08T00:00:00.0000000-08:00", query["timeMin"].ToString());
             Assert.Equal("2026-03-09T00:00:00.0000000-07:00", query["timeMax"].ToString());
@@ -96,6 +100,8 @@ public sealed class GoogleCalendarTests
                                 etag = Etag,
                                 summary = "Trip",
                                 description = "Private",
+                                htmlLink = "https://calendar.google.com.example.org/event",
+                                hangoutLink = "javascript:void(0)",
                                 start = new { date = "2026-03-08" },
                                 end = new { date = "2026-03-10" },
                                 organizer = new { self = false },
@@ -119,8 +125,24 @@ public sealed class GoogleCalendarTests
                             recurringEventId = Id,
                             summary = "Recurring",
                             organizer = new { self = true },
-                            start = new { dateTime = "2026-03-08T09:00:00-07:00" },
+                            start = new { dateTime = "2026-03-08T09:00:00-07:00", timeZone = Zone },
                             end = new { dateTime = "2026-03-08T10:00:00-07:00" },
+                            location = "Library",
+                            colorId = "4",
+                            transparency = "transparent",
+                            visibility = "private",
+                            reminders = new
+                            {
+                                useDefault = false,
+                                overrides = new[] { new { method = "popup", minutes = 15 } },
+                            },
+                            htmlLink = "https://calendar.google.com/calendar/event?eid=fixture",
+                            hangoutLink = "https://meet.google.com/fixture",
+                            attendees = new[]
+                            {
+                                new { responseStatus = "accepted" },
+                                new { responseStatus = "tentative" },
+                            },
                         },
                     },
                 }
@@ -136,9 +158,24 @@ public sealed class GoogleCalendarTests
         Assert.Equal(Day, allDay.DueDate);
         Assert.Equal(Day.AddDays(2), allDay.EndDate);
         Assert.True(allDay.ReadOnly);
+        Assert.Null(allDay.WebLink);
+        Assert.Null(allDay.MeetingLink);
+        Assert.Equal("default", allDay.ReminderMode);
+        Assert.Empty(allDay.Reminders);
         var meeting = page.Events[1];
         Assert.Equal(Instance, meeting.Id);
         Assert.True(meeting.Recurring);
+        Assert.Equal(Id, meeting.SeriesId);
+        Assert.Equal(Zone, meeting.Zone);
+        Assert.Equal("Library", meeting.Location);
+        Assert.Equal("4", meeting.ColorId);
+        Assert.Equal("transparent", meeting.Transparency);
+        Assert.Equal("private", meeting.Visibility);
+        Assert.Equal("custom", meeting.ReminderMode);
+        Assert.Equal(new CalendarReminderDto("popup", 15), Assert.Single(meeting.Reminders));
+        Assert.Equal("https://calendar.google.com/calendar/event?eid=fixture", meeting.WebLink);
+        Assert.Equal("https://meet.google.com/fixture", meeting.MeetingLink);
+        Assert.Equal(2, meeting.AttendeeCount);
         Assert.False(meeting.ReadOnly);
         Assert.Equal(TimeSpan.Zero, meeting.StartUtc!.Value.Offset);
         Assert.Equal(16, meeting.StartUtc.Value.Hour);
@@ -202,6 +239,10 @@ public sealed class GoogleCalendarTests
         var patch = writes[1].Body!.Value;
         Assert.False(patch.TryGetProperty("recurrence", out _));
         Assert.False(patch.TryGetProperty("attendees", out _));
+        foreach (var field in new[] { "location", "colorId", "transparency", "visibility", "reminders" })
+        {
+            Assert.False(patch.TryGetProperty(field, out _));
+        }
         var start = patch.GetProperty("start");
         Assert.Equal(Zone, start.GetProperty("timeZone").GetString());
         Assert.Equal(instant.ToUniversalTime(), start.GetProperty("dateTime").GetDateTimeOffset());
@@ -212,6 +253,286 @@ public sealed class GoogleCalendarTests
             Assert.EndsWith("/" + Instance, write.Path);
             Assert.Equal(Etag, write.Match);
         }
+    }
+
+    [Fact]
+    public async Task ChangingTravelDetailsPreservesDifferentStartAndEndZones()
+    {
+        var start = new DateTimeOffset(2026, 3, 8, 16, 0, 0, TimeSpan.Zero);
+        var end = start.AddHours(5);
+        using var http = new Transport(request =>
+        {
+            if (request.Method == HttpMethod.Get)
+            {
+                return Reply(
+                    new
+                    {
+                        id = Id,
+                        etag = Etag,
+                        organizer = new { self = true },
+                        start = new { dateTime = start, timeZone = Zone },
+                        end = new { dateTime = end, timeZone = "America/Toronto" },
+                    }
+                );
+            }
+            var body = JsonSerializer.SerializeToElement(Assert.IsType<JsonContent>(request.Content).Value);
+            Assert.False(body.TryGetProperty("start", out _));
+            Assert.False(body.TryGetProperty("end", out _));
+            Assert.Equal("Gate 5", body.GetProperty("location").GetString());
+            return Reply(new { id = Id });
+        });
+        await using var services = Services(http);
+        var edit = new CalendarUpdateRequestDto(
+            Etag,
+            Id,
+            "Flight",
+            "",
+            Zone,
+            StartUtc: start,
+            EndUtc: end,
+            Location: "Gate 5"
+        );
+        Assert.Equal(Id, await services.GetRequiredService<ICalendarService>().Update(Id, edit, default));
+    }
+
+    [Fact]
+    public async Task UsesLocalWeekdaysAndInclusiveEndAcrossDaylightSaving()
+    {
+        // Sunday in UTC, Saturday in Vancouver. The final occurrence is after the spring offset change.
+        var start = new DateTimeOffset(2026, 3, 8, 3, 0, 0, TimeSpan.Zero);
+        using var http = new Transport(request =>
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            var body = JsonSerializer.SerializeToElement(Assert.IsType<JsonContent>(request.Content).Value);
+            Assert.Equal(
+                "RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=SA,MO;UNTIL=20260329T065959Z",
+                body.GetProperty("recurrence")[0].GetString()
+            );
+            Assert.Equal(Zone, body.GetProperty("start").GetProperty("timeZone").GetString());
+            Assert.Equal(Zone, body.GetProperty("end").GetProperty("timeZone").GetString());
+            Assert.Equal("Library", body.GetProperty("location").GetString());
+            Assert.Equal("private", body.GetProperty("visibility").GetString());
+            Assert.Equal("transparent", body.GetProperty("transparency").GetString());
+            Assert.Equal("5", body.GetProperty("colorId").GetString());
+            var reminders = body.GetProperty("reminders");
+            Assert.False(reminders.GetProperty("useDefault").GetBoolean());
+            var overrides = reminders.GetProperty("overrides");
+            Assert.Equal(2, overrides.GetArrayLength());
+            Assert.Equal("email", overrides[0].GetProperty("method").GetString());
+            Assert.Equal(40320, overrides[0].GetProperty("minutes").GetInt32());
+            Assert.Equal("popup", overrides[1].GetProperty("method").GetString());
+            Assert.Equal(0, overrides[1].GetProperty("minutes").GetInt32());
+            Assert.False(body.TryGetProperty("attendees", out _));
+            return Reply(new { id = Id });
+        });
+        await using var services = Services(http);
+        var draft = Draft with
+        {
+            DueDate = null,
+            StartUtc = start,
+            EndUtc = start.AddHours(1),
+            Recurrence = "weekly",
+            RecurrenceInterval = 2,
+            RecurrenceDays = ["SA", "MO"],
+            RecurrenceUntil = new DateOnly(2026, 3, 28),
+            Location = "Library",
+            Visibility = "private",
+            Transparency = "transparent",
+            ColorId = "5",
+            ReminderMode = "custom",
+            Reminders = [new("email", 40320), new("popup", 0)],
+        };
+        Assert.Equal(Id, await services.GetRequiredService<ICalendarService>().Create(draft, default));
+    }
+
+    [Theory]
+    [InlineData("yearly", 4, "RRULE:FREQ=YEARLY;COUNT=4")]
+    [InlineData("monthly", null, "RRULE:FREQ=MONTHLY;UNTIL=20260908")]
+    [InlineData("daily", 15, "RRULE:FREQ=DAILY;COUNT=15")]
+    public async Task AllDayRulesUseDateOnlyOrCount(string frequency, int? count, string expected)
+    {
+        using var http = new Transport(request =>
+        {
+            var body = JsonSerializer.SerializeToElement(Assert.IsType<JsonContent>(request.Content).Value);
+            Assert.Equal(expected, body.GetProperty("recurrence")[0].GetString());
+            return Reply(new { id = Id });
+        });
+        await using var services = Services(http);
+        var draft = Draft with
+        {
+            Recurrence = frequency,
+            RecurrenceCount = count,
+            RecurrenceUntil = count == null ? Day.AddMonths(6) : null,
+        };
+        Assert.Equal(Id, await services.GetRequiredService<ICalendarService>().Create(draft, default));
+    }
+
+    [Theory]
+    [InlineData("default", true)]
+    [InlineData("none", false)]
+    public async Task ClearingOptionalFieldsCannotChangeSeriesVisibility(string mode, bool defaults)
+    {
+        using var http = new Transport(request =>
+        {
+            if (request.Method == HttpMethod.Get)
+            {
+                var fields = QueryHelpers.ParseQuery(request.RequestUri!.Query)["fields"].ToString();
+                Assert.Contains("recurringEventId", fields);
+                Assert.Contains("visibility", fields);
+                return Reply(
+                    new
+                    {
+                        id = Instance,
+                        etag = Etag,
+                        recurringEventId = Id,
+                        visibility = "public",
+                        organizer = new { self = true },
+                    }
+                );
+            }
+            Assert.Equal(HttpMethod.Patch, request.Method);
+            var body = JsonSerializer.SerializeToElement(Assert.IsType<JsonContent>(request.Content).Value);
+            Assert.False(body.TryGetProperty("visibility", out _));
+            Assert.Equal("", body.GetProperty("location").GetString());
+            Assert.Equal(JsonValueKind.Null, body.GetProperty("colorId").ValueKind);
+            Assert.Equal(defaults, body.GetProperty("reminders").GetProperty("useDefault").GetBoolean());
+            Assert.Equal(0, body.GetProperty("reminders").GetProperty("overrides").GetArrayLength());
+            return Reply(new { id = Instance });
+        });
+        await using var services = Services(http);
+        var calendar = services.GetRequiredService<ICalendarService>();
+        var edit = new CalendarUpdateRequestDto(
+            Etag,
+            Instance,
+            "Updated",
+            "",
+            Zone,
+            Day,
+            Location: "",
+            ColorId: "default",
+            ReminderMode: mode,
+            Visibility: "public"
+        );
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            calendar.Update(Instance, edit with { Visibility = "private" }, default)
+        );
+        Assert.Equal("google_calendar_forbidden", error.Message);
+        Assert.Equal(Instance, await calendar.Update(Instance, edit, default));
+        Assert.Equal(3, http.Calls);
+    }
+
+    [Fact]
+    public async Task InvalidRecurrenceAndDetailedFieldsFailBeforeContactingGoogle()
+    {
+        using var http = new Transport(_ => throw new InvalidOperationException());
+        await using var services = Services(http);
+        var calendar = services.GetRequiredService<ICalendarService>();
+        var weekly = Draft with { Recurrence = "weekly" };
+        CalendarCreateRequestDto[] invalid =
+        [
+            Draft with
+            {
+                RecurrenceCount = 5,
+            },
+            weekly with
+            {
+                RecurrenceInterval = 0,
+            },
+            weekly with
+            {
+                RecurrenceInterval = 100,
+            },
+            weekly with
+            {
+                RecurrenceCount = 1,
+            },
+            weekly with
+            {
+                RecurrenceCount = 1000,
+            },
+            weekly with
+            {
+                RecurrenceCount = 3,
+                RecurrenceUntil = Day.AddMonths(1),
+            },
+            weekly with
+            {
+                RecurrenceUntil = Day.AddDays(-1),
+            },
+            weekly with
+            {
+                RecurrenceDays = ["MO"],
+            },
+            weekly with
+            {
+                RecurrenceDays = ["SU", "SU"],
+            },
+            weekly with
+            {
+                RecurrenceDays = ["SU", "MO;COUNT=100"],
+            },
+            Draft with
+            {
+                Recurrence = "monthly",
+                RecurrenceDays = ["SU"],
+            },
+            Draft with
+            {
+                Location = new string('a', 1025),
+            },
+            Draft with
+            {
+                Visibility = "other",
+            },
+            Draft with
+            {
+                Transparency = "busy",
+            },
+            Draft with
+            {
+                ColorId = "12",
+            },
+            Draft with
+            {
+                ReminderMode = "other",
+            },
+            Draft with
+            {
+                ReminderMode = "custom",
+                Reminders = [],
+            },
+            Draft with
+            {
+                ReminderMode = "default",
+                Reminders = [new("popup", 1)],
+            },
+            Draft with
+            {
+                ReminderMode = "custom",
+                Reminders = [new("phone", 1)],
+            },
+            Draft with
+            {
+                ReminderMode = "custom",
+                Reminders = [new("email", 40321)],
+            },
+            Draft with
+            {
+                ReminderMode = "custom",
+                Reminders = [new("popup", -1)],
+            },
+            Draft with
+            {
+                ReminderMode = "custom",
+                Reminders = Enumerable.Repeat(new CalendarReminderDto("popup", 1), 6).ToArray(),
+            },
+        ];
+        foreach (var draft in invalid)
+        {
+            var error = await Assert.ThrowsAsync<ApiErrorException>(() => calendar.Create(draft, default));
+            Assert.Equal("invalid_calendar_event", error.Message);
+        }
+        Assert.Equal(0, http.Calls);
     }
 
     [Fact]

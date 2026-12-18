@@ -9,16 +9,31 @@ import type { Entry } from "../shared/types/contracts";
 import { Dialog, State } from "../shared/ui/controls";
 import { ThemePicker } from "../shared/ui/theme-picker";
 import { PageHeader } from "../shared/layout/page-layouts";
-import { CalendarView, Catalog } from "../domains/planning/views";
+
+import { editorPath, planningRoute } from "../domains/planning/planning-route";
+import { parseRoute, useRoute, visit } from "../shared/lib/route";
+import type { PlanningTarget } from "../domains/planning/outlook";
 import { Today, TodayActions } from "../domains/planning/today";
-import { Templates, Runs } from "../domains/automation/automation";
+
 import { useTasks, TaskContent } from "../domains/planning/google-tasks";
 import { taskItems } from "../domains/planning/items";
 import { Navigation, screens } from "./navigation";
 
+const Templates = lazy(() =>
+  import("../domains/automation/automation").then((module) => ({ default: module.Templates })),
+);
+const Runs = lazy(() =>
+  import("../domains/automation/runs").then((module) => ({ default: module.Runs })),
+);
+const Catalog = lazy(() =>
+  import("../domains/planning/catalog").then((module) => ({ default: module.Catalog })),
+);
+const CalendarView = lazy(() =>
+  import("../domains/planning/calendar-view").then((module) => ({ default: module.CalendarView })),
+);
 const WorkspaceSearch = lazy(() => import("./workspace-search"));
 const Editor = lazy(() =>
-  import("../domains/planning/editor").then((mod) => ({ default: mod.Editor })),
+  import("../domains/planning/routed-editor").then((mod) => ({ default: mod.RoutedEditor })),
 );
 const Settings = lazy(() =>
   import("../domains/settings/settings").then((mod) => ({ default: mod.Settings })),
@@ -45,11 +60,17 @@ function useWorkspaceData() {
 
 export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
   const { zone, date } = useLocale();
-  const [page, setPage] = useState<Page>(googleResult ? "settings" : "today");
+  const { page, path, navigate } = useRoute();
+  const { base, editor } = planningRoute(page, path);
+  const snapshot = useRef<{ key: string; item: Entry } | null>(null);
+  const modal = path.at(-2) === "overlay" ? path.at(-1) : null;
+  const closeModal = () => navigate(path.slice(0, -2), true);
+  const showModal = (name: string) => navigate([...path, "overlay", name]);
+  useLayoutEffect(() => {
+    if (!editor || editor.key !== snapshot.current?.key) snapshot.current = null;
+  }, [editor]);
   const [feedback, setFeedback] = useState<GoogleResult>(googleResult);
-  const [modal, setModal] = useState<"search" | "alerts" | null>(null);
   const [questionFilter, setQuestionFilter] = useState({ tag: "", search: "", revision: 0 });
-  const [editor, setEditor] = useState<Entry | null>(null);
   const [, tick] = useState(0);
   const main = useRef<HTMLElement>(null);
   const today = Temporal.Now.plainDateISO(zone).toString();
@@ -57,15 +78,17 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
 
   const focusOnNavigation = useRef(false);
 
-  function go(target: Page) {
+  function go(target: Page, planningTarget: PlanningTarget = {}) {
+    const { period, calendarDay, upcoming } = planningTarget;
     if (target !== "questions" && questionFilter.tag) {
       setQuestionFilter({ tag: "", search: "", revision: 0 });
     }
     focusOnNavigation.current = true;
-    setPage(target);
     setFeedback(null);
-    setModal(null);
-    setEditor(null);
+    visit(
+      target,
+      period ? [period] : calendarDay ? ["day", calendarDay] : upcoming ? ["upcoming"] : [],
+    );
   }
 
   // Move focus during the navigation commit, before the next keyboard action.
@@ -84,7 +107,8 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
         !document.querySelector("dialog[open]")
       ) {
         event.preventDefault();
-        setModal("search");
+        const route = parseRoute(location.hash);
+        visit(route.page, [...route.path, "overlay", "search"]);
       }
     };
     window.addEventListener("keydown", shortcuts);
@@ -113,9 +137,15 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
     lists,
     items,
     today,
-    open: (item: Entry) => {
-      setModal(null);
-      setEditor(item);
+    open: (item: Entry | null) => {
+      if (!item) {
+        if (editor) navigate(base, true);
+        return;
+      }
+      const route = editorPath(page, base, item, zone);
+      const next = planningRoute(route.destination, route.path).editor!;
+      snapshot.current = { key: next.key, item };
+      visit(route.destination, route.path, !!modal);
     },
   };
   function content() {
@@ -146,7 +176,13 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
         return (
           <>
             {page === "today" ? (
-              <Today {...planning} go={go} routines={routines.data ?? []} runs={runs.data ?? []} />
+              <Today
+                routineError={runs.isError || routines.isError}
+                {...planning}
+                go={go}
+                routines={routines.data ?? []}
+                runs={runs.data ?? []}
+              />
             ) : (
               <TaskContent connect={planning.connect}>
                 <Catalog key={page} {...planning} page={page} />
@@ -159,10 +195,17 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
 
   return (
     <div className="shell">
-      <a className="skip" href="#main">
+      <a
+        className="skip"
+        href="#main"
+        onClick={(event) => {
+          event.preventDefault();
+          main.current?.focus();
+        }}
+      >
         Skip to content
       </a>
-      <Navigation page={page} go={go} open={setModal} alert={hasAlerts} />
+      <Navigation page={page} go={go} open={showModal} alert={hasAlerts} />
       <main id="main" tabIndex={-1} ref={main} className="workspace">
         <PageHeader
           title={screens[page].title}
@@ -175,7 +218,7 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
         <Suspense fallback={<p role="status">Loading…</p>}>{content()}</Suspense>
       </main>
       {modal === "alerts" && (
-        <Dialog title="Notifications" close={() => setModal(null)}>
+        <Dialog title="Notifications" close={closeModal}>
           {alerts}
         </Dialog>
       )}
@@ -183,7 +226,7 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
         <Suspense fallback={null}>
           <WorkspaceSearch
             planning={planning}
-            close={() => setModal(null)}
+            close={closeModal}
             showQuestions={(tag, search) => {
               setQuestionFilter({
                 tag,
@@ -198,11 +241,10 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
       {editor && (
         <Suspense fallback={<p role="status">Loading…</p>}>
           <Editor
-            key={editor.kind + editor.id}
-            item={editor}
-            today={today}
-            lists={lists}
-            open={setEditor}
+            {...planning}
+            key={editor.key}
+            route={editor}
+            snapshot={snapshot.current?.key === editor.key ? snapshot.current.item : undefined}
           />
         </Suspense>
       )}

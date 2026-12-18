@@ -7,17 +7,21 @@ import {
   MessagesSquare,
   Plus,
   RefreshCw,
+  Tags,
   X,
 } from "lucide-react";
+import { useRoute, useReviewRoute } from "../../shared/lib/route";
 import { useSession } from "../../providers/session";
 import { Revision } from "./revision";
 import { ListLayout } from "../../shared/layout/page-layouts";
 import { IconButton, State } from "../../shared/ui/controls";
+import { RowCheck, SelectionBar, useRowSelection } from "../../shared/ui/selection";
 import type { Question } from "../../shared/types/contracts";
 import { QuestionTags, TagDirectory } from "./tags";
 import { questionSearch, useSearchTerm } from "./filters";
 import { TagLookup } from "./tag-lookup";
 import { QuestionDialog, QuestionEditor } from "./editor";
+import { BulkTags } from "./bulk-tags";
 
 const limit = 25;
 const initial = { search: "", tag: "", unanswered: false };
@@ -32,7 +36,12 @@ export function QuestionsPage({
   const cache = useQueryClient();
   const [filters, setFilters] = useState({ ...initial, tag, search: initialSearch });
   const [page, setPage] = useState(0);
-  const [selected, setSelected] = useState<Question | "new" | null>(null);
+  const {
+    path: [action, id],
+    navigate,
+  } = useRoute();
+  const [tagging, setTagging] = useReviewRoute<Question[]>("tags");
+  const [order, setOrder] = useState("latest");
   const results = useRef<HTMLHeadingElement>(null);
   const completion = questionSearch(filters.search);
   const search = useSearchTerm(completion?.prefix ?? filters.search);
@@ -43,7 +52,15 @@ export function QuestionsPage({
     gcTime: 0,
     refetchInterval: 15_000,
   });
-  const items = query.data?.items ?? [];
+  const items = [...(query.data?.items ?? [])];
+  if (order === "name") items.sort((a, b) => a.question.localeCompare(b.question, "en-CA"));
+  if (order === "unanswered") items.sort((a, b) => Number(!!a.answer) - Number(!!b.answer));
+  const typing = search !== (completion?.prefix ?? filters.search).trim();
+  const selection = useRowSelection(
+    typing || query.isError ? [] : items,
+    JSON.stringify([filters, page]),
+    (row) => row.id + ":" + row.version,
+  );
   const filtered = !!(filters.search || filters.tag || filters.unanswered);
   function change(update: Partial<typeof initial>) {
     setFilters({ ...filters, ...update });
@@ -53,12 +70,12 @@ export function QuestionsPage({
     change({ tag: filters.tag === tag ? "" : tag });
     results.current?.focus();
   }
-  function navigate(next: number) {
+  function changePage(next: number) {
     setPage(next);
     results.current?.focus();
   }
   function close() {
-    setSelected(null);
+    navigate([], true);
   }
   function created(tags: string[]) {
     change({ ...initial, tag: tags.includes(filters.tag) ? filters.tag : "" });
@@ -84,7 +101,7 @@ export function QuestionsPage({
           >
             <ListFilter aria-hidden /> Unanswered
           </button>
-          <button className="primary" onClick={() => setSelected("new")}>
+          <button className="primary" onClick={() => navigate(["new"])}>
             <Plus aria-hidden />
             New question
           </button>
@@ -126,6 +143,27 @@ export function QuestionsPage({
             </div>
           </div>
           <State pending={query.isPending} error={query.isError} retry={query.refetch}>
+            {!!items.length && (
+              <div className="question-selection">
+                <SelectionBar selection={selection} label="Select this page">
+                  <button onClick={() => setTagging(selection.selected)}>
+                    <Tags aria-hidden />
+                    Edit tags
+                  </button>
+                </SelectionBar>
+                {!selection.selected.length && (
+                  <select
+                    aria-label="Sort this page"
+                    value={order}
+                    onChange={(e) => setOrder(e.target.value)}
+                  >
+                    <option value="latest">Recently updated</option>
+                    <option value="name">A–Z on this page</option>
+                    <option value="unanswered">Unanswered first</option>
+                  </select>
+                )}
+              </div>
+            )}
             {!items.length && (
               <div role="status" className="question-empty">
                 <MessagesSquare aria-hidden />
@@ -141,10 +179,16 @@ export function QuestionsPage({
             )}
             <ul className="question-list">
               {items.map((item) => (
-                <li key={item.id}>
+                <li key={item.id} data-selected={selection.has(item) || undefined}>
+                  <RowCheck
+                    label={"Select " + item.question}
+                    checked={selection.has(item)}
+                    disabled={typing}
+                    onChange={() => selection.toggle(item)}
+                  />
                   <button
                     className="question-link"
-                    onClick={() => setSelected(item)}
+                    onClick={() => navigate(["view", item.id])}
                     aria-label={item.question}
                     aria-describedby={"preview-" + item.id}
                   >
@@ -169,12 +213,12 @@ export function QuestionsPage({
             </ul>
             {(page > 0 || query.data?.hasMore) && (
               <nav className="actions pager" aria-label="Question pages">
-                <button onClick={() => navigate(page - 1)} disabled={!page}>
+                <button onClick={() => changePage(page - 1)} disabled={!page}>
                   <ChevronLeft aria-hidden />
                   Previous
                 </button>
                 <span role="status">Page {page + 1}</span>
-                <button onClick={() => navigate(page + 1)} disabled={!query.data?.hasMore}>
+                <button onClick={() => changePage(page + 1)} disabled={!query.data?.hasMore}>
                   Next
                   <ChevronRight aria-hidden />
                 </button>
@@ -183,14 +227,28 @@ export function QuestionsPage({
           </State>
         </section>
       </div>
-      {selected === "new" && <QuestionEditor tag={filters.tag} close={close} saved={created} />}
-      {selected && selected !== "new" && (
+      {action === "new" && <QuestionEditor tag={filters.tag} close={close} saved={created} />}
+      {tagging && (
+        <BulkTags
+          items={tagging}
+          changed={tagging.length !== selection.selected.length}
+          close={(submitted) => {
+            setTagging(undefined);
+            if (submitted) {
+              selection.clear();
+              results.current?.focus();
+            }
+          }}
+        />
+      )}
+      {["view", "edit", "delete"].includes(action) && id && /^[A-Za-z0-9_-]+$/.test(id) && (
         <QuestionDialog
-          id={selected.id}
+          key={id}
+          id={id}
           close={close}
           deleted={() => {
             close();
-            if (page && items.length === 1) navigate(page - 1);
+            if (page && items.length === 1) changePage(page - 1);
           }}
         />
       )}

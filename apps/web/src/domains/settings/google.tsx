@@ -4,8 +4,10 @@ import { CalendarDays, ListChecks, Unplug } from "lucide-react";
 import googleSignIn from "../../assets/google-sign-in.png";
 import { useSession, useWrite } from "../../providers/session";
 import { googleConsentUrl, readGoogleClient, type GoogleResult } from "../../platform/google";
+import { useRoute } from "../../shared/lib/route";
 import { ContextHint, Dialog } from "../../shared/ui/controls";
 import { CopyRow } from "../../shared/ui/copy-row";
+import { stillReviewing } from "./settings-route";
 
 export function GoogleSettings({
   feedback,
@@ -18,7 +20,10 @@ export function GoogleSettings({
   const { api, write, busy, error } = useWrite();
   const queries = useQueryClient();
   const [replace, setReplace] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const { path, navigate } = useRoute();
+  const confirming =
+    !import.meta.env.DEV && session.connected && path.length === 2 && path[1] === "disconnect";
+  const close = () => navigate(["google"], true);
   const [fileError, setFileError] = useState("");
   const [reading, setReading] = useState(false);
   const upload = !session.configured || replace;
@@ -51,11 +56,12 @@ export function GoogleSettings({
     );
   }
   function disconnect() {
+    if (!confirming || pending || !stillReviewing("google", "disconnect")) return;
+    close();
     dismiss();
     void write(
       () => api.disconnectGoogle(),
       () => {
-        setConfirming(false);
         queries.setQueryData(["session"], { ...session, connected: false, email: null });
         for (const key of ["google-tasks", "google-calendar"])
           void queries.resetQueries({ queryKey: [key] });
@@ -160,7 +166,7 @@ export function GoogleSettings({
                   className="danger"
                   type="button"
                   disabled={pending}
-                  onClick={() => setConfirming(true)}
+                  onClick={() => navigate(["google", "disconnect"])}
                 >
                   <Unplug />
                   Disconnect Google
@@ -176,17 +182,17 @@ export function GoogleSettings({
         )}
       </section>
       {confirming && (
-        <Dialog title="Disconnect Google" close={() => setConfirming(false)}>
+        <Dialog title="Disconnect Google" close={close}>
           <p>
             DayByDay, routines and MCP clients will lose access to your Google Tasks and Calendar.
             Your Google records will remain unchanged.
           </p>
           {error && <p role="alert">{error}</p>}
           <div className="actions mt-5">
-            <button disabled={busy} onClick={() => setConfirming(false)}>
+            <button data-focus onClick={close}>
               Cancel
             </button>
-            <button className="danger" disabled={busy} onClick={disconnect}>
+            <button className="danger" disabled={pending} onClick={disconnect}>
               Confirm disconnection
             </button>
           </div>

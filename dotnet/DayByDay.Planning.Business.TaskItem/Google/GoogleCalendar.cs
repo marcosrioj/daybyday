@@ -13,7 +13,8 @@ internal sealed class GoogleCalendar(HttpClient client, IGoogleCalendarCredentia
 {
     private const string Events = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
     private const string Fields =
-        "id,etag,status,summary,description,start,end,recurringEventId,recurrence,locked,eventType,organizer/self";
+        "id,etag,status,summary,description,start,end,recurringEventId,recurrence,locked,eventType,organizer/self,"
+        + "location,visibility,transparency,colorId,reminders,htmlLink,hangoutLink,attendees(responseStatus)";
     private const int MaxPages = 20;
     private const int MaxEvents = 2500;
 
@@ -113,7 +114,8 @@ internal sealed class GoogleCalendar(HttpClient client, IGoogleCalendarCredentia
         var body = GoogleEventBody.Update(id, draft);
         var tag = CheckTarget(id, draft.Etag);
         var token = await RequireAccess(ct);
-        await EnsureEditable(id, tag, token, ct);
+        var current = await EnsureEditable(id, tag, token, ct);
+        GoogleEventBody.ProtectExistingSettings(body, draft, current);
         using var request = new HttpRequestMessage(HttpMethod.Patch, $"{Events}/{id}?fields=id")
         {
             Content = JsonContent.Create(body),
@@ -149,10 +151,16 @@ internal sealed class GoogleCalendar(HttpClient client, IGoogleCalendarCredentia
         return tag;
     }
 
-    private async Task EnsureEditable(string id, EntityTagHeaderValue tag, string token, CancellationToken ct)
+    private async Task<GoogleEvent> EnsureEditable(
+        string id,
+        EntityTagHeaderValue tag,
+        string token,
+        CancellationToken ct
+    )
     {
         // A series ID or protected event may have been submitted outside the editor.
-        var url = $"{Events}/{id}?fields=id,etag,status,recurrence,locked,eventType,organizer/self";
+        var url =
+            $"{Events}/{id}?fields=id,etag,status,start,end,recurrence,recurringEventId,visibility,locked,eventType,organizer/self";
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         using var response = await Send(request, token, ct);
         var current = await Read<GoogleEvent>(response, ct);
@@ -164,6 +172,7 @@ internal sealed class GoogleCalendar(HttpClient client, IGoogleCalendarCredentia
         {
             throw new ApiErrorException("google_calendar_forbidden");
         }
+        return current;
     }
 
     private async Task<string> Save(HttpRequestMessage request, string token, string id, CancellationToken ct)

@@ -31,7 +31,11 @@ export type TaskPage = Schema["GoogleTaskPageDto"];
 export type Item = TaskRecord & { kind: "task"; listName: string };
 export type CalendarRecord = Schema["CalendarEventDto"];
 export type CalendarPage = Schema["CalendarPageDto"];
-export type CalendarWrite = Required<Schema["CalendarCreateRequestDto"]> & { etag?: string };
+type CalendarCreate = Schema["CalendarCreateRequestDto"];
+export type CalendarWrite = CalendarCreate &
+  Required<Pick<CalendarCreate, "dueDate" | "endDate" | "startUtc" | "endUtc">> & {
+    etag?: string;
+  };
 export type CalendarEvent = CalendarRecord & { kind: "event" };
 export type Entry = Item | CalendarEvent;
 

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -14,7 +13,8 @@ namespace DayByDay.Planning.Business.TaskItem.Google;
 internal sealed class GoogleTasks(HttpClient client, IGoogleCalendarCredentials credentials)
 {
     private const string Root = "https://tasks.googleapis.com/tasks/v1";
-    private const string Fields = "id,etag,title,notes,due,status,deleted,assignmentInfo";
+    private const string Fields =
+        "id,etag,title,notes,due,status,deleted,assignmentInfo,parent,deadline/date,webViewLink,updated,completed,links";
     private const int MaxLists = 100;
     private const int MaxTasks = 5000;
     private const int MaxPages = 50;
@@ -22,6 +22,22 @@ internal sealed class GoogleTasks(HttpClient client, IGoogleCalendarCredentials 
     private sealed record Page<T>(T[]? Items, string? NextPageToken);
 
     private sealed record Receipt(string Id);
+
+    private sealed record DeadlineInfo(CalendarDate? Date);
+
+    private sealed record CalendarDate(int Year, int Month, int Day)
+    {
+        // Google also supports partial date structures. Never invent a month, year or day.
+        public DateOnly? CompleteDate() =>
+            Year is >= 1 and <= 9999
+            && Month is >= 1 and <= 12
+            && Day >= 1
+            && Day <= DateTime.DaysInMonth(Year, Month)
+                ? new DateOnly(Year, Month, Day)
+                : null;
+    }
+
+    private sealed record RelatedLink(string? Type, string? Description, string? Link);
 
     private sealed record Entry(
         string Id,
@@ -31,7 +47,13 @@ internal sealed class GoogleTasks(HttpClient client, IGoogleCalendarCredentials 
         DateTimeOffset? Due,
         string? Status,
         bool Deleted,
-        JsonElement? AssignmentInfo
+        JsonElement? AssignmentInfo,
+        string? Parent,
+        DeadlineInfo? Deadline,
+        string? WebViewLink,
+        DateTimeOffset? Updated,
+        DateTimeOffset? Completed,
+        RelatedLink[]? Links
     )
     {
         public bool ReadOnly => AssignmentInfo is not null;
@@ -47,7 +69,30 @@ internal sealed class GoogleTasks(HttpClient client, IGoogleCalendarCredentials 
             {
                 throw Unavailable();
             }
-            return new(Id, Etag, listId, Title ?? "", Notes ?? "", DueDate, Status == "completed", ReadOnly);
+            var links = new List<GoogleTaskLinkDto>();
+            foreach (var item in Links ?? [])
+            {
+                if (GoogleLink.Https(item.Link) is { } url)
+                {
+                    links.Add(new(item.Type ?? "generic", item.Description ?? "", url.AbsoluteUri));
+                }
+            }
+            return new(
+                Id,
+                Etag,
+                listId,
+                Title ?? "",
+                Notes ?? "",
+                DueDate,
+                Status == "completed",
+                ReadOnly,
+                Parent,
+                Deadline?.Date?.CompleteDate(),
+                GoogleLink.ToGoogle(WebViewLink),
+                Updated?.ToUniversalTime(),
+                Completed?.ToUniversalTime(),
+                links.ToArray()
+            );
         }
     }
 
@@ -126,10 +171,18 @@ internal sealed class GoogleTasks(HttpClient client, IGoogleCalendarCredentials 
 
     public async Task<string> Create(GoogleTaskCreateRequestDto draft, CancellationToken ct)
     {
-        var body = Body(draft.Title, draft.Description, draft.Completed);
-        using var request = new HttpRequestMessage(HttpMethod.Post, Collection(draft.ListId) + "?fields=id")
+        var url = Collection(draft.ListId) + "?fields=id";
+        if (draft.ParentId is { } parent)
         {
-            Content = WithDueDate(body, draft.DueDate, null),
+            if (!ValidId(parent))
+            {
+                throw Invalid();
+            }
+            url = QueryHelpers.AddQueryString(url, "parent", parent);
+        }
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = GoogleTaskBody.Create(draft),
         };
         // Google assigns the ID. A lost response must be reconciled by reading the list.
         using var response = await Send(request, await RequireToken(ct), ct);
@@ -140,13 +193,13 @@ internal sealed class GoogleTasks(HttpClient client, IGoogleCalendarCredentials 
     public async Task<string> Update(string id, GoogleTaskUpdateRequestDto draft, CancellationToken ct)
     {
         var resource = Resource(draft.ListId, id);
-        var body = Body(draft.Title, draft.Description, draft.Completed);
+        var body = GoogleTaskBody.Update(draft);
         var tag = StrongTag(draft.Etag);
         var token = await RequireToken(ct);
         var current = await RequireEditable(resource, id, tag, token, ct);
         using var request = new HttpRequestMessage(HttpMethod.Patch, resource + "?fields=id")
         {
-            Content = WithDueDate(body, draft.DueDate, current.DueDate),
+            Content = body.WithDueDate(draft.DueDate, current.DueDate),
         };
         request.Headers.IfMatch.Add(tag);
         using var response = await Send(request, token, ct);
@@ -217,30 +270,6 @@ internal sealed class GoogleTasks(HttpClient client, IGoogleCalendarCredentials 
             throw Invalid();
         }
         return tag;
-    }
-
-    private static Dictionary<string, string?> Body(string title, string description, bool completed)
-    {
-        if (string.IsNullOrWhiteSpace(title) || title.Length > 1024 || description is not { Length: <= 8192 })
-        {
-            throw Invalid();
-        }
-        return new()
-        {
-            ["title"] = title,
-            ["notes"] = description,
-            ["status"] = completed ? "completed" : "needsAction",
-        };
-    }
-
-    private static JsonContent WithDueDate(Dictionary<string, string?> body, DateOnly? due, DateOnly? current)
-    {
-        // Rewriting the same date can erase a time set in Google Tasks. Null removes an existing date.
-        if (due != current)
-        {
-            body["due"] = due?.ToString("yyyy-MM-dd'T00:00:00Z'", CultureInfo.InvariantCulture);
-        }
-        return JsonContent.Create(body);
     }
 
     private async Task<string> RequireToken(CancellationToken ct) =>

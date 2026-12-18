@@ -6,11 +6,55 @@ Open [DayByDay](https://localhost:7443/) on the installed host to go straight to
 
 1. Finish the [installation](../operations/README.md). If you want to explore first, add a [question](#questions), try a simulation in **Routines** or review **Activity**.
 2. Open **Settings → Google**. If prompted, choose the web application client JSON from [Google Cloud](../integrations/google-calendar.md). Select **Sign in with Google**, use the account configured during installation and approve Tasks and Calendar access. You return to Settings. Check the connection badge and account.
-3. In **Today**, type a task and press Enter. The task is due on the displayed day. **Inbox** and **Tasks** create undated tasks by default. Use the circle to complete or reopen a task. **Block time** opens a separate calendar draft.
+3. In **Today**, type a task and press Enter. The task is scheduled for the displayed day. **Inbox** and **Tasks** create undated tasks by default. Use the circle to complete or reopen a task. **Block time** opens a separate calendar draft.
 4. In **Calendar**, review the 30-day list, day or week. Create an all-day event or set both times. Changes to a recurring event affect the selected occurrence. Confirm the target before deleting anything.
 5. In **Routines**, use **Simulate** to try sample data and **Runs** to review results. Read the [daily workflow](../business/README.md) before enabling schedules.
 
 Return to **Settings → Google** to renew access or choose a different Google Cloud client. **Disconnect Google** asks for confirmation before removing the connection. This also affects routines and clients that use Google Tasks or Calendar. The Google records stay in the account. MCP permissions remain separate.
+
+## Today and upcoming events
+
+[Today](https://localhost:7443/#/today) keeps quick capture and routine results alongside a planning overview. Select a number to open its list. **Tasks today** counts open tasks for today and shows completion progress. **Overdue** counts earlier open work. **Next 7 days** starts tomorrow. A task enters these groups once, on the earlier of its scheduled date and deadline. The **Today & overdue** list combines the first two groups. A dash indicates missing information.
+
+The calendar strip starts today. Dots indicate events, up to three per day. Select a day to inspect it, then **View calendar** to open the same date. **Coming up** previews the next two events starting tomorrow or later. **Upcoming** shows up to five ongoing or future events in the next 30 days. Follow **See all upcoming events** for the full list. All-day events remain visible through their last day.
+
+In [Calendar](https://localhost:7443/#/calendar), use **Upcoming** to skip finished events or **List · 30 days** to include earlier times. Use the date field to jump ahead, the arrows to move one period or **Day** and **Week** to narrow the view. The week starts on Monday. Search titles, descriptions and locations, then narrow by event type. A conflict means two busy timed events overlap, even if a filter hides the other meeting. A multi-day event appears under each day it covers and counts once.
+
+- **Series** shows occurrences sharing the same Google series ID. **Simple** handles everyday changes. **Detailed** includes the time zone, place, availability, visibility, colour and reminders. Set the interval, weekdays or end condition when creating a [repeating event](../integrations/google-calendar.md#plan-recurring-events). To change the whole series or manage guests, open Google Calendar.
+- To copy an agenda, choose **Select events**, check individual events or all matches and choose **Preview agenda**. Review the time zone, dates, times and titles before selecting **Copy**. Locations, guests, descriptions and meeting links stay out of this text.
+- In [Tasks](https://localhost:7443/#/tasks), filter by list, status and date. Sort by earliest date, deadline, title or last update. **Inbox** uses the default list. The date groups use the earlier date, while **Has deadline** includes every task with a deadline. **Detailed** lets you set a [deadline](../integrations/google-calendar.md#schedule-a-task-and-set-a-deadline), change completion or create a subtask. Use **Open Google Tasks** to check repetition. Google does not report a task's repeat rule or scheduled time to DayByDay.
+
+## Review several records
+
+Use the checkboxes beside records. The selection bar shows how many eligible rows you chose. New filters and page changes clear the selection. A refreshed revision drops out. Expand **Review changes** before confirming. Closing a review without submitting makes no changes.
+
+| Page            | Selection and action                                                                                                                                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tasks and Inbox | Up to 25 visible editable tasks. Complete, reopen or reschedule them. Pick today, tomorrow, a date or remove the scheduled date. Deadlines stay in place. Completing a repeating task may create its next occurrence in Google. |
+| Questions       | Sort the current page by recent changes, title or unanswered first. Add or remove tags with suggestions. Existing tags are preserved when adding others. A question can have up to 12 tags.                                     |
+| Routines        | Search by name, schedule or zone. Filter active or paused schedules and sort by name or next run. Pause or enable eligible schedules. Earlier queued runs of a changed routine are cancelled.                                   |
+| Runs            | Search up to 100 recent runs, filter status or failures, and sort by time. Only queued runs can be selected and cancelled.                                                                                                      |
+| Activity        | Search within the current 25 records or use the server filters to change the result set. Add details to one interaction at a time.                                                                                              |
+
+Changes are sent one record at a time. Records that already match the requested change are skipped. A conflict can leave some records saved and others unconfirmed. A lost connection, service failure or rate limit stops the remaining requests. Review the named records after refreshing before trying again. Navigating away cannot undo writes already sent.
+
+## Local routes
+
+The [router](../../apps/web/src/shared/lib/route.ts) uses a fragment after `https://localhost:7443/`. For example, bookmark [upcoming events](https://localhost:7443/#/calendar/upcoming) or [overdue tasks](https://localhost:7443/#/tasks/overdue). Back, Forward and reload use the current route. The browser never sends the fragment to the Docker origin. Treat links containing record IDs as private. Search text, drafts, permissions and credentials stay out of the address bar.
+
+The examples below use placeholders for IDs. Copy the URL while the screen is open. A date uses `YYYY-MM-DD`. A view, date, task period or series can precede an editor to retain context.
+
+| Screen          | Example fragments                                                                                                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dashboard       | `#/today`, `#/today/agenda/upcoming`, `#/today/agenda/2026-12-18`, `#/today/task/new`, `#/today/event/new`                                                                      |
+| Tasks and Inbox | `#/tasks/overdue`, `#/tasks/next`, `#/inbox/undated`, `#/tasks/new`, `#/tasks/edit/{listId}/{taskId}`                                                                           |
+| Calendar        | `#/calendar/day/2026-12-18`, `#/calendar/week/2026-12-18`, `#/calendar/upcoming/series/{seriesId}`, `#/calendar/new/2026-12-18`, `#/calendar/edit/2026-12-18/{eventId}`         |
+| Questions       | `#/questions/new`, `#/questions/view/{id}`, `#/questions/edit/{id}`, `#/questions/delete/{id}`                                                                                  |
+| Automation      | `#/routines/edit/{id}`, `#/routines/duplicate/{id}`, `#/routines/simulate/{id}`, `#/routines/run/{id}`, `#/routines/pause/{id}`, `#/routines/enable/{id}`, `#/runs/cancel/{id}` |
+| Activity        | `#/activity/view/{interactionId}`, `#/activity/append/{interactionId}`                                                                                                          |
+| Settings        | `#/settings/google`, `#/settings/mcp`, `#/settings/backups`, `#/settings/preferences`, `#/settings/backups/restore/{id}`                                                        |
+
+Task and event deletion confirmations append `/delete` to the editor. Reviews such as `#/tasks/bulk/tasks/reschedule` and `#/questions/bulk/tags` keep the selection in memory. Reloading discards it. Opening a link never confirms an action, restores a draft or replays a write. Choose a record again if it moved or is unavailable.
 
 ## Questions
 

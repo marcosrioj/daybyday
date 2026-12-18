@@ -110,6 +110,48 @@ public sealed partial class McpTransportTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task PlanningDiscoveryDistinguishesCreationOptionsFromSafeUpdates()
+    {
+        Configure("planning:write");
+        var tools = (await Call("tools/list", new { })).GetProperty("tools");
+        JsonElement Fields(string tool, string input) =>
+            tools
+                .EnumerateArray()
+                .Single(entry => entry.GetProperty("name").GetString() == tool)
+                .GetProperty("inputSchema")
+                .GetProperty("properties")
+                .GetProperty(input)
+                .GetProperty("properties");
+
+        var createEvent = Fields("event_create", "event");
+        var updateEvent = Fields("event_update", "event");
+        foreach (
+            var field in new[]
+            {
+                "recurrenceInterval",
+                "recurrenceDays",
+                "recurrenceCount",
+                "recurrenceUntil",
+            }
+        )
+        {
+            Assert.True(createEvent.TryGetProperty(field, out _));
+            Assert.False(updateEvent.TryGetProperty(field, out _));
+        }
+        Assert.True(updateEvent.TryGetProperty("reminders", out _));
+        Assert.False(updateEvent.TryGetProperty("seriesId", out _));
+
+        var createTask = Fields("task_create", "task");
+        var updateTask = Fields("task_update", "task");
+        Assert.True(createTask.TryGetProperty("parentId", out _));
+        Assert.False(updateTask.TryGetProperty("parentId", out _));
+        Assert.True(createTask.TryGetProperty("deadline", out _));
+        Assert.True(updateTask.TryGetProperty("deadline", out _));
+        Assert.True(updateTask.TryGetProperty("clearDeadline", out _));
+        Assert.False(createTask.TryGetProperty("recurrence", out _));
+    }
+
+    [Fact]
     public async Task ScopedCallsRecordResultsBeforeReplyingAndKeepProviderContentPrivate()
     {
         Configure("planning:read");

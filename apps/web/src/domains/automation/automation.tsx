@@ -1,140 +1,157 @@
 import { useState } from "react";
-import { CalendarClock, Copy, FlaskConical, Pause, Play, Pencil } from "lucide-react";
-import { useLocale } from "../../providers/preferences";
-import { useWrite } from "../../providers/session";
+import { CalendarClock, Pause, Play } from "lucide-react";
+import { useReviewRoute, useRoute } from "../../shared/lib/route";
+import { ListLayout } from "../../shared/layout/page-layouts";
 import type { Routine } from "../../shared/types/contracts";
-import { ConfirmAction } from "../../shared/ui/controls";
+import { BatchDialog } from "../../shared/ui/batch-dialog";
+import { SearchField } from "../../shared/ui/controls";
+import { SelectionBar, useRowSelection } from "../../shared/ui/selection";
+import { RoutineCard, purposes, RoutineAction } from "./routine-card";
+import { byName, bySchedule, scheduleLabel } from "./schedule";
 import { ScheduleEditor } from "./schedule-editor";
 
-export { Runs } from "./runs";
-
-const purposes: Record<Routine["kind"], string> = {
-  plan: "Counts tasks due by today, including overdue tasks.",
-  review: "Counts overdue Google Tasks without changing due dates.",
-  weekly: "Saves a weekly task summary in Runs.",
-};
-
-function Template({
-  routine,
-  onRun,
-  edit,
-}: {
-  routine: Routine;
-  onRun: () => void;
-  edit: (routine: Routine) => void;
-}) {
-  const { stamp, zone } = useLocale();
-  const { api, busy, write, error } = useWrite();
-  const purpose = purposes[routine.kind];
-  const next = routine.nextUtc[0];
-
-  function duplicate() {
-    edit({
-      ...routine,
-      id: crypto.randomUUID(),
-      name: routine.name.slice(0, 72) + " (2)",
-      version: 0,
-      paused: true,
-    });
-  }
-
-  function toggleSchedule() {
-    void write(() => api.saveRoutine({ ...routine, paused: !routine.paused }));
-  }
-
-  return (
-    <section className="panel">
-      <div className="between panel-heading">
-        <div>
-          <h2>{routine.name}</h2>
-          <p>{purpose}</p>
-        </div>
-        <div className="actions">
-          <small>v{routine.version}</small>
-          {routine.paused ? (
-            <span className="badge amber">Paused</span>
-          ) : (
-            <span className="badge green">Active</span>
-          )}
-        </div>
-      </div>
-      <dl className="data schedule">
-        <div>
-          <dt>Schedule</dt>
-          <dd>
-            <code>{routine.cron}</code>
-          </dd>
-        </div>
-        <div>
-          <dt>Time zone</dt>
-          <dd>{routine.zone}</dd>
-        </div>
-        {!routine.paused && next && (
-          <div>
-            <dt>Next run{routine.zone !== zone && ` · ${zone}`}</dt>
-            <dd>
-              <time dateTime={next}>{stamp(next)}</time>
-            </dd>
-          </div>
-        )}
-      </dl>
-      <div className="between routine-actions">
-        <div className="actions">
-          <button onClick={() => void write(() => api.run(routine, true), onRun)} disabled={busy}>
-            <FlaskConical aria-hidden="true" />
-            Simulate
-          </button>
-          <ConfirmAction
-            title="Run now"
-            description={<p>{purpose}</p>}
-            busy={busy}
-            commit={() => void write(() => api.run(routine, false), onRun)}
-          />
-        </div>
-        <div className="actions">
-          <button onClick={toggleSchedule} disabled={busy}>
-            {routine.paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
-            {routine.paused ? "Enable" : "Pause"}
-          </button>
-          <button className="quiet" disabled={busy} onClick={() => edit(routine)}>
-            <Pencil aria-hidden="true" />
-            Edit
-          </button>
-          <button className="quiet" disabled={busy} onClick={duplicate}>
-            <Copy aria-hidden="true" />
-            Duplicate
-          </button>
-        </div>
-      </div>
-      {error && <p role="alert">{error}</p>}
-    </section>
-  );
-}
+type ScheduleChange = { paused: boolean; rows: Routine[] };
 
 export function Templates({ routines, onRun }: { routines: Routine[]; onRun: () => void }) {
-  const [editor, setEditor] = useState<Routine | null>(null);
-
+  const {
+    path: [action, id],
+    navigate,
+  } = useRoute();
+  const target = routines.find((row) => row.id === id);
+  const close = () => navigate([], true);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [order, setOrder] = useState("next");
+  const [change, setChange] = useReviewRoute<ScheduleChange>("schedules");
+  const term = search.trim().toLowerCase();
+  const rows = routines
+    .filter((row) => {
+      if (status && row.paused !== (status === "paused")) return false;
+      return (
+        !term ||
+        [row.name, row.zone, row.cron, scheduleLabel(row.cron), purposes[row.kind]].some((value) =>
+          value.toLowerCase().includes(term),
+        )
+      );
+    })
+    .sort(order === "next" ? bySchedule : byName);
+  const selection = useRowSelection(
+    rows,
+    JSON.stringify([search, status]),
+    (row) => row.id + ":" + row.version,
+  );
+  const active = selection.selected.filter((row) => !row.paused);
+  const paused = selection.selected.filter((row) => row.paused);
   return (
-    <div className="stack">
+    <ListLayout
+      filters={
+        <>
+          <SearchField
+            label="Filter routines"
+            placeholder="Name, schedule or time zone…"
+            value={search}
+            onChange={setSearch}
+          />
+          <select
+            aria-label="Routine status"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <option value="">All routines</option>
+            <option value="active">Active</option>
+            <option value="paused">Paused</option>
+          </select>
+          <select
+            aria-label="Sort routines"
+            value={order}
+            onChange={(e) => setOrder(e.target.value)}
+          >
+            <option value="next">Next run first</option>
+            <option value="name">Name A–Z</option>
+          </select>
+          {(search || status) && (
+            <button
+              onClick={() => {
+                setSearch("");
+                setStatus("");
+              }}
+            >
+              Clear filters
+            </button>
+          )}
+        </>
+      }
+    >
       <p className="notice">
         <CalendarClock aria-hidden="true" />
         Simulations use sample data. Live runs count Google Tasks without changing them.
       </p>
-      {routines.map((routine) => (
-        <Template routine={routine} onRun={onRun} edit={setEditor} key={routine.id} />
+      <SelectionBar selection={selection} label="Select visible routines">
+        {!!active.length && (
+          <button onClick={() => setChange({ paused: true, rows: active }, "pause")}>
+            <Pause aria-hidden />
+            Pause ({active.length})
+          </button>
+        )}
+        {!!paused.length && (
+          <button onClick={() => setChange({ paused: false, rows: paused }, "enable")}>
+            <Play aria-hidden />
+            Enable ({paused.length})
+          </button>
+        )}
+      </SelectionBar>
+      {rows.map((routine) => (
+        <RoutineCard
+          key={routine.id}
+          routine={routine}
+          checked={selection.has(routine)}
+          toggle={() => selection.toggle(routine)}
+        />
       ))}
-      {routines.length === 0 && (
+      {!rows.length && (
         <p className="panel" role="status">
-          No routines available.
+          {routines.length ? "No routines match these filters." : "No routines available."}
         </p>
       )}
-      {editor && (
+      {change && (
+        <BatchDialog
+          title={change.paused ? "Pause schedules?" : "Enable schedules?"}
+          action={change.paused ? "Pause" : "Enable"}
+          rows={change.rows}
+          describe={(row) => row.name}
+          apply={(api, row) => api.saveRoutine({ ...row, paused: change.paused })}
+          changed={change.rows.some((row) => !selection.has(row))}
+          close={(submitted) => {
+            setChange(undefined);
+            if (submitted) selection.clear();
+          }}
+        >
+          <p>
+            {change.paused
+              ? "Active schedules will stop."
+              : "Paused schedules will run automatically using Google Tasks."}{" "}
+            Queued runs from earlier versions will be cancelled.
+          </p>
+        </BatchDialog>
+      )}
+      {target && (action === "edit" || action === "duplicate") && (
         <ScheduleEditor
-          routine={editor}
-          purpose={purposes[editor.kind]}
-          close={() => setEditor(null)}
+          key={action + target.id}
+          duplicate={action === "duplicate"}
+          routine={target}
+          purpose={purposes[target.kind]}
+          close={close}
         />
       )}
-    </div>
+      {target && ["run", "simulate", "enable", "pause"].includes(action) && (
+        <RoutineAction
+          key={action + target.id}
+          action={action}
+          routine={target}
+          onRun={onRun}
+          close={close}
+        />
+      )}
+    </ListLayout>
   );
 }

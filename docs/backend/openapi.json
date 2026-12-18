@@ -838,17 +838,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -858,17 +858,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -972,17 +972,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -1770,6 +1770,37 @@
           }
         }
       },
+      "ApiErrorData": {
+        "required": [
+          "correlation"
+        ],
+        "type": "object",
+        "properties": {
+          "correlation": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ApiErrorResult": {
+        "required": [
+          "errorCode",
+          "messageError",
+          "data"
+        ],
+        "type": "object",
+        "properties": {
+          "errorCode": {
+            "type": "string"
+          },
+          "messageError": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ApiErrorData"
+          }
+        }
+      },
       "BackupDto": {
         "required": [
           "id",
@@ -1931,6 +1962,79 @@
           "recurrence": {
             "type": "string",
             "default": "none"
+          },
+          "location": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "visibility": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "transparency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "colorId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reminderMode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reminders": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CalendarReminderDto"
+            }
+          },
+          "recurrenceInterval": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "recurrenceCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "recurrenceUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "recurrenceDays": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -1945,7 +2049,18 @@
           "startUtc",
           "endUtc",
           "recurring",
-          "readOnly"
+          "readOnly",
+          "location",
+          "zone",
+          "visibility",
+          "transparency",
+          "colorId",
+          "reminderMode",
+          "reminders",
+          "seriesId",
+          "webLink",
+          "meetingLink",
+          "attendeeCount"
         ],
         "type": "object",
         "properties": {
@@ -1994,6 +2109,62 @@
           },
           "readOnly": {
             "type": "boolean"
+          },
+          "location": {
+            "type": "string"
+          },
+          "zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "visibility": {
+            "type": "string"
+          },
+          "transparency": {
+            "type": "string"
+          },
+          "colorId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reminderMode": {
+            "type": "string"
+          },
+          "reminders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarReminderDto"
+            }
+          },
+          "seriesId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "webLink": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "meetingLink": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attendeeCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -2012,6 +2183,26 @@
             "items": {
               "$ref": "#/components/schemas/CalendarEventDto"
             }
+          }
+        }
+      },
+      "CalendarReminderDto": {
+        "required": [
+          "method",
+          "minutes"
+        ],
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string"
+          },
+          "minutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -2071,6 +2262,45 @@
           "recurrence": {
             "type": "string",
             "default": "none"
+          },
+          "location": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "visibility": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "transparency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "colorId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reminderMode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reminders": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CalendarReminderDto"
+            }
           }
         }
       },
@@ -2119,6 +2349,19 @@
           },
           "completed": {
             "type": "boolean"
+          },
+          "parentId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deadline": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },
@@ -2131,7 +2374,13 @@
           "description",
           "dueDate",
           "completed",
-          "readOnly"
+          "readOnly",
+          "parentId",
+          "deadline",
+          "webLink",
+          "updatedUtc",
+          "completedUtc",
+          "links"
         ],
         "type": "object",
         "properties": {
@@ -2162,6 +2411,64 @@
           },
           "readOnly": {
             "type": "boolean"
+          },
+          "parentId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deadline": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "webLink": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updatedUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "completedUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleTaskLinkDto"
+            }
+          }
+        }
+      },
+      "GoogleTaskLinkDto": {
+        "required": [
+          "type",
+          "description",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
           }
         }
       },
@@ -2237,6 +2544,17 @@
           },
           "completed": {
             "type": "boolean"
+          },
+          "deadline": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "clearDeadline": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -2286,44 +2604,6 @@
             }
           },
           "expectedKeyId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "ProblemDetails": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "title": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "status": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "detail": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "instance": {
             "type": [
               "null",
               "string"
@@ -2740,10 +3020,6 @@
             ]
           }
         }
-      },
-      "Stream": {
-        "type": "string",
-        "format": "binary"
       }
     }
   },

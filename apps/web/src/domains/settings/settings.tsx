@@ -1,34 +1,48 @@
-import { useState } from "react";
+import { useLayoutEffect } from "react";
 import { useLocale } from "../../providers/preferences";
 import type { GoogleResult } from "../../platform/google";
 import { SettingsLayout } from "../../shared/layout/page-layouts";
+import { useRoute } from "../../shared/lib/route";
 import { ZonePicker } from "../../shared/ui/controls";
 import { BackupSettings } from "./backups";
 import { GoogleSettings } from "./google";
 import { McpSettings } from "./mcp";
 
-const tabs = ["Google", "MCP access", "Backups", "Preferences"] as const;
+const tabs = [
+  ["google", "Google"],
+  ["mcp", "MCP access"],
+  ["backups", "Backups"],
+  ["preferences", "Preferences"],
+] as const;
 export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismiss: () => void }) {
-  const [current, setCurrent] = useState<(typeof tabs)[number]>("Google");
+  const {
+    page,
+    path: [tab],
+    navigate,
+  } = useRoute();
+  const current = tabs.find(([id]) => id === tab)?.[0] ?? "google";
+  useLayoutEffect(() => {
+    if (page === "settings" && tab !== current && tab !== "overlay") navigate([current], true);
+  }, [current, navigate, page, tab]);
   return (
     <SettingsLayout
-      nav={tabs.map((name) => (
+      nav={tabs.map(([id, name]) => (
         <button
-          key={name}
-          aria-current={current === name ? "page" : undefined}
+          key={id}
+          aria-current={current === id ? "page" : undefined}
           onClick={() => {
             dismiss();
-            setCurrent(name);
+            navigate([id]);
           }}
         >
           {name}
         </button>
       ))}
     >
-      {current === "Google" && <GoogleSettings feedback={feedback} dismiss={dismiss} />}
-      {current === "MCP access" && <McpSettings />}
-      {current === "Backups" && <BackupSettings />}
-      {current === "Preferences" && <Preferences />}
+      {current === "google" && <GoogleSettings feedback={feedback} dismiss={dismiss} />}
+      {current === "mcp" && <McpSettings />}
+      {current === "backups" && <BackupSettings />}
+      {current === "preferences" && <Preferences />}
     </SettingsLayout>
   );
 }

@@ -11,6 +11,12 @@ export function createItem(list: TaskList, day: string | null, title = ""): Item
     description: "",
     dueDate: day,
     completed: false,
+    parentId: null,
+    deadline: null,
+    webLink: null,
+    updatedUtc: null,
+    completedUtc: null,
+    links: [],
     readOnly: false,
   };
 }
@@ -32,18 +38,30 @@ export function search<T extends Entry>(items: T[], query: string) {
       .toLowerCase();
   const text = normalize(query.trim());
   return items.filter((x) =>
-    normalize([x.title, x.description, x.kind === "task" ? x.listName : ""].join(" ")).includes(
-      text,
-    ),
+    normalize(
+      [x.title, x.description, x.kind === "task" ? x.listName : x.location].join(" "),
+    ).includes(text),
   );
 }
 
+// The next action is the earlier of the planned date and the hard deadline.
+export function actionDate(item: Item) {
+  const { dueDate, deadline } = item;
+  if (!dueDate) return deadline ?? null;
+  return deadline && deadline < dueDate ? deadline : dueDate;
+}
+
 export function byDate(a: Item, b: Item) {
-  return (a.dueDate ?? "z").localeCompare(b.dueDate ?? "z") || a.title.localeCompare(b.title);
+  return (
+    (actionDate(a) ?? "z").localeCompare(actionDate(b) ?? "z") || a.title.localeCompare(b.title)
+  );
 }
 
 export function tasksForToday(items: Item[], today: string) {
   return items
-    .filter((item) => !item.completed && item.dueDate && item.dueDate <= today)
+    .filter((item) => {
+      const day = actionDate(item);
+      return !item.completed && day && day <= today;
+    })
     .sort(byDate);
 }

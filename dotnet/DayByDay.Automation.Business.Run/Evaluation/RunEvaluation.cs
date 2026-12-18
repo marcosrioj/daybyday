@@ -1,4 +1,5 @@
 using DayByDay.Automation.Business.Run.Models;
+using DayByDay.Automation.Common.Domain.BusinessRules.Run;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 
 namespace DayByDay.Automation.Business.Run.Evaluation;
@@ -40,7 +41,9 @@ internal sealed class RunEvaluation(IGoogleTasksService google, TimeProvider clo
             throw new InvalidOperationException("Google Tasks is disconnected.");
         }
 
-        return page.Tasks.Select(t => new TaskStatus(t.DueDate, t.Completed)).ToArray();
+        return page
+            .Tasks.Select(t => new TaskStatus(RunRules.ActionDate(t.DueDate, t.Deadline), t.Completed))
+            .ToArray();
     }
 
     private static string Plan(TaskStatus[] pending, DateOnly today)

@@ -10,5 +10,11 @@ public sealed record CalendarUpdateRequestDto(
     DateOnly? EndDate = null,
     DateTimeOffset? StartUtc = null,
     DateTimeOffset? EndUtc = null,
-    string Recurrence = "none"
+    string Recurrence = "none",
+    string? Location = null,
+    string? Visibility = null,
+    string? Transparency = null,
+    string? ColorId = null,
+    string? ReminderMode = null,
+    CalendarReminderDto[]? Reminders = null
 );

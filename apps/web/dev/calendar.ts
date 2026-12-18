@@ -1,9 +1,59 @@
 import type { CalendarRecord, CalendarWrite } from "../src/shared/types/contracts";
-import { dayOf } from "../src/shared/lib/time";
+import { eventDefaults } from "../src/domains/planning/calendar";
+import { defaultZone } from "../src/shared/constants/app";
+import { asInstant, dayOf, shift } from "../src/shared/lib/time";
 
 // Simulate the provider contract in memory. The demo keeps one instance per created event.
-export function demoCalendar() {
-  const events = new Map<string, CalendarRecord>();
+function examples(today: string) {
+  function event(
+    id: string,
+    title: string,
+    offset: number,
+    start: string,
+    end: string,
+    extra: Partial<CalendarRecord> = {},
+  ): CalendarRecord {
+    const day = shift(today, offset);
+    return {
+      ...eventDefaults(),
+      id,
+      title,
+      description: "",
+      zone: defaultZone,
+      startUtc: start ? asInstant(day, start, defaultZone) : null,
+      endUtc: end ? asInstant(day, end, defaultZone) : null,
+      dueDate: start ? null : day,
+      endDate: end ? null : shift(day, 1),
+      etag: JSON.stringify(crypto.randomUUID()),
+      recurring: Boolean(extra.seriesId),
+      readOnly: false,
+      ...extra,
+    };
+  }
+  const workshop = {
+    seriesId: "studio",
+    location: "Studio 4",
+    attendeeCount: 6,
+    reminderMode: "custom",
+    reminders: [{ method: "popup", minutes: 30 }],
+  };
+  return [
+    event("brief", "Weekly studio review", 0, "09:30", "10:15", workshop),
+    event("walk", "Waterfront walk", 0, "17:00", "18:00", { location: "Public market" }),
+    event("delivery", "Art supply delivery", 1, "", "", { transparency: "transparent" }),
+    event("club", "Book club", 2, "18:00", "19:30", {
+      location: "Central library",
+      readOnly: true,
+    }),
+    event("sketch", "Life drawing class", 4, "13:00", "15:00", { location: "Community centre" }),
+    event("brief-next", "Weekly studio review", 7, "09:30", "10:15", workshop),
+    event("show", "Open studio", 12, "14:00", "16:30", { location: "Gallery" }),
+    event("brief-later", "Weekly studio review", 14, "09:30", "10:15", workshop),
+  ];
+}
+
+export function demoCalendar(today: string) {
+  const events = new Map(examples(today).map((entry) => [entry.id, entry]));
   const path = "/api/planning/calendar";
   return async (request: Request) => {
     const url = new URL(request.url);
@@ -22,6 +72,7 @@ export function demoCalendar() {
     }
     if (id && !existing) return Response.json({}, { status: 404 });
     if (request.method === "DELETE" && existing) {
+      if (existing.readOnly) return Response.json({}, { status: 403 });
       if (existing.etag !== request.headers.get("If-Match"))
         return Response.json({}, { status: 409 });
       return Response.json(events.delete(id));
@@ -30,14 +81,40 @@ export function demoCalendar() {
     if (existing?.etag !== draft.etag || (!id && events.has(draft.id))) {
       return Response.json({}, { status: 409 });
     }
+    if (existing?.readOnly) return Response.json({}, { status: 403 });
+    const {
+      id: eventId,
+      title,
+      description,
+      zone,
+      dueDate,
+      endDate,
+      startUtc,
+      endUtc,
+      location,
+      visibility,
+      transparency,
+      colorId,
+      reminderMode,
+      reminders,
+    } = draft;
+    const initial = existing ?? eventDefaults();
     events.set(draft.id, {
-      id: draft.id,
-      title: draft.title,
-      description: draft.description,
-      dueDate: draft.dueDate,
-      endDate: draft.endDate,
-      startUtc: draft.startUtc,
-      endUtc: draft.endUtc,
+      ...initial,
+      id: eventId,
+      title,
+      description,
+      zone,
+      dueDate,
+      endDate,
+      startUtc,
+      endUtc,
+      location: location ?? initial.location,
+      visibility: visibility ?? initial.visibility,
+      transparency: transparency ?? initial.transparency,
+      colorId: colorId === "default" ? null : (colorId ?? initial.colorId),
+      reminderMode: reminderMode ?? initial.reminderMode,
+      reminders: reminderMode ? (reminders ?? []) : initial.reminders,
       etag: JSON.stringify(crypto.randomUUID()),
       recurring: existing?.recurring ?? draft.recurrence !== "none",
       readOnly: false,

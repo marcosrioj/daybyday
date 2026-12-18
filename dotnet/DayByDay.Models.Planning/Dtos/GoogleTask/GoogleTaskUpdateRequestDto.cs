@@ -6,5 +6,7 @@ public sealed record GoogleTaskUpdateRequestDto(
     string Title,
     string Description,
     DateOnly? DueDate,
-    bool Completed
+    bool Completed,
+    DateOnly? Deadline = null,
+    bool ClearDeadline = false
 );

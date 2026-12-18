@@ -11,11 +11,19 @@ import {
   RefreshCw,
   Workflow,
 } from "lucide-react";
+import { useRoute } from "../../shared/lib/route";
 import { useLocale } from "../../providers/preferences";
 import { useSession, useWrite } from "../../providers/session";
 import { ListLayout } from "../../shared/layout/page-layouts";
 import type { Activity, ActivityFilters } from "../../shared/types/contracts";
-import { ContextHint, Dialog, IconButton, State, Status } from "../../shared/ui/controls";
+import {
+  ContextHint,
+  Dialog,
+  IconButton,
+  SearchField,
+  State,
+  Status,
+} from "../../shared/ui/controls";
 
 const actions = new Map([
   ["tasks_list", "List tasks"],
@@ -156,22 +164,37 @@ function AppendDetail({ interactionId, added }: { interactionId: string; added: 
   );
 }
 
-function Interaction({ selected, close }: { selected: Activity; close: () => void }) {
-  const interactionId = selected.interactionId ?? selected.id;
+function Interaction({ interactionId }: { interactionId: string }) {
+  const {
+    path: [action],
+    navigate,
+  } = useRoute();
   const [page, setPage] = useState(0);
   const { query, entries, more } = useActivity(page, { interactionId });
   const { stamp, zone } = useLocale();
-  const canAppend = selected.action !== "activity_append" || !!selected.interactionId;
+  const canAppend = entries.some(
+    (row) => row.action !== "activity_append" || row.interactionId === interactionId,
+  );
+  const composing = action === "append";
   return (
-    <Dialog title="Interaction details" close={close}>
+    <Dialog title="Interaction details" close={() => navigate([], true)}>
       <div className="stack">
         {canAppend && (
-          <details className="activity-compose">
-            <summary data-focus>Add details</summary>
+          <details className="activity-compose" open={composing}>
+            <summary
+              data-focus
+              onClick={(e) => {
+                e.preventDefault();
+                navigate([composing ? "view" : "append", interactionId]);
+              }}
+            >
+              Add details
+            </summary>
             <AppendDetail interactionId={interactionId} added={() => setPage(0)} />
           </details>
         )}
         <State pending={query.isPending} error={query.isError} retry={query.refetch}>
+          {!entries.length && <p role="status">This interaction is unavailable.</p>}
           <ContextHint>Newest first · {zone}</ContextHint>
           <ol className="activity-thread" aria-label="Interaction history">
             {entries.map((entry) => (
@@ -204,11 +227,30 @@ function Interaction({ selected, close }: { selected: Activity; close: () => voi
 const initialFilters = { action: "", status: "", source: "" };
 export function ActivityPage() {
   const [filters, setFilters] = useState(initialFilters);
-  const [selected, setSelected] = useState<Activity | null>(null);
+  const [search, setSearch] = useState("");
+  const {
+    path: [action, id],
+    navigate,
+  } = useRoute();
   const [page, setPage] = useState(0);
   const { query, entries, more } = useActivity(page, filters);
   const { zone } = useLocale();
-  const count = Object.values(filters).filter(Boolean).length;
+  // Log details and target identifiers must stay out of request URLs.
+  const term = search.trim().toLowerCase();
+  const visible = term
+    ? entries.filter((entry) =>
+        [
+          entry.detail,
+          entry.outcome,
+          entry.target,
+          entry.id,
+          entry.interactionId,
+          entry.action,
+          actions.get(entry.action),
+        ].some((value) => value?.toLowerCase().includes(term)),
+      )
+    : entries;
+  const count = [...Object.values(filters), search].filter(Boolean).length;
   function change(next: Partial<typeof initialFilters>) {
     setPage(0);
     setFilters({ ...filters, ...next });
@@ -217,6 +259,12 @@ export function ActivityPage() {
     <ListLayout
       filters={
         <>
+          <SearchField
+            label="Search this activity page"
+            placeholder="Search this page…"
+            value={search}
+            onChange={setSearch}
+          />
           <select
             aria-label="Action"
             value={filters.action}
@@ -253,7 +301,16 @@ export function ActivityPage() {
               </option>
             ))}
           </select>
-          {count > 0 && <button onClick={() => change(initialFilters)}>Clear ({count})</button>}
+          {count > 0 && (
+            <button
+              onClick={() => {
+                setSearch("");
+                change(initialFilters);
+              }}
+            >
+              Clear ({count})
+            </button>
+          )}
           <IconButton
             label="Refresh activity"
             onClick={() => void query.refetch()}
@@ -268,7 +325,9 @@ export function ActivityPage() {
         <section className="panel">
           <div className="between">
             <h2>Interaction log</h2>
-            <small>Newest first · {zone}</small>
+            <small role="status">
+              {visible.length} of {entries.length} on this page · Newest first · {zone}
+            </small>
           </div>
           {!entries.length ? (
             <p role="status">
@@ -276,11 +335,18 @@ export function ActivityPage() {
                 ? "No activity matches these filters."
                 : "MCP interactions will appear here when a client uses DayByDay."}
             </p>
+          ) : !visible.length ? (
+            <p role="status">
+              No matches on this page.{" "}
+              {more || page > 0
+                ? "Try another page or change your search."
+                : "Try a different search."}
+            </p>
           ) : (
             <ol aria-label="Interaction log" className="activity-list">
-              {entries.map((entry) => (
+              {visible.map((entry) => (
                 <li key={entry.id}>
-                  <button onClick={() => setSelected(entry)}>
+                  <button onClick={() => navigate(["view", entry.interactionId ?? entry.id])}>
                     <Summary entry={entry} />
                     <span className="activity-preview">
                       {entry.detail || entry.outcome || entry.target}
@@ -294,7 +360,7 @@ export function ActivityPage() {
           <Paging page={page} more={more} change={setPage} />
         </section>
       </State>
-      {selected && <Interaction selected={selected} close={() => setSelected(null)} />}
+      {id && ["view", "append"].includes(action) && <Interaction key={id} interactionId={id} />}
     </ListLayout>
   );
 }

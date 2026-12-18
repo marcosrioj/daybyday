@@ -1,5 +1,16 @@
 # Verification record
 
+## Planning dashboard, action links and bulk changes
+
+Linux x86-64, 18 December 2026, following `87318c9`. The automated checks used synthetic data.
+
+- Locked restore and Release build passed. All 196 application tests and 33 CLI tests passed. The [Calendar tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Calendar) cover recurrence, time zones, reminders and protecting instance edits. The [Tasks tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/GoogleTask) cover deadlines, links, parent selection and preserving existing scheduled times. The [routine rule](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Run/RunRulesTests.cs) checks which date counts. The OpenAPI schema and TypeScript types were regenerated.
+- Lint, Canadian English, TypeScript and production build checks passed. The existing Vite warning about the main bundle exceeding 500 kB remains. All 40 web unit tests and 123 Playwright cases passed across Chromium, Firefox and WebKit. [Synthetic screenshots](frontend/visual.md) show the dashboard, agenda, task selection and editors. The browser tests intercepted provider requests and included Back, Forward, reload, cancellation, stale revisions and partial results.
+- The three EF model and migration script checks, the native disposable HTTP drill, both Compose configurations, 18 operations tests and 13 launcher tests passed. Formatting, document links, npm audit and the source secret scan passed. With its local vulnerability database, Trivy reported no high or critical findings in the application image. The PostgreSQL image retained 71 high findings and one critical finding in libxml2, with no fixed versions reported.
+- After a private database export, a normal `./setup.sh` update preserved the installation. `./daybyday doctor` passed. The installed bundle contained the dashboard and routes. The local schema contained series, recurrence settings, deadlines and parent IDs. The HTTPS listener remained on loopback. PostgreSQL and the Docker tunnel reported healthy. The anonymous public MCP POST returned the expected 401 challenge using public DNS. The system resolver still failed to resolve the public hostname.
+
+No live Google writes or authenticated external MCP calls were used for verification. See [remaining checks](future/README.md).
+
 ## Database backups in Settings
 
 Linux x86-64, 18 December 2026, following `119c1be`. Tests used disposable data.

@@ -7,14 +7,25 @@ import { Dialog, ZonePicker } from "../../shared/ui/controls";
 
 type ScheduleEditorProps = {
   routine: Routine;
+  duplicate: boolean;
   purpose: string;
   close: () => void;
 };
 
-export function ScheduleEditor({ routine, purpose, close }: ScheduleEditorProps) {
+export function ScheduleEditor({ routine, purpose, close, duplicate }: ScheduleEditorProps) {
   const { intl } = useLocale();
   const { api, write, error, busy } = useWrite();
-  const [draft, setDraft] = useState(routine);
+  const [draft, setDraft] = useState(() =>
+    duplicate
+      ? {
+          ...routine,
+          id: crypto.randomUUID(),
+          name: routine.name.slice(0, 72) + " (2)",
+          version: 0,
+          paused: true,
+        }
+      : routine,
+  );
   const [preview, setPreview] = useState<string[]>([]);
   const [pattern, setPattern] = useState("manual");
   const [at, setAt] = useState("08:00");

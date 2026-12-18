@@ -1,11 +1,22 @@
 import { useUndo } from "./undo";
 import { useState, type FormEvent } from "react";
-import { CalendarClock, Check, ChevronRight, Circle, Plus, TimerReset } from "lucide-react";
+import {
+  CalendarClock,
+  Check,
+  ChevronRight,
+  Circle,
+  Plus,
+  TimerReset,
+  Repeat2,
+  CornerDownRight,
+  MapPin,
+} from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useWrite } from "../../providers/session";
 import { IconButton } from "../../shared/ui/controls";
 import type { Entry, CalendarRecord, Item, TaskList } from "../../shared/types/contracts";
-import { overlaps, shift, dayOf } from "../../shared/lib/time";
+import { shift, dayOf } from "../../shared/lib/time";
+import { conflictingIds } from "./outlook";
 import { createItem } from "./items";
 
 export type PlanningProps = {
@@ -54,7 +65,12 @@ export function Capture({ day, list }: { day: string | null; list: TaskList }) {
   );
 }
 
-function TaskRow({ item, today, open }: { item: Item } & CalendarProps) {
+export function TaskRow({
+  item,
+  today,
+  open,
+  check,
+}: { item: Item; check?: React.ReactNode } & CalendarProps) {
   const { api, busy, write } = useWrite();
   const { date } = useLocale();
   const remember = useUndo();
@@ -74,6 +90,7 @@ function TaskRow({ item, today, open }: { item: Item } & CalendarProps) {
   }
   return (
     <div className={"row item-row " + (item.completed ? "done" : "")}>
+      {check}
       <IconButton
         label={"Complete or reopen · " + item.title}
         aria-pressed={item.completed}
@@ -89,6 +106,16 @@ function TaskRow({ item, today, open }: { item: Item } & CalendarProps) {
             <span className={overdue ? "danger" : ""}>
               {overdue && "Overdue · "}
               {day === today ? "Today" : date(day)}
+            </span>
+          )}
+          {item.deadline && (
+            <span className={!item.completed && item.deadline < today ? "danger" : ""}>
+              Deadline · {item.deadline === today ? "Today" : date(item.deadline)}
+            </span>
+          )}
+          {item.parentId && (
+            <span className="row-flag">
+              <CornerDownRight /> Subtask
             </span>
           )}
           {item.listName && <span>{item.listName}</span>}
@@ -113,7 +140,16 @@ function EventRow({
   today,
   open,
   conflict,
-}: { event: CalendarRecord; conflict?: boolean } & CalendarProps) {
+  onSeries,
+  nextId,
+  check,
+}: {
+  event: CalendarRecord;
+  conflict?: boolean;
+  onSeries?: (event: CalendarRecord) => void;
+  nextId?: string;
+  check?: (event: CalendarRecord) => React.ReactNode;
+} & CalendarProps) {
   const { zone, date, time } = useLocale();
   const first = event.startUtc ? dayOf(event.startUtc, zone) : event.dueDate;
   const last = event.endUtc
@@ -124,25 +160,49 @@ function EventRow({
   const edit = () => open({ ...event, kind: "event" });
 
   return (
-    <div className="row item-row">
-      <span className="icon-block">
-        <CalendarClock />
-      </span>
+    <div className="row item-row event-row">
+      {check ? (
+        check(event)
+      ) : (
+        <span className="icon-block">
+          <CalendarClock />
+        </span>
+      )}
       <button className="title" onClick={edit}>
         <strong>{event.title || "Untitled event"}</strong>
         <span className="meta">
-          <span className="badge blue">Google</span>
           <span>
             {first && (first === today ? "Today" : date(first))}{" "}
             {event.startUtc ? time(event.startUtc) : "All day"}
             {last && last !== first && " – " + date(last)}
             {event.endUtc && (last === first ? " – " : " ") + time(event.endUtc)}
           </span>
-          {event.recurring && <span>Recurring</span>}
+          {nextId === event.id && <span className="badge green">Up next</span>}
+          {event.recurring && (
+            <span className="badge blue row-flag">
+              <Repeat2 /> Recurring
+            </span>
+          )}
+          {event.transparency === "transparent" && <span>Free</span>}
+          {event.location && (
+            <span className="row-flag">
+              <MapPin />
+              {event.location}
+            </span>
+          )}
           {event.readOnly && <span>Read-only</span>}
           {conflict && <span className="badge red">Conflict</span>}
         </span>
       </button>
+      {event.seriesId && onSeries && (
+        <button
+          className="quiet series-link"
+          aria-label={"Show series · " + event.title}
+          onClick={() => onSeries(event)}
+        >
+          <Repeat2 /> Series
+        </button>
+      )}
       <IconButton label="Details" onClick={edit}>
         <ChevronRight />
       </IconButton>
@@ -162,13 +222,18 @@ export function Rows({ items, ...props }: ResultsProps) {
   );
 }
 
-export function EventRows({ events, ...props }: { events: CalendarRecord[] } & CalendarProps) {
+export function EventRows({
+  events,
+  conflicts = conflictingIds(events),
+  ...props
+}: {
+  events: CalendarRecord[];
+  conflicts?: Set<string>;
+  onSeries?: (event: CalendarRecord) => void;
+  nextId?: string;
+  check?: (event: CalendarRecord) => React.ReactNode;
+} & CalendarProps) {
   return events.map((event) => (
-    <EventRow
-      event={event}
-      key={event.id}
-      conflict={events.some((other) => overlaps(event, other))}
-      {...props}
-    />
+    <EventRow event={event} key={event.id} conflict={conflicts.has(event.id)} {...props} />
   ));
 }

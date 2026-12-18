@@ -9,6 +9,9 @@
 @import "features.css";
 @import "activity.css";
 @import "questions.css";
+@import "planning-editor.css";
+@import "admin-operations.css";
+@import "outlook.css";
 @source "..";
 
 @font-face {

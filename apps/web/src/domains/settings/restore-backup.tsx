@@ -4,6 +4,7 @@ import { useWrite } from "../../providers/session";
 import { useLocale } from "../../providers/preferences";
 import type { Backup } from "../../shared/types/contracts";
 import { Dialog } from "../../shared/ui/controls";
+import { stillReviewing } from "./settings-route";
 
 export function RestoreBackup({
   backup,
@@ -22,7 +23,7 @@ export function RestoreBackup({
 
   function restore(event: FormEvent) {
     event.preventDefault();
-    if (!confirmed || busy) return;
+    if (!confirmed || busy || !stillReviewing("backups", "restore", backup.id)) return;
     void write(
       () => api.restoreBackup(backup.id, confirmation),
       () => {

@@ -2,19 +2,19 @@
 
 Open [DayByDay on this computer](https://localhost:7443/) to go straight to **Today**. You can save [questions and answers](questions.md), review the activity log and simulate routines immediately. To work with real tasks and appointments, [connect Google Tasks and Google Calendar](../integrations/google-calendar.md) in **Settings → Google**. Changes go directly to Google. If the account is disconnected, DayByDay cannot save or queue changes.
 
-In [Today](../frontend/README.md), enter a title and press Enter to create a task due on the displayed day. Quick capture in **Inbox** or **Tasks** creates an undated task. Choose a list when creating a task. Open a task to edit its title, description or due date. Assigned tasks are read-only. **Delete** removes the task from Google Tasks after confirmation.
+In [Today](../frontend/README.md), enter a title and press Enter to schedule a task for the displayed day. Quick capture in **Inbox** or **Tasks** creates an undated task. Choose a list when creating a task. Open a task to edit its title, description, scheduled date or deadline. The [dashboard](../frontend/README.md#today-and-upcoming-events) and routines use the earlier of the two dates. A deadline alone counts. Assigned tasks are read-only. **Delete** removes the task from Google Tasks after confirmation.
 
-Task due dates have no time of day. Choose **Block time** on a saved task to draft a separate event using the task title. Review the time and select **Save to Google Calendar**. Changing one record later leaves the other unchanged. The calendar shows your primary Google Calendar. Editing or deleting a recurring event affects the selected occurrence. Use Google Calendar to change the entire series.
+The Google Tasks API returns dates without times or repeat rules. Open Google Tasks to manage repetition. Choose **Block time** on a saved task to draft a separate event using the task title. Review the time and select **Save to Google Calendar**. Changing one record later leaves the other unchanged. The calendar shows your primary Google Calendar. Editing or deleting a recurring event affects the selected occurrence. Use Google Calendar to change the entire series. Use [selection and review](../frontend/README.md#review-several-records) to update tasks or copy a calendar agenda.
 
 ## Try the three routines
 
-The application creates three paused routines on startup when the routine list is empty. Under **Routines**, select **Simulate** to try one with sample tasks, even without a Google connection. Find the summary beginning with **Simulation** in **Runs**. Each run has its own ID.
+The application creates three paused routines on startup when the routine list is empty. Under **Routines**, select **Simulate** and confirm to try one with sample tasks, even without a Google connection. Find the summary beginning with **Simulation** in **Runs**. Each run has its own ID.
 
 To use your Google Tasks, select **Run now** and confirm. The routines count tasks across the connected lists using the routine's time zone. They save summaries in **Runs** and leave all tasks and events unchanged.
 
 1. **Plan my day** counts open tasks due today and overdue tasks.
 2. **Review overdue tasks** counts open tasks due before today. To change a due date, edit the task yourself.
-3. **Weekly review** counts completed and pending tasks due in the seven days ending on the run date. It also reports recent run failures. A task's due date determines whether it appears in the totals, regardless of when you completed it.
+3. **Weekly review** counts completed and pending tasks due in the seven days ending on the run date. It also reports recent run failures. The earlier of the scheduled date and deadline determines whether a task appears in the totals, regardless of when you completed it.
 
 Undated tasks do not enter these counts. If the connection is missing or a read exceeds the [Google integration limits](../integrations/google-calendar.md), real runs cannot produce a summary. Check the result in **Runs** before relying on a schedule.
 

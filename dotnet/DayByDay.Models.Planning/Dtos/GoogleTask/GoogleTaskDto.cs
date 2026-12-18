@@ -8,5 +8,11 @@ public sealed record GoogleTaskDto(
     string Description,
     DateOnly? DueDate,
     bool Completed,
-    bool ReadOnly
+    bool ReadOnly,
+    string? ParentId,
+    DateOnly? Deadline,
+    string? WebLink,
+    DateTimeOffset? UpdatedUtc,
+    DateTimeOffset? CompletedUtc,
+    GoogleTaskLinkDto[] Links
 );

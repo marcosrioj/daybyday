@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { CalendarRecord, TaskRecord } from "../src/shared/types/contracts";
 import { createDemo } from "../dev/demo";
 
 const day = "2026-12-18";
@@ -24,11 +25,17 @@ describe("local UI demo", () => {
     const id = await (await demo(request(tasks, "POST", draft))).json();
     const path = tasks + "/" + id;
     const { tasks: records } = await (await demo(request(tasks))).json();
-    const edit = { ...draft, title: "Read the minutes", etag: records[1].etag };
+    const edit = {
+      ...draft,
+      title: "Read the minutes",
+      etag: records.find((row: TaskRecord) => row.id === id).etag,
+    };
     expect((await demo(request(path, "PUT", edit))).ok).toBe(true);
     expect((await demo(request(path, "PUT", edit))).status).toBe(409);
     const reloaded = createDemo(day);
-    expect((await (await reloaded(request(tasks))).json()).tasks).toHaveLength(1);
+    expect((await (await reloaded(request(tasks))).json()).tasks).not.toContainEqual(
+      expect.objectContaining({ id }),
+    );
   });
 
   it("keeps local answers and tag counts consistent across revisions", async () => {
@@ -78,15 +85,20 @@ it("keeps synthetic Google Calendar events isolated from Google Tasks", async ()
     zone: "UTC",
     recurrence: "none",
   };
+  const before = (await (await demo(request(range))).json()).events;
+  const tasksBefore = (await (await demo(request(tasks))).json()).tasks;
   await demo(request(calendar, "POST", draft));
   const { events } = await (await demo(request(range))).json();
-  expect(events).toHaveLength(1);
-  expect((await (await demo(request(tasks))).json()).tasks).toHaveLength(1);
+  expect(events).toHaveLength(before.length + 1);
+  expect((await (await demo(request(tasks))).json()).tasks).toEqual(tasksBefore);
   expect(
     (await demo(request(calendar + "/" + draft.id, "PUT", { ...draft, etag: '"stale"' }))).status,
   ).toBe(409);
   const remove = request(calendar + "/" + draft.id, "DELETE");
-  remove.headers.set("If-Match", events[0].etag);
+  remove.headers.set(
+    "If-Match",
+    events.find((event: CalendarRecord) => event.id === draft.id).etag,
+  );
   expect((await demo(remove)).ok).toBe(true);
-  expect((await (await demo(request(range))).json()).events).toHaveLength(0);
+  expect((await (await demo(request(range))).json()).events).toEqual(before);
 });

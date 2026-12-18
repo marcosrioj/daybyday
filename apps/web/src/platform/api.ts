@@ -77,7 +77,7 @@ export function message(error: unknown) {
       case "google_tasks_denied":
         return "Google Tasks does not allow this change.";
       case "invalid_google_task":
-        return "Check the task fields and list.";
+        return "Check the task fields and list. Repeating tasks cannot have a deadline.";
       case "google_tasks_limit":
         return "This account has more tasks than DayByDay can display.";
       case "google_task_missing":
@@ -264,17 +264,33 @@ export function client(session: Pick<Session, "csrf">, onDenied: () => void) {
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(30000)]),
       ),
-    saveItem: ({ id, listId, title, description, dueDate, completed, etag }: Item) => {
+    saveItem: (item: Item, changedDeadline?: string | null) => {
+      const { id, listId, title, description, dueDate, completed, etag, parentId } = item;
       const draft = {
         listId,
         title,
         description,
         dueDate,
         completed,
-      } satisfies Schema["GoogleTaskCreateRequestDto"];
-      return id
-        ? send<string>("planning/google-tasks/" + encodeURIComponent(id), { ...draft, etag }, "PUT")
-        : send<string>("planning/google-tasks", draft);
+      };
+      if (!id) {
+        return send<string>("planning/google-tasks", {
+          ...draft,
+          ...(item.deadline && { deadline: item.deadline }),
+          ...(parentId && { parentId }),
+        } satisfies Schema["GoogleTaskCreateRequestDto"]);
+      }
+      // A status or schedule edit must never set or clear a Google deadline.
+      return send<string>(
+        "planning/google-tasks/" + encodeURIComponent(id),
+        {
+          ...draft,
+          etag,
+          ...(changedDeadline && { deadline: changedDeadline }),
+          clearDeadline: changedDeadline === null,
+        } satisfies Schema["GoogleTaskUpdateRequestDto"],
+        "PUT",
+      );
     },
     deleteTask: ({ id, listId, etag }: Item) =>
       send<boolean>(

@@ -13,6 +13,7 @@ internal static class GoogleEventBody
             !Guid.TryParseExact(draft.Id, "N", out var id)
             || id == Guid.Empty
             || id.ToString("N") != draft.Id
+            || !TryZone(draft.Zone, out var zone)
         )
         {
             throw Invalid();
@@ -25,24 +26,27 @@ internal static class GoogleEventBody
             draft.DueDate,
             draft.EndDate,
             draft.StartUtc,
-            draft.EndUtc
+            draft.EndUtc,
+            new(
+                draft.Location,
+                draft.Visibility,
+                draft.Transparency,
+                draft.ColorId,
+                draft.ReminderMode,
+                draft.Reminders
+            )
         );
         body["id"] = draft.Id;
-        if (draft.Recurrence != "none")
+        if (GoogleRecurrence.Rule(draft, zone!) is { } rule)
         {
-            if (draft.Recurrence is not ("daily" or "weekly" or "monthly"))
-            {
-                throw Invalid();
-            }
-
-            body["recurrence"] = new JsonArray("RRULE:FREQ=" + draft.Recurrence.ToUpperInvariant());
+            body["recurrence"] = new JsonArray(rule);
         }
         return body;
     }
 
     public static JsonObject Update(string id, CalendarUpdateRequestDto draft)
     {
-        if (draft.Id != id || draft.Recurrence != "none")
+        if (draft.Id != id || draft.Recurrence != "none" || !TryZone(draft.Zone, out _))
         {
             throw Invalid();
         }
@@ -54,8 +58,45 @@ internal static class GoogleEventBody
             draft.DueDate,
             draft.EndDate,
             draft.StartUtc,
-            draft.EndUtc
+            draft.EndUtc,
+            new(
+                draft.Location,
+                draft.Visibility,
+                draft.Transparency,
+                draft.ColorId,
+                draft.ReminderMode,
+                draft.Reminders
+            )
         );
+    }
+
+    internal static void ProtectExistingSettings(
+        JsonObject body,
+        CalendarUpdateRequestDto draft,
+        GoogleEvent current
+    )
+    {
+        if (current.RecurringEventId != null && draft.Visibility != null)
+        {
+            // A more restrictive visibility on one occurrence applies to the entire series at Google.
+            if (draft.Visibility != (current.Visibility ?? "default"))
+            {
+                throw new ApiErrorException("google_calendar_forbidden");
+            }
+            body.Remove("visibility");
+        }
+
+        // A travel event can have different start and end zones. Leave both intact on a detail-only edit.
+        if (
+            draft.StartUtc != null
+            && draft.StartUtc == current.Start?.DateTime
+            && draft.EndUtc == current.End?.DateTime
+            && (current.Start?.TimeZone == null || current.Start.TimeZone == draft.Zone)
+        )
+        {
+            body.Remove("start");
+            body.Remove("end");
+        }
     }
 
     private static JsonObject Build(
@@ -65,15 +106,11 @@ internal static class GoogleEventBody
         DateOnly? day,
         DateOnly? endDate,
         DateTimeOffset? start,
-        DateTimeOffset? end
+        DateTimeOffset? end,
+        GoogleEventSettings settings
     )
     {
-        if (
-            string.IsNullOrWhiteSpace(title)
-            || title.Length > 240
-            || description is not { Length: <= 10000 }
-            || !TryZone(zone, out _)
-        )
+        if (string.IsNullOrWhiteSpace(title) || title.Length > 240 || description is not { Length: <= 10000 })
         {
             throw Invalid();
         }
@@ -100,6 +137,7 @@ internal static class GoogleEventBody
             throw Invalid();
         }
 
+        settings.Apply(body);
         return body;
     }
 

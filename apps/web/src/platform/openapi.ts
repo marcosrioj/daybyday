@@ -582,9 +582,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "text/plain": components["schemas"]["ProblemDetails"];
-            "application/json": components["schemas"]["ProblemDetails"];
-            "text/json": components["schemas"]["ProblemDetails"];
+            "text/plain": components["schemas"]["ApiErrorResult"];
+            "application/json": components["schemas"]["ApiErrorResult"];
+            "text/json": components["schemas"]["ApiErrorResult"];
           };
         };
         /** @description Unprocessable Entity */
@@ -593,9 +593,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "text/plain": components["schemas"]["ProblemDetails"];
-            "application/json": components["schemas"]["ProblemDetails"];
-            "text/json": components["schemas"]["ProblemDetails"];
+            "text/plain": components["schemas"]["ApiErrorResult"];
+            "application/json": components["schemas"]["ApiErrorResult"];
+            "text/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -686,9 +686,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "text/plain": components["schemas"]["ProblemDetails"];
-            "application/json": components["schemas"]["ProblemDetails"];
-            "text/json": components["schemas"]["ProblemDetails"];
+            "text/plain": components["schemas"]["ApiErrorResult"];
+            "application/json": components["schemas"]["ApiErrorResult"];
+            "text/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -1278,6 +1278,15 @@ export interface components {
       /** Format: date-time */
       finishedUtc: null | string;
     };
+    ApiErrorData: {
+      /** Format: uuid */
+      correlation: string;
+    };
+    ApiErrorResult: {
+      errorCode: string;
+      messageError: string;
+      data: components["schemas"]["ApiErrorData"];
+    };
     BackupDto: {
       /** Format: uuid */
       id: string;
@@ -1321,6 +1330,19 @@ export interface components {
       endUtc?: null | string;
       /** @default none */
       recurrence: string;
+      location?: null | string;
+      visibility?: null | string;
+      transparency?: null | string;
+      colorId?: null | string;
+      reminderMode?: null | string;
+      reminders?: null | components["schemas"]["CalendarReminderDto"][];
+      /** Format: int32 */
+      recurrenceInterval?: null | number | string;
+      /** Format: int32 */
+      recurrenceCount?: null | number | string;
+      /** Format: date */
+      recurrenceUntil?: null | string;
+      recurrenceDays?: null | string[];
     };
     CalendarEventDto: {
       id: string;
@@ -1337,10 +1359,27 @@ export interface components {
       endUtc: null | string;
       recurring: boolean;
       readOnly: boolean;
+      location: string;
+      zone: null | string;
+      visibility: string;
+      transparency: string;
+      colorId: null | string;
+      reminderMode: string;
+      reminders: components["schemas"]["CalendarReminderDto"][];
+      seriesId: null | string;
+      webLink: null | string;
+      meetingLink: null | string;
+      /** Format: int32 */
+      attendeeCount: number | string;
     };
     CalendarPageDto: {
       connected: boolean;
       events: components["schemas"]["CalendarEventDto"][];
+    };
+    CalendarReminderDto: {
+      method: string;
+      /** Format: int32 */
+      minutes: number | string;
     };
     CalendarUpdateRequestDto: {
       etag: string;
@@ -1358,6 +1397,12 @@ export interface components {
       endUtc?: null | string;
       /** @default none */
       recurrence: string;
+      location?: null | string;
+      visibility?: null | string;
+      transparency?: null | string;
+      colorId?: null | string;
+      reminderMode?: null | string;
+      reminders?: null | components["schemas"]["CalendarReminderDto"][];
     };
     GoogleClientRequestDto: {
       clientId?: null | string;
@@ -1370,6 +1415,9 @@ export interface components {
       /** Format: date */
       dueDate: null | string;
       completed: boolean;
+      parentId?: null | string;
+      /** Format: date */
+      deadline?: null | string;
     };
     GoogleTaskDto: {
       id: string;
@@ -1381,6 +1429,20 @@ export interface components {
       dueDate: null | string;
       completed: boolean;
       readOnly: boolean;
+      parentId: null | string;
+      /** Format: date */
+      deadline: null | string;
+      webLink: null | string;
+      /** Format: date-time */
+      updatedUtc: null | string;
+      /** Format: date-time */
+      completedUtc: null | string;
+      links: components["schemas"]["GoogleTaskLinkDto"][];
+    };
+    GoogleTaskLinkDto: {
+      type: string;
+      description: string;
+      url: string;
     };
     GoogleTaskListDto: {
       id: string;
@@ -1399,6 +1461,10 @@ export interface components {
       /** Format: date */
       dueDate: null | string;
       completed: boolean;
+      /** Format: date */
+      deadline?: null | string;
+      /** @default false */
+      clearDeadline: boolean;
     };
     McpAccessDto: {
       enabled: boolean;
@@ -1409,14 +1475,6 @@ export interface components {
     McpAccessRequestDto: {
       scopes: string[];
       expectedKeyId: null | string;
-    };
-    ProblemDetails: {
-      type?: null | string;
-      title?: null | string;
-      /** Format: int32 */
-      status?: null | number | string;
-      detail?: null | string;
-      instance?: null | string;
     };
     QuestionCreateRequestDto: {
       question: string;
@@ -1520,8 +1578,6 @@ export interface components {
       csrf: string;
       email: null | string;
     };
-    /** Format: binary */
-    Stream: string;
   };
   responses: never;
   parameters: never;

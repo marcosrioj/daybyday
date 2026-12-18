@@ -1,0 +1,117 @@
+import { demoQuestions } from "../dev/questions";
+import { demoActivity } from "../dev/activity";
+import { expect, type BrowserContext } from "@playwright/test";
+import type { TaskRecord } from "../src/shared/types/contracts";
+
+export const lists = [
+  { id: "demo", title: "Workshop" },
+  { id: "books", title: "Reading" },
+];
+export async function fixtures(context: BrowserContext, connected = true, configured = true) {
+  const questions = demoQuestions("2026-12-17");
+  const activity = demoActivity("2026-12-17");
+  const items: TaskRecord[] = [];
+  const csrf = "unit-test";
+  // Respond entirely in the test context. No Google API or sign-in request leaves the browser.
+  await context.route("https://accounts.google.com/**", (route) => {
+    const url = new URL(route.request().url());
+    const callback = url.searchParams.get("redirect_uri");
+    if (!callback || !callback.endsWith("/api/session/google/callback")) return route.abort();
+    return route.fulfill({
+      contentType: "text/html",
+      body: '<a href="' + callback + '?code=demo&state=fixture">Continue as demo owner</a>',
+    });
+  });
+  await context.route("**/api/**", async (route) => {
+    const req = route.request();
+    const { pathname: path, origin } = new URL(req.url());
+    const ok = (json: unknown) => route.fulfill({ json });
+    if (req.method() !== "GET" && req.headers()["x-csrf"] !== csrf)
+      return route.fulfill({ status: 403 });
+    if (path === "/api/session")
+      return ok({
+        connected,
+        configured,
+        email: connected ? "owner@example.invalid" : null,
+        csrf,
+      });
+    if (path === "/api/session/google") {
+      if (req.method() === "DELETE") {
+        connected = false;
+        return ok(true);
+      }
+      expect(req.method()).toBe("POST");
+      expect(req.postDataJSON()).toEqual(
+        configured ? {} : { clientId: "synthetic", clientSecret: "fixture-only" },
+      );
+      const query = new URLSearchParams({
+        redirect_uri: origin + "/api/session/google/callback",
+        state: "fixture",
+      });
+      return ok("https://accounts.google.com/o/oauth2/v2/auth?" + query);
+    }
+    if (path === "/api/session/google/callback") {
+      connected = true;
+      configured = true;
+      // WebKit cannot fulfil an intercepted request with a 302.
+      return route.fulfill({
+        contentType: "text/html",
+        body: '<meta http-equiv="refresh" content="0; url=/?google=connected">',
+      });
+    }
+    if (path === "/api/mcp-access" && req.method() === "GET")
+      return ok({
+        enabled: false,
+        keyId: null,
+        remoteEndpoint: "https://example.invalid",
+        scopes: [],
+      });
+    if (path === "/api/activity" || path.startsWith("/api/questions")) {
+      const handler = path === "/api/activity" ? activity : questions;
+      const response = await handler(
+        new Request(req.url(), { method: req.method(), body: req.postData() }),
+      );
+      return route.fulfill({ status: response.status, json: await response.json() });
+    }
+    if (path === "/api/planning/calendar") return ok({ connected, events: [] });
+    if (path.startsWith("/api/planning/google-tasks")) {
+      if (req.method() === "GET")
+        return ok({ connected, lists: connected ? lists : [], tasks: connected ? items : [] });
+      if (req.method() === "POST") {
+        const id = "task-" + items.length;
+        items.push({ ...req.postDataJSON(), id, etag: '"1"', readOnly: false });
+        return ok(id);
+      }
+      const index = items.findIndex((task) => task.id === path.split("/").at(-1));
+      const item = items[index];
+      if (req.method() === "DELETE") {
+        expect(req.headers()["if-match"]).toBe(item.etag);
+        expect(new URL(req.url()).searchParams.get("listId")).toBe(item.listId);
+        items.splice(index, 1);
+        return ok(true);
+      }
+      const body = req.postDataJSON();
+      expect(body.etag).toBe(item.etag);
+      items[index] = {
+        ...item,
+        ...body,
+        etag: JSON.stringify(String(Number(JSON.parse(item.etag)) + 1)),
+      };
+      return ok(item.id);
+    }
+    if (path === "/api/automation/routines")
+      return ok([
+        {
+          id: "routine-test",
+          name: "Plan my day",
+          kind: "plan",
+          zone: "America/Vancouver",
+          cron: "0 8 * * *",
+          paused: true,
+          version: 1,
+          nextUtc: [],
+        },
+      ]);
+    return ok([]);
+  });
+}

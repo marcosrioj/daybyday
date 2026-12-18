@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Pencil, Plus, Trash2, X } from "lucide-react";
-import { useWrite } from "../../providers/session";
-import { Dialog, IconButton, State } from "../../shared/ui/controls";
+import { Pencil, Trash2 } from "lucide-react";
+import { useRoute } from "../../shared/lib/route";
+import { useSession, useWrite } from "../../providers/session";
+import { Dialog, State } from "../../shared/ui/controls";
 import type { Question } from "../../shared/types/contracts";
-import { parseTags, pendingTags } from "./filters";
-import { TagLookup } from "./tag-lookup";
+import { TagInput, useTagDraft } from "./tag-input";
 import { Revision } from "./revision";
 
 function QuestionDetails({ item }: { item: Question }) {
@@ -31,24 +31,12 @@ export function QuestionEditor({ tag, original, latest, close, saved }: EditorPr
   const { api, write, busy, error } = useWrite();
   const [question, setQuestion] = useState(original?.question ?? "");
   const [answer, setAnswer] = useState(original?.answer ?? "");
-  const [tags, setTags] = useState(original?.tags ?? (tag ? [tag] : []));
-  const [pending, setPending] = useState("");
-  const [tagError, setTagError] = useState("");
+  const tagDraft = useTagDraft(original?.tags ?? (tag ? [tag] : []));
   const [reviewed, setReviewed] = useState(original);
   const changed = latest && reviewed?.version !== latest.version;
   const needsAnswer = original && !original.answer;
-  const { prefix, term } = pendingTags(pending);
-  function addTags(input = pending) {
-    const next = parseTags(tags, input);
-    setTagError(next.error ?? "");
-    if (next.tags) {
-      setTags(next.tags);
-      setPending("");
-    }
-    return next.tags;
-  }
   function save() {
-    const parsed = addTags();
+    const parsed = tagDraft.addTags();
     if (!parsed || !question.trim() || changed) return;
     const draft = { question: question.trim(), answer: answer.trim() || null, tags: parsed };
     void write(
@@ -91,53 +79,7 @@ export function QuestionEditor({ tag, original, latest, close, saved }: EditorPr
             onChange={(e) => setAnswer(e.target.value)}
           />
         </label>
-        <div>
-          <label htmlFor="new-tag">Tags</label>
-          <div className="actions tag-input">
-            <TagLookup
-              mode="editor"
-              label="Tags"
-              value={pending}
-              term={term}
-              exclude={parseTags(tags, prefix).tags ?? tags}
-              error={tagError}
-              placeholder="Find or create a tag"
-              onChange={(value) => {
-                setPending(value);
-                setTagError("");
-              }}
-              select={(tag) => addTags(prefix + tag)}
-              add={() => addTags()}
-            />
-            <IconButton label="Add tag" onClick={() => addTags()} disabled={!pending.trim()}>
-              <Plus />
-            </IconButton>
-          </div>
-          <small id="tag-hint">Use Enter or a comma to add up to 12 tags.</small>
-          {tagError && (
-            <p className="question-error" role="alert" id="tag-error">
-              {tagError}
-            </p>
-          )}
-          <div className="question-tags">
-            {tags.map((tag) => (
-              <button
-                type="button"
-                key={tag}
-                aria-label={"Remove tag " + tag}
-                onClick={() => {
-                  setTags(tags.filter((t) => t !== tag));
-                  setTagError("");
-                }}
-              >
-                <span>
-                  {tag}
-                  <X aria-hidden />
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
+        <TagInput draft={tagDraft} />
         <p className="hint">
           MCP clients with read access can use these answers to guide decisions. Keep secrets out.
         </p>
@@ -180,9 +122,11 @@ export function QuestionDialog({
   close: () => void;
   deleted: () => void;
 }) {
-  const { api, busy, error, write } = useWrite();
-  const [editing, setEditing] = useState<Question>();
-  const [removing, setRemoving] = useState<Question>();
+  const { api } = useSession();
+  const {
+    path: [action],
+    navigate,
+  } = useRoute();
   const query = useQuery({
     queryKey: ["question", id],
     queryFn: ({ signal }) => api.question(id, signal),
@@ -190,36 +134,11 @@ export function QuestionDialog({
     refetchInterval: 15_000,
   });
   const item = query.data;
-  if (editing)
-    return <QuestionEditor original={editing} latest={item} close={close} saved={close} />;
-  if (removing)
+  if (item && action === "edit")
+    return <QuestionEditor original={item} latest={item} close={close} saved={close} />;
+  if (item && action === "delete")
     return (
-      <Dialog key="delete" title="Delete question?" close={() => setRemoving(undefined)}>
-        <p>
-          This permanently deletes the question and its answer. MCP clients will lose this context.
-        </p>
-        <h3 className="mt-4">{removing.question}</h3>
-        {item?.version !== removing.version && (
-          <p role="alert">This question changed. Cancel to review the new version.</p>
-        )}
-        {error && (
-          <p className="question-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="actions mt-5">
-          <button data-focus onClick={() => setRemoving(undefined)}>
-            Cancel
-          </button>
-          <button
-            className="danger"
-            disabled={busy || item?.version !== removing.version}
-            onClick={() => void write(() => api.deleteQuestion(removing), deleted)}
-          >
-            Delete question
-          </button>
-        </div>
-      </Dialog>
+      <DeleteQuestion item={item} cancel={() => navigate(["view", id], true)} deleted={deleted} />
     );
   return (
     <Dialog title="Question and answer" close={close}>
@@ -228,11 +147,11 @@ export function QuestionDialog({
           <>
             <QuestionDetails item={item} />
             <div className="actions mt-5">
-              <button className="primary" onClick={() => setEditing(item)}>
+              <button className="primary" onClick={() => navigate(["edit", id])}>
                 <Pencil aria-hidden />
                 {item.answer ? "Edit question" : "Add answer"}
               </button>
-              <button className="danger" onClick={() => setRemoving(item)}>
+              <button className="danger" onClick={() => navigate(["delete", id])}>
                 <Trash2 aria-hidden />
                 Delete
               </button>
@@ -240,6 +159,47 @@ export function QuestionDialog({
           </>
         )}
       </State>
+    </Dialog>
+  );
+}
+
+function DeleteQuestion({
+  item,
+  cancel,
+  deleted,
+}: {
+  item: Question;
+  cancel: () => void;
+  deleted: () => void;
+}) {
+  const { api, busy, error, write } = useWrite();
+  const [removing] = useState(item);
+  return (
+    <Dialog title="Delete question?" close={cancel}>
+      <p>
+        This permanently deletes the question and its answer. MCP clients will lose this context.
+      </p>
+      <h3 className="mt-4">{removing.question}</h3>
+      {item.version !== removing.version && (
+        <p role="alert">This question changed. Cancel to review the new version.</p>
+      )}
+      {error && (
+        <p className="question-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="actions mt-5">
+        <button data-focus onClick={cancel}>
+          Cancel
+        </button>
+        <button
+          className="danger"
+          disabled={busy || item.version !== removing.version}
+          onClick={() => void write(() => api.deleteQuestion(removing), deleted)}
+        >
+          Delete question
+        </button>
+      </div>
     </Dialog>
   );
 }

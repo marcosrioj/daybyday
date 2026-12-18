@@ -24,17 +24,17 @@ export const screens = {
   inbox: {
     title: "Inbox",
     icon: Inbox,
-    detail: "Your default Google Tasks list. New tasks here have no due date.",
+    detail: "Your default Google Tasks list. Quick add creates unscheduled tasks.",
   },
   tasks: {
     title: "Tasks",
     icon: ListChecks,
-    detail: "Review your Google Tasks lists, due dates and completed work.",
+    detail: "Plan your Google Tasks by list, schedule and deadline.",
   },
   calendar: {
     title: "Calendar",
     icon: CalendarDays,
-    detail: "Plan events in your primary Google Calendar.",
+    detail: "Explore upcoming events and recurring series in Google Calendar.",
   },
   questions: {
     title: "Questions",

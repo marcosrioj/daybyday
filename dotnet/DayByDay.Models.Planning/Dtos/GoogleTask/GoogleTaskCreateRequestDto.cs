@@ -5,5 +5,7 @@ public sealed record GoogleTaskCreateRequestDto(
     string Title,
     string Description,
     DateOnly? DueDate,
-    bool Completed
+    bool Completed,
+    string? ParentId = null,
+    DateOnly? Deadline = null
 );

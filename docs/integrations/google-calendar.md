@@ -64,10 +64,27 @@ To revoke access at Google, remove DayByDay from [Google Account connections](ht
 ## Use and limits
 
 - The app reads and writes directly at Google. Changes require internet access. It does not queue offline edits.
-- **Tasks** uses a [date-only schedule](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks). **Block time** drafts a separate event. Assigned tasks are read-only. The [task adapter](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleTasks.cs) limits a load to 100 lists and 5,000 tasks.
-- **Calendar** uses the selected display time zone. Leave the time blank for an all-day event. The [calendar adapter](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleCalendar.cs) reads up to 62 days, 20 pages and 2,500 events per request.
-- Edits and deletions affect a single [recurring occurrence](https://developers.google.com/workspace/calendar/api/guides/recurringevents). Use Google Calendar for series-wide changes. Special events, locked events and entries without confirmed organizer ownership are read-only. Google may notify guests.
+- **Tasks** loads up to 100 lists and 5,000 tasks through the [task adapter](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleTasks.cs). **Block time** drafts a separate event. Assigned tasks are read-only.
+- **Calendar** uses the selected display time zone. The [calendar adapter](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleCalendar.cs) reads up to 62 days, 20 pages and 2,500 events per request. Special events, locked events and entries without confirmed organizer ownership are read-only. Google may notify guests when you edit or delete.
 - Refresh after an external edit. If a [version check](https://developers.google.com/workspace/calendar/api/guides/version-resources) rejects a change, reopen the record and review it. After a timeout, check Google before retrying a creation to avoid duplicates.
+
+### Schedule a task and set a deadline
+
+Use **Simple** for the title, description, list and scheduled date. The scheduled date (`dueDate`) determines when Google displays the task. Select **Detailed** to change completion status, set a separate deadline or [create a subtask](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/insert) under an eligible task in the same list. Existing tasks can show the parent, timestamps and related links when available.
+
+The [Google Tasks API](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks) exposes scheduled dates without times. It does not expose a repeat rule or reliably identify repeating tasks. Use **Open Google Tasks** to inspect or change repetition. Google rejects new deadlines on repeating tasks. An unchanged scheduled date stays out of the Google update to protect a time set at Google.
+
+For example, schedule a task for 18 December and allow two more days to finish it. In the [HTTP API](../backend/README.md) or [MCP](mcp.md), use `"dueDate": "2026-12-18"` and `"deadline": "2026-12-20"`. Include the current `dueDate` when editing. A null scheduled date removes it. Omit an unchanged deadline and send `"clearDeadline": true` to remove one. Only supply `parentId` on creation.
+
+### Plan recurring events
+
+Choose an all-day date or timed start and end. **Detailed** includes location, visibility, free or busy status, colour and [reminders](https://developers.google.com/workspace/calendar/api/v3/reference/events/insert). Choose calendar defaults, no reminders or up to five email or pop-up reminders from the start time to four weeks before it. The event can show a guest count and a Google Meet link. Manage invitations and meeting details in Google Calendar.
+
+When creating an event, repeat daily, weekly, monthly or yearly at intervals of 1 to 99. For multiple weekdays, include the weekday on which the event starts. Leave the series open, stop after 2 to 999 occurrences including the first, or select an inclusive final date. [Timed repetitions](https://developers.google.com/workspace/calendar/api/concepts/events-calendars) follow the event's time zone through daylight saving changes. All-day events use calendar dates and an exclusive end date.
+
+For example, to meet every other Monday and Wednesday for six occurrences, start on a Monday and set `recurrence` to `weekly`, `recurrenceInterval` to `2`, `recurrenceDays` to `["MO", "WE"]` and `recurrenceCount` to `6`. Use `recurrenceUntil` in place of the count for a date limit.
+
+Each [occurrence](https://developers.google.com/workspace/calendar/api/guides/recurringevents) has its own ID and shares a `seriesId` with related occurrences. Edit or delete by occurrence ID and latest etag. Google can apply an instance's [visibility change to the entire series](https://developers.google.com/workspace/calendar/api/v3/reference/events/insert), so DayByDay blocks visibility changes on repeating instances. Open Google Calendar to change visibility, repetition or the full series.
 
 ## Troubleshooting
 

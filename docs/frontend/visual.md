@@ -15,6 +15,8 @@ The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production b
 | Activity          | Combined filters, pagination, opening an interaction, appending details, preserving a rejected draft and displaying markup as plain text.                                                                                                         |
 | Appearance        | System, Light and Dark choices. An explicit choice survives reload. System removes the override. The [component tests](../../apps/web/tests/web.test.tsx) check 12 text and background combinations in both themes.                               |
 
+The [dashboard tests](../../apps/web/tests/outlook.spec.ts) check date and series navigation, agenda copying, locked rows and partial failures. The [editor tests](../../apps/web/tests/planning-editors.spec.ts) cover weekly rules and subtasks. The [admin scenarios](../../apps/web/tests/admin-operations.spec.ts) exercise tag changes, schedule selection and restricted cancellation. [Settings links](../../apps/web/tests/settings-routes.spec.ts) reopen fresh reviews without replaying a write.
+
 ## Chromium captures
 
 ![Google connection in Settings](google.png)
@@ -23,7 +25,15 @@ The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production b
 
 ![First-use guidance for an empty Google Tasks list](welcome.png)
 
-![Today at 1440 pixels with Google Tasks and overlapping calendar events](today.png)
+![Planning totals, tasks, Google Calendar and future events in Today](today.png)
+
+![Reviewing selected tasks with independent deadlines](task-selection.png)
+
+![Upcoming events filtered to one recurring series](series.png)
+
+![Weekly event options on a narrow screen](weekly.png)
+
+![A subtask with a separate deadline](subtask.png)
 
 ![Questions with answer previews, update sources and tag counts](questions.png)
 

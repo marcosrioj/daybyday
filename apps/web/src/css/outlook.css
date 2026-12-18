@@ -1,0 +1,271 @@
+.overview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 14px;
+  padding: 6px;
+}
+.overview button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 4px;
+  position: relative;
+  text-align: left;
+  border-color: transparent;
+  padding: 14px clamp(10px, 1.5vw, 22px);
+  background: transparent;
+}
+.overview button + button::before {
+  content: "";
+  position: absolute;
+  inset: 15% auto 15% -1px;
+  width: 1px;
+  background: var(--line);
+}
+.overview strong {
+  font: 630 1.85rem/1.15 var(--heading);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.metric-label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.metric-label svg.lucide {
+  color: var(--blue);
+}
+.overview [data-urgent] :is(strong, .metric-label svg.lucide) {
+  color: var(--risk);
+}
+.overview small {
+  grid-column: 1/-1;
+  font-size: 0.81rem;
+}
+.metric-link {
+  color: var(--muted);
+  grid-column: 2;
+  grid-row: 1;
+}
+.overview button:hover .metric-link {
+  color: var(--hover);
+}
+.dashboard .detail:not(:has(.welcome)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dashboard .panel {
+  padding: clamp(16px, 1.7vw, 24px);
+}
+.day-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.day-strip button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+  border-color: transparent;
+  background: var(--soft);
+}
+.day-strip button strong {
+  font: 620 1rem/1.25 var(--heading);
+  color: var(--ink);
+}
+.day-strip button[aria-current] {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.day-strip button[aria-pressed="true"] {
+  background: var(--primary);
+  color: white;
+  border-color: transparent;
+}
+.day-dots {
+  display: flex;
+  gap: 3px;
+  color: var(--blue);
+  min-height: 5px;
+}
+.day-strip button[aria-pressed="true"] :is(strong, .day-dots) {
+  color: inherit;
+}
+.day-dots i {
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.agenda .between {
+  gap: 6px;
+}
+.agenda .between + .day-strip,
+.agenda .day-strip + .between,
+.agenda .between + .row {
+  margin-top: 10px;
+}
+.agenda-later {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+.agenda-later h3 {
+  margin-bottom: 6px;
+}
+.item-row .row-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.row-flag svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+.item-row:has(.row-check input:checked) {
+  background: var(--selected);
+}
+.item-row .row-check {
+  align-self: center;
+}
+.item-row .row-check + .icon {
+  color: var(--blue);
+}
+.calendar-explore {
+  display: grid;
+  gap: 14px;
+}
+.calendar-explore .day-strip button {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-inline: 4px;
+}
+.calendar-explore .day-dots:empty {
+  display: none;
+}
+.calendar-explore .filters select {
+  flex: 0 1 15rem;
+}
+.series-filter {
+  justify-self: start;
+  color: var(--selected-ink);
+  background: var(--selected);
+}
+.day-panel {
+  padding-block: 16px 20px;
+}
+.agenda-preview .copy-row code {
+  white-space: pre-wrap;
+  max-height: 45vh;
+  overflow: auto;
+}
+.day-panel .bar + .row {
+  margin-top: 6px;
+}
+.next-period {
+  align-self: center;
+}
+.periods {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.periods button {
+  background: transparent;
+  padding-inline: 12px;
+  border-color: transparent;
+}
+.periods [aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--selected-ink);
+}
+.periods button span {
+  min-width: 1.6rem;
+  padding: 3px 6px;
+  background: var(--soft);
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.periods [aria-pressed="true"] span {
+  background: var(--surface);
+}
+@media (max-width: 1140px) {
+  .metric-link {
+    display: none;
+  }
+  .dashboard .detail:not(:has(.welcome)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 780px) {
+  .overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .overview button {
+    padding: 10px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .overview strong {
+    font-size: 1.5rem;
+  }
+  .overview button:nth-of-type(3)::before {
+    display: none;
+  }
+  .metric-label {
+    gap: 6px;
+    font-size: 0.86rem;
+  }
+  .calendar-explore .day-strip button {
+    flex-direction: column;
+  }
+  .calendar-explore .day-dots:empty {
+    display: flex;
+  }
+  .calendar-explore .filters select {
+    flex: 1 1 10rem;
+  }
+  .series-link {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.8rem;
+  }
+  .event-row:has(.series-link) .icon:last-child {
+    display: none;
+  }
+  .periods {
+    gap: 2px;
+  }
+  .periods button {
+    padding-inline: 7px;
+    font-size: 0.85rem;
+    gap: 5px;
+  }
+}
+@media (max-width: 480px) {
+  .day-strip {
+    gap: 2px;
+  }
+  .day-strip button {
+    font-size: 0.71rem;
+  }
+  .agenda .event-row .icon-block,
+  .day-panel .event-row .icon-block {
+    display: none;
+  }
+  .calendar-controls input {
+    max-width: 100%;
+    flex: 1 1 10rem;
+  }
+  .item-row .row-check {
+    margin-inline: -10px -6px;
+  }
+  .item-row:has(.row-check) .icon:last-child {
+    display: none;
+  }
+}

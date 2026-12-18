@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Copy, KeyRound, RotateCcw, Trash2 } from "lucide-react";
 import { useSession, useWrite } from "../../providers/session";
+import { useRoute } from "../../shared/lib/route";
 import type { McpAccess } from "../../shared/types/contracts";
 import { ContextHint, Dialog, State } from "../../shared/ui/controls";
 import { CopyRow } from "../../shared/ui/copy-row";
+import { stillReviewing } from "./settings-route";
 
 const permissions = new Map([
   ["planning:read", "Read Google tasks and events"],
@@ -70,10 +72,18 @@ function Grant({ access, generated }: { access: McpAccess; generated: (key: stri
   const [selected, setSelected] = useState(
     access.enabled ? access.scopes : ["planning:read", "activity:read"],
   );
-  const [action, setAction] = useState<"issue" | "revoke" | null>(null);
+  const { path, navigate } = useRoute();
+  const issue = access.enabled ? "rotate" : "generate";
+  const action =
+    path.length === 2 && (path[1] === issue || (access.enabled && path[1] === "revoke"))
+      ? path[1]
+      : null;
+  const close = () => navigate(["mcp"], true);
   const label = access.enabled ? "Rotate key" : "Generate key";
   function confirm() {
-    setAction(null);
+    if (busy || !action || !stillReviewing("mcp", action) || (action === issue && !selected.length))
+      return;
+    close();
     if (action === "revoke") {
       const keyId = access.keyId;
       if (keyId) void write(() => api.revokeMcpKey(keyId));
@@ -126,22 +136,22 @@ function Grant({ access, generated }: { access: McpAccess; generated: (key: stri
         <button
           className="primary"
           disabled={busy || !selected.length}
-          onClick={() => setAction("issue")}
+          onClick={() => navigate(["mcp", issue])}
         >
           {access.enabled ? <RotateCcw /> : <KeyRound />}
           {label}
         </button>
         {access.enabled && (
-          <button className="danger" disabled={busy} onClick={() => setAction("revoke")}>
+          <button className="danger" disabled={busy} onClick={() => navigate(["mcp", "revoke"])}>
             <Trash2 />
             Revoke key
           </button>
         )}
       </div>
-      {action && (
-        <Dialog title={action === "issue" ? label : "Revoke key"} close={() => setAction(null)}>
+      {action && !busy && (action === "revoke" || selected.length > 0) && (
+        <Dialog key={action} title={action === issue ? label : "Revoke key"} close={close}>
           <div className="stack">
-            {action === "issue" ? (
+            {action === issue ? (
               <>
                 <p>
                   {access.enabled
@@ -161,10 +171,10 @@ function Grant({ access, generated }: { access: McpAccess; generated: (key: stri
               </p>
             )}
             <div className="actions">
-              <button data-focus onClick={() => setAction(null)}>
+              <button data-focus onClick={close}>
                 Cancel
               </button>
-              <button className={action === "issue" ? "primary" : "danger"} onClick={confirm}>
+              <button className={action === issue ? "primary" : "danger"} onClick={confirm}>
                 Confirm
               </button>
             </div>
@@ -177,14 +187,24 @@ function Grant({ access, generated }: { access: McpAccess; generated: (key: stri
 
 export function McpSettings() {
   const { api } = useSession();
+  const { path, navigate } = useRoute();
   const access = useQuery({ queryKey: ["mcp-access"], queryFn: api.mcpAccess });
+  const current = access.data;
+  const previousKey = useRef(current?.keyId);
   const [secret, setSecret] = useState<string | null>(null);
+  const reviewing = path.length > 1;
+  useLayoutEffect(() => {
+    // A refreshed key needs a new review. One-time credentials cannot be reopened from history.
+    if (reviewing && previousKey.current !== undefined && previousKey.current !== current?.keyId)
+      navigate(["mcp"], true);
+    previousKey.current = current?.keyId;
+    if (reviewing && secret) setSecret(null);
+  }, [current?.keyId, navigate, reviewing, secret]);
   useEffect(() => {
     const clear = () => setSecret(null);
     window.addEventListener("pagehide", clear);
     return () => window.removeEventListener("pagehide", clear);
   }, []);
-  const current = access.data;
   return (
     <>
       <State pending={access.isPending} error={access.isError} retry={access.refetch}>
@@ -239,7 +259,7 @@ export function McpSettings() {
           </>
         )}
       </State>
-      {secret && <NewKey value={secret} close={() => setSecret(null)} />}
+      {secret && !reviewing && <NewKey value={secret} close={() => setSecret(null)} />}
     </>
   );
 }

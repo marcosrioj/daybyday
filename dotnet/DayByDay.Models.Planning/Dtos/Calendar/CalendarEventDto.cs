@@ -10,5 +10,16 @@ public sealed record CalendarEventDto(
     DateTimeOffset? StartUtc,
     DateTimeOffset? EndUtc,
     bool Recurring,
-    bool ReadOnly
+    bool ReadOnly,
+    string Location,
+    string? Zone,
+    string Visibility,
+    string Transparency,
+    string? ColorId,
+    string ReminderMode,
+    CalendarReminderDto[] Reminders,
+    string? SeriesId,
+    string? WebLink,
+    string? MeetingLink,
+    int AttendeeCount
 );

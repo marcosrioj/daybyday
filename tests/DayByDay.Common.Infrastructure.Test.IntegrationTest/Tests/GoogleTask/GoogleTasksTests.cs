@@ -94,6 +94,10 @@ public sealed class GoogleTasksTests
                 Assert.Equal("true", query["showCompleted"].ToString());
                 Assert.Equal("true", query["showHidden"].ToString());
                 Assert.Equal("true", query["showAssigned"].ToString());
+                var fields = query["fields"].ToString();
+                Assert.Contains("parent", fields);
+                Assert.Contains("deadline/date", fields);
+                Assert.Contains("webViewLink", fields);
                 return Reply(
                     new
                     {
@@ -108,6 +112,40 @@ public sealed class GoogleTasksTests
                                 notes = "Detail",
                                 due = "2026-12-18T00:00:00.000Z",
                                 status = "completed",
+                                parent = "parent1",
+                                deadline = new
+                                {
+                                    date = new
+                                    {
+                                        year = 2026,
+                                        month = 12,
+                                        day = 20,
+                                    },
+                                },
+                                webViewLink = "https://tasks.google.com/task/1",
+                                updated = "2026-12-18T14:00:00-08:00",
+                                completed = "2026-12-18T13:00:00-08:00",
+                                links = new[]
+                                {
+                                    new
+                                    {
+                                        type = "email",
+                                        description = "Message",
+                                        link = "https://mail.google.com/mail/fixture",
+                                    },
+                                    new
+                                    {
+                                        type = "generic",
+                                        description = "Unsafe",
+                                        link = "javascript:void(0)",
+                                    },
+                                    new
+                                    {
+                                        type = "generic",
+                                        description = "Credentials",
+                                        link = "https://user@example.org/",
+                                    },
+                                },
                             },
                         },
                     }
@@ -144,6 +182,16 @@ public sealed class GoogleTasksTests
                                 title = "Assigned",
                                 status = "needsAction",
                                 assignmentInfo = new { },
+                                deadline = new
+                                {
+                                    date = new
+                                    {
+                                        year = 0,
+                                        month = 1,
+                                        day = 1,
+                                    },
+                                },
+                                webViewLink = "https://tasks.google.com.example.org/task/3",
                             },
                         },
                     }
@@ -158,9 +206,102 @@ public sealed class GoogleTasksTests
         Assert.True(result.Tasks[0].Completed);
         Assert.Equal(Draft.DueDate, result.Tasks[0].DueDate);
         Assert.Equal("Detail", result.Tasks[0].Description);
+        Assert.Equal("parent1", result.Tasks[0].ParentId);
+        Assert.Equal(new DateOnly(2026, 12, 20), result.Tasks[0].Deadline);
+        Assert.Equal("https://tasks.google.com/task/1", result.Tasks[0].WebLink);
+        Assert.Equal(TimeSpan.Zero, result.Tasks[0].UpdatedUtc!.Value.Offset);
+        Assert.Equal(22, result.Tasks[0].UpdatedUtc!.Value.Hour);
+        Assert.Equal(21, result.Tasks[0].CompletedUtc!.Value.Hour);
+        Assert.Equal(
+            new GoogleTaskLinkDto("email", "Message", "https://mail.google.com/mail/fixture"),
+            Assert.Single(result.Tasks[0].Links)
+        );
         Assert.True(result.Tasks[1].ReadOnly);
         Assert.Equal("b", result.Tasks[1].ListId);
+        Assert.Null(result.Tasks[1].Deadline);
+        Assert.Null(result.Tasks[1].WebLink);
+        Assert.Empty(result.Tasks[1].Links);
         Assert.Equal(5, http.Calls);
+    }
+
+    [Fact]
+    public async Task CreatesASubtaskWithSeparateScheduledDateAndDeadline()
+    {
+        using var http = new Transport(request =>
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Equal(
+                "parent:1=",
+                QueryHelpers.ParseQuery(request.RequestUri!.Query)["parent"].ToString()
+            );
+            var body = JsonSerializer.SerializeToElement(Assert.IsType<JsonContent>(request.Content).Value);
+            Assert.False(body.TryGetProperty("parent", out _));
+            Assert.Equal("2026-12-18T00:00:00Z", body.GetProperty("due").GetString());
+            var deadline = body.GetProperty("deadline").GetProperty("date");
+            Assert.Equal(2026, deadline.GetProperty("year").GetInt32());
+            Assert.Equal(12, deadline.GetProperty("month").GetInt32());
+            Assert.Equal(20, deadline.GetProperty("day").GetInt32());
+            return Reply(new { id = "child" });
+        });
+        await using var services = Services(http);
+        var draft = Draft with { ParentId = "parent:1=", Deadline = new DateOnly(2026, 12, 20) };
+        Assert.Equal(
+            "child",
+            await services.GetRequiredService<IGoogleTasksService>().Create(draft, default)
+        );
+    }
+
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(false, 23)]
+    public async Task EditingCompletionPreservesDeadlineUnlessExplicitlySetOrCleared(bool clear, int? day)
+    {
+        using var http = new Transport(
+            _ =>
+                Reply(
+                    new
+                    {
+                        id = "a",
+                        etag = "v1",
+                        due = "2026-12-18T00:00:00Z",
+                    }
+                ),
+            request =>
+            {
+                Assert.Equal(HttpMethod.Patch, request.Method);
+                Assert.Equal("\"v1\"", Assert.Single(request.Headers.IfMatch).Tag);
+                var body = JsonSerializer.SerializeToElement(
+                    Assert.IsType<JsonContent>(request.Content).Value
+                );
+                Assert.False(body.TryGetProperty("due", out _));
+                Assert.False(body.TryGetProperty("parent", out _));
+                Assert.Equal(clear || day.HasValue, body.TryGetProperty("deadline", out var deadline));
+                if (clear)
+                {
+                    Assert.Empty(deadline.EnumerateObject());
+                }
+                if (day.HasValue)
+                {
+                    Assert.Equal(day, deadline.GetProperty("date").GetProperty("day").GetInt32());
+                }
+                return Reply(new { id = "a" });
+            }
+        );
+        await using var services = Services(http);
+        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        DateOnly? deadline = day is int value ? new DateOnly(2026, 12, value) : null;
+        var edit = new GoogleTaskUpdateRequestDto(
+            "v1",
+            Draft.ListId,
+            Draft.Title,
+            Draft.Description,
+            Draft.DueDate,
+            true,
+            deadline,
+            clear
+        );
+        Assert.Equal("a", await tasks.Update("a", edit, default));
     }
 
     [Fact]
@@ -289,6 +430,12 @@ public sealed class GoogleTasksTests
         );
         await Assert.ThrowsAsync<ApiErrorException>(() =>
             tasks.Create(Draft with { Title = new string('x', 1025) }, default)
+        );
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
+            tasks.Create(Draft with { ParentId = "test&parent=bad" }, default)
+        );
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
+            tasks.Update("a", new("v1", "personal", "Sample", "", null, false, Draft.DueDate, true), default)
         );
         await Assert.ThrowsAsync<ApiErrorException>(() => tasks.Delete("a", "personal", "*", default));
         Assert.Equal(0, http.Calls);

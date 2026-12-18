@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Planning.Dtos.Calendar;
 
@@ -15,10 +16,26 @@ internal sealed record GoogleEvent(
     string[]? Recurrence,
     bool Locked,
     string? EventType,
-    GoogleEvent.OrganizerInfo? Organizer
+    GoogleEvent.OrganizerInfo? Organizer,
+    string? Location,
+    string? Visibility,
+    string? Transparency,
+    string? ColorId,
+    GoogleEvent.ReminderSettings? Reminders,
+    string? HtmlLink,
+    string? HangoutLink,
+    JsonElement[]? Attendees
 )
 {
-    internal sealed record When(DateOnly? Date, DateTimeOffset? DateTime);
+    internal sealed record When(DateOnly? Date, DateTimeOffset? DateTime, string? TimeZone);
+
+    internal sealed record ReminderSettings(bool UseDefault, CalendarReminderDto[]? Overrides)
+    {
+        internal string Mode =>
+            UseDefault ? "default"
+            : Overrides is { Length: > 0 } ? "custom"
+            : "none";
+    }
 
     internal sealed record OrganizerInfo(bool Self);
 
@@ -55,8 +72,19 @@ internal sealed record GoogleEvent(
             End.Date,
             Start.DateTime?.ToUniversalTime(),
             End.DateTime?.ToUniversalTime(),
-            RecurringEventId != null,
-            !writable || ReadOnly
+            RecurringEventId != null || Recurrence is { Length: > 0 },
+            !writable || ReadOnly,
+            Location ?? "",
+            Start.TimeZone,
+            Visibility ?? "default",
+            Transparency ?? "opaque",
+            ColorId,
+            Reminders?.Mode ?? "default",
+            Reminders?.Overrides ?? [],
+            RecurringEventId,
+            GoogleLink.ToGoogle(HtmlLink),
+            GoogleLink.ToGoogle(HangoutLink),
+            Attendees?.Length ?? 0
         );
     }
 }

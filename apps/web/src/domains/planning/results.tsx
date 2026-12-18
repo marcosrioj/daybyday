@@ -1,11 +1,22 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import type { Entry } from "../../shared/types/contracts";
 import { Rows, type ResultsProps } from "./rows";
 
 const pageSize = 25;
 
 // Page through the filtered results in memory. Search text stays out of URLs.
 export function Results({ items, open, today }: ResultsProps) {
+  return <Paged items={items}>{(slice) => <Rows items={slice} today={today} open={open} />}</Paged>;
+}
+
+export function Paged<T extends Entry>({
+  items,
+  children,
+}: {
+  items: T[];
+  children: (slice: T[], page: number) => ReactNode;
+}) {
   const [page, setPage] = useState(1);
   const container = useRef<HTMLDivElement>(null);
   const pages = Math.ceil(items.length / pageSize);
@@ -20,7 +31,7 @@ export function Results({ items, open, today }: ResultsProps) {
 
   return (
     <div className="results" tabIndex={-1} ref={container}>
-      <Rows items={items.slice(offset, offset + pageSize)} today={today} open={open} />
+      {children(items.slice(offset, offset + pageSize), current)}
       {pages > 1 && (
         <nav className="actions pager" aria-label="Pagination">
           <button onClick={() => navigate(current - 1)} disabled={current === 1}>

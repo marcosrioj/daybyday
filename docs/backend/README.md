@@ -22,6 +22,12 @@ Use the exact local HTTPS authority. The [public MCP URL](../integrations/cloudf
 
 Caller errors use stable codes. On conflict, refresh the record or key state before trying again. After an uncertain remote write check the original record at Google. Keep provider errors, keys and raw requests out of diagnostics. See [conventions](patterns.md) for additions.
 
+## Planning writes
+
+Use the [Google task and event field guide](../integrations/google-calendar.md#use-and-limits) with the [OpenAPI schemas](openapi.json). The same commands serve the [MCP planning tools](../integrations/mcp.md). Read fresh records before writing, preserve their etags and keep the original task list ID. A task's scheduled date and deadline are independent. Recurring calendar edits target an expanded occurrence. The server rejects visibility changes on a recurring occurrence.
+
+The [browser batch runner](../../apps/web/src/shared/lib/batch.ts) sends one request per reviewed record. There is no transaction across provider writes. Inspect the outcome of a partial batch before retrying. Opening a [frontend route](../frontend/README.md#local-routes) can fetch records but cannot submit a change.
+
 ## Database backups
 
 The [backup controller](../../dotnet/DayByDay.Operations.Business.Backup/Controllers/BackupController.cs) uses local HTTPS. Writes require the local browser origin, anti-forgery cookie and `X-CSRF` header. A Bearer key cannot access any backup operation. The connector rejects these routes. See the [recovery workflow](../operations/recovery.md#restore-from-settings) before testing a restore.
