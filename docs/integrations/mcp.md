@@ -15,7 +15,7 @@ The host maintains a single private file at `mcp/mcp.json` under the installatio
 ## Choose an endpoint
 
 - **Local client.** Use `https://localhost:7443/api/mcp` and [trust the local CA](../operations/README.md#trust-https). Keep TLS verification enabled.
-- **Remote client.** Follow the [Cloudflare Tunnel guide](cloudflare-tunnel.md) for the private MCP listener. Use the bare HTTPS hostname shown in Settings, for example `https://mcp.example.com`. The [route or rewrite](cloudflare-tunnel.md#deliver-the-root-to-mcp) must deliver the root POST to Docker. A configured hostname alone does not verify reachability. Cloudflare terminates HTTPS and can see the Bearer key, requests and responses. Keep the browser, key management and REST API on localhost.
+- **Remote client.** Use the HTTPS hostname shown in Settings, for example `https://mcp.example.com`. Leave [Path empty in Cloudflare](cloudflare-tunnel.md#deliver-the-root-to-mcp). Cloudflare forwards the client's `POST /` to the Docker connector. Run `./daybyday tunnel check` to verify the route. When switching an existing client, remove the `/api/mcp` suffix from its remote URL and keep its key. Cloudflare terminates HTTPS and can see the Bearer key, requests and responses. Keep the browser, key management and REST API on localhost.
 
 ## Configure a client
 

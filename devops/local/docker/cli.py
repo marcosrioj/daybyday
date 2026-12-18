@@ -350,42 +350,74 @@ def configured_tunnel(home):
     return hostname
 
 
-def mcp_challenge(client):
-    # Verify the route without credentials, cookies or redirects.
+def mcp_challenge(hostname):
+    client = http.client.HTTPSConnection(hostname, timeout=10, context=ssl.create_default_context())
     try:
         client.request("POST", "/", body=b"{}", headers={"Content-Type": "application/json"})
         response = client.getresponse()
-        if response.status == 404:
-            raise SystemExit(
-                "POST / returned 404. A tunnel Path filter for /api/mcp does not rewrite /. "
-                "Check the path filter or URL rewrite in docs/integrations/cloudflare-tunnel.md."
-            )
-        return (
-            response.status == 401
-            and response.getheader("WWW-Authenticate") == 'Bearer realm="DayByDay"'
-        )
+        return response.status, response.getheader("WWW-Authenticate")
     finally:
         client.close()
 
 
-def check_tunnel(hostname):
-    check(hostname, "Configure the Docker tunnel before checking its route.")
-    client = http.client.HTTPSConnection(hostname, timeout=10, context=ssl.create_default_context())
+def public_dns_challenge(hostname):
+    # Ignore curl configuration so it cannot add credentials or follow redirects.
     try:
-        check(
-            mcp_challenge(client),
-            "Unexpected response. Check the hostname, Cloudflare routing and HTTPS policy.",
+        result = call(
+            "curl",
+            "--disable",
+            "--silent",
+            "--max-time",
+            "15",
+            "--noproxy",
+            "*",
+            "--doh-url",
+            "https://cloudflare-dns.com/dns-query",
+            "--output",
+            os.devnull,
+            "--write-out",
+            "%{response_code}\n%header{www-authenticate}",
+            "--header",
+            "Content-Type: application/json",
+            "--data",
+            "{}",
+            f"https://{hostname}/",
+            capture=True,
+            stderr=sp.DEVNULL,
         )
+    except (OSError, sp.CalledProcessError):
+        raise SystemExit(
+            "Public DNS check failed. Check curl 7.84+ with DNS over HTTPS, TLS and network access."
+        ) from None
+    code, _, challenge = result.partition(b"\n")
+    check(len(code) == 3 and code.isdigit(), "Unexpected status from curl.")
+    return int(code), challenge.decode("ascii", errors="replace")
+
+
+def check_tunnel(hostname, *, public_dns=False):
+    check(hostname, "Configure the Docker tunnel before checking its route.")
+    try:
+        probe = public_dns_challenge if public_dns else mcp_challenge
+        status, challenge = probe(hostname)
     except socket.gaierror:
         raise SystemExit(
-            "Local DNS could not resolve the MCP hostname. See the public DNS check in "
-            "docs/integrations/cloudflare-tunnel.md. Local clients can use https://localhost:7443/api/mcp."
+            "Local DNS could not resolve the MCP hostname. To test with Cloudflare DNS, run "
+            "./daybyday tunnel check --public-dns. Local clients can use https://localhost:7443/api/mcp."
         ) from None
     except (OSError, http.client.HTTPException):
         raise SystemExit(
             "The MCP route did not respond. Check DNS, TLS and ./daybyday tunnel status."
         ) from None
-    print("The HTTPS route returned the expected DayByDay Bearer challenge. No key was sent.")
+    check(
+        status != 404,
+        "POST / returned 404. Check the published hostname and leave Path empty in Cloudflare. "
+        "See docs/integrations/cloudflare-tunnel.md.",
+    )
+    check(
+        status == 401 and challenge == 'Bearer realm="DayByDay"',
+        f"Unexpected response to POST / (HTTP {status}). Check the hostname, tunnel and HTTPS policy.",
+    )
+    print("POST / returned HTTP 401 with the DayByDay Bearer challenge. No key was sent.")
 
 
 def read_hidden(prompt):
@@ -427,6 +459,7 @@ def tunnel_port(home):
 def show_tunnel_routes(hostname):
     print(f"Docker tunnel hostname: {hostname}")
     print(f"External MCP only: https://{hostname} via http://app:{tunnel_port(HOME)}")
+    print("In the Cloudflare route, leave Path empty. The Docker listener handles POST /.")
     print("Manage the Bearer key and permissions in local Settings.")
 
 
@@ -440,7 +473,7 @@ def tunnel(args):
         print("Run ./setup.sh to apply the private port.")
         return
     if args.action == "check":
-        return check_tunnel(configured_tunnel(HOME))
+        return check_tunnel(configured_tunnel(HOME), public_dns=args.public_dns)
     if args.action == "status":
         hostname = configured_tunnel(HOME)
         if hostname:
@@ -518,7 +551,12 @@ def add_tunnel_commands(command):
         "origin", "Match an existing Docker tunnel to its private MCP port.", group=actions
     ).add_argument("--port", choices=["8081", "8082"], required=True)
     command("status", "Show the MCP address and Docker connector state.", group=actions)
-    command("check", "Check the public MCP route without sending an MCP key.", group=actions)
+    probe = command("check", "Test POST / on the public MCP hostname without a key.", group=actions)
+    probe.add_argument(
+        "--public-dns",
+        action="store_true",
+        help="Use Cloudflare DNS over HTTPS and a direct curl connection for this check only.",
+    )
     command(
         "disable",
         "Stop the local connector and remove its saved token and hostname.",

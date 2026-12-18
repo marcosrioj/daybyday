@@ -136,6 +136,7 @@ class InfrastructureTests(unittest.TestCase):
             self.assertEqual(cli.read(host), b"mcp.example.com")
             cli.tunnel(argparse.Namespace(action="status"))
             output.assert_any_call("External MCP only: https://mcp.example.com via http://app:8081")
+            self.assertIn("leave Path empty", str(output.call_args_list))
             configure.hostname = "new.example.com"
             with self.assertRaises(SystemExit):
                 cli.tunnel(configure)
@@ -180,11 +181,41 @@ class InfrastructureTests(unittest.TestCase):
             self.assertEqual(connect.return_value.request.call_count, 5)
             self.assertEqual(connect.return_value.close.call_count, 5)
             response.status = 404
-            with self.assertRaisesRegex(SystemExit, "POST / returned 404"):
+            with self.assertRaisesRegex(SystemExit, "POST / returned 404.*leave Path empty"):
                 cli.check_tunnel("mcp.example.com")
             connect.return_value.request.side_effect = cli.socket.gaierror()
-            with self.assertRaisesRegex(SystemExit, "Local DNS"):
+            with self.assertRaisesRegex(SystemExit, "Local DNS.*--public-dns"):
                 cli.check_tunnel("mcp.example.com")
+
+    def test_public_dns_requires_an_explicit_flag_and_checks_the_same_root(self):
+        parser = cli.command_parser()
+        self.assertFalse(parser.parse_args(["tunnel", "check"]).public_dns)
+        args = parser.parse_args(["tunnel", "check", "--public-dns"])
+        with (
+            patch.object(cli, "configured_tunnel", return_value="mcp.example.com"),
+            patch.object(cli, "call", return_value=b'401\nBearer realm="DayByDay"') as run,
+            patch("builtins.print"),
+        ):
+            cli.tunnel(args)
+            command = run.call_args.args
+            self.assertEqual(command[:2], ("curl", "--disable"))
+            self.assertEqual(command[-1], "https://mcp.example.com/")
+            self.assertEqual(command[command.index("--data") + 1], "{}")
+            self.assertEqual(
+                command[command.index("--doh-url") + 1], "https://cloudflare-dns.com/dns-query"
+            )
+            self.assertFalse(
+                {"--insecure", "--doh-insecure", "--location", "--cookie"} & set(command)
+            )
+            self.assertNotIn("Authorization", " ".join(command))
+            for response in (b"302\n", b"401\nBasic", b"200\n", b"404\n", b""):
+                run.return_value = response
+                with self.assertRaises(SystemExit):
+                    cli.tunnel(args)
+            for error in (FileNotFoundError(), cli.sp.CalledProcessError(6, "curl")):
+                run.side_effect = error
+                with self.assertRaisesRegex(SystemExit, "curl"):
+                    cli.tunnel(args)
 
     def test_tunnel_requires_stopped_installation_and_hidden_prompt(self):
         configure = argparse.Namespace(action="configure", hostname="mcp.example.com")

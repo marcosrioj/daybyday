@@ -8,7 +8,7 @@ Start with the [project overview](../README.md) and [agent instructions](../AGEN
 - [Daily workflow](business/README.md) and [implemented features](implementation-status.md)
 - [Installation, HTTPS and updates](operations/README.md) and [exports, recreation and rollback](operations/recovery.md)
 - [Google Cloud, Calendar and Tasks](integrations/google-calendar.md)
-- [MCP tools, permissions and activity history](integrations/mcp.md) and [public MCP URL and Docker tunnel](integrations/cloudflare-tunnel.md)
+- [MCP tools, permissions and activity history](integrations/mcp.md) and [Docker tunnel with an empty Path](integrations/cloudflare-tunnel.md#deliver-the-root-to-mcp) and [DNS checks](integrations/cloudflare-tunnel.md#check-dns-separately)
 - [Optional ChatGPT CLI experiment](integrations/chatgpt.md)
 - [Local access and secrets](security/README.md) and [threat model](security/daybyday-threat-model.md)
 

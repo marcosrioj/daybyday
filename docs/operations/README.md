@@ -30,15 +30,19 @@ Run `./daybyday renew` to replace an expired certificate, confirm the prompt and
 
 ## Daily operation
 
-| Command                    | Effect                                                                 |
-| -------------------------- | ---------------------------------------------------------------------- |
-| `./daybyday status`        | Show this project's services.                                          |
-| `./daybyday doctor`        | Check the local daemon and HTTPS response.                             |
-| `./daybyday down`          | Stop the project and keep the database and private files.              |
-| `./daybyday up`            | Start a stopped installation using existing images and reapply grants. |
-| `./daybyday backup`        | Export a private database dump from a running PostgreSQL service.      |
-| `./setup.sh`               | Rebuild and update the current installation after confirmation.        |
-| `./daybyday tunnel status` | Check the optional Docker connector.                                   |
+| Command                                | Effect                                                                                                   |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `./daybyday status`                    | Show this project's services.                                                                            |
+| `./daybyday doctor`                    | Check the local daemon and HTTPS response.                                                               |
+| `./daybyday down`                      | Stop the project and keep the database and private files.                                                |
+| `./daybyday up`                        | Start a stopped installation using existing images and reapply grants.                                   |
+| `./daybyday backup`                    | Export a private database dump from a running PostgreSQL service.                                        |
+| `./setup.sh`                           | Rebuild and update the current installation after confirmation.                                          |
+| `./daybyday tunnel status`             | Show the configured hostname, private origin and Docker connector state.                                 |
+| `./daybyday tunnel check`              | Verify the anonymous Bearer challenge at the public root using system DNS.                               |
+| `./daybyday tunnel check --public-dns` | Repeat the route check with [Cloudflare DNS](../integrations/cloudflare-tunnel.md#check-dns-separately). |
+
+If you changed only the tunnel's **Path** field, follow the [route check](../integrations/cloudflare-tunnel.md#deliver-the-root-to-mcp). The running connector receives that change without a rebuild.
 
 For a normal update, take a [database export](recovery.md), update the checkout and run `./setup.sh`. It builds first, then stops services, migrates and restarts. Upgrading from an earlier format 2 release adds Questions or [converts existing tags](../backend/tools/migration-tool.md#convert-existing-question-tags) in place and leaves existing keys and scopes unchanged. Do not pass `--recreate` for updates. Confirm `./daybyday doctor` and check Settings. An existing connector starts automatically. Use `./daybyday build` to prepare images without starting services.
 

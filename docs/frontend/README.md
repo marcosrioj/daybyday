@@ -28,7 +28,7 @@ To let an [MCP client](../integrations/mcp.md) consult the answers, grant `knowl
 
 ## MCP access
 
-1. Open **Settings → MCP access** to check the key status and copy the local endpoint or the configured remote endpoint. The remote address appears when a hostname has been configured. Check the route separately before relying on it.
+1. Open **Settings → MCP access** to check the key status and copy the local endpoint or the configured remote endpoint. The remote address is the HTTPS hostname alone. Keep `/api/mcp` on the local URL. Check the [public route](../integrations/cloudflare-tunnel.md#deliver-the-root-to-mcp) with `./daybyday tunnel check` before connecting.
 2. Select just the permissions your client needs. New keys start with reading tasks, events and activity selected. Choose **Generate key**, check the permissions and confirm.
 3. Select **Copy key** and save it in the MCP client's private credential settings. If clipboard access fails, select the key manually. Closing this dialog hides the key permanently in the browser. Use **Rotate key** if you lose it.
 4. Review the active key ID and permissions before making changes. **Rotate key** replaces the current key with the selected permissions. **Revoke key** removes access. Both require confirmation and affect every client using the key, including [local activity scripts](../integrations/mcp.md).

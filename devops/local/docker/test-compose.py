@@ -212,7 +212,7 @@ def check_access(client):
         },
     )
     cli.check("activity_append" in result["instructions"], "Missing interaction instructions.")
-    # Exercise local HTTPS, the public root, and requests rewritten to the internal MCP path.
+    # Exercise local HTTPS, the public root and the compatible path used by older clients.
     for connector, path in ((False, "/api/mcp"), (True, "/"), (True, "/api/mcp")):
         tools = client.rpc("tools/list", {}, connector=connector, path=path)
         cli.check(

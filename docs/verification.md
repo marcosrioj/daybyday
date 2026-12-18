@@ -1,5 +1,13 @@
 # Verification record
 
+## Public MCP hostname with an empty Path
+
+Linux x86-64, 18 December 2026, following `f07588a`. The Docker connector received one published route for the configured hostname, with an empty Path and the expected private origin. The running application already handled `POST /`. No container restart was required.
+
+- `./daybyday doctor` passed. The system resolver still failed to resolve the public hostname during `./daybyday tunnel check`. The optional [public DNS check](integrations/cloudflare-tunnel.md#check-dns-separately) passed with curl 8.18.0 and verified HTTPS.
+- Both public IPv4 addresses returned HTTP 401 with the DayByDay Bearer challenge on anonymous `POST /` and `POST /api/mcp`. Browser GET requests to `/`, `/api/questions` and `/api/mcp-access` returned 403. No active key was sent. [Authenticated external client checks](future/README.md) remain separate.
+- All 16 operations tests and 13 setup tests passed. Tests cover the opt-in DNS flag, anonymous POST target, rejection of redirects and unexpected challenges, and missing curl. The .NET Release build and 200 tests passed. The [native and Compose drills](execution-guide.md#disposable-native-integration) passed with synthetic credentials and disposable data, including both supported private ports in separate Compose projects.
+
 ## Tag suggestions, CQRS folders and the MCP hostname
 
 Linux x86-64, 18 December 2026. The previous release is `0729a8c`.
@@ -13,7 +21,7 @@ Twelve focused browser cases passed again after shortening the mobile placeholde
 
 After a private backup and `./setup.sh` update, `./daybyday doctor` passed. The local interface and both question collection routes returned 200. Settings reported the bare hostname. Only the local HTTPS port was published and the Docker connector was healthy.
 
-The system resolver could not resolve the public hostname during `./daybyday tunnel check`. With [public DNS and verified TLS](integrations/cloudflare-tunnel.md#check-dns-separately), both addresses returned 404 for `POST /` and the expected DayByDay 401 Bearer challenge for `POST /api/mcp`. Neither exposed the local interface or the tested REST endpoints. The active tunnel path filter matched `/api/mcp`. [Delivering the public root](integrations/cloudflare-tunnel.md#deliver-the-root-to-mcp) remains a Cloudflare configuration step. No personal key was sent during these checks.
+The system resolver could not resolve the public hostname during `./daybyday tunnel check`. With [public DNS and verified TLS](integrations/cloudflare-tunnel.md#check-dns-separately), both addresses returned 404 for `POST /` and the expected DayByDay 401 Bearer challenge for `POST /api/mcp`. Neither exposed the local interface or the tested REST endpoints. At that time the tunnel path filter matched `/api/mcp`. The [subsequent check with an empty Path](#public-mcp-hostname-with-an-empty-path) supersedes this result. No personal key was sent during these checks.
 
 ## Shared tag entities
 
