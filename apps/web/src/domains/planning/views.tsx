@@ -199,8 +199,12 @@ export function Catalog({
   );
 }
 
-export function SearchPanel({ items, today, open }: PlanningProps) {
-  const [query, setQuery] = useState("");
+export function PlanningSearchResults({
+  items,
+  today,
+  open,
+  query,
+}: PlanningProps & { query: string }) {
   const calendar = useCalendar(today, 30);
   const events = (calendar.data?.connected && !calendar.isError ? calendar.data.events : []).map(
     (entry) => ({ ...entry, kind: "event" as const }),
@@ -208,13 +212,6 @@ export function SearchPanel({ items, today, open }: PlanningProps) {
   const results = query.trim() ? search([...items, ...events], query) : [];
   return (
     <div className="stack">
-      <SearchField
-        label="Search tasks and calendar"
-        placeholder="Search tasks and calendar…"
-        value={query}
-        onChange={setQuery}
-        focus
-      />
       <CalendarContent calendar={calendar}>
         <ContextHint>Google Tasks and the next 30 days in Google Calendar.</ContextHint>
       </CalendarContent>

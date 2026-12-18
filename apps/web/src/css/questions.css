@@ -166,9 +166,6 @@
   min-width: 44px;
   max-width: 100%;
 }
-.tag-input input {
-  flex: 1;
-}
 .tag-input button.icon {
   border-color: var(--control-outline);
 }
@@ -189,4 +186,51 @@
   .tag-directory {
     margin-top: 12px;
   }
+}
+
+.tag-lookup {
+  position: relative;
+  min-width: 0;
+}
+.tag-lookup-search {
+  flex: 2 1 210px;
+}
+.tag-lookup-editor {
+  flex: 1;
+}
+.tag-popup {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 7px);
+  inset-inline: 0;
+  max-height: min(320px, 44dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--control-outline);
+  border-radius: 10px;
+  padding: 6px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+}
+.tag-lookup-editor .tag-popup {
+  top: auto;
+  bottom: calc(100% + 7px);
+  max-height: min(248px, 32dvh);
+}
+.tag-popup small,
+.tag-popup p {
+  display: block;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+}
+.tag-results,
+.tag-results nav {
+  margin-top: 18px;
+}
+.tag-options button:is([aria-selected="true"], .highlighted) {
+  color: var(--selected-ink);
+  background: var(--selected);
+}
+.tag-options button.highlighted {
+  border-color: var(--blue);
 }

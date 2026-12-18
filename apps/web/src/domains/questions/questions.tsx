@@ -12,22 +12,30 @@ import {
 import { useSession } from "../../providers/session";
 import { Revision } from "./revision";
 import { ListLayout } from "../../shared/layout/page-layouts";
-import { IconButton, SearchField, State } from "../../shared/ui/controls";
+import { IconButton, State } from "../../shared/ui/controls";
 import type { Question } from "../../shared/types/contracts";
 import { QuestionTags, TagDirectory } from "./tags";
-import { useSearchTerm } from "./filters";
+import { questionSearch, useSearchTerm } from "./filters";
+import { TagLookup } from "./tag-lookup";
 import { QuestionDialog, QuestionEditor } from "./editor";
 
 const limit = 25;
 const initial = { search: "", tag: "", unanswered: false };
-export function QuestionsPage() {
+export function QuestionsPage({
+  tag = "",
+  search: initialSearch = "",
+}: {
+  tag?: string;
+  search?: string;
+}) {
   const { api } = useSession();
   const cache = useQueryClient();
-  const [filters, setFilters] = useState(initial);
+  const [filters, setFilters] = useState({ ...initial, tag, search: initialSearch });
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Question | "new" | null>(null);
   const results = useRef<HTMLHeadingElement>(null);
-  const search = useSearchTerm(filters.search);
+  const completion = questionSearch(filters.search);
+  const search = useSearchTerm(completion?.prefix ?? filters.search);
   const params = { ...filters, search, offset: limit * page, limit };
   const query = useQuery({
     queryKey: ["questions", params],
@@ -60,9 +68,13 @@ export function QuestionsPage() {
     <ListLayout
       filters={
         <>
-          <SearchField
+          <TagLookup
+            mode="search"
             label="Search questions and answers"
-            placeholder="Search questions and answers"
+            placeholder="Questions, answers or #tags"
+            term={completion?.term}
+            select={(tag) => change({ tag, search: completion?.prefix ?? "" })}
+            selected={filters.tag}
             value={filters.search}
             onChange={(value) => change({ search: value.slice(0, 100) })}
           />

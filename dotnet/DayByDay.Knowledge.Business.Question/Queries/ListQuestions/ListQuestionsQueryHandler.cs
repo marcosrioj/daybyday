@@ -1,4 +1,5 @@
 using DayByDay.Knowledge.Business.Question.BusinessRules;
+using DayByDay.Knowledge.Business.Question.Projections;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Models.Knowledge.Dtos.Question;
 using MediatR;
@@ -17,7 +18,7 @@ internal sealed class ListQuestionsQueryHandler(KnowledgeDbContext db)
 
     internal IQueryable<QuestionDto> Build(ListQuestionsQuery query)
     {
-        var search = QuestionQueries.Search(query.Search, 100, query.Offset, query.Limit);
+        var search = QuestionRules.Search(query.Search, 100, query.Offset, query.Limit);
         var rows = db.Questions.AsNoTracking();
         if (query.Unanswered)
         {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseTags } from "../src/domains/questions/filters";
+import { parseTags, pendingTags, questionSearch, tagName } from "../src/domains/questions/filters";
 
 describe("question tags", () => {
   it("normalizes accents and case while preserving the first occurrence", () => {
@@ -14,5 +14,25 @@ describe("question tags", () => {
     expect(parseTags(tags, "q".repeat(49)).error).toBeDefined();
     expect(parseTags(tags, "q".repeat(48)).tags).toHaveLength(12);
     expect(tags).toHaveLength(11);
+  });
+});
+
+describe("tag completion", () => {
+  it("replaces only the last name in a pasted list", () => {
+    const { prefix, term } = pendingTags("  Café, Planning, #WOr");
+    expect(tagName(term)).toEqual("wor");
+    expect(parseTags(["planning"], prefix + "work")).toEqual({
+      tags: ["planning", "café", "work"],
+    });
+    expect(tagName(" #Cafe\u0301 ")).toBe("café");
+  });
+
+  it("keeps the words before a tag and supports multi-word names", () => {
+    expect(questionSearch("Morning calls #Focus time")).toEqual({
+      prefix: "Morning calls",
+      term: "Focus time",
+    });
+    expect(questionSearch("#")).toEqual({ prefix: "", term: "" });
+    expect(questionSearch("C#")).toBeUndefined();
   });
 });

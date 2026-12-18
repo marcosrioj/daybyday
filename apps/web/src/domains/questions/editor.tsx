@@ -4,7 +4,8 @@ import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { useWrite } from "../../providers/session";
 import { Dialog, IconButton, State } from "../../shared/ui/controls";
 import type { Question } from "../../shared/types/contracts";
-import { parseTags } from "./filters";
+import { parseTags, pendingTags } from "./filters";
+import { TagLookup } from "./tag-lookup";
 import { Revision } from "./revision";
 
 function QuestionDetails({ item }: { item: Question }) {
@@ -36,8 +37,9 @@ export function QuestionEditor({ tag, original, latest, close, saved }: EditorPr
   const [reviewed, setReviewed] = useState(original);
   const changed = latest && reviewed?.version !== latest.version;
   const needsAnswer = original && !original.answer;
-  function addTags() {
-    const next = parseTags(tags, pending);
+  const { prefix, term } = pendingTags(pending);
+  function addTags(input = pending) {
+    const next = parseTags(tags, input);
     setTagError(next.error ?? "");
     if (next.tags) {
       setTags(next.tags);
@@ -92,25 +94,22 @@ export function QuestionEditor({ tag, original, latest, close, saved }: EditorPr
         <div>
           <label htmlFor="new-tag">Tags</label>
           <div className="actions tag-input">
-            <input
-              id="new-tag"
-              autoComplete="off"
-              aria-describedby={tagError ? "tag-hint tag-error" : "tag-hint"}
-              aria-invalid={!!tagError}
+            <TagLookup
+              mode="editor"
+              label="Tags"
               value={pending}
-              placeholder="e.g. meetings, work"
-              onChange={(e) => {
-                setPending(e.target.value);
+              term={term}
+              exclude={parseTags(tags, prefix).tags ?? tags}
+              error={tagError}
+              placeholder="Find or create a tag"
+              onChange={(value) => {
+                setPending(value);
                 setTagError("");
               }}
-              onKeyDown={(e) => {
-                if (!e.nativeEvent.isComposing && (e.key === "Enter" || e.key === ",")) {
-                  e.preventDefault();
-                  addTags();
-                }
-              }}
+              select={(tag) => addTags(prefix + tag)}
+              add={() => addTags()}
             />
-            <IconButton label="Add tag" onClick={addTags} disabled={!pending.trim()}>
+            <IconButton label="Add tag" onClick={() => addTags()} disabled={!pending.trim()}>
               <Plus />
             </IconButton>
           </div>

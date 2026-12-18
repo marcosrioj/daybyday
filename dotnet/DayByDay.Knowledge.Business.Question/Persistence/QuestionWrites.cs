@@ -5,7 +5,7 @@ using DayByDay.Knowledge.Common.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
-namespace DayByDay.Knowledge.Business.Question.Commands;
+namespace DayByDay.Knowledge.Business.Question.Persistence;
 
 internal static class QuestionWrites
 {

@@ -1,5 +1,20 @@
 # Verification record
 
+## Tag suggestions, CQRS folders and the MCP hostname
+
+Linux x86-64, 18 December 2026. The previous release is `0729a8c`.
+
+- Locked .NET Release build, 167 application tests, 33 integration CLI tests and all three EF model checks passed. The [architecture test](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/ArchitectureTests.cs) checks the source files in `Commands` and `Queries` against registered request and handler pairs. It identified four misplaced files before the move.
+- The [native drill](../tests/native.sh) passed for fresh and upgraded installations, including the conversion of 208 synthetic questions. The 28 launcher and operations tests passed. The [Compose drill](../devops/local/docker/test-compose.py) tested both private ports separately. An authorized disposable MCP client could use either root or `/api/mcp`. The connector rejected browser and REST traffic.
+- The web build, lint, type and locale checks, 21 unit tests and 69 browser cases passed across Chromium, Firefox and WebKit. [Synthetic views](frontend/visual.md) cover tag suggestions, keyboard controls and narrow layouts. The desktop shortcut opens a filtered question list from the workspace search. The main web bundle still produces a size warning.
+- npm audit and the local source secret check passed. The local Trivy database reported no high or critical findings for the application image. PostgreSQL retained 71 high findings and one critical finding in `libxml2`. The scanner listed no fixed versions.
+
+Twelve focused browser cases passed again after shortening the mobile placeholder and adjusting the directory input limit. These checks included touch emulation. Physical phones and screen readers were not tested.
+
+After a private backup and `./setup.sh` update, `./daybyday doctor` passed. The local interface and both question collection routes returned 200. Settings reported the bare hostname. Only the local HTTPS port was published and the Docker connector was healthy.
+
+The system resolver could not resolve the public hostname during `./daybyday tunnel check`. With [public DNS and verified TLS](integrations/cloudflare-tunnel.md#check-dns-separately), both addresses returned 404 for `POST /` and the expected DayByDay 401 Bearer challenge for `POST /api/mcp`. Neither exposed the local interface or the tested REST endpoints. The active tunnel path filter matched `/api/mcp`. [Delivering the public root](integrations/cloudflare-tunnel.md#deliver-the-root-to-mcp) remains a Cloudflare configuration step. No personal key was sent during these checks.
+
 ## Shared tag entities
 
 Linux x86-64, 18 December 2026. The previous Questions release is `92c1e8b`.

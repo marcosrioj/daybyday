@@ -1,4 +1,5 @@
 using DayByDay.Knowledge.Business.Question.BusinessRules;
+using DayByDay.Knowledge.Business.Question.Persistence;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Knowledge.Common.Persistence.Entities;
 using MediatR;

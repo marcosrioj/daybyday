@@ -1,9 +1,6 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Check, ChevronLeft, ChevronRight, Hash, Tags } from "lucide-react";
-import { useSession } from "../../providers/session";
-import { SearchField, State, IconButton } from "../../shared/ui/controls";
-import { useSearchTerm } from "./filters";
+import { Hash, Tags } from "lucide-react";
+import { TagLookup } from "./tag-lookup";
 
 type Selection = { selected: string; select: (tag: string) => void };
 
@@ -29,20 +26,9 @@ export function QuestionTags({ tags, selected, select }: Selection & { tags: str
   );
 }
 
-const limit = 10;
 export function TagDirectory({ selected, select }: Selection) {
-  const { api } = useSession();
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(0);
   const [open, setOpen] = useState(false);
-  const filters = { search: useSearchTerm(search), limit, offset: page * limit };
-  const tags = useQuery({
-    queryKey: ["question-tags", filters],
-    queryFn: ({ signal }) => api.questionTags(filters, signal),
-    gcTime: 0,
-    refetchInterval: 15_000,
-  });
-  const more = tags.data?.hasMore;
   return (
     <div className="tag-browser">
       <button
@@ -60,51 +46,18 @@ export function TagDirectory({ selected, select }: Selection) {
           <Tags aria-hidden />
           Tags
         </h2>
-        <SearchField
+        <TagLookup
+          mode="directory"
           label="Find a tag"
           placeholder="Find a tag"
           value={search}
-          onChange={(value) => {
-            setPage(0);
-            setSearch(value.slice(0, 48));
+          onChange={(value) => setSearch(value.slice(0, value.startsWith("#") ? 49 : 48))}
+          selected={selected}
+          select={(tag) => {
+            select(tag);
+            setOpen(false);
           }}
         />
-        <State pending={tags.isPending} error={tags.isError} retry={tags.refetch}>
-          <div className="tag-options">
-            {tags.data?.items.map(({ tag, count }) => (
-              <button
-                key={tag}
-                aria-pressed={selected === tag}
-                onClick={() => {
-                  select(tag);
-                  setOpen(false);
-                }}
-              >
-                {selected === tag ? <Check aria-hidden /> : <Hash aria-hidden />}
-                <span>{tag}</span>
-                <span className="tag-count">{count}</span>
-              </button>
-            ))}
-            {!tags.data?.items.length && (
-              <p role="status">
-                {search || page
-                  ? "No tags found."
-                  : "Tags appear here when you add them to a question."}
-              </p>
-            )}
-          </div>
-          {(page > 0 || more) && (
-            <nav className="between" aria-label="Tag pages">
-              <IconButton label="Previous tags" onClick={() => setPage(page - 1)} disabled={!page}>
-                <ChevronLeft />
-              </IconButton>
-              <small role="status">Page {page + 1}</small>
-              <IconButton label="Next tags" onClick={() => setPage(page + 1)} disabled={!more}>
-                <ChevronRight />
-              </IconButton>
-            </nav>
-          )}
-        </State>
       </section>
     </div>
   );

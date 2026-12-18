@@ -53,6 +53,21 @@ internal static class QuestionRules
         return tag;
     }
 
+    public static string? Search(string? value, int maximumLength, int offset, int limit)
+    {
+        var text = value?.Trim();
+        if (
+            offset < 0
+            || limit is < 1 or > 100
+            || text?.Length > maximumLength
+            || text?.Contains('\0') == true
+        )
+        {
+            throw new ApiErrorException("invalid_question_filter");
+        }
+        return string.IsNullOrEmpty(text) ? null : text;
+    }
+
     public static string Source(string value) =>
         value is "web" or "api" or "mcp" ? value : throw new ApiErrorException("invalid_question");
 

@@ -2,7 +2,7 @@ using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Knowledge.Common.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 
-namespace DayByDay.Knowledge.Business.Question.Commands;
+namespace DayByDay.Knowledge.Business.Question.Persistence;
 
 internal static class QuestionTags
 {

@@ -54,7 +54,7 @@ public sealed class McpKeyStore(string directory)
     {
         var endpoint =
             Uri.CheckHostName(hostname) == UriHostNameType.Dns && hostname!.Contains('.')
-                ? $"https://{hostname}/api/mcp"
+                ? $"https://{hostname}"
                 : null;
         lock (gate)
         {

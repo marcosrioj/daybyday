@@ -353,8 +353,13 @@ def configured_tunnel(home):
 def mcp_challenge(client):
     # Verify the route without credentials, cookies or redirects.
     try:
-        client.request("POST", "/api/mcp", body=b"{}", headers={"Content-Type": "application/json"})
+        client.request("POST", "/", body=b"{}", headers={"Content-Type": "application/json"})
         response = client.getresponse()
+        if response.status == 404:
+            raise SystemExit(
+                "POST / returned 404. A tunnel Path filter for /api/mcp does not rewrite /. "
+                "Check the path filter or URL rewrite in docs/integrations/cloudflare-tunnel.md."
+            )
         return (
             response.status == 401
             and response.getheader("WWW-Authenticate") == 'Bearer realm="DayByDay"'
@@ -421,7 +426,7 @@ def tunnel_port(home):
 
 def show_tunnel_routes(hostname):
     print(f"Docker tunnel hostname: {hostname}")
-    print(f"External MCP only: https://{hostname}/api/mcp via http://app:{tunnel_port(HOME)}")
+    print(f"External MCP only: https://{hostname} via http://app:{tunnel_port(HOME)}")
     print("Manage the Bearer key and permissions in local Settings.")
 
 

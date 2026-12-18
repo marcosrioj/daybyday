@@ -1,7 +1,7 @@
 using DayByDay.Automation.Business.Run.Models;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 
-namespace DayByDay.Automation.Business.Run.Commands.ProcessDueRuns;
+namespace DayByDay.Automation.Business.Run.Evaluation;
 
 internal sealed class RunEvaluation(IGoogleTasksService google, TimeProvider clock)
 {

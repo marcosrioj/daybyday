@@ -1,3 +1,4 @@
+using DayByDay.Knowledge.Business.Question.BusinessRules;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Models.Knowledge.Dtos.Question;
 using MediatR;
@@ -16,7 +17,7 @@ internal sealed class ListTagsQueryHandler(KnowledgeDbContext db)
 
     internal IQueryable<QuestionTagDto> Build(ListTagsQuery query)
     {
-        var search = QuestionQueries.Search(query.Search, 48, query.Offset, query.Limit);
+        var search = QuestionRules.Search(query.Search, 48, query.Offset, query.Limit);
         var tags = db.QuestionTags.AsNoTracking().Select(link => link.Tag.Name);
         if (search != null)
         {

@@ -44,6 +44,23 @@ public sealed class McpIngress(string? hostname)
 
     public static bool IsConnector(HttpContext context) => context.Connection.LocalPort is 8081 or 8082;
 
+    // A public hostname can forward the root or rewrite it to the internal MCP path.
+    // Translate only the exact root POST on the private listener before ASP.NET picks a route.
+    public static Task RouteConnector(HttpContext context, RequestDelegate next)
+    {
+        var request = context.Request;
+        if (
+            IsConnector(context)
+            && request.Method == "POST"
+            && request.Path == "/"
+            && context.Features.Get<IHttpRequestFeature>()?.RawTarget == "/"
+        )
+        {
+            request.Path = McpAccess.Path;
+        }
+        return next(context);
+    }
+
     public bool Validate(HttpContext context)
     {
         var request = context.Request;
@@ -68,7 +85,8 @@ public sealed class McpIngress(string? hostname)
         if (
             hostname == null
             || request.Method != "POST"
-            || context.Features.Get<IHttpRequestFeature>()?.RawTarget != McpAccess.Path
+            || context.Features.Get<IHttpRequestFeature>()?.RawTarget is not ("/" or McpAccess.Path)
+            || request.QueryString.HasValue
             || request.Path != McpAccess.Path
             || context.GetEndpoint() == null
             || !string.Equals(request.Host.Value, hostname, StringComparison.OrdinalIgnoreCase)

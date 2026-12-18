@@ -1,4 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Knowledge.Business.Question.Projections;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Models.Knowledge.Dtos.Question;
 using MediatR;

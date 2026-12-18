@@ -9,13 +9,14 @@ import type { Entry } from "../shared/types/contracts";
 import { Dialog, State } from "../shared/ui/controls";
 import { ThemePicker } from "../shared/ui/theme-picker";
 import { PageHeader } from "../shared/layout/page-layouts";
-import { CalendarView, Catalog, SearchPanel } from "../domains/planning/views";
+import { CalendarView, Catalog } from "../domains/planning/views";
 import { Today, TodayActions } from "../domains/planning/today";
 import { Templates, Runs } from "../domains/automation/automation";
 import { useTasks, TaskContent } from "../domains/planning/google-tasks";
 import { taskItems } from "../domains/planning/items";
 import { Navigation, screens } from "./navigation";
 
+const WorkspaceSearch = lazy(() => import("./workspace-search"));
 const Editor = lazy(() =>
   import("../domains/planning/editor").then((mod) => ({ default: mod.Editor })),
 );
@@ -47,6 +48,7 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
   const [page, setPage] = useState<Page>(googleResult ? "settings" : "today");
   const [feedback, setFeedback] = useState<GoogleResult>(googleResult);
   const [modal, setModal] = useState<"search" | "alerts" | null>(null);
+  const [questionFilter, setQuestionFilter] = useState({ tag: "", search: "", revision: 0 });
   const [editor, setEditor] = useState<Entry | null>(null);
   const [, tick] = useState(0);
   const main = useRef<HTMLElement>(null);
@@ -56,6 +58,9 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
   const focusOnNavigation = useRef(false);
 
   function go(target: Page) {
+    if (target !== "questions" && questionFilter.tag) {
+      setQuestionFilter({ tag: "", search: "", revision: 0 });
+    }
     focusOnNavigation.current = true;
     setPage(target);
     setFeedback(null);
@@ -126,7 +131,13 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
       case "runs":
         return <Runs routines={routines.data ?? []} />;
       case "questions":
-        return <Questions />;
+        return (
+          <Questions
+            key={questionFilter.revision}
+            tag={questionFilter.tag}
+            search={questionFilter.search}
+          />
+        );
       case "activity":
         return <Activity />;
       case "settings":
@@ -163,13 +174,26 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
         {page === "today" && hasAlerts && <div className="notice mb-5">{alerts}</div>}
         <Suspense fallback={<p role="status">Loading…</p>}>{content()}</Suspense>
       </main>
-      {modal && (
-        <Dialog
-          title={modal === "search" ? "Search" : "Notifications"}
-          close={() => setModal(null)}
-        >
-          {modal === "alerts" ? alerts : <SearchPanel {...planning} />}
+      {modal === "alerts" && (
+        <Dialog title="Notifications" close={() => setModal(null)}>
+          {alerts}
         </Dialog>
+      )}
+      {modal === "search" && (
+        <Suspense fallback={null}>
+          <WorkspaceSearch
+            planning={planning}
+            close={() => setModal(null)}
+            showQuestions={(tag, search) => {
+              setQuestionFilter({
+                tag,
+                search: search.slice(0, 100),
+                revision: questionFilter.revision + 1,
+              });
+              go("questions");
+            }}
+          />
+        </Suspense>
       )}
       {editor && (
         <Suspense fallback={<p role="status">Loading…</p>}>

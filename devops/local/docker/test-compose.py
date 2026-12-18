@@ -97,7 +97,7 @@ class Client:
             cli.check(
                 response.status == status, f"{path} returned {response.status}, expected {status}."
             )
-            if path == "/api/mcp" and response.status == 401:
+            if (path == "/api/mcp" or (connector and path == "/")) and response.status == 401:
                 cli.check(
                     response.getheader("WWW-Authenticate") == 'Bearer realm="DayByDay"',
                     "Missing MCP Bearer challenge.",
@@ -126,9 +126,9 @@ class Client:
                 time.sleep(1)
         raise SystemExit("The test app did not become ready.")
 
-    def rpc(self, method, params, *, status=200, headers=None, connector=False):
+    def rpc(self, method, params, *, status=200, headers=None, connector=False, path=None):
         response = self.request(
-            "/api/mcp",
+            path or ("/" if connector else "/api/mcp"),
             {"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
             status=status,
             bearer=True,
@@ -165,7 +165,7 @@ def check_access(client):
             "enabled": False,
             "scopes": [],
             "keyId": None,
-            "remoteEndpoint": "https://mcp.example.com/api/mcp",
+            "remoteEndpoint": f"https://{MCP_HOST}",
         },
         "Expected no initial key and a configured test endpoint.",
     )
@@ -173,7 +173,10 @@ def check_access(client):
     client.browser("/api/mcp-access", {"scopes": [], "expectedKeyId": None}, status=422)
     client.rpc("tools/list", {}, status=401)
     client.rpc("tools/list", {}, status=401, connector=True)
+    client.rpc("tools/list", {}, status=401, connector=True, path="/api/mcp")
+    client.request("/", connector=True, status=403)
     first_id = client.issue(["planning:read", "activity:read"])
+    client.request("/", {}, bearer=True, status=403)
     client.request("/api/activity", bearer=True)
     client.request("/api/activity", {}, bearer=True, status=403)
     client.request(
@@ -185,7 +188,18 @@ def check_access(client):
     for path in ("/api/questions", "/api/questions/tags"):
         client.request(path, bearer=True, status=403)
         client.request(path, bearer=True, connector=True, status=403)
-    for path in ("/", "/api/session", "/api/activity", "/api/mcp-access", "/api/questions"):
+    for path in ("/", "/index.html", "/api/openapi/v1.json"):
+        client.request(path, bearer=True, connector=True, status=403)
+    for path in (
+        "/?query=1",
+        "/./",
+        "/api/mcp?query=1",
+        "/api/mcp/",
+        "/api/session",
+        "/api/activity",
+        "/api/mcp-access",
+        "/api/questions",
+    ):
         client.request(path, {}, bearer=True, connector=True, status=403)
     client.rpc("tools/list", {}, status=403, connector=True, headers={"Cookie": "fixture=1"})
     client.rpc("tools/list", {}, status=403, headers={"Origin": "https://other.example"})
@@ -198,11 +212,14 @@ def check_access(client):
         },
     )
     cli.check("activity_append" in result["instructions"], "Missing interaction instructions.")
-    tools = client.rpc("tools/list", {})
-    cli.check(
-        {tool["name"] for tool in tools["tools"]} == {"tasks_list", "events_list", "activity_list"},
-        "Discovery exposed tools outside the selected scopes.",
-    )
+    # Exercise local HTTPS, the public root, and requests rewritten to the internal MCP path.
+    for connector, path in ((False, "/api/mcp"), (True, "/"), (True, "/api/mcp")):
+        tools = client.rpc("tools/list", {}, connector=connector, path=path)
+        cli.check(
+            {tool["name"] for tool in tools["tools"]}
+            == {"tasks_list", "events_list", "activity_list"},
+            "Discovery exposed tools outside the selected scopes.",
+        )
     client.tool("task_delete", expected=403, detail="Rejected write.")
     print("Checking scope changes after atomic key replacement.")
     old = client.key

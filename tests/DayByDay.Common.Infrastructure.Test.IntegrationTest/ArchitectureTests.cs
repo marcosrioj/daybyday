@@ -212,6 +212,7 @@ public sealed class ArchitectureTests
     public void RequestsAndHandlersShareOneActionAndOneRegistration()
     {
         var services = new ServiceCollection().AddFeatures();
+        var registeredFiles = new HashSet<string>(StringComparer.Ordinal);
         foreach (var feature in Features)
         {
             var requests = feature.GetTypes().Where(t => t.IsAssignableTo(typeof(IBaseRequest))).ToArray();
@@ -249,9 +250,21 @@ public sealed class ArchitectureTests
                     .ImplementationType!;
                 Assert.Equal(type.FullName + "Handler", handler.FullName);
                 Assert.Equal(feature, handler.Assembly);
-                Assert.Equal(Path.GetDirectoryName(FileFor(type)), Path.GetDirectoryName(FileFor(handler)));
+                var requestFile = FileFor(type);
+                var handlerFile = FileFor(handler);
+                Assert.Equal(Path.GetDirectoryName(requestFile), Path.GetDirectoryName(handlerFile));
+                registeredFiles.Add(requestFile);
+                registeredFiles.Add(handlerFile);
             }
         }
+
+        var cqrsFiles = SourceFiles(Source)
+            .Where(file =>
+                Path.GetRelativePath(Source, file)
+                    .Split(Path.DirectorySeparatorChar)
+                    .Any(part => part is "Commands" or "Queries")
+            );
+        Assert.Empty(cqrsFiles.Except(registeredFiles).Select(Path.GetFileName));
     }
 
     [Fact]

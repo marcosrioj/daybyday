@@ -50,6 +50,7 @@ internal static class Program
             await routines.InitializeDefaults(app.Lifetime.ApplicationStopping);
         }
 
+        app.Use(McpIngress.RouteConnector);
         app.UseRouting();
         app.UseMiddleware<ApiErrorHandlingMiddleware>();
         app.UseRateLimiter();

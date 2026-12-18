@@ -113,7 +113,7 @@ public sealed class McpAccessTests
             Assert.False(keys.Status(null).Enabled);
             var token = keys.Issue(new([McpScopes.ActivityRead], null), default);
             var current = keys.Status(Host);
-            Assert.Equal("https://mcp.example.com/api/mcp", current.RemoteEndpoint);
+            Assert.Equal("https://mcp.example.com", current.RemoteEndpoint);
             Assert.DoesNotContain(token, System.Text.Json.JsonSerializer.Serialize(current));
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
             Assert.Equal([McpScopes.ActivityRead], keys.Authenticate(token));
@@ -154,25 +154,62 @@ public sealed class McpAccessTests
     }
 
     [Theory]
-    [InlineData(8081)]
-    [InlineData(8082)]
-    public void MissingOrChangedConfigurationRejectsPreviouslyValidRequests(int port)
+    [InlineData(8081, "/")]
+    [InlineData(8082, "/")]
+    [InlineData(8081, McpAccess.Path)]
+    [InlineData(8082, McpAccess.Path)]
+    public async Task MissingOrChangedConfigurationRejectsPreviouslyValidRequests(int port, string target)
     {
         var context = new DefaultHttpContext();
         context.SetEndpoint(new Endpoint(_ => Task.CompletedTask, null, "MCP"));
         context.Connection.LocalPort = port;
         context.Request.Method = HttpMethods.Post;
         context.Request.Host = new HostString(Host);
-        context.Request.Path = McpAccess.Path;
-        context.Features.Get<IHttpRequestFeature>()!.RawTarget = McpAccess.Path;
+        context.Request.Path = target;
+        context.Features.Get<IHttpRequestFeature>()!.RawTarget = target;
         context.Request.Headers["CF-Connecting-IP"] = "192.0.2.10";
         context.Request.Headers["X-Forwarded-Proto"] = "https";
+        await McpIngress.RouteConnector(context, _ => Task.CompletedTask);
+        Assert.Equal(McpAccess.Path, context.Request.Path.Value);
+        Assert.Equal(target, context.Features.Get<IHttpRequestFeature>()!.RawTarget);
         Assert.True(new McpIngress(Host).Validate(context));
         Assert.Throws<ApiErrorException>(() => new McpIngress(null).Validate(context));
         Assert.Throws<ApiErrorException>(() => new McpIngress("other.example.com").Validate(context));
 
         context.Connection.LocalPort = 8443;
         context.Request.Host = new HostString("localhost", 7443);
+        Assert.Throws<ApiErrorException>(() => new McpIngress(Host).Validate(context));
+    }
+
+    [Theory]
+    [InlineData(7443, "POST", "/", "/")]
+    [InlineData(8443, "GET", "/", "/")]
+    [InlineData(8081, "GET", "/", "/")]
+    [InlineData(8082, "POST", "/", "/?name=value")]
+    [InlineData(8081, "POST", "/", "/%2e/")]
+    [InlineData(8082, "POST", "/api/mcp", "/api/mcp?query=1")]
+    [InlineData(8082, "POST", "/api/mcp/", "/api/mcp/")]
+    [InlineData(8081, "POST", "/api/session", "/api/session")]
+    public async Task RejectsForwardedLocalRequestsAndUnexpectedConnectorTargets(
+        int port,
+        string method,
+        string path,
+        string target
+    )
+    {
+        var context = new DefaultHttpContext();
+        context.Connection.LocalPort = port;
+        context.Request.Method = method;
+        context.Request.Host = new HostString(Host);
+        context.Request.Path = path;
+        context.Features.Get<IHttpRequestFeature>()!.RawTarget = target;
+        context.Request.Headers["CF-Connecting-IP"] = "192.0.2.10";
+        context.Request.Headers["X-Forwarded-Proto"] = "https";
+        context.SetEndpoint(new Endpoint(_ => Task.CompletedTask, null, "MCP"));
+
+        await McpIngress.RouteConnector(context, _ => Task.CompletedTask);
+
+        Assert.Equal(path, context.Request.Path.Value);
         Assert.Throws<ApiErrorException>(() => new McpIngress(Host).Validate(context));
     }
 

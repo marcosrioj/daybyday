@@ -65,7 +65,7 @@ async function fixtures(context: BrowserContext, connected = true, configured = 
       return ok({
         enabled: false,
         keyId: null,
-        remoteEndpoint: "https://example.invalid/api/mcp",
+        remoteEndpoint: "https://example.invalid",
         scopes: [],
       });
     if (path === "/api/activity" || path.startsWith("/api/questions")) {
@@ -171,7 +171,7 @@ for (const width of [360, 768, 1440]) {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator(".title")).toBeFocused();
     await page.keyboard.press("Control+k");
-    await expect(page.getByRole("dialog").getByRole("textbox")).toBeFocused();
+    await expect(page.getByRole("dialog").getByRole("combobox")).toBeFocused();
     await page.keyboard.press("Escape");
     expect(
       await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)),
@@ -199,7 +199,7 @@ for (const width of [360, 768, 1440]) {
       await page.getByRole("button", { name: "Browse tags" }).click();
       await page
         .getByRole("region", { name: "Browse by tag" })
-        .getByRole("button", { name: /^work/ })
+        .getByRole("option", { name: /^work/ })
         .click();
       await expect(page.getByRole("button", { name: "Remove filter work" })).toBeVisible();
       await expect(page.getByText("Updated via API", { exact: true })).toHaveCount(0);
@@ -209,6 +209,8 @@ for (const width of [360, 768, 1440]) {
     await page.getByRole("button", { name: "MCP access" }).click();
     await expect(page.getByText("No active key")).toBeVisible();
     await expect(page.getByText("Saved", { exact: true })).toHaveCount(0, { timeout: 7500 });
+    await expect(page.getByText("https://example.invalid", { exact: true })).toBeVisible();
+    await expect(page.getByText("https://localhost:7443/api/mcp", { exact: true })).toBeVisible();
     await shot("mcp");
     await go("Today");
     await expect(title).toBeVisible();
@@ -291,7 +293,7 @@ test("task completion, undo, details and private local search", async ({ context
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.keyboard.press("Control+k");
-  await page.getByRole("dialog").getByRole("textbox").fill("journal");
+  await page.getByRole("dialog").getByRole("combobox").fill("journal");
   await expect(page.getByRole("dialog").getByText("Appointment", { exact: true })).toBeVisible();
   expect(page.url()).not.toContain("journal");
 });
@@ -539,7 +541,7 @@ test("Google Calendar owns event creation, search, edits and confirmed deletion"
   await editor.getByRole("button", { name: "Save to Google Calendar" }).click();
   await expect(page.getByText("Concert", { exact: true })).toBeVisible();
   await page.keyboard.press("Control+k");
-  await editor.getByRole("textbox").fill("concert");
+  await editor.getByRole("combobox").fill("concert");
   await editor.getByText("Concert", { exact: true }).click();
   await editor.getByLabel("Title").fill("Concert rehearsal");
   await editor.getByRole("button", { name: "Save to Google Calendar" }).click();
@@ -718,7 +720,7 @@ test("questions, answers and tags work with Google disconnected", async ({ page,
   await fixtures(context, false, false);
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  const input = (name: string) => page.getByRole("textbox", { name, exact: true });
+  const input = (name: string) => page.getByLabel(name, { exact: true });
   await button("Questions").click();
   const title = "Which days are good for a workshop?";
   const answer = "Allow <b>Tuesday</b> afternoons only.";
@@ -736,10 +738,10 @@ test("questions, answers and tags work with Google disconnected", async ({ page,
   await button("Save question").click();
   await expect(button(title)).toBeVisible();
   const directory = page.getByRole("region", { name: "Browse by tag" });
-  await expect(directory.getByRole("button", { name: /^work\s*4$/ })).toBeVisible();
+  await expect(directory.getByRole("option", { name: /^work\s*4$/ })).toBeVisible();
   await input("Find a tag").fill("STUD");
-  await expect(directory.getByRole("button")).toHaveCount(1);
-  await directory.getByRole("button").click();
+  await expect(directory.getByRole("option")).toHaveCount(1);
+  await directory.getByRole("option").click();
   await button("Unanswered").click();
   await expect(page.locator(".question-list li")).toHaveCount(1);
   await button(title).press("Enter");
@@ -769,6 +771,109 @@ test("questions, answers and tags work with Google disconnected", async ({ page,
   expect(
     await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)),
   ).not.toContain("Tuesday");
+});
+
+test("tag suggestions support creation, reuse, filtering and keyboard navigation", async ({
+  page,
+  context,
+}, info) => {
+  await fixtures(context, false);
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const lookup = (name: string) => page.getByRole("combobox", { name, exact: true });
+  await button("Questions").click();
+  const directory = lookup("Find a tag");
+  await directory.fill("#PlAn");
+  const planning = page.getByRole("option", { name: /^planning\s*2$/ });
+  await expect(planning).toBeVisible();
+  await directory.press("ArrowDown");
+  await expect(directory).toHaveAttribute(
+    "aria-activedescendant",
+    (await planning.getAttribute("id")) as string,
+  );
+  await directory.press("Enter");
+  await expect(button("Remove filter planning")).toBeVisible();
+  await expect(planning).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".question-list li")).toHaveCount(2);
+  await directory.press("Escape");
+  await expect(directory).toHaveValue("");
+  await button("Clear filters").click();
+
+  const search = lookup("Search questions and answers");
+  await search.fill("focus #wor");
+  await expect(page.locator(".question-list li")).toHaveCount(1);
+  await page
+    .locator(".tag-popup")
+    .getByRole("option", { name: /^work\s*3$/ })
+    .click();
+  await expect(search).toHaveValue("focus");
+  await expect(button("Remove filter work")).toBeVisible();
+  await expect(page.locator(".question-list li")).toHaveCount(1);
+  await button("New question").click();
+  const dialog = page.getByRole("dialog");
+  const title = "How do I plan project reviews?";
+  await dialog.getByLabel("Question", { exact: true }).fill(title);
+  const tags = lookup("Tags");
+  await tags.click();
+  await expect(dialog.getByRole("option", { name: /^work/ })).toHaveCount(0);
+  await expect(dialog.getByRole("option", { name: /^meetings/ })).toBeVisible();
+  await tags.fill("e");
+  await expect(dialog.getByRole("option")).toHaveCount(2);
+  await tags.press("ArrowUp");
+  await expect(dialog.getByRole("option").last()).toHaveClass("highlighted");
+  await page.screenshot({ path: info.outputPath("tag-suggestions.png"), animations: "disabled" });
+  await tags.press("Escape");
+  await expect(tags).toBeFocused();
+  await expect(tags).toHaveAttribute("aria-expanded", "false");
+  await tags.fill("personal,".repeat(100) + "#mee");
+  await expect(dialog.getByRole("option", { name: /^meetings/ })).toBeVisible();
+  await tags.fill("Studio, #mee");
+  await expect(dialog.getByRole("option", { name: /^meetings/ })).toBeVisible();
+  await tags.press("ArrowUp");
+  await tags.press("Enter");
+  await expect(tags).toHaveValue("");
+  await expect(button("Remove tag studio")).toBeVisible();
+  await expect(button("Remove tag meetings")).toBeVisible();
+  await button("Save question").click();
+  await button(title).click();
+  await button("Add answer").click();
+  await tags.fill("focus");
+  await dialog.getByRole("option", { name: /^focus/ }).click();
+  await button("Save changes").click();
+  await expect(
+    page
+      .locator(".question-list li")
+      .filter({ hasText: title })
+      .getByRole("button", { name: "Filter by focus" }),
+  ).toBeVisible();
+});
+
+test.describe("Mobile tag suggestions", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 700 }, colorScheme: "dark" });
+  test("support taps and tolerate an unavailable directory", async ({ page, context }) => {
+    await fixtures(context, false);
+    await page.goto("/");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await button("Menu").tap();
+    await button("Questions").tap();
+    await button("Browse tags").tap();
+    await page.getByRole("combobox", { name: "Find a tag" }).fill("work");
+    await page.getByRole("option", { name: /^work/ }).tap();
+    await expect(button("Remove filter work")).toBeVisible();
+    await button("New question").tap();
+    const tags = page.getByRole("combobox", { name: "Tags", exact: true });
+    await tags.fill("err");
+    await page.getByRole("option", { name: /^errands/ }).tap();
+    await expect(button("Remove tag errands")).toBeVisible();
+    await page.route("**/api/questions/tags?*", (route) => route.fulfill({ status: 503 }));
+    await tags.fill("new-tag");
+    await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Tags unavailable");
+    await tags.press("Enter");
+    await expect(button("Remove tag new-tag")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      360,
+    );
+  });
 });
 
 test("question editor keeps the draft while a concurrent MCP change is reviewed", async ({
@@ -923,4 +1028,26 @@ test("MCP permissions, key rotation and revocation work without Google", async (
   await button("Revoke key").click();
   await confirm.click();
   await expect(page.getByText("No active key")).toBeVisible();
+});
+
+test("workspace search opens questions by tag from any page", async ({ page, context }) => {
+  await fixtures(context, false);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Questions", exact: true })).toBeVisible();
+  for (const term of ["focus #wor", "#pla"]) {
+    await page.keyboard.press("Control+k");
+    const dialog = page.getByRole("dialog", { name: "Search" });
+    const search = dialog.getByRole("combobox");
+    await expect(search).toBeFocused();
+    await search.fill(term);
+    await expect(dialog.getByRole("option")).toHaveCount(1);
+    await search.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    const focus = term.startsWith("focus");
+    await expect(
+      page.getByRole("button", { name: "Remove filter " + (focus ? "work" : "planning") }),
+    ).toBeVisible();
+    await expect(page.locator(".question-list li")).toHaveCount(focus ? 1 : 2);
+    expect(page.url()).not.toContain(term);
+  }
 });

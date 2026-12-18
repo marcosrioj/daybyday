@@ -1,6 +1,6 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Knowledge.Business.Question.Commands;
 using DayByDay.Knowledge.Business.Question.Commands.CreateQuestion;
+using DayByDay.Knowledge.Business.Question.Persistence;
 using DayByDay.Knowledge.Business.Question.Queries.ListQuestions;
 using DayByDay.Knowledge.Business.Question.Queries.ListTags;
 using DayByDay.Knowledge.Common.Persistence.DbContext;

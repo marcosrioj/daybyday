@@ -26,9 +26,18 @@ Within a module, `Common/Domain` holds shared rules and `Common/Persistence` own
 1. Identify the feature that owns the behaviour. For a new feature, create a physical project and place it in the appropriate solution folder. Reference it directly from the [host](../../dotnet/DayByDay.Api.Host/DayByDay.Api.Host.csproj) and [tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/DayByDay.Common.Infrastructure.Test.IntegrationTest.csproj). Register services and handlers in `Extensions/ServiceCollectionExtensions.cs`. Keep versions in [Directory.Packages.props](../../Directory.Packages.props) and update the affected lockfiles.
 2. Define each contract in its own file under `DayByDay.Models.<Module>/Dtos/<Feature>`. Give create, update and read operations distinct DTOs. Each write request declares its fields directly without inheritance. Persist and return instants in UTC with a `Utc` suffix. Use `DateOnly` for dates without a time. The frontend formats instants for the selected time zone.
 3. Map the route and HTTP result in `Controllers`. Inject the interface from `Abstractions`. In `Service`, start an activity with a constant name and dispatch a single MediatR request, propagating the cancellation token. [Feature telemetry](../../dotnet/DayByDay.Common.Infrastructure.Telemetry/FeatureTelemetry.cs) uses the `DayByDay.Business` source. Keep content, personal identifiers and credentials out of spans.
-4. Keep each request and handler together in `Commands/<Action>` or `Queries/<Action>`. For example, [GetActivity](../../dotnet/DayByDay.Security.Business.Session/Activity/Queries/GetActivity) contains the bounded activity query and its handler. Extract long phases into focused methods or collaborators in the action folder. Shared pure rules belong in `Common.Domain/BusinessRules/<Feature>`.
+4. Keep each request and handler together in `Commands/<Action>` or `Queries/<Action>`. For example, [GetActivity](../../dotnet/DayByDay.Security.Business.Session/Activity/Queries/GetActivity) contains the bounded activity query and its handler. Follow the [CQRS folder conventions](#cqrs-folders) for supporting code.
 5. For a client-correctable error, throw `ApiErrorException` with a stable code. The [middleware](../../dotnet/DayByDay.Api.Host/Middleware/ApiErrorHandlingMiddleware.cs) adds the request correlation ID. Map known codes to English messages in the [web client](../../apps/web/src/platform/api.ts) and avoid displaying server diagnostics. See the [HTTP reference](README.md#response-contracts) for response codes.
 6. Add cases in `Tests/<Feature>` and cover observable behaviour in the [HTTP checks](../../tests/http_checks.py). For contract changes, export the server's OpenAPI document and [regenerate the frontend types](../frontend/README.md#update-the-api-contract). Update the owning guide with a synthetic example and the tests that verify it.
+
+## CQRS folders
+
+The [architecture tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/ArchitectureTests.cs) reserve `Commands` and `Queries` for registered MediatR requests and their handlers. Keep supporting files outside both trees, within the feature that owns the behaviour.
+
+- [Persistence](../../dotnet/DayByDay.Knowledge.Business.Question/Persistence) coordinates question writes and updates tag links.
+- [Projections](../../dotnet/DayByDay.Knowledge.Business.Question/Projections) maps stored questions to the read contract.
+- [BusinessRules](../../dotnet/DayByDay.Knowledge.Business.Question/BusinessRules) validates input and search filters. Put pure rules shared across features in `Common.Domain/BusinessRules/<Feature>`.
+- [Evaluation](../../dotnet/DayByDay.Automation.Business.Run/Evaluation/RunEvaluation.cs) calculates the summary for each routine.
 
 ## Writes, reads and persistence
 

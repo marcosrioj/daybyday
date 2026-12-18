@@ -2,17 +2,17 @@
 
 The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production build on loopback and intercepts API and sign-in requests. All records and accounts are synthetic. The [verification record](../verification.md) distinguishes browser checks from host and provider tests.
 
-| Scenario          | What the browser tests exercise                                                                                                                                                                                     |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Local entry       | Opens Today immediately. Disconnected users can reach Questions, Settings, Activity and MCP controls.                                                                                                               |
-| Google            | Web application client file validation, same-tab connection through a simulated Google page, callback status handling and confirmed disconnection.                                                                  |
-| MCP               | Local and remote endpoint display, default scopes, confirmation, one-time copy fallback, key rotation and revocation.                                                                                               |
-| Responsive layout | First use, Today, editor, calendar, Questions, routines, Activity and settings at 360, 768 and 1440 px. The 768 px test uses dark mode. Enlarged text is checked separately at 720 × 450 px.                        |
-| Keyboard          | Enter saves a task. Escape dismisses the editor or activity dialog and restores focus. Ctrl + K opens the search field. Mobile navigation and calendar views work by keyboard.                                      |
-| Planning          | Selecting a list, completing and undoing tasks, paginating and filtering records, creating, editing and deleting events, conflicts and disconnected provider handling.                                              |
-| Questions         | Tag browsing and counts, combined search and filters, editing and deletion, keyboard focus, concurrent MCP changes, opt-in permissions and plain text answers with Google disconnected.                             |
-| Activity          | Combined filters, pagination, opening an interaction, appending details, preserving a rejected draft and displaying markup as plain text.                                                                           |
-| Appearance        | System, Light and Dark choices. An explicit choice survives reload. System removes the override. The [component tests](../../apps/web/tests/web.test.tsx) check 12 text and background combinations in both themes. |
+| Scenario          | What the browser tests exercise                                                                                                                                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local entry       | Opens Today immediately. Disconnected users can reach Questions, Settings, Activity and MCP controls.                                                                                                                                             |
+| Google            | Web application client file validation, same-tab connection through a simulated Google page, callback status handling and confirmed disconnection.                                                                                                |
+| MCP               | Local and remote endpoint display, default scopes, confirmation, one-time copy fallback, key rotation and revocation.                                                                                                                             |
+| Responsive layout | First use, Today, editor, calendar, Questions, routines, Activity and settings at 360, 768 and 1440 px. The 768 px test uses dark mode. Enlarged text is checked separately at 720 × 450 px.                                                      |
+| Keyboard          | Enter saves a task. Escape dismisses suggestions before closing an editor. Ctrl + K opens workspace search. Choosing a tag opens Questions and keeps the preceding words as a text filter. Mobile navigation and calendar views work by keyboard. |
+| Planning          | Selecting a list, completing and undoing tasks, paginating and filtering records, creating, editing and deleting events, conflicts and disconnected provider handling.                                                                            |
+| Questions         | Tag suggestions and counts in search, browsing and editing, pasted lists, keyboard selection, phone layouts, unavailable suggestions, concurrent MCP changes and opt-in permissions with Google disconnected.                                     |
+| Activity          | Combined filters, pagination, opening an interaction, appending details, preserving a rejected draft and displaying markup as plain text.                                                                                                         |
+| Appearance        | System, Light and Dark choices. An explicit choice survives reload. System removes the override. The [component tests](../../apps/web/tests/web.test.tsx) check 12 text and background combinations in both themes.                               |
 
 ## Chromium captures
 
@@ -25,6 +25,8 @@ The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production b
 ![Today at 1440 pixels with Google Tasks and overlapping calendar events](today.png)
 
 ![Questions with answer previews, update sources and tag counts](questions.png)
+
+![Keyboard selection in existing tag suggestions while creating a question](tag-suggestions.png)
 
 ![Questions filtered by the work tag on a 360 pixel screen](questions-mobile.png)
 

@@ -135,7 +135,7 @@ class InfrastructureTests(unittest.TestCase):
             self.assertEqual(cli.read(token).decode(), first)
             self.assertEqual(cli.read(host), b"mcp.example.com")
             cli.tunnel(argparse.Namespace(action="status"))
-            self.assertIn("https://mcp.example.com/api/mcp", str(output.call_args_list))
+            output.assert_any_call("External MCP only: https://mcp.example.com via http://app:8081")
             configure.hostname = "new.example.com"
             with self.assertRaises(SystemExit):
                 cli.tunnel(configure)
@@ -168,7 +168,7 @@ class InfrastructureTests(unittest.TestCase):
             response.getheader.return_value = 'Bearer realm="DayByDay"'
             cli.check_tunnel("mcp.example.com")
             connect.return_value.request.assert_called_once_with(
-                "POST", "/api/mcp", body=b"{}", headers={"Content-Type": "application/json"}
+                "POST", "/", body=b"{}", headers={"Content-Type": "application/json"}
             )
             self.assertEqual(connect.call_args.args, ("mcp.example.com",))
             self.assertTrue(connect.call_args.kwargs["context"].check_hostname)
@@ -179,6 +179,9 @@ class InfrastructureTests(unittest.TestCase):
                     cli.check_tunnel("mcp.example.com")
             self.assertEqual(connect.return_value.request.call_count, 5)
             self.assertEqual(connect.return_value.close.call_count, 5)
+            response.status = 404
+            with self.assertRaisesRegex(SystemExit, "POST / returned 404"):
+                cli.check_tunnel("mcp.example.com")
             connect.return_value.request.side_effect = cli.socket.gaierror()
             with self.assertRaisesRegex(SystemExit, "Local DNS"):
                 cli.check_tunnel("mcp.example.com")
