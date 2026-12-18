@@ -2,7 +2,7 @@
 
 DayByDay is a local personal organizer for Linux and macOS. Tasks, events, notes and routines work without an external account.
 
-[First installation](#first-installation) · [Create my vault](#create-my-vault) · [Lost setup code](#lost-setup-code) · [Individual commands](#individual-commands)
+[First installation](#first-installation) · [Create my vault](#create-my-vault) · [Setup code and recovery key](#setup-code-and-recovery-key) · [Individual commands](#individual-commands)
 
 **Already running?** Open **[https://localhost:7443/](https://localhost:7443/)**. Use HTTPS and the hostname `localhost`. Docker's IP address will fail the local access checks.
 
@@ -15,7 +15,7 @@ From the repository root, run the [guided installer](docs/operations/README.md#g
 ```
 
 1. Approve any missing host tools. Choose separate private folders for your recovery kit and encrypted backups. Both can be on this computer.
-2. Save the **setup code** and fingerprints before pressing Return. [Configure browser trust](docs/operations/README.md#trust-https) using the certificate fingerprint.
+2. The terminal shows the **setup code** once. [Configure browser trust](docs/operations/README.md#trust-https) using the certificate fingerprint and press Return to start DayByDay.
 3. Wait for the HTTPS check, then open [https://localhost:7443/](https://localhost:7443/). Setup has already started the services.
 
 Setup restores dependencies, publishes .NET in Release, packages the production frontend and applies EF Core migrations. Docker runs PostgreSQL, the app and the encrypted backup worker. The app hosts the Watchdog, routine scheduler and [local MCP](docs/integrations/mcp.md). You do not need a host .NET SDK or Node.js.
@@ -24,28 +24,34 @@ Setup restores dependencies, publishes .NET in Release, packages the production 
 
 | Field | What to enter |
 |---|---|
-| **Setup code** | The 64 characters printed immediately below “Save this one-time setup code temporarily in your password manager.” [Lost it?](#lost-setup-code) |
-| **Vault recovery key** | The full line inside the file named `key` in your recovery kit. The default path is `~/DayByDay/kit/key`. Open it in a private local viewer. Never enter `identity` in the browser. |
+| **Setup code** | The 64-character code printed by the installer or [generated before registration](#setup-code-and-recovery-key). |
+| **Vault recovery key** | The contents of the file named `key` in the selected kit folder. The default path is `~/DayByDay/kit/key`. |
 | **Passphrase** | Choose a unique phrase of 16–256 characters with at least six distinct characters. Use a different phrase from your computer password. |
 | **Repeat passphrase** | Enter the same phrase again. |
 
-Select **Create and open**. Discard the setup code. **Save the MCP key when shown.** It reads today's counts until replaced or revoked under **Settings → MCP access**. The vault must be unlocked for MCP access. [Remote access through Cloudflare Tunnel](docs/integrations/cloudflare-tunnel.md) is optional and exposes only MCP.
+Select **Create and open**. The browser shows the MCP key once. It reads today's counts until replaced or revoked under **Settings → MCP access**. The vault must be unlocked for MCP access. [Remote access through Cloudflare Tunnel](docs/integrations/cloudflare-tunnel.md) is optional and exposes only MCP.
 
-## Lost setup code
+## Setup code and recovery key
 
-**Before creating the vault**, run `./setup.sh` again. If the app is running, answer **n** to restarting, then **y** to generating a replacement code. Select the original kit folder. The installer checks the recovery key and displays a new code once. The previous code stops working.
+**Before vault creation**, run `./daybyday setup-code` with the app running. The same menu appears when you rerun `./setup.sh` and answer **n** to the deployment prompt.
 
-For the same operation on a running app without the installer, use the following command. Substitute your kit folder if you moved it.
+| Choice | Result |
+|---|---|
+| **0** or Return | Keep the current setup code and recovery key. |
+| **1** | Verify the selected kit's `key` file and issue a new setup code. |
+| **2** | Generate a recovery kit in a new or empty folder and display a new setup code. No previous key is required. |
+
+To generate a new key directly, choose a new or empty folder and confirm when prompted.
 
 ```sh
-./daybyday setup-code --kit "$HOME/DayByDay/kit"
+./daybyday setup-code --new-kit "$HOME/DayByDay/kit"
 ```
 
-**Missing `key`?** [Restore the original kit](docs/operations/README.md#replace-a-lost-setup-code) first. Replacing a setup code cannot recreate a recovery key. **Already created the vault?** Unlock it with your passphrase.
+Generating a [new kit](docs/operations/README.md#setup-code-and-recovery-key) briefly restarts the app. The old code and key stop working for registration. Enter the new code and the contents of the new `key` file in the [two browser fields](#create-my-vault). Once a vault exists, these setup options are unavailable.
 
 ## Individual commands
 
-These are independent operations. Run only the one you need. The examples use the default folders.
+Run only the command you need. The examples use the default folders. See [what each prompt asks for](docs/operations/README.md#terminal-inputs) or run `./daybyday COMMAND --help`, for example `./daybyday setup-code --help`.
 
 | Goal | Command |
 |---|---|
@@ -58,7 +64,8 @@ These are independent operations. Run only the one you need. The examples use th
 | Start the installed release, including migrations | `./daybyday up` |
 | Find the web address and check services and MCP | `./daybyday status` |
 | Verify the vault recovery key offline without displaying it | `./daybyday check-key --kit "$HOME/DayByDay/kit"` |
-| Replace a lost setup code before vault creation | `./daybyday setup-code --kit "$HOME/DayByDay/kit"` |
+| Issue a new setup code with the existing recovery key | `./daybyday setup-code --kit "$HOME/DayByDay/kit"` |
+| Generate a new recovery kit and setup code | `./daybyday setup-code --new-kit "$HOME/DayByDay/kit"` |
 | Lock the vault | `./daybyday lock` |
 | Queue a backup after vault creation | `./daybyday backup` |
 | Stop services while preserving the installation | `./daybyday down` |

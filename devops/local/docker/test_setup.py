@@ -61,16 +61,26 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("setup.sh", result.stdout)
         self.assertIn("--prerequisites-only", result.stdout)
+        self.assertIn("folder containing the file named key", result.stdout)
         for name in ("probes", "changes"):
             self.assertFalse((self.home / name).exists())
 
     def test_prerequisites_only_checks_plugins_without_launching_daybyday(self):
         status, output = self.launch("--prerequisites-only")
         self.assertEqual(status, 0, output)
+        self.assertIn("Host tools only", output)
+        self.assertIn("skips the DayByDay build and startup", output)
         self.assertIn("Host tools are ready", output)
+        self.assertIn("./daybyday doctor", output)
+        self.assertIn("Run ./setup.sh", output)
         self.assertNotIn("daybyday start", output)
         self.assertEqual((self.home / "probes").read_text().splitlines(),
                          ["docker compose version", "docker buildx version"])
+        executable(self.bin / "docker", 'test "$1" = compose')
+        status, output = self.launch("--prerequisites-only")
+        self.assertNotEqual(status, 0, output)
+        self.assertIn("Install the Docker Buildx plugin and rerun ./setup.sh --prerequisites-only", output)
+        self.assertNotIn("daybyday start", output)
 
     def test_prerequisites_only_stops_when_a_package_is_declined(self):
         self.env.update(SYSTEM="Darwin", CPU="arm64")
@@ -90,6 +100,10 @@ class LauncherTests(unittest.TestCase):
     def test_linux_starts_from_another_directory(self):
         status, output = self.launch()
         self.assertEqual(status, 0, output)
+        self.assertIn("Guided production setup", output)
+        self.assertIn("Python 3.10+", output)
+        self.assertIn("OpenSSL 3", output)
+        self.assertIn("Docker Engine 28+", output)
         self.assertIn("daybyday start", output)
         probes = (self.home / "probes").read_text().splitlines()
         self.assertIn("docker compose version", probes)
@@ -111,6 +125,49 @@ class LauncherTests(unittest.TestCase):
         self.assertNotEqual(status, 0, output)
         self.assertIn("openssl", output.lower())
         self.assertIn("cancelled", output.lower())
+        self.assertNotIn("daybyday start", output)
+
+    def test_linux_return_declines_the_listed_packages_before_sudo(self):
+        executable(self.bin / "python3", "exit 1")
+        executable(self.bin / "dnf", "exit 1")
+        (self.bin / "docker").unlink()
+        status, output = self.launch(answer=b"\n")
+        self.assertNotEqual(status, 0, output)
+        self.assertIn("Docker CLI was not found", output)
+        self.assertIn("sudo may ask for your system password", output)
+        self.assertIn("press Return to cancel setup", output)
+        self.assertIn("Install python3 moby-engine docker-compose docker-buildx with sudo dnf? [y/N]", output)
+        self.assertIn("Setup cancelled", output)
+        self.assertNotIn("daybyday start", output)
+
+    def test_invalid_answer_repeats_prompt_without_installing(self):
+        executable(self.bin / "openssl", "exit 1")
+        executable(self.bin / "apt-get", "exit 1")
+        status, output = self.launch(answer=b"maybe\nn\n")
+        self.assertNotEqual(status, 0, output)
+        self.assertIn("Please type y or n.", output)
+        self.assertEqual(output.count("Use sudo to refresh APT package lists and install openssl? [y/N]"), 2)
+        self.assertIn("Setup cancelled", output)
+        self.assertNotIn("daybyday start", output)
+
+    def test_macos_missing_plugins_require_approval_then_a_recheck(self):
+        self.env["SYSTEM"] = "Darwin"
+        executable(self.bin / "docker", 'test -f "$HOME/opened"')
+        executable(self.bin / "open", 'echo "$*" > "$HOME/opened"')
+        status, output = self.launch(answer=b"n\n")
+        self.assertNotEqual(status, 0, output)
+        self.assertIn("Docker Compose or Buildx is unavailable", output)
+        self.assertIn("Open Docker Desktop now? [y/N]", output)
+        self.assertFalse((self.home / "opened").exists())
+        status, output = self.launch(answer=b"yes\n\n")
+        self.assertEqual(status, 0, output)
+        self.assertEqual((self.home / "opened").read_text().strip(), "-a Docker")
+        self.assertIn("Press Return here to recheck the plugins", output)
+        self.assertIn("daybyday start", output)
+        (self.home / "opened").unlink()
+        status, output = self.launch(answer=b"y\nn\n")
+        self.assertNotEqual(status, 0, output)
+        self.assertIn("Setup cancelled", output)
         self.assertNotIn("daybyday start", output)
 
     def test_linux_installs_only_the_missing_package_after_confirmation(self):

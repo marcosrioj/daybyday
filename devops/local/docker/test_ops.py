@@ -66,19 +66,34 @@ class InfrastructureTests(unittest.TestCase):
               patch.object(cli, "generate_identity", return_value=(b"synthetic", b"recipient")),
               patch.object(sys.stdin, "isatty", return_value=True),
               patch.object(sys.stdout, "isatty", return_value=True),
-              patch("builtins.print"),
+              patch("builtins.print") as output,
               patch("builtins.input", side_effect=[str(identifier)]) as prompt,
-              patch.object(cli.getpass, "getpass", return_value="synthetic test phrase")):
+              patch.object(cli.getpass, "getpass", return_value="synthetic test phrase") as phrase):
             cli.setup(argparse.Namespace(kit=kit, backups=copies, hours=6))
             prompt.assert_not_called()
             self.assertNotIn(str(kit), (home / "config.json").read_text())
             moved = kit.rename(self.base / "moved kit")
             for extension in ("age", "json"):
                 (copies / f"{identifier}.{extension}").touch()
-            cli.recovery(argparse.Namespace(
+            promotion = argparse.Namespace(
                 id=identifier, source=copies, kit=moved, promote=True, dry_run=False,
-                new_home=self.base / "new state", new_kit=new_kit, backups=self.base / "new copies"))
+                new_home=self.base / "new state", new_kit=new_kit, backups=self.base / "new copies")
+            (moved / "identity").rename(moved / "missing")
+            with self.assertRaisesRegex(SystemExit, "identity"):
+                cli.recovery(promotion)
+            prompt.assert_not_called()
+            phrase.assert_not_called()
+            (moved / "missing").rename(moved / "identity")
+            cli.recovery(promotion)
             prompt.assert_called_once()
+            self.assertIn("backup ID", prompt.call_args.args[0])
+            self.assertIn(str(identifier), str(output.call_args_list))
+            self.assertIn("16 to 256", str(output.call_args_list))
+            self.assertEqual(phrase.call_count, 2)
+            for question in phrase.call_args_list:
+                self.assertIn("new vault passphrase", question.args[0])
+                self.assertIn("hidden", question.args[0])
+            self.assertNotIn("synthetic test phrase", str(output.call_args_list))
         self.assertEqual(cli.read(new_kit / "key"), cli.read(moved / "key"))
         self.assertEqual(cli.read(new_kit / "identity"), b"synthetic")
 
@@ -103,13 +118,85 @@ class InfrastructureTests(unittest.TestCase):
         cli.write(digest, cli.sha(b"previous"))
         return home, kit, digest
 
+    def new_kit_fixture(self):
+        home, _, _ = self.setup_code_fixture()
+        (home / "backup").mkdir()
+        for directory in ("app", "backup"):
+            cli.write(home / directory / "verify.pem", b"public")
+        cli.write(home / "backup/recipient", b"previous recipient")
+        conf = dict(backups=str(self.base / "backups"), project="daybyday-" + "0" * 16, hours=6,
+                    recipient=cli.sha(b"previous recipient"))
+        (home / "config.json").write_text(json.dumps(conf))
+        return home, conf
+
+    def test_new_kit_command_does_not_need_the_previous_kit(self):
+        home, conf = self.new_kit_fixture()
+        new = self.base / "new kit"
+        with (patch.object(cli, "HOME", home), patch.object(cli, "load", return_value=conf),
+              patch.object(sys, "argv", ["daybyday", "setup-code", "--new-kit", str(new)]),
+              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
+              patch.object(cli, "local_docker"), patch.object(cli, "running_services", return_value={"app", "backup", "postgres"}),
+              patch.object(cli, "generate_identity", return_value=(b"new identity", b"new recipient")),
+              patch.object(cli, "require_uninitialized"), patch.object(cli, "wait_for_tls", return_value=False),
+              patch.object(cli, "compose") as compose, patch("builtins.print") as output,
+              patch("builtins.input", return_value="y") as prompt):
+            cli.main()
+            prompt.assert_called_once()
+            self.assertIn("Generate a new recovery kit", prompt.call_args.args[0])
+            self.assertEqual(compose.call_args_list[0], call("restart", "--no-deps", "app"))
+            self.assertIn("backup", compose.call_args.args)
+            self.assertEqual(cli.read(new / "identity"), b"new identity")
+            self.assertEqual(cli.read(new / "verify.sha256").decode(), cli.sha(cli.read(new / "verify.pem")))
+            cli.check_recovery_key(new)
+            self.assertEqual(cli.read(home / "backup/recipient"), b"new recipient")
+            self.assertEqual(json.loads(cli.read(home / "config.json")), {**conf, "recipient": cli.sha(b"new recipient")})
+            self.assertEqual(os.environ["DAY_RECIPIENT_ID"], cli.sha(b"new recipient"))
+            self.assertNotIn("new identity", str(output.call_args_list))
+            self.assertNotIn(cli.read(new / "key").decode(), str(output.call_args_list))
+            self.assertNotIn(str(new), (home / "config.json").read_text())
+
+    def test_new_kit_decline_and_unsafe_locations_do_not_change_files(self):
+        home, conf = self.new_kit_fixture()
+        new = self.base / "new"
+        with (patch.object(cli, "HOME", home), patch.object(cli, "load", return_value=conf),
+              patch("builtins.print"), patch("builtins.input", return_value="") as prompt,
+              patch.object(cli, "local_docker") as docker):
+            for target in (home / "kit", Path(conf["backups"]) / "kit", self.base / "moved kit"):
+                with self.subTest(target=target), self.assertRaises(SystemExit):
+                    cli.offer_new_kit(target)
+            prompt.assert_not_called()
+            cli.offer_new_kit(new)
+            self.assertFalse(new.exists())
+            docker.assert_not_called()
+            self.assertEqual(cli.read(home / "app/bootstrap.sha256").decode(), cli.sha(b"previous"))
+
+    def test_inflight_registration_and_worker_failure_roll_back_new_kit(self):
+        home, conf = self.new_kit_fixture()
+        new = self.base / "new"
+        before = {p: cli.read(p) for p in home.rglob("*") if p.is_file()}
+        for registered in (True, False):
+            with (self.subTest(registered=registered), patch.object(cli, "HOME", home),
+                  patch.object(cli, "generate_identity", return_value=(b"new identity", b"new recipient")),
+                  patch.object(cli, "compose"), patch.object(cli, "require_uninitialized"),
+                  patch.object(cli, "wait_for_tls", return_value=registered),
+                  patch.object(cli, "refresh_backup_worker", side_effect=[OSError(), None]) as refresh):
+                with self.assertRaises(SystemExit if registered else OSError):
+                    cli.activate_new_kit(new, conf)
+                self.assertEqual({p: cli.read(p) for p in home.rglob("*") if p.is_file()}, before)
+                self.assertFalse(any(new.iterdir()))
+                if registered:
+                    refresh.assert_not_called()
+                else:
+                    self.assertEqual(refresh.call_count, 2)
+                    refresh.assert_called_with(conf)
+
     def test_guided_setup_reissues_only_for_an_unfinished_repeat_installation(self):
         home, kit, digest = self.setup_code_fixture()
         running = {"app", "postgres", "backup"}
         with (patch.object(cli, "HOME", home), patch.object(cli, "running_services", return_value=running),
               patch.object(cli, "require_uninitialized") as recheck, patch("builtins.print") as output,
               patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
-              patch("builtins.input", side_effect=["", "y", str(kit)]) as prompt):
+              patch("builtins.input", side_effect=["", "1", str(kit), "y"]) as prompt):
             cli.show_launch_result(True, existing=True)
             cli.show_launch_result(False, existing=False)
             prompt.assert_not_called()
@@ -118,7 +205,9 @@ class InfrastructureTests(unittest.TestCase):
             recheck.assert_not_called()
             cli.show_launch_result(False, existing=True)
             recheck.assert_called_once()
-            self.assertEqual(prompt.call_count, 3)
+            self.assertEqual(prompt.call_count, 4)
+            self.assertIn("Recovery kit folder (existing)", prompt.call_args_list[2].args[0])
+            self.assertIn("Generate a replacement setup code?", prompt.call_args_list[3].args[0])
             codes = [str(item.args[0]) for item in output.call_args_list if len(str(item.args[0])) == 64]
             self.assertEqual(len(codes), 1)
             self.assertRegex(codes[0], r"^[0-9a-f]{64}$")
@@ -145,7 +234,7 @@ class InfrastructureTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "private file"):
                 cli.main()
             key.rename(kit / "other")
-            with self.assertRaisesRegex(SystemExit, "Restore the original"):
+            with self.assertRaisesRegex(SystemExit, "no 'key' file"):
                 cli.main()
             key.symlink_to(kit / "other")
             with self.assertRaisesRegex(SystemExit, "private file"):
@@ -172,12 +261,12 @@ class InfrastructureTests(unittest.TestCase):
                 with self.subTest(result=result), self.assertRaises(SystemExit):
                     cli.main()
             self.assertEqual(cli.read(digest), original)
-            self.assertNotIn("password manager", str(output.call_args_list))
+            self.assertNotIn("shown once", str(output.call_args_list))
             state.side_effect = [False, False]
             cli.main()
             tls.assert_called_with(cafile=str(home / "app/ca.crt"))
             self.assertNotEqual(cli.read(digest), original)
-            self.assertIn("password manager", str(output.call_args_list))
+            self.assertIn("shown once", str(output.call_args_list))
 
     def test_setup_code_refuses_redirects_and_preserves_original_on_failure(self):
         home, kit, digest = self.setup_code_fixture()
@@ -191,11 +280,84 @@ class InfrastructureTests(unittest.TestCase):
             tty.return_value = True
             with patch.object(Path, "replace", side_effect=OSError()), self.assertRaises(OSError):
                 cli.offer_setup_code(kit)
-            with self.assertRaisesRegex(SystemExit, "Recovery key missing"):
+            with self.assertRaisesRegex(SystemExit, "folder not found"):
                 cli.offer_setup_code(self.base / "missing")
             self.assertEqual(cli.read(digest), original)
-            self.assertNotIn("password manager", str(output.call_args_list))
+            self.assertNotIn("shown once", str(output.call_args_list))
             self.assertEqual(set(home.iterdir()), {home / "config.json", home / "app"})
+
+    def test_explicit_kit_errors_are_actionable_before_confirmation(self):
+        home, kit, digest = self.setup_code_fixture()
+        empty = self.base / "empty"
+        empty.mkdir()
+        original = cli.read(digest)
+        cases = [(empty, "kit folder is empty"), (kit / "key", "containing folder"),
+                 (self.base / "missing", "folder not found"), (Path("secret-input"), "absolute path")]
+        with (patch.object(cli, "HOME", home), patch.object(cli, "load"),
+              patch.object(cli, "require_uninitialized"), patch("builtins.print") as output,
+              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
+              patch("builtins.input") as prompt):
+            for folder, hint in cases:
+                with (self.subTest(hint=hint), patch.object(sys, "argv", ["daybyday", "setup-code", "--kit", str(folder)]),
+                      self.assertRaisesRegex(SystemExit, hint) as error):
+                    cli.main()
+                self.assertIn("Setup code unchanged", str(error.exception))
+                self.assertNotIn("secret-input", str(error.exception))
+                if folder == empty:
+                    self.assertIn(str(empty / "key"), str(error.exception))
+                    self.assertIn("--new-kit", str(error.exception))
+            prompt.assert_not_called()
+            self.assertIn("only in the browser", str(output.call_args_list))
+            self.assertEqual(cli.read(digest), original)
+
+    def test_interactive_kit_selection_can_retry_then_decline_replacement(self):
+        home, kit, digest = self.setup_code_fixture()
+        original = cli.read(digest)
+        with (patch.object(cli, "HOME", home), patch.object(cli, "load"),
+              patch.object(cli, "default_data_folder", return_value=self.base),
+              patch.object(cli, "require_uninitialized"), patch("builtins.print") as output,
+              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
+              patch.object(sys, "argv", ["daybyday", "setup-code"]),
+              patch("builtins.input", side_effect=["1", "", str(kit), "mistyped", ""]) as prompt):
+            cli.main()
+            self.assertIn("folder not found", str(output.call_args_list))
+            self.assertIn("Verified the vault recovery key", str(output.call_args_list))
+            self.assertIn("Type y for yes", str(output.call_args_list))
+            self.assertNotIn(cli.read(kit / "key").decode(), str(output.call_args_list))
+            self.assertEqual(prompt.call_count, 5)
+            self.assertIn("existing", prompt.call_args_list[1].args[0])
+            self.assertIn("Generate a replacement", prompt.call_args_list[3].args[0])
+            self.assertEqual(cli.read(digest), original)
+
+    def test_check_key_prompts_for_the_existing_folder_only_in_a_terminal(self):
+        home, kit, _ = self.setup_code_fixture()
+        with (patch.object(cli, "HOME", home), patch.object(cli, "load"), patch("builtins.print"),
+              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=False) as tty,
+              patch.object(sys, "argv", ["daybyday", "check-key"]), patch("builtins.input", return_value=str(kit)) as prompt):
+            with self.assertRaisesRegex(SystemExit, "--kit"):
+                cli.main()
+            prompt.assert_not_called()
+            tty.return_value = True
+            cli.main()
+            prompt.assert_called_once()
+            self.assertIn("existing", prompt.call_args.args[0])
+
+    def test_each_command_has_help_and_kit_help_distinguishes_creation_from_reuse(self):
+        parser = cli.command_parser()
+        def check_descriptions(parent):
+            for action in parent._actions:
+                if isinstance(action, argparse._SubParsersAction):
+                    for name, child in action.choices.items():
+                        self.assertTrue(child.description, name)
+                        check_descriptions(child)
+        check_descriptions(parser)
+        with patch("builtins.print"):
+            for command, hint in (("setup", "New or empty"), ("setup-code", "existing recovery kit"),
+                                  ("check-key", "existing recovery kit")):
+                with self.subTest(command=command), patch.object(parser, "exit", side_effect=SystemExit):
+                    with patch.object(sys.stdout, "write") as output, self.assertRaises(SystemExit):
+                        parser.parse_args([command, "--help"])
+                    self.assertIn(hint, " ".join(output.call_args.args[0].split()))
 
     def test_setup_code_does_not_treat_an_invalid_session_as_an_empty_vault(self):
         with (patch.object(cli, "HOME", self.base), patch.object(cli.ssl, "create_default_context"),
@@ -290,8 +452,9 @@ class InfrastructureTests(unittest.TestCase):
               patch.object(cli, "load"),
               patch.object(cli, "local_docker"),
               patch.object(cli, "issue") as issue,
+              patch.object(cli, "show_certificate") as show,
               patch.object(sys.stdin, "isatty", return_value=False) as tty,
-              patch("builtins.print"),
+              patch("builtins.print") as output,
               patch("builtins.input", side_effect=["yes", "RENEW"]) as prompt):
             with self.assertRaisesRegex(SystemExit, "Cancelled"):
                 cli.main()
@@ -300,9 +463,13 @@ class InfrastructureTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "Cancelled"):
                 cli.main()
             issue.assert_not_called()
+            show.assert_not_called()
             self.assertIn("RENEW", prompt.call_args.args[0])
+            self.assertIn("cancel", prompt.call_args.args[0])
+            self.assertIn("browser trust", str(output.call_args_list))
             cli.main()
             issue.assert_called_once_with(self.base / "app")
+            show.assert_called_once_with()
 
     def test_readiness_checks_local_mcp_before_setup_and_while_locked(self):
         for initialized in (False, True):
@@ -462,9 +629,12 @@ class InfrastructureTests(unittest.TestCase):
         token, host = self.base / "tunnel-token", self.base / "tunnel-hostname"
         with (patch.object(cli, "HOME", self.base), patch.object(cli, "compose", return_value=b"") as compose,
               patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
-              patch.object(cli.getpass, "getpass", side_effect=[first, "invalid", second]),
+              patch.object(cli.getpass, "getpass", side_effect=[first, "invalid", second]) as prompt,
               patch("builtins.print") as output):
             cli.tunnel(configure)
+            self.assertIn("Tunnel token", prompt.call_args.args[0])
+            self.assertIn("hidden", prompt.call_args.args[0])
+            self.assertIn("Ctrl+C", prompt.call_args.args[0])
             self.assertEqual(cli.read(token).decode(), first)
             self.assertEqual(cli.read(host), b"mcp.example.com")
             cli.tunnel(argparse.Namespace(action="status"))
@@ -472,6 +642,7 @@ class InfrastructureTests(unittest.TestCase):
             configure.hostname = "new.example.com"
             with self.assertRaises(SystemExit):
                 cli.tunnel(configure)
+            self.assertIn("replaces", str(output.call_args_list))
             self.assertEqual(cli.configured_tunnel(self.base), "mcp.example.com")
             self.assertEqual(cli.read(token).decode(), first)
             cli.tunnel(configure)

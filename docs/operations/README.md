@@ -19,8 +19,8 @@ From the checked-out repository, open a private terminal with recording disabled
 1. Review the host package prompts. The installer checks Python 3.10+, OpenSSL 3, Docker Engine 28+, Compose and Buildx. The first publication downloads dependencies. Docker must be reachable by your user over a local Unix socket.
 2. On a new installation, choose separate private folders for your recovery kit and encrypted backups. Enter an absolute path or use `~/` without shell quotes. Press Return for the suggested locations and the six-hour backup interval. Set `DAY_HOME` before launch if you want a different configuration folder. Keep that setting for future commands.
 3. The [production image](../../devops/local/docker/App.Dockerfile) uses `npm ci` and Vite production mode for the frontend. The backend uses a locked NuGet restore and `dotnet publish -c Release`. The runtime serves the compiled web assets and ASP.NET Core API together with both .NET environment variables set to `Production`. Node, the SDK, source maps and debug symbols stay out of the runtime image.
-4. Save the one-time setup code and fingerprints before pressing Return. [Configure browser trust](#trust-https) after checking the local CA fingerprint. The installer leaves certificate trust under your control. It checks the backup mount, applies EF migrations and grants, starts the services and verifies HTTPS.
-5. When the installer prints [https://localhost:7443](https://localhost:7443), open it and [create the vault](../frontend/README.md#first-use). Enter the passphrase and recovery key only in the trusted web interface. Save the [initial MCP key](../integrations/mcp.md#first-vault-key) shown once in the browser. The installer has already started the services, so skip the manual `up` step below.
+4. The installer displays the setup code once, along with the backup and local CA fingerprints. [Configure browser trust](#trust-https) after checking the local CA fingerprint. Press Return to check the backup mount, apply EF migrations and grants, start the services and verify HTTPS.
+5. When the installer prints [https://localhost:7443](https://localhost:7443), open it and [create the vault](../frontend/README.md#first-use). The browser displays the [initial MCP key](../integrations/mcp.md#first-vault-key) once. The installer has already started the services, so skip the manual `up` step below.
 
 ### Host packages and Docker access
 
@@ -38,23 +38,56 @@ If the installer finds configuration without its PostgreSQL volume, check `docke
 
 If the installer stops, check the reported step and run `./daybyday status` for a configured installation. See [upgrade and recovery](#upgrade-the-application) for migration failures. Preserve the original folders and volume.
 
-### Replace a lost setup code
+### Terminal inputs
 
-Each code is shown once. The app keeps only its SHA-256 digest. You can replace the code while the browser still shows **Create my vault**. Once the vault exists, use **Unlock** with your passphrase. A locked vault already has an owner.
+Use a private terminal. At an interactive folder prompt, type an absolute path or a path starting with `~/`. Spaces are fine. Omit shell quotes and variables such as `$HOME`. On the command line, the shell expands `--kit "$HOME/DayByDay/kit"` before calling DayByDay.
 
-1. Locate the recovery kit you chose at installation. If you moved it, use its current location. If you accidentally deleted it, restore `key`, `identity`, `verify.pem` and `verify.sha256` together from Trash or a protected copy. Keep the folder private (`0700`) and each file private (`0600`). The installer never searches Trash or saves the kit path.
-2. In a private interactive terminal, run `./setup.sh`. When the app is running, answer **n** to **Publish this release and restart the running services?** to keep it running. If stopped, approve startup or run `./daybyday up` first to use the installed release.
-3. When setup confirms that the vault has no owner, answer **y** to **Generate a replacement setup code?** and enter the existing kit folder. Press Return to use the suggested path. Declining keeps the previous code.
-4. Save the replacement immediately. Enter it on [the setup page](https://localhost:7443/) along with the contents of `key` and a new passphrase. The previous code stops working as soon as the replacement succeeds.
+| Prompt or command | What to enter | What happens |
+|---|---|---|
+| Host package or Docker service approval | `y` to allow the stated action, `n` or Return to decline | If the system asks for sudo authorization, use your operating system credentials. |
+| Recovery kit folder (new or empty) | A directory where setup can create files | Setup writes `key`, `identity`, `verify.pem` and `verify.sha256`. |
+| Encrypted backup folder | A separate new or empty directory | The backup worker writes encrypted backups here. |
+| Hours between automatic backups | A whole number from 1 to 168, or Return for 6 | Sets the backup interval in hours. |
+| Publish and restart | `y` to deploy or `n` to keep the running version | A running app can check setup status without restarting. |
+| Missing database volume | Type `INITIALIZE` only for an unfinished first install | This creates an empty database. Check the Docker context first if you already had a vault. |
+| [Setup code and recovery key](#setup-code-and-recovery-key) | `0` or Return to keep both, `1` for a new code, `2` for a new kit and code | Both replacements require confirmation before vault creation. |
+| Recovery kit folder (existing) | The directory containing `key` | DayByDay reads and verifies the file automatically. |
+| `tunnel configure` | The [Cloudflare Tunnel token](../integrations/cloudflare-tunnel.md#connect-the-installation) at the hidden prompt | Saves the local connector settings. Keep your MCP client key separate. |
+| `restore --promote` | Confirm the full backup ID, then enter a new vault passphrase twice | [Promotes a backup](recovery.md#move-to-another-machine-or-promote-a-backup) into a new installation. |
+| `rotate-key` | Your current vault passphrase after the backup check | [Rotates the data key](recovery.md#rotate-the-data-key-offline) and revokes the MCP key. |
+| `renew` | Type `RENEW` to confirm | Replaces the local HTTPS certificate and CA. [Update browser trust](#renew-tls). |
 
-Both checks are also available independently. Substitute the current kit path if needed.
+Hidden prompts suppress typing feedback. Press Ctrl+C to cancel a prompt. Use `./daybyday --help` to list commands and `./daybyday restore --help` for an example of command-specific inputs.
+
+### Setup code and recovery key
+
+These choices apply only while the [local app](https://localhost:7443/) shows **Create my vault**. The CLI checks the vault state over HTTPS. It refuses replacements once an owner exists, even when the vault is locked.
+
+Run `./daybyday setup-code` in a private terminal with the app running. The same menu appears when you rerun `./setup.sh` on an unfinished installation. If the app is running, answer **n** to the deployment prompt to use the installed release. If stopped, approve startup or run `./daybyday up` first.
+
+| Choice | Folder | Result |
+|---|---|---|
+| **0** or Return | None | Keep the current code and kit. |
+| **1** | Existing kit folder (`--kit`) | Verify its `key` file and replace only the setup code after confirmation. The app keeps running. |
+| **2** | New or empty folder (`--new-kit`) | Generate a new recovery key, backup identity and setup code after confirmation. No previous key is required. |
+
+**Generate a new kit and code** with local Docker available. Supply a folder that meets the [installation path requirements](#prepare-the-machine). DayByDay leaves existing kit files untouched.
 
 ```sh
-./daybyday check-key --kit "$HOME/DayByDay/kit"
+./daybyday setup-code --new-kit "$HOME/DayByDay/kit"
+```
+
+DayByDay briefly restarts the app to close pending registration requests and recreates the backup worker with the new encryption recipient. Once the change succeeds, the old recovery key and setup code no longer work for registration.
+
+**Generate a code using the current key** by specifying the existing kit folder.
+
+```sh
 ./daybyday setup-code --kit "$HOME/DayByDay/kit"
 ```
 
-`check-key` works offline. It compares the decoded vault recovery key with this installation's digest without printing the key. It does not check the backup identity or replace a [restore drill](recovery.md#isolated-restore-drill). `setup-code` includes that key check and requires the running app over trusted local HTTPS. It confirms the vault is still uninitialized immediately before replacing the setup code digest. A missing or mismatched key, failed HTTPS check or existing owner stops replacement. The recovery key, backup files and database stay unchanged. If the new code is lost before registration, repeat this procedure.
+Both commands show the new code once in the terminal. Use it in **Setup code** and enter the contents of the selected folder's `key` file in **Vault recovery key**. A failed folder check or declined confirmation leaves the current code and key unchanged.
+
+For a read-only check, `./daybyday check-key --kit "$HOME/DayByDay/kit"` compares the decoded key with the installation's digest offline. It does not display the key or test the backup identity. See [backup verification](recovery.md#isolated-restore-drill) for a full restore drill.
 
 ## Prepare the machine
 
@@ -62,7 +95,7 @@ Both checks are also available independently. Substitute the current kit path if
 2. Use Linux or macOS on amd64 or arm64, a POSIX shell, Python 3.10 or later, OpenSSL 3 and Docker Engine 28 or later with a recent Compose v2 or v5 and BuildKit. The Engine version requirement addresses an [earlier loopback publishing issue](https://docs.docker.com/engine/network/port-publishing/). The first build downloads images, packages, Rubik and tools. Daily local use requires no external login.
 3. On Linux, use a non-root account with access to the local daemon. Bind mounts depend on matching UIDs and GIDs. The diagnostic check rejects [rootless Docker](https://docs.docker.com/engine/security/rootless/) with UID remapping until ACL support has been validated. Keep permissions private when troubleshooting.
 4. On macOS, start Docker Desktop. In **Settings → Resources → File Sharing**, check that Docker can access the configuration, backups and recovery kit folders when needed. Use a current version of Python and put OpenSSL 3 ahead of LibreSSL on `PATH`. Check with `openssl version`. Operation on a Mac still needs validation.
-5. Choose a recovery kit folder with `--kit`. It can be on the same disk as the installation. The CLI requires no external media and does not check disk encryption. The kit contains readable keys. Restrict access and check for automatic syncing. **A single disk failure could destroy both the installation and the kit.** Consider keeping another protected copy of the kit in an independent location.
+5. Choose the recovery kit folder. It can be on the same disk as the installation. The CLI requires no external media and does not check disk encryption.
 6. Use canonical absolute paths outside the repository, without symbolic links. The CLI rejects common sync folder names such as OneDrive and Dropbox. Keep configuration (default `$HOME/.local/share/daybyday`, configurable through `DAY_HOME`), backups and the recovery kit in three separate folders. None can contain another. Setup creates any missing folders. Existing folders must be empty, owned by you and set to mode `0700`. Files are created with mode `0600`.
 
 ## Set up and start DayByDay
@@ -76,11 +109,9 @@ Run these commands from the project root in a private terminal with session reco
 
 The diagnostic command reports architecture, port availability and versions. After setup, it also checks the certificate, free space and backup folder mount. Setup generates a random installation ID and uses protected files to keep secrets out of arguments and `.env` files. Short-lived containers check that the backup worker can write a temporary marker and the app can read it through a read-only mount. **The services stay stopped until you run `./daybyday up`.**
 
-Running `./daybyday setup` again preserves the configuration. If the initial run created the configuration and kit but you missed the code, [replace the setup code](#replace-a-lost-setup-code).
+Running `./daybyday setup` again preserves the configuration. To [generate a new setup code or recovery kit](#setup-code-and-recovery-key), start the app first.
 
-**Save the one-time setup code temporarily in your password manager.** Open the kit's `key` file in a trusted local viewer that keeps no history. Enter its contents in the web interface only when creating the vault. Reserve the `identity` file for recovery. Store the SHA-256 fingerprint of the backup verification key separately from the kit.
-
-**If you already have a kit**, you can move the entire folder while preserving permissions. The configuration does not store its path. Supply the new path to `--kit` during restore or data key rotation. There is no need to repeat setup.
+The configuration does not store the kit path. Pass the current folder to `--kit` for verification, restore or data key rotation.
 
 ### Trust HTTPS
 
@@ -119,7 +150,7 @@ The `app` container starts [DayByDay.Operations.Worker.Business.Watchdog](../../
 | `./daybyday doctor` | Checks local conditions without reading business records. An occupied port is normal while the app runs. |
 | `./daybyday status` | Lists services and the last local restore drill. When the app runs, it shows the browser URL, identifies the hosted workers and checks local MCP. When PostgreSQL runs, it lists up to five recent backup requests. |
 | `./daybyday check-key --kit "$HOME/DayByDay/kit"` | Checks the recovery key against this installation offline. |
-| `./daybyday setup-code --kit "$HOME/DayByDay/kit"` | [Replaces the one-time code](#replace-a-lost-setup-code) after confirmation, only before registration. |
+| `./daybyday setup-code` | [Choose whether to generate a setup code or a complete new kit](#setup-code-and-recovery-key) before registration. |
 | `./daybyday lock` | Queues a lock for the host to process at its next check. You can also use the lock button in the web interface. |
 | `./daybyday backup` | [Queues a backup](recovery.md#create-and-verify-a-backup) and returns its ID. Requires an existing vault, PostgreSQL and the backup worker. The app can be stopped. |
 | `./daybyday down` | Removes the project's containers and networks while preserving its volume and backups. |

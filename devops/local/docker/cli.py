@@ -19,6 +19,7 @@ import tempfile
 import time
 import uuid
 import warnings
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -130,6 +131,13 @@ def generate_identity():
     return secret, recipient
 
 
+def write_kit(folder, recovery, identity, public):
+    write(folder / "key", base64.b64encode(recovery))
+    write(folder / "identity", identity)
+    write(folder / "verify.pem", public)
+    write(folder / "verify.sha256", sha(public))
+
+
 def settings(home, conf):
     os.environ.update(DAY_HOME=str(home), DAY_BACKUPS=conf["backups"], DAY_HOURS=str(conf["hours"]),
                       DAY_PROJECT=conf["project"], DAY_UID=str(os.getuid()),
@@ -154,6 +162,8 @@ def compose_tempdir(prefix):
 
 
 def load(home=HOME, *, incomplete=False):
+    check((home / "config.json").is_file(),
+          "No installation configuration found. Check DAY_HOME or run ./setup.sh for a new installation.")
     validate(home)
     conf = json.loads(read(home / "config.json"))
     check(re.fullmatch("daybyday-[a-f0-9]{16}", conf["project"]), "Invalid local project.")
@@ -244,18 +254,16 @@ def prepare(home, backups, kit, hours, *, recover=None, dry=False):
     machine = base64.b64encode(secrets.token_bytes(32))
     bootstrap = secrets.token_hex(32)
     recovery = recover if recover is not None else secrets.token_bytes(32)
-    write(kit / "key", base64.b64encode(recovery))
     write(app / "machine", machine)
     write(app / "bootstrap.sha256", sha(bootstrap.encode()))
     write(app / "recovery.sha256", sha(recovery))
     identity, recipient = generate_identity()
-    write(kit / "identity", identity)
     write(backup / "recipient", recipient)
     openssl("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", backup / "sign.pem")
     public = openssl("pkey", "-in", backup / "sign.pem", "-pubout")
-    for path in (app, backup, kit):
+    for path in (app, backup):
         write(path / "verify.pem", public)
-    write(kit / "verify.sha256", sha(public))
+    write_kit(kit, recovery, identity, public)
     conf = dict(backups=str(backups), project="daybyday-" + secrets.token_hex(8),
                 hours=hours, recipient=sha(recipient))
     write(home / "config.json", json.dumps(conf))
@@ -269,12 +277,11 @@ def setup(args):
         check(args.backups is None or str(args.backups) == conf["backups"],
               "The backup folder is already set. No changes were made.")
         validate(Path(conf["backups"]))
-        print("Existing installation preserved.")
-        if args.kit:
-            print("To relocate the kit, move the entire folder and pass the new path to --kit.")
+        print("Existing installation preserved. Setup did not create or verify a recovery kit.")
+        print("Before vault creation, run ./daybyday setup-code to generate a new kit or replace the code only.")
         return
     check(args.kit and sys.stdin.isatty() and sys.stdout.isatty(),
-          "Use an interactive terminal and specify --kit /path/to/kit.")
+          'Use a private terminal and specify a new or empty folder with --kit "$HOME/DayByDay/kit".')
     validate(args.kit, exists=False, empty=True)
     docker_ready()
     build()
@@ -286,16 +293,18 @@ def setup(args):
 def create_installation(kit, backups, hours):
     secret = prepare(HOME, backups, kit, hours)
     show_setup_code(secret, kit)
-    print("Store this SHA-256 fingerprint of the backup verification key separately.")
+    print("Backup verification key • SHA-256 fingerprint")
     print(sha(read(kit / "verify.pem")))
     show_certificate()
 
 
 def show_setup_code(secret, kit):
-    print("Save this one-time setup code temporarily in your password manager.")
+    print("Setup code (64 characters, shown once)")
     print(secret)
-    print("When creating the vault, use the contents of", kit / "key")
-    print("Open the 'key' file in a private local viewer. Never enter 'identity' in the browser.")
+    print("Vault recovery key • File")
+    print(kit / "key")
+    print("Enter the file contents in the browser's Vault recovery key field.")
+    print("Choose your own passphrase in the browser and enter it twice.")
 
 
 def show_certificate():
@@ -424,6 +433,15 @@ def check_tunnel(hostname):
     print("The HTTPS route returned the expected DayByDay Bearer challenge. No key was sent.")
 
 
+def read_hidden(prompt):
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            return getpass.getpass(f"{prompt} (hidden, Ctrl+C to cancel) > ")
+    except (EOFError, getpass.GetPassWarning):
+        raise SystemExit("Cancelled. Use a private terminal that can hide your input.") from None
+
+
 def tunnel(args):
     marker, credential = HOME / "tunnel-hostname", HOME / "tunnel-token"
     if args.action == "check":
@@ -439,6 +457,7 @@ def tunnel(args):
         credential.unlink(missing_ok=True)
         print("MCP tunnel disabled and local token removed. Run ./daybyday down and ./daybyday up "
               "to close the private listener if the app is running.")
+        print("The MCP key and the route in Cloudflare remain unchanged.")
         return
 
     hostname = tunnel_hostname(args.hostname)
@@ -446,13 +465,11 @@ def tunnel(args):
     check(not compose("ps", "--all", "--services", "app", "backup", "tunnel",
                       include_tunnel=True, capture=True).strip(),
           "Run ./daybyday down before configuring or replacing the MCP tunnel.")
-    print(f"Use a dedicated Cloudflare tunnel for {hostname} with service URL http://app:8081.")
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", getpass.GetPassWarning)
-            token = getpass.getpass("Cloudflare tunnel token (hidden): ")
-    except (EOFError, getpass.GetPassWarning):
-        raise SystemExit("A private terminal prompt is required. No tunnel settings were changed.") from None
+    print(f"Route {hostname} to http://app:8081 in your named Cloudflare tunnel.")
+    if marker.exists() or credential.exists():
+        print("Saving a valid token replaces the previous local tunnel settings.")
+    print("Cloudflare can see the MCP key and traffic. Keep the MCP key and installation command out of this prompt.")
+    token = read_hidden("Paste only the Tunnel token from your Cloudflare tunnel's Overview")
     validate_tunnel_token(token)
     with tempfile.TemporaryDirectory(dir=HOME) as stage:
         stage = Path(stage)
@@ -462,13 +479,14 @@ def tunnel(args):
         marker.unlink(missing_ok=True)
         (stage / credential.name).replace(credential)
         (stage / marker.name).replace(marker)
-    print("MCP tunnel configured. Run ./daybyday up to start it.")
+    print("MCP tunnel configured. Run ./daybyday up to start it, then ./daybyday tunnel check to test the route.")
 
 
 def doctor():
-    print(platform.system(), platform.machine(), platform.python_version(), flush=True)
+    print(platform.system(), platform.machine(), "Python", platform.python_version(), flush=True)
     call("openssl", "version")
-    print("Loopback port 7443", "available" if port_free() else "in use or restricted", flush=True)
+    print("Loopback port 7443", "available" if port_free() else "in use or restricted. This is normal while the app runs.",
+          flush=True)
     configured = (HOME / "config.json").exists()
     if configured:
         conf = load()
@@ -484,7 +502,7 @@ def doctor():
         check(sha(read(HOME / "backup/recipient")) == conf["recipient"],
               "Backup recipient mismatch.")
     else:
-        print("Setup has not run yet.", flush=True)
+        print("No configuration found. Check DAY_HOME or run ./setup.sh to install.", flush=True)
     docker_ready()
     if configured:
         compose("--profile", "tools", "config", "-q")
@@ -544,33 +562,48 @@ def recovery(args):
     if source is None:
         previous = load()
         source = Path(previous["backups"])
+    check(source.is_dir(), "Backup folder not found. Use --from with the folder containing the .age and .json files.")
+    check(args.kit.is_dir(), "Use --kit with the original recovery kit folder for this backup.")
     validate(source)
     validate(args.kit)
     separate(source, args.kit)
     identifier = str(args.id)
     for ext in ("age", "json"):
         file = source / f"{identifier}.{ext}"
-        check(file.is_file() and not file.is_symlink(), "Invalid or incomplete backup pair.")
+        check(file.is_file() and not file.is_symlink(),
+              f"Missing or invalid {file.name}. Check the backup ID and source folder (--from).")
+    print("Reading key, identity, verify.pem and verify.sha256 from the original kit folder (--kit).")
+    identity = args.kit / "identity"
+    check(identity.is_file() and not identity.is_symlink(), "Missing or invalid identity file in the --kit folder.")
     check(sha(read(args.kit / "verify.pem")) == read(args.kit / "verify.sha256").decode(),
           "Recovery kit fingerprint mismatch.")
     recovery_key = read(args.kit / "key").strip()
-    raw = base64.b64decode(recovery_key, validate=True)
-    check(len(raw) == 32, "Invalid recovery kit.")
+    try:
+        raw = base64.b64decode(recovery_key, validate=True)
+    except ValueError:
+        raw = b""
+    check(len(raw) == 32, "Invalid key file. Use the original recovery kit for this backup.")
     password = None
     if args.promote:
         check(args.new_home and args.new_kit and args.backups and sys.stdin.isatty(),
               "Promotion requires --new-home, --new-kit, --backups and an interactive terminal.")
         separate(source, args.kit, args.new_home, args.new_kit, args.backups)
-        validate(args.new_kit, exists=False, empty=True)
+        for folder in (args.new_home, args.new_kit, args.backups):
+            validate(folder, exists=False, empty=True)
         if (HOME / "config.json").exists():
             installed = load()
             separate(HOME, Path(installed["backups"]), args.new_home, args.new_kit, args.backups)
-        check(input("Enter the backup ID to confirm promotion to a new installation: ") == identifier,
-              "Cancelled.")
-        password = getpass.getpass("New owner passphrase: ")
+        print(f"Restore backup {identifier} to a new installation in {args.new_home}.")
+        print("The recovered vault starts with paused routines, no second factor and no MCP key.")
+        check(input("Enter the full backup ID shown above to confirm, or press Return to cancel > ") == identifier,
+              "Cancelled. The backup ID was blank or did not match. No installation was created.")
+        print("Choose a new vault passphrase of 16 to 256 characters with at least six distinct characters.")
+        password = read_hidden("Enter the new vault passphrase")
         check(16 <= len(password.strip()) <= 256 and len(set(password)) >= 6,
               "Use 16 to 256 characters with at least six distinct characters.")
-        check(password == getpass.getpass("Repeat the passphrase: "), "The passphrases do not match.")
+        check(password == read_hidden("Repeat the new vault passphrase"), "The passphrases do not match.")
+    else:
+        print(f"Testing backup {identifier} in a disposable database. The original vault stays unchanged.")
     docker_ready()
     try:
         call("docker", "image", "inspect", "--format", "{{.Id}}",
@@ -587,8 +620,8 @@ def recovery(args):
         write(home / "restoring", identifier)
         # Mount only the age identity and trusted verification key. The data
         # recovery key goes to the isolated verifier exclusively on stdin.
-        read(args.kit / "identity")
-        os.environ.update(DAY_SOURCE=str(source), DAY_IDENTITY=str(args.kit / "identity"),
+        read(identity)
+        os.environ.update(DAY_SOURCE=str(source), DAY_IDENTITY=str(identity),
                           DAY_PUBLIC=str(args.kit / "verify.pem"))
         try:
             migrate()
@@ -598,7 +631,8 @@ def recovery(args):
             if args.promote:
                 maintain(home, "--recover-kit", recovery_key + b"\n" + password.encode() + b"\n")
                 (home / "restoring").unlink()
-                print("New installation ready with services stopped. Set DAY_HOME and install the new CA.")
+                print("Set DAY_HOME to the --new-home folder, "
+                      "configure browser trust and run ./daybyday up.")
             print("Restore and vault unlock verified.")
         finally:
             if args.promote:
@@ -612,7 +646,8 @@ def recovery(args):
 
 
 def rotate(kit):
-    check(sys.stdin.isatty(), "Use an interactive terminal.")
+    check(sys.stdin.isatty(), "Run ./daybyday rotate-key in a private interactive terminal.")
+    check((kit / "key").is_file(), "Use --kit with the existing recovery kit folder containing the 'key' file.")
     validate(kit)
     docker_ready()
 
@@ -625,6 +660,7 @@ def rotate(kit):
     require_stopped()
     database_was_running = bool(running("postgres"))
     try:
+        print("Creating and testing a fresh backup before asking for your current vault passphrase.", flush=True)
         compose("up", "-d", "--wait", "--no-build", "postgres")
         result = compose("run", "--rm", "--no-deps", "-T", "backup", "fresh", capture=True)
         identifier = uuid.UUID(result.decode().strip())
@@ -632,11 +668,12 @@ def rotate(kit):
         recovery(argparse.Namespace(id=identifier, source=None, kit=kit, promote=False, dry_run=True))
         load()
         require_stopped()
-        phrase = getpass.getpass("Enter the current owner passphrase to authorize rotation: ")
+        print("Rotation re-encrypts your data and revokes the MCP key. Your passphrase and recovery kit stay the same.")
+        phrase = read_hidden("Enter your current vault passphrase to authorize rotation")
         recovery_key = read(kit / "key").strip()
         maintain(HOME, "--rotate-key",
                  str(identifier).encode() + b"\n" + phrase.encode() + b"\n" + recovery_key + b"\n")
-        print("Data key rotated. Create another backup after restarting.")
+        print("Data key rotated. Run ./daybyday up, unlock the vault and run ./daybyday backup.")
     finally:
         load()
         if not database_was_running and not running("app"):
@@ -663,7 +700,13 @@ def up(conf):
 
 
 def confirm(question):
-    return input(question + " [y/N] ").strip().lower() in ("y", "yes")
+    while True:
+        answer = input(question + " [y/N] ").strip().lower()
+        if answer in ("y", "yes"):
+            return True
+        if answer in ("", "n", "no"):
+            return False
+        print("Type y for yes or n for no. Press Return to choose no.")
 
 
 def prepare_docker():
@@ -719,10 +762,12 @@ def default_data_folder():
 
 def installation_options():
     validate(HOME, exists=False, empty=True)
-    print("Choose separate, new or empty private folders. Press Return to accept each default.")
+    print("First installation • Enter folder paths only. Use an absolute path or ~/ without shell quotes.")
+    print("Choose separate, new or empty private folders. Press Return to accept each suggested path.")
+    print("DayByDay will create the recovery kit in the first folder.")
     base = default_data_folder()
-    kit = ask_folder("Recovery kit folder", base / "kit", HOME)
-    backups = ask_folder("Encrypted backup folder", base / "backups", HOME, kit)
+    kit = ask_folder("Recovery kit folder (new or empty)", base / "kit", HOME)
+    backups = ask_folder("Encrypted backup folder (new or empty)", base / "backups", HOME, kit)
     while True:
         value = input("Hours between automatic backups, 1 to 168 [6] ").strip() or "6"
         if value.isdecimal() and len(value) <= 3 and 1 <= int(value) <= 168:
@@ -743,18 +788,46 @@ def database_volume_exists(project):
 
 def check_recovery_key(kit):
     validate(HOME / "app")
-    check((kit / "key").is_file(), "Recovery key missing. Restore the original kit folder, including key, "
-          "or select the folder where you moved it. See docs/operations/README.md.")
+    check(kit.is_absolute(), "Enter the absolute path to the existing kit folder. Never paste a recovery key here.")
+    check(not kit.is_file(), "You selected a file. Use the containing folder as --kit and leave off the filename.")
+    check(kit.is_dir(), "Recovery kit folder not found.")
     validate(kit)
     separate(HOME, kit)
-    check((kit / "key").stat().st_size <= 256, "Invalid recovery key. Check the original kit folder.")
+    key = kit / "key"
+    if not key.is_file():
+        reason = "The kit folder is empty." if not any(kit.iterdir()) else "The kit folder has no 'key' file."
+        raise SystemExit(f"{reason} Expected {key}")
+    check(key.stat().st_size <= 256, "Invalid recovery key.")
     try:
-        raw = base64.b64decode(read(kit / "key").strip(), validate=True)
+        raw = base64.b64decode(read(key).strip(), validate=True)
     except ValueError:
-        raise SystemExit("Invalid recovery key. Check the original kit folder.") from None
+        raise SystemExit("Invalid recovery key.") from None
     check(len(raw) == 32 and secrets.compare_digest(sha(raw).encode(), read(HOME / "app/recovery.sha256")),
-          "The recovery key does not match this installation. Check the original kit folder.")
+          "The recovery key does not match this installation.")
+
+
+def select_kit(kit):
+    print("DayByDay reads the file named 'key' inside the existing recovery kit folder.")
+    print("Enter the key contents only in the browser.")
+    if kit is None:
+        check(sys.stdin.isatty() and sys.stdout.isatty(),
+              'Use an interactive terminal or supply the folder with --kit "$HOME/DayByDay/kit".')
+        default = default_data_folder() / "kit"
+        print("Enter an absolute path or ~/ without shell quotes. Return uses the suggested folder. Ctrl+C cancels.")
+        while True:
+            entry = input(f"Recovery kit folder (existing) [{default}] ").strip()
+            try:
+                kit = Path(entry).expanduser() if entry else default
+                check_recovery_key(kit)
+                break
+            except SystemExit as error:
+                print(error)
+            except (RuntimeError, OSError, ValueError):
+                print("Could not read the kit. Check the folder path and file permissions.")
+    else:
+        check_recovery_key(kit)
     print("Verified the vault recovery key in", kit / "key")
+    return kit
 
 
 def require_uninitialized():
@@ -767,26 +840,133 @@ def require_uninitialized():
     check(initialized is False, "A vault already exists. Unlock it with your passphrase. No setup code was changed.")
 
 
-def offer_setup_code(kit=None):
+@contextmanager
+def setup_lock():
+    # Lock the directory because replacing config.json changes its inode.
+    fd = os.open(HOME, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def refresh_backup_worker(conf):
+    settings(HOME, conf)
+    compose("up", "-d", "--no-deps", "--no-build", "--force-recreate", "--wait", "backup")
+
+
+def activate_new_kit(kit, conf):
+    app = HOME / "app"
+    backup = HOME / "backup"
+    public = read(app / "verify.pem")
+    check(public == read(backup / "verify.pem"), "Backup verification keys do not match.")
+    identity, recipient = generate_identity()
+    recovery = secrets.token_bytes(32)
+    code = secrets.token_hex(32)
+    updated = {**conf, "recipient": sha(recipient)}
+    require_uninitialized()
+    make_dir(kit)
+    separate(HOME, Path(conf["backups"]), kit)
+    with (tempfile.TemporaryDirectory(dir=kit) as files, tempfile.TemporaryDirectory(dir=HOME) as stage,
+          ExitStack() as worker, ExitStack() as undo):
+        files, stage = Path(files), Path(stage)
+        write_kit(files, recovery, identity, public)
+
+        def replace(path, value):
+            original = stage / path.name
+            write(original, read(path))
+            pending = stage / "pending"
+            write(pending, value)
+            pending.replace(path)
+            undo.callback(original.replace, path)
+
+        def remove_link(source, destination):
+            if destination.is_file() and not destination.is_symlink() and source.samefile(destination):
+                destination.unlink()
+
+        # Publish without overwriting, and only remove our own links on failure.
+        for source in files.iterdir():
+            destination = kit / source.name
+            os.link(source, destination)
+            undo.callback(remove_link, source, destination)
+
+        # Block new registrations with an undisclosed code and drain requests that read the old one.
+        replace(app / "bootstrap.sha256", sha(code.encode()))
+        compose("restart", "--no-deps", "app")
+        check(wait_for_tls(HOME) is False, "A vault already exists. Cancelling kit generation.")
+
+        # On failure the file changes unwind before the worker reloads the previous recipient.
+        replace(backup / "recipient", recipient)
+        replace(HOME / "config.json", json.dumps(updated))
+        worker.callback(refresh_backup_worker, conf)
+        refresh_backup_worker(updated)
+        require_uninitialized()
+        replace(app / "recovery.sha256", sha(recovery))
+        undo.pop_all()
+        worker.pop_all()
+    return code
+
+
+def offer_new_kit(kit=None):
+    conf = load()
+    backups = Path(conf["backups"])
+    if kit is None:
+        kit = ask_folder("New recovery kit folder (new or empty)", default_data_folder() / "kit", HOME, backups)
+    validate(kit, exists=False, empty=True)
+    separate(HOME, backups, kit)
+    print("New recovery kit folder", kit)
+    print("The previous key and setup code will no longer work for registration.")
+    print("DayByDay will briefly restart the app and recreate the backup worker with a new backup identity.")
+    if not confirm("Generate a new recovery kit and setup code?"):
+        print("Recovery key and setup code unchanged.")
+        return
+    local_docker()
+    with setup_lock():
+        check(load() == conf, "The installation changed. Run ./daybyday setup-code again.")
+        check({"app", "backup", "postgres"} <= running_services(),
+              "Start the local services before generating a new kit. Check ./daybyday status.")
+        validate(HOME / "app")
+        validate(HOME / "backup")
+        code = activate_new_kit(kit, conf)
+    show_setup_code(code, kit)
+    print("Backup verification key • SHA-256 fingerprint")
+    print(sha(read(kit / "verify.pem")))
+
+
+def offer_setup_code(kit=None, new_kit=None):
     check(sys.stdin.isatty() and sys.stdout.isatty(), "Use a private interactive terminal for setup codes.")
-    print("No vault exists yet. A replacement setup code invalidates the previous code.")
+    if kit is None and new_kit is None:
+        print("Vault setup")
+        print("  0  Keep the current recovery key and setup code")
+        print("  1  Use an existing recovery key and generate a new setup code")
+        print("  2  Generate a new recovery kit and setup code")
+        while True:
+            choice = input("Choose a setup option [0] ").strip() or "0"
+            if choice == "0":
+                print("Recovery key and setup code unchanged.")
+                return
+            if choice == "1":
+                break
+            if choice == "2":
+                return offer_new_kit()
+            print("Enter 0, 1 or 2.")
+    if new_kit is not None:
+        return offer_new_kit(new_kit)
+    try:
+        kit = select_kit(kit)
+    except SystemExit as error:
+        raise SystemExit(f"{error}\nSetup code unchanged. For a new kit, run ./daybyday setup-code --new-kit FOLDER.") from None
+    print("The previous setup code will stop working. Your recovery key will stay the same.")
     if not confirm("Generate a replacement setup code?"):
         print("Keeping the original setup code.")
         return
-    if kit is None:
-        default = default_data_folder() / "kit"
-        entry = input(f"Recovery kit folder [{default}] ").strip()
-        try:
-            kit = Path(entry).expanduser() if entry else default
-        except RuntimeError:
-            raise SystemExit("Use an absolute kit folder path or a path starting with ~/.") from None
-    check_recovery_key(kit)
     # Serialize local replacements. The app reads this digest on each registration attempt.
-    with (HOME / "config.json").open("rb") as guard, tempfile.TemporaryDirectory(dir=HOME) as tmp:
-        fcntl.flock(guard, fcntl.LOCK_EX)
+    with setup_lock(), tempfile.TemporaryDirectory(dir=HOME) as tmp:
         secret = secrets.token_hex(32)
         staged = Path(tmp) / "bootstrap.sha256"
         write(staged, sha(secret.encode()))
+        check_recovery_key(kit)
         require_uninitialized()
         staged.replace(HOME / "app/bootstrap.sha256")
     show_setup_code(secret, kit)
@@ -800,6 +980,8 @@ def show_launch_result(initialized, *, existing):
             offer_setup_code()
         print("Create your vault with your saved setup code, a new passphrase and the contents of the kit's key file.")
         print("Save the MCP key when the app shows it. It reads only today's counts and has no automatic expiry.")
+    else:
+        print("Your vault already exists. Use your passphrase to unlock it in the browser.")
     print("Use ./daybyday status to check services and ./daybyday down to stop them.")
 
 
@@ -812,6 +994,7 @@ def guided_start():
     if "app" not in running:
         check(port_free(), "Port 7443 is in use. Free it before running ./setup.sh.")
     print("Configuration folder", HOME)
+    print("For [y/N] questions, type y to approve or press Return for no.")
     if existing:
         validate(Path(conf["backups"]))
         hostname = configured_tunnel(HOME)
@@ -821,12 +1004,12 @@ def guided_start():
                   "check the Docker context or follow docs/operations/recovery.md.")
             check(not running and input("Only for an unfinished first installation, type INITIALIZE to create "
                                         "an empty database. ") == "INITIALIZE", "No database was created.")
-        print("Keeping the current configuration, recovery keys and backup folder.")
+        print("Using the existing installation.")
         if hostname:
             print(f"Starting this release will reconnect the configured MCP tunnel at {hostname}.")
         print("A release can apply migrations. Verify a recent backup before upgrading an existing vault.")
         if "app" in running:
-            print("If you lost your setup code, answer no to the restart to check the running app.")
+            print("Answer no to skip deployment and check the running app for vault setup options.")
         if running and not confirm("Publish this release and restart the running services?"):
             check("app" in running, "Services left unchanged. Run ./daybyday status to inspect them.")
             print("Keeping the running version.")
@@ -852,53 +1035,80 @@ def guided_start():
             compose("down", include_tunnel=True)
     else:
         create_installation(*options)
-        input("Save the one-time setup code and fingerprints now. Press Return to start DayByDay. ")
+        input("Press Return to start DayByDay. ")
         conf = load()
     print("Checking mounts, applying EF Core migrations and starting the production services...", flush=True)
     show_launch_result(up(conf), existing=existing)
 
 
+def command_parser():
+    parser = argparse.ArgumentParser(
+        prog="./daybyday", description="Manage your local DayByDay installation. Run ./setup.sh for guided setup.",
+        epilog="Run ./daybyday COMMAND --help for inputs and prerequisites. Use DAY_HOME to select an installation.")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def command(name, summary, *, group=commands, details=None):
+        return group.add_parser(name, help=summary, description=summary, epilog=details)
+
+    command("doctor", "Check host tools, Docker and port 7443. Check certificates and storage after setup.")
+    command("start", "Run guided production setup and launch. Use ./setup.sh to check host tools first.")
+    command("build", "Build Release images without starting or restarting services.")
+    command("migrate", "Apply EF migrations and grants. Stop the app and backup worker first.")
+    command("up", "Start the installed release, including migrations and any configured MCP tunnel.")
+    command("down", "Stop services and remove containers. Keep the database, configuration and backups.")
+    command("status", "Show service state, browser URL, MCP availability and recent backup requests.")
+    command("lock", "Queue a vault lock in PostgreSQL for the Watchdog to process.")
+    command("backup", "Queue an encrypted backup and print its request ID.",
+            details="Requires a vault, PostgreSQL and the backup worker. Run ./daybyday status to check completion.")
+    command("renew", "Replace the local HTTPS certificate and CA after confirmation.",
+            details="Stop services first. Update browser trust after renewal and start the app again.")
+    actions = command("tunnel", "Manage the optional Cloudflare MCP tunnel.").add_subparsers(
+        dest="action", required=True)
+    command("configure", "Save a named tunnel. Enter its token at the hidden prompt.", group=actions).add_argument(
+        "--hostname", required=True, help="Public DNS name only, e.g. mcp.example.com")
+    command("status", "Show the configured MCP address and connector state.", group=actions)
+    command("check", "Check the public HTTPS route without sending an MCP key.", group=actions)
+    command("disable", "Stop the local connector and remove its saved token and hostname.", group=actions)
+    retention = command("retention", "Simulate backup retention without deleting files.")
+    for label, default in (("days", 7), ("weeks", 4), ("months", 6)):
+        retention.add_argument("--" + label, type=int, default=default, help=f"1 to 3650, default {default}")
+    backup_id = "Backup UUID from ./daybyday status"
+    command("verify", "Verify a local backup and its signed manifest.").add_argument("id", type=uuid.UUID, help=backup_id)
+    existing_kit = "Absolute path to the existing recovery kit folder containing the file named 'key'."
+    new_kit = "New or empty private folder where DayByDay will create the recovery kit."
+    command("check-key", "Verify the vault recovery key offline without displaying it.",
+            details="Omit --kit to choose a folder interactively.").add_argument(
+        "--kit", type=Path, metavar="FOLDER", help=existing_kit)
+    codes = command("setup-code", "Generate a new setup code with an existing or new recovery kit.",
+                    details="Requires a running app with no vault. Omit both options for the interactive menu.")
+    destination = codes.add_mutually_exclusive_group()
+    destination.add_argument("--kit", type=Path, metavar="FOLDER", help=existing_kit)
+    destination.add_argument("--new-kit", type=Path, metavar="FOLDER", help=new_kit)
+    command("rotate-key", "Rotate the data key offline using your kit and current passphrase. Stop the app first."
+            ).add_argument("--kit", type=Path, required=True, help=existing_kit)
+    start = command("setup", "Prepare a new installation in a private terminal. Leave services stopped.",
+                    details="New installations require --kit. For existing installations use check-key or setup-code.")
+    start.add_argument("--kit", type=Path, metavar="FOLDER", help=new_kit)
+    start.add_argument("--backups", type=Path, help="New or empty backup folder. Defaults to ~/DayByDay/backups.")
+    start.add_argument("--hours", type=int, default=6, help="Hours between backups, 1 to 168. Default 6.")
+    restore = command("restore", "Verify a backup in isolation or recover it into a new installation.",
+                      details="Promotion requires --new-home, --new-kit and --backups in separate new or empty folders.")
+    mode = restore.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--dry-run", action="store_true", help="Use a disposable database to test recovery.")
+    mode.add_argument("--promote", action="store_true", help="Confirm the backup ID and choose a new passphrase.")
+    restore.add_argument("id", type=uuid.UUID, help=backup_id)
+    restore.add_argument("--kit", type=Path, required=True, help=existing_kit)
+    restore.add_argument("--from", dest="source", type=Path, help="Source backup folder if different from this installation.")
+    restore.add_argument("--new-home", type=Path, help="New configuration folder for promotion.")
+    restore.add_argument("--new-kit", type=Path, help=new_kit)
+    restore.add_argument("--backups", type=Path, help="New backup folder for promotion.")
+    return parser
+
+
 def main():
     os.umask(0o077)
     check(os.getuid() != 0, "Run as a local, non-root user.")
-    parser = argparse.ArgumentParser(prog="./daybyday")
-    commands = parser.add_subparsers(dest="command", required=True)
-    for command in ("doctor", "up", "down", "status", "lock", "backup", "renew", "build", "migrate"):
-        commands.add_parser(command)
-    commands.add_parser("start", help="Guided production setup and launch. Use ./setup.sh to check host tools first.")
-    actions = commands.add_parser("tunnel", help="Manage the optional Cloudflare MCP tunnel.").add_subparsers(
-        dest="action", required=True)
-    actions.add_parser("configure").add_argument("--hostname", required=True, help="Public hostname, e.g. mcp.example.com")
-    actions.add_parser("status")
-    actions.add_parser("check", help="Check the public HTTPS route without sending a key.")
-    actions.add_parser("disable")
-    retention = commands.add_parser("retention")
-    for label, default in (("days", 7), ("weeks", 4), ("months", 6)):
-        retention.add_argument("--" + label, type=int, default=default)
-    commands.add_parser("verify").add_argument("id", type=uuid.UUID)
-    existing_kit = "Absolute path to the private recovery kit folder."
-    commands.add_parser("check-key", help="Verify the vault recovery key without displaying it.").add_argument(
-        "--kit", type=Path, required=True, help=existing_kit)
-    commands.add_parser("setup-code", help="Replace a lost setup code before creating your vault.").add_argument(
-        "--kit", type=Path, required=True, help=existing_kit)
-    new_kit = ("Absolute path to a new or empty private folder for the recovery kit. "
-               "It can be on the same disk as the installation.")
-    commands.add_parser("rotate-key").add_argument("--kit", type=Path, required=True, help=existing_kit)
-    start = commands.add_parser("setup")
-    start.add_argument("--kit", type=Path, help=new_kit)
-    start.add_argument("--backups", type=Path)
-    start.add_argument("--hours", type=int, default=6)
-    restore = commands.add_parser("restore")
-    mode = restore.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--dry-run", action="store_true")
-    mode.add_argument("--promote", action="store_true")
-    restore.add_argument("id", type=uuid.UUID)
-    restore.add_argument("--kit", type=Path, required=True, help=existing_kit)
-    restore.add_argument("--from", dest="source", type=Path)
-    restore.add_argument("--new-home", type=Path)
-    restore.add_argument("--new-kit", type=Path, help=new_kit)
-    restore.add_argument("--backups", type=Path)
-    args = parser.parse_args()
+    args = command_parser().parse_args()
     cmd = args.command
     if cmd == "start":
         return guided_start()
@@ -913,10 +1123,11 @@ def main():
         return recovery(args)
     conf = load(incomplete=cmd in ("status", "down") or (cmd == "tunnel" and args.action != "configure"))
     if cmd == "check-key":
-        return check_recovery_key(args.kit)
+        select_kit(args.kit)
+        return
     if cmd == "setup-code":
         require_uninitialized()
-        return offer_setup_code(args.kit)
+        return offer_setup_code(args.kit, args.new_kit)
     local_docker()
     if cmd == "tunnel":
         return tunnel(args)
@@ -926,6 +1137,7 @@ def main():
         return up(conf)
     elif cmd == "down":
         compose("down", include_tunnel=True)
+        print("Services stopped. Your database and backups are preserved. Run ./daybyday up to start again.")
     elif cmd == "status":
         compose("ps", "--all", include_tunnel=True)
         running = running_services()
@@ -937,17 +1149,22 @@ def main():
         verified = [json.loads(read(path))["utc"] for path in HOME.glob("verified-*")]
         print("Last local restore drill", max(verified, default="pending"))
         if "postgres" in running:
+            print("Recent backup requests (ID, requested UTC, status, bytes)", flush=True)
             compose("run", "--rm", "--no-deps", "-T", "backup", "status")
     elif cmd == "lock":
         compose("run", "--rm", "--no-deps", "-T", "recovery", "lock")
+        print("Lock request queued. The Watchdog applies it on its next check while the app is running.")
     elif cmd == "rotate-key":
         rotate(args.kit)
     elif cmd == "renew":
-        check(sys.stdin.isatty() and input("Replace the local CA and certificate? Type RENEW to confirm: ")
-              == "RENEW", "Cancelled.")
+        check(sys.stdin.isatty(), "Cancelled. Run ./daybyday renew in an interactive terminal.")
+        print("Renewal replaces the local HTTPS certificate and its CA. You will need to update browser trust.")
+        check(input("Type RENEW to confirm, or press Return to cancel > ") == "RENEW",
+              "Cancelled. The certificates are unchanged.")
         issue(HOME / "app")
-        print("Remove the old trust entry, follow the browser instructions in docs/operations/README.md "
-              "and restart the app.")
+        print("Remove the old trust entry from your browser.")
+        show_certificate()
+        print("Run ./daybyday down if the services are running, then ./daybyday up.")
     elif cmd == "retention":
         ids = [json.loads(read(path))["id"] for path in HOME.glob("verified-*")]
         limits = (args.days, args.weeks, args.months)

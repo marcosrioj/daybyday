@@ -17,7 +17,24 @@ import uuid
 import cli
 
 ORIGIN = "https://localhost:7443"
+SETUP_OPTION = b"Choose a setup option [0]"
 REPLACE_CODE = b"Generate a replacement setup code?"
+NEW_KIT = b"Generate a new recovery kit and setup code?"
+
+
+def expect_setup_rejection(option, folder, *hints):
+    # An invalid request must fail before a confirmation prompt.
+    master, slave = os.openpty()
+    try:
+        result = subprocess.run([cli.REPO / "daybyday", "setup-code", option, folder], timeout=10,
+                                stdin=slave, stdout=slave, stderr=slave)
+        os.set_blocking(master, False)
+        output = os.read(master, 8192)
+        cli.check(result.returncode != 0 and REPLACE_CODE not in output and NEW_KIT not in output
+                  and all(hint in output for hint in hints), f"Expected setup-code {option} rejection.")
+    finally:
+        os.close(slave)
+        os.close(master)
 
 
 def launch_release(home, answers, *, hidden=()):
@@ -43,8 +60,12 @@ def launch_release(home, answers, *, hidden=()):
                     if not block:
                         break
                     output.extend(block)
-                    cli.check(REPLACE_CODE not in output or any(prompt == REPLACE_CODE for prompt, _ in answers),
-                              "Unexpected setup code replacement prompt.")
+                    for question in (SETUP_OPTION, REPLACE_CODE, NEW_KIT):
+                        cli.check(question not in output or any(prompt == question for prompt, _ in answers),
+                                  "Unexpected setup code recovery prompt.")
+                    if REPLACE_CODE in output:
+                        cli.check(b"Verified the vault recovery key" in output[:output.index(REPLACE_CODE)],
+                                  "Asked for replacement before verifying the key.")
                     if expected and expected[0] in output:
                         os.write(master, (str(expected[1]) + "\n").encode())
                         expected = next(prompts, None)
@@ -66,7 +87,7 @@ def launch_release(home, answers, *, hidden=()):
     cli.check(b"Local MCP running at https://localhost:7443/api/mcp" in output, "Missing MCP readiness check.")
     cli.check(all(secret not in output for secret in hidden) and b"AGE-SECRET-KEY-" not in output,
               "Setup disclosed a previous credential or recovery secret.")
-    code = re.search(rb"password manager\.\r?\n([0-9a-f]{64})\r?\n", output)
+    code = re.search(rb"Setup code \(64 characters, shown once\)\r?\n([0-9a-f]{64})\r?\n", output)
     return code[1].decode() if code else None
 
 
@@ -93,6 +114,15 @@ class Browser:
             except urllib.error.URLError:
                 time.sleep(1)
         raise AssertionError("Host did not start")
+
+    def reject_setup(self, code, recovery, phrase):
+        try:
+            self.request("session/setup", dict(bootstrap=code, passphrase=phrase, recoveryKey=recovery.decode()))
+        except urllib.error.HTTPError as error:
+            cli.check(error.code == 401, "Unexpected status for obsolete setup credentials.")
+            time.sleep(1)  # First credential failure on this host instance.
+        else:
+            raise AssertionError("The running host accepted obsolete setup credentials.")
 
 
 def check_mcp_network(home, owner, phrase, key):
@@ -157,7 +187,7 @@ def main():
             proof = launch_release(home, [(b"Recovery kit folder", kit), (b"Encrypted backup folder", backups),
                                           (b"Hours between automatic backups", ""), (b"Press Return to start", "")])
             cli.check(proof, "Missing setup code.")
-            cli.load(home)
+            original = cli.load(home)
             ca = home / "app/ca.crt"
             owner = Browser(ca)
             with owner.client.open(ORIGIN + "/", timeout=10) as response:
@@ -177,7 +207,10 @@ def main():
             digest = home / "app/bootstrap.sha256"
             recovery = cli.read(kit / "key")
             hidden = (proof.encode(), recovery)
-            cli.check(not launch_release(home, [keep_running, (REPLACE_CODE, "")], hidden=hidden)
+            new_kit = root / "empty kit"
+            new_kit.mkdir()
+            expect_setup_rejection("--kit", new_kit, b"folder is empty", os.fsencode(new_kit / "key"), b"--new-kit")
+            cli.check(not launch_release(home, [keep_running, (SETUP_OPTION, "")], hidden=hidden)
                       and cli.read(digest).decode() == cli.sha(proof.encode()), "Setup code changed without consent.")
             run("down")
             run("setup")
@@ -202,22 +235,36 @@ def main():
             expect_backup_blocked(b"create your vault")
             cli.check(not cli.compose("run", "--rm", "--no-deps", "-T", "backup", "status",
                                       capture=True).strip(), "Backup queued without an owner.")
-            replacement = launch_release(home, [keep_running, (REPLACE_CODE, "y"), (b"Recovery kit folder", kit)],
+            replacement = launch_release(home, [keep_running, (SETUP_OPTION, "1"), (b"Recovery kit folder", kit),
+                                                (REPLACE_CODE, "y")],
                                          hidden=hidden)
             cli.check(replacement and replacement != proof
                       and cli.read(digest).decode() == cli.sha(replacement.encode()),
                       "The replacement setup code was not installed.")
-            registration = dict(passphrase=phrase, recoveryKey=recovery.decode())
-            try:
-                owner.request("session/setup", dict(bootstrap=proof, **registration))
-            except urllib.error.HTTPError as error:
-                cli.check(error.code == 401, "Unexpected status for the previous setup code.")
-                time.sleep(1)  # Initial credential failure backoff.
-            else:
-                raise AssertionError("The running host accepted the previous setup code.")
-            key = owner.request("session/setup", dict(bootstrap=replacement, **registration))
+            owner.reject_setup(proof, recovery, phrase)
+            hidden += (replacement.encode(),)
+            old_files = {p: cli.sha(cli.read(p)) for p in kit.iterdir()}
+            code = launch_release(home, [keep_running, (SETUP_OPTION, "2"), (b"New recovery kit folder", new_kit),
+                                         (NEW_KIT, "y")], hidden=hidden)
+            conf = cli.load(home)
+            cli.check(code and code != replacement and cli.read(digest).decode() == cli.sha(code.encode()),
+                      "Missing setup code for the new kit.")
+            cli.check(old_files == {p: cli.sha(cli.read(p)) for p in kit.iterdir()}, "The previous kit changed.")
+            kit = new_kit
+            new_recovery = cli.read(kit / "key")
+            checked = run("check-key", "--kit", kit, capture=True)
+            cli.check(new_recovery != recovery and new_recovery not in checked, "Invalid replacement recovery key.")
+            pin = cli.compose("exec", "-T", "backup", "printenv", "DAY_RECIPIENT_ID", capture=True)
+            cli.check(pin.decode().strip() == conf["recipient"] != original["recipient"],
+                      "The running worker did not adopt the new recipient.")
+            owner.reject_setup(code, recovery, phrase)
+            key = owner.request("session/setup", dict(bootstrap=code, passphrase=phrase,
+                                                      recoveryKey=new_recovery.decode()))
             cli.check(isinstance(key, str) and re.fullmatch("[a-f0-9]{64}", key), "Missing initial MCP key.")
-            hidden += (replacement.encode(), key.encode(), phrase.encode())
+            hidden += (code.encode(), new_recovery, key.encode(), phrase.encode())
+            refused = root / "after signup"
+            expect_setup_rejection("--new-kit", refused, b"vault already exists")
+            cli.check(not refused.exists(), "An initialized installation created another recovery kit.")
             logs = cli.compose("logs", capture=True)
             cli.check(all(value not in logs for value in hidden), "Private data found in setup logs.")
             grant = owner.request("mcp-access")
@@ -241,7 +288,7 @@ def main():
             run("down")
             expect_backup_blocked(b"./daybyday up")
             cli.check(not launch_release(home, [(b"Publish and start this release?", "y")], hidden=hidden)
-                      and cli.read(digest).decode() == cli.sha(replacement.encode()), "Initialized setup changed.")
+                      and cli.read(digest).decode() == cli.sha(code.encode()), "Initialized setup changed.")
             cli.check(not owner.wait()["unlocked"], "The session survived a restart.")
             owner.request("session/unlock", dict(passphrase=phrase))
             cli.check(owner.request("mcp-access") == grant, "The initial MCP grant changed across restart.")
