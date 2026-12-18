@@ -15,7 +15,7 @@ internal sealed class Execution(NpgsqlConnection connection, Machine machine, Va
             await store.Store(s with
             {
                 NextUtc = Timeline.Preview(s.Cron, s.Zone, now)[0]
-            }, false, ct);
+            }, false, ct, advanceOnly: true);
         }
         if (!vault.Active)
         {

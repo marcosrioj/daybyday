@@ -67,4 +67,22 @@ public sealed class ArchitectureTests
             Assert.DoesNotContain(".Include(", src);
         }
     }
+
+    [Fact]
+    public void RequestsLiveInActionFolders()
+    {
+        foreach (var assembly in Features)
+        {
+            var location = Path.Combine(Root(), "dotnet", assembly.GetName().Name!);
+            var requests = assembly.GetTypes().Where(t => t.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IRequest<>)));
+            foreach (var request in requests)
+            {
+                var command = request.Name.EndsWith("Command", StringComparison.Ordinal);
+                var name = request.Name[..^(command ? 7 : 5)];
+                var folder = Path.Combine(location, command ? "Commands" : "Queries", name);
+                Assert.True(File.Exists(Path.Combine(folder, request.Name + ".cs")));
+                Assert.True(File.Exists(Path.Combine(folder, request.Name + "Handler.cs")));
+            }
+        }
+    }
 }

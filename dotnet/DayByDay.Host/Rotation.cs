@@ -43,7 +43,7 @@ internal static class Rotation
                 Recovery = Crypto.Seal(recovery, "kit", next)
             };
             Verify(rotated, next, recovery);
-            foreach (var field in new[] { "item", "history", "schedule", "result" })
+            foreach (var field in new[] { "item", "history", "schedule", "snapshot", "result" })
                 await Rewrite(connection, field, machine, current, next);
 
             await using var update = new NpgsqlCommand("""
@@ -99,6 +99,8 @@ internal static class Rotation
                 "update planning.items set payload=$1 where id=$2 and version=$3"),
             "history" => ("select id,version,payload from planning.history order by id,version",
                 "update planning.history set payload=$1 where id=$2 and version=$3"),
+            "snapshot" => ("select id,version,snapshot from automation.routines order by id",
+                "update automation.routines set snapshot=$1 where id=$2 and version=$3"),
             "schedule" => ("select id,version,definition from automation.routines order by id",
                 "update automation.routines set definition=$1 where id=$2 and version=$3"),
             "result" => ("select id,0,result from automation.runs where result is not null order by id",

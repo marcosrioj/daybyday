@@ -48,13 +48,20 @@ internal sealed class RoutineStore(NpgsqlConnection connection, Machine machine,
         var next = Timeline.Preview(r.Cron, r.Zone, clock.GetUtcNow())[0];
         return new(r.Id, r.Version + 1, r.Kind, vault.Encrypt($"name/{r.Id}/{r.Version + 1}", r.Name), r.Cron, r.Zone, r.Paused, next);
     }
-    public async Task Store(Schedule s, bool create, CancellationToken ct)
+    public async Task Store(Schedule s, bool create, CancellationToken ct, bool advanceOnly = false)
     {
-        await using var q = new NpgsqlCommand(create ? "insert into automation.routines(id,version,definition) values ($1,$2,$3)" :
-            "update automation.routines set version=$2,definition=$3 where id=$1", connection);
+        await using var q = new NpgsqlCommand(create ? "insert into automation.routines(id,version,definition,snapshot) values ($1,$2,$3,$4)" :
+            advanceOnly ? "update automation.routines set definition=$3 where id=$1 and version=$2" :
+            "update automation.routines set version=$2,definition=$3,snapshot=$4 where id=$1", connection);
         q.Parameters.AddWithValue(s.Id);
         q.Parameters.AddWithValue(s.Version);
         q.Parameters.AddWithValue(machine.Protect($"schedule/{s.Id}/{s.Version}", s));
+        if (!advanceOnly)
+            q.Parameters.AddWithValue(vault.Encrypt($"snapshot/{s.Id}/{s.Version}", ToView(s) with
+            {
+                Paused = true,
+                NextUtc = []
+            }));
         await q.ExecuteNonQueryAsync(ct);
     }
 

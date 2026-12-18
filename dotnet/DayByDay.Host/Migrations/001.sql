@@ -20,7 +20,7 @@ CREATE TABLE planning.items(id uuid PRIMARY KEY, version int NOT NULL CHECK(vers
 CREATE INDEX item_page ON planning.items(created_utc DESC,id);
 CREATE TABLE planning.history(id uuid REFERENCES planning.items ON DELETE CASCADE, version int, payload bytea NOT NULL, PRIMARY KEY(id,version));
 CREATE TABLE planning.outbox(id uuid PRIMARY KEY, item_id uuid REFERENCES planning.items ON DELETE CASCADE, created_utc timestamptz DEFAULT now());
-CREATE TABLE automation.routines(id uuid PRIMARY KEY, version integer NOT NULL CHECK(version>0), definition bytea NOT NULL);
+CREATE TABLE automation.routines(id uuid PRIMARY KEY, version integer NOT NULL CHECK(version>0), definition bytea NOT NULL, snapshot bytea NOT NULL);
 CREATE TABLE automation.runs(id uuid PRIMARY KEY, routine_id uuid NOT NULL REFERENCES automation.routines,
  scheduled_utc timestamptz NOT NULL, finished_utc timestamptz, status text NOT NULL, ticket bytea NOT NULL, result bytea,
  UNIQUE(routine_id,scheduled_utc));
