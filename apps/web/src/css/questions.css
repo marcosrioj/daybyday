@@ -21,7 +21,7 @@
 }
 .tag-directory h2 svg,
 .question-empty svg {
-  color: var(--blue);
+  color: var(--accent);
 }
 .tag-options {
   display: grid;
@@ -232,5 +232,5 @@
   background: var(--selected);
 }
 .tag-options button.highlighted {
-  border-color: var(--blue);
+  border-color: var(--accent);
 }

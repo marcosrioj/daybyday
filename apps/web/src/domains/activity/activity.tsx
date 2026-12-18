@@ -1,3 +1,12 @@
+import {
+  ListFilters,
+  ListFilterField,
+  ListTable,
+  ListPagination,
+  ListResultSummary,
+  ListRow,
+  usePageTarget,
+} from "../../shared/ui/list-controls";
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -237,7 +246,8 @@ export function ActivityPage() {
   } = useRoute();
   const [page, setPage] = useState(0);
   const { query, entries, more } = useActivity(page, filters);
-  const { zone } = useLocale();
+  const results = usePageTarget((next) => setPage(next - 1));
+  const { zone, stamp } = useLocale();
   // Log details and target identifiers must stay out of request URLs.
   const term = search.trim().toLowerCase();
   const visible = term
@@ -253,7 +263,7 @@ export function ActivityPage() {
         ].some((value) => value?.toLowerCase().includes(term)),
       )
     : entries;
-  const count = [...Object.values(filters), search].filter(Boolean).length;
+  const count = Object.values(filters).filter(Boolean).length;
   function change(next: Partial<typeof initialFilters>) {
     setPage(0);
     setFilters({ ...filters, ...next });
@@ -261,80 +271,92 @@ export function ActivityPage() {
   return (
     <ListLayout
       filters={
-        <>
-          <SearchField
-            label="Search this activity page"
-            placeholder="Search this page…"
-            value={search}
-            onChange={setSearch}
-          />
-          <select
-            aria-label="Action"
-            value={filters.action}
-            onChange={(e) => change({ action: e.target.value })}
-          >
-            <option value="">All actions</option>
-            {[...actions].map(([action, label]) => (
-              <option value={action} key={action}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Status"
-            value={filters.status}
-            onChange={(e) => change({ status: e.target.value })}
-          >
-            <option value="">All statuses</option>
-            {["Started", "Succeeded", "Failed", "Cancelled"].map((label) => (
-              <option value={label.toLowerCase()} key={label}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Source"
-            value={filters.source}
-            onChange={(e) => change({ source: e.target.value })}
-          >
-            <option value="">All sources</option>
-            {[...sources].map(([source, label]) => (
-              <option key={source} value={source}>
-                {label}
-              </option>
-            ))}
-          </select>
-          {count > 0 && (
-            <button
-              onClick={() => {
-                setSearch("");
-                change(initialFilters);
-              }}
+        <ListFilters
+          query={search}
+          count={count}
+          fetching={query.isFetching}
+          clear={() => {
+            setSearch("");
+            change(initialFilters);
+          }}
+          search={
+            <SearchField
+              label="Search this activity page"
+              placeholder="Search this page…"
+              value={search}
+              onChange={setSearch}
+            />
+          }
+        >
+          <ListFilterField label="Action">
+            <select
+              aria-label="Action"
+              value={filters.action}
+              onChange={(e) => change({ action: e.target.value })}
             >
-              Clear ({count})
-            </button>
-          )}
-          <IconButton
-            label="Refresh activity"
-            onClick={() => void query.refetch()}
-            disabled={query.isFetching}
-          >
-            <RefreshCw />
-          </IconButton>
-        </>
+              <option value="">All actions</option>
+              {[...actions].map(([action, label]) => (
+                <option value={action} key={action}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </ListFilterField>
+          <ListFilterField label="Status">
+            <select
+              aria-label="Status"
+              value={filters.status}
+              onChange={(e) => change({ status: e.target.value })}
+            >
+              <option value="">All statuses</option>
+              {["Started", "Succeeded", "Failed", "Cancelled"].map((label) => (
+                <option value={label.toLowerCase()} key={label}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </ListFilterField>
+          <ListFilterField label="Source">
+            <select
+              aria-label="Source"
+              value={filters.source}
+              onChange={(e) => change({ source: e.target.value })}
+            >
+              <option value="">All sources</option>
+              {[...sources].map(([source, label]) => (
+                <option key={source} value={source}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </ListFilterField>
+        </ListFilters>
       }
     >
-      <State pending={query.isPending} error={query.isError} retry={query.refetch}>
-        <section className="panel">
-          <div className="between">
-            <h2>Interaction log</h2>
-            <small role="status">
-              {visible.length} of {entries.length} on this page · Newest first · {zone}
-            </small>
-          </div>
+      <section className="panel list-results" ref={results.target} tabIndex={-1}>
+        <State pending={query.isPending} error={query.isError} retry={query.refetch}>
+          <ListResultSummary
+            items={[
+              {
+                label: "On this page",
+                value: visible.length + " of " + entries.length,
+                description:
+                  "Text search applies to the current page. Filters apply to the full log.",
+              },
+              { label: "Time zone", value: zone },
+            ]}
+          >
+            <IconButton
+              label="Refresh activity"
+              onClick={() => void query.refetch()}
+              disabled={query.isFetching}
+            >
+              <RefreshCw />
+            </IconButton>
+          </ListResultSummary>
           {!entries.length ? (
             <p role="status">
-              {count || page
+              {count || term || page
                 ? "No activity matches these filters."
                 : "MCP interactions will appear here when a client uses DayByDay."}
             </p>
@@ -346,23 +368,37 @@ export function ActivityPage() {
                 : "Try a different search."}
             </p>
           ) : (
-            <ol aria-label="Interaction log" className="activity-list">
+            <ListTable
+              label="Interaction log"
+              className="activity-table"
+              columns={["Action", "Source", "Started", "Status", "Details"]}
+            >
               {visible.map((entry) => (
-                <li key={entry.id}>
-                  <button onClick={() => navigate(["view", entry.interactionId ?? entry.id])}>
-                    <Summary entry={entry} />
-                    <span className="activity-preview">
-                      {entry.detail || entry.outcome || entry.target}
-                    </span>
-                    <ChevronRight aria-hidden />
-                  </button>
-                </li>
+                <ListRow
+                  key={entry.id}
+                  open={() => navigate(["view", entry.interactionId ?? entry.id])}
+                  cells={[
+                    <strong>{actions.get(entry.action) ?? entry.action}</strong>,
+                    <span>{sources.get(entry.source) ?? entry.source}</span>,
+                    <time dateTime={entry.startedUtc}>{stamp(entry.startedUtc)}</time>,
+                    <Status status={entry.status} />,
+                    <span className="list-preview">
+                      <span>{entry.detail || entry.outcome || entry.target || "—"}</span>
+                      <ChevronRight aria-hidden />
+                    </span>,
+                  ]}
+                />
               ))}
-            </ol>
+            </ListTable>
           )}
-          <Paging page={page} more={more} change={setPage} />
-        </section>
-      </State>
+          <ListPagination
+            label="Activity pages"
+            page={page + 1}
+            more={more}
+            change={results.navigate}
+          />
+        </State>
+      </section>
       {id && ["view", "append"].includes(action) && <Interaction key={id} interactionId={id} />}
     </ListLayout>
   );

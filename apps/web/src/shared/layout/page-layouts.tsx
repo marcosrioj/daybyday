@@ -1,25 +1,39 @@
 import type { PropsWithChildren, ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
+import { Hint } from "../ui/controls";
 
 export function PageHeader({
   title,
+  group,
   detail,
   children,
-}: PropsWithChildren<{ title: string; detail: string }>) {
+}: PropsWithChildren<{ title: string; group: string; detail: string }>) {
   return (
-    <header className="page-title">
-      <div>
-        <h1>{title}</h1>
-        <p>{detail}</p>
+    <header className="page-toolbar">
+      <div className="toolbar-inner">
+        <nav aria-label="Breadcrumb">
+          <span title={group}>{group}</span>
+          <ChevronRight aria-hidden />
+          <h1 title={title} aria-current="page">
+            {title}
+          </h1>
+          <Hint label="Page">{detail}</Hint>
+        </nav>
+        {children}
       </div>
-      {children && <div className="actions">{children}</div>}
     </header>
   );
 }
 
 export function ListLayout({ filters, children }: PropsWithChildren<{ filters?: ReactNode }>) {
   return (
-    <div className="stack">
-      {filters && <div className="filters">{filters}</div>}
+    <div className="stack list-layout">
+      {filters && (
+        <section className="panel list-refine">
+          <h2>Refine view</h2>
+          {filters}
+        </section>
+      )}
       {children}
     </div>
   );
@@ -36,11 +50,11 @@ export function DetailLayout({ sidebar, children }: PropsWithChildren<{ sidebar:
 
 export function SettingsLayout({ nav, children }: PropsWithChildren<{ nav: ReactNode }>) {
   return (
-    <>
-      <nav className="tabs" aria-label="Settings">
+    <div className="settings-layout">
+      <nav className="panel settings-nav" aria-label="Settings">
         {nav}
       </nav>
       <div className="stack">{children}</div>
-    </>
+    </div>
   );
 }

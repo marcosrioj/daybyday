@@ -19,6 +19,8 @@ The [dashboard tests](../../apps/web/tests/outlook.spec.ts) check future tasks a
 
 The [task schedule scenarios](../../apps/web/tests/task-occurrences.spec.ts) distinguish occurrences with identical titles and verify that unmatched dates are read-only. The [event completion tests](../../apps/web/tests/event-completion.spec.ts) check the selected ID, stale versions, reopening and the remaining series. The [schedule connection tests](../../apps/web/tests/google-settings.spec.ts) exercise a second client with intercepted consent.
 
+The [Querify comparison](querify.md) explains how the shell and shared controls map to daily work. The [shell tests](../../apps/web/tests/shell.spec.ts) check the page trail, sidebar preference, drawer, help, search, notifications and failed-run link. The [list scenarios](../../apps/web/tests/list-controls.spec.ts) check 320, 360, 375, 414, 768, 1024, 1279, 1280 and 1440 px, including an unbroken value and browser history. [Form tests](../../apps/web/tests/form-fields.test.tsx) cover searchable options, help associations and required fields.
+
 ## Chromium captures
 
 ![Google connection in Settings](google.png)
@@ -44,6 +46,8 @@ The [task schedule scenarios](../../apps/web/tests/task-occurrences.spec.ts) dis
 ![Keyboard selection in existing tag suggestions while creating a question](tag-suggestions.png)
 
 ![Questions filtered by the work tag on a 360 pixel screen](questions-mobile.png)
+
+![Routine status, schedule, simulation and run actions](routines.png)
 
 ![MCP activity by action, outcome and time](activity.png)
 

@@ -51,10 +51,18 @@ test("completing and reopening today's event leaves later occurrences open", asy
   await views.getByRole("button", { name: /List/ }).click();
   await page.reload();
   await expect(reviews).toHaveCount(3);
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await page.getByLabel("Event type").selectOption("recurring");
+  await page.getByLabel("Event status").selectOption("open");
+  await expect(reviews).toHaveCount(2);
+  await page.getByLabel("Event status").selectOption("completed");
+  await expect(reviews).toHaveCount(1);
   await reviews.first().click();
   await expect(editor.getByText("Completed", { exact: true })).toBeVisible();
   await editor.getByRole("button", { name: "Reopen this occurrence" }).click();
   await expect(editor).toHaveCount(0);
+  await expect(reviews).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.getByText("Completed", { exact: true })).toHaveCount(0);
   await views.getByRole("button", { name: "Upcoming" }).click();
   await expect(reviews).toHaveCount(3);

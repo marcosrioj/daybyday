@@ -1,23 +1,31 @@
-import { ArrowRight, CalendarPlus, ListChecks, Plus, Workflow } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarPlus,
+  ListChecks,
+  Plus,
+  Sparkles,
+  Workflow,
+  CheckCircle2,
+  Circle,
+} from "lucide-react";
 import { useSession } from "../../providers/session";
 import { useLocale } from "../../providers/preferences";
 import { DetailLayout } from "../../shared/layout/page-layouts";
 import { dayOf } from "../../shared/lib/time";
 import type { Routine, Run } from "../../shared/types/contracts";
-import { PlannerBlueprint } from "../../shared/ui/planner-blueprint";
-import { Status } from "../../shared/ui/controls";
+import { Status, EmptyState, Hint } from "../../shared/ui/controls";
 import { createItem, tasksForToday } from "./items";
-import { TaskContent } from "./google-tasks";
 import { newEvent } from "./calendar";
 import { Agenda, FutureTasks, Overview } from "./dashboard";
 import { taskPeriods, type PlanningTarget } from "./outlook";
 import { useCalendar } from "./google-calendar";
-import { Capture, Rows, type PlanningProps } from "./rows";
+import { Rows, type PlanningProps } from "./rows";
 
 export type TodayProps = PlanningProps & {
   routines: Routine[];
   runs: Run[];
   routineError: boolean;
+  tasksPending: boolean;
   go: (page: "calendar" | "tasks" | "runs", target?: PlanningTarget) => void;
 };
 
@@ -105,86 +113,104 @@ export function Today(props: TodayProps) {
     today,
   );
   const firstUse = items.length === 0 && !!props.lists.length;
-  if (!session.connected) {
-    return (
-      <div className="stack">
-        <section className="welcome">
-          <div className="stack">
-            <div>
-              <div className="eyebrow">Getting started</div>
-              <h2>Plan your day with Google</h2>
-              <p>
-                Connect Google Tasks and Calendar to see your lists and events here. You can explore
-                routines and the activity log now.
-              </p>
-            </div>
-            <div className="actions">
-              <button className="primary" onClick={props.connect}>
-                Open Google settings <ArrowRight />
-              </button>
-            </div>
-          </div>
-          <PlannerBlueprint />
-        </section>
-        <RoutineSummary {...props} />
-      </div>
-    );
-  }
-
   return (
     <div className="stack dashboard">
-      <Overview {...props} calendar={calendar} periods={periods} />
-      <DetailLayout
-        sidebar={
-          <>
-            <Agenda key={today} {...props} calendar={calendar} />
-            {firstUse && <RoutineSummary {...props} />}
-          </>
-        }
-      >
-        <section className={firstUse ? "welcome" : "panel"}>
-          <TaskContent connect={props.connect}>
-            <div>
-              {firstUse ? (
-                <>
-                  <div className="eyebrow">Getting started</div>
-                  <h2>Plan your first day</h2>
-                  <p>
-                    Add a task in Google Tasks for today. Open the task to adjust its schedule or
-                    block time on your calendar.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <h2>
-                    <ListChecks /> Today & overdue <span className="badge">{tasks.length}</span>
-                  </h2>
-                  <p>Open tasks scheduled or due by today.</p>
-                </>
-              )}
-              {props.lists.length > 0 && <Capture day={today} list={props.lists[0]} />}
-            </div>
-            {firstUse ? (
-              <PlannerBlueprint />
-            ) : (
-              <>
-                {tasks.length ? (
-                  <Rows items={tasks} today={today} open={open} />
-                ) : (
-                  <p>No tasks left for today.</p>
-                )}
-                <button className="inline-link" onClick={() => go("tasks")}>
+      {(!session.connected || firstUse) && <SetupFocus connect={props.connect} />}
+      {session.connected && <Overview {...props} calendar={calendar} periods={periods} />}
+      {session.connected ? (
+        <DetailLayout
+          sidebar={
+            <>
+              <Agenda key={today} {...props} calendar={calendar} />
+              <RoutineSummary {...props} />
+            </>
+          }
+        >
+          {!firstUse && !props.tasksPending && (
+            <section className="panel day-queue">
+              <div className="between">
+                <h2>
+                  <ListChecks /> Today & overdue <span className="badge">{tasks.length}</span>
+                  <Hint label="today’s queue">
+                    Open tasks scheduled or due by today, with overdue items first.
+                  </Hint>
+                </h2>
+                <button onClick={() => go("tasks")}>
                   All tasks <ArrowRight />
                 </button>
-              </>
-            )}
-          </TaskContent>
-        </section>
-        {props.lists.length > 0 && !firstUse && (
-          <FutureTasks {...props} items={periods.find((p) => p.key === "future")!.items} />
-        )}
-        {!firstUse && <RoutineSummary {...props} />}
-      </DetailLayout>
+              </div>
+              {tasks.length ? (
+                <Rows items={tasks} today={today} open={open} />
+              ) : props.lists.length ? (
+                <EmptyState title="No tasks left for today.">
+                  <p>Use quick add above or review upcoming work.</p>
+                </EmptyState>
+              ) : (
+                <p>Task lists are unavailable.</p>
+              )}
+            </section>
+          )}
+          {props.lists.length > 0 && (
+            <FutureTasks {...props} items={periods.find((p) => p.key === "future")!.items} />
+          )}
+        </DetailLayout>
+      ) : (
+        <RoutineSummary {...props} />
+      )}
     </div>
+  );
+}
+
+function SetupFocus({ connect }: Pick<PlanningProps, "connect">) {
+  const { session } = useSession();
+  const steps = [
+    { label: "Configure Google", done: session.configured },
+    { label: "Connect your account", done: session.connected },
+    { label: "Add a task", done: false },
+  ];
+  const completed = steps.filter((step) => step.done).length;
+  return (
+    <section className="setup-focus panel">
+      <div>
+        <div className="eyebrow">
+          <Sparkles aria-hidden />
+          Getting started
+        </div>
+        <h2>{session.connected ? "Plan your first day" : "Plan your day with Google"}</h2>
+        <p>
+          {session.connected
+            ? "Add a task for today. Open it to adjust the date or block time on your calendar."
+            : "Connect Google Tasks and Calendar to see your lists and events here. Routines, questions and activity are available now."}
+        </p>
+        <ol className="setup-steps">
+          {steps.map(({ label, done }) => (
+            <li key={label} data-done={done}>
+              {done ? <CheckCircle2 aria-label="Complete" /> : <Circle aria-label="Pending" />}
+              {label}
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div className="setup-meter">
+        <span className="metric-label">Setup progress</span>
+        <div className="between">
+          <strong>{Math.round((completed / steps.length) * 100)}%</strong>
+          <button
+            className="primary"
+            onClick={
+              session.connected ? () => document.getElementById("capture")?.focus() : connect
+            }
+          >
+            {session.connected ? "Add first task" : "Open Google settings"} <ArrowRight />
+          </button>
+        </div>
+        <progress
+          className="day-progress"
+          aria-label="Setup progress"
+          value={completed}
+          max={steps.length}
+        />
+      </div>
+    </section>
   );
 }

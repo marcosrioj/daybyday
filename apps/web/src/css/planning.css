@@ -1,7 +1,7 @@
 .detail {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(22rem, 1fr);
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap);
 }
 .panel h2 {
   display: flex;
@@ -9,27 +9,9 @@
   gap: 10px;
 }
 .panel h2 .lucide {
-  color: var(--blue);
+  color: var(--accent);
   width: 21px;
   height: 21px;
-}
-.detail:has(.welcome) {
-  grid-template-columns: minmax(0, 1fr);
-}
-.detail:has(.welcome) aside {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.detail .panel > h2 + p {
-  margin-top: 12px;
-}
-.detail .capture {
-  margin-top: 18px;
-}
-@media (max-width: 620px) {
-  .detail:has(.welcome) aside {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 .capture {
   display: flex;
@@ -62,7 +44,7 @@
 }
 .item-row > .icon:first-child {
   margin-left: -9px;
-  color: var(--blue);
+  color: var(--accent);
 }
 .item-row > .icon:last-child {
   margin-right: -9px;
@@ -115,9 +97,9 @@
 .calendar-controls input {
   width: auto;
 }
-@media (max-width: 1100px) {
+@media (min-width: 1280px) {
   .detail {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 340px;
   }
 }
 @media (max-width: 620px) {

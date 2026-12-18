@@ -1,3 +1,6 @@
+import { SearchSelect } from "../../shared/ui/search-select";
+import { useIsFetching } from "@tanstack/react-query";
+import { ListFilters, ListFilterField, ListResultSummary } from "../../shared/ui/list-controls";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { SearchField } from "../../shared/ui/controls";
@@ -22,6 +25,7 @@ const orders: Record<string, (a: Item, b: Item) => number> = {
 type Props = PlanningProps & { page: "tasks" | "inbox" };
 
 export function Catalog({ items, today, open, page, lists }: Props) {
+  const fetching = useIsFetching({ queryKey: ["google-tasks"] }) > 0;
   const [query, setQuery] = useState("");
   const [list, setList] = useState("");
   const [state, setState] = useState("open");
@@ -38,13 +42,12 @@ export function Catalog({ items, today, open, page, lists }: Props) {
     matches.filter((item) => state === "all" || item.completed === (state === "done")),
     today,
   );
-  const visible = periods.find((option) => option.key === period)!.items.sort(orders[order]);
+  const selectedPeriod = periods.find((option) => option.key === period)!;
+  const visible = selectedPeriod.items.sort(orders[order]);
   const emptySearch = !visible.length && !!query.trim();
   const completedMatches =
     emptySearch && state === "open" ? matches.filter((item) => item.completed).length : 0;
-  const count = [query, list, state !== "open", period !== "any", order !== "date"].filter(
-    Boolean,
-  ).length;
+  const count = [list, state !== "open", period !== "any", order !== "date"].filter(Boolean).length;
   function clear() {
     setState("open");
     setQuery("");
@@ -53,27 +56,34 @@ export function Catalog({ items, today, open, page, lists }: Props) {
     setPeriod("any");
   }
   return (
-    <div className="stack">
-      <Capture day={null} list={selected} />
-      <ListLayout
-        filters={
-          <>
+    <ListLayout
+      filters={
+        <ListFilters
+          query={query}
+          count={count}
+          clear={clear}
+          fetching={fetching}
+          search={
             <SearchField
               label="Filter"
               placeholder="Filter tasks…"
               value={query}
               onChange={setQuery}
             />
-            {page !== "inbox" && (
-              <select value={list} aria-label="List" onChange={(e) => setList(e.target.value)}>
-                <option value="">All lists</option>
-                {lists.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.title}
-                  </option>
-                ))}
-              </select>
-            )}
+          }
+        >
+          {page !== "inbox" && (
+            <SearchSelect
+              label="List"
+              description="Show tasks from one Google Tasks list."
+              options={lists.map((row) => ({ label: row.title, value: row.id }))}
+              value={list}
+              onChange={setList}
+              placeholder="All lists"
+              clearLabel="All lists"
+            />
+          )}
+          <ListFilterField label="Status">
             <select
               value={state}
               aria-label="Status"
@@ -86,6 +96,8 @@ export function Catalog({ items, today, open, page, lists }: Props) {
               <option value="done">Completed</option>
               <option value="all">All statuses</option>
             </select>
+          </ListFilterField>
+          <ListFilterField label="Sort tasks">
             <select
               value={order}
               aria-label="Sort tasks"
@@ -96,63 +108,67 @@ export function Catalog({ items, today, open, page, lists }: Props) {
               <option value="name">Title A–Z</option>
               <option value="updated">Recently updated</option>
             </select>
-            {count > 0 && <button onClick={clear}>Clear ({count})</button>}
-            <button className="primary" onClick={() => open(createItem(selected, null))}>
-              <Plus />
-              Task
-            </button>
-          </>
-        }
-      >
-        <div className="periods" role="group" aria-label="Filter by date">
-          {periods
-            .filter((option) => state !== "done" || option.key !== "overdue")
-            .map((option) => (
-              <button
-                key={option.key}
-                aria-pressed={period === option.key}
-                onClick={() => setPeriod(option.key)}
-              >
-                {option.label}
-                <span>{option.items.length}</span>
-              </button>
-            ))}
-        </div>
-        <section className="panel">
-          <div className="between">
-            <h2>
-              Tasks <span className="badge">{visible.length}</span>
-            </h2>
-            <TaskSchedules />
+          </ListFilterField>
+          <div className="periods" role="group" aria-label="Filter by date">
+            {periods
+              .filter((option) => state !== "done" || option.key !== "overdue")
+              .map((option) => (
+                <button
+                  key={option.key}
+                  aria-pressed={period === option.key}
+                  onClick={() => setPeriod(option.key)}
+                >
+                  {option.label}
+                  <span>{option.items.length}</span>
+                </button>
+              ))}
           </div>
-          <Paged key={JSON.stringify([list, query, state, period, order])} items={visible}>
-            {(slice, index) => (
-              <TaskPageRows items={slice} page={index} open={open} today={today} />
-            )}
-          </Paged>
-          {!visible.length && !completedMatches && (
-            <p className="empty">
-              {count
-                ? "Change filters to see other results."
-                : items.length
-                  ? "No active tasks."
-                  : "Add your first entry above."}
-            </p>
-          )}
-          {completedMatches > 0 && (
-            <button
-              className="inline-link"
-              onClick={() => {
-                setPeriod("any");
-                setState("done");
-              }}
-            >
-              Show completed matches across all dates ({completedMatches})
-            </button>
-          )}
-          {(period === "future" || period === "next" || emptySearch) && <TaskRepeatHint />}
-        </section>
-      </ListLayout>
-    </div>
+        </ListFilters>
+      }
+    >
+      <section className="panel list-results">
+        <ListResultSummary
+          items={[
+            { label: period === "any" ? "Tasks" : selectedPeriod.label, value: visible.length },
+            {
+              label: "With deadlines",
+              description: "Tasks in these results with a separate deadline.",
+              value: visible.filter((row) => row.deadline).length,
+            },
+          ]}
+        >
+          <TaskSchedules />
+          <button className="primary" onClick={() => open(createItem(selected, null))}>
+            <Plus aria-hidden />
+            Task
+          </button>
+        </ListResultSummary>
+        <Capture day={null} list={selected} />
+        <Paged key={JSON.stringify([list, query, state, period, order])} items={visible}>
+          {(slice, index) => <TaskPageRows items={slice} page={index} open={open} today={today} />}
+        </Paged>
+        {!visible.length && !completedMatches && (
+          <p className="empty">
+            {count || query.trim()
+              ? "Change filters to see other results."
+              : items.length
+                ? "No active tasks."
+                : "Add your first entry above."}
+          </p>
+        )}
+        {completedMatches > 0 && (
+          <button
+            className="inline-link"
+            onClick={() => {
+              setPeriod("any");
+              setState("done");
+            }}
+          >
+            Show completed matches across all dates ({completedMatches})
+          </button>
+        )}
+        {(period === "future" || period === "next" || emptySearch) && <TaskRepeatHint />}
+      </section>
+    </ListLayout>
   );
 }

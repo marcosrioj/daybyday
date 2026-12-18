@@ -1,11 +1,17 @@
 import { Plus, X } from "lucide-react";
-import { useFieldArray, type UseFormReturn } from "react-hook-form";
-import { zones } from "../../shared/constants/app";
+import { Controller, useFieldArray, type UseFormReturn } from "react-hook-form";
 import { ContextHint, IconButton } from "../../shared/ui/controls";
+import { Field, FormSection } from "../../shared/ui/form-fields";
+import { TimeZoneField } from "../../shared/ui/search-select";
 import type { CalendarEvent } from "../../shared/types/contracts";
 import { weekday, weekdays, type EventFields } from "./calendar";
 
 const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+export const eventLimits = {
+  interval: { min: 1, max: 99 },
+  count: { min: 2, max: 999 },
+  minutes: { min: 0, max: 40320 },
+};
 const frequencies = { daily: "days", weekly: "weeks", monthly: "months", yearly: "years" };
 const colours = [
   "Lavender",
@@ -57,41 +63,47 @@ export function RepeatOptions({ form }: { form: EventForm }) {
         </div>
       )}
       <div className="pair">
-        <label>
-          Interval ({unit})
+        <Field
+          label={"Interval (" + unit + ")"}
+          description={"Set the number of " + unit + " between repeats."}
+        >
           <input
             type="number"
-            min="1"
-            max="99"
+            {...eventLimits.interval}
             required
             {...register("interval", { valueAsNumber: true })}
           />
-        </label>
-        <label>
-          Series ends
+        </Field>
+        <Field
+          label="Series ends"
+          description="Stop repeating on a date or after a specific number of events."
+        >
           <select {...register("ends")}>
             <option value="never">Never</option>
             <option value="until">On date</option>
             <option value="count">After a number of events</option>
           </select>
-        </label>
+        </Field>
         {ends === "until" && (
-          <label>
-            Last date (inclusive)
+          <Field
+            label="Last date (inclusive)"
+            description="Allow occurrences through this date, including the date itself."
+          >
             <input type="date" min={date} required {...register("until")} />
-          </label>
+          </Field>
         )}
         {ends === "count" && (
-          <label>
-            Number of events
+          <Field
+            label="Number of events"
+            description="Count the first event as part of the series."
+          >
             <input
               type="number"
-              min="2"
-              max="999"
+              {...eventLimits.count}
               required
               {...register("count", { valueAsNumber: true })}
             />
-          </label>
+          </Field>
         )}
       </div>
       <ContextHint>
@@ -108,35 +120,37 @@ function Reminders({ form, readOnly }: { form: EventForm; readOnly: boolean }) {
   const mode = watch("reminderMode");
   return (
     <>
-      <label>
-        Reminders
+      <Field
+        label="Reminders"
+        description="Use the calendar defaults, turn reminders off or set up to five alerts."
+      >
         <select {...register("reminderMode")}>
           <option value="default">Calendar default</option>
           <option value="none">None</option>
           <option value="custom">Custom</option>
         </select>
-      </label>
+      </Field>
       {mode === "custom" && (
         <>
           {fields.map((field, index) => (
             <div className="reminder-controls" key={field.id}>
-              <label>
-                Delivery
+              <Field label="Delivery" description="Choose how Google Calendar sends this reminder.">
                 <select {...register(`reminders.${index}.method`)}>
                   <option value="popup">Notification</option>
                   <option value="email">Email</option>
                 </select>
-              </label>
-              <label>
-                Minutes before
+              </Field>
+              <Field
+                label="Minutes before"
+                description="Enter 0 for the start time or up to 40,320 minutes before it."
+              >
                 <input
                   type="number"
-                  min="0"
-                  max="40320"
+                  {...eventLimits.minutes}
                   required
                   {...register(`reminders.${index}.minutes`, { valueAsNumber: true })}
                 />
-              </label>
+              </Field>
               {!readOnly && fields.length > 1 && (
                 <IconButton label={"Remove reminder " + (index + 1)} onClick={() => remove(index)}>
                   <X aria-hidden />
@@ -161,57 +175,65 @@ function Reminders({ form, readOnly }: { form: EventForm; readOnly: boolean }) {
 
 export function EventDetails({ form, item }: { form: EventForm; item: CalendarEvent }) {
   const { register } = form;
-  const zone = form.formState.defaultValues?.zone;
+
   return (
     <fieldset className="editor-details" disabled={item.readOnly}>
-      <label>
-        Location
-        <input maxLength={1024} {...register("location")} />
-      </label>
-      <div className="pair">
-        <label>
-          Time zone
-          <select {...register("zone")}>
-            {zone && !zones.includes(zone) && <option>{zone}</option>}
-            {zones.map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Show as
-          <select {...register("transparency")}>
-            <option value="opaque">Busy</option>
-            <option value="transparent">Free</option>
-          </select>
-        </label>
-        <label>
-          Visibility
-          <select {...register("visibility")} disabled={item.recurring}>
-            <option value="default">Calendar default</option>
-            <option value="private">Private</option>
-            <option value="public">Public</option>
-            {item.visibility === "confidential" && (
-              <option value="confidential">Confidential</option>
+      <FormSection title="Calendar settings">
+        <Field label="Location" description="Enter a meeting place or address for guests.">
+          <input maxLength={1024} {...register("location")} />
+        </Field>
+        <div className="pair">
+          <Controller
+            control={form.control}
+            name="zone"
+            render={({ field }) => (
+              <TimeZoneField
+                value={field.value}
+                onChange={field.onChange}
+                disabled={item.readOnly}
+                description="Changing the time zone keeps the clock times shown above."
+              />
             )}
-          </select>
-        </label>
-        <label>
-          Colour
-          <select {...register("colorId")}>
-            <option value="default">Calendar default</option>
-            {colours.map((name, index) => (
-              <option value={index + 1} key={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <ContextHint>
-        Changing the time zone keeps the clock times shown above.
-        {item.recurring && " Visibility applies to the whole series. Change it in Google Calendar."}
-      </ContextHint>
+          />
+          <Field
+            label="Show as"
+            description="Choose whether this event blocks time on your calendar."
+          >
+            <select {...register("transparency")}>
+              <option value="opaque">Busy</option>
+              <option value="transparent">Free</option>
+            </select>
+          </Field>
+          <Field label="Visibility" description="Choose who can see details on a shared calendar.">
+            <select {...register("visibility")} disabled={item.recurring}>
+              <option value="default">Calendar default</option>
+              <option value="private">Private</option>
+              <option value="public">Public</option>
+              {item.visibility === "confidential" && (
+                <option value="confidential">Confidential</option>
+              )}
+            </select>
+          </Field>
+          <Field
+            label="Colour"
+            description="Choose a colour for this event or use the calendar default."
+          >
+            <select {...register("colorId")}>
+              <option value="default">Calendar default</option>
+              {colours.map((name, index) => (
+                <option value={index + 1} key={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        {item.recurring && (
+          <ContextHint>
+            Visibility applies to the whole series. Change it in Google Calendar.
+          </ContextHint>
+        )}
+      </FormSection>
       <Reminders form={form} readOnly={item.readOnly} />
     </fieldset>
   );

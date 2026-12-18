@@ -65,7 +65,7 @@
   gap: 8px;
 }
 .services .lucide {
-  color: var(--blue);
+  color: var(--accent);
 }
 .copy-row {
   display: flex;

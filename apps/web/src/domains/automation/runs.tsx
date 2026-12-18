@@ -1,3 +1,13 @@
+import { SearchSelect } from "../../shared/ui/search-select";
+import {
+  ListFilters,
+  ListFilterField,
+  ListTable,
+  ListPagination,
+  ListResultSummary,
+  ListRow,
+  useListPage,
+} from "../../shared/ui/list-controls";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocale } from "../../providers/preferences";
@@ -24,31 +34,35 @@ function Execution({
   const { navigate } = useRoute();
 
   return (
-    <li data-selected={checked || undefined}>
-      <time dateTime={run.scheduledUtc}>{stamp(run.scheduledUtc)}</time>
-      <section>
-        <div className="between">
-          <h2>{name ?? "Routine"}</h2>
-          <Status status={run.status} />
-        </div>
-        {run.summary && <p className="summary">{run.summary}</p>}
-        <small>
-          Run · {run.id}
-          {run.finishedUtc && (
-            <>
-              {" "}
-              · Finished <time dateTime={run.finishedUtc}>{stamp(run.finishedUtc)}</time>
-            </>
-          )}
-        </small>
-        {run.status === "queued" && (
-          <div className="actions mt-3">
+    <ListRow
+      selected={checked}
+      cells={[
+        <div className="list-identity">
+          {run.status === "queued" && (
             <RowCheck label={"Select run " + run.id} checked={checked} onChange={toggle} />
-            <button onClick={() => navigate(["cancel", run.id])}>Cancel</button>
+          )}
+          <div>
+            <strong>{name ?? "Routine"}</strong>
+            <small>Run · {run.id}</small>
           </div>
-        )}
-      </section>
-    </li>
+        </div>,
+        <div>
+          <time dateTime={run.scheduledUtc}>{stamp(run.scheduledUtc)}</time>
+          {run.finishedUtc && (
+            <small>
+              Finished <time dateTime={run.finishedUtc}>{stamp(run.finishedUtc)}</time>
+            </small>
+          )}
+        </div>,
+        <Status status={run.status} />,
+        <span className="summary">{run.summary || "—"}</span>,
+        run.status === "queued" ? (
+          <button onClick={() => navigate(["cancel", run.id])}>Cancel</button>
+        ) : (
+          "—"
+        ),
+      ]}
+    />
   );
 }
 
@@ -60,7 +74,7 @@ export function Runs({ routines }: { routines: Routine[] }) {
     refetchInterval: 5000,
   });
   const [routineId, setRoutineId] = useState("");
-  const [status, setStatus] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
   const [oldestFirst, setOldestFirst] = useState(false);
   const [search, setSearch] = useState("");
   const {
@@ -72,14 +86,25 @@ export function Runs({ routines }: { routines: Routine[] }) {
   const cancelling = single ? [single] : batch;
   const { stamp } = useLocale();
 
+  const status = action === "failures" ? "failures" : statusFilter;
+  function setStatus(next: string) {
+    if (next === "failures") {
+      navigate(["failures"]);
+      return;
+    }
+    setStatusFilter(next);
+    if (action === "failures") navigate([]);
+  }
+
   const names = new Map(routines.map((routine) => [routine.id, routine.name]));
   const term = search.trim().toLowerCase();
-  const filterCount = [term, routineId, status].filter(Boolean).length;
+  const filterCount = [routineId, status, oldestFirst].filter(Boolean).length;
 
   function clearFilters() {
     setSearch("");
     setRoutineId("");
     setStatus("");
+    setOldestFirst(false);
   }
 
   const rows = (query.data ?? []).filter((run) => {
@@ -93,61 +118,54 @@ export function Runs({ routines }: { routines: Routine[] }) {
     );
   });
   if (oldestFirst) rows.reverse();
+  const scope = JSON.stringify([search, status, routineId, oldestFirst]);
+  const page = useListPage(rows, scope);
   const selection = useRowSelection(
-    query.isError ? [] : rows.filter((row) => row.status === "queued"),
-    JSON.stringify([search, status, routineId]),
+    query.isError ? [] : page.rows.filter((row) => row.status === "queued"),
+    scope + page.page,
     (row) => row.id,
   );
 
   return (
     <ListLayout
       filters={
-        <>
-          <SearchField
-            label="Filter runs"
-            value={search}
-            onChange={setSearch}
-            placeholder="Routine, summary or run ID…"
-          />
-          <select
-            aria-label="Routine"
+        <ListFilters
+          query={search}
+          count={filterCount}
+          fetching={query.isFetching}
+          clear={clearFilters}
+          search={
+            <SearchField
+              label="Filter runs"
+              value={search}
+              onChange={setSearch}
+              placeholder="Routine, summary or run ID…"
+            />
+          }
+        >
+          <SearchSelect
+            label="Routine"
+            description="Limit results to one routine."
             value={routineId}
-            onChange={(event) => setRoutineId(event.target.value)}
-          >
-            <option value="">All routines</option>
-            {routines.map((routine) => (
-              <option value={routine.id} key={routine.id}>
-                {routine.name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Run status"
-            value={status}
-            onChange={(event) => setStatus(event.target.value)}
-          >
-            <option value="">All statuses</option>
-            <option value="queued">Queued</option>
-            <option value="completed">Completed</option>
-            <option value="cancelled">Cancelled</option>
-            <option value="failures">Failed or uncertain</option>
-          </select>
-          <button
-            aria-pressed={status === "failures"}
-            onClick={() => setStatus(status === "failures" ? "" : "failures")}
-          >
-            Failures
-          </button>
-          {filterCount > 0 && <button onClick={clearFilters}>Clear ({filterCount})</button>}
-        </>
-      }
-    >
-      <State pending={query.isPending} error={query.isError} retry={query.refetch}>
-        <div className="panel">
-          <div className="between run-order">
-            <small role="status">
-              {rows.length} of {query.data?.length ?? 0} recent runs
-            </small>
+            options={routines.map((routine) => ({ value: routine.id, label: routine.name }))}
+            onChange={setRoutineId}
+            placeholder="All routines"
+            clearLabel="All routines"
+          />
+          <ListFilterField label="Run status">
+            <select
+              aria-label="Run status"
+              value={status}
+              onChange={(event) => setStatus(event.target.value)}
+            >
+              <option value="">All statuses</option>
+              <option value="queued">Queued</option>
+              <option value="completed">Completed</option>
+              <option value="cancelled">Cancelled</option>
+              <option value="failures">Failed or uncertain</option>
+            </select>
+          </ListFilterField>
+          <ListFilterField label="Sort runs">
             <select
               aria-label="Sort runs"
               value={oldestFirst ? "oldest" : "newest"}
@@ -156,15 +174,40 @@ export function Runs({ routines }: { routines: Routine[] }) {
               <option value="newest">Newest first</option>
               <option value="oldest">Oldest first</option>
             </select>
-          </div>
+          </ListFilterField>
+          <button
+            aria-pressed={status === "failures"}
+            onClick={() => setStatus(status === "failures" ? "" : "failures")}
+          >
+            Failures
+          </button>
+        </ListFilters>
+      }
+    >
+      <State pending={query.isPending} error={query.isError} retry={query.refetch}>
+        <section className="panel list-results" ref={page.target} tabIndex={-1}>
+          <ListResultSummary
+            items={[
+              {
+                label: status === "failures" ? "Failed or uncertain" : "Recent runs",
+                value: rows.length + " of " + (query.data?.length ?? 0),
+                description: "Matches among the 100 most recent runs.",
+              },
+              { label: "Queued", value: rows.filter((row) => row.status === "queued").length },
+            ]}
+          />
           <SelectionBar selection={selection} label="Select queued runs">
             <button className="danger" onClick={() => setCancelling(selection.selected)}>
               Cancel selected
             </button>
           </SelectionBar>
           {rows.length > 0 ? (
-            <ol className="timeline" aria-label="Run history">
-              {rows.map((run) => (
+            <ListTable
+              label="Run history"
+              columns={["Routine", "Scheduled", "Status", "Result", "Actions"]}
+              className="run-table"
+            >
+              {page.rows.map((run) => (
                 <Execution
                   key={run.id}
                   run={run}
@@ -173,7 +216,7 @@ export function Runs({ routines }: { routines: Routine[] }) {
                   toggle={() => selection.toggle(run)}
                 />
               ))}
-            </ol>
+            </ListTable>
           ) : (
             <p role="status">
               {query.data?.length
@@ -181,7 +224,8 @@ export function Runs({ routines }: { routines: Routine[] }) {
                 : "No runs yet. Simulate a routine to see the result here."}
             </p>
           )}
-        </div>
+          <ListPagination page={page.page} pages={page.pages} change={page.change} />
+        </section>
       </State>
       {cancelling && (
         <BatchDialog

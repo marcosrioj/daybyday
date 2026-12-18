@@ -12,6 +12,7 @@ test("question selection edits only the reviewed tags and clears on filters", as
   await button("Questions").click();
   const select = page.getByRole("checkbox", { name: "Select this page" });
   await select.check();
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await button("Unanswered").click();
   await expect(select).not.toBeChecked();
   await expect(button("Edit tags")).toHaveCount(0);
@@ -65,6 +66,7 @@ test("schedule changes require confirmation and disclose a partial failure", asy
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Routines").click();
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("combobox", { name: "Routine status" }).selectOption("paused");
   await page.getByRole("checkbox", { name: "Select visible routines" }).check();
   await button("Enable (2)").click();

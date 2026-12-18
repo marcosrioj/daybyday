@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Save, Trash2 } from "lucide-react";
 import { useRoute } from "../../shared/lib/route";
 import { useSession, useWrite } from "../../providers/session";
 import { Dialog, State } from "../../shared/ui/controls";
+import { ActionBar, Field, FormSection } from "../../shared/ui/form-fields";
 import type { Question } from "../../shared/types/contracts";
 import { TagInput, useTagDraft } from "./tag-input";
 import { Revision } from "./revision";
@@ -50,35 +51,41 @@ export function QuestionEditor({ tag, original, latest, close, saved }: EditorPr
   return (
     <Dialog title={original ? "Edit question" : "New question"} close={close}>
       <form
-        className="stack"
+        className="stack portal-form"
         onSubmit={(e) => {
           e.preventDefault();
           save();
         }}
       >
-        <label>
-          Question
-          <textarea
-            data-focus={!needsAnswer || undefined}
-            required
-            rows={2}
-            value={question}
-            maxLength={500}
-            placeholder="What should a client check before booking a meeting?"
-            onChange={(e) => setQuestion(e.target.value)}
-          />
-        </label>
-        <label>
-          Answer (optional)
-          <textarea
-            data-focus={needsAnswer || undefined}
-            rows={5}
-            value={answer}
-            maxLength={8000}
-            placeholder="Leave blank to answer later"
-            onChange={(e) => setAnswer(e.target.value)}
-          />
-        </label>
+        <FormSection title="Decision guidance">
+          <Field
+            label="Question"
+            description="Ask about one preference or decision you want to remember."
+          >
+            <textarea
+              data-focus={!needsAnswer || undefined}
+              required
+              rows={2}
+              value={question}
+              maxLength={500}
+              placeholder="What should a client check before booking a meeting?"
+              onChange={(e) => setQuestion(e.target.value)}
+            />
+          </Field>
+          <Field
+            label="Answer (optional)"
+            description="Describe your preference or leave the question open for later."
+          >
+            <textarea
+              data-focus={needsAnswer || undefined}
+              rows={5}
+              value={answer}
+              maxLength={8000}
+              placeholder="Leave blank to answer later"
+              onChange={(e) => setAnswer(e.target.value)}
+            />
+          </Field>
+        </FormSection>
         <TagInput draft={tagDraft} />
         <p className="hint">
           MCP clients with read access can use these answers to guide decisions. Keep secrets out.
@@ -100,14 +107,15 @@ export function QuestionEditor({ tag, original, latest, close, saved }: EditorPr
             </button>
           </div>
         )}
-        <div className="actions">
+        <ActionBar>
           <button className="primary" disabled={busy || !question.trim() || changed}>
-            {original ? "Save changes" : "Save question"}
+            <Save aria-hidden />
+            {busy ? "Saving…" : original ? "Save changes" : "Save question"}
           </button>
           <button type="button" onClick={close}>
             Cancel
           </button>
-        </div>
+        </ActionBar>
       </form>
     </Dialog>
   );
@@ -146,7 +154,7 @@ export function QuestionDialog({
         {item && (
           <>
             <QuestionDetails item={item} />
-            <div className="actions mt-5">
+            <ActionBar>
               <button className="primary" onClick={() => navigate(["edit", id])}>
                 <Pencil aria-hidden />
                 {item.answer ? "Edit question" : "Add answer"}
@@ -155,7 +163,7 @@ export function QuestionDialog({
                 <Trash2 aria-hidden />
                 Delete
               </button>
-            </div>
+            </ActionBar>
           </>
         )}
       </State>
@@ -188,7 +196,7 @@ function DeleteQuestion({
           {error}
         </p>
       )}
-      <div className="actions mt-5">
+      <ActionBar>
         <button data-focus onClick={cancel}>
           Cancel
         </button>
@@ -199,7 +207,7 @@ function DeleteQuestion({
         >
           Delete question
         </button>
-      </div>
+      </ActionBar>
     </Dialog>
   );
 }

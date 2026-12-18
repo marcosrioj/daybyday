@@ -1,3 +1,4 @@
+import { ListRow } from "../../shared/ui/list-controls";
 import { Copy, FlaskConical, Pause, Play, Pencil } from "lucide-react";
 import { useState } from "react";
 import { useRoute } from "../../shared/lib/route";
@@ -29,15 +30,16 @@ export function RoutineCard({
   const next = routine.nextUtc[0];
 
   return (
-    <section className="panel routine-card" data-selected={checked || undefined}>
-      <div className="between panel-heading">
-        <div className="routine-title">
+    <ListRow
+      selected={checked}
+      cells={[
+        <div className="list-identity">
           <RowCheck label={"Select " + routine.name} checked={checked} onChange={toggle} />
           <div>
-            <h2>{routine.name}</h2>
-            <p>{purpose}</p>
+            <strong>{routine.name}</strong>
+            <small>{purpose}</small>
           </div>
-        </div>
+        </div>,
         <div className="actions">
           <small>v{routine.version}</small>
           {routine.paused ? (
@@ -45,52 +47,44 @@ export function RoutineCard({
           ) : (
             <span className="badge green">Active</span>
           )}
-        </div>
-      </div>
-      <dl className="data schedule">
+        </div>,
         <div>
-          <dt>Schedule</dt>
-          <dd>{scheduleLabel(routine.cron) || <code>{routine.cron}</code>}</dd>
-        </div>
-        <div>
-          <dt>Time zone</dt>
-          <dd>{routine.zone}</dd>
-        </div>
-        {!routine.paused && next && (
-          <div>
-            <dt>Next run{routine.zone !== zone && ` · ${zone}`}</dt>
-            <dd>
+          {scheduleLabel(routine.cron) || <code>{routine.cron}</code>}
+          <small>{routine.zone}</small>
+          {!routine.paused && next && (
+            <small>
+              Next run{routine.zone !== zone && ` · ${zone}`} ·{" "}
               <time dateTime={next}>{stamp(next)}</time>
-            </dd>
+            </small>
+          )}
+        </div>,
+        <div className="actions">
+          <div className="actions">
+            <button onClick={() => navigate(["simulate", routine.id])}>
+              <FlaskConical aria-hidden="true" />
+              Simulate
+            </button>
+            <button className="primary" onClick={() => navigate(["run", routine.id])}>
+              Run now
+            </button>
           </div>
-        )}
-      </dl>
-      <div className="between routine-actions">
-        <div className="actions">
-          <button onClick={() => navigate(["simulate", routine.id])}>
-            <FlaskConical aria-hidden="true" />
-            Simulate
-          </button>
-          <button className="primary" onClick={() => navigate(["run", routine.id])}>
-            Run now
-          </button>
-        </div>
-        <div className="actions">
-          <button onClick={() => navigate([routine.paused ? "enable" : "pause", routine.id])}>
-            {routine.paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
-            {routine.paused ? "Enable" : "Pause"}
-          </button>
-          <button className="quiet" onClick={() => navigate(["edit", routine.id])}>
-            <Pencil aria-hidden="true" />
-            Edit
-          </button>
-          <button className="quiet" onClick={() => navigate(["duplicate", routine.id])}>
-            <Copy aria-hidden="true" />
-            Duplicate
-          </button>
-        </div>
-      </div>
-    </section>
+          <div className="actions">
+            <button onClick={() => navigate([routine.paused ? "enable" : "pause", routine.id])}>
+              {routine.paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+              {routine.paused ? "Enable" : "Pause"}
+            </button>
+            <button className="quiet" onClick={() => navigate(["edit", routine.id])}>
+              <Pencil aria-hidden="true" />
+              Edit
+            </button>
+            <button className="quiet" onClick={() => navigate(["duplicate", routine.id])}>
+              <Copy aria-hidden="true" />
+              Duplicate
+            </button>
+          </div>
+        </div>,
+      ]}
+    />
   );
 }
 

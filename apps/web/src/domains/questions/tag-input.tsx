@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
+import { FieldLabel } from "../../shared/ui/form-fields";
 import { IconButton } from "../../shared/ui/controls";
 import { parseTags, pendingTags } from "./filters";
 import { TagLookup } from "./tag-lookup";
@@ -34,7 +35,15 @@ export function TagInput({
     draft;
   return (
     <div>
-      <label htmlFor="new-tag">Tags</label>
+      <FieldLabel
+        htmlFor="new-tag"
+        label="Tags"
+        description={
+          selectionTags
+            ? "Choose tags to remove from the selected questions."
+            : "Group related questions with a shared name. Select an existing tag or type a new one."
+        }
+      />
       <div className="actions tag-input">
         <TagLookup
           mode="editor"

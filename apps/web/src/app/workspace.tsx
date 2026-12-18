@@ -1,5 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useIsFetching, useQuery } from "@tanstack/react-query";
+import { ArrowRight, CalendarDays } from "lucide-react";
 import { Temporal } from "@js-temporal/polyfill";
 import { useSession } from "../providers/session";
 import { useLocale } from "../providers/preferences";
@@ -18,6 +19,26 @@ import { Today, TodayActions } from "../domains/planning/today";
 import { useTasks, TaskContent } from "../domains/planning/google-tasks";
 import { taskItems } from "../domains/planning/items";
 import { Navigation, screens } from "./navigation";
+import { ToolbarActions, useMediaQuery, type Tools } from "./workspace-tools";
+
+function sidebarPreference() {
+  try {
+    return localStorage.getItem("dbd.sidebarCompact") === "true";
+  } catch {
+    return false;
+  }
+}
+
+function LoadingBar() {
+  const fetching = useIsFetching();
+  return fetching > 0 ? <div className="loading-bar" aria-hidden /> : null;
+}
+
+function scrollToTop(area: HTMLElement | null) {
+  // The document scrolls on mobile. Desktop keeps the sidebar outside the scrolling workspace.
+  window.scrollTo(0, 0);
+  area?.scrollTo(0, 0);
+}
 
 const Templates = lazy(() =>
   import("../domains/automation/automation").then((module) => ({ default: module.Templates })),
@@ -56,10 +77,20 @@ function useWorkspaceData() {
   const lists = tasks?.lists ?? [];
   const routines = useQuery({ queryKey: ["routines"], queryFn: api.routines });
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs });
-  return { lists, items, routines, runs };
+  return { lists, items, routines, runs, tasksPending: query.isPending };
 }
 
 export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
+  const [compact, setCompact] = useState(sidebarPreference);
+  function toggleSidebar() {
+    setCompact(!compact);
+    try {
+      if (compact) localStorage.removeItem("dbd.sidebarCompact");
+      else localStorage.setItem("dbd.sidebarCompact", "true");
+    } catch {
+      // Keep the choice for this tab if storage is disabled.
+    }
+  }
   const { zone, date } = useLocale();
   const { page, path, navigate } = useRoute();
   const { base, editor } = planningRoute(page, path);
@@ -75,28 +106,44 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
   const [, tick] = useState(0);
   const main = useRef<HTMLElement>(null);
   const today = Temporal.Now.plainDateISO(zone).toString();
-  const { lists, items, routines, runs } = useWorkspaceData();
+  const { lists, items, routines, runs, tasksPending } = useWorkspaceData();
 
   const focusOnNavigation = useRef(false);
 
-  function go(target: Page, planningTarget: PlanningTarget = {}) {
-    const { period, calendarDay, upcoming } = planningTarget;
+  function changePage(target: Page, next: string[]) {
     if (target !== "questions" && questionFilter.tag) {
       setQuestionFilter({ tag: "", search: "", revision: 0 });
     }
-    focusOnNavigation.current = true;
     setFeedback(null);
-    visit(
+    const previous = location.hash;
+    focusOnNavigation.current = true;
+    visit(target, next, !!modal);
+    if (location.hash === previous) {
+      focusOnNavigation.current = false;
+      main.current?.focus({ preventScroll: true });
+      scrollToTop(main.current);
+    }
+  }
+
+  function go(target: Page, { period, calendarDay, upcoming }: PlanningTarget = {}) {
+    changePage(
       target,
       period ? [period] : calendarDay ? ["day", calendarDay] : upcoming ? ["upcoming"] : [],
     );
   }
 
-  // Move focus during the navigation commit, before the next keyboard action.
+  // Reset the scroll position for page navigation, preserving it for editors and overlays.
+  const section = page === "calendar" ? JSON.stringify(base) : page === "settings" ? path[0] : "";
+  const lastView = useRef<{ page: Page; section: string } | null>(null);
   useLayoutEffect(() => {
+    const last = lastView.current;
+    if (page !== last?.page) document.title = screens[page].title + " | DayByDay";
+    if (focusOnNavigation.current || page !== last?.page || section !== last.section) {
+      scrollToTop(main.current);
+      lastView.current = { page, section };
+    }
     if (!focusOnNavigation.current) return;
     focusOnNavigation.current = false;
-    window.scrollTo(0, 0);
     main.current?.focus({ preventScroll: true });
   });
 
@@ -120,17 +167,40 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
     };
   }, []);
 
-  const failure =
-    runs.data?.filter((run) => ["failed", "outcome_unknown"].includes(run.status)).length ?? 0;
-  const hasAlerts = failure > 0 || runs.isError;
-  const alerts = (
-    <div className="actions">
-      {failure > 0 && (
-        <button onClick={() => go("runs")}>Review failures or uncertain results · {failure}</button>
-      )}
-      {runs.isError && <button onClick={() => go("runs")}>Check runs</button>}
-      {!hasAlerts && <p>No notifications.</p>}
-    </div>
+  const failed = runs.data?.filter((run) => run.status === "failed").length ?? 0;
+  const uncertain = runs.data?.filter((run) => run.status === "outcome_unknown").length ?? 0;
+  const hasAlerts = failed + uncertain > 0 || runs.isError;
+  const tools: Tools = {
+    mobile: useMediaQuery("(max-width: 1279px)"),
+    open: showModal,
+    alert: hasAlerts,
+    settings: (tab) => changePage("settings", [tab]),
+  };
+  const alerts = hasAlerts ? (
+    <section className="run-notice" aria-label="Runs requiring attention">
+      <div>
+        <div className="actions">
+          {runs.isError ? (
+            <span className="badge amber">Run history unavailable</span>
+          ) : (
+            <>
+              {failed > 0 && <span className="badge red">Failed · {failed}</span>}
+              {uncertain > 0 && <span className="badge amber">Uncertain · {uncertain}</span>}
+            </>
+          )}
+        </div>
+        <p>
+          {runs.isError
+            ? "Open Runs to refresh the latest results."
+            : "Check the latest results before running these routines again."}
+        </p>
+      </div>
+      <button onClick={() => changePage("runs", runs.isError ? [] : ["failures"])}>
+        {runs.isError ? "Check runs" : "Review runs"} <ArrowRight aria-hidden />
+      </button>
+    </section>
+  ) : (
+    <p>{runs.isPending ? "Checking routine runs…" : "No notifications."}</p>
   );
 
   const planning = {
@@ -178,6 +248,7 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
           <>
             {page === "today" ? (
               <Today
+                tasksPending={tasksPending}
                 routineError={runs.isError || routines.isError}
                 {...planning}
                 go={go}
@@ -195,7 +266,7 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
   }
 
   return (
-    <div className="shell">
+    <div className="shell" data-compact={compact}>
       <a
         className="skip"
         href="#main"
@@ -206,17 +277,42 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
       >
         Skip to content
       </a>
-      <Navigation page={page} go={go} open={showModal} alert={hasAlerts} />
-      <main id="main" tabIndex={-1} ref={main} className="workspace">
-        <PageHeader
-          title={screens[page].title}
-          detail={page === "today" ? date(today, true) + " · " + zone : screens[page].detail}
-        >
-          {page === "settings" && <ThemePicker />}
-          {page === "today" && <TodayActions {...planning} />}
+      <Navigation page={page} go={go} {...tools} compact={compact} toggle={toggleSidebar} />
+      <main
+        id="main"
+        tabIndex={-1}
+        ref={main}
+        className="workspace"
+        onScroll={(event) => {
+          const area = event.currentTarget;
+          if (area.scrollTop > 32) area.dataset.scrolled = "true";
+          if (area.scrollTop <= 8) delete area.dataset.scrolled;
+        }}
+      >
+        <LoadingBar />
+        <PageHeader {...screens[page]}>
+          <ToolbarActions {...tools} />
         </PageHeader>
-        {page === "today" && hasAlerts && <div className="notice mb-5">{alerts}</div>}
-        <Suspense fallback={<p role="status">Loading…</p>}>{content()}</Suspense>
+        <div className="workspace-content">
+          {page === "settings" && (
+            <div className="appearance">
+              <ThemePicker />
+            </div>
+          )}
+          {page === "today" && (
+            <div className="day-toolbar">
+              <p>
+                <CalendarDays aria-hidden /> <time dateTime={today}>{date(today, true)}</time>{" "}
+                <span>{zone}</span>
+              </p>
+              <div className="actions">
+                <TodayActions {...planning} />
+              </div>
+            </div>
+          )}
+          {page === "today" && hasAlerts && alerts}
+          <Suspense fallback={<p role="status">Loading…</p>}>{content()}</Suspense>
+        </div>
       </main>
       {modal === "alerts" && (
         <Dialog title="Notifications" close={closeModal}>
@@ -233,6 +329,7 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
       {modal === "search" && (
         <Suspense fallback={null}>
           <WorkspaceSearch
+            go={go}
             planning={planning}
             close={closeModal}
             showQuestions={(tag, search) => {

@@ -1,5 +1,14 @@
+import { useIsFetching } from "@tanstack/react-query";
+import {
+  ListFilters,
+  ListFilterField,
+  ListTable,
+  ListPagination,
+  ListResultSummary,
+  useListPage,
+} from "../../shared/ui/list-controls";
 import { useState } from "react";
-import { CalendarClock, Pause, Play } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import { useReviewRoute, useRoute } from "../../shared/lib/route";
 import { ListLayout } from "../../shared/layout/page-layouts";
 import type { Routine } from "../../shared/types/contracts";
@@ -35,9 +44,12 @@ export function Templates({ routines, onRun }: { routines: Routine[]; onRun: () 
       );
     })
     .sort(order === "next" ? bySchedule : byName);
+  const fetching = useIsFetching({ queryKey: ["routines"] }) > 0;
+  const scope = JSON.stringify([search, status, order]);
+  const page = useListPage(rows, scope);
   const selection = useRowSelection(
-    rows,
-    JSON.stringify([search, status]),
+    page.rows,
+    scope + page.page,
     (row) => row.id + ":" + row.version,
   );
   const active = selection.selected.filter((row) => !row.paused);
@@ -45,74 +57,98 @@ export function Templates({ routines, onRun }: { routines: Routine[]; onRun: () 
   return (
     <ListLayout
       filters={
-        <>
-          <SearchField
-            label="Filter routines"
-            placeholder="Name, schedule or time zone…"
-            value={search}
-            onChange={setSearch}
-          />
-          <select
-            aria-label="Routine status"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
-            <option value="">All routines</option>
-            <option value="active">Active</option>
-            <option value="paused">Paused</option>
-          </select>
-          <select
-            aria-label="Sort routines"
-            value={order}
-            onChange={(e) => setOrder(e.target.value)}
-          >
-            <option value="next">Next run first</option>
-            <option value="name">Name A–Z</option>
-          </select>
-          {(search || status) && (
-            <button
-              onClick={() => {
-                setSearch("");
-                setStatus("");
-              }}
+        <ListFilters
+          query={search}
+          count={[status, order !== "next"].filter(Boolean).length}
+          fetching={fetching}
+          clear={() => {
+            setSearch("");
+            setStatus("");
+            setOrder("next");
+          }}
+          search={
+            <SearchField
+              label="Filter routines"
+              placeholder="Name, schedule or time zone…"
+              value={search}
+              onChange={setSearch}
+            />
+          }
+        >
+          <ListFilterField label="Routine status">
+            <select
+              aria-label="Routine status"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
             >
-              Clear filters
-            </button>
-          )}
-        </>
+              <option value="">All routines</option>
+              <option value="active">Active</option>
+              <option value="paused">Paused</option>
+            </select>
+          </ListFilterField>
+          <ListFilterField label="Sort routines">
+            <select
+              aria-label="Sort routines"
+              value={order}
+              onChange={(e) => setOrder(e.target.value)}
+            >
+              <option value="next">Next run first</option>
+              <option value="name">Name A–Z</option>
+            </select>
+          </ListFilterField>
+        </ListFilters>
       }
     >
-      <p className="notice">
-        <CalendarClock aria-hidden="true" />
-        Simulations use sample data. Live runs count Google Tasks without changing them.
-      </p>
-      <SelectionBar selection={selection} label="Select visible routines">
-        {!!active.length && (
-          <button onClick={() => setChange({ paused: true, rows: active }, "pause")}>
-            <Pause aria-hidden />
-            Pause ({active.length})
-          </button>
-        )}
-        {!!paused.length && (
-          <button onClick={() => setChange({ paused: false, rows: paused }, "enable")}>
-            <Play aria-hidden />
-            Enable ({paused.length})
-          </button>
-        )}
-      </SelectionBar>
-      {rows.map((routine) => (
-        <RoutineCard
-          key={routine.id}
-          routine={routine}
-          checked={selection.has(routine)}
-          toggle={() => selection.toggle(routine)}
+      <section className="panel list-results" ref={page.target} tabIndex={-1}>
+        <ListResultSummary
+          items={[
+            {
+              label: "Routines",
+              value: rows.length,
+              description:
+                "Simulations use sample data. Live runs count Google Tasks without changing them.",
+            },
+            { label: "Active", value: rows.filter((row) => !row.paused).length },
+            { label: "Paused", value: rows.filter((row) => row.paused).length },
+          ]}
         />
-      ))}
-      {!rows.length && (
-        <p className="panel" role="status">
-          {routines.length ? "No routines match these filters." : "No routines available."}
-        </p>
-      )}
+        <SelectionBar selection={selection} label="Select visible routines">
+          {!!active.length && (
+            <button onClick={() => setChange({ paused: true, rows: active }, "pause")}>
+              <Pause aria-hidden />
+              Pause ({active.length})
+            </button>
+          )}
+          {!!paused.length && (
+            <button onClick={() => setChange({ paused: false, rows: paused }, "enable")}>
+              <Play aria-hidden />
+              Enable ({paused.length})
+            </button>
+          )}
+        </SelectionBar>
+        {!!rows.length && (
+          <ListTable
+            label="Routines"
+            columns={["Routine", "Status", "Schedule", "Actions"]}
+            className="routine-table"
+          >
+            {page.rows.map((routine) => (
+              <RoutineCard
+                key={routine.id}
+                routine={routine}
+                checked={selection.has(routine)}
+                toggle={() => selection.toggle(routine)}
+              />
+            ))}
+          </ListTable>
+        )}
+        {!rows.length && (
+          <p className="empty" role="status">
+            {routines.length ? "No routines match these filters." : "No routines available."}
+          </p>
+        )}
+        <ListPagination page={page.page} pages={page.pages} change={page.change} />
+      </section>
       {change && (
         <BatchDialog
           title={change.paused ? "Pause schedules?" : "Enable schedules?"}

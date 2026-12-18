@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { CalendarPlus } from "lucide-react";
 import { Dialog, ContextHint } from "../../shared/ui/controls";
+import { Field, FormSection, SetupProgress } from "../../shared/ui/form-fields";
+import { SearchSelect } from "../../shared/ui/search-select";
 import { useWrite } from "../../providers/session";
 import { useLocale } from "../../providers/preferences";
 import type { Entry, Item, TaskList } from "../../shared/types/contracts";
@@ -31,23 +33,27 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
   const [deleting, setDeleting] = useDeleteRoute(item.id);
   const [title, setTitle] = useState(item.title);
   const [listId, setListId] = useState(item.listId);
+  const [parentId, setParentId] = useState("");
   const [deadline, setDeadline] = useState(item.deadline ?? "");
   const [completed, setCompleted] = useState(item.completed);
   const [date, setDate] = useState(item.dueDate ?? "");
   const siblings = items.filter((task) => task.listId === listId);
+  const eligible = siblings.filter((task) => !task.parentId && !task.readOnly && !task.completed);
+  const validList = !!item.id || lists.some((list) => list.id === listId);
+  const validParent = !parentId || eligible.some((task) => task.id === parentId);
   const parent = item.parentId && siblings.find((task) => task.id === item.parentId);
   const children = item.id ? siblings.filter((task) => task.parentId === item.id).length : 0;
   const close = () => open(null);
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (deleting || busy || item.readOnly || !title.trim()) return;
+    if (deleting || busy || item.readOnly || !title.trim() || !validList || !validParent) return;
     const data = new FormData(event.currentTarget);
     const draft = {
       ...item,
       title: title.trim(),
       description: String(data.get("description")),
       listId,
-      parentId: item.id ? item.parentId : String(data.get("parentId") ?? "") || null,
+      parentId: item.id ? item.parentId : parentId || null,
       dueDate: date || null,
       deadline: deadline || null,
       completed,
@@ -71,7 +77,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
   }
   return (
     <Dialog title="Google task" close={deleting ? () => setDeleting(false) : close}>
-      <form className="stack planning-editor" onSubmit={save} autoComplete="off">
+      <form className="stack planning-editor portal-form" onSubmit={save} autoComplete="off">
         <div className="between">
           <EditorMode detailed={detailed} change={setDetailed} />
           {item.id && (
@@ -84,55 +90,64 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
         {item.parentId && (
           <ContextHint>Subtask of {parent ? parent.title : "a task in this list"}</ContextHint>
         )}
-        <label>
-          Title
-          <input
-            data-focus={!deleting || undefined}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            maxLength={1024}
-            required
-            readOnly={item.readOnly}
-          />
-        </label>
-        <div className="pair">
-          <label>
-            List
-            <select
-              name="listId"
-              value={listId}
-              onChange={(event) => setListId(event.target.value)}
-              disabled={!!item.id || item.readOnly}
-              required
-            >
-              {lists.map((list) => (
-                <option key={list.id} value={list.id}>
-                  {list.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Scheduled date
+        <FormSection title="Task details">
+          <Field
+            label="Title"
+            description="Give the task a short name you can find in Google Tasks."
+          >
             <input
-              type="date"
-              name="date"
-              value={date}
-              onChange={(event) => setDate(event.target.value)}
+              data-focus={!deleting || undefined}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={1024}
+              required
               readOnly={item.readOnly}
             />
-          </label>
-        </div>
-        <label>
-          Description
-          <textarea
-            name="description"
-            defaultValue={item.description}
-            rows={3}
-            maxLength={8192}
-            readOnly={item.readOnly}
-          />
-        </label>
+          </Field>
+          <div className="pair">
+            <SearchSelect
+              label="List"
+              description={
+                item.id
+                  ? "A saved task stays in its original list."
+                  : "Choose the Google Tasks list for this task."
+              }
+              placeholder="Find a list"
+              options={lists.map((list) => ({
+                value: list.id,
+                label: list.title || "Untitled list",
+              }))}
+              value={listId}
+              onChange={(next) => {
+                if (next !== listId) setParentId("");
+                setListId(next);
+              }}
+              disabled={!!item.id || item.readOnly}
+              required
+            />
+            <Field
+              label="Scheduled date"
+              description="Choose when to work on the task. Leave it blank for an undated task."
+            >
+              <input
+                type="date"
+                name="date"
+                value={date}
+                onChange={(event) => setDate(event.target.value)}
+                readOnly={item.readOnly}
+              />
+            </Field>
+          </div>
+          <Field label="Description" description="Add notes, links or instructions for this task.">
+            <textarea
+              name="description"
+              defaultValue={item.description}
+              rows={3}
+              maxLength={8192}
+              readOnly={item.readOnly}
+            />
+          </Field>
+        </FormSection>
         {!detailed && (deadline || completed) && (
           <ContextHint>
             {[deadline && "Deadline " + deadline, completed && "Completed"]
@@ -141,48 +156,55 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
           </ContextHint>
         )}
         <fieldset className="editor-details" hidden={!detailed}>
-          <div className="pair">
-            <label>
-              Status
-              <select
-                name="status"
-                disabled={item.readOnly}
-                value={completed ? "completed" : "open"}
-                onChange={(event) => setCompleted(event.target.value === "completed")}
+          <FormSection
+            title="Status and scheduling"
+            description="The earlier of the scheduled date and deadline determines when the task appears in Today."
+          >
+            <div className="pair">
+              <Field
+                label="Status"
+                description="Mark this task complete or reopen it for its scheduled date."
               >
-                <option value="open">Open</option>
-                <option value="completed">Completed</option>
-              </select>
-            </label>
-            <label>
-              Deadline
-              <input
-                type="date"
-                value={deadline}
-                onChange={(event) => setDeadline(event.target.value)}
-                readOnly={item.readOnly}
+                <select
+                  name="status"
+                  disabled={item.readOnly}
+                  value={completed ? "completed" : "open"}
+                  onChange={(event) => setCompleted(event.target.value === "completed")}
+                >
+                  <option value="open">Open</option>
+                  <option value="completed">Completed</option>
+                </select>
+              </Field>
+              <Field
+                label="Deadline"
+                description="Set the last day to finish. Google only accepts deadlines for tasks that do not repeat."
+              >
+                <input
+                  type="date"
+                  value={deadline}
+                  onChange={(event) => setDeadline(event.target.value)}
+                  readOnly={item.readOnly}
+                />
+              </Field>
+            </div>
+
+            {!item.id && (
+              <SearchSelect
+                label="Parent task"
+                description="Choose an open top-level task in this list to create a subtask."
+                placeholder="Find a task"
+                clearLabel="No parent"
+                options={eligible.map((task) => ({
+                  value: task.id,
+                  label: task.title || "Untitled task",
+                  description: task.dueDate ?? task.deadline ?? undefined,
+                }))}
+                value={parentId}
+                onChange={setParentId}
+                disabled={item.readOnly}
               />
-            </label>
-          </div>
-          <ContextHint>
-            The scheduled date puts this task on your calendar. A deadline sets the last day to
-            finish it. Google only accepts deadlines for tasks that don’t repeat.
-          </ContextHint>
-          {!item.id && (
-            <label>
-              Parent task
-              <select name="parentId" key={listId} disabled={item.readOnly}>
-                <option value="">No parent</option>
-                {siblings
-                  .filter((task) => !task.parentId && !task.readOnly && !task.completed)
-                  .map((task) => (
-                    <option key={task.id} value={task.id}>
-                      {task.title || "Untitled task"}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          )}
+            )}
+          </FormSection>
           {(item.completedUtc || item.updatedUtc || !!children) && (
             <dl className="data">
               {item.updatedUtc && (
@@ -211,6 +233,15 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
             </ProviderLink>
           ))}
         </fieldset>
+        {!validParent && (
+          <p role="alert">
+            The parent task is no longer available. Choose another parent or select No parent in
+            Detailed.
+          </p>
+        )}
+        {!item.readOnly && !deleting && (
+          <SetupProgress steps={{ Title: !!title.trim(), List: validList }} />
+        )}
         <ContextHint>
           {repeat ? (
             <>
@@ -227,7 +258,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
             busy={busy}
             error={error}
             saveLabel="Save"
-            disabled={!title.trim()}
+            disabled={!title.trim() || !validList || !validParent}
             deleting={deleting}
             setDeleting={setDeleting}
             confirm={

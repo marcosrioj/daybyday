@@ -1,15 +1,14 @@
+import {
+  ListFilters,
+  ListFilterField,
+  ListTable,
+  ListPagination,
+  ListResultSummary,
+  ListRow,
+} from "../../shared/ui/list-controls";
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ChevronLeft,
-  ChevronRight,
-  ListFilter,
-  MessagesSquare,
-  Plus,
-  RefreshCw,
-  Tags,
-  X,
-} from "lucide-react";
+import { ChevronRight, ListFilter, MessagesSquare, Plus, RefreshCw, Tags, X } from "lucide-react";
 import { useRoute, useReviewRoute } from "../../shared/lib/route";
 import { useSession } from "../../providers/session";
 import { Revision } from "./revision";
@@ -58,7 +57,7 @@ export function QuestionsPage({
   const typing = search !== (completion?.prefix ?? filters.search).trim();
   const selection = useRowSelection(
     typing || query.isError ? [] : items,
-    JSON.stringify([filters, page]),
+    JSON.stringify([filters, page, order]),
     (row) => row.id + ":" + row.version,
   );
   const filtered = !!(filters.search || filters.tag || filters.unanswered);
@@ -84,64 +83,88 @@ export function QuestionsPage({
   return (
     <ListLayout
       filters={
-        <>
-          <TagLookup
-            mode="search"
-            label="Search questions and answers"
-            placeholder="Questions, answers or #tags"
-            term={completion?.term}
-            select={(tag) => change({ tag, search: completion?.prefix ?? "" })}
-            selected={filters.tag}
-            value={filters.search}
-            onChange={(value) => change({ search: value.slice(0, 100) })}
-          />
+        <ListFilters
+          query={filters.search}
+          count={[filters.tag, filters.unanswered, order !== "latest"].filter(Boolean).length}
+          clearLabel="Clear filters"
+          clear={() => {
+            change(initial);
+            setOrder("latest");
+          }}
+          fetching={query.isFetching || typing}
+          search={
+            <TagLookup
+              mode="search"
+              label="Search questions and answers"
+              placeholder="Questions, answers or #tags"
+              term={completion?.term}
+              select={(tag) => change({ tag, search: completion?.prefix ?? "" })}
+              selected={filters.tag}
+              value={filters.search}
+              onChange={(value) => change({ search: value.slice(0, 100) })}
+            />
+          }
+        >
+          <ListFilterField label="Sort this page">
+            <select
+              aria-label="Sort this page"
+              value={order}
+              onChange={(e) => setOrder(e.target.value)}
+            >
+              <option value="latest">Recently updated</option>
+              <option value="name">A–Z on this page</option>
+              <option value="unanswered">Unanswered first</option>
+            </select>
+          </ListFilterField>
           <button
             aria-pressed={filters.unanswered}
             onClick={() => change({ unanswered: !filters.unanswered })}
           >
             <ListFilter aria-hidden /> Unanswered
           </button>
-          <button className="primary" onClick={() => navigate(["new"])}>
-            <Plus aria-hidden />
-            New question
-          </button>
-        </>
+        </ListFilters>
       }
     >
       <div className="question-browser">
         <TagDirectory selected={filters.tag} select={selectTag} />
-        <section className="panel question-results" aria-labelledby="question-results">
-          <div className="between">
-            <h2 id="question-results" tabIndex={-1} ref={results}>
-              Questions and answers
-            </h2>
-            <div className="actions question-filters">
-              {filters.tag && (
-                <button
-                  className="selected-tag"
-                  onClick={() => change({ tag: "" })}
-                  aria-label={"Remove filter " + filters.tag}
-                >
-                  #{filters.tag} <X aria-hidden />
-                </button>
-              )}
-              {filtered && (
-                <button className="quiet" onClick={() => change(initial)}>
-                  Clear filters
-                </button>
-              )}
-              <IconButton
-                label="Refresh questions"
-                disabled={query.isFetching}
-                onClick={() => {
-                  void query.refetch();
-                  void cache.invalidateQueries({ queryKey: ["question-tags"] });
-                }}
+        <section className="panel question-results list-results" aria-labelledby="question-results">
+          <h2 className="sr-only" id="question-results" tabIndex={-1} ref={results}>
+            Questions and answers
+          </h2>
+          <ListResultSummary
+            items={[
+              { label: "On this page", value: items.length },
+              {
+                label: "Unanswered",
+                value: items.filter((row) => !row.answer).length,
+                description: "Questions on this page that still need an answer.",
+              },
+            ]}
+          >
+            {filters.tag && (
+              <button
+                className="selected-tag"
+                onClick={() => change({ tag: "" })}
+                aria-label={"Remove filter " + filters.tag}
               >
-                <RefreshCw />
-              </IconButton>
-            </div>
-          </div>
+                #{filters.tag} <X aria-hidden />
+              </button>
+            )}
+            <IconButton
+              label="Refresh questions"
+              disabled={query.isFetching}
+              onClick={() => {
+                void query.refetch();
+                void cache.invalidateQueries({ queryKey: ["question-tags"] });
+              }}
+            >
+              <RefreshCw />
+            </IconButton>
+            <button className="primary" onClick={() => navigate(["new"])}>
+              <Plus aria-hidden />
+              New question
+            </button>
+          </ListResultSummary>
           <State pending={query.isPending} error={query.isError} retry={query.refetch}>
             {!!items.length && (
               <div className="question-selection">
@@ -151,17 +174,6 @@ export function QuestionsPage({
                     Edit tags
                   </button>
                 </SelectionBar>
-                {!selection.selected.length && (
-                  <select
-                    aria-label="Sort this page"
-                    value={order}
-                    onChange={(e) => setOrder(e.target.value)}
-                  >
-                    <option value="latest">Recently updated</option>
-                    <option value="name">A–Z on this page</option>
-                    <option value="unanswered">Unanswered first</option>
-                  </select>
-                )}
               </div>
             )}
             {!items.length && (
@@ -177,53 +189,60 @@ export function QuestionsPage({
                 </p>
               </div>
             )}
-            <ul className="question-list">
-              {items.map((item) => (
-                <li key={item.id} data-selected={selection.has(item) || undefined}>
-                  <RowCheck
-                    label={"Select " + item.question}
-                    checked={selection.has(item)}
-                    disabled={typing}
-                    onChange={() => selection.toggle(item)}
+            {!!items.length && (
+              <ListTable
+                label="Questions and answers"
+                className="questions-table question-list"
+                columns={["Question", "Tags", "Last update"]}
+              >
+                {items.map((item) => (
+                  <ListRow
+                    key={item.id}
+                    selected={selection.has(item)}
+                    cells={[
+                      <div className="list-identity">
+                        <RowCheck
+                          label={"Select " + item.question}
+                          checked={selection.has(item)}
+                          disabled={typing}
+                          onChange={() => selection.toggle(item)}
+                        />
+                        <button
+                          className="question-link"
+                          onClick={() => navigate(["view", item.id])}
+                          aria-label={item.question}
+                          aria-describedby={"preview-" + item.id}
+                        >
+                          <strong>{item.question}</strong>
+                          {item.answer ? (
+                            <span className="question-preview" id={"preview-" + item.id}>
+                              {item.answer}
+                            </span>
+                          ) : (
+                            <span className="badge amber" id={"preview-" + item.id}>
+                              Unanswered
+                            </span>
+                          )}
+                          <ChevronRight aria-hidden />
+                        </button>
+                      </div>,
+                      item.tags.length ? (
+                        <QuestionTags tags={item.tags} selected={filters.tag} select={selectTag} />
+                      ) : (
+                        "—"
+                      ),
+                      <Revision item={item} />,
+                    ]}
                   />
-                  <button
-                    className="question-link"
-                    onClick={() => navigate(["view", item.id])}
-                    aria-label={item.question}
-                    aria-describedby={"preview-" + item.id}
-                  >
-                    <strong>{item.question}</strong>
-                    {item.answer ? (
-                      <span className="question-preview" id={"preview-" + item.id}>
-                        {item.answer}
-                      </span>
-                    ) : (
-                      <span className="badge amber" id={"preview-" + item.id}>
-                        Unanswered
-                      </span>
-                    )}
-                    <ChevronRight aria-hidden />
-                  </button>
-                  <div className="question-footer">
-                    <QuestionTags tags={item.tags} selected={filters.tag} select={selectTag} />
-                    <Revision item={item} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-            {(page > 0 || query.data?.hasMore) && (
-              <nav className="actions pager" aria-label="Question pages">
-                <button onClick={() => changePage(page - 1)} disabled={!page}>
-                  <ChevronLeft aria-hidden />
-                  Previous
-                </button>
-                <span role="status">Page {page + 1}</span>
-                <button onClick={() => changePage(page + 1)} disabled={!query.data?.hasMore}>
-                  Next
-                  <ChevronRight aria-hidden />
-                </button>
-              </nav>
+                ))}
+              </ListTable>
             )}
+            <ListPagination
+              label="Question pages"
+              page={page + 1}
+              more={query.data?.hasMore}
+              change={(next) => changePage(next - 1)}
+            />
           </State>
         </section>
       </div>

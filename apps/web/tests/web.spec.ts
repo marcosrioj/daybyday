@@ -20,6 +20,11 @@ for (const width of [360, 768, 1440]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,
       );
+      const workspace = page.getByRole("main");
+      expect(
+        await workspace.evaluate((main) => main.scrollWidth - main.clientWidth),
+        name,
+      ).toBeLessThanOrEqual(1);
       await page.screenshot({
         path: info.outputPath(name + ".png"),
         fullPage: true,
@@ -31,6 +36,7 @@ for (const width of [360, 768, 1440]) {
     await expect(page.getByRole("textbox")).toHaveCount(0);
     await expect(page.locator("html")).toHaveAttribute("lang", "en-CA");
     await shot("start");
+    await expect(page.getByRole("progressbar", { name: "Setup progress" })).toBeVisible();
     await page.getByRole("button", { name: "Open Google settings" }).click();
     await expect(signIn(page)).toBeEnabled();
     await shot("google");
@@ -44,11 +50,15 @@ for (const width of [360, 768, 1440]) {
     const input = page.getByLabel("New task", { exact: true });
     await expect(input).toBeVisible();
     expect(new URL(page.url()).pathname).toBe("/");
+    await expect(page.getByRole("heading", { name: "Quick add for today" })).toBeVisible();
     await shot("welcome");
+    await page.getByRole("button", { name: "Add first task" }).click();
+    await expect(input).toBeFocused();
     await input.fill(sentinel);
     await input.press("Enter");
     const title = page.getByText(sentinel, { exact: true });
     await expect(title).toBeVisible();
+    await expect(page.getByRole("progressbar", { name: "Setup progress" })).toHaveCount(0);
     await expect(input).toBeFocused();
     await shot("today");
     await page.locator(".title").focus();
@@ -65,7 +75,7 @@ for (const width of [360, 768, 1440]) {
       await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)),
     ).not.toContain("Prepare review");
     async function go(name: string) {
-      if (width <= 860) await page.getByRole("button", { name: "Menu", exact: true }).click();
+      if (width < 1280) await page.getByRole("button", { name: "Menu", exact: true }).click();
       await page
         .getByRole("navigation", { name: "Workspace" })
         .getByRole("button", { name, exact: true })
@@ -135,6 +145,11 @@ test("theme overrides persist across reloads and System follows the browser", as
   expect(await background()).toBe(night);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: info.outputPath("settings-dark.png"), fullPage: true });
+  const zone = page.getByRole("combobox", { name: "Time zone" });
+  await zone.fill("Toronto");
+  await zone.press("Enter");
+  await page.reload();
+  await expect(zone).toHaveValue("America/Toronto");
   await page.getByRole("radio", { name: "System" }).check();
   expect(await background()).toBe(light);
   await page.emulateMedia({ colorScheme: "dark" });
@@ -150,7 +165,8 @@ test("mobile navigation and calendar views work by keyboard", async ({ page, con
   await page.goto("/");
   const menu = page.getByRole("button", { name: "Menu", exact: true });
   await menu.press("Enter");
-  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("dialog", { name: "Workspace navigation" })).toBeVisible();
+  await expect(page.locator('[aria-controls="drawer"]')).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Escape");
   await expect(menu).toBeFocused();
@@ -196,7 +212,9 @@ test("Google Tasks preserves the selected list and deletes with the latest revis
   await fixtures(context);
   await page.goto("/");
   await page.getByRole("button", { name: "Tasks", exact: true }).click();
-  await page.getByLabel("List", { exact: true }).selectOption("books");
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await page.getByRole("combobox", { name: "List", exact: true }).click();
+  await page.getByRole("option", { name: "Reading", exact: true }).click();
   const capture = page.getByLabel("New task", { exact: true });
   await capture.fill("Select a chapter");
   const created = page.waitForRequest(
@@ -335,6 +353,7 @@ test("run history combines private search with failure filtering", async ({ cont
   await filter.fill("Workshop");
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("review-001");
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("button", { name: "Failures" }).click();
   await filter.fill("simulation-002");
   await expect(page.getByText("No runs match these filters.")).toBeVisible();
@@ -472,6 +491,7 @@ test("activity filters, linked details and keyboard focus work together", async 
   await expect(rows).toHaveCount(6);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: info.outputPath("activity-log.png"), fullPage: true });
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByLabel("Action", { exact: true }).selectOption("event_create");
   await page.getByLabel("Source", { exact: true }).selectOption("mcp");
   await page.getByLabel("Status", { exact: true }).selectOption("failed");
@@ -535,6 +555,7 @@ test("activity pagination keeps the filters and resets to the first page on chan
   const pages = page.getByRole("navigation", { name: "Activity pages" });
   await pages.getByRole("button", { name: "Next" }).click();
   await expect(page.getByText("Workshop 26")).toBeVisible();
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByLabel("Source", { exact: true }).selectOption("api");
   await expect(page.getByText("Workshop 1", { exact: true })).toBeVisible();
   await expect(page.getByRole("listitem").getByText("API", { exact: true })).toBeVisible();
@@ -640,6 +661,7 @@ test("questions, answers and tags work with Google disconnected", async ({ page,
   await input("Find a tag").fill("STUD");
   await expect(directory.getByRole("option")).toHaveCount(1);
   await directory.getByRole("option").click();
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await button("Unanswered").click();
   await expect(page.locator(".question-list li")).toHaveCount(1);
   await button(title).press("Enter");

@@ -1,3 +1,4 @@
+import { ListRow } from "../../shared/ui/list-controls";
 import { useUndo } from "./undo";
 import { useState, type FormEvent } from "react";
 import {
@@ -97,17 +98,67 @@ export function TaskRow({
   function defer() {
     update({ dueDate: shift(day && day > today ? day : today, 1) });
   }
+  const complete = (
+    <IconButton
+      label={"Complete or reopen · " + item.title}
+      aria-pressed={item.completed}
+      disabled={busy || item.readOnly}
+      onClick={() => update({ completed: !item.completed })}
+    >
+      {item.completed ? <Check /> : <Circle />}
+    </IconButton>
+  );
+  if (check) {
+    return (
+      <ListRow
+        cells={[
+          <div className={"list-identity " + (item.completed ? "done" : "")}>
+            {check}
+            <button className="title" onClick={edit}>
+              <strong>{item.title || "Untitled task"}</strong>
+              {item.parentId && (
+                <span className="row-flag">
+                  <CornerDownRight /> Subtask
+                </span>
+              )}
+              {item.readOnly && <span className="badge">Read-only</span>}
+            </button>
+          </div>,
+          item.listName || "—",
+          day ? (
+            <span className={overdue ? "danger" : ""}>
+              {overdue && "Overdue · "}
+              {taskDate(day)}
+            </span>
+          ) : (
+            "—"
+          ),
+          item.deadline ? (
+            <span className={!item.completed && item.deadline < today ? "danger" : ""}>
+              {taskDate(item.deadline)}
+            </span>
+          ) : (
+            "—"
+          ),
+          <div className="actions">
+            {complete}
+            {!item.completed && !item.readOnly && !futureDeadlineOnly ? (
+              <button aria-label="Defer one day" onClick={defer} disabled={busy}>
+                <TimerReset aria-hidden /> Defer one day
+              </button>
+            ) : (
+              <button onClick={edit}>
+                Details <ChevronRight aria-hidden />
+              </button>
+            )}
+          </div>,
+        ]}
+      />
+    );
+  }
   return (
     <div className={"row item-row " + (item.completed ? "done" : "")}>
-      {check}
-      <IconButton
-        label={"Complete or reopen · " + item.title}
-        aria-pressed={item.completed}
-        disabled={busy || item.readOnly}
-        onClick={() => update({ completed: !item.completed })}
-      >
-        {item.completed ? <Check /> : <Circle />}
-      </IconButton>
+      {complete}
       <button className="title" onClick={edit}>
         <strong>{item.title || "Untitled task"}</strong>
         <span className="meta">

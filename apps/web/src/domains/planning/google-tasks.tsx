@@ -1,3 +1,4 @@
+import { Skeleton } from "../../shared/ui/controls";
 import { Repeat2 } from "lucide-react";
 import { useRoute } from "../../shared/lib/route";
 import { useQuery } from "@tanstack/react-query";
@@ -37,7 +38,7 @@ export function useTasks(enabled = true) {
 
 export function TaskContent({ children, connect }: { children: ReactNode; connect: () => void }) {
   const query = useTasks();
-  if (query.isPending) return <p role="status">Loading Google Tasks…</p>;
+  if (query.isPending) return <Skeleton label="Loading Google Tasks…" />;
   if (query.isError || !query.data.connected) {
     return (
       <div className="stack">

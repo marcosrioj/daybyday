@@ -68,7 +68,7 @@ dialog:has(.planning-editor) {
 .repeat-days button[aria-pressed="true"] {
   color: var(--selected-ink);
   background: var(--selected);
-  border-color: var(--blue);
+  border-color: var(--accent);
   opacity: 1;
 }
 .repeat-days button:disabled {

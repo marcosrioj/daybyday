@@ -1,5 +1,6 @@
 import { ExternalLink, Save, Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { ActionBar } from "../../shared/ui/form-fields";
 import { useRoute } from "../../shared/lib/route";
 
 export function useDeleteRoute(id: string) {
@@ -100,7 +101,7 @@ export function EditorActions({
       {deleting ? (
         <>
           <p role="alert">{confirm}</p>
-          <div className="actions">
+          <ActionBar>
             <button
               type="button"
               ref={cancel}
@@ -113,10 +114,10 @@ export function EditorActions({
             <button type="button" className="danger" disabled={busy} onClick={remove}>
               {busy ? "Deleting…" : "Confirm deletion"}
             </button>
-          </div>
+          </ActionBar>
         </>
       ) : (
-        <div className="actions">
+        <ActionBar>
           <button type="submit" className="primary" disabled={busy || disabled}>
             <Save aria-hidden /> {busy ? "Saving…" : saveLabel}
           </button>
@@ -131,7 +132,7 @@ export function EditorActions({
               <Trash2 aria-hidden /> Delete
             </button>
           )}
-        </div>
+        </ActionBar>
       )}
     </footer>
   );

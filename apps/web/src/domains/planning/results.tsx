@@ -1,8 +1,6 @@
-import { useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import type { ReactNode } from "react";
+import { ChildListPagination, ListPagination, useListPage } from "../../shared/ui/list-controls";
 import { Rows, type ResultsProps } from "./rows";
-
-const pageSize = 25;
 
 // Page through the filtered results in memory. Search text stays out of URLs.
 export function Results({ items, open, today }: ResultsProps) {
@@ -11,41 +9,31 @@ export function Results({ items, open, today }: ResultsProps) {
 
 export function Paged<T>({
   items,
+  child,
   children,
 }: {
   items: T[];
+  child?: { size: number; resize: (size: number) => void };
   children: (slice: T[], page: number) => ReactNode;
 }) {
-  const [page, setPage] = useState(1);
-  const container = useRef<HTMLDivElement>(null);
-  const pages = Math.ceil(items.length / pageSize);
-  const current = Math.min(page, pages);
-  const offset = Math.max(0, (current - 1) * pageSize);
-
-  function navigate(next: number) {
-    setPage(next);
-    container.current?.focus({ preventScroll: true });
-    container.current?.scrollIntoView({ block: "start" });
-  }
-
+  const { rows, page, pages, change, target } = useListPage(items, "", child?.size);
   return (
-    <div className="results" tabIndex={-1} ref={container}>
-      {children(items.slice(offset, offset + pageSize), current)}
-      {pages > 1 && (
-        <nav className="actions pager" aria-label="Pagination">
-          <button onClick={() => navigate(current - 1)} disabled={current === 1}>
-            <ChevronLeft />
-            Previous
-          </button>
-          <span role="status">
-            Page {current} of {pages}
-          </span>
-          <button onClick={() => navigate(current + 1)} disabled={current === pages}>
-            Next
-            <ChevronRight />
-          </button>
-        </nav>
+    <section className="results" tabIndex={-1} ref={target}>
+      {children(rows, page)}
+      {child ? (
+        <ChildListPagination
+          page={page}
+          size={child.size}
+          total={items.length}
+          change={change}
+          resize={(size) => {
+            child.resize(size);
+            change(1);
+          }}
+        />
+      ) : (
+        <ListPagination page={page} pages={pages} change={change} />
       )}
-    </div>
+    </section>
   );
 }

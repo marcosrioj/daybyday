@@ -1,0 +1,219 @@
+.portal-form,
+.portal-form fieldset,
+.form-section,
+.form-field,
+.search-select-control {
+  min-width: 0;
+}
+.portal-form,
+.portal-form .stack {
+  gap: 18px;
+}
+.form-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.form-section + .form-section {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.section-heading,
+.field-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.section-heading h3 {
+  color: var(--accent);
+  font-size: 1.05rem;
+}
+.field-label {
+  margin-bottom: 4px;
+}
+.field-label label {
+  font-size: 0.86rem;
+  font-weight: 630;
+}
+.form-field :is(input, textarea, select) {
+  max-width: 100%;
+  display: block;
+}
+.portal-form .pair {
+  gap: 12px;
+}
+.portal-form .editor-mode {
+  max-width: 100%;
+}
+.portal-form .editor-mode button {
+  padding: 6px 12px;
+  min-height: 34px;
+}
+.portal-form .reminder-controls > .form-field {
+  flex: 1 1 155px;
+}
+.portal-form .hint {
+  line-height: 1.45;
+}
+
+.search-select-control {
+  position: relative;
+}
+.search-select-control input {
+  padding-inline-end: 2.35rem;
+  text-overflow: ellipsis;
+}
+.search-select-control > svg {
+  position: absolute;
+  inset-inline-end: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--muted);
+}
+.search-options {
+  position: absolute;
+  z-index: 5;
+  inset-inline: 0;
+  top: calc(100% + 6px);
+  max-width: min(100%, 96vw);
+  max-height: min(260px, 35dvh);
+  overscroll-behavior: contain;
+  overflow: auto;
+  background: var(--surface);
+  border-radius: var(--radius);
+  border: 1px solid var(--control-outline);
+  padding: 4px;
+  box-shadow: var(--shadow-premium-elevated);
+}
+.search-options[data-above="true"] {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.search-options button[role="option"] {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  text-align: start;
+  font-weight: 550;
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 8px 10px;
+}
+.search-options button[role="option"] span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.search-options :is(small, p) {
+  display: block;
+  font-size: 0.8rem;
+}
+.search-options p {
+  padding: 8px;
+}
+.search-options button[role="option"]:is([data-active="true"], :hover, [aria-selected="true"]) {
+  background: var(--selected);
+  color: var(--selected-ink);
+}
+.search-options button[role="option"][data-active="true"] {
+  border-color: var(--accent);
+}
+
+.setup-progress,
+.form-actions.actions {
+  border: 1px solid var(--line);
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.setup-progress {
+  font-size: 0.82rem;
+  color: var(--muted);
+  background: var(--soft);
+}
+.setup-progress > div,
+.setup-progress [data-ready] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.setup-progress progress {
+  flex: 1 1 5rem;
+  min-width: 0;
+  height: 7px;
+  accent-color: var(--brand);
+}
+.setup-progress > div + div {
+  margin-top: 5px;
+}
+.setup-progress [data-ready] {
+  gap: 5px;
+}
+.setup-progress [data-ready="true"] {
+  color: var(--accent);
+}
+.setup-progress svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+
+.portal-form .editor-actions {
+  padding-top: 0;
+  border-top: 0;
+}
+.form-actions.actions {
+  gap: 7px;
+  box-shadow: var(--shadow-premium-card);
+}
+.question-details + .form-actions,
+dialog > .form-actions {
+  margin-top: 18px;
+}
+.form-actions > span:first-child {
+  padding-inline-end: 12px;
+  margin-inline-end: 4px;
+  border-inline-end: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+.form-actions.actions > button {
+  flex: 0 1 auto;
+  padding: 7px 11px;
+  gap: 6px;
+  min-height: 36px;
+  font-size: 0.86rem;
+  white-space: normal;
+  border-radius: 6px;
+}
+.form-actions.actions > .danger {
+  margin-inline-start: auto;
+  width: fit-content;
+}
+.form-actions.actions > .danger:has(svg):not(:hover) {
+  background: transparent;
+  border-color: transparent;
+}
+@media (max-width: 620px) {
+  .portal-form .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .form-actions > span:first-child {
+    width: 100%;
+    border: 0;
+  }
+  .form-actions.actions {
+    padding: 10px;
+  }
+}
+@media (pointer: coarse) {
+  .form-actions.actions > button,
+  .search-options button[role="option"],
+  .portal-form .editor-mode button {
+    min-height: 44px;
+  }
+}

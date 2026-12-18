@@ -1,18 +1,19 @@
+import { SlidersHorizontal, DatabaseBackup, KeyRound, CalendarDays } from "lucide-react";
 import { useLayoutEffect } from "react";
 import { useLocale } from "../../providers/preferences";
 import type { GoogleResult } from "../../platform/google";
 import { SettingsLayout } from "../../shared/layout/page-layouts";
 import { useRoute } from "../../shared/lib/route";
-import { ZonePicker } from "../../shared/ui/controls";
+import { TimeZoneField } from "../../shared/ui/search-select";
 import { BackupSettings } from "./backups";
 import { GoogleSettings } from "./google";
 import { McpSettings } from "./mcp";
 
 const tabs = [
-  ["google", "Google"],
-  ["mcp", "MCP access"],
-  ["backups", "Backups"],
-  ["preferences", "Preferences"],
+  ["google", "Google", CalendarDays],
+  ["mcp", "MCP access", KeyRound],
+  ["backups", "Backups", DatabaseBackup],
+  ["preferences", "Preferences", SlidersHorizontal],
 ] as const;
 export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismiss: () => void }) {
   const {
@@ -26,7 +27,7 @@ export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismis
   }, [current, navigate, page, tab]);
   return (
     <SettingsLayout
-      nav={tabs.map(([id, name]) => (
+      nav={tabs.map(([id, name, Icon]) => (
         <button
           key={id}
           aria-current={current === id ? "page" : undefined}
@@ -35,6 +36,7 @@ export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismis
             navigate([id]);
           }}
         >
+          <Icon aria-hidden />
           {name}
         </button>
       ))}
@@ -59,7 +61,11 @@ function Preferences() {
           </p>
         </div>
         <div className="grid">
-          <ZonePicker zone={zone} onChange={setZone} />
+          <TimeZoneField
+            value={zone}
+            onChange={setZone}
+            description="Search by city or region. The selection is saved in this browser."
+          />
         </div>
       </section>
       <section className="panel">

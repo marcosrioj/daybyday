@@ -7,8 +7,9 @@ import {
   type ButtonHTMLAttributes,
   type ReactNode,
 } from "react";
-import { X, RefreshCw, Search } from "lucide-react";
-import { zones } from "../constants/app";
+import { createPortal } from "react-dom";
+import { Info, X, RefreshCw, Search, CircleAlert, Inbox } from "lucide-react";
+
 export function Mark() {
   return (
     <span className="mark">
@@ -53,18 +54,6 @@ export function SearchField({
   );
 }
 
-export function ZonePicker({ zone, onChange }: { zone: string; onChange: (zone: string) => void }) {
-  return (
-    <label>
-      Time zone
-      <select value={zone} onChange={(e) => onChange(e.target.value)}>
-        {zones.map((z) => (
-          <option key={z}>{z}</option>
-        ))}
-      </select>
-    </label>
-  );
-}
 export function Dialog({
   title,
   close,
@@ -141,6 +130,114 @@ export function ConfirmAction({
     </>
   );
 }
+// Keep help in the active dialog's top layer, outside any clipped table or field.
+export function Hint({ label, children }: PropsWithChildren<{ label: string }>) {
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const tooltip = useRef<HTMLSpanElement>(null);
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  function show() {
+    setHost(trigger.current?.closest("dialog") ?? document.body);
+  }
+  useLayoutEffect(() => {
+    if (!host) return;
+    function place() {
+      const button = trigger.current;
+      const tip = tooltip.current;
+      if (!button || !tip) return;
+      const rect = button.getBoundingClientRect();
+      const gap = 8;
+      const top = rect.top - tip.offsetHeight - gap;
+      const left = Math.min(
+        window.innerWidth - tip.offsetWidth - 12,
+        rect.left + (rect.width - tip.offsetWidth) / 2,
+      );
+      tip.style.left = Math.max(12, left) + "px";
+      tip.style.top =
+        Math.max(
+          8,
+          top > 8 ? top : Math.min(rect.bottom + gap, window.innerHeight - tip.offsetHeight - 8),
+        ) + "px";
+    }
+    function dismiss(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setHost(null);
+      }
+    }
+    function outside(event: PointerEvent) {
+      if (!trigger.current?.contains(event.target as Node)) setHost(null);
+    }
+    place();
+    document.addEventListener("keydown", dismiss, true);
+    document.addEventListener("pointerdown", outside, true);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      document.removeEventListener("keydown", dismiss, true);
+      document.removeEventListener("pointerdown", outside, true);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [host]);
+  return (
+    <>
+      <button
+        className="context-trigger"
+        type="button"
+        ref={trigger}
+        aria-describedby={host ? id : undefined}
+        onFocus={show}
+        onBlur={() => setHost(null)}
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse") show();
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType === "mouse" && document.activeElement !== event.currentTarget)
+            setHost(null);
+        }}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          show();
+        }}
+      >
+        <Info aria-hidden />
+        <span className="sr-only">About {label}</span>
+      </button>
+      {host &&
+        createPortal(
+          <span ref={tooltip} role="tooltip" id={id} className="context-popover">
+            {children}
+          </span>,
+          host,
+        )}
+    </>
+  );
+}
+
+export function Skeleton({ label = "Loading…" }: { label?: string }) {
+  return (
+    <div role="status" className="skeleton">
+      <span className="sr-only">{label}</span>
+      <i />
+      <i />
+      <i />
+    </div>
+  );
+}
+
+export function EmptyState({ title, children }: PropsWithChildren<{ title: string }>) {
+  return (
+    <div className="state-card">
+      <Inbox aria-hidden />
+      <h3>{title}</h3>
+      {children}
+    </div>
+  );
+}
+
 export function ContextHint({ children }: PropsWithChildren) {
   return <p className="hint">{children}</p>;
 }
@@ -156,20 +253,16 @@ export function State({
 }>) {
   if (error)
     return (
-      <div role="alert" className="row">
-        Could not refresh.
+      <div role="alert" className="state-card">
+        <CircleAlert aria-hidden />
+        <h3>Could not refresh.</h3>
         <button onClick={retry}>
           <RefreshCw />
           Retry
         </button>
       </div>
     );
-  if (pending)
-    return (
-      <div className="skeleton" role="status">
-        Loading…
-      </div>
-    );
+  if (pending) return <Skeleton />;
   return children;
 }
 const statuses = new Map([

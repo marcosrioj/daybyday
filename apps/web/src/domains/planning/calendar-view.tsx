@@ -4,6 +4,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { useLocale } from "../../providers/preferences";
 import { IconButton, SearchField } from "../../shared/ui/controls";
 import { ListLayout } from "../../shared/layout/page-layouts";
+import { ListFilterField, ListFilters, ListResultSummary } from "../../shared/ui/list-controls";
 import { shift } from "../../shared/lib/time";
 import type { CalendarRecord } from "../../shared/types/contracts";
 import { search } from "./items";
@@ -51,10 +52,13 @@ export function CalendarView({ today, open, connect }: Props) {
   const cursor = isDay(path[1]) ? path[1] : today;
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
+  const [status, setStatus] = useState("");
   const base = calendarBase(path);
   const series = path[base.length] === "series" ? path[base.length + 1] : undefined;
   const { days } = view;
   const upcoming = view.key === "upcoming";
+  // Upcoming excludes completed events. A hidden filter must not follow a date back into Day.
+  if (upcoming && status) setStatus("");
   const first =
     view.key === "week"
       ? shift(cursor, 1 - Temporal.PlainDate.from(cursor).dayOfWeek)
@@ -69,13 +73,16 @@ export function CalendarView({ today, open, connect }: Props) {
     range.map((event) => ({ ...event, kind: "event" as const })),
     query,
   ).filter(
-    (event) => (!series || event.seriesId === series) && matchesType(event, type, conflicts),
+    (event) =>
+      (!series || event.seriesId === series) &&
+      (!status || !!event.completed === (status === "completed")) &&
+      matchesType(event, type, conflicts),
   );
   const selection = useAgendaSelection(
     found,
-    JSON.stringify([view.key, first, query, type, series]),
+    JSON.stringify([view.key, first, query, type, status, series]),
   );
-  const filters = !!(query || type || series);
+  const filters = !!(query.trim() || type || status || series);
   const periodDays = daysWithEvents(found, first, days, zone);
   const rows = periodDays.filter((row) => row.entries.length || (!filters && days <= 7));
   const last = shift(first, days - 1);
@@ -96,15 +103,16 @@ export function CalendarView({ today, open, connect }: Props) {
   function clearFilters() {
     setQuery("");
     setType("");
+    setStatus("");
     if (series) navigate(base);
   }
   function showSeries(event: CalendarRecord) {
     if (!event.seriesId) return;
     setQuery("");
     setType("");
+    setStatus("");
     const range = days < 30 ? ["list", first] : base;
     navigate([...range, "series", event.seriesId]);
-    window.scrollTo(0, 0);
   }
 
   return (
@@ -122,7 +130,51 @@ export function CalendarView({ today, open, connect }: Props) {
       </nav>
       <ListLayout
         filters={
-          <>
+          <ListFilters
+            search={
+              <SearchField
+                label="Find events"
+                placeholder="Title, description or location…"
+                value={query}
+                onChange={setQuery}
+              />
+            }
+            query={query}
+            count={[type, status, series].filter(Boolean).length}
+            clear={clearFilters}
+            clearLabel="Clear filters"
+            fetching={calendar.isFetching}
+          >
+            <ListFilterField label="Event type">
+              <select
+                value={type}
+                aria-label="Event type"
+                onChange={(e) => setType(e.target.value)}
+              >
+                <option value="">All events</option>
+                <option value="recurring">Recurring</option>
+                <option value="single">One-time</option>
+                <option value="conflict">Conflicts</option>
+                <option value="all-day">All day</option>
+                <option value="timed">Timed</option>
+                <option value="meeting">With meeting link</option>
+              </select>
+            </ListFilterField>
+            {!upcoming && (
+              <ListFilterField label="Event status">
+                <select value={status} onChange={(event) => setStatus(event.target.value)}>
+                  <option value="">All statuses</option>
+                  <option value="open">Open events</option>
+                  <option value="completed">Completed events</option>
+                </select>
+              </ListFilterField>
+            )}
+          </ListFilters>
+        }
+      >
+        <section className="panel list-results calendar-explore">
+          <div className="between">
+            <h2>{period}</h2>
             <div className="actions calendar-controls">
               <IconButton
                 label="Previous"
@@ -143,75 +195,54 @@ export function CalendarView({ today, open, connect }: Props) {
                   if (e.target.value) move(e.target.value);
                 }}
               />
-            </div>
-            <IconButton
-              label="Refresh Google Calendar"
-              disabled={calendar.isFetching}
-              onClick={() => void calendar.refetch()}
-            >
-              <RefreshCw />
-            </IconButton>
-            <button
-              className="primary"
-              disabled={!calendar.data?.connected || calendar.isError}
-              onClick={() => open(newEvent(upcoming ? first : cursor))}
-            >
-              <Plus />
-              Event
-            </button>
-          </>
-        }
-      >
-        <CalendarContent calendar={calendar} connect={connect}>
-          <section className="calendar-explore">
-            <div className="between">
-              <h2>{period}</h2>
-              <span className="muted" role="status">
-                {found.length} {found.length === 1 ? "event" : "events"} · {zone}
-              </span>
-            </div>
-            {days >= 7 && (
-              <DayStrip
-                today={today}
-                days={periodDays.slice(0, 7)}
-                choose={(day) => browse("day", day)}
-              />
-            )}
-            <div className="filters">
-              <SearchField
-                label="Find events"
-                placeholder="Title, description or location…"
-                value={query}
-                onChange={setQuery}
-              />
-              <select
-                value={type}
-                aria-label="Event type"
-                onChange={(e) => setType(e.target.value)}
+              <IconButton
+                label="Refresh Google Calendar"
+                disabled={calendar.isFetching}
+                onClick={() => void calendar.refetch()}
               >
-                <option value="">All events</option>
-                <option value="recurring">Recurring</option>
-                <option value="single">One-time</option>
-                <option value="conflict">Conflicts</option>
-                <option value="all-day">All day</option>
-                <option value="timed">Timed</option>
-                <option value="meeting">With meeting link</option>
-              </select>
-              {selection.toggle}
-              {filters && <button onClick={clearFilters}>Clear filters</button>}
+                <RefreshCw />
+              </IconButton>
             </div>
-            {series && (
-              <button className="series-filter" onClick={() => navigate(base)}>
-                <Repeat2 />
-                Series ·{" "}
-                {events.find((event) => event.seriesId === series)?.title ?? "Selected series"}
-                <X />
-              </button>
-            )}
-            {found.some((event) => event.recurring) && (
-              <p className="hint">Changes to recurring events apply to one occurrence.</p>
-            )}
-          </section>
+          </div>
+          {calendar.data?.connected && !calendar.isError && (
+            <>
+              <ListResultSummary
+                items={[
+                  { label: "Events", value: <span role="status">{found.length}</span> },
+                  { label: "Time zone", value: zone },
+                ]}
+              >
+                {selection.toggle}
+                <button
+                  className="primary"
+                  onClick={() => open(newEvent(upcoming ? first : cursor))}
+                >
+                  <Plus />
+                  Event
+                </button>
+              </ListResultSummary>
+              {days >= 7 && (
+                <DayStrip
+                  today={today}
+                  days={periodDays.slice(0, 7)}
+                  choose={(day) => browse("day", day)}
+                />
+              )}
+              {series && (
+                <button className="series-filter" onClick={() => navigate(base)}>
+                  <Repeat2 />
+                  Series ·{" "}
+                  {events.find((event) => event.seriesId === series)?.title ?? "Selected series"}
+                  <X />
+                </button>
+              )}
+              {found.some((event) => event.recurring) && (
+                <p className="hint">Changes to recurring events apply to one occurrence.</p>
+              )}
+            </>
+          )}
+        </section>
+        <CalendarContent calendar={calendar} connect={connect}>
           {selection.bar}
           {selection.dialog}
           {rows.map(({ day, entries }) => (
@@ -250,13 +281,7 @@ export function CalendarView({ today, open, connect }: Props) {
             </section>
           )}
           {days === 30 && (
-            <button
-              className="inline-link next-period"
-              onClick={() => {
-                move(shift(first, days));
-                window.scrollTo(0, 0);
-              }}
-            >
+            <button className="inline-link next-period" onClick={() => move(shift(first, days))}>
               Next 30 days <ChevronRight />
             </button>
           )}

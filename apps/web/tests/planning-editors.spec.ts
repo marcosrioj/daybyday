@@ -30,7 +30,10 @@ test("a weekly series keeps advanced fields and protects series-wide visibility"
   await page.goto("/");
   await page.getByRole("button", { name: "New event", exact: true }).click();
   const editor = page.getByRole("dialog");
+  const progress = editor.getByRole("progressbar", { name: "Required fields" });
+  await expect(progress).toHaveAttribute("value", "1");
   await editor.getByLabel("Title").fill("Studio class");
+  await expect(progress).toHaveCount(0);
   await editor.getByRole("combobox", { name: "Repeat", exact: true }).selectOption("weekly");
   await expect(editor.getByRole("button", { name: "Thursday" })).toBeDisabled();
   await editor.getByRole("button", { name: "Tuesday" }).click();
@@ -40,13 +43,27 @@ test("a weekly series keeps advanced fields and protects series-wide visibility"
   await editor.getByRole("spinbutton", { name: "Number of events" }).fill("5");
   await editor.getByRole("button", { name: "Detailed" }).click();
   await editor.getByLabel("Location").fill("Studio 3");
+  const zone = editor.getByRole("combobox", { name: "Time zone" });
+  await zone.fill("new york");
+  const choices = editor.getByRole("listbox", { name: "Time zone options" });
+  await expect(choices).toBeVisible();
+  expect(
+    await choices.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      return bounds.left >= 0 && bounds.right <= window.innerWidth;
+    }),
+  ).toBe(true);
+  await zone.press("Enter");
+  await expect(zone).toHaveValue("America/New_York");
   await editor.getByLabel("Show as").selectOption("transparent");
   await editor.getByLabel("Visibility").selectOption("private");
   await editor.getByLabel("Reminders").selectOption("custom");
   await editor.getByLabel("Minutes before").fill("40321");
+  await expect(progress).toBeVisible();
   await editor.getByRole("button", { name: "Simple" }).click();
   await expect(editor.getByLabel("Minutes before")).toBeVisible();
   await editor.getByLabel("Minutes before").fill("20");
+  await expect(progress).toHaveCount(0);
   expect(await editor.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
   await editor.getByRole("button", { name: "Simple" }).click();
   const write = page.waitForRequest(
@@ -60,6 +77,7 @@ test("a weekly series keeps advanced fields and protects series-wide visibility"
     recurrenceCount: 5,
     recurrenceInterval: 2,
     location: "Studio 3",
+    zone: "America/New_York",
     transparency: "transparent",
     visibility: "private",
     reminderMode: "custom",
@@ -89,11 +107,27 @@ test("subtasks use an eligible parent in the same list and a separate deadline",
   const editor = page.getByRole("dialog");
   await editor.getByLabel("Title").fill("Order pencils");
   await editor.getByRole("button", { name: "Detailed" }).click();
-  await editor.getByLabel("Parent task").selectOption({ label: "Plan a workshop" });
-  await editor.getByRole("combobox", { name: "List", exact: true }).selectOption("books");
-  await expect(editor.getByLabel("Parent task")).toHaveValue("");
-  await editor.getByRole("combobox", { name: "List", exact: true }).selectOption("demo");
-  await editor.getByLabel("Parent task").selectOption({ label: "Plan a workshop" });
+  const parent = editor.getByRole("combobox", { name: "Parent task" });
+  const list = editor.getByRole("combobox", { name: "List", exact: true });
+  await parent.fill("workshop");
+  await parent.press("ArrowDown");
+  await expect(parent).toHaveAttribute("aria-activedescendant", /-0$/);
+  await parent.press("Enter");
+  await expect(parent).toHaveValue("Plan a workshop");
+  await list.fill("read");
+  await editor.getByRole("option", { name: "Reading" }).click();
+  await expect(parent).toHaveValue("");
+  await parent.fill("workshop");
+  await expect(editor.getByRole("status")).toHaveText("No matches found.");
+  await parent.press("Escape");
+  await expect(editor).toBeVisible();
+  await expect(parent).toBeFocused();
+  await expect(parent).toHaveAttribute("aria-expanded", "false");
+  await expect(editor.getByLabel("Title")).toHaveValue("Order pencils");
+  await list.fill("work");
+  await list.press("Enter");
+  await parent.fill("workshop");
+  await editor.getByRole("option", { name: /Plan a workshop/ }).click();
   await editor.getByLabel("Deadline").fill("2026-12-21");
   await page.screenshot({ path: test.info().outputPath("subtask.png") });
   await editor.getByRole("button", { name: "Simple" }).click();

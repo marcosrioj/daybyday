@@ -69,8 +69,8 @@
   margin: -10px 0 0 -12px;
 }
 .routine-card[data-selected] {
-  border-color: var(--blue);
-  box-shadow: inset 3px 0 var(--blue);
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 var(--accent);
 }
 .timeline li[data-selected] > section {
   background: var(--selected);

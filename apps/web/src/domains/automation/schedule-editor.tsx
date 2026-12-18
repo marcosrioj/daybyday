@@ -3,7 +3,9 @@ import { CalendarClock, Save } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useWrite } from "../../providers/session";
 import type { Routine } from "../../shared/types/contracts";
-import { Dialog, ZonePicker } from "../../shared/ui/controls";
+import { Dialog } from "../../shared/ui/controls";
+import { ActionBar, Field, FormSection, SetupProgress } from "../../shared/ui/form-fields";
+import { TimeZoneField } from "../../shared/ui/search-select";
 
 type ScheduleEditorProps = {
   routine: Routine;
@@ -55,59 +57,64 @@ export function ScheduleEditor({ routine, purpose, close, duplicate }: ScheduleE
 
   return (
     <Dialog title="Schedule routine" close={close}>
-      <form className="stack" autoComplete="off" onSubmit={submit}>
-        <p>{purpose}</p>
+      <form className="stack portal-form" autoComplete="off" onSubmit={submit}>
         <fieldset className="stack" disabled={busy}>
-          <label>
-            Name
-            <input
-              value={draft.name}
-              maxLength={80}
-              required
-              data-focus
-              onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+          <FormSection title="Routine details" description={purpose}>
+            <Field label="Name" description="Use a short name to identify this routine in Runs.">
+              <input
+                value={draft.name}
+                maxLength={80}
+                required
+                data-focus
+                onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+              />
+            </Field>
+          </FormSection>
+          <FormSection title="Schedule">
+            <div className="pair">
+              <Field
+                label="Repeat"
+                description="Choose a repeat pattern or enter a custom cron schedule."
+              >
+                <select value={pattern} onChange={(event) => compose(at, event.target.value)}>
+                  <option value="manual">Advanced cron</option>
+                  <option value="*">Daily</option>
+                  <option value="1-5">Monday to Friday</option>
+                  <option value="1">Mondays</option>
+                  <option value="0">Sundays</option>
+                </select>
+              </Field>
+              {pattern === "manual" ? (
+                <Field
+                  label="Cron"
+                  description="Enter the minute, hour, day of month, month and day of week in that order."
+                >
+                  <input
+                    value={draft.cron}
+                    maxLength={128}
+                    required
+                    onChange={(event) => update(event.target.value)}
+                  />
+                </Field>
+              ) : (
+                <Field label="Time" description="Choose the local time to run this routine.">
+                  <input
+                    type="time"
+                    required
+                    value={at}
+                    onChange={(event) => compose(event.target.value, pattern)}
+                  />
+                </Field>
+              )}
+            </div>
+
+            <TimeZoneField
+              value={draft.zone}
+              description="The schedule uses local time in this zone, including daylight saving changes."
+              disabled={busy}
+              onChange={(zone) => update(draft.cron, zone)}
             />
-          </label>
-          <div className="grid">
-            <label>
-              Repeat
-              <select value={pattern} onChange={(event) => compose(at, event.target.value)}>
-                <option value="manual">Advanced cron</option>
-                <option value="*">Daily</option>
-                <option value="1-5">Monday to Friday</option>
-                <option value="1">Mondays</option>
-                <option value="0">Sundays</option>
-              </select>
-            </label>
-            {pattern === "manual" ? (
-              <label>
-                Cron
-                <input
-                  value={draft.cron}
-                  maxLength={128}
-                  required
-                  aria-describedby="cron-help"
-                  onChange={(event) => update(event.target.value)}
-                />
-              </label>
-            ) : (
-              <label>
-                Time
-                <input
-                  type="time"
-                  required
-                  value={at}
-                  onChange={(event) => compose(event.target.value, pattern)}
-                />
-              </label>
-            )}
-          </div>
-          {pattern === "manual" && (
-            <p id="cron-help" className="hint">
-              Enter the minute, hour, day of month, month and day of week in that order.
-            </p>
-          )}
-          <ZonePicker zone={draft.zone} onChange={(zone) => update(draft.cron, zone)} />
+          </FormSection>
         </fieldset>
         <button
           type="button"
@@ -133,15 +140,22 @@ export function ScheduleEditor({ routine, purpose, close, duplicate }: ScheduleE
           </ol>
         )}
         {error && <p role="alert">{error}</p>}
-        <div className="actions justify-end">
-          <button type="button" onClick={close}>
-            Cancel
-          </button>
+        <SetupProgress
+          steps={{
+            Name: !!draft.name.trim(),
+            Schedule: pattern === "manual" ? !!draft.cron.trim() : !!at,
+            "Time zone": !!draft.zone,
+          }}
+        />
+        <ActionBar>
           <button className="primary" disabled={busy}>
             <Save aria-hidden="true" />
             Save
           </button>
-        </div>
+          <button type="button" onClick={close}>
+            Cancel
+          </button>
+        </ActionBar>
       </form>
     </Dialog>
   );

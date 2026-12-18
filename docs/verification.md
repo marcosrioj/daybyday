@@ -1,5 +1,16 @@
 # Verification record
 
+## Querify Portal patterns in DayByDay
+
+Linux x86-64, 18 December 2026, following `e1c26fd`. The [component review](frontend/querify.md) compares the reference source with DayByDay. The [visual review](frontend/visual.md) uses an isolated production build, synthetic records and intercepted HTTP responses.
+
+- The locked npm install, lint, Canadian English check, TypeScript, 52 web unit tests and production build passed. Vite still reports a main JavaScript chunk over 500 kB.
+- The browser suite passed 162 cases across Chromium, Firefox and WebKit. The checks include keyboard selection, first use, help, settings, mobile pagination, routine failures, combined event filters and completing one occurrence. After correcting a transient overflow at 320 px, the nine-width navigation and list test passed five additional times in WebKit.
+- Locked .NET restore and Release build passed with 241 application and 33 CLI tests. All three EF models matched their migrations. Regenerating OpenAPI and the TypeScript client produced no contract changes. The 18 operations and 13 setup tests passed.
+- Formatting, document links and Git whitespace checks passed. The npm audit found no vulnerabilities and the Trivy source secret scan passed.
+
+The review excluded installed data, live provider access, physical devices and screen readers. No deployment, image rebuild or change to the database was part of this interface update.
+
 ## Scheduled occurrences and single-record completion
 
 Linux x86-64, 18 December 2026, following `18e9792`. The tests used disposable records, simulated Google responses and intercepted browser traffic. The [schedule reader](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/GoogleTask/GoogleTaskOccurrencesTests.cs) checks date boundaries, recurrence descriptions, pagination, read-only IDs and failure handling. The [connection tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Host/GoogleConnectionTests.cs) check separate credentials, restricted scopes, verified identity and disconnection.

@@ -14,6 +14,7 @@ export default function Schedules({ today, items, connect }: Props) {
   const { api, busy, write, error } = useWrite();
   const [from, setFrom] = useState(today);
   const [days, setDays] = useState(30);
+  const [pageSize, setPageSize] = useState(5);
   const [search, setSearch] = useState("");
   const { valid, query } = useOccurrences(from, days);
   if (!session.occurrencesConnected || query.data?.connected === false) {
@@ -87,7 +88,11 @@ export default function Schedules({ today, items, connect }: Props) {
       ) : !filtered.length ? (
         <p>No matching tasks in this date range.</p>
       ) : (
-        <Paged key={JSON.stringify([from, days, search])} items={filtered}>
+        <Paged
+          key={JSON.stringify([from, days, search])}
+          items={filtered}
+          child={{ size: pageSize, resize: setPageSize }}
+        >
           {(slice) => (
             <div className="stack">
               {slice.map((row) => {

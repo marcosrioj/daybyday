@@ -35,7 +35,11 @@ test("Today previews the future, with upcoming, date and single-series navigatio
   await expect(upcoming).toContainText("7");
   await expect(page.getByText("Coming up")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
+  // The desktop workspace scrolls independently. Include the queue and agenda in the review.
+  const height = await page.getByRole("main").evaluate((area) => area.scrollHeight + 32);
+  await page.setViewportSize({ width: 1440, height });
   await page.screenshot({ path: info.outputPath("outlook.png"), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 960 });
   await page.getByRole("button", { name: /Friday, December 18 · 1 event/ }).click();
   await expect(page.getByText("Waterfront walk")).toHaveCount(0);
   await page.getByRole("button", { name: "View calendar" }).click();
@@ -46,6 +50,7 @@ test("Today previews the future, with upcoming, date and single-series navigatio
   await expect(page).toHaveURL(/#\/calendar\/upcoming$/);
   await expect(page.getByText("Weekly studio review", { exact: true })).toHaveCount(2);
   await expect(page.getByText("Waterfront walk")).toBeVisible();
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByLabel("Event type").selectOption("recurring");
   await expect(page.getByText("Waterfront walk")).toHaveCount(0);
   await page
@@ -101,6 +106,7 @@ test("future tasks span all lists and dates and keep the filter after closing th
   await expect(future.getByRole("button", { name: "Defer one day" })).toHaveCount(2);
   await future.getByRole("button", { name: "View all" }).click();
   await expect(page).toHaveURL(/#\/tasks\/future$/);
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await expect(page.getByRole("button", { name: /All future 4/ })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -111,6 +117,7 @@ test("future tasks span all lists and dates and keep the filter after closing th
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Renew membership");
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/#\/tasks\/future$/);
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("button", { name: /Next 7 days/ }).click();
   await expect(page.getByText("Renew membership")).toHaveCount(0);
   await expect(page.getByText("Return books", { exact: true })).toBeVisible();
@@ -140,7 +147,9 @@ test("a completed occurrence stays out of future tasks and is findable without r
   );
   await expect(page.getByText("Pay club dues")).toHaveCount(0);
   await future.getByRole("button", { name: "View all" }).click();
-  await page.getByLabel("List", { exact: true }).selectOption("books");
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await page.getByRole("combobox", { name: "List", exact: true }).click();
+  await page.getByRole("option", { name: "Reading", exact: true }).click();
   await page.getByRole("button", { name: /All dates/ }).click();
   await page.getByLabel("Filter", { exact: true }).fill("missing");
   await expect(page.getByRole("link", { name: "Check repeats in Google Tasks" })).toBeVisible();
@@ -149,7 +158,7 @@ test("a completed occurrence stays out of future tasks and is findable without r
   await page.getByRole("button", { name: "Show completed matches across all dates (1)" }).click();
   await expect(page.getByLabel("Status", { exact: true })).toHaveValue("done");
   await expect(page.getByText("Pay club dues", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("List", { exact: true })).toHaveValue("books");
+  await expect(page.getByRole("combobox", { name: "List", exact: true })).toHaveValue("Reading");
   expect(page.url()).not.toContain("dues");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   expect(writes).toEqual([]);
@@ -177,6 +186,7 @@ test("bulk rescheduling respects filters, locks, revisions, partial failures and
   const check = page.getByLabel("Select this page");
   await check.check();
   await expect(page.getByText("2 of 2 selected")).toBeVisible();
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("button", { name: /All dates/ }).click();
   await expect(check).not.toBeChecked();
   await expect(page.getByLabel(/Select task/)).toHaveCount(4);
@@ -216,6 +226,7 @@ test("copying a selection previews titles and dates without calendar writes", as
   await expect(dialog).not.toContainText("Book club");
   await page.goBack();
   await expect(dialog).toHaveCount(0);
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByLabel("Event type").selectOption("recurring");
   await expect(page.getByText("0 of 2 selected")).toBeVisible();
 });
@@ -235,4 +246,22 @@ test("phone routes support task edits and clear bulk approvals when reloaded", a
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByLabel("Select this page")).not.toBeChecked();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test("a day chosen from Upcoming keeps its open events and empty days accept blank searches", async ({
+  page,
+}) => {
+  await page.goto("/#/calendar/list/2026-12-17");
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await page.getByLabel("Event status").selectOption("completed");
+  const views = page.getByRole("navigation", { name: "Calendar view" });
+  await views.getByRole("button", { name: "Upcoming" }).click();
+  await expect(page.getByLabel("Event status")).toHaveCount(0);
+  await page.getByRole("button", { name: /Friday, December 18 · 1 event/ }).click();
+  await expect(page.getByText("Art supply delivery")).toBeVisible();
+  await page.getByLabel("Date", { exact: true }).fill("2026-12-20");
+  await expect(page).toHaveURL(/#\/calendar\/day\/2026-12-20$/);
+  await page.getByLabel("Find events").fill("   ");
+  await expect(page.getByText("No events.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
 });

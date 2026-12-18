@@ -1,3 +1,4 @@
+import { Skeleton } from "../../shared/ui/controls";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
@@ -27,7 +28,7 @@ export function CalendarContent({
   children: ReactNode;
   connect?: () => void;
 }) {
-  if (calendar.isPending) return <p role="status">Loading Google Calendar…</p>;
+  if (calendar.isPending) return <Skeleton label="Loading Google Calendar…" />;
   if (calendar.isError || !calendar.data.connected) {
     return (
       <div className="stack">

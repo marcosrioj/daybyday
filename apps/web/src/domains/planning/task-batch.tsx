@@ -1,3 +1,4 @@
+import { ListTable } from "../../shared/ui/list-controls";
 import { useState } from "react";
 import { CalendarClock, Check, RotateCcw } from "lucide-react";
 import type { Item } from "../../shared/types/contracts";
@@ -52,25 +53,33 @@ export function TaskPageRows({ items, open, today, page }: Props) {
           Reschedule
         </button>
       </SelectionBar>
-      {items.map((item) => (
-        <TaskRow
-          key={key(item)}
-          item={item}
-          open={open}
-          today={today}
-          check={
-            item.readOnly ? (
-              <span className="row-check" aria-hidden />
-            ) : (
-              <RowCheck
-                label={"Select task · " + item.title}
-                checked={selection.has(item)}
-                onChange={() => selection.toggle(item)}
-              />
-            )
-          }
-        />
-      ))}
+      {!!items.length && (
+        <ListTable
+          label="Tasks"
+          className="task-table"
+          columns={["Task", "List", "Scheduled", "Deadline", "Actions"]}
+        >
+          {items.map((item) => (
+            <TaskRow
+              key={key(item)}
+              item={item}
+              open={open}
+              today={today}
+              check={
+                item.readOnly ? (
+                  <span className="row-check" aria-hidden />
+                ) : (
+                  <RowCheck
+                    label={"Select task · " + item.title}
+                    checked={selection.has(item)}
+                    onChange={() => selection.toggle(item)}
+                  />
+                )
+              }
+            />
+          ))}
+        </ListTable>
+      )}
       {review && (
         <BatchDialog
           title={review.action + " tasks"}

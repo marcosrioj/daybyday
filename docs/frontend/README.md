@@ -14,19 +14,21 @@ Return to **Settings → Google** to renew access or choose a different Google C
 
 ## Today and upcoming events
 
-[Today](https://localhost:7443/#/today) keeps quick capture and routine results alongside a planning overview. Select a number to open its list. **Tasks today** counts open tasks for today and shows completion progress. **Overdue** counts earlier open work. **Next 7 days** starts tomorrow. A task enters these groups once, on the earlier of its scheduled date and deadline. The **Today & overdue** list combines the first two groups. A dash indicates missing information.
+[Today](https://localhost:7443/#/today) keeps quick capture and routine results alongside a planning overview. Choose **Review overdue** or **Review today** for the next group of tasks. Choose **Add first task** on the setup card to focus quick capture. The card disappears once the connected account has a task. **Tasks today** counts open tasks for today and shows completion progress. **Overdue** counts earlier open work. **Next 7 days** starts tomorrow. A task enters these groups once, on the earlier of its scheduled date and deadline. The **Today & overdue** list combines the first two groups. A dash indicates missing information.
 
 The calendar strip starts today. Dots indicate events, up to three per day. Select a day to inspect it, then **View calendar** to open the same date. **Coming up** previews the next two events starting tomorrow or later. **Upcoming** shows up to five ongoing or future events in the next 30 days. Follow **See all upcoming events** for the full list. All-day events remain visible through their last day.
 
-In [Calendar](https://localhost:7443/#/calendar), use **Upcoming** to skip finished events or **List · 30 days** to include earlier times. Use the date field to jump ahead, the arrows to move one period or **Day** and **Week** to narrow the view. The week starts on Monday. Search titles, descriptions and locations, then narrow by event type. A conflict means two busy timed events overlap, even if a filter hides the other meeting. A multi-day event appears under each day it covers and counts once.
+In [Calendar](https://localhost:7443/#/calendar), use **Upcoming** to skip finished events or **List · 30 days** to include earlier times. Use the date field to jump ahead, the arrows to move one period or **Day** and **Week** to narrow the view. The week starts on Monday. Search titles, descriptions and locations. Open **Filters → Event type** to narrow the current view. In day, week and list views, **Event status** narrows the results to open or [completed dates](#complete-one-date). A conflict means two busy timed events overlap, even if a filter hides the other meeting. A multi-day event appears under each day it covers and counts once.
 
 - **Series** shows occurrences sharing the same Google series ID. **Simple** handles everyday changes. **Detailed** includes the time zone, place, availability, visibility, colour and reminders. Set the interval, weekdays or end condition when creating a [repeating event](../integrations/google-calendar.md#plan-recurring-events). To change the whole series or manage guests, open Google Calendar.
 - To copy an agenda, choose **Select events**, check individual events or all matches and choose **Preview agenda**. Review the time zone, dates, times and titles before selecting **Copy**. Locations, guests, descriptions and meeting links stay out of this text.
-- In [Tasks](https://localhost:7443/#/tasks), filter by list, status and date. Sort by earliest date, deadline, title or last update. **Inbox** uses the default list. The date groups use the earlier date, while **Has deadline** includes every task with a deadline. **Detailed** lets you set a [deadline](../integrations/google-calendar.md#schedule-a-task-and-set-a-deadline), change completion or create a subtask. Select **Check schedules** to inspect dates and available repeat rules. Manage repetition in Google Tasks. The regular task list uses dates without times.
+- In [Tasks](https://localhost:7443/#/tasks), open **Filters** to choose a list, status and date. Sort by earliest date, deadline, title or last update. **Inbox** uses the default list. The date groups use the earlier date, while **Has deadline** includes every task with a deadline. **Detailed** lets you set a [deadline](../integrations/google-calendar.md#schedule-a-task-and-set-a-deadline), change completion or create a subtask. Select **Check schedules** to inspect dates and available repeat rules. Manage repetition in Google Tasks. The regular task list uses dates without times.
 
 ## Complete one date
 
 Open the event in **Calendar → Day** or **Today**. Check the displayed date. Choose **Mark this occurrence done** for a repeating event or **Mark event done** for a single event. Save or discard edits first. Completed events have a **Completed** label in day, week and list views. They stay on the calendar and leave **Upcoming**. Reopen the event from its date to undo the [private marker](../integrations/google-calendar.md#complete-one-event).
+
+To review completed repeats, open **Calendar → List · 30 days → Filters**. Choose **Recurring** under **Event type** and **Completed events** under **Event status**. After reopening a date, it leaves these filtered results. Switching to **Upcoming** clears the status filter so that choosing a day there still shows its open events.
 
 For tasks, choose the circle beside the correct date. The [completion action](../integrations/google-calendar.md#complete-one-task) changes that record only. If the task moved, refresh before trying again. For a linked task with an available repeat rule, the editor shows the schedule.
 
@@ -34,7 +36,7 @@ For tasks, choose the circle beside the correct date. The [completion action](..
 
 On **Today**, **Future tasks** counts open tasks across all lists and previews the next three in date order. Choose **View all** or open [Tasks → All future](https://localhost:7443/#/tasks/future) to see every available task from tomorrow onwards. **Next 7 days** covers only the first week. A task with both a scheduled date and a deadline appears under the earlier date. For a future deadline with no scheduled date, open the task to choose when to work on it.
 
-To look up repeats, [connect task schedules](../integrations/google-calendar.md#check-task-schedules) in **Settings → Google**. Select **Check schedules** in **Today → Future tasks**, **Tasks** or **Inbox**. Choose a starting date and window, or choose **Today** for one day. The search covers all lists, including completed tasks. A schedule without a unique matching editable record is read-only. Use **Open Google Tasks** to check it at Google.
+To look up repeats, [connect task schedules](../integrations/google-calendar.md#check-task-schedules) in **Settings → Google**. Select **Check schedules** in **Today → Future tasks**, **Tasks** or **Inbox**. Choose a starting date and window, or choose **Today** for one day. The search covers all lists, including completed tasks. With more than five dates, use the page controls to show 5, 10 or 20 at a time. A schedule without a unique matching editable record is read-only. Use **Open Google Tasks** to check it at Google.
 
 For example, search **Tasks** for “club dues”. If the active view is empty, **Show completed matches across all dates** keeps your search and list selection and shows any matching history. It leaves the tasks completed. Use **Check repeats in Google Tasks** to verify the next date of a [repeating task](../integrations/google-calendar.md#find-a-missing-repeat). **Calendar** and its **Upcoming** list show events separately.
 
@@ -58,15 +60,15 @@ The [router](../../apps/web/src/shared/lib/route.ts) uses a fragment after `http
 
 The examples below use placeholders for IDs. Copy the URL while the screen is open. A date uses `YYYY-MM-DD`. A view, date, task period or series can precede an editor to retain context.
 
-| Screen          | Example fragments                                                                                                                                                               |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Dashboard       | `#/today`, `#/today/agenda/upcoming`, `#/today/agenda/2026-12-18`, `#/today/task/new`, `#/today/event/new`                                                                      |
-| Tasks and Inbox | `#/tasks/overlay/schedules`, `#/tasks/overdue`, `#/tasks/next`, `#/tasks/future`, `#/inbox/undated`, `#/tasks/new`, `#/tasks/edit/{listId}/{taskId}`                            |
-| Calendar        | `#/calendar/day/2026-12-18`, `#/calendar/week/2026-12-18`, `#/calendar/upcoming/series/{seriesId}`, `#/calendar/new/2026-12-18`, `#/calendar/edit/2026-12-18/{eventId}`         |
-| Questions       | `#/questions/new`, `#/questions/view/{id}`, `#/questions/edit/{id}`, `#/questions/delete/{id}`                                                                                  |
-| Automation      | `#/routines/edit/{id}`, `#/routines/duplicate/{id}`, `#/routines/simulate/{id}`, `#/routines/run/{id}`, `#/routines/pause/{id}`, `#/routines/enable/{id}`, `#/runs/cancel/{id}` |
-| Activity        | `#/activity/view/{interactionId}`, `#/activity/append/{interactionId}`                                                                                                          |
-| Settings        | `#/settings/google`, `#/settings/mcp`, `#/settings/backups`, `#/settings/preferences`, `#/settings/backups/restore/{id}`                                                        |
+| Screen          | Example fragments                                                                                                                                                                                  |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dashboard       | `#/today`, `#/today/agenda/upcoming`, `#/today/agenda/2026-12-18`, `#/today/task/new`, `#/today/event/new`                                                                                         |
+| Tasks and Inbox | `#/tasks/overlay/schedules`, `#/tasks/overdue`, `#/tasks/next`, `#/tasks/future`, `#/inbox/undated`, `#/tasks/new`, `#/tasks/edit/{listId}/{taskId}`                                               |
+| Calendar        | `#/calendar/day/2026-12-18`, `#/calendar/week/2026-12-18`, `#/calendar/upcoming/series/{seriesId}`, `#/calendar/new/2026-12-18`, `#/calendar/edit/2026-12-18/{eventId}`                            |
+| Questions       | `#/questions/new`, `#/questions/view/{id}`, `#/questions/edit/{id}`, `#/questions/delete/{id}`                                                                                                     |
+| Automation      | `#/routines/edit/{id}`, `#/routines/duplicate/{id}`, `#/routines/simulate/{id}`, `#/routines/run/{id}`, `#/routines/pause/{id}`, `#/routines/enable/{id}`, `#/runs/failures`, `#/runs/cancel/{id}` |
+| Activity        | `#/activity/view/{interactionId}`, `#/activity/append/{interactionId}`                                                                                                                             |
+| Settings        | `#/settings/google`, `#/settings/mcp`, `#/settings/backups`, `#/settings/preferences`, `#/settings/backups/restore/{id}`                                                                           |
 
 Task and event deletion confirmations append `/delete` to the editor. Reviews such as `#/tasks/bulk/tasks/reschedule` and `#/questions/bulk/tags` keep the selection in memory. Reloading discards it. Opening a link never confirms an action, restores a draft or replays a write. Choose a record again if it moved or is unavailable.
 
@@ -105,7 +107,7 @@ If the connection drops, refresh the list and check the current records before r
 
 ## Activity
 
-Open **Activity** to see interactions in reverse chronological order. Each row shows an action, source, local time, status and a preview of the details or outcome. Use the **Action**, **Status** and **Source** filters together. For example, choose **Create event**, **Failed** and **MCP** to find unsuccessful requests. Clear the filters to return to the full log.
+Open **Activity** to see interactions in reverse chronological order. Each row shows an action, source, local time, status and a preview of the details or outcome. Open **Filters** and combine **Action**, **Status** and **Source**. For example, choose **Create event**, **Failed** and **MCP** to find unsuccessful requests. Clear the filters to return to the full log.
 
 1. Open a row to read the result, target when available, interaction ID and related entries. **Started** alone does not confirm success. Check the corresponding Google record before retrying a task or event creation.
 2. Expand **Add details**, enter up to 2,000 characters and choose **Add to log**. For example, enter “Confirmed the new workshop date with the group.” DayByDay adds a separate entry linked to the original interaction. This leaves the Google record and the original log entry unchanged.
@@ -115,12 +117,14 @@ Each page displays up to 25 entries. While the page is open, the browser checks 
 
 ## Workspace and themes
 
-The sidebar keeps the current page, search, notifications and Google connection status together. At 860 px and below, **Menu** opens the page list. Escape closes the menu and returns focus to its button. Choose **Settings → Preferences** to change the time zone and review keyboard shortcuts.
+The [workspace](../../apps/web/src/app/navigation.tsx) groups pages under **Modules**, **Administration** and **Account**. At 1280 px and above, collapse the sidebar for more space or expand it to open the personal workspace menu. That menu links to Google, MCP access and backups. Below 1280 px, **Menu** opens a drawer. Escape closes it and returns focus to its button. The toolbar shows the current page and a help button. Open the owner menu to switch themes or choose **Preferences** to search for a time zone.
 
-- Press Ctrl + K or Command + K on any page to search loaded tasks, the next 30 days of events and question tags. Type `#` to see only tag suggestions. Choose a tag to open [Questions](#questions) with that filter applied. Try `calls #wor` and choose `work` to keep “calls” as a text filter. Suggestions use the local tag API, and your search stays out of the browser address bar.
-- **Runs** combines a local text filter with a routine selector and a **Failures** filter. Preview the next five occurrences after editing a schedule.
+In **Refine view**, search stays visible. Choose **Filters** for secondary controls. The count beside **Filters** covers the secondary choices. **Clear filters** also clears the search. Below desktop width, labelled cards replace aligned columns. Searchable lists accept part of a name. Use the arrow keys and Enter to select a match. Escape closes the choices and keeps the previous value.
+
+- Press Ctrl + K or Command + K on any page to search pages, loaded tasks, the next 30 days of events and question tags. Type `#` to see only tag suggestions. Choose a tag to open [Questions](#questions) with that filter applied. Try `calls #wor` and choose `work` to keep “calls” as a text filter. Suggestions use the local tag API, and your search stays out of the browser address bar.
+- **Runs** combines a local text filter with a routine selector and a **Failures** filter. Choose **Review runs** in a Today notification to see [failed and uncertain outcomes](https://localhost:7443/#/runs/failures). Preview the next five occurrences after editing a schedule.
 - **System** follows the browser colour scheme. **Light** and **Dark** override it for this browser. The [startup script](../../apps/web/public/theme.js) applies the saved choice before rendering.
-- The [preferences provider](../../apps/web/src/providers/preferences.tsx) uses Canadian English and defaults to `America/Vancouver`. Only the time zone and explicit appearance override persist in Web Storage.
+- The [preferences provider](../../apps/web/src/providers/preferences.tsx) uses Canadian English and defaults to `America/Vancouver`. Web Storage holds the time zone, explicit appearance override and collapsed sidebar preference. Records and search text stay out of Web Storage.
 
 ## Implementation and maintenance
 
@@ -133,9 +137,7 @@ The sidebar keeps the current page, search, notifications and Google connection 
 
 ## Design references
 
-- MrPresetsBuilder2 `82ee55de1e1a12f3c081005c8fcc979818953eb3` supplied the layout and control patterns. The review covered `apps/web/app/globals.css`, `page.tsx`, `shared.tsx`, `Settings.tsx`, `theme.ts` and `Pedal.tsx`. The [navigation](../../apps/web/src/app/navigation.tsx), [controls](../../apps/web/src/css/controls.css), filters, tabs and compact status labels use those patterns for planning and activity review.
-- DayByDay keeps its golden sunrise and [Rubik](../../apps/web/public/Rubik-OFL.txt) wordmark. The [design tokens](../../apps/web/src/css/app.css) combine dark green text, blue actions, [Sora](../../apps/web/public/Sora-OFL.txt) headings and [Manrope](../../apps/web/public/Manrope-OFL.txt) body text. The application bundles the fonts and Lucide icons locally.
-- Querify `c4b753f77641529bdbc0c8c40de36fb7c1dbaabd` informed [page layouts](../../apps/web/src/shared/layout/page-layouts.tsx), first-use guidance and display preferences. Marcos Lima `fc17d2300182d43e825e6263256b075e0c3d27fd` informed the original typography, gold accents and mobile navigation.
+The [Querify usability review](querify.md) maps the Portal layouts and components to DayByDay. The [design tokens](../../apps/web/src/css/app.css) use green actions and [Host Grotesk](../../apps/web/public/Host-Grotesk-OFL.txt) for text. The application bundles the font and Lucide icons locally and keeps the golden sunrise. See the [reference history](../architecture/reference-map.md) for earlier influences.
 
 The [Google sign-in button](../../apps/web/src/assets/google-sign-in.png) comes from the [official Google Identity button assets](https://developers.google.com/identity/branding-guidelines). Vite packages the unmodified image with the frontend.
 

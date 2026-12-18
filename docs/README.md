@@ -19,5 +19,5 @@ Start with the [project overview](../README.md) and [agent instructions](../AGEN
 - [Execution and debugging guide](execution-guide.md) and [behaviour change playbook](behavior-change-playbook.md)
 - [Architecture](architecture/README.md) and [reference projects](architecture/reference-map.md)
 - [Backend and HTTP](backend/README.md), [CQRS and backend conventions](backend/patterns.md#cqrs-folders), [migrations](backend/tools/migration-tool.md) and [OpenAPI](backend/openapi.json)
-- [Frontend](frontend/README.md) and [interface review](frontend/visual.md)
+- [Frontend](frontend/README.md), [Querify component and usability review](frontend/querify.md) and [interface review](frontend/visual.md)
 - [Local verification](quality/local-verification.md), [ECC review](quality/ecc.md), [evidence](verification.md) and [remaining work](future/README.md)
