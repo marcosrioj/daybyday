@@ -93,6 +93,16 @@ On the matching installation, run `./daybyday check-key --kit "$HOME/DayByDay/en
 
 These choices apply only while the [local app](https://localhost:7443/) shows **Create my vault**. The CLI checks the vault state over HTTPS. It refuses replacements once an owner exists, even when the vault is locked.
 
+**Display both values in one command.** With the app running, use a private terminal and the existing kit folder.
+
+```sh
+./daybyday setup-code --kit "$HOME/DayByDay/kit" --show-key
+```
+
+Unlock the kit once and confirm the replacement. The previous setup code stops working. The recovery key stays the same. Copy **Setup code** and **Vault recovery key** into the matching browser fields. Choose your own vault **Passphrase** in the browser and enter it again under **Repeat passphrase**. The kit passphrase stays in the terminal.
+
+If you already have a valid code, use [`show-key`](#encrypted-recovery-kits) alone to keep it. The terminal may retain displayed credentials in scrollback.
+
 Run `./daybyday setup-code` in a private terminal with the app running. The same menu appears when you rerun `./setup.sh` on an unfinished installation. If the app is running, answer **n** to the deployment prompt to use the installed release. If stopped, approve startup or run `./daybyday up` first.
 
 | Choice | Folder | Result |
@@ -115,7 +125,7 @@ DayByDay briefly restarts the app to close pending registration requests and rec
 ./daybyday setup-code --kit "$HOME/DayByDay/kit"
 ```
 
-Both commands show the new code once in the terminal. Use it in **Setup code** and run [`show-key`](#encrypted-recovery-kits) for **Vault recovery key**. A failed folder check or declined confirmation leaves the current code and key unchanged.
+By default, both commands show only the new code. To display the new key as well when replacing both values, run `./daybyday setup-code --new-kit "$HOME/DayByDay/new-kit" --show-key` with a new or empty folder. For the interactive menu, run `./daybyday setup-code --show-key` and select option 1 or 2. A failed folder check or declined confirmation leaves the current code and key unchanged.
 
 For a read-only check, `./daybyday check-key --kit "$HOME/DayByDay/kit"` compares the decoded key with the installation's digest offline. It does not display the key or test the backup identity. See [backup verification](recovery.md#isolated-restore-drill) for a full restore drill.
 

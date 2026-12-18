@@ -22,16 +22,20 @@ Setup restores dependencies, publishes .NET in Release, packages the production 
 
 ## Create my vault
 
-Run the `show-key` command printed by setup in a private terminal. For the default folder, use the command below. For a USB drive, substitute the [kit folder](docs/operations/README.md#encrypted-recovery-kits) you chose. Enter the **kit passphrase** only at the hidden terminal prompt.
+**Need both the setup code and the recovery key?** With the app running and **Create my vault** on screen, run this command in a private terminal. Replace the default path with your [kit folder](docs/operations/README.md#encrypted-recovery-kits) if you chose another location.
 
 ```sh
-./daybyday show-key --kit "$HOME/DayByDay/kit"
+./daybyday setup-code --kit "$HOME/DayByDay/kit" --show-key
 ```
+
+Enter the **kit passphrase** once at the hidden prompt and confirm. The terminal displays both values. **The previous setup code stops working.** Your recovery key stays the same.
+
+**Already have the setup code?** Use `./daybyday show-key --kit "$HOME/DayByDay/kit"` to display just the key and keep your code.
 
 | Field | What to enter |
 |---|---|
 | **Setup code** | The 64-character code printed by the installer or [generated before registration](#setup-code-and-recovery-key). |
-| **Vault recovery key** | The key displayed by `show-key`. |
+| **Vault recovery key** | The recovery key displayed in the terminal. |
 | **Passphrase** | Choose a unique vault passphrase of 16–256 characters with at least six distinct characters. Keep it separate from your kit passphrase and computer password. |
 | **Repeat passphrase** | Enter the same phrase again. |
 
@@ -53,7 +57,7 @@ To generate a new key directly, choose a new or empty folder and confirm when pr
 ./daybyday setup-code --new-kit "$HOME/DayByDay/kit"
 ```
 
-Generating a [new kit](docs/operations/README.md#setup-code-and-recovery-key) briefly restarts the app. The old code and key stop working for registration. Use the new code and run `show-key` on the new folder to [create your vault](#create-my-vault). Once a vault exists, these setup options are unavailable.
+Generating a [new kit](docs/operations/README.md#setup-code-and-recovery-key) briefly restarts the app. The old code and key stop working for registration. By default, `setup-code` displays only the new code. Add `--show-key` to either replacement command or use `./daybyday setup-code --show-key` for the interactive menu. Once a vault exists, these setup options are unavailable.
 
 **Already have an older plaintext kit?** [Make an encrypted copy](docs/operations/README.md#encrypt-an-existing-kit) with `encrypt-kit`. This preserves your keys and works after vault creation. The original files stay unchanged and readable.
 
@@ -71,6 +75,7 @@ Run only the command you need. The examples use the default folders. See [what e
 | Apply EF migrations and grants with the app and backup worker stopped | `./daybyday migrate` |
 | Start the installed release, including migrations | `./daybyday up` |
 | Find the web address and check services and MCP | `./daybyday status` |
+| Display a new setup code and the existing recovery key together | `./daybyday setup-code --kit "$HOME/DayByDay/kit" --show-key` |
 | Show the recovery key for the browser | `./daybyday show-key --kit "$HOME/DayByDay/kit"` |
 | Verify the vault recovery key offline without displaying it | `./daybyday check-key --kit "$HOME/DayByDay/kit"` |
 | Encrypt a copy of an existing kit | `./daybyday encrypt-kit --kit "$HOME/DayByDay/kit" --new-kit "$HOME/DayByDay/encrypted-kit"` |

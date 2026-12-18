@@ -43,6 +43,7 @@ case "${1-}" in
             'Enter a separate kit passphrase at the hidden prompts to encrypt recovery.dby.' \
             'For code-only replacement, select your existing kit folder.' \
             'Run ./daybyday show-key --kit FOLDER to display the vault recovery key for the browser.' \
+            'Run ./daybyday setup-code --kit FOLDER --show-key to replace the code and display both values.' \
             'Use --prerequisites-only to check and install host tools without building or starting DayByDay.' \
             'Run in a private terminal. Set DAY_HOME to select an installation.' \
             'Missing system packages and service restarts require confirmation.'

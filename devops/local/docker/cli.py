@@ -393,12 +393,21 @@ def create_installation(kit, backups, hours):
     show_certificate()
 
 
-def show_setup_code(secret, kit):
+def show_recovery_key(raw):
+    print("Vault recovery key (copy this value into the browser)")
+    print(base64.b64encode(raw).decode("ascii"))
+
+
+def show_setup_code(secret, kit, *, recovery=None):
     print("Setup code (64 characters, shown once)")
     print(secret)
-    print("In a private terminal, run this command for the browser's Vault recovery key field.")
-    print("./daybyday show-key --kit", shlex.quote(str(kit)))
-    print("Choose your own passphrase in the browser and enter it twice.")
+    if recovery is None:
+        print("In a private terminal, run this command for the browser's Vault recovery key field.")
+        print("./daybyday show-key --kit", shlex.quote(str(kit)))
+    else:
+        show_recovery_key(recovery)
+    print("Passphrase • Choose a new vault passphrase in the browser, separate from your kit passphrase.")
+    print("Repeat passphrase • Enter the same vault passphrase again.")
 
 
 def show_certificate():
@@ -992,10 +1001,10 @@ def activate_new_kit(kit, conf):
         replace(app / "recovery.sha256", sha(recovery))
         undo.pop_all()
         worker.pop_all()
-    return code
+    return code, recovery
 
 
-def offer_new_kit(kit=None):
+def offer_new_kit(kit=None, *, show_key=False):
     conf = load()
     backups = Path(conf["backups"])
     if kit is None:
@@ -1016,14 +1025,16 @@ def offer_new_kit(kit=None):
               "Start the local services before generating a new kit. Check ./daybyday status.")
         validate(HOME / "app")
         validate(HOME / "backup")
-        code = activate_new_kit(kit, conf)
-    show_setup_code(code, kit)
+        code, raw = activate_new_kit(kit, conf)
+    show_setup_code(code, kit, recovery=raw if show_key else None)
     print("Backup verification key • SHA-256 fingerprint")
     print(sha(read(HOME / "app/verify.pem")))
 
 
-def offer_setup_code(kit=None, new_kit=None):
+def offer_setup_code(kit=None, new_kit=None, *, show_key=False):
     check(sys.stdin.isatty() and sys.stdout.isatty(), "Use a private interactive terminal for setup codes.")
+    if show_key:
+        print("After confirmation, this terminal will display both the new setup code and the vault recovery key.")
     if kit is None and new_kit is None:
         print("Vault setup")
         print("  0  Keep the current recovery key and setup code")
@@ -1037,10 +1048,10 @@ def offer_setup_code(kit=None, new_kit=None):
             if choice == "1":
                 break
             if choice == "2":
-                return offer_new_kit()
+                return offer_new_kit(show_key=show_key)
             print("Enter 0, 1 or 2.")
     if new_kit is not None:
-        return offer_new_kit(new_kit)
+        return offer_new_kit(new_kit, show_key=show_key)
     try:
         kit, raw = select_kit(kit)
     except SystemExit as error:
@@ -1057,7 +1068,7 @@ def offer_setup_code(kit=None, new_kit=None):
         verify_recovery_key(raw)
         require_uninitialized()
         staged.replace(HOME / "app/bootstrap.sha256")
-    show_setup_code(secret, kit)
+    show_setup_code(secret, kit, recovery=raw if show_key else None)
 
 
 def show_launch_result(initialized, *, existing):
@@ -1178,7 +1189,10 @@ def command_parser():
             details="Omit --kit to choose a folder interactively.").add_argument(
         "--kit", type=Path, metavar="FOLDER", help=existing_kit)
     codes = command("setup-code", "Generate a new setup code with an existing or new recovery kit.",
-                    details="Requires a running app with no vault. Omit both options for the interactive menu.")
+                    details="Requires a running app with no vault. A new code invalidates the previous code. "
+                            "Omit --kit and --new-kit for the interactive menu.")
+    codes.add_argument("--show-key", action="store_true",
+                       help="Show the vault recovery key alongside the new setup code in a private terminal.")
     destination = codes.add_mutually_exclusive_group()
     destination.add_argument("--kit", type=Path, metavar="FOLDER", help=existing_kit)
     destination.add_argument("--new-kit", type=Path, metavar="FOLDER", help=new_kit)
@@ -1225,15 +1239,14 @@ def main():
     if cmd == "show-key":
         check(sys.stdin.isatty() and sys.stdout.isatty(), "Use a private interactive terminal to display the recovery key.")
         _, raw = select_kit(args.kit)
-        print("Vault recovery key (copy this value into the browser)")
-        print(base64.b64encode(raw).decode("ascii"))
+        show_recovery_key(raw)
         return
     if cmd == "check-key":
         select_kit(args.kit)
         return
     if cmd == "setup-code":
         require_uninitialized()
-        return offer_setup_code(args.kit, args.new_kit)
+        return offer_setup_code(args.kit, args.new_kit, show_key=args.show_key)
     local_docker()
     if cmd == "tunnel":
         return tunnel(args)

@@ -323,6 +323,15 @@ def main():
             pin = cli.compose("exec", "-T", "backup", "printenv", "DAY_RECIPIENT_ID", capture=True)
             cli.check(pin.decode().strip() == conf["recipient"] != original["recipient"],
                       "The running worker did not adopt the new recipient.")
+            combined = terminal(home, [cli.REPO / "daybyday", "setup-code", "--kit", kit, "--show-key"],
+                                [(OPEN_KIT, kit_phrase), (REPLACE_CODE, "y")],
+                                hidden=tuple(value for value in hidden if value != new_recovery))
+            issued = re.search(rb"Setup code \(64 characters, shown once\)\r?\n([0-9a-f]{64})\r?\n", combined)
+            cli.check(issued and combined.count(OPEN_KIT) == 1 and combined.count(new_recovery) == 1
+                      and combined.index(new_recovery) > issued.end() and b"Repeat passphrase" in combined,
+                      "Expected both browser values after unlocking the kit once.")
+            code = issued[1].decode()
+            hidden += (issued[1],)
             owner.reject_setup(code, recovery, phrase)
             key = owner.request("session/setup", dict(bootstrap=code, passphrase=phrase,
                                                       recoveryKey=new_recovery.decode()))

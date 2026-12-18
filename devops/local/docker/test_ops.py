@@ -425,6 +425,56 @@ class InfrastructureTests(unittest.TestCase):
             self.assertNotEqual(cli.read(digest), original)
             self.assertIn("shown once", str(output.call_args_list))
 
+    def test_setup_code_can_display_both_fields_with_one_unlock_only_after_confirmation(self):
+        home, kit, digest = self.setup_code_fixture()
+        (kit / "key").unlink()
+        material = recovery_kit.Material(b"k" * 32, b"hidden identity", b"public")
+        bundle = kit / recovery_kit.NAME
+        encrypted = recovery_kit.encrypt(material, KIT_PHRASE)
+        bundle.write_bytes(encrypted)
+        with (patch.object(cli, "HOME", home), patch.object(cli, "load"), patch("builtins.print") as output,
+              patch.object(sys, "argv", ["daybyday", "setup-code", "--kit", str(kit), "--show-key"]),
+              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
+              patch.object(cli, "require_uninitialized") as guard, patch("builtins.input", side_effect=["n", "y", "y"]),
+              patch.object(cli, "read_hidden", return_value=KIT_PHRASE) as unlock):
+            cli.main()
+            self.assertNotIn(material.key.decode(), str(output.call_args_list))
+            guard.side_effect = [None, SystemExit("vault already exists")]
+            with self.assertRaisesRegex(SystemExit, "vault already exists"):
+                cli.main()
+            self.assertEqual(cli.read(digest).decode(), cli.sha(b"previous"))
+            self.assertNotIn(material.key.decode(), str(output.call_args_list))
+            guard.side_effect = None
+            unlock.reset_mock()
+            output.reset_mock()
+            cli.main()
+            unlock.assert_called_once()
+            lines = [item.args[0] for item in output.call_args_list]
+            code = lines[lines.index("Setup code (64 characters, shown once)") + 1]
+            self.assertEqual(cli.read(digest).decode(), cli.sha(code.encode()))
+            self.assertEqual(lines.count(material.key.decode()), 1)
+            self.assertTrue(any(line.startswith("Repeat passphrase") for line in lines))
+            self.assertEqual(bundle.read_bytes(), encrypted)
+            for value in (material.identity.decode(), KIT_PHRASE, "show-key --kit"):
+                self.assertNotIn(value, str(output.call_args_list))
+
+    def test_setup_code_show_key_uses_new_kit_only_after_activation(self):
+        home, conf = self.new_kit_fixture()
+        target = self.base / "fresh kit"
+        with (patch.object(cli, "HOME", home), patch.object(cli, "load", return_value=conf),
+              patch.object(sys, "argv", ["daybyday", "setup-code", "--new-kit", str(target), "--show-key"]),
+              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
+              patch.object(cli, "local_docker"), patch.object(cli, "running_services", return_value={"app", "backup", "postgres"}),
+              patch.object(cli, "generate_identity", return_value=(b"new identity", b"new recipient")),
+              patch.object(cli, "require_uninitialized"), patch.object(cli, "wait_for_tls", return_value=False),
+              patch.object(cli, "compose"), patch("builtins.print") as output, patch("builtins.input", return_value="y"),
+              patch.object(cli, "read_hidden", side_effect=[KIT_PHRASE, KIT_PHRASE])):
+            cli.main()
+            material = recovery_kit.decrypt((target / recovery_kit.NAME).read_bytes(), KIT_PHRASE)
+            self.assertEqual(output.call_args_list.count(call(material.key.decode())), 1)
+            self.assertNotIn("new identity", str(output.call_args_list))
+            self.assertNotIn(KIT_PHRASE, str(output.call_args_list))
+
     def test_setup_code_refuses_redirects_and_preserves_original_on_failure(self):
         home, kit, digest = self.setup_code_fixture()
         original = cli.read(digest)
@@ -433,6 +483,8 @@ class InfrastructureTests(unittest.TestCase):
               patch.object(cli, "require_uninitialized"), patch("builtins.input", return_value="y") as prompt):
             with self.assertRaisesRegex(SystemExit, "interactive"):
                 cli.offer_setup_code(kit)
+            with self.assertRaisesRegex(SystemExit, "interactive"):
+                cli.offer_setup_code(kit, show_key=True)
             prompt.assert_not_called()
             tty.return_value = True
             with patch.object(Path, "replace", side_effect=OSError()), self.assertRaises(OSError):
