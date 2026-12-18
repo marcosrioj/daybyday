@@ -15,7 +15,10 @@ import type {
 } from "../shared/types/contracts";
 import type { Translator } from "../providers/preferences";
 export class ApiFailure extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly code?: string,
+  ) {
     super("HTTP " + status);
   }
 }
@@ -26,6 +29,23 @@ export function message(error: unknown, t: Translator) {
       "Authenticator verification cancelled or unavailable. Check the device and browser WebAuthn support.",
     );
   const status = error instanceof ApiFailure ? error.status : 0;
+  if (status === 404)
+    return t(
+      "O registro não foi encontrado. Atualize a lista.",
+      "The record was not found. Refresh the list.",
+    );
+  if (status === 422 && error instanceof ApiFailure) {
+    if (error.code === "bad_schedule")
+      return t(
+        "Confira a expressão de agendamento e o fuso horário.",
+        "Check the schedule expression and time zone.",
+      );
+    if (error.code === "weak_settings")
+      return t(
+        "Confira os requisitos da frase secreta e o tempo de bloqueio.",
+        "Check the passphrase requirements and idle timeout.",
+      );
+  }
   if (status === 409)
     return t(
       "Alteração simultânea. Atualize os dados e revise antes de salvar.",
@@ -58,14 +78,26 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     redirect: "error",
     ...options,
   });
-  if (!response.ok) throw new ApiFailure(response.status);
+  if (!response.ok) {
+    // Only known codes select a translation. Never display server messages or diagnostics.
+    const body: unknown = await response.json().catch(() => null);
+    const code =
+      body &&
+      typeof body === "object" &&
+      "errorCode" in body &&
+      typeof body.errorCode === "string"
+        ? body.errorCode
+        : undefined;
+    throw new ApiFailure(response.status, code);
+  }
   return response.status === 204 ? (undefined as T) : response.json();
 }
 export const getSession = () =>
   request<Session>("session", { signal: AbortSignal.timeout(8000) });
 export const authenticate = async (
   csrf: string,
-  credentials: Schema["SetupRequest"] | Schema["UnlockRequest"],
+  credentials:
+    Schema["SessionSetupRequestDto"] | Schema["SessionUnlockRequestDto"],
   signal: AbortSignal,
 ) => {
   const options =
@@ -82,7 +114,7 @@ export const authenticate = async (
   const assertion = options?.required
     ? await assertKey(options.options, signal)
     : undefined;
-  return request<unknown>(
+  return request<boolean>(
     "session/" + ("bootstrap" in credentials ? "setup" : "unlock"),
     {
       method: "POST",
@@ -128,7 +160,7 @@ export function client(session: Session, onDenied: () => void) {
     }
   }
   return {
-    factorStatus: () => send<{ enabled: boolean }>("webauthn/status"),
+    factorStatus: () => send<Schema["WebAuthnStatusDto"]>("webauthn/status"),
     configureFactor: async (
       passphrase: string,
       enabled: boolean,
@@ -153,7 +185,7 @@ export function client(session: Session, onDenied: () => void) {
             (
               await send<AssertionRequest>(
                 "webauthn/options",
-                { disable: true } satisfies Schema["OptionsRequest"],
+                { disable: true } satisfies Schema["WebAuthnOptionsRequestDto"],
                 "POST",
                 signal,
               )
@@ -162,7 +194,11 @@ export function client(session: Session, onDenied: () => void) {
           );
       return send<boolean>(
         "webauthn/configure",
-        { passphrase, enabled, credential } satisfies Schema["FactorRequest"],
+        {
+          passphrase,
+          enabled,
+          credential,
+        } satisfies Schema["WebAuthnConfigureRequestDto"],
         "POST",
         signal,
       );
@@ -178,7 +214,8 @@ export function client(session: Session, onDenied: () => void) {
         signal: AbortSignal.timeout(8000),
       }),
     activity: () => send("session/activity", {}),
-    change: (data: Schema["ChangeRequest"]) => send("session/change", data),
+    change: (data: Schema["SessionChangeRequestDto"]) =>
+      send("session/change", data),
     items: (offset: number, signal: AbortSignal) =>
       send<Item[]>(
         "planning/tasks?offset=" + offset + "&limit=200",
@@ -189,8 +226,15 @@ export function client(session: Session, onDenied: () => void) {
     saveItem: (item: Item) => {
       const { version, ...draft } = item;
       return version > 0
-        ? send<string>("planning/tasks/" + item.id, item, "PUT")
-        : send<string>("planning/tasks", draft);
+        ? send<string>(
+            "planning/tasks/" + item.id,
+            item satisfies Schema["TaskItemUpdateRequestDto"],
+            "PUT",
+          )
+        : send<string>(
+            "planning/tasks",
+            draft satisfies Omit<Schema["TaskItemCreateRequestDto"], "version">,
+          );
     },
     history: (id: string) => send<Item[]>("planning/tasks/" + id + "/history"),
     backups: () => send<BackupReport>("operations/backups"),
@@ -200,27 +244,32 @@ export function client(session: Session, onDenied: () => void) {
       send<string[]>("automation/preview", {
         cron,
         zone,
-      } satisfies Schema["Trigger"]),
+      } satisfies Schema["RoutinePreviewRequestDto"]),
     saveRoutine: (data: Routine) =>
-      send<string>(
-        "automation/routines" + (data.version ? "/" + data.id : ""),
-        data,
-        data.version ? "PUT" : "POST",
-      ),
+      data.version
+        ? send<string>(
+            "automation/routines/" + data.id,
+            data satisfies Schema["RoutineUpdateRequestDto"],
+            "PUT",
+          )
+        : send<string>(
+            "automation/routines",
+            data satisfies Schema["RoutineCreateRequestDto"],
+          ),
     run: (routine: Routine, simulate: boolean) =>
       send<string>("automation/routines/" + routine.id + "/run", {
         id: crypto.randomUUID(),
         simulate,
-      } satisfies Schema["RunRequest"]),
+      } satisfies Schema["RunRequestDto"]),
     runs: () => send<Run[]>("automation/runs"),
     decide: (run: Run, decision: "approve" | "reject" | "cancel") =>
       send("automation/runs/" + run.id + "/" + decision, {}),
     muse: () => send<Muse>("muse"),
     grant: (passphrase: string, enabled: boolean) =>
-      send<{ token: string }>("muse", {
+      send<string>("muse", {
         passphrase,
         enabled,
-      } satisfies Schema["GrantRequest"]),
+      } satisfies Schema["MuseGrantConfigureRequestDto"]),
   };
 }
 export type Api = ReturnType<typeof client>;

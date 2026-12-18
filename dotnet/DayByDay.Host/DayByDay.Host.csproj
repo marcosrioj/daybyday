@@ -1,10 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
+    <ProjectReference Include="../DayByDay.Security.Common.Persistence/DayByDay.Security.Common.Persistence.csproj" />
+    <ProjectReference Include="../DayByDay.Models.Security/DayByDay.Models.Security.csproj" />
+    <ProjectReference Include="../DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />
     <ProjectReference Include="../DayByDay.Automation.Business.Routine/DayByDay.Automation.Business.Routine.csproj" />
+    <ProjectReference Include="../DayByDay.Automation.Business.Run/DayByDay.Automation.Business.Run.csproj" />
+    <ProjectReference Include="../DayByDay.Common.Infrastructure.ApiErrorHandling/DayByDay.Common.Infrastructure.ApiErrorHandling.csproj" />
     <ProjectReference Include="../DayByDay.Operations.Business.Backup/DayByDay.Operations.Business.Backup.csproj" />
+    <ProjectReference Include="../DayByDay.Operations.Worker.Business.Watchdog/DayByDay.Operations.Worker.Business.Watchdog.csproj" />
+    <ProjectReference Include="../DayByDay.Planning.Portal.Business.TaskItem/DayByDay.Planning.Portal.Business.TaskItem.csproj" />
+    <ProjectReference Include="../DayByDay.Security/DayByDay.Security.csproj" />
+    <ProjectReference Include="../DayByDay.Security.Portal.Business.MuseGrant/DayByDay.Security.Portal.Business.MuseGrant.csproj" />
+    <ProjectReference Include="../DayByDay.Security.Portal.Business.Session/DayByDay.Security.Portal.Business.Session.csproj" />
+    <ProjectReference Include="../DayByDay.Security.Portal.Business.WebAuthn/DayByDay.Security.Portal.Business.WebAuthn.csproj" />
+    <ProjectReference Include="../DayByDay.Tools.Maintenance/DayByDay.Tools.Maintenance.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
-    <PackageReference Include="Fido2" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
-    <EmbeddedResource Include="Migrations/*.sql" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Npgsql" />
   </ItemGroup>
 </Project>

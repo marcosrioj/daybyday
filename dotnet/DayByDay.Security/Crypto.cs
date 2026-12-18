@@ -1,16 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using Konscious.Security.Cryptography;
 
 namespace DayByDay.Security;
-
-public sealed class ApiErrorException(string code, int status = 422) : Exception(code)
-{
-    public int Status => status;
-    public static ApiErrorException Denied => new("access_denied", 401);
-    public static ApiErrorException Conflict => new("revision_conflict", 409);
-}
 
 public static class Crypto
 {
@@ -46,70 +38,5 @@ public static class Crypto
         using var aes = new AesGcm(key, 16);
         aes.Decrypt(data.AsSpan(1, 12), data.AsSpan(29), data.AsSpan(13, 16), plain, Encoding.UTF8.GetBytes("day/v1/" + context));
         return plain;
-    }
-}
-
-public sealed class Machine(string path)
-{
-    public string Read(string name) => File.ReadAllText(Path.Combine(path, name)).Trim();
-    private readonly Lazy<byte[]> key = new(() => Convert.FromBase64String(File.ReadAllText(Path.Combine(path, "machine"))));
-    public byte[] Protect<T>(string purpose, T value) => Crypto.Seal(key.Value, purpose, JsonSerializer.SerializeToUtf8Bytes(value));
-    public T Verify<T>(string purpose, byte[] data) => JsonSerializer.Deserialize<T>(Crypto.Open(key.Value, purpose, data))!;
-    public byte[] SignOwner(Envelope owner)
-    {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(owner);
-        return [.. HMACSHA256.HashData(key.Value, bytes), .. bytes];
-    }
-    public Envelope Owner(byte[] bytes)
-    {
-        if (!CryptographicOperations.FixedTimeEquals(bytes.AsSpan(0, 32), HMACSHA256.HashData(key.Value, bytes.AsSpan(32))))
-            throw ApiErrorException.Denied;
-        return Envelope.ReadOffline(bytes);
-    }
-}
-
-public record Envelope(int Revision, int Idle, byte[] Salt, byte[] Wrapped, byte[] Recovery, byte[] Proof, byte[]? Factor = null)
-{
-    public static Envelope ReadOffline(byte[] value) => JsonSerializer.Deserialize<Envelope>(value.AsSpan(32))!;
-    public static void Validate(string phrase, int idle)
-    {
-        if (phrase.Trim().Length < 16 || phrase.Length > 256 || phrase.Any(char.IsControl) || phrase.Distinct().Count() < 6 || idle is < 1 or > 60)
-            throw new ApiErrorException("weak_settings");
-    }
-    public async Task<Envelope> Wrap(string phrase, int idle, byte[] dataKey)
-    {
-        Validate(phrase, idle);
-        var salt = RandomNumberGenerator.GetBytes(16);
-        var kek = await Crypto.Derive(phrase, salt);
-        try
-        {
-            return this with
-            {
-                Revision = Revision + 1,
-                Idle = idle,
-                Salt = salt,
-                Wrapped = Crypto.Seal(kek, $"owner/argon-v1/{Revision + 1}/{idle}", dataKey)
-            };
-        }
-        finally { CryptographicOperations.ZeroMemory(kek); }
-    }
-    public async Task<byte[]> Unlock(string phrase)
-    {
-        if (phrase.Length is < 16 or > 256)
-            throw ApiErrorException.Denied;
-        var kek = await Crypto.Derive(phrase, Salt);
-        try
-        {
-            return Crypto.Open(kek, $"owner/argon-v1/{Revision}/{Idle}", Wrapped);
-        }
-        catch (CryptographicException) { throw ApiErrorException.Denied; }
-        finally { CryptographicOperations.ZeroMemory(kek); }
-    }
-    public byte[] Recover(byte[] recovery)
-    {
-        var dataKey = Crypto.Open(recovery, "kit", Recovery);
-        if (!Crypto.Open(dataKey, "sentinel", Proof).AsSpan().SequenceEqual("DayByDay"u8))
-            throw new CryptographicException();
-        return dataKey;
     }
 }

@@ -1,3 +1,4 @@
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using System.Security.Cryptography;
 using System.Text.Json;
 namespace DayByDay.Security;

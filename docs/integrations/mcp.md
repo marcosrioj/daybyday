@@ -7,6 +7,8 @@ O servidor é o DayByDay. O Portal e o cliente MCP têm credenciais independente
 3. Faça initialize, tools/list e uma chamada today_get com argumentos vazios. Confira resources/list e resources/read. O resumo retorna somente data, contagens e indicador de limite. Considera Vancouver e os 200 itens mais recentes. Não há tool de desbloqueio.
 4. Bloqueie o cofre e confirme a recusa. Desbloqueie e revogue ou gere um novo segredo no mesmo painel. O anterior perde acesso na chamada seguinte. A validade é 24 horas. Em 401 confira a sessão do dono, a expiração e a rotação. Em 403 confira a origem. O teste sintético é [http_checks.py](../../tests/http_checks.py).
 
+Para clientes que administram o perfil pela API do Portal, `POST /api/muse` devolve uma string JSON. Leia o valor de `response.json()` diretamente. A emissão devolve a credencial e a revogação devolve `""`. A versão anterior devolvia um objeto com o campo `token`. O protocolo de acesso do cliente MCP continua usando Bearer.
+
 | Operação | Serviço e rota | Escopo | Efeito e aprovação | Teste |
 |---|---|---|---|---|
 | today_get e daybyday://planning/today | TaskItemService.Today e GET /api/planning/today | today.read | Leitura idempotente, sem envio externo. Reautenticação na concessão | Lista, chamada, leitura do recurso, rejeição de confirmed e revogação |
@@ -14,8 +16,8 @@ O servidor é o DayByDay. O Portal e o cliente MCP têm credenciais independente
 ```mermaid
 sequenceDiagram
   participant C as Cliente
-  participant B as Boundary
-  participant A as Access
+  participant B as LocalAccessMiddleware
+  participant A as Segurança
   participant P as Planning
   C->>B: POST MCP
   B->>A: Host, Origin, Bearer e cofre

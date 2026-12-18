@@ -277,7 +277,7 @@ function Muse() {
     const grant = button?.getAttribute("value") === "grant";
     void write(
       () => api.grant(String(value.get("current")), grant),
-      (data) => setToken(grant ? data.token : ""),
+      (data) => setToken(grant ? data : ""),
     );
     e.currentTarget.reset();
   }

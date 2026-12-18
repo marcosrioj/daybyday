@@ -1,7 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <ProjectReference Include="../DayByDay.Security/DayByDay.Security.csproj" />
+    <ProjectReference Include="../DayByDay.Models.Operations/DayByDay.Models.Operations.csproj" />
+    <ProjectReference Include="../DayByDay.Common.Infrastructure.Telemetry/DayByDay.Common.Infrastructure.Telemetry.csproj" />
     <PackageReference Include="MediatR" />
+    <PackageReference Include="Npgsql" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 </Project>

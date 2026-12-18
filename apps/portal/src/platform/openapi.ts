@@ -22,9 +22,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["Trigger"];
-          "application/json": components["schemas"]["Trigger"];
-          "text/json": components["schemas"]["Trigger"];
+          "application/*+json": components["schemas"]["RoutinePreviewRequestDto"];
+          "application/json": components["schemas"]["RoutinePreviewRequestDto"];
+          "text/json": components["schemas"]["RoutinePreviewRequestDto"];
         };
       };
       responses: {
@@ -69,9 +69,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "application/json": components["schemas"]["Routine"][];
-            "text/json": components["schemas"]["Routine"][];
-            "text/plain": components["schemas"]["Routine"][];
+            "application/json": components["schemas"]["RoutineDto"][];
+            "text/json": components["schemas"]["RoutineDto"][];
+            "text/plain": components["schemas"]["RoutineDto"][];
           };
         };
       };
@@ -86,9 +86,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["Routine"];
-          "application/json": components["schemas"]["Routine"];
-          "text/json": components["schemas"]["Routine"];
+          "application/*+json": components["schemas"]["RoutineCreateRequestDto"];
+          "application/json": components["schemas"]["RoutineCreateRequestDto"];
+          "text/json": components["schemas"]["RoutineCreateRequestDto"];
         };
       };
       responses: {
@@ -130,9 +130,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["Routine"];
-          "application/json": components["schemas"]["Routine"];
-          "text/json": components["schemas"]["Routine"];
+          "application/*+json": components["schemas"]["RoutineUpdateRequestDto"];
+          "application/json": components["schemas"]["RoutineUpdateRequestDto"];
+          "text/json": components["schemas"]["RoutineUpdateRequestDto"];
         };
       };
       responses: {
@@ -176,9 +176,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["RunRequest"];
-          "application/json": components["schemas"]["RunRequest"];
-          "text/json": components["schemas"]["RunRequest"];
+          "application/*+json": components["schemas"]["RunRequestDto"];
+          "application/json": components["schemas"]["RunRequestDto"];
+          "text/json": components["schemas"]["RunRequestDto"];
         };
       };
       responses: {
@@ -223,9 +223,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "application/json": components["schemas"]["Run"][];
-            "text/json": components["schemas"]["Run"][];
-            "text/plain": components["schemas"]["Run"][];
+            "application/json": components["schemas"]["RunDto"][];
+            "text/json": components["schemas"]["RunDto"][];
+            "text/plain": components["schemas"]["RunDto"][];
           };
         };
       };
@@ -376,7 +376,11 @@ export interface paths {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["MuseGrantDto"];
+            "text/json": components["schemas"]["MuseGrantDto"];
+            "text/plain": components["schemas"]["MuseGrantDto"];
+          };
         };
       };
     };
@@ -390,9 +394,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["GrantRequest"];
-          "application/json": components["schemas"]["GrantRequest"];
-          "text/json": components["schemas"]["GrantRequest"];
+          "application/*+json": components["schemas"]["MuseGrantConfigureRequestDto"];
+          "application/json": components["schemas"]["MuseGrantConfigureRequestDto"];
+          "text/json": components["schemas"]["MuseGrantConfigureRequestDto"];
         };
       };
       responses: {
@@ -401,7 +405,9 @@ export interface paths {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": string;
+          };
         };
       };
     };
@@ -433,9 +439,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "application/json": components["schemas"]["BackupReport"];
-            "text/json": components["schemas"]["BackupReport"];
-            "text/plain": components["schemas"]["BackupReport"];
+            "application/json": components["schemas"]["BackupReportDto"];
+            "text/json": components["schemas"]["BackupReportDto"];
+            "text/plain": components["schemas"]["BackupReportDto"];
           };
         };
       };
@@ -511,9 +517,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["TaskItemDto"];
-          "application/json": components["schemas"]["TaskItemDto"];
-          "text/json": components["schemas"]["TaskItemDto"];
+          "application/*+json": components["schemas"]["TaskItemCreateRequestDto"];
+          "application/json": components["schemas"]["TaskItemCreateRequestDto"];
+          "text/json": components["schemas"]["TaskItemCreateRequestDto"];
         };
       };
       responses: {
@@ -555,9 +561,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["TaskItemDto"];
-          "application/json": components["schemas"]["TaskItemDto"];
-          "text/json": components["schemas"]["TaskItemDto"];
+          "application/*+json": components["schemas"]["TaskItemUpdateRequestDto"];
+          "application/json": components["schemas"]["TaskItemUpdateRequestDto"];
+          "text/json": components["schemas"]["TaskItemUpdateRequestDto"];
         };
       };
       responses: {
@@ -678,7 +684,11 @@ export interface paths {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["SessionDto"];
+            "text/json": components["schemas"]["SessionDto"];
+            "text/plain": components["schemas"]["SessionDto"];
+          };
         };
       };
     };
@@ -745,9 +755,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["ChangeRequest"];
-          "application/json": components["schemas"]["ChangeRequest"];
-          "text/json": components["schemas"]["ChangeRequest"];
+          "application/*+json": components["schemas"]["SessionChangeRequestDto"];
+          "application/json": components["schemas"]["SessionChangeRequestDto"];
+          "text/json": components["schemas"]["SessionChangeRequestDto"];
         };
       };
       responses: {
@@ -825,9 +835,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["SetupRequest"];
-          "application/json": components["schemas"]["SetupRequest"];
-          "text/json": components["schemas"]["SetupRequest"];
+          "application/*+json": components["schemas"]["SessionSetupRequestDto"];
+          "application/json": components["schemas"]["SessionSetupRequestDto"];
+          "text/json": components["schemas"]["SessionSetupRequestDto"];
         };
       };
       responses: {
@@ -836,7 +846,11 @@ export interface paths {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": boolean;
+            "text/json": boolean;
+            "text/plain": boolean;
+          };
         };
       };
     };
@@ -864,9 +878,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["UnlockRequest"];
-          "application/json": components["schemas"]["UnlockRequest"];
-          "text/json": components["schemas"]["UnlockRequest"];
+          "application/*+json": components["schemas"]["SessionUnlockRequestDto"];
+          "application/json": components["schemas"]["SessionUnlockRequestDto"];
+          "text/json": components["schemas"]["SessionUnlockRequestDto"];
         };
       };
       responses: {
@@ -875,7 +889,11 @@ export interface paths {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": boolean;
+            "text/json": boolean;
+            "text/plain": boolean;
+          };
         };
       };
     };
@@ -903,9 +921,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["FactorRequest"];
-          "application/json": components["schemas"]["FactorRequest"];
-          "text/json": components["schemas"]["FactorRequest"];
+          "application/*+json": components["schemas"]["WebAuthnConfigureRequestDto"];
+          "application/json": components["schemas"]["WebAuthnConfigureRequestDto"];
+          "text/json": components["schemas"]["WebAuthnConfigureRequestDto"];
         };
       };
       responses: {
@@ -946,9 +964,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["OptionsRequest"];
-          "application/json": components["schemas"]["OptionsRequest"];
-          "text/json": components["schemas"]["OptionsRequest"];
+          "application/*+json": components["schemas"]["WebAuthnOptionsRequestDto"];
+          "application/json": components["schemas"]["WebAuthnOptionsRequestDto"];
+          "text/json": components["schemas"]["WebAuthnOptionsRequestDto"];
         };
       };
       responses: {
@@ -957,7 +975,11 @@ export interface paths {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["WebAuthnOptionsDto"];
+            "text/json": components["schemas"]["WebAuthnOptionsDto"];
+            "text/plain": components["schemas"]["WebAuthnOptionsDto"];
+          };
         };
       };
     };
@@ -990,7 +1012,11 @@ export interface paths {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["JsonElement"];
+            "text/json": components["schemas"]["JsonElement"];
+            "text/plain": components["schemas"]["JsonElement"];
+          };
         };
       };
     };
@@ -1021,7 +1047,11 @@ export interface paths {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["WebAuthnStatusDto"];
+            "text/json": components["schemas"]["WebAuthnStatusDto"];
+            "text/plain": components["schemas"]["WebAuthnStatusDto"];
+          };
         };
       };
     };
@@ -1037,7 +1067,7 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
-    BackupEntry: {
+    BackupEntryDto: {
       /** Format: date-time */
       completedUtc: null | string;
       error: null | string;
@@ -1049,33 +1079,23 @@ export interface components {
       sizeBytes: null | number | string;
       status: string;
     };
-    BackupReport: {
+    BackupReportDto: {
       /** Format: int32 */
       hours: number | string;
-      items: components["schemas"]["BackupEntry"][];
+      items: components["schemas"]["BackupEntryDto"][];
       path: string;
     };
-    ChangeRequest: {
-      /** Format: int32 */
-      idleMinutes: number | string;
-      newPassphrase: string;
-      passphrase: string;
-    };
-    FactorRequest: {
-      credential: components["schemas"]["JsonElement"];
-      enabled: boolean;
-      passphrase: string;
-    };
-    GrantRequest: {
-      enabled: boolean;
-      passphrase: string;
-    };
     JsonElement: unknown;
-    OptionsRequest: {
-      /** @default false */
-      disable: boolean;
+    MuseGrantConfigureRequestDto: {
+      enabled: boolean;
+      passphrase: string;
     };
-    Routine: {
+    MuseGrantDto: {
+      enabled: boolean;
+      /** Format: date-time */
+      expiresUtc?: null | string;
+    };
+    RoutineCreateRequestDto: {
       cron: string;
       /** Format: uuid */
       id: string;
@@ -1087,7 +1107,35 @@ export interface components {
       version: number | string;
       zone: string;
     };
-    Run: {
+    RoutineDto: {
+      cron: string;
+      /** Format: uuid */
+      id: string;
+      kind: string;
+      name: string;
+      nextUtc: string[];
+      paused: boolean;
+      /** Format: int32 */
+      version: number | string;
+      zone: string;
+    };
+    RoutinePreviewRequestDto: {
+      cron: string;
+      zone: string;
+    };
+    RoutineUpdateRequestDto: {
+      cron: string;
+      /** Format: uuid */
+      id: string;
+      kind: string;
+      name: string;
+      nextUtc: string[];
+      paused: boolean;
+      /** Format: int32 */
+      version: number | string;
+      zone: string;
+    };
+    RunDto: {
       /** Format: date-time */
       finishedUtc: null | string;
       /** Format: uuid */
@@ -1099,17 +1147,104 @@ export interface components {
       status: string;
       summary: string;
     };
-    RunRequest: {
+    RunRequestDto: {
       /** Format: uuid */
       id: string;
       simulate: boolean;
     };
-    SetupRequest: {
+    SessionChangeRequestDto: {
+      /** Format: int32 */
+      idleMinutes: number | string;
+      newPassphrase: string;
+      passphrase: string;
+    };
+    SessionDto: {
+      csrf: string;
+      /** Format: int32 */
+      idleMinutes: number | string;
+      initialized: boolean;
+      unlocked: boolean;
+    };
+    SessionSetupRequestDto: {
       bootstrap: string;
       passphrase: string;
       recoveryKey: string;
     };
+    SessionUnlockRequestDto: {
+      assertion?: null | components["schemas"]["JsonElement"];
+      passphrase: string;
+    };
+    TaskItemCreateRequestDto: {
+      /** @default false */
+      archived: boolean;
+      /** @default false */
+      completed: boolean;
+      /** @default  */
+      description: string;
+      /** Format: date */
+      dueDate?: null | string;
+      /** Format: date-time */
+      endUtc?: null | string;
+      /** Format: uuid */
+      id: string;
+      /** @default task */
+      kind: string;
+      /** @default  */
+      listName: string;
+      /**
+       * Format: int32
+       * @default 0
+       */
+      priority: number | string;
+      /** @default none */
+      recurrence: string;
+      /** Format: date-time */
+      startUtc?: null | string;
+      /** @default  */
+      tags: string;
+      title: string;
+      /**
+       * Format: int32
+       * @default 0
+       */
+      version: number | string;
+    };
     TaskItemDto: {
+      /** @default false */
+      archived: boolean;
+      /** @default false */
+      completed: boolean;
+      /** @default  */
+      description: string;
+      /** Format: date */
+      dueDate?: null | string;
+      /** Format: date-time */
+      endUtc?: null | string;
+      /** Format: uuid */
+      id: string;
+      /** @default task */
+      kind: string;
+      /** @default  */
+      listName: string;
+      /**
+       * Format: int32
+       * @default 0
+       */
+      priority: number | string;
+      /** @default none */
+      recurrence: string;
+      /** Format: date-time */
+      startUtc?: null | string;
+      /** @default  */
+      tags: string;
+      title: string;
+      /**
+       * Format: int32
+       * @default 0
+       */
+      version: number | string;
+    };
+    TaskItemUpdateRequestDto: {
       /** @default false */
       archived: boolean;
       /** @default false */
@@ -1155,13 +1290,20 @@ export interface components {
       pending: number | string;
       truncated: boolean;
     };
-    Trigger: {
-      cron: string;
-      zone: string;
-    };
-    UnlockRequest: {
-      assertion?: unknown;
+    WebAuthnConfigureRequestDto: {
+      credential: components["schemas"]["JsonElement"];
+      enabled: boolean;
       passphrase: string;
+    };
+    WebAuthnOptionsDto: {
+      options?: null | components["schemas"]["JsonElement"];
+      required: boolean;
+    };
+    WebAuthnOptionsRequestDto: {
+      disable?: boolean;
+    };
+    WebAuthnStatusDto: {
+      enabled: boolean;
     };
   };
   responses: never;

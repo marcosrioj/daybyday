@@ -1,7 +1,7 @@
 {
   "components": {
     "schemas": {
-      "BackupEntry": {
+      "BackupEntryDto": {
         "properties": {
           "completedUtc": {
             "format": "date-time",
@@ -47,7 +47,7 @@
         ],
         "type": "object"
       },
-      "BackupReport": {
+      "BackupReportDto": {
         "properties": {
           "hours": {
             "format": "int32",
@@ -59,7 +59,7 @@
           },
           "items": {
             "items": {
-              "$ref": "#/components/schemas/BackupEntry"
+              "$ref": "#/components/schemas/BackupEntryDto"
             },
             "type": "array"
           },
@@ -74,50 +74,8 @@
         ],
         "type": "object"
       },
-      "ChangeRequest": {
-        "properties": {
-          "idleMinutes": {
-            "format": "int32",
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ]
-          },
-          "newPassphrase": {
-            "type": "string"
-          },
-          "passphrase": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "passphrase",
-          "newPassphrase",
-          "idleMinutes"
-        ],
-        "type": "object"
-      },
-      "FactorRequest": {
-        "properties": {
-          "credential": {
-            "$ref": "#/components/schemas/JsonElement"
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "passphrase": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "enabled",
-          "passphrase",
-          "credential"
-        ],
-        "type": "object"
-      },
-      "GrantRequest": {
+      "JsonElement": {},
+      "MuseGrantConfigureRequestDto": {
         "properties": {
           "enabled": {
             "type": "boolean"
@@ -132,17 +90,25 @@
         ],
         "type": "object"
       },
-      "JsonElement": {},
-      "OptionsRequest": {
+      "MuseGrantDto": {
         "properties": {
-          "disable": {
-            "default": false,
+          "enabled": {
             "type": "boolean"
+          },
+          "expiresUtc": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
+        "required": [
+          "enabled"
+        ],
         "type": "object"
       },
-      "Routine": {
+      "RoutineCreateRequestDto": {
         "properties": {
           "cron": {
             "type": "string"
@@ -191,7 +157,120 @@
         ],
         "type": "object"
       },
-      "Run": {
+      "RoutineDto": {
+        "properties": {
+          "cron": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nextUtc": {
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "version": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "kind",
+          "name",
+          "cron",
+          "zone",
+          "paused",
+          "nextUtc"
+        ],
+        "type": "object"
+      },
+      "RoutinePreviewRequestDto": {
+        "properties": {
+          "cron": {
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "cron",
+          "zone"
+        ],
+        "type": "object"
+      },
+      "RoutineUpdateRequestDto": {
+        "properties": {
+          "cron": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nextUtc": {
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "version": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "kind",
+          "name",
+          "cron",
+          "zone",
+          "paused",
+          "nextUtc"
+        ],
+        "type": "object"
+      },
+      "RunDto": {
         "properties": {
           "finishedUtc": {
             "format": "date-time",
@@ -229,7 +308,7 @@
         ],
         "type": "object"
       },
-      "RunRequest": {
+      "RunRequestDto": {
         "properties": {
           "id": {
             "format": "uuid",
@@ -245,7 +324,59 @@
         ],
         "type": "object"
       },
-      "SetupRequest": {
+      "SessionChangeRequestDto": {
+        "properties": {
+          "idleMinutes": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "newPassphrase": {
+            "type": "string"
+          },
+          "passphrase": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "passphrase",
+          "newPassphrase",
+          "idleMinutes"
+        ],
+        "type": "object"
+      },
+      "SessionDto": {
+        "properties": {
+          "csrf": {
+            "type": "string"
+          },
+          "idleMinutes": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "initialized": {
+            "type": "boolean"
+          },
+          "unlocked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "csrf",
+          "initialized",
+          "unlocked",
+          "idleMinutes"
+        ],
+        "type": "object"
+      },
+      "SessionSetupRequestDto": {
         "properties": {
           "bootstrap": {
             "type": "string"
@@ -264,7 +395,194 @@
         ],
         "type": "object"
       },
+      "SessionUnlockRequestDto": {
+        "properties": {
+          "assertion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "passphrase": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "passphrase"
+        ],
+        "type": "object"
+      },
+      "TaskItemCreateRequestDto": {
+        "properties": {
+          "archived": {
+            "default": false,
+            "type": "boolean"
+          },
+          "completed": {
+            "default": false,
+            "type": "boolean"
+          },
+          "description": {
+            "default": "",
+            "type": "string"
+          },
+          "dueDate": {
+            "format": "date",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "endUtc": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "default": "task",
+            "type": "string"
+          },
+          "listName": {
+            "default": "",
+            "type": "string"
+          },
+          "priority": {
+            "default": 0,
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "recurrence": {
+            "default": "none",
+            "type": "string"
+          },
+          "startUtc": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tags": {
+            "default": "",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "default": 0,
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
       "TaskItemDto": {
+        "properties": {
+          "archived": {
+            "default": false,
+            "type": "boolean"
+          },
+          "completed": {
+            "default": false,
+            "type": "boolean"
+          },
+          "description": {
+            "default": "",
+            "type": "string"
+          },
+          "dueDate": {
+            "format": "date",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "endUtc": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "default": "task",
+            "type": "string"
+          },
+          "listName": {
+            "default": "",
+            "type": "string"
+          },
+          "priority": {
+            "default": 0,
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "recurrence": {
+            "default": "none",
+            "type": "string"
+          },
+          "startUtc": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tags": {
+            "default": "",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "default": 0,
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "TaskItemUpdateRequestDto": {
         "properties": {
           "archived": {
             "default": false,
@@ -390,30 +708,62 @@
         ],
         "type": "object"
       },
-      "Trigger": {
+      "WebAuthnConfigureRequestDto": {
         "properties": {
-          "cron": {
-            "type": "string"
+          "credential": {
+            "$ref": "#/components/schemas/JsonElement"
           },
-          "zone": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "cron",
-          "zone"
-        ],
-        "type": "object"
-      },
-      "UnlockRequest": {
-        "properties": {
-          "assertion": {},
+          "enabled": {
+            "type": "boolean"
+          },
           "passphrase": {
             "type": "string"
           }
         },
         "required": [
-          "passphrase"
+          "enabled",
+          "passphrase",
+          "credential"
+        ],
+        "type": "object"
+      },
+      "WebAuthnOptionsDto": {
+        "properties": {
+          "options": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "required"
+        ],
+        "type": "object"
+      },
+      "WebAuthnOptionsRequestDto": {
+        "properties": {
+          "disable": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "WebAuthnStatusDto": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
         ],
         "type": "object"
       }
@@ -431,17 +781,17 @@
           "content": {
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/Trigger"
+                "$ref": "#/components/schemas/RoutinePreviewRequestDto"
               }
             },
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Trigger"
+                "$ref": "#/components/schemas/RoutinePreviewRequestDto"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/Trigger"
+                "$ref": "#/components/schemas/RoutinePreviewRequestDto"
               }
             }
           },
@@ -494,7 +844,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/Routine"
+                    "$ref": "#/components/schemas/RoutineDto"
                   },
                   "type": "array"
                 }
@@ -502,7 +852,7 @@
               "text/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/Routine"
+                    "$ref": "#/components/schemas/RoutineDto"
                   },
                   "type": "array"
                 }
@@ -510,7 +860,7 @@
               "text/plain": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/Routine"
+                    "$ref": "#/components/schemas/RoutineDto"
                   },
                   "type": "array"
                 }
@@ -528,17 +878,17 @@
           "content": {
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/Routine"
+                "$ref": "#/components/schemas/RoutineCreateRequestDto"
               }
             },
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Routine"
+                "$ref": "#/components/schemas/RoutineCreateRequestDto"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/Routine"
+                "$ref": "#/components/schemas/RoutineCreateRequestDto"
               }
             }
           },
@@ -591,17 +941,17 @@
           "content": {
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/Routine"
+                "$ref": "#/components/schemas/RoutineUpdateRequestDto"
               }
             },
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Routine"
+                "$ref": "#/components/schemas/RoutineUpdateRequestDto"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/Routine"
+                "$ref": "#/components/schemas/RoutineUpdateRequestDto"
               }
             }
           },
@@ -654,17 +1004,17 @@
           "content": {
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/RunRequest"
+                "$ref": "#/components/schemas/RunRequestDto"
               }
             },
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RunRequest"
+                "$ref": "#/components/schemas/RunRequestDto"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/RunRequest"
+                "$ref": "#/components/schemas/RunRequestDto"
               }
             }
           },
@@ -696,7 +1046,7 @@
           }
         },
         "tags": [
-          "Routine"
+          "Run"
         ]
       }
     },
@@ -708,7 +1058,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/Run"
+                    "$ref": "#/components/schemas/RunDto"
                   },
                   "type": "array"
                 }
@@ -716,7 +1066,7 @@
               "text/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/Run"
+                    "$ref": "#/components/schemas/RunDto"
                   },
                   "type": "array"
                 }
@@ -724,7 +1074,7 @@
               "text/plain": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/Run"
+                    "$ref": "#/components/schemas/RunDto"
                   },
                   "type": "array"
                 }
@@ -734,7 +1084,7 @@
           }
         },
         "tags": [
-          "Routine"
+          "Run"
         ]
       }
     },
@@ -774,7 +1124,7 @@
           }
         },
         "tags": [
-          "Routine"
+          "Run"
         ]
       }
     },
@@ -814,7 +1164,7 @@
           }
         },
         "tags": [
-          "Routine"
+          "Run"
         ]
       }
     },
@@ -854,7 +1204,7 @@
           }
         },
         "tags": [
-          "Routine"
+          "Run"
         ]
       }
     },
@@ -862,11 +1212,28 @@
       "get": {
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MuseGrantDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MuseGrantDto"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/MuseGrantDto"
+                }
+              }
+            },
             "description": "OK"
           }
         },
         "tags": [
-          "Session"
+          "MuseGrant"
         ]
       },
       "post": {
@@ -874,17 +1241,17 @@
           "content": {
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/GrantRequest"
+                "$ref": "#/components/schemas/MuseGrantConfigureRequestDto"
               }
             },
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GrantRequest"
+                "$ref": "#/components/schemas/MuseGrantConfigureRequestDto"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/GrantRequest"
+                "$ref": "#/components/schemas/MuseGrantConfigureRequestDto"
               }
             }
           },
@@ -892,11 +1259,18 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "description": "OK"
           }
         },
         "tags": [
-          "Session"
+          "MuseGrant"
         ]
       }
     },
@@ -907,17 +1281,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BackupReport"
+                  "$ref": "#/components/schemas/BackupReportDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BackupReport"
+                  "$ref": "#/components/schemas/BackupReportDto"
                 }
               },
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/BackupReport"
+                  "$ref": "#/components/schemas/BackupReportDto"
                 }
               }
             },
@@ -1029,17 +1403,17 @@
           "content": {
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/TaskItemDto"
+                "$ref": "#/components/schemas/TaskItemCreateRequestDto"
               }
             },
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TaskItemDto"
+                "$ref": "#/components/schemas/TaskItemCreateRequestDto"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/TaskItemDto"
+                "$ref": "#/components/schemas/TaskItemCreateRequestDto"
               }
             }
           },
@@ -1092,17 +1466,17 @@
           "content": {
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/TaskItemDto"
+                "$ref": "#/components/schemas/TaskItemUpdateRequestDto"
               }
             },
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TaskItemDto"
+                "$ref": "#/components/schemas/TaskItemUpdateRequestDto"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/TaskItemDto"
+                "$ref": "#/components/schemas/TaskItemUpdateRequestDto"
               }
             }
           },
@@ -1220,6 +1594,23 @@
       "get": {
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDto"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDto"
+                }
+              }
+            },
             "description": "OK"
           }
         },
@@ -1263,17 +1654,17 @@
           "content": {
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/ChangeRequest"
+                "$ref": "#/components/schemas/SessionChangeRequestDto"
               }
             },
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ChangeRequest"
+                "$ref": "#/components/schemas/SessionChangeRequestDto"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/ChangeRequest"
+                "$ref": "#/components/schemas/SessionChangeRequestDto"
               }
             }
           },
@@ -1341,17 +1732,17 @@
           "content": {
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/SetupRequest"
+                "$ref": "#/components/schemas/SessionSetupRequestDto"
               }
             },
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SetupRequest"
+                "$ref": "#/components/schemas/SessionSetupRequestDto"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/SetupRequest"
+                "$ref": "#/components/schemas/SessionSetupRequestDto"
               }
             }
           },
@@ -1359,6 +1750,23 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
             "description": "OK"
           }
         },
@@ -1373,17 +1781,17 @@
           "content": {
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/UnlockRequest"
+                "$ref": "#/components/schemas/SessionUnlockRequestDto"
               }
             },
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UnlockRequest"
+                "$ref": "#/components/schemas/SessionUnlockRequestDto"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/UnlockRequest"
+                "$ref": "#/components/schemas/SessionUnlockRequestDto"
               }
             }
           },
@@ -1391,6 +1799,23 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
             "description": "OK"
           }
         },
@@ -1405,17 +1830,17 @@
           "content": {
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/FactorRequest"
+                "$ref": "#/components/schemas/WebAuthnConfigureRequestDto"
               }
             },
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FactorRequest"
+                "$ref": "#/components/schemas/WebAuthnConfigureRequestDto"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/FactorRequest"
+                "$ref": "#/components/schemas/WebAuthnConfigureRequestDto"
               }
             }
           },
@@ -1454,17 +1879,17 @@
           "content": {
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/OptionsRequest"
+                "$ref": "#/components/schemas/WebAuthnOptionsRequestDto"
               }
             },
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OptionsRequest"
+                "$ref": "#/components/schemas/WebAuthnOptionsRequestDto"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/OptionsRequest"
+                "$ref": "#/components/schemas/WebAuthnOptionsRequestDto"
               }
             }
           },
@@ -1472,6 +1897,23 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAuthnOptionsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAuthnOptionsDto"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAuthnOptionsDto"
+                }
+              }
+            },
             "description": "OK"
           }
         },
@@ -1484,6 +1926,23 @@
       "post": {
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonElement"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonElement"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonElement"
+                }
+              }
+            },
             "description": "OK"
           }
         },
@@ -1496,6 +1955,23 @@
       "get": {
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAuthnStatusDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAuthnStatusDto"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAuthnStatusDto"
+                }
+              }
+            },
             "description": "OK"
           }
         },
@@ -1515,7 +1991,13 @@
       "name": "Backup"
     },
     {
+      "name": "MuseGrant"
+    },
+    {
       "name": "Routine"
+    },
+    {
+      "name": "Run"
     },
     {
       "name": "Session"

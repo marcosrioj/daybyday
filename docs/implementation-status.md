@@ -20,6 +20,10 @@ A disponibilidade de um contrato ou uma interface não comprova ativação. [Evi
 | 4 | Parcial. Adaptadores na CLI com contratos sintéticos e MCP de leitura local. Nenhum provedor externo ativado | Priorizar o vínculo do Portal, consentimentos e testes em contas de ensaio autorizadas |
 | 5 | Build, testes locais, validação visual e [matriz](verification.md) | Validar o percurso do Compose em estação de testes antes de inserir conteúdo pessoal |
 
+## Compatibilidade do backend
+
+A reorganização seguiu os [padrões do Querify](backend/patterns.md) e manteve as 28 operações HTTP, os códigos de sucesso e o SQL da migração inicial. O Portal foi atualizado junto com a API. Clientes gerados pelo OpenAPI devem atualizar os nomes dos modelos e ler o resultado de `POST /api/muse` como [string JSON](integrations/mcp.md). Para voltar à versão anterior, use o Portal e o host da mesma revisão. A reorganização não exige conversão da base.
+
 ## Comandos e retomada
 
 Os diretórios abaixo foram temporários e não fazem parte da instalação. Comandos da raiz, em shell de desenvolvimento Linux. Verifique o SDK e adapte o PATH em outra máquina.

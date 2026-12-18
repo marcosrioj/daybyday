@@ -8,13 +8,15 @@ flowchart TD
   MCP --> Host
   Host --> Security
   Host --> Automation
-  Automation -->|TaskItemService| Planning
+  Security -->|VaultUnlockedNotification| Automation
+  Automation -->|ITaskItemService| Planning
   Host --> Planning
   Host --> Operations
   Planning --> PostgreSQL
   Security --> PostgreSQL
   Automation --> PostgreSQL
   Operations --> PostgreSQL
+  Maintenance -->|migração e recuperação| PostgreSQL
   PostgreSQL -->|dump| Backup
   Backup -->|age| Arquivos
   CLI -->|autorização transitória| Provedores
@@ -30,6 +32,10 @@ flowchart TD
 | Armazenamento e logs externos | Pares cifrados no bind, diagnóstico local mínimo, nenhum envio automático. |
 | Identidade de tenant, cobrança e administração pública | Dispensadas por ser uma instalação de uso individual. |
 | Servidor MCP independente | SDK no host, autorização sem cookie, sem endereço público. |
+
+## Organização do backend
+
+O [guia de padrões](../backend/patterns.md) mostra a fronteira entre host, funcionalidades, contratos e persistência. O [mapa de referências](reference-map.md) associa as decisões aos documentos e testes que as motivaram.
 
 ## Agendamento
 

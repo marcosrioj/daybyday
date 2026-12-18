@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../DayByDay.Common.Infrastructure.Telemetry/DayByDay.Common.Infrastructure.Telemetry.csproj" />
+    <ProjectReference Include="../DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />
+    <ProjectReference Include="../DayByDay.Planning.Common.Domain/DayByDay.Planning.Common.Domain.csproj" />
+    <ProjectReference Include="../DayByDay.Planning.Common.Persistence/DayByDay.Planning.Common.Persistence.csproj" />
+    <ProjectReference Include="../DayByDay.Models.Automation/DayByDay.Models.Automation.csproj" />
+    <ProjectReference Include="../DayByDay.Automation.Common.Domain/DayByDay.Automation.Common.Domain.csproj" />
+    <ProjectReference Include="../DayByDay.Automation.Common.Persistence/DayByDay.Automation.Common.Persistence.csproj" />
+    <ProjectReference Include="../DayByDay.Security/DayByDay.Security.csproj" />
+    <ProjectReference Include="../DayByDay.Planning.Portal.Business.TaskItem/DayByDay.Planning.Portal.Business.TaskItem.csproj" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="MediatR" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>

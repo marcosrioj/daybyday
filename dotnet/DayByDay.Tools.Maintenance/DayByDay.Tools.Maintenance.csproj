@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../DayByDay.Automation.Common.Domain/DayByDay.Automation.Common.Domain.csproj" />
+    <ProjectReference Include="../DayByDay.Security/DayByDay.Security.csproj" />
+    <PackageReference Include="Npgsql" />
+    <EmbeddedResource Include="Migrations/*.sql" />
+  </ItemGroup>
+</Project>

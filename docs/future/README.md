@@ -14,4 +14,4 @@
 - OneDrive precisa de validação com usuário real, pasta confirmada de forma durável, fila persistente, envio a partir do Portal e capacidade para cópias acima de 128 MiB. Não há operação automática na nuvem.
 - ChatGPT ainda exige testes em conta elegível, renovação de sessão, catálogo por tarefa, orçamento, retenção e escolha na interface. O comando de sugestão só trabalha com exemplo sintético. Sem chamadas de IA a partir de eventos, notas, MCP ou tarefas.
 - MCP fica no resumo reduzido. Ampliar por escopo exige concessões verificáveis por objeto, auditoria por ação e aprovação de propostas vinculadas às revisões. OAuth MCP e acesso remoto pelo Muse estão indisponíveis. Não criar túnel para teste.
-- Os testes de arquitetura cobrem parte das convenções. Ampliar telemetria de duração sem conteúdo, cobrir status HTTP e documentar migrações incrementais quando houver outra versão.
+- Os testes de arquitetura verificam dependências, contratos, registro de handlers, consultas EF, uso de UTC e posição da telemetria. Complementar a revisão de SQL e de efeitos indiretos em consultas e documentar a primeira migração incremental quando houver outra versão.

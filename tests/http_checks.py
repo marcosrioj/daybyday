@@ -38,6 +38,13 @@ def call(path, body=None, status=200, *, method=None, anon=False, extra=None, be
     data = r.read().decode()
     c.close()
     assert r.status == status, (path, r.status, status, data[:160] if r.status >= 400 else '')
+    if status >= 400:
+        error = json.loads(data)
+        assert set(error) == {'errorCode', 'messageError', 'data'}
+        assert error['errorCode'] == error['messageError'] and error['errorCode']
+        assert uuid.UUID(error['data']['correlation'])
+        assert 'DBD-SYNTHETIC' not in data
+        return None
     if data.startswith('event:') or data.startswith('data:'):
         data = next(line[5:] for line in data.splitlines() if line.startswith('data:'))
     return json.loads(data) if data and status < 400 else None
@@ -80,6 +87,10 @@ call('planning/tasks', status=401, anon=True)
 tasks = 'planning/tasks'
 if first:
     item = dict(id=str(uuid.uuid4()), title='DBD-SYNTHETIC <script>bad()</script>', dueDate='2020-01-01')
+    call(tasks, {**item, 'unknown': True}, 400)
+    call(tasks, {**item, 'version': 1}, 422)
+    call(tasks + '?limit=201', status=422)
+    call(tasks + '/' + item['id'], {**item, 'version': 1}, 404, method='PUT')
     assert call(tasks, item, 201) == call(tasks, item, 201)
     assert len(call(tasks)) == 1
     row = call(tasks)[0]
@@ -96,18 +107,29 @@ else:
     assert call(tasks)[0]['priority'] == 2
     assert call('planning/today')['overdue'] == 1
     schema = call('openapi/v1.json')
-    assert schema['paths']
+    paths = schema['paths']
+    for uri, verb, contract in [
+        ('/api/planning/tasks', 'post', 'TaskItemCreateRequestDto'),
+        ('/api/planning/tasks/{id}', 'put', 'TaskItemUpdateRequestDto'),
+        ('/api/automation/routines', 'post', 'RoutineCreateRequestDto'),
+        ('/api/automation/routines/{id}', 'put', 'RoutineUpdateRequestDto'),
+    ]:
+        request = paths[uri][verb]['requestBody']['content']['application/json']['schema']
+        assert request['$ref'] == '#/components/schemas/' + contract
     if os.environ.get('DAY_EXPORT_SCHEMA'):
         Path(os.environ['DAY_EXPORT_SCHEMA']).write_text(json.dumps(schema, indent=2, sort_keys=True)+'\n')
-    token = call('muse', dict(passphrase=phrase, enabled=True))['token']
+    token = call('muse', dict(passphrase=phrase, enabled=True))
+    assert isinstance(token, str) and len(token) == 64
     init = rpc('initialize', dict(protocolVersion='2025-11-25', capabilities={}, clientInfo=dict(name='fixture', version='1')), token)
     assert 'result' in init
     assert [t['name'] for t in rpc('tools/list', {}, token)['result']['tools']] == ['today_get']
     assert 'overdue' in json.dumps(rpc('tools/call', dict(name='today_get', arguments={}), token))
+    rpc(123, {}, token, 400)
+    rpc('tools/call', False, token, 400)
     rpc('tools/call', dict(name='today_get', arguments={'confirmed': True}), token, 422)
     resources = rpc('resources/list', {}, token)['result']['resources']
     assert 'overdue' in json.dumps(rpc('resources/read', dict(uri=resources[0]['uri']), token))
-    call('muse', dict(passphrase=phrase, enabled=False))
+    assert call('muse', dict(passphrase=phrase, enabled=False)) == ''
     rpc('tools/list', {}, token, 401)
     print('Restart, unlock, MCP discovery, read and revocation OK')
     auto = 'automation/'

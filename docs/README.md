@@ -10,4 +10,5 @@
 | Testar um provedor | [OneDrive](integrations/onedrive.md), [Google Calendar](integrations/google-calendar.md), [iCloud](integrations/icloud-calendar.md), [ChatGPT](integrations/chatgpt.md) |
 | Configurar um cliente local | [MCP](integrations/mcp.md), [Muse](integrations/muse.md) |
 | Entender as decisões | [Referências](architecture/reference-map.md), [arquitetura](architecture/README.md), [backend](backend/README.md), [ECC](quality/ecc.md) |
+| Implementar uma operação no backend | [Padrões do Querify](backend/patterns.md), [contratos OpenAPI](backend/openapi.json) |
 | Alterar e validar | [Execução](execution-guide.md), [mudança de comportamento](behavior-change-playbook.md), [CI](quality/ci.md) |

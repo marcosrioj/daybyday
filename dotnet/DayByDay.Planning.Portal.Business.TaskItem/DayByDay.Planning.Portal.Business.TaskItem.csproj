@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="../DayByDay.Common.Infrastructure.Telemetry/DayByDay.Common.Infrastructure.Telemetry.csproj" />
     <ProjectReference Include="../DayByDay.Security/DayByDay.Security.csproj" />
     <ProjectReference Include="../DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />
     <ProjectReference Include="../DayByDay.Planning.Common.Domain/DayByDay.Planning.Common.Domain.csproj" />

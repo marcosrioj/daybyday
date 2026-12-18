@@ -75,6 +75,8 @@ start_host(){
 }
 start_host
 python3 tests/http_checks.py first
+# Defaults are created on first unlock, before any read of automation/routines.
+test "$(psql -XAtqw -v ON_ERROR_STOP=1 -c 'select count(*) from automation.routines')" = 3
 stop_host
 start_host
 # A second locked process competes to record due occurrences, never to unlock.
