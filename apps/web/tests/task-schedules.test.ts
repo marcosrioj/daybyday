@@ -17,6 +17,8 @@ const row = {
   webLink: item.webLink,
   readOnly: true,
   recurrence: "Every week",
+  countLimited: false,
+  nextDate: "2026-12-24",
   updatedUtc: null,
 };
 
@@ -29,6 +31,8 @@ it("only links one editable record to one schedule on the same day", () => {
     { readOnly: true },
     { completed: true },
     { title: "Renamed" },
+    { id: "mcp/one" },
+    { listId: "" },
     { etag: "" },
     { webLink: null },
   ])

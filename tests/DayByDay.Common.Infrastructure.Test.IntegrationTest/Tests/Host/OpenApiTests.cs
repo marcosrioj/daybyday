@@ -51,6 +51,7 @@ public sealed class OpenApiTests
         Assert.Contains("/api/questions/{id}", document.Paths.Keys);
         Assert.Contains("/api/questions/tags", document.Paths.Keys);
         Assert.Contains("/api/planning/google-tasks", document.Paths.Keys);
+        Assert.Contains("/api/planning/google-tasks/{id}/complete-day", document.Paths.Keys);
         Assert.Contains("/api/planning/calendar", document.Paths.Keys);
         Assert.DoesNotContain("/api/session/unlock", document.Paths.Keys);
         Assert.DoesNotContain("/api/session/setup", document.Paths.Keys);

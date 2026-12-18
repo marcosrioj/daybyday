@@ -1485,6 +1485,55 @@
         }
       }
     },
+    "/api/planning/google-tasks/{id}/complete-day": {
+      "post": {
+        "tags": [
+          "GoogleTasks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleTaskDayRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleTaskDayRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleTaskDayRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/session": {
       "get": {
         "tags": [
@@ -2559,6 +2608,31 @@
           }
         }
       },
+      "GoogleTaskDayRequestDto": {
+        "required": [
+          "etag",
+          "listId",
+          "dueDate",
+          "nextDate"
+        ],
+        "type": "object",
+        "properties": {
+          "etag": {
+            "type": "string"
+          },
+          "listId": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "nextDate": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "GoogleTaskDto": {
         "required": [
           "id",
@@ -2728,6 +2802,17 @@
           },
           "readOnly": {
             "type": "boolean"
+          },
+          "nextDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "countLimited": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

@@ -107,6 +107,11 @@ for target, incomplete in (
     completion = f"planning/{target}/sample/completion"
     request(completion, 403, incomplete, method="PUT")
     request(completion, 400, incomplete, method="PUT", **local)
+complete_day = "planning/google-tasks/sample/complete-day"
+day = {"etag": '"task"', "listId": "list", "dueDate": "2026-12-18", "nextDate": "2026-12-19"}
+request(complete_day, 403, day)
+request(complete_day, 400, {k: v for k, v in day.items() if k != "nextDate"}, **local)
+request(complete_day, 422, day, **local)
 request("session", 403, Origin="https://other.example.com")
 request("session", 403, Host="other.example.com")
 request("session/google", 403, {})

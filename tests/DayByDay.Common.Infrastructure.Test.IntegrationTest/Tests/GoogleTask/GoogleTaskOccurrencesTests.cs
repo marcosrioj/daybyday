@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -159,6 +160,8 @@ public sealed class GoogleTaskOccurrencesTests
         Assert.Null(first.WebLink);
         var last = response.Occurrences[1];
         Assert.Equal("Pay club dues", last.Title);
+        Assert.True(last.CountLimited);
+        Assert.Equal(new DateOnly(2027, 1, 11), last.NextDate);
         Assert.False(last.Completed);
         Assert.Equal("Every 2 weeks on Monday, Friday · 6 occurrences", last.Recurrence);
         Assert.Equal("https://tasks.google.com/task/dues", last.WebLink);
@@ -210,6 +213,80 @@ public sealed class GoogleTaskOccurrencesTests
             .GetRequiredService<IGoogleTasksService>()
             .Occurrences(From, From.AddDays(1), default);
         Assert.Equal(summary, Assert.Single(response.Occurrences).Recurrence);
+    }
+
+    [Theory]
+    [InlineData("2026-12-31", """{"dailySchedule":{}}""", "2027-01-01")]
+    [InlineData("2026-12-18", """{"dailySchedule":{},"interval":3,"endDate":"2026-12-21"}""", "2026-12-21")]
+    [InlineData("2026-12-18", """{"dailySchedule":{},"interval":3,"endDate":"2026-12-20"}""", null)]
+    [InlineData("2026-12-18", """{"dailySchedule":{},"countLimit":6}""", "2026-12-19")]
+    [InlineData("2026-12-18", """{"dailySchedule":{},"countLimit":1}""", null)]
+    [InlineData("2026-12-18", """{"dailySchedule":{},"countLimit":2,"endDate":"2026-12-20"}""", null)]
+    [InlineData("2026-12-18", """{"dailySchedule":{},"interval":0}""", null)]
+    [InlineData("2026-12-18", """{"dailySchedule":{},"yearlySchedule":{}}""", null)]
+    [InlineData("2026-12-18", """{"weeklySchedule":{"daysOfWeek":["MONDAY"]}}""", null)]
+    [InlineData("2026-12-18", """{"weeklySchedule":{"daysOfWeek":["FRIDAY","FRIDAY"]}}""", null)]
+    [InlineData(
+        "2026-12-21",
+        """{"weeklySchedule":{"daysOfWeek":["THURSDAY","MONDAY"]},"interval":2}""",
+        "2026-12-24"
+    )]
+    [InlineData(
+        "2026-12-24",
+        """{"weeklySchedule":{"daysOfWeek":["THURSDAY","MONDAY"]},"interval":2}""",
+        "2027-01-04"
+    )]
+    [InlineData("2026-12-20", """{"weeklySchedule":{"daysOfWeek":["MONDAY","SUNDAY"]}}""", "2026-12-21")]
+    [InlineData("2027-01-31", """{"monthlySchedule":{"dayOfMonth":31}}""", "2027-03-31")]
+    [InlineData("2028-01-31", """{"monthlySchedule":{"dayOfMonth":-1}}""", "2028-02-29")]
+    [InlineData("2028-01-30", """{"monthlySchedule":{"dayOfMonth":-1}}""", null)]
+    [InlineData(
+        "2027-01-22",
+        """{"monthlySchedule":{"monthlyDayOfWeek":{"weekNumber":4,"dayOfWeek":"FRIDAY"}},"interval":2}""",
+        "2027-03-26"
+    )]
+    [InlineData(
+        "2027-01-29",
+        """{"monthlySchedule":{"monthlyDayOfWeek":{"weekNumber":-1,"dayOfWeek":"FRIDAY"}}}""",
+        "2027-02-26"
+    )]
+    [InlineData("2028-02-29", """{"yearlySchedule":{}}""", "2032-02-29")]
+    [InlineData("2026-12-18", """{"yearlySchedule":{},"interval":2}""", "2028-12-18")]
+    [InlineData("9999-12-30", """{"dailySchedule":{},"interval":2}""", null)]
+    [InlineData("2026-12-18", """{"yearlySchedule":{},"interval":2147483647}""", null)]
+    public async Task ProjectsACandidateDateWithoutAddingAnOccurrence(
+        string date,
+        string rule,
+        string? expected
+    )
+    {
+        var current = DateOnly.ParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        using var http = new Transport(
+            (id, _) =>
+                Success(
+                    id,
+                    new
+                    {
+                        tasks = new[]
+                        {
+                            new
+                            {
+                                id = "fixture",
+                                link = "https://tasks.google.com/task/fixture",
+                                title = "Check supplies",
+                                scheduledDate = current,
+                                recurrenceRule = JsonElement.Parse(rule),
+                            },
+                        },
+                    }
+                )
+        );
+        await using var services = Services(http);
+        var response = await services
+            .GetRequiredService<IGoogleTasksService>()
+            .Occurrences(current, current.AddDays(1), default);
+        var occurrence = Assert.Single(response.Occurrences);
+        Assert.Equal(expected, occurrence.NextDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
 
     [Fact]

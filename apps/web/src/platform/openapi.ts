@@ -1091,6 +1091,49 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/planning/google-tasks/{id}/complete-day": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["GoogleTaskDayRequestDto"];
+          "text/json": components["schemas"]["GoogleTaskDayRequestDto"];
+          "application/*+json": components["schemas"]["GoogleTaskDayRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": string;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/session": {
     parameters: {
       query?: never;
@@ -1559,6 +1602,14 @@ export interface components {
       /** Format: date */
       deadline?: null | string;
     };
+    GoogleTaskDayRequestDto: {
+      etag: string;
+      listId: string;
+      /** Format: date */
+      dueDate: string;
+      /** Format: date */
+      nextDate: string;
+    };
     GoogleTaskDto: {
       id: string;
       etag: string;
@@ -1599,6 +1650,10 @@ export interface components {
       /** Format: date-time */
       updatedUtc: null | string;
       readOnly: boolean;
+      /** Format: date */
+      nextDate?: null | string;
+      /** @default false */
+      countLimited: boolean;
     };
     GoogleTaskOccurrencePageDto: {
       connected: boolean;

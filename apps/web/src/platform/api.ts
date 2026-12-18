@@ -72,6 +72,16 @@ export function message(error: unknown) {
         return "Check your read access and the Google Tasks MCP API in Google settings.";
       case "google_task_occurrences_unavailable":
         return "Google could not return task schedules. Try again later.";
+      case "google_task_repeat_changed":
+        return "The repeat schedule changed or is unavailable. Refresh and review the dates.";
+      case "google_task_next_conflict":
+        return "There’s a conflict on the next date. Check that day in Google Tasks before trying again.";
+      case "google_task_next_unconfirmed":
+        return "DayByDay could not verify the next task and left this one open. Check Google Tasks before trying again.";
+      case "google_task_day_unconfirmed":
+        return "The next task was verified, but completion is unconfirmed. Check both dates in Google Tasks before trying again.";
+      case "google_task_day_unknown":
+        return "DayByDay could not confirm the result. Check both dates in Google Tasks before trying again.";
       case "google_setup_invalid":
         return "Check your Google web application client file and redirect URI.";
       case "google_consent_invalid":
@@ -283,6 +293,21 @@ export function client(session: Pick<Session, "csrf">, onDenied: () => void) {
         { etag, listId, dueDate, completed } satisfies Schema["GoogleTaskCompletionRequestDto"],
         "PUT",
       ),
+    completeTaskDay: async (id: string, draft: Schema["GoogleTaskDayRequestDto"]) => {
+      try {
+        const confirmed = await send<string>(
+          "planning/google-tasks/" + encodeURIComponent(id) + "/complete-day",
+          draft,
+          "POST",
+          AbortSignal.timeout(120000),
+        );
+        if (confirmed === id) return confirmed;
+      } catch (error) {
+        if (error instanceof ApiFailure && (error.status < 500 || error.code)) throw error;
+      }
+      // A lost response may follow either write. Never resubmit automatically.
+      throw new ApiFailure(502, "google_task_day_unknown");
+    },
     setEventCompletion: (id: string, etag: string, completed: boolean) =>
       send<string>(
         "planning/calendar/" + encodeURIComponent(id) + "/completion",

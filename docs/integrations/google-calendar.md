@@ -99,6 +99,18 @@ Select the circle on the intended task. The [task adapter](../../dotnet/DayByDay
 
 The schedule service and the standard Tasks API have separate identifiers. A schedule result can offer completion only when a unique task link and scheduled date lead to a single editable Tasks record with the same title and status. The write uses the Tasks record and its own etag. Other results remain read-only. Never use deletion to mark a repeat done.
 
+### Verify the next task before completing this day
+
+Connect [task schedules](#check-task-schedules). Open an existing repeating task or find it in **Check schedules**. Check the next date and choose **Mark this day’s task as done**. The action is available for an open, uniquely linked, editable task with a title, a scheduled date and a usable Google repeat rule. The ordinary completion controls keep their existing behaviour.
+
+For example, a weekly task scheduled for Friday, 18 December 2026 leads to Friday, 25 December, even if you finish it late. The [date calculation](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleTaskRecurrence.cs) supports daily, weekly, monthly and yearly intervals. Weeks start on Monday. A missing day such as 31 February is skipped. A final date is inclusive. A total occurrence count does not identify the selected occurrence's position, so a count-limited rule also requires Google to show a unique open match with the same link and title on the proposed date.
+
+1. The [command](../../dotnet/DayByDay.Planning.Business.TaskItem/Commands/CompleteGoogleTaskDay/CompleteGoogleTaskDayCommandHandler.cs) checks the current task and its repeat rule again. If the dates disagree, refresh the task.
+2. It checks the same list for the next date. If needed, DayByDay creates an open task with the same title and notes. A single existing editable match can be reused. A completed match, conflicting details or multiple matches stop the operation.
+3. It reads the next ID back from Google and verifies the list, date, title, notes and open state. Only then does it recheck the original task and conditionally set its status to completed.
+
+The copy is a separate, date-only [Google task](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks). The write does not copy a time, attachments, star or recurrence rule. The original series stays with Google, which [may also show a new occurrence](https://support.google.com/tasks/answer/12132599) after completion. Check both dates in Google Tasks after an uncertain result. A failed verification leaves the original untouched. If completion fails, the next task may already exist. Reopening the original leaves that task in place. Review any duplicates before removing a standalone copy.
+
 ### Plan recurring events
 
 Choose an all-day date or timed start and end. **Detailed** includes location, visibility, free or busy status, colour and [reminders](https://developers.google.com/workspace/calendar/api/v3/reference/events/insert). Choose calendar defaults, no reminders or up to five email or pop-up reminders from the start time to four weeks before it. The event can show a guest count and a Google Meet link. Manage invitations and meeting details in Google Calendar.

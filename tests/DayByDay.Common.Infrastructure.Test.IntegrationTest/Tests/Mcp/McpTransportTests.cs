@@ -513,6 +513,9 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             return Task.FromResult(id);
         }
 
+        public Task<string> CompleteDay(string id, GoogleTaskDayRequestDto request, CancellationToken ct) =>
+            throw new NotSupportedException();
+
         public Task<bool> Delete(string id, string listId, string etag, CancellationToken ct) =>
             throw new ApiErrorException("private response");
     }

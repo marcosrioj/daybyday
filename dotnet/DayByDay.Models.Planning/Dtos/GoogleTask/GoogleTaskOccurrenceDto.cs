@@ -8,5 +8,7 @@ public sealed record GoogleTaskOccurrenceDto(
     string? Recurrence,
     string? WebLink,
     DateTimeOffset? UpdatedUtc,
-    bool ReadOnly
+    bool ReadOnly,
+    DateOnly? NextDate = null,
+    bool CountLimited = false
 );

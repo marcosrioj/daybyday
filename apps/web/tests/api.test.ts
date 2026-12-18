@@ -9,6 +9,26 @@ const session = {
   csrf: "unit-test",
 };
 describe("API contracts", () => {
+  it("never retries a lost or mismatched task day receipt", async () => {
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(Response.json("different-task"));
+    vi.stubGlobal("fetch", fetch);
+    const api = client(session, () => {});
+    const draft = {
+      etag: "revision",
+      listId: "list",
+      dueDate: "2026-12-18",
+      nextDate: "2026-12-25",
+    };
+    for (const attempt of [1, 2]) {
+      const result = await api.completeTaskDay("original", draft).catch((error: unknown) => error);
+      expect(message(result)).toContain("Check both dates in Google Tasks");
+      expect(fetch).toHaveBeenCalledTimes(attempt);
+    }
+  });
+
   it("uploads the original file as bytes without including its name or contents in the URL", async () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json("synthetic-id", { status: 201 }));
     vi.stubGlobal("fetch", fetch);

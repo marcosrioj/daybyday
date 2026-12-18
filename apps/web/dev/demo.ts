@@ -51,7 +51,6 @@ export function createDemo(today: string) {
       title: "Read the last chapter",
       listId: "reading",
       dueDate: shift(today, 1),
-      deadline: shift(today, 4),
     },
     {
       ...sample,
@@ -79,6 +78,8 @@ export function createDemo(today: string) {
     },
   ];
   const records = new Map(examples.map((task) => [task.id, task]));
+  const nextDate = (task: TaskRecord) =>
+    task.id === "chapter" && task.dueDate ? shift(task.dueDate, 7) : null;
   const calendar = demoCalendar(today);
   const automation = demoAutomation(today);
   const activity = demoActivity(today);
@@ -116,14 +117,19 @@ export function createDemo(today: string) {
           scheduledDate: task.dueDate,
           completed: task.completed,
           recurrence: task.id === "chapter" ? "Every week" : null,
+          countLimited: false,
+          nextDate: nextDate(task),
           webLink: task.webLink,
           updatedUtc: task.updatedUtc,
           readOnly: true,
         }));
       return Response.json({ connected: true, occurrences });
     }
-    const completion = path.match(/^\/api\/planning\/google-tasks\/([^/]+)\/completion$/);
-    if (completion && request.method === "PUT") {
+    const completion = path.match(
+      /^\/api\/planning\/google-tasks\/([^/]+)\/(completion|complete-day)$/,
+    );
+    const checkNext = completion?.[2] === "complete-day";
+    if (completion && request.method === (checkNext ? "POST" : "PUT")) {
       const draft = await request.json();
       const task = records.get(completion[1]);
       if (
@@ -135,11 +141,38 @@ export function createDemo(today: string) {
         return Response.json({}, { status: 409 });
       if (task.readOnly) return Response.json({}, { status: 403 });
       const now = new Date().toISOString();
+      if (checkNext) {
+        const date = nextDate(task);
+        if (!date || task.completed || date !== draft.nextDate)
+          return Response.json({ errorCode: "google_task_repeat_changed" }, { status: 409 });
+        const matches = [...records.values()].filter(
+          (next) =>
+            next.listId === task.listId && next.title === task.title && next.dueDate === date,
+        );
+        const [next] = matches;
+        if (
+          matches.length > 1 ||
+          (next && (next.completed || next.readOnly || next.description !== task.description))
+        )
+          return Response.json({ errorCode: "google_task_next_conflict" }, { status: 409 });
+        if (!next) {
+          const id = crypto.randomUUID();
+          records.set(id, {
+            ...task,
+            id,
+            webLink: "https://tasks.google.com/task/" + id,
+            dueDate: date,
+            etag: JSON.stringify(crypto.randomUUID()),
+            updatedUtc: now,
+          });
+        }
+      }
+      const completed = checkNext || draft.completed;
       records.set(task.id, {
         ...task,
-        completed: draft.completed,
+        completed,
         updatedUtc: now,
-        completedUtc: draft.completed ? now : null,
+        completedUtc: completed ? now : null,
         etag: JSON.stringify(crypto.randomUUID()),
       });
       return Response.json(task.id);

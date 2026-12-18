@@ -1,5 +1,13 @@
 # Verification record
 
+## Completing a day after verifying the next task
+
+Linux x86-64, 18 December 2026, following `e409ec8`. The [provider tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/GoogleTask/GoogleTaskDayTests.cs) used synthetic Google responses. They checked creation, readback, conditional completion, simultaneous requests, retry after a stale revision, cancellation, count limits and failed verification. No live account was used.
+
+- Locked restore and Release build passed with 290 application tests and 33 CLI tests. All three EF models matched. The HTTPS checks passed on new and upgraded disposable PostgreSQL 19 databases using password-protected loopback because this test environment blocks Unix sockets. All 18 operations and 13 setup tests passed.
+- TypeScript, lint, Canadian English, 54 web unit tests and the production build passed with Node 24.15.0. Vite still reports a main chunk over 500 kB. All 165 browser cases passed across Chromium, Firefox and WebKit. The nine schedule cases passed again after adding the count-limit hint. The npm audit, source secret scan and documentation checks passed.
+- Prettier and Ruff passed. The SDK formatter could not open its build host in this environment.
+
 ## Querify Portal patterns in DayByDay
 
 Linux x86-64, 18 December 2026, following `e1c26fd`. The [component review](frontend/querify.md) compares the reference source with DayByDay. The [visual review](frontend/visual.md) uses an isolated production build, synthetic records and intercepted HTTP responses.

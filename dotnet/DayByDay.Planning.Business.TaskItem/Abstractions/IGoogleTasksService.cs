@@ -9,5 +9,6 @@ public interface IGoogleTasksService
     Task<string> Create(GoogleTaskCreateRequestDto request, CancellationToken ct);
     Task<string> Update(string id, GoogleTaskUpdateRequestDto request, CancellationToken ct);
     Task<string> SetCompletion(string id, GoogleTaskCompletionRequestDto request, CancellationToken ct);
+    Task<string> CompleteDay(string id, GoogleTaskDayRequestDto request, CancellationToken ct);
     Task<bool> Delete(string id, string listId, string etag, CancellationToken ct);
 }

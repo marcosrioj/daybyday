@@ -45,6 +45,15 @@ public sealed class GoogleTasksController(IGoogleTasksService service) : Control
         CancellationToken ct
     ) => new(await service.SetCompletion(id, request, ct));
 
+    [HttpPost("{id}/complete-day")]
+    [Produces("application/json")]
+    [ProducesResponseType<string>(StatusCodes.Status200OK)]
+    public async Task<JsonResult> CompleteDay(
+        string id,
+        [FromBody] GoogleTaskDayRequestDto request,
+        CancellationToken ct
+    ) => new(await service.CompleteDay(id, request, ct));
+
     [HttpDelete("{id}")]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]
     public Task<bool> Delete(

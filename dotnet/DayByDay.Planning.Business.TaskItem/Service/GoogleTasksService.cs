@@ -1,6 +1,7 @@
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
+using DayByDay.Planning.Business.TaskItem.Commands.CompleteGoogleTaskDay;
 using DayByDay.Planning.Business.TaskItem.Commands.CreateGoogleTask;
 using DayByDay.Planning.Business.TaskItem.Commands.DeleteGoogleTask;
 using DayByDay.Planning.Business.TaskItem.Commands.SetGoogleTaskCompletion;
@@ -52,6 +53,13 @@ public sealed class GoogleTasksService(ISender sender) : IGoogleTasksService
         ArgumentNullException.ThrowIfNull(request);
         using var activity = FeatureTelemetry.Start("GoogleTasks.SetCompletion");
         return await sender.Send(new SetGoogleTaskCompletionCommand(id, request), ct);
+    }
+
+    public async Task<string> CompleteDay(string id, GoogleTaskDayRequestDto request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var activity = FeatureTelemetry.Start("GoogleTasks.CompleteDay");
+        return await sender.Send(new CompleteGoogleTaskDayCommand(id, request), ct);
     }
 
     public async Task<bool> Delete(string id, string listId, string etag, CancellationToken ct)

@@ -118,24 +118,83 @@ internal sealed class GoogleTasks(HttpClient client, IGoogleCalendarCredentials 
                 throw Unavailable();
             }
             lists.Add(list);
-            var records =
-                Collection(list.Id)
-                + "?maxResults=100&showCompleted=true&showHidden=true&showAssigned=true&showDeleted=false"
-                + $"&fields=nextPageToken,items({Fields})";
-            await foreach (var item in Items<Entry>(records, token, ct))
-            {
-                if (item.Deleted)
-                {
-                    continue;
-                }
-                if (tasks.Count >= MaxTasks)
-                {
-                    throw Limit();
-                }
-                tasks.Add(item.ToTask(list.Id));
-            }
+            await AppendTasks(list.Id, token, tasks, ct);
         }
         return new(true, lists.ToArray(), tasks.ToArray());
+    }
+
+    private async Task AppendTasks(
+        string listId,
+        string token,
+        List<GoogleTaskDto> tasks,
+        CancellationToken ct
+    )
+    {
+        var records =
+            Collection(listId)
+            + "?maxResults=100&showCompleted=true&showHidden=true&showAssigned=true&showDeleted=false"
+            + $"&fields=nextPageToken,items({Fields})";
+        await foreach (var item in Items<Entry>(records, token, ct))
+        {
+            if (item.Deleted)
+            {
+                continue;
+            }
+            if (tasks.Count >= MaxTasks)
+            {
+                throw Limit();
+            }
+            tasks.Add(item.ToTask(listId));
+        }
+    }
+
+    internal async Task<(GoogleTaskDto Current, List<GoogleTaskDto> Tasks)> ReadDayList(
+        string id,
+        GoogleTaskDayRequestDto draft,
+        CancellationToken ct
+    )
+    {
+        if (
+            !ValidId(id)
+            || !ValidId(draft.ListId)
+            || draft.DueDate == default
+            || draft.NextDate <= draft.DueDate
+        )
+        {
+            throw Invalid();
+        }
+        var tag = StrongTag(draft.Etag);
+        var tasks = new List<GoogleTaskDto>();
+        await AppendTasks(draft.ListId, await RequireToken(ct), tasks, ct);
+        if (
+            tasks.Where(t => t.Id == id).ToArray() is not [var current]
+            || !StrongTag(current.Etag).Equals(tag)
+            || current.DueDate != draft.DueDate
+            || current.Completed
+        )
+        {
+            throw ApiErrorException.Conflict;
+        }
+        if (current.ReadOnly || current.ParentId != null || current.Deadline != null)
+        {
+            throw new ApiErrorException("google_task_read_only");
+        }
+        return (current, tasks);
+    }
+
+    internal async Task<GoogleTaskDto> ReadTask(string listId, string id, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get,
+            Resource(listId, id) + "?fields=" + Fields
+        );
+        using var response = await Send(request, await RequireToken(ct), ct);
+        var item = await Read<Entry>(response, ct);
+        if (item.Id != id || item.Deleted)
+        {
+            throw ApiErrorException.Conflict;
+        }
+        return item.ToTask(listId);
     }
 
     private async IAsyncEnumerable<T> Items<T>(

@@ -4,6 +4,7 @@ import { useSession, useWrite } from "../../providers/session";
 import type { Item } from "../../shared/types/contracts";
 import { SearchField } from "../../shared/ui/controls";
 import { ProviderLink } from "./editor-controls";
+import { TaskDayAction } from "./task-day-action";
 import { matchingTask, useOccurrences } from "./task-schedules";
 import { Paged } from "./results";
 
@@ -110,6 +111,14 @@ export default function Schedules({ today, items, connect }: Props) {
                       </p>
                       <p>{row.recurrence ?? "No repeat rule returned"}</p>
                     </div>
+                    {item && (
+                      <TaskDayAction
+                        item={item}
+                        occurrence={row}
+                        busy={busy || query.isFetching}
+                        complete={(draft) => void write(() => api.completeTaskDay(item.id, draft))}
+                      />
+                    )}
                     <div className="actions">
                       {item ? (
                         <button

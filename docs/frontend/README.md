@@ -32,6 +32,8 @@ To review completed repeats, open **Calendar → List · 30 days → Filters**. 
 
 For tasks, choose the circle beside the correct date. The [completion action](../integrations/google-calendar.md#complete-one-task) changes that record only. If the task moved, refresh before trying again. For a linked task with an available repeat rule, the editor shows the schedule.
 
+In the editor or **Check schedules**, choose [**Mark this day’s task as done**](../integrations/google-calendar.md#verify-the-next-task-before-completing-this-day) to check the next date first. Save or discard edits and review the displayed date. DayByDay automatically creates a one-time copy in the same list if needed. It checks the next task in Google before completing the selected day. Use the circle or **Complete this occurrence** for ordinary completion without a DayByDay copy.
+
 ## Find a future task
 
 On **Today**, **Future tasks** counts open tasks across all lists and previews the next three in date order. Choose **View all** or open [Tasks → All future](https://localhost:7443/#/tasks/future) to see every available task from tomorrow onwards. **Next 7 days** covers only the first week. A task with both a scheduled date and a deadline appears under the earlier date. For a future deadline with no scheduled date, open the task to choose when to work on it.

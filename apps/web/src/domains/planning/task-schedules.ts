@@ -31,6 +31,9 @@ export function matchingTask(row: Occurrence, rows: Occurrence[], items: Item[])
   if (
     matches.length !== 1 ||
     item.readOnly ||
+    !item.id ||
+    item.id.includes("/") ||
+    !item.listId ||
     !item.etag ||
     item.completed !== row.completed ||
     item.title !== row.title
@@ -48,7 +51,7 @@ export function matchingTask(row: Occurrence, rows: Occurrence[], items: Item[])
 
 export function useTaskRepeat(item: Item, items: Item[]) {
   const { query } = useOccurrences(item.id && item.webLink && item.dueDate ? item.dueDate : "", 1);
-  if (!query.isSuccess || !query.data.connected) return;
+  if (!query.isEnabled || !query.isSuccess || !query.data.connected) return;
   const rows = query.data.occurrences;
   const occurrence = rows.find(
     (row) => row.webLink === item.webLink && row.scheduledDate === item.dueDate,
@@ -56,5 +59,5 @@ export function useTaskRepeat(item: Item, items: Item[]) {
   if (!occurrence?.recurrence) return;
   const match = matchingTask(occurrence, rows, items);
   if (match?.id === item.id && match.listId === item.listId && match.etag === item.etag)
-    return occurrence.recurrence;
+    return { occurrence, checking: query.isFetching };
 }

@@ -9,6 +9,7 @@ import type { Entry, Item, TaskList } from "../../shared/types/contracts";
 import { newEvent } from "./calendar";
 import { EditorActions, EditorMode, ProviderLink, useDeleteRoute } from "./editor-controls";
 import { EventEditor } from "./event-editor";
+import { TaskDayAction } from "./task-day-action";
 import { useTaskRepeat } from "./task-schedules";
 import { useCalendar } from "./google-calendar";
 
@@ -32,6 +33,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
   const [detailed, setDetailed] = useState(false);
   const [deleting, setDeleting] = useDeleteRoute(item.id);
   const [title, setTitle] = useState(item.title);
+  const [description, setDescription] = useState(item.description);
   const [listId, setListId] = useState(item.listId);
   const [parentId, setParentId] = useState("");
   const [deadline, setDeadline] = useState(item.deadline ?? "");
@@ -43,15 +45,20 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
   const validParent = !parentId || eligible.some((task) => task.id === parentId);
   const parent = item.parentId && siblings.find((task) => task.id === item.parentId);
   const children = item.id ? siblings.filter((task) => task.parentId === item.id).length : 0;
+  const detailsChanged =
+    title !== item.title ||
+    description !== item.description ||
+    listId !== item.listId ||
+    date !== (item.dueDate ?? "") ||
+    deadline !== (item.deadline ?? "");
   const close = () => open(null);
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (deleting || busy || item.readOnly || !title.trim() || !validList || !validParent) return;
-    const data = new FormData(event.currentTarget);
     const draft = {
       ...item,
       title: title.trim(),
-      description: String(data.get("description")),
+      description,
       listId,
       parentId: item.id ? item.parentId : parentId || null,
       dueDate: date || null,
@@ -59,14 +66,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
       completed,
     };
     const changedDeadline = deadline === (item.deadline ?? "") ? undefined : draft.deadline;
-    const completionOnly =
-      item.id &&
-      completed !== item.completed &&
-      title === item.title &&
-      draft.description === item.description &&
-      draft.listId === item.listId &&
-      draft.dueDate === item.dueDate &&
-      changedDeadline === undefined;
+    const completionOnly = item.id && completed !== item.completed && !detailsChanged;
     void write(
       () =>
         completionOnly
@@ -141,7 +141,8 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
           <Field label="Description" description="Add notes, links or instructions for this task.">
             <textarea
               name="description"
-              defaultValue={item.description}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
               rows={3}
               maxLength={8192}
               readOnly={item.readOnly}
@@ -245,7 +246,8 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
         <ContextHint>
           {repeat ? (
             <>
-              <strong>{repeat}</strong> · Completing or reopening affects only this occurrence.
+              <strong>{repeat.occurrence.recurrence}</strong> · Completing or reopening affects only
+              this occurrence.
             </>
           ) : item.id ? (
             "Complete or reopen this task only. Check schedules in Tasks or change repeats in Google Tasks."
@@ -253,6 +255,15 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
             "Save the task, then set repeats in Google Tasks."
           )}
         </ContextHint>
+        {repeat && !deleting && (
+          <TaskDayAction
+            item={item}
+            occurrence={repeat.occurrence}
+            busy={busy || repeat.checking}
+            dirty={detailsChanged || completed !== item.completed}
+            complete={(draft) => void write(() => api.completeTaskDay(item.id, draft), close)}
+          />
+        )}
         {!item.readOnly && (
           <EditorActions
             busy={busy}
