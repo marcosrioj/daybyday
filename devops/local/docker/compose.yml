@@ -1,72 +1,57 @@
-name: ${DAY_PROJECT:?run ./daybyday setup}
+name: ${DAY_PROJECT:?run ./setup.sh}
 
-x-common: &common
-  networks: [local]
+x-private: &private
+  read_only: true
+  cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:size=128m,nosuid,nodev,mode=1777"]
   mem_limit: 768m
   cpus: 2
   pids_limit: 256
   logging:
     options: { max-size: "5m", max-file: "2" }
 
-x-private: &private
-  <<: *common
-  user: "${DAY_UID}:${DAY_GID}"
-  read_only: true
-  cap_drop: [ALL]
-  tmpfs: ["/tmp:size=128m,nosuid,nodev,mode=1777"]
-
-x-pg: &pg
-  PGHOST: postgres
-  PGPORT: "5432"
-  PGDATABASE: daybyday
-  DAY_CONFIG: /run/day
-  BACKUP_HOURS: "${DAY_HOURS}"
-  DAY_RECIPIENT_ID: "${DAY_RECIPIENT_ID}"
-
 x-host: &host
   <<: *private
-  image: daybyday-host:local
+  image: daybyday-host:google
   pull_policy: never
   build:
     context: ../../..
     dockerfile: devops/local/docker/App.Dockerfile
 
-x-utility: &utility
-  <<: *private
-  image: daybyday-backup:local
-  pull_policy: never
-  build:
-    context: ../../..
-    dockerfile: devops/local/docker/Backup.Dockerfile
+x-pg: &pg
+  PGHOST: /var/run/postgresql
+  PGDATABASE: daybyday
+  PGUSER: migrator
 
 services:
   postgres:
-    <<: *common
-    networks: [local, db]
-    ports:
-      - "127.0.0.1:5432:5432"
-      - "127.0.0.1:15432:5432"
-    image: daybyday-postgres:local
+    image: daybyday-postgres:google
     pull_policy: never
     build:
       context: ../../..
       dockerfile: devops/local/docker/Postgres.Dockerfile
+    network_mode: none
     restart: unless-stopped
     environment:
-      POSTGRES_PASSWORD_FILE: /run/localdb/postgres
-      POSTGRES_DB: daybyday
-      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=scram-sha-256
+      APP_UID: "${DAY_UID}"
     volumes:
       - pgdata:/var/lib/postgresql
-      - type: bind
-        source: "${DAY_HOME}/postgres"
-        target: /run/credentials
-        read_only: true
-        bind: { create_host_path: false }
-    tmpfs: ["/run/localdb:size=1m,mode=0700,nosuid,nodev,noexec"]
+      - socket:/var/run/postgresql
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dayapp", "-d", "daybyday"]
+      test:
+        [
+          "CMD",
+          "setpriv",
+          "--reuid=postgres",
+          "--regid=postgres",
+          "--init-groups",
+          "pg_isready",
+          "-U",
+          "postgres",
+          "-d",
+          "daybyday",
+        ]
       interval: 3s
       timeout: 3s
       retries: 30
@@ -74,35 +59,27 @@ services:
   migrate:
     <<: *host
     profiles: [tools]
-    environment:
-      <<: *pg
-      PGUSER: migrator
+    network_mode: none
+    user: "22017:22017"
+    environment: *pg
     command: ["--migrate"]
-    volumes:
-      - type: bind
-        source: "${DAY_MIGRATOR:-${DAY_HOME}/migrator}"
-        target: /run/day
-        read_only: true
-        bind: { create_host_path: false }
+    volumes: ["socket:/var/run/postgresql:ro"]
 
   permissions:
-    <<: *utility
+    <<: *private
     profiles: [tools]
-    environment:
-      <<: *pg
-      PGUSER: migrator
-    command: ["permissions"]
-    volumes:
-      - type: bind
-        source: "${DAY_HOME}/migrator/database"
-        target: /run/day/database
-        read_only: true
-        bind: { create_host_path: false }
+    image: daybyday-postgres:google
+    pull_policy: never
+    network_mode: none
+    user: "22017:22017"
+    environment: *pg
+    entrypoint: ["psql", "-X", "-w", "-f", "/opt/day/permissions.sql"]
+    volumes: ["socket:/var/run/postgresql:ro"]
 
   app:
     <<: *host
-    # The engine needs a gateway endpoint to publish an IPv4 loopback port.
-    networks: [local, web]
+    user: "${DAY_UID}:${DAY_GID}"
+    networks: [web]
     restart: unless-stopped
     depends_on:
       postgres: { condition: service_healthy }
@@ -111,79 +88,34 @@ services:
       <<: *pg
       PGUSER: dayapp
       DAY_MCP_HOSTNAME: ""
+      DAY_CONFIG: /run/day
       DAY_GOOGLE_DIR: /run/google
+      DAY_MCP_DIR: /run/mcp
       ASPNETCORE_URLS: https://+:8443
       ASPNETCORE_Kestrel__Certificates__Default__Path: /run/day/tls.crt
       ASPNETCORE_Kestrel__Certificates__Default__KeyPath: /run/day/tls.key
-      BACKUP_ROOT: "${DAY_BACKUPS}"
       HOME: /tmp
     volumes:
+      - socket:/var/run/postgresql:ro
       - type: bind
         source: "${DAY_HOME}/app"
         target: /run/day
         read_only: true
         bind: { create_host_path: false }
       - type: bind
+        source: "${DAY_HOME}/mcp"
+        target: /run/mcp
+        bind: { create_host_path: false }
+      - type: bind
         source: "${DAY_HOME}/google"
         target: /run/google
         bind: { create_host_path: false }
-      - type: bind
-        source: "${DAY_BACKUPS}"
-        target: /backups
-        read_only: true
-        bind: { create_host_path: false }
-
-  backup:
-    <<: *utility
-    restart: unless-stopped
-    depends_on:
-      postgres: { condition: service_healthy }
-    environment:
-      <<: *pg
-      PGUSER: daybackup
-    volumes:
-      - type: bind
-        source: "${DAY_HOME}/backup"
-        target: /run/day
-        read_only: true
-        bind: { create_host_path: false }
-      - type: bind
-        source: "${DAY_BACKUPS}"
-        target: /backups
-        bind: { create_host_path: false }
-
-  recovery:
-    <<: *utility
-    profiles: [tools]
-    environment:
-      <<: *pg
-      PGUSER: migrator
-    tmpfs: ["/tmp:size=512m,nosuid,nodev,noexec,mode=1777"]
-    mem_limit: 1024m
-    volumes:
-      - type: bind
-        source: "${DAY_HOME}/migrator"
-        target: /run/day
-        read_only: true
-        bind: { create_host_path: false }
-      - type: bind
-        source: "${DAY_SOURCE:-${DAY_BACKUPS}}"
-        target: /backups
-        read_only: true
-        bind: { create_host_path: false }
 
 networks:
-  local:
-    internal: true
   web:
     driver: bridge
     driver_opts:
       com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"
-      com.docker.network.bridge.enable_ip_masquerade: "true"
-  db:
-    driver: bridge
-    driver_opts:
-      com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"
-      com.docker.network.bridge.enable_ip_masquerade: "false"
 volumes:
   pgdata:
+  socket:

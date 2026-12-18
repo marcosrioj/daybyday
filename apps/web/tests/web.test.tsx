@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, cleanup } from "@testing-library/react";
 import { PreferencesProvider } from "../src/providers/preferences";
-import { Access } from "../src/domains/security/access";
+import { ThemePicker } from "../src/shared/ui/theme-picker";
 import { asInstant, overlaps } from "../src/shared/lib/time";
 import { createItem, search, tasksForToday } from "../src/domains/planning/items";
 import { eventDraft, eventFields, eventsOnDay, newEvent } from "../src/domains/planning/calendar";
@@ -11,33 +11,18 @@ afterEach(() => {
   localStorage.clear();
 });
 
-describe("vault", () => {
-  it("shows English setup after a legacy locale preference and stores only the time zone", () => {
-    localStorage.setItem("dbd.locale", "legacy");
-    localStorage.setItem("dbd.zone", "UTC");
-    render(
-      <PreferencesProvider>
-        <Access
-          open={() => {}}
-          session={{
-            initialized: false,
-            unlocked: false,
-            csrf: "",
-            idleMinutes: 5,
-          }}
-          failed={false}
-        />
-      </PreferencesProvider>,
-    );
-    fireEvent.change(screen.getByLabelText("Passphrase", { exact: true }), {
-      target: { value: "private sentinel" },
-    });
-    expect(screen.getByRole("heading", { name: "Create my vault" })).toBeTruthy();
-    expect(localStorage.getItem("dbd.locale")).toBeNull();
-    expect(localStorage.getItem("dbd.zone")).toBe("UTC");
-    expect(screen.getByLabelText("Vault recovery key").getAttribute("type")).toBe("password");
-    expect(JSON.stringify(localStorage)).not.toContain("sentinel");
-  });
+it("keeps only presentation preferences in Web Storage", () => {
+  localStorage.setItem("dbd.locale", "legacy");
+  localStorage.setItem("dbd.zone", "UTC");
+  render(
+    <PreferencesProvider>
+      <ThemePicker />
+    </PreferencesProvider>,
+  );
+  expect(screen.getByRole("radio", { name: "System" })).toBeTruthy();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(localStorage.getItem("dbd.locale")).toBeNull();
+  expect(localStorage.getItem("dbd.zone")).toBe("UTC");
 });
 describe("calendar", () => {
   const zone = "America/Vancouver";
@@ -152,34 +137,4 @@ it("keeps body, actions, selections and errors legible in both themes", () => {
       );
     }
   }
-});
-
-it("refuses WebAuthn challenges that weaken RP or verification requirements", async () => {
-  const { assertKey, registerKey, AuthenticatorError } = await import("../src/platform/webauthn");
-  const signal = new AbortController().signal;
-  expect(() =>
-    assertKey(
-      {
-        challenge: "AA",
-        rpId: "example.invalid",
-        userVerification: "required",
-      },
-      signal,
-    ),
-  ).toThrow(AuthenticatorError);
-  expect(() =>
-    assertKey({ challenge: "AA", rpId: "localhost", userVerification: "preferred" }, signal),
-  ).toThrow(AuthenticatorError);
-  expect(() =>
-    registerKey(
-      {
-        challenge: "AA",
-        rp: { id: "localhost", name: "DayByDay" },
-        user: { id: "AA", name: "demo", displayName: "demo" },
-        pubKeyCredParams: [],
-        authenticatorSelection: { userVerification: "discouraged" },
-      },
-      signal,
-    ),
-  ).toThrow(AuthenticatorError);
 });

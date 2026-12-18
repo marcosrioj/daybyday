@@ -1,0 +1,227 @@
+using System.Security.Cryptography;
+using DayByDay.Api.Host.Configuration;
+using DayByDay.Api.Host.Middleware;
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Models.Security.Constants;
+using DayByDay.Models.Security.Dtos.McpAccess;
+using DayByDay.Security.Business.Session.Activity;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Host;
+
+public sealed class SessionMiddlewareTests
+{
+    private const string Host = "localhost:7443";
+    private readonly McpIngress ingress = new(null);
+
+    private static string RandomToken() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+
+    [Fact]
+    public async Task OnlyTopLevelRedirectAndHomeTolerateCrossSiteNavigation()
+    {
+        var callback = Navigation(SessionCookies.Callback);
+        await Invoke(callback);
+        await Invoke(Navigation("/"));
+        await Rejected(Navigation("/api/session"), 403);
+        callback.Request.Headers["Sec-Fetch-Dest"] = "iframe";
+        await Rejected(callback, 403);
+        await Invoke(Request("/api/activity"));
+        await Invoke(Request("/api/openapi/v1.json"));
+        await Invoke(Request("/api/planning/google-tasks"));
+        await Invoke(Request("/api/planning/calendar"));
+        await Invoke(Request("/api/session"));
+    }
+
+    [Theory]
+    [InlineData("/api/session/google", "POST")]
+    [InlineData("/api/session/google", "DELETE")]
+    [InlineData("/api/mcp-access", "POST")]
+    [InlineData("/api/mcp-access", "DELETE")]
+    [InlineData("/api/planning/calendar", "POST")]
+    [InlineData("/api/activity", "POST")]
+    public async Task BrowserWritesRequireExactOriginAndCsrf(string path, string method)
+    {
+        var context = Request(path, method);
+        await Rejected(context, 403);
+        context.Request.Headers.Origin = "https://" + Host;
+        await Rejected(context, 403);
+        var anti = RandomToken();
+        context.Request.Headers.Cookie = $"{SessionCookies.Anti}={anti}";
+        context.Request.Headers["X-CSRF"] = RandomToken();
+        await Rejected(context, 403);
+        context.Request.Headers["X-CSRF"] = anti;
+        await Invoke(context);
+        context.Request.Headers.Origin = "https://planner.example.test";
+        await Rejected(context, 403);
+        context.Request.Headers.Origin = "https://" + Host;
+        context.Request.Headers["X-Forwarded-Proto"] = "https";
+        await Rejected(context, 403);
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/api/session")]
+    [InlineData("/api/session/google/callback")]
+    [InlineData("/api/activity")]
+    [InlineData("/api/mcp-access")]
+    [InlineData("/api/planning/calendar")]
+    public async Task NoBrowserRouteOnTheTunnelOrForwardedLocalListener(string path)
+    {
+        var forwarded = Request(path);
+        forwarded.Request.Headers["CF-Visitor"] = "test";
+        await Rejected(forwarded, 403);
+        var foreign = Request(path);
+        foreign.Request.Host = new HostString("planner.example.test");
+        await Rejected(foreign, 403);
+        var connector = Request(path, "POST");
+        connector.Request.Host = new HostString("planner.example.test");
+        connector.Request.Headers["CF-Connecting-IP"] = "192.0.2.1";
+        connector.Request.Headers["X-Forwarded-Proto"] = "https";
+        var middleware = new LocalAccessMiddleware(
+            _ => Task.CompletedTask,
+            new McpIngress("planner.example.test")
+        );
+        foreach (var port in new[] { 8081, 8082 })
+        {
+            connector.Connection.LocalPort = port;
+            var error = await Assert.ThrowsAsync<ApiErrorException>(() => middleware.InvokeAsync(connector));
+            Assert.Equal(403, error.Status);
+        }
+    }
+
+    [Theory]
+    [InlineData("GET", McpScopes.ActivityRead, 200)]
+    [InlineData("POST", McpScopes.ActivityWrite, 200)]
+    [InlineData("GET", McpScopes.ActivityWrite, 403)]
+    [InlineData("POST", McpScopes.ActivityRead, 403)]
+    [InlineData("GET", McpScopes.PlanningRead, 403)]
+    [InlineData("POST", McpScopes.PlanningWrite, 403)]
+    [InlineData("PUT", McpScopes.ActivityWrite, 401)]
+    [InlineData("DELETE", McpScopes.ActivityWrite, 401)]
+    public async Task LocalActivityRequiresTheExactBearerScope(string method, string scope, int status)
+    {
+        using var key = new ActivityKey(scope);
+        var context = key.RequestFor(method);
+        if (status == 200)
+        {
+            await Invoke(context);
+            key.Revoke();
+            await Rejected(context, 401);
+        }
+        else
+        {
+            await Rejected(context, status);
+        }
+    }
+
+    [Fact]
+    public async Task ActivityTokenCannotReplaceTransportChecksOrBrowserCredentials()
+    {
+        using var key = new ActivityKey(McpScopes.ActivityRead, McpScopes.ActivityWrite);
+        var insecure = key.RequestFor("GET");
+        insecure.Request.Scheme = "http";
+        await Rejected(insecure, 403);
+        var wrongHost = key.RequestFor("POST");
+        wrongHost.Request.Host = new HostString("planner.example.test");
+        await Rejected(wrongHost, 403);
+        var forwarded = key.RequestFor("GET");
+        forwarded.Request.Headers["CF-Connecting-IP"] = "192.0.2.10";
+        await Rejected(forwarded, 403);
+        var origin = key.RequestFor("POST");
+        origin.Request.Headers.Origin = "https://" + Host;
+        await Rejected(origin, 401);
+        var browser = key.RequestFor("GET");
+        browser.Request.Headers.Cookie = $"{SessionCookies.Anti}={RandomToken()}";
+        await Rejected(browser, 401);
+        browser.Request.Headers.Authorization = "Bearer " + RandomToken();
+        await Rejected(browser, 401);
+        browser.Request.Headers.Remove("Authorization");
+        await Invoke(browser);
+        var unknown = key.RequestFor("GET");
+        unknown.Request.Headers.Authorization = "Bearer " + RandomToken();
+        await Rejected(unknown, 401);
+        foreach (
+            var path in new[]
+            {
+                "/api/activity/",
+                "/api/planning/calendar",
+                "/api/session",
+                "/api/automation/runs",
+            }
+        )
+        {
+            var another = key.RequestFor("GET");
+            another.Request.Path = path;
+            await Rejected(another, 401);
+        }
+    }
+
+    private sealed class ActivityKey : IDisposable
+    {
+        private readonly string folder = Directory.CreateTempSubdirectory().FullName;
+        private readonly string key;
+        private readonly ServiceProvider services;
+
+        public ActivityKey(params string[] scopes)
+        {
+            var store = new McpKeyStore(folder);
+            key = store.Issue(new McpAccessRequestDto(scopes, null), default);
+            services = new ServiceCollection().AddSingleton(store).BuildServiceProvider();
+        }
+
+        public DefaultHttpContext RequestFor(string method)
+        {
+            var context = Request("/api/activity", method);
+            context.RequestServices = services;
+            context.Request.Headers.Authorization = "Bearer " + key;
+            return context;
+        }
+
+        public void Revoke() => File.Delete(Path.Combine(folder, "mcp.json"));
+
+        public void Dispose()
+        {
+            services.Dispose();
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private static DefaultHttpContext Navigation(string path)
+    {
+        var context = Request(path);
+        context.Request.Headers["Sec-Fetch-Mode"] = "navigate";
+        context.Request.Headers["Sec-Fetch-Dest"] = "document";
+        context.Request.Headers["Sec-Fetch-Site"] = "cross-site";
+        return context;
+    }
+
+    private static DefaultHttpContext Request(string path, string method = "GET")
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Scheme = "https";
+        context.Request.Host = new HostString(Host);
+        context.Request.Method = method;
+        context.Request.Path = path;
+        if (path != "/")
+        {
+            context.SetEndpoint(new Endpoint(_ => Task.CompletedTask, null, "test"));
+        }
+        return context;
+    }
+
+    private async Task Rejected(HttpContext context, int status)
+    {
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() => Invoke(context));
+        Assert.Equal(status, error.Status);
+    }
+
+    private async Task Invoke(HttpContext context)
+    {
+        var middleware = new LocalAccessMiddleware(_ => Task.CompletedTask, ingress);
+        await middleware.InvokeAsync(context);
+        Assert.Equal("no-store", context.Response.Headers.CacheControl);
+        Assert.Equal("no-referrer", context.Response.Headers["Referrer-Policy"]);
+    }
+}

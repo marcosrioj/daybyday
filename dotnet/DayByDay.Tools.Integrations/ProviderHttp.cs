@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace DayByDay.Tools.Integrations;
 
@@ -80,39 +79,8 @@ internal static class ProviderHttp
             && !address.Equals(IPAddress.Parse("168.63.129.16"));
     }
 
-    private static bool AllowedHost(string h) =>
-        h
-            is "auth.openai.com"
-                or "api.openai.com"
-                or "www.googleapis.com"
-                or "oauth2.googleapis.com"
-                or "login.microsoftonline.com"
-                or "graph.microsoft.com"
-        || IsDav(h)
-        || IsOneDrive(h);
-
-    private static bool IsDav(string host) =>
-        Regex.IsMatch(host, @"\A(?:p[0-9]{1,4}-)?caldav\.icloud\.com\z", RegexOptions.CultureInvariant);
-
-    private static bool IsOneDrive(string host) =>
-        host.EndsWith(".1drv.com", StringComparison.Ordinal)
-        || host.EndsWith(".onedrive.live.com", StringComparison.Ordinal);
-
-    public static Uri Validate(Uri url, bool dav = false)
-    {
-        if (
-            url.Scheme != "https"
-            || !url.IsDefaultPort
-            || url.UserInfo != ""
-            || url.Fragment != ""
-            || !(dav ? IsDav(url.IdnHost) : IsOneDrive(url.IdnHost))
-        )
-        {
-            throw new ProviderError("untrusted_destination");
-        }
-
-        return url;
-    }
+    internal static bool AllowedHost(string host) =>
+        host is "auth.openai.com" or "api.openai.com" or "www.googleapis.com" or "oauth2.googleapis.com";
 
     public static string Segment(string s) =>
         s is "" or "." or ".." || s.Contains('/') || s.Contains('\\') || s.Length > 2048

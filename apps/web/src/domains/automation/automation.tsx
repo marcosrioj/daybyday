@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CalendarClock, Copy, FlaskConical, Pause, Play, Pencil } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
-import { useWrite } from "../../providers/vault";
+import { useWrite } from "../../providers/session";
 import type { Routine } from "../../shared/types/contracts";
 import { ConfirmAction } from "../../shared/ui/controls";
 import { ScheduleEditor } from "./schedule-editor";
@@ -118,7 +118,7 @@ export function Templates({ routines, onRun }: { routines: Routine[]; onRun: () 
     <div className="stack">
       <p className="notice">
         <CalendarClock aria-hidden="true" />
-        Simulations use sample data on this computer. Routines wait while the vault is locked.
+        Simulations use sample data. Live runs count Google Tasks without changing them.
       </p>
       {routines.map((routine) => (
         <Template routine={routine} onRun={onRun} edit={setEditor} key={routine.id} />

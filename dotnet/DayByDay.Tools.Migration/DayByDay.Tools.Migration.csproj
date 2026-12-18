@@ -3,11 +3,9 @@
     <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../DayByDay.Operations.Common.Persistence/DayByDay.Operations.Common.Persistence.csproj" />
     <ProjectReference Include="../DayByDay.Automation.Common.Persistence/DayByDay.Automation.Common.Persistence.csproj" />
     <ProjectReference Include="../DayByDay.Security.Common.Persistence/DayByDay.Security.Common.Persistence.csproj" />
     <ProjectReference Include="../DayByDay.Common.EntityFramework.Core/DayByDay.Common.EntityFramework.Core.csproj" />
-    <ProjectReference Include="../DayByDay.Planning.Common.Persistence/DayByDay.Planning.Common.Persistence.csproj" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
   </ItemGroup>

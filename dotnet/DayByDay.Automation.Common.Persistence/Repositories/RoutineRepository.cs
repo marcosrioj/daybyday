@@ -1,20 +1,19 @@
+using System.Text.Json;
 using DayByDay.Automation.Common.Domain.BusinessRules.Routine;
 using DayByDay.Automation.Common.Domain.Models;
 using DayByDay.Automation.Common.Persistence.Abstractions;
 using DayByDay.Automation.Common.Persistence.DbContext;
 using DayByDay.Automation.Common.Persistence.Entities;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Security.Common.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Automation.Common.Persistence.Repositories;
 
-internal sealed class RoutineRepository(AutomationDbContext db, Machine machine, Vault vault)
-    : IRoutineRepository
+internal sealed class RoutineRepository(AutomationDbContext db) : IRoutineRepository
 {
     public Task<int> Count(CancellationToken ct) => db.Routines.CountAsync(ct);
 
-    public async Task<Schedule?> Get(Guid id, CancellationToken ct)
+    public async Task<RoutineDefinition?> Get(Guid id, CancellationToken ct)
     {
         var row = await db
             .Routines.AsNoTracking()
@@ -24,7 +23,7 @@ internal sealed class RoutineRepository(AutomationDbContext db, Machine machine,
         return row == null ? null : Read(id, row.Version, row.Definition);
     }
 
-    public async Task<IReadOnlyList<Schedule>> List(CancellationToken ct)
+    public async Task<IReadOnlyList<RoutineDefinition>> List(CancellationToken ct)
     {
         var rows = await db
             .Routines.AsNoTracking()
@@ -55,8 +54,7 @@ internal sealed class RoutineRepository(AutomationDbContext db, Machine machine,
                 setters =>
                     setters
                         .SetProperty(r => r.Version, row.Version)
-                        .SetProperty(r => r.Definition, row.Definition)
-                        .SetProperty(r => r.Snapshot, row.Snapshot),
+                        .SetProperty(r => r.Definition, row.Definition),
                 ct
             );
         if (updated != 1)
@@ -65,9 +63,9 @@ internal sealed class RoutineRepository(AutomationDbContext db, Machine machine,
         }
     }
 
-    public async Task Advance(Schedule schedule, CancellationToken ct)
+    public async Task Advance(RoutineDefinition schedule, CancellationToken ct)
     {
-        var definition = Protect(schedule);
+        var definition = JsonSerializer.Serialize(schedule);
         var updated = await db
             .Routines.Where(r => r.Id == schedule.Id && r.Version == schedule.Version)
             .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.Definition, definition), ct);
@@ -77,41 +75,21 @@ internal sealed class RoutineRepository(AutomationDbContext db, Machine machine,
         }
     }
 
-    private Schedule Read(Guid id, int version, byte[] definition) =>
-        machine.Verify<Schedule>($"schedule/{id}/{version}", definition);
-
-    private byte[] Protect(Schedule schedule) =>
-        machine.Protect($"schedule/{schedule.Id}/{schedule.Version}", schedule);
-
-    private RoutineRow CreateRow(RoutineDefinition definition)
+    private static RoutineDefinition Read(Guid id, int version, string definition)
     {
-        var name = vault.Encrypt($"name/{definition.Id}/{definition.Version}", definition.Name);
-        var schedule = new Schedule(
-            definition.Id,
-            definition.Version,
-            definition.Kind,
-            name,
-            definition.Cron,
-            definition.Zone,
-            definition.Paused,
-            definition.NextUtc
-        );
-        var snapshot = new RoutineSnapshot(
-            definition.Id,
-            definition.Version,
-            definition.Kind,
-            definition.Name,
-            definition.Cron,
-            definition.Zone,
-            true,
-            []
-        );
-        return new RoutineRow
+        var schedule = JsonSerializer.Deserialize<RoutineDefinition>(definition);
+        if (schedule == null || schedule.Id != id || schedule.Version != version)
+        {
+            throw ApiErrorException.Conflict;
+        }
+        return schedule;
+    }
+
+    private static RoutineRow CreateRow(RoutineDefinition definition) =>
+        new()
         {
             Id = definition.Id,
             Version = definition.Version,
-            Definition = Protect(schedule),
-            Snapshot = vault.Encrypt($"snapshot/{definition.Id}/{definition.Version}", snapshot),
+            Definition = JsonSerializer.Serialize(definition),
         };
-    }
 }

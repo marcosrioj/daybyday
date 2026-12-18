@@ -1,10 +1,9 @@
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Extensions;
-using DayByDay.Api.Host.Hubs;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Api.Mcp;
+using DayByDay.Automation.Business.Routine.Abstractions;
 using DayByDay.Security.Common.Domain;
-using DayByDay.Tools.Maintenance;
 using DayByDay.Tools.Migration.Runners;
 
 namespace DayByDay.Api.Host;
@@ -14,19 +13,17 @@ internal static class Program
     public static async Task Main(string[] args)
     {
         var machine = new Machine(Environment.GetEnvironmentVariable("DAY_CONFIG") ?? "/run/day");
-        await using var db = LocalDatabase.Create(machine);
+        await using var db = LocalDatabase.Create();
         if (args.Length != 0)
         {
             try
             {
-                if (args.Single() == "--migrate")
+                if (args is not ["--migrate"])
                 {
-                    await DatabaseMigrationRunner.Update(db);
+                    throw new ArgumentException("Unsupported command");
                 }
-                else
-                {
-                    await Maintenance.Run(args.Single(), db, machine);
-                }
+
+                await DatabaseMigrationRunner.Update(db);
             }
             catch (Exception error)
             {
@@ -47,7 +44,12 @@ internal static class Program
         builder.Services.AddSingleton(machine).AddSingleton(db).AddFeatures().AddWebServices();
 
         var app = builder.Build();
-        app.UseWebSockets();
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var routines = scope.ServiceProvider.GetRequiredService<IRoutineNotificationService>();
+            await routines.InitializeDefaults(app.Lifetime.ApplicationStopping);
+        }
+
         app.UseRouting();
         app.UseMiddleware<ApiErrorHandlingMiddleware>();
         app.UseRateLimiter();
@@ -55,7 +57,6 @@ internal static class Program
         app.UseDefaultFiles();
         app.UseStaticFiles();
         app.MapControllers();
-        app.MapHub<Changes>("/hub");
         app.MapOpenApi("/api/openapi/{documentName}.json");
         app.MapMcp(McpAccess.Path);
         await app.RunAsync();

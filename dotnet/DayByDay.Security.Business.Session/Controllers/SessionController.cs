@@ -1,7 +1,8 @@
+using System.Security.Cryptography;
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.Session;
 using DayByDay.Security.Business.Session.Abstractions;
-using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
@@ -11,66 +12,71 @@ namespace DayByDay.Security.Business.Session.Controllers;
 [Route("api/session")]
 public sealed class SessionController(ISessionService service) : ControllerBase
 {
+    private const string Failed = "/?google=failed";
+
     [HttpGet]
-    [ProducesResponseType<SessionDto>(StatusCodes.Status200OK)]
     public Task<SessionDto> Session(CancellationToken ct)
     {
         var csrf = Request.Cookies[SessionCookies.Anti];
-        if (csrf?.Length != 64)
+        if (csrf is not { Length: 64 } || !csrf.All(char.IsAsciiHexDigit))
         {
-            csrf = Crypto.Token();
+            csrf = RandomToken();
             Response.Cookies.Append(SessionCookies.Anti, csrf, Options());
         }
-        return service.Get(Request.Cookies[SessionCookies.Cookie], csrf, ct);
+        return service.Get(csrf, ct);
     }
 
-    [HttpPost("setup")]
+    [HttpPost("google")]
     [Produces("application/json")]
     [ProducesResponseType<string>(StatusCodes.Status200OK)]
-    public async Task<JsonResult> Setup([FromBody] SessionSetupRequestDto body, CancellationToken ct)
+    public async Task<JsonResult> Google([FromBody] GoogleClientRequestDto client, CancellationToken ct)
     {
-        var (session, mcpKey) = await service.Setup(body, ct);
-        IssueCookies(session);
-        return new JsonResult(mcpKey);
+        var browser = RandomToken();
+        var url = await service.Begin(client, browser, ct);
+        Response.Cookies.Append(SessionCookies.Google, browser, Options(callback: true));
+        return new JsonResult(url);
     }
 
-    [HttpPost("unlock")]
-    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
-    public async Task<bool> Unlock([FromBody] SessionUnlockRequestDto body, CancellationToken ct) =>
-        IssueCookies(await service.Unlock(body, ct));
-
-    [HttpPost("change")]
-    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
-    public Task<bool> Change([FromBody] SessionChangeRequestDto body, CancellationToken ct) =>
-        service.Change(body, ct);
-
-    [HttpPost("lock")]
-    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
-    public async Task<bool> Lock(CancellationToken ct)
+    [HttpGet("google/callback")]
+    [ProducesResponseType(StatusCodes.Status302Found)]
+    public async Task<LocalRedirectResult> Callback(CancellationToken ct)
     {
-        var locked = await service.Lock(ct);
-        Response.Cookies.Delete(SessionCookies.Cookie, Options());
-        return locked;
+        var query = Request.Query;
+        if (Request.Cookies[SessionCookies.Google] is not { Length: 64 } browser || query["state"].Count != 1)
+        {
+            return LocalRedirect(Failed);
+        }
+        var code = query["code"].Count == 1 && !query.ContainsKey("error") ? query["code"].ToString() : "";
+        try
+        {
+            var connected = await service.Complete(browser, query["state"].ToString(), code, ct);
+            Response.Cookies.Delete(SessionCookies.Google, Options(callback: true));
+            return LocalRedirect(connected ? "/?google=connected" : Failed);
+        }
+        catch (ApiErrorException)
+        {
+            return LocalRedirect(Failed);
+        }
     }
 
-    [HttpPost("activity")]
+    [HttpDelete("google")]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]
-    public Task<bool> Activity(CancellationToken ct) =>
-        service.Activity(Request.Cookies[SessionCookies.Cookie], ct);
-
-    private bool IssueCookies(string token)
+    public async Task<bool> Disconnect(CancellationToken ct)
     {
-        Response.Cookies.Append(SessionCookies.Cookie, token, Options());
-        Response.Cookies.Append(SessionCookies.Anti, Crypto.Token(), Options());
-        return true;
+        var result = await service.Disconnect(ct);
+        Response.Cookies.Delete(SessionCookies.Google, Options(callback: true));
+        return result;
     }
 
-    private static CookieOptions Options() =>
+    private static string RandomToken() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+
+    private static CookieOptions Options(bool callback = false) =>
         new()
         {
             Secure = true,
             HttpOnly = true,
-            SameSite = SameSiteMode.Strict,
+            SameSite = callback ? SameSiteMode.Lax : SameSiteMode.Strict,
+            MaxAge = callback ? TimeSpan.FromMinutes(5) : null,
             Path = "/",
         };
 }

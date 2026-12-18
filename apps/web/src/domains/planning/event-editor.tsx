@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Save, Trash2 } from "lucide-react";
-import { useWrite } from "../../providers/vault";
+import { useWrite } from "../../providers/session";
 import { useLocale } from "../../providers/preferences";
 import { Dialog, ContextHint } from "../../shared/ui/controls";
 import type { CalendarEvent, CalendarWrite } from "../../shared/types/contracts";

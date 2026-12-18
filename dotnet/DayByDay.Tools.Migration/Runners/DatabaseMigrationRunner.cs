@@ -1,12 +1,7 @@
 using DayByDay.Automation.Common.Persistence.DbContext;
 using DayByDay.Common.EntityFramework.Core.DbContext;
-using DayByDay.Common.EntityFramework.Core.Entities;
-using DayByDay.Operations.Common.Persistence.DbContext;
-using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Persistence.DbContext;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
@@ -19,14 +14,12 @@ public static class DatabaseMigrationRunner
         await using var connection = await db.OpenConnectionAsync(ct);
         await using var security = ModuleDbContext.Create<SecurityDbContext>(connection);
         await using var automation = ModuleDbContext.Create<AutomationDbContext>(connection);
-        await using var operations = ModuleDbContext.Create<OperationsDbContext>(connection);
-        await using var planning = ModuleDbContext.Create<PlanningDbContext>(connection);
         await using var catalog = new SchemaCatalogDbContext(
             new DbContextOptionsBuilder<SchemaCatalogDbContext>().UseNpgsql(connection).Options
         );
-        ModuleDbContext[] modules = [security, automation, operations, planning];
+        ModuleDbContext[] modules = [security, automation];
 
-        // The offline key and recovery tools acquire the same transaction lock.
+        // Serialize concurrent deployments before inspecting schema history.
         await using var transaction = await security.Database.BeginTransactionAsync(ct);
         await security.AcquireLock(7443001, ct);
         foreach (var context in modules.Skip(1))
@@ -50,11 +43,6 @@ public static class DatabaseMigrationRunner
             if (state is not Installation.Empty)
             {
                 await VerifyVersion(context, ct);
-            }
-
-            if (state is Installation.Legacy)
-            {
-                await Adopt(context, catalog, known.First(), ct);
             }
 
             if (state is Installation.Managed)
@@ -88,27 +76,9 @@ public static class DatabaseMigrationRunner
     private static async Task VerifyVersion(ModuleDbContext context, CancellationToken ct)
     {
         var versions = await context.SchemaVersions.Select(row => row.Version).Take(2).ToArrayAsync(ct);
-        if (versions is not [1])
+        if (versions is not [2])
         {
-            throw new InvalidOperationException($"Unsupported {context.Schema} backup version.");
+            throw new InvalidOperationException($"Unsupported {context.Schema} database format.");
         }
-    }
-
-    private static async Task Adopt(
-        ModuleDbContext context,
-        SchemaCatalogDbContext catalog,
-        string id,
-        CancellationToken ct
-    )
-    {
-        var assembly = context.GetService<IMigrationsAssembly>();
-        var initial = assembly.CreateMigration(assembly.Migrations[id], context.Database.ProviderName!);
-        await catalog.ValidateLegacy(context.Schema, initial.UpOperations, ct);
-
-        await context.GetService<IHistoryRepository>().CreateIfNotExistsAsync(ct);
-        context.MigrationHistory.Add(
-            new MigrationEntry { MigrationId = id, ProductVersion = initial.TargetModel.GetProductVersion()! }
-        );
-        await context.SaveChangesAsync(ct);
     }
 }

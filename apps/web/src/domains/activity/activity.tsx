@@ -1,0 +1,291 @@
+import { useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  ListChecks,
+  MessageSquareText,
+  Plus,
+  RefreshCw,
+  Workflow,
+} from "lucide-react";
+import { useLocale } from "../../providers/preferences";
+import { useSession, useWrite } from "../../providers/session";
+import { ListLayout } from "../../shared/layout/page-layouts";
+import type { Activity, ActivityFilters } from "../../shared/types/contracts";
+import { ContextHint, Dialog, IconButton, State, Status } from "../../shared/ui/controls";
+
+const actions = new Map([
+  ["tasks_list", "List tasks"],
+  ["task_create", "Create task"],
+  ["task_update", "Update task"],
+  ["task_delete", "Delete task"],
+  ["events_list", "List events"],
+  ["event_create", "Create event"],
+  ["event_update", "Update event"],
+  ["event_delete", "Delete event"],
+  ["activity_list", "Read activity"],
+  ["activity_append", "Add details"],
+  ["routines_list", "List routines"],
+  ["routine_create", "Create routine"],
+  ["routine_update", "Update routine"],
+  ["routine_preview", "Preview schedule"],
+  ["runs_list", "List runs"],
+  ["run_request", "Request run"],
+]);
+const sources = new Map([
+  ["mcp", "MCP"],
+  ["web", "Web"],
+  ["api", "API"],
+]);
+const pageSize = 25;
+
+function useActivity(page: number, filters: Omit<ActivityFilters, "offset" | "limit">) {
+  const { api } = useSession();
+  const params = { ...filters, offset: page * pageSize, limit: pageSize + 1 };
+  const query = useQuery({
+    queryKey: ["activity", params],
+    queryFn: ({ signal }) => api.activity(params, signal),
+    refetchInterval: 15_000,
+  });
+  const rows = query.data ?? [];
+  return { query, entries: rows.slice(0, pageSize), more: rows.length > pageSize };
+}
+
+function Paging({
+  page,
+  more,
+  change,
+}: {
+  page: number;
+  more: boolean;
+  change: (page: number) => void;
+}) {
+  if (!page && !more) return null;
+  return (
+    <nav className="actions pager" aria-label="Activity pages">
+      <button onClick={() => change(page - 1)} disabled={!page}>
+        <ChevronLeft />
+        Previous
+      </button>
+      <span role="status">Page {page + 1}</span>
+      <button onClick={() => change(page + 1)} disabled={!more}>
+        Next
+        <ChevronRight />
+      </button>
+    </nav>
+  );
+}
+
+function Summary({ entry }: { entry: Activity }) {
+  const { stamp } = useLocale();
+  const Icon = entry.action.startsWith("task")
+    ? ListChecks
+    : entry.action.startsWith("event")
+      ? CalendarDays
+      : entry.action.startsWith("activity")
+        ? MessageSquareText
+        : Workflow;
+  return (
+    <span className="activity-summary">
+      <span className="icon-block">
+        <Icon aria-hidden />
+      </span>
+      <span>
+        <strong>{actions.get(entry.action) ?? entry.action}</strong>
+        <span className="meta">
+          <span>{sources.get(entry.source) ?? entry.source}</span>
+          <time dateTime={entry.startedUtc}>{stamp(entry.startedUtc)}</time>
+        </span>
+      </span>
+      <Status status={entry.status} />
+    </span>
+  );
+}
+
+function AppendDetail({ interactionId, added }: { interactionId: string; added: () => void }) {
+  const { api, busy, write, error } = useWrite();
+  const [detail, setDetail] = useState("");
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!detail.trim() || busy) return;
+    void write(
+      () => api.appendActivity({ interactionId, detail: detail.trim() }),
+      () => {
+        setDetail("");
+        added();
+      },
+    );
+  }
+  return (
+    <form className="stack" autoComplete="off" onSubmit={submit}>
+      <label>
+        Details
+        <textarea
+          value={detail}
+          maxLength={2000}
+          rows={3}
+          required
+          readOnly={busy}
+          onChange={(event) => setDetail(event.target.value)}
+        />
+      </label>
+      <ContextHint>
+        Details stay in the activity log and may be read by MCP clients. Leave out sensitive
+        information.
+      </ContextHint>
+      {error && <p role="alert">{error}</p>}
+      <div className="between">
+        <small>{detail.length} / 2,000</small>
+        <button type="submit" className="primary" disabled={!detail.trim() || busy}>
+          <Plus />
+          Add to log
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function Interaction({ selected, close }: { selected: Activity; close: () => void }) {
+  const interactionId = selected.interactionId ?? selected.id;
+  const [page, setPage] = useState(0);
+  const { query, entries, more } = useActivity(page, { interactionId });
+  const { stamp, zone } = useLocale();
+  const canAppend = selected.action !== "activity_append" || !!selected.interactionId;
+  return (
+    <Dialog title="Interaction details" close={close}>
+      <div className="stack">
+        {canAppend && (
+          <details className="activity-compose">
+            <summary data-focus>Add details</summary>
+            <AppendDetail interactionId={interactionId} added={() => setPage(0)} />
+          </details>
+        )}
+        <State pending={query.isPending} error={query.isError} retry={query.refetch}>
+          <ContextHint>Newest first · {zone}</ContextHint>
+          <ol className="activity-thread" aria-label="Interaction history">
+            {entries.map((entry) => (
+              <li key={entry.id}>
+                <Summary entry={entry} />
+                {entry.detail && <p className="summary">{entry.detail}</p>}
+                {entry.outcome && <p>{entry.outcome}</p>}
+                {entry.target && entry.target !== interactionId && (
+                  <small>Target · {entry.target}</small>
+                )}
+                {entry.finishedUtc && (
+                  <small>
+                    Finished · <time dateTime={entry.finishedUtc}>{stamp(entry.finishedUtc)}</time>
+                  </small>
+                )}
+              </li>
+            ))}
+          </ol>
+          <Paging page={page} more={more} change={setPage} />
+        </State>
+        <div className="activity-reference">
+          <small>Interaction ID</small>
+          <code>{interactionId}</code>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+const initialFilters = { action: "", status: "", source: "" };
+export function ActivityPage() {
+  const [filters, setFilters] = useState(initialFilters);
+  const [selected, setSelected] = useState<Activity | null>(null);
+  const [page, setPage] = useState(0);
+  const { query, entries, more } = useActivity(page, filters);
+  const { zone } = useLocale();
+  const count = Object.values(filters).filter(Boolean).length;
+  function change(next: Partial<typeof initialFilters>) {
+    setPage(0);
+    setFilters({ ...filters, ...next });
+  }
+  return (
+    <ListLayout
+      filters={
+        <>
+          <select
+            aria-label="Action"
+            value={filters.action}
+            onChange={(e) => change({ action: e.target.value })}
+          >
+            <option value="">All actions</option>
+            {[...actions].map(([action, label]) => (
+              <option value={action} key={action}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Status"
+            value={filters.status}
+            onChange={(e) => change({ status: e.target.value })}
+          >
+            <option value="">All statuses</option>
+            {["Started", "Succeeded", "Failed", "Cancelled"].map((label) => (
+              <option value={label.toLowerCase()} key={label}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Source"
+            value={filters.source}
+            onChange={(e) => change({ source: e.target.value })}
+          >
+            <option value="">All sources</option>
+            {[...sources].map(([source, label]) => (
+              <option key={source} value={source}>
+                {label}
+              </option>
+            ))}
+          </select>
+          {count > 0 && <button onClick={() => change(initialFilters)}>Clear ({count})</button>}
+          <IconButton
+            label="Refresh activity"
+            onClick={() => void query.refetch()}
+            disabled={query.isFetching}
+          >
+            <RefreshCw />
+          </IconButton>
+        </>
+      }
+    >
+      <State pending={query.isPending} error={query.isError} retry={query.refetch}>
+        <section className="panel">
+          <div className="between">
+            <h2>Interaction log</h2>
+            <small>Newest first · {zone}</small>
+          </div>
+          {!entries.length ? (
+            <p role="status">
+              {count || page
+                ? "No activity matches these filters."
+                : "MCP interactions will appear here when a client uses DayByDay."}
+            </p>
+          ) : (
+            <ol aria-label="Interaction log" className="activity-list">
+              {entries.map((entry) => (
+                <li key={entry.id}>
+                  <button onClick={() => setSelected(entry)}>
+                    <Summary entry={entry} />
+                    <span className="activity-preview">
+                      {entry.detail || entry.outcome || entry.target}
+                    </span>
+                    <ChevronRight aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ol>
+          )}
+          <Paging page={page} more={more} change={setPage} />
+        </section>
+      </State>
+      {selected && <Interaction selected={selected} close={() => setSelected(null)} />}
+    </ListLayout>
+  );
+}

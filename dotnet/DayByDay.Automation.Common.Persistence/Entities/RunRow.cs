@@ -7,6 +7,6 @@ public sealed class RunRow
     public DateTimeOffset ScheduledUtc { get; init; }
     public DateTimeOffset? FinishedUtc { get; set; }
     public required string Status { get; set; }
-    public required byte[] Ticket { get; set; }
-    public byte[]? Result { get; set; }
+    public required string Ticket { get; set; }
+    public string? Result { get; set; }
 }

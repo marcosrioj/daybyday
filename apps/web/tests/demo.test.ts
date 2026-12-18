@@ -31,12 +31,12 @@ describe("local UI demo", () => {
     expect((await (await reloaded(request(tasks))).json()).tasks).toHaveLength(1);
   });
 
-  it("rejects unsupported actions and stops serving records after locking", async () => {
+  it("keeps Google connections and MCP secrets out of the demo", async () => {
     const demo = createDemo(day);
-    expect((await demo(request("/api/operations/backups", "POST", {}))).status).toBe(501);
-    await demo(request("/api/session/lock", "POST", {}));
-    expect((await demo(request(tasks))).status).toBe(401);
-    expect(await (await demo(request("/api/session"))).json()).toMatchObject({ unlocked: false });
+    for (const path of ["/api/session/google", "/api/mcp-access"]) {
+      expect((await demo(request(path, "POST", {}))).status).toBe(501);
+    }
+    expect(await (await demo(request("/api/session"))).json()).toMatchObject({ connected: true });
   });
 });
 

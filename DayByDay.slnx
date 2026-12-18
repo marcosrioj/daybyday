@@ -33,38 +33,16 @@
   </Folder>
   <Folder Name="/Models/">
     <Project Path="dotnet/DayByDay.Models.Automation/DayByDay.Models.Automation.csproj" />
-    <Project Path="dotnet/DayByDay.Models.Operations/DayByDay.Models.Operations.csproj" />
     <Project Path="dotnet/DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />
     <Project Path="dotnet/DayByDay.Models.Security/DayByDay.Models.Security.csproj" />
-  </Folder>
-  <Folder Name="/Operations/" />
-  <Folder Name="/Operations/Business/">
-    <Project Path="dotnet/DayByDay.Operations.Business.Backup/DayByDay.Operations.Business.Backup.csproj" />
-  </Folder>
-  <Folder Name="/Operations/Common/" />
-  <Folder Name="/Operations/Common/Persistence/">
-    <Project Path="dotnet/DayByDay.Operations.Common.Persistence/DayByDay.Operations.Common.Persistence.csproj" />
-  </Folder>
-  <Folder Name="/Operations/Worker/" />
-  <Folder Name="/Operations/Worker/Business/">
-    <Project Path="dotnet/DayByDay.Operations.Worker.Business.Watchdog/DayByDay.Operations.Worker.Business.Watchdog.csproj" />
   </Folder>
   <Folder Name="/Planning/" />
   <Folder Name="/Planning/Business/">
     <Project Path="dotnet/DayByDay.Planning.Business.TaskItem/DayByDay.Planning.Business.TaskItem.csproj" />
   </Folder>
-  <Folder Name="/Planning/Common/" />
-  <Folder Name="/Planning/Common/Domain/">
-    <Project Path="dotnet/DayByDay.Planning.Common.Domain/DayByDay.Planning.Common.Domain.csproj" />
-  </Folder>
-  <Folder Name="/Planning/Common/Persistence/">
-    <Project Path="dotnet/DayByDay.Planning.Common.Persistence/DayByDay.Planning.Common.Persistence.csproj" />
-  </Folder>
   <Folder Name="/Security/" />
   <Folder Name="/Security/Business/">
-    <Project Path="dotnet/DayByDay.Security.Business.McpGrant/DayByDay.Security.Business.McpGrant.csproj" />
     <Project Path="dotnet/DayByDay.Security.Business.Session/DayByDay.Security.Business.Session.csproj" />
-    <Project Path="dotnet/DayByDay.Security.Business.WebAuthn/DayByDay.Security.Business.WebAuthn.csproj" />
   </Folder>
   <Folder Name="/Security/Common/" />
   <Folder Name="/Security/Common/Domain/">
@@ -87,13 +65,12 @@
   <Folder Name="/Solution Items/Docker/">
     <File Path="devops/local/docker/host.sh" />
     <File Path="devops/local/docker/cli.py" />
-    <File Path="devops/local/docker/recovery_kit.py" />
     <File Path="devops/local/docker/compose.yml" />
-    <File Path="devops/local/docker/compose.isolated.yml" />
     <File Path="devops/local/docker/compose.tunnel.yml" />
     <File Path="devops/local/docker/App.Dockerfile" />
-    <File Path="devops/local/docker/Backup.Dockerfile" />
     <File Path="devops/local/docker/Postgres.Dockerfile" />
+    <File Path="devops/local/docker/postgres.sh" />
+    <File Path="devops/local/docker/pg_hba.conf" />
     <File Path="devops/local/docker/roles.sql" />
     <File Path="devops/local/docker/permissions.sql" />
   </Folder>
@@ -106,7 +83,6 @@
   </Folder>
   <Folder Name="/Tools/">
     <Project Path="dotnet/DayByDay.Tools.Integrations/DayByDay.Tools.Integrations.csproj" />
-    <Project Path="dotnet/DayByDay.Tools.Maintenance/DayByDay.Tools.Maintenance.csproj" />
     <Project Path="dotnet/DayByDay.Tools.Migration/DayByDay.Tools.Migration.csproj" />
   </Folder>
   <Folder Name="/Tools/Test/">

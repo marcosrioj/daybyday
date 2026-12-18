@@ -1,51 +1,39 @@
-import { client, message } from "./api";
-import type { Session } from "../shared/types/contracts";
-
-export const googleRedirect = "https://localhost:7443/";
-export function isGoogleHost() {
-  return location.origin + "/" === googleRedirect;
-}
-
+// The server owns the OAuth exchange. Never accept a second destination from the URL.
 export function googleConsentUrl(value: string) {
   const url = new URL(value);
+  const callbacks = url.searchParams.getAll("redirect_uri");
   if (
     url.origin !== "https://accounts.google.com" ||
     url.pathname !== "/o/oauth2/v2/auth" ||
     url.username ||
     url.password ||
-    url.searchParams.getAll("redirect_uri").length !== 1 ||
-    url.searchParams.get("redirect_uri") !== googleRedirect
+    callbacks.length !== 1 ||
+    callbacks[0] !== location.origin + "/api/session/google/callback"
   ) {
-    throw new Error("Unexpected authorization destination");
+    throw new Error("Unexpected sign-in destination");
   }
   return url.href;
 }
 
-export function takeGoogleRedirect() {
+export function consumeGoogleResult() {
   const query = new URLSearchParams(location.search);
-  if (!query.has("code") && !query.has("error") && !query.has("state")) return;
+  const result = query.get("google");
+  if (!result) return null;
   history.replaceState(null, "", location.pathname);
-  if (!isGoogleHost() || location.pathname !== "/") return;
-  return {
-    code: query.has("error") ? null : query.get("code"),
-    state: query.get("state"),
-  };
+  return result === "connected" ? "connected" : "failed";
 }
+export type GoogleResult = ReturnType<typeof consumeGoogleResult>;
 
-export async function finishGoogleRedirect(
-  session: Session,
-  redirect: NonNullable<ReturnType<typeof takeGoogleRedirect>>,
-) {
-  if (!session.unlocked) return "Your vault locked. Connect Google again.";
-  const { code, state } = redirect;
-  if (!code || !state) return "Google authorization was cancelled. No changes were made.";
-  const api = client(session, () => {});
-  try {
-    if (await api.connectGoogle(code, state)) return "Google Tasks and Google Calendar connected.";
-    return "Google authorization could not be confirmed.";
-  } catch (error) {
-    return message(error);
-  } finally {
-    api.dispose();
-  }
+export async function readGoogleClient(file: File) {
+  if (!file.size || file.size > 64 * 1024) throw new Error("Invalid Google web client file");
+  const data = JSON.parse(await file.text());
+  const { client_id, client_secret } = data?.web ?? {};
+  if (
+    typeof client_id !== "string" ||
+    !client_id.trim() ||
+    typeof client_secret !== "string" ||
+    !client_secret.trim()
+  )
+    throw new Error("Invalid Google web client file");
+  return { clientId: client_id.trim(), clientSecret: client_secret.trim() };
 }

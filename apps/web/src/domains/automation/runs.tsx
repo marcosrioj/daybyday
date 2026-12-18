@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocale } from "../../providers/preferences";
-import { useVault, useWrite } from "../../providers/vault";
+import { useSession, useWrite } from "../../providers/session";
 import { ListLayout } from "../../shared/layout/page-layouts";
 import type { Routine, Run } from "../../shared/types/contracts";
-import { ContextHint, SearchField, State, Status } from "../../shared/ui/controls";
+import { SearchField, State, Status } from "../../shared/ui/controls";
 
 function Execution({ run, name }: { run: Run; name?: string }) {
   const { stamp } = useLocale();
@@ -28,19 +28,9 @@ function Execution({ run, name }: { run: Run; name?: string }) {
             </>
           )}
         </small>
-        {run.status === "waiting_for_approval" && (
-          <>
-            <ContextHint>This older proposal cannot be applied to Google Tasks.</ContextHint>
-            <div className="actions mt-3">
-              <button disabled={busy} onClick={() => void write(() => api.decide(run, "reject"))}>
-                Reject
-              </button>
-            </div>
-          </>
-        )}
-        {["queued", "waiting_for_unlock"].includes(run.status) && (
+        {run.status === "queued" && (
           <div className="actions mt-3">
-            <button disabled={busy} onClick={() => void write(() => api.decide(run, "cancel"))}>
+            <button disabled={busy} onClick={() => void write(() => api.cancel(run))}>
               Cancel
             </button>
           </div>
@@ -52,28 +42,28 @@ function Execution({ run, name }: { run: Run; name?: string }) {
 }
 
 export function Runs({ routines }: { routines: Routine[] }) {
-  const { api } = useVault();
+  const { api } = useSession();
   const query = useQuery({
     queryKey: ["runs"],
     queryFn: api.runs,
     refetchInterval: 5000,
   });
   const [routineId, setRoutineId] = useState("");
-  const [approvalOnly, setApprovalOnly] = useState(false);
+  const [failuresOnly, setFailuresOnly] = useState(false);
   const [search, setSearch] = useState("");
 
   const names = new Map(routines.map((routine) => [routine.id, routine.name]));
   const term = search.trim().toLowerCase();
-  const filterCount = [term, routineId, approvalOnly].filter(Boolean).length;
+  const filterCount = [term, routineId, failuresOnly].filter(Boolean).length;
 
   function clearFilters() {
     setSearch("");
     setRoutineId("");
-    setApprovalOnly(false);
+    setFailuresOnly(false);
   }
 
   const rows = (query.data ?? []).filter((run) => {
-    if (approvalOnly && run.status !== "waiting_for_approval") return false;
+    if (failuresOnly && !["failed", "outcome_unknown"].includes(run.status)) return false;
     if (routineId && run.routineId !== routineId) return false;
     if (!term) return true;
     return [run.id, run.summary, names.get(run.routineId)].some((field) =>
@@ -103,8 +93,8 @@ export function Runs({ routines }: { routines: Routine[] }) {
               </option>
             ))}
           </select>
-          <button aria-pressed={approvalOnly} onClick={() => setApprovalOnly(!approvalOnly)}>
-            Awaiting approval
+          <button aria-pressed={failuresOnly} onClick={() => setFailuresOnly(!failuresOnly)}>
+            Failures
           </button>
           {filterCount > 0 && <button onClick={clearFilters}>Clear ({filterCount})</button>}
         </>

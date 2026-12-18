@@ -1,7 +1,6 @@
 using System.Linq.Expressions;
 using DayByDay.Automation.Business.Run.Queries.GetRunList;
 using DayByDay.Automation.Common.Persistence.DbContext;
-using DayByDay.Security.Common.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -44,7 +43,7 @@ public sealed class RunPersistenceTests
     }
 
     [Fact]
-    public async Task RunHistoryProjectsOutTheProtectedTicketBeforeReadingRows()
+    public async Task RunHistoryProjectsOutTheTicketBeforeReadingRows()
     {
         await using var db = new AutomationDbContext(
             new DbContextOptionsBuilder<AutomationDbContext>()
@@ -52,8 +51,7 @@ public sealed class RunPersistenceTests
                 .AddInterceptors(new CaptureProjection())
                 .Options
         );
-        using var vault = new Vault(TimeProvider.System);
-        var handler = new RunsGetRunListQueryHandler(db, vault);
+        var handler = new RunsGetRunListQueryHandler(db);
 
         var projection = await Assert.ThrowsAsync<ProjectionCapturedException>(() =>
             handler.Handle(new(), default)

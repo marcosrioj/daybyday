@@ -1,0 +1,59 @@
+using DayByDay.Common.Infrastructure.Telemetry;
+using DayByDay.Models.Security.Dtos.Activity;
+using DayByDay.Security.Business.Session.Activity.Abstractions;
+using DayByDay.Security.Business.Session.Activity.Commands.AppendActivity;
+using DayByDay.Security.Business.Session.Activity.Commands.FinishActivity;
+using DayByDay.Security.Business.Session.Activity.Commands.StartActivity;
+using DayByDay.Security.Business.Session.Activity.Queries.GetActivity;
+using MediatR;
+
+namespace DayByDay.Security.Business.Session.Activity.Service;
+
+internal sealed class ActivityService(ISender sender) : IActivityService
+{
+    public async Task<ActivityDto[]> List(
+        int offset,
+        int limit,
+        string? status,
+        string? action,
+        string? source,
+        Guid? interactionId,
+        CancellationToken ct
+    )
+    {
+        using var activity = FeatureTelemetry.Start("Activity.List");
+        return await sender.Send(
+            new GetActivityQuery(offset, limit, status, action, source, interactionId),
+            ct
+        );
+    }
+
+    public async Task<Guid> Append(
+        ActivityAppendRequestDto request,
+        Guid? mcpEntryId,
+        bool viaApi,
+        CancellationToken ct
+    )
+    {
+        using var activity = FeatureTelemetry.Start("Activity.Append");
+        return await sender.Send(new AppendActivityCommand(request, mcpEntryId, viaApi), ct);
+    }
+
+    public async Task<Guid> Start(string action, string target, string detail, CancellationToken ct)
+    {
+        using var activity = FeatureTelemetry.Start("Activity.Start");
+        return await sender.Send(new StartActivityCommand(action, target, detail), ct);
+    }
+
+    public async Task<bool> Finish(
+        Guid id,
+        string status,
+        string target,
+        string outcome,
+        CancellationToken ct
+    )
+    {
+        using var activity = FeatureTelemetry.Start("Activity.Finish");
+        return await sender.Send(new FinishActivityCommand(id, status, target, outcome), ct);
+    }
+}

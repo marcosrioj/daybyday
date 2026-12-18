@@ -1,3 +1,4 @@
+import { demoActivity } from "./activity";
 import { demoCalendar } from "./calendar";
 import type { TaskRecord, Session } from "../src/shared/types/contracts";
 
@@ -19,17 +20,20 @@ export function createDemo(today: string) {
   };
   const records = new Map([[sample.id, sample]]);
   const calendar = demoCalendar();
-  const session: Session = { initialized: true, unlocked: true, idleMinutes: 60, csrf: "demo" };
+  const activity = demoActivity(today);
+  const session: Session = {
+    connected: true,
+    configured: true,
+    email: "demo@example.invalid",
+    csrf: "demo",
+  };
   return async (request: Request) => {
     const url = new URL(request.url);
     const path = url.pathname;
     if (path === "/api/session") return Response.json(session);
-    if (!session.unlocked) return Response.json({}, { status: 401 });
-    if (path === "/api/session/lock") {
-      session.unlocked = false;
-      return Response.json(true);
-    }
-    if (path === "/api/session/activity") return Response.json(true);
+    if (path === "/api/mcp-access" && request.method === "GET")
+      return Response.json({ enabled: false, scopes: [], remoteEndpoint: null, keyId: null });
+    if (path === "/api/activity") return activity(request);
 
     if (path.startsWith("/api/planning/calendar")) return calendar(request);
     const tasks = "/api/planning/google-tasks";
@@ -57,12 +61,6 @@ export function createDemo(today: string) {
     }
     if (request.method === "GET") {
       switch (path) {
-        case "/api/operations/backups":
-          return Response.json({ path: "Demo", hours: 6, items: [] });
-        case "/api/mcp-access":
-          return Response.json({ enabled: false, keyId: null, scopes: [] });
-        case "/api/webauthn/status":
-          return Response.json({ enabled: false });
         case "/api/automation/routines":
         case "/api/automation/runs":
           return Response.json([]);

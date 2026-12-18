@@ -1,13 +1,11 @@
-using DayByDay.Automation.Business.Run.Models;
 using DayByDay.Automation.Common.Persistence.DbContext;
 using DayByDay.Models.Automation.Dtos.Run;
-using DayByDay.Security.Common.Domain;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Automation.Business.Run.Queries.GetRunList;
 
-public sealed class RunsGetRunListQueryHandler(AutomationDbContext db, Vault vault)
+public sealed class RunsGetRunListQueryHandler(AutomationDbContext db)
     : IRequestHandler<RunsGetRunListQuery, RunDto[]>
 {
     public async Task<RunDto[]> Handle(RunsGetRunListQuery query, CancellationToken ct)
@@ -34,7 +32,7 @@ public sealed class RunsGetRunListQueryHandler(AutomationDbContext db, Vault vau
                 run.ScheduledUtc,
                 run.FinishedUtc,
                 run.Status,
-                run.Result == null ? "" : vault.Decrypt<Outcome>($"result/{run.Id}", run.Result).Summary
+                run.Result ?? ""
             ))
             .ToArray();
     }

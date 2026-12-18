@@ -13,8 +13,6 @@ namespace DayByDay.Tools.Integrations;
 internal enum AccountProvider
 {
     Google,
-    OneDrive,
-    OneDriveRead,
     ChatGpt,
 }
 
@@ -37,10 +35,8 @@ internal sealed class Authorization(AccountProvider provider, string clientId, T
     internal const string Dynamic = "dynamic_agent_client";
     internal const string GoogleScopes =
         "https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/calendar.events.readonly";
-    internal const string OneDriveScope = "Files.ReadWrite";
     private const string ChatScopes =
         "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
-    private const string Microsoft = "https://login.microsoftonline.com/consumers/oauth2/v2.0/";
 
     private static string Random() => Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
 
@@ -54,8 +50,6 @@ internal sealed class Authorization(AccountProvider provider, string clientId, T
         provider switch
         {
             AccountProvider.Google => GoogleScopes,
-            AccountProvider.OneDrive => OneDriveScope,
-            AccountProvider.OneDriveRead => "Files.Read",
             _ => ChatScopes,
         };
 
@@ -63,8 +57,6 @@ internal sealed class Authorization(AccountProvider provider, string clientId, T
         provider switch
         {
             AccountProvider.Google => "http://127.0.0.1:1461/",
-            AccountProvider.OneDrive or AccountProvider.OneDriveRead =>
-                "http://127.0.0.1:1462/onedrive/callback",
             _ => "http://127.0.0.1:1455/auth/callback",
         };
 
@@ -73,7 +65,6 @@ internal sealed class Authorization(AccountProvider provider, string clientId, T
         var endpoint = provider switch
         {
             AccountProvider.Google => "https://accounts.google.com/o/oauth2/v2/auth",
-            AccountProvider.OneDrive or AccountProvider.OneDriveRead => Microsoft + "authorize",
             _ => Issuer + "/api/accounts/authorize",
         };
         var query = HttpUtility.ParseQueryString("");
@@ -158,7 +149,6 @@ internal sealed class Authorization(AccountProvider provider, string clientId, T
         var url = provider switch
         {
             AccountProvider.Google => "https://oauth2.googleapis.com/token",
-            AccountProvider.OneDrive or AccountProvider.OneDriveRead => Microsoft + "token",
             _ => Issuer + "/api/accounts/oauth/token",
         };
         var form = new Dictionary<string, string>

@@ -1,10 +1,10 @@
 import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Temporal } from "@js-temporal/polyfill";
-import { toast } from "sonner";
-import { useVault } from "../providers/vault";
+import { useSession } from "../providers/session";
 import { useLocale } from "../providers/preferences";
-import { localInterface, type Page } from "../shared/constants/app";
+import type { Page } from "../shared/constants/app";
+import type { GoogleResult } from "../platform/google";
 import type { Entry } from "../shared/types/contracts";
 import { Dialog, State } from "../shared/ui/controls";
 import { ThemePicker } from "../shared/ui/theme-picker";
@@ -23,39 +23,38 @@ const Settings = lazy(() =>
   import("../domains/settings/settings").then((mod) => ({ default: mod.Settings })),
 );
 
+const Activity = lazy(() =>
+  import("../domains/activity/activity").then((mod) => ({ default: mod.ActivityPage })),
+);
+
 function useWorkspaceData() {
-  const { api } = useVault();
+  const { api } = useSession();
   const query = useTasks();
   const tasks = query.isSuccess && query.data.connected ? query.data : null;
   const items = tasks ? taskItems(tasks) : [];
   const lists = tasks?.lists ?? [];
   const routines = useQuery({ queryKey: ["routines"], queryFn: api.routines });
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs });
-  const backup = useQuery({ queryKey: ["backups"], queryFn: api.backups, enabled: localInterface });
-  return { lists, items, routines, runs, backup };
+  return { lists, items, routines, runs };
 }
 
-export function Workspace({ googleFeedback }: { googleFeedback: string }) {
+export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
   const { zone, date } = useLocale();
-  const [page, setPage] = useState<Page>(googleFeedback ? "settings" : "today");
-  const [section, setSection] = useState(googleFeedback ? "Integrations" : "Preferences");
+  const [page, setPage] = useState<Page>(googleResult ? "settings" : "today");
+  const [feedback, setFeedback] = useState<GoogleResult>(googleResult);
   const [modal, setModal] = useState<"search" | "alerts" | null>(null);
   const [editor, setEditor] = useState<Entry | null>(null);
   const [, tick] = useState(0);
   const main = useRef<HTMLElement>(null);
   const today = Temporal.Now.plainDateISO(zone).toString();
-  const { lists, items, routines, runs, backup } = useWorkspaceData();
+  const { lists, items, routines, runs } = useWorkspaceData();
 
   const focusOnNavigation = useRef(false);
 
-  useEffect(() => {
-    if (googleFeedback) toast(googleFeedback);
-  }, [googleFeedback]);
-
-  function go(target: Page, backup = false) {
+  function go(target: Page) {
     focusOnNavigation.current = true;
     setPage(target);
-    setSection(backup ? "Backups" : "Preferences");
+    setFeedback(null);
     setModal(null);
     setEditor(null);
   }
@@ -87,28 +86,21 @@ export function Workspace({ googleFeedback }: { googleFeedback: string }) {
     };
   }, []);
 
-  const approval = runs.data?.filter((run) => run.status === "waiting_for_approval").length ?? 0;
   const failure =
     runs.data?.filter((run) => ["failed", "outcome_unknown"].includes(run.status)).length ?? 0;
-  const backupError = backup.isError || backup.data?.items[0]?.status === "failed";
-  const hasAlerts = approval > 0 || failure > 0 || backupError || runs.isError;
+  const hasAlerts = failure > 0 || runs.isError;
   const alerts = (
     <div className="actions">
-      {approval > 0 && <button onClick={() => go("runs")}>Awaiting approval · {approval}</button>}
       {failure > 0 && (
         <button onClick={() => go("runs")}>Review failures or uncertain results · {failure}</button>
       )}
-      {backupError && <button onClick={() => go("settings", true)}>Review backup failure</button>}
       {runs.isError && <button onClick={() => go("runs")}>Check runs</button>}
       {!hasAlerts && <p>No notifications.</p>}
     </div>
   );
 
   const planning = {
-    connect: () => {
-      go("settings");
-      setSection("Integrations");
-    },
+    connect: () => go("settings"),
     lists,
     items,
     today,
@@ -129,19 +121,15 @@ export function Workspace({ googleFeedback }: { googleFeedback: string }) {
         );
       case "runs":
         return <Runs routines={routines.data ?? []} />;
+      case "activity":
+        return <Activity />;
       case "settings":
-        return <Settings key={section} initial={section} />;
+        return <Settings feedback={feedback} dismiss={() => setFeedback(null)} />;
       default:
         return (
           <>
             {page === "today" ? (
-              <Today
-                {...planning}
-                go={go}
-                routines={routines.data ?? []}
-                runs={runs.data ?? []}
-                backupAvailable={!!backup.data}
-              />
+              <Today {...planning} go={go} routines={routines.data ?? []} runs={runs.data ?? []} />
             ) : (
               <TaskContent connect={planning.connect}>
                 <Catalog key={page} {...planning} page={page} />

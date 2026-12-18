@@ -1,4 +1,3 @@
-// The illustration contains no calendar data from the vault.
 export function PlannerBlueprint() {
   return (
     <div className="blueprint" aria-hidden="true">

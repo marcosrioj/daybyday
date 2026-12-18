@@ -14,7 +14,6 @@ internal sealed class RoutineRowConfiguration : IEntityTypeConfiguration<Routine
         builder.HasKey(row => row.Id).HasName("routines_pkey");
         builder.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(row => row.Version).HasColumnName("version").IsConcurrencyToken();
-        builder.Property(row => row.Definition).HasColumnName("definition");
-        builder.Property(row => row.Snapshot).HasColumnName("snapshot");
+        builder.Property(row => row.Definition).HasColumnName("schedule");
     }
 }

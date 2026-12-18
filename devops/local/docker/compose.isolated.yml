@@ -1,5 +1,0 @@
-# Offline maintenance and disposable restores must not open host database ports.
-services:
-  postgres:
-    networks: !override [local]
-    ports: !reset []

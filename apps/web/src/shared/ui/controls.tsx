@@ -7,8 +7,7 @@ import {
   type ButtonHTMLAttributes,
   type ReactNode,
 } from "react";
-import { X, LockKeyhole, RefreshCw, Search } from "lucide-react";
-import { useVault } from "../../providers/vault";
+import { X, RefreshCw, Search } from "lucide-react";
 import { zones } from "../constants/app";
 export function Mark() {
   return (
@@ -66,14 +65,6 @@ export function ZonePicker({ zone, onChange }: { zone: string; onChange: (zone: 
     </label>
   );
 }
-export function Lock() {
-  const { lock } = useVault();
-  return (
-    <IconButton label="Lock" onClick={lock}>
-      <LockKeyhole />
-    </IconButton>
-  );
-}
 export function Dialog({
   title,
   close,
@@ -104,7 +95,6 @@ export function Dialog({
       <div className="bar">
         <h2 id={id}>{title}</h2>
         <div className="actions">
-          <Lock />
           <IconButton label="Close" onClick={close}>
             <X />
           </IconButton>
@@ -187,8 +177,8 @@ const statuses = new Map([
   ["running", ["Running", "blue"]],
   ["completed", ["Completed", "green"]],
   ["failed", ["Failed", "red"]],
-  ["waiting_for_unlock", ["Waiting for unlock", "amber"]],
-  ["waiting_for_approval", ["Waiting for approval", "amber"]],
+  ["started", ["Started", "blue"]],
+  ["succeeded", ["Succeeded", "green"]],
   ["cancelled", ["Cancelled", ""]],
   ["rejected", ["Rejected", ""]],
   ["outcome_unknown", ["Outcome uncertain", "amber"]],

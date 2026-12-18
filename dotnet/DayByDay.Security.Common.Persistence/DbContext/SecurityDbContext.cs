@@ -14,9 +14,7 @@ public sealed class SecurityDbContext(DbContextOptions<SecurityDbContext> option
     public static void ConfigurePostgres(NpgsqlDbContextOptionsBuilder options) =>
         options.MigrationsHistoryTable("ef_migrations", "security");
 
-    public DbSet<Owner> Owners => Set<Owner>();
-    public DbSet<McpGrant> McpGrants => Set<McpGrant>();
-    public DbSet<AuditEntry> Audit => Set<AuditEntry>();
+    public DbSet<ActivityEntry> Activity => Set<ActivityEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

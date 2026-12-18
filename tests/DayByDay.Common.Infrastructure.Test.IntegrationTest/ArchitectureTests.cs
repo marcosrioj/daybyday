@@ -2,7 +2,6 @@ using System.Reflection;
 using System.Xml.Linq;
 using DayByDay.Api.Host.Extensions;
 using DayByDay.Api.Host.Middleware;
-using DayByDay.Planning.Business.TaskItem.Queries;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
@@ -141,7 +140,7 @@ public sealed class ArchitectureTests
             Assert.DoesNotMatch(directDatabaseCall, File.ReadAllText(file));
         }
 
-        foreach (var module in new[] { "Security", "Planning", "Automation", "Operations" })
+        foreach (var module in new[] { "Security", "Automation" })
         {
             var folder = Path.Combine(Source, $"DayByDay.{module}.Common.Persistence", "Migrations");
             Assert.True(File.Exists(Path.Combine(folder, $"{module}DbContextModelSnapshot.cs")));
@@ -292,14 +291,8 @@ public sealed class ArchitectureTests
                     method.GetCustomAttributes<ProducesResponseTypeAttribute>(),
                     attribute => attribute.StatusCode is >= 200 and < 300
                 );
-                // These POSTs return a preview or authentication challenge.
-                if (
-                    (controller.Name, route.Template)
-                    is
-                        ("RoutineController", "preview")
-                        or
-                        ("WebAuthnController", "options" or "register-options")
-                )
+                // These POSTs return a preview.
+                if ((controller.Name, route.Template) is ("RoutineController", "preview"))
                 {
                     continue;
                 }
@@ -347,12 +340,11 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
-    public void QueriesDoNotWriteAndPlanningReadsUseBoundedProjections()
+    public void QueriesDoNotWriteAndActivityReadsUseBoundedProjections()
     {
         var handlers = Features
             .SelectMany(a => a.GetTypes())
             .Where(t => t.Name.EndsWith("QueryHandler", StringComparison.Ordinal))
-            .Append(typeof(TaskPageReader))
             .ToArray();
         Assert.NotEmpty(handlers);
         foreach (var handler in handlers)
@@ -362,7 +354,7 @@ public sealed class ArchitectureTests
                 @"(?i)\b(insert into|delete from|update \w+\.|SaveChanges(?:Async)?|ExecuteNonQueryAsync)\b",
                 source
             );
-            if (!source.Contains("PlanningDbContext"))
+            if (!source.Contains("SecurityDbContext"))
             {
                 continue;
             }

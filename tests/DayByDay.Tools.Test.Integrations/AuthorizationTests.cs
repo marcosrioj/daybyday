@@ -46,7 +46,7 @@ public sealed class AuthorizationTests
     [Fact]
     public void DecliningConsumesTheAttempt()
     {
-        var login = new Authorization(AccountProvider.OneDrive, "id", TimeProvider.System);
+        var login = new Authorization(AccountProvider.Google, "id", TimeProvider.System);
         var state = HttpUtility.ParseQueryString(login.Start(default).Query)["state"];
         var callback = login.Callback + "?state=" + state;
         Assert.Equal(
@@ -137,15 +137,11 @@ public sealed class AuthorizationTests
         Assert.False(ProviderHttp.IsPublic(IPAddress.Parse(ip)));
 
     [Theory]
-    [InlineData("http://caldav.icloud.com/")]
-    [InlineData("https://caldav.icloud.com.invalid/")]
-    [InlineData("https://foo@p01-caldav.icloud.com/")]
-    [InlineData("https://127.0.0.1/")]
-    [InlineData("https://x.1drv.com:444/")]
-    [InlineData("https://x.1drv.com.invalid/")]
-    public void RefusesUnsafeTargets(string address)
-    {
-        Assert.Throws<ProviderError>(() => ProviderHttp.Validate(new Uri(address), true));
-        Assert.Throws<ProviderError>(() => ProviderHttp.Validate(new Uri(address)));
-    }
+    [InlineData("api.openai.com.invalid")]
+    [InlineData("www.googleapis.com.invalid")]
+    [InlineData("localhost")]
+    [InlineData("127.0.0.1")]
+    [InlineData("accounts.google.com")]
+    [InlineData("example.com")]
+    public void RefusesUnrecognizedDestinations(string host) => Assert.False(ProviderHttp.AllowedHost(host));
 }

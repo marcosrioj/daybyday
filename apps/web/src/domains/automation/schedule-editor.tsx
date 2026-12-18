@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { CalendarClock, Save } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
-import { useWrite } from "../../providers/vault";
+import { useWrite } from "../../providers/session";
 import type { Routine } from "../../shared/types/contracts";
 import { Dialog, ZonePicker } from "../../shared/ui/controls";
 

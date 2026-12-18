@@ -2,18 +2,18 @@ import { useUndo } from "./undo";
 import { useState, type FormEvent } from "react";
 import { CalendarClock, Check, ChevronRight, Circle, Plus, TimerReset } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
-import { useWrite } from "../../providers/vault";
+import { useWrite } from "../../providers/session";
 import { IconButton } from "../../shared/ui/controls";
 import type { Entry, CalendarRecord, Item, TaskList } from "../../shared/types/contracts";
 import { overlaps, shift, dayOf } from "../../shared/lib/time";
 import { createItem } from "./items";
 
 export type PlanningProps = {
+  connect: () => void;
   items: Item[];
   today: string;
   open: (item: Entry) => void;
   lists: TaskList[];
-  connect: () => void;
 };
 type CalendarProps = Pick<PlanningProps, "today" | "open">;
 

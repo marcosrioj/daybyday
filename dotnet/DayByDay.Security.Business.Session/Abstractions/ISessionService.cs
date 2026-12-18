@@ -4,10 +4,8 @@ namespace DayByDay.Security.Business.Session.Abstractions;
 
 public interface ISessionService
 {
-    Task<SessionDto> Get(string? sessionToken, string csrf, CancellationToken ct);
-    Task<(string SessionToken, string McpKey)> Setup(SessionSetupRequestDto request, CancellationToken ct);
-    Task<string> Unlock(SessionUnlockRequestDto request, CancellationToken ct);
-    Task<bool> Change(SessionChangeRequestDto request, CancellationToken ct);
-    Task<bool> Lock(CancellationToken ct);
-    Task<bool> Activity(string? sessionToken, CancellationToken ct);
+    Task<SessionDto> Get(string csrf, CancellationToken ct);
+    Task<string> Begin(GoogleClientRequestDto client, string browser, CancellationToken ct);
+    Task<bool> Complete(string browser, string state, string code, CancellationToken ct);
+    Task<bool> Disconnect(CancellationToken ct);
 }

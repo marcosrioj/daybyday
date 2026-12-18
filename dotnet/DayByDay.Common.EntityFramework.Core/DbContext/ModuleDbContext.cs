@@ -19,12 +19,12 @@ public abstract class ModuleDbContext(DbContextOptions options, string schema)
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        // The backup compatibility marker has its own lifecycle, independent of EF migration IDs.
+        // The database format marker has its own lifecycle, independent of EF migration IDs.
         var marker = modelBuilder.Entity<SchemaVersion>();
         marker.ToTable("migrations", schema);
         marker.HasKey(entry => entry.Version).HasName("migrations_pkey");
         marker.Property(entry => entry.Version).HasColumnName("version").ValueGeneratedNever();
-        marker.HasData(new SchemaVersion { Version = 1 });
+        marker.HasData(new SchemaVersion { Version = 2 });
 
         var history = modelBuilder.Entity<MigrationEntry>();
         history.ToTable("ef_migrations", schema, table => table.ExcludeFromMigrations());
@@ -34,7 +34,6 @@ public abstract class ModuleDbContext(DbContextOptions options, string schema)
 
         modelBuilder.Entity<LockResult>().HasNoKey().ToView((string?)null);
         modelBuilder.HasDbFunction(() => AdvisoryLock(default)).HasName("pg_advisory_xact_lock").IsBuiltIn();
-        modelBuilder.HasDbFunction(() => RotationLock()).HasSchema("security").HasName("lock_for_rotation");
     }
 
     private sealed class LockResult
@@ -44,21 +43,11 @@ public abstract class ModuleDbContext(DbContextOptions options, string schema)
 
     private IQueryable<LockResult> AdvisoryLock(long key) => FromExpression(() => AdvisoryLock(key));
 
-    private IQueryable<LockResult> RotationLock() => FromExpression(() => RotationLock());
-
     public async Task AcquireLock(long key, CancellationToken ct)
     {
         if (Database.CurrentTransaction == null || !await AdvisoryLock(key).AnyAsync(ct))
         {
             throw new InvalidOperationException("A transaction lock is required.");
-        }
-    }
-
-    public async Task RequireOfflineRotation(CancellationToken ct)
-    {
-        if (Database.CurrentTransaction == null || !await RotationLock().AnyAsync(ct))
-        {
-            throw new InvalidOperationException("Key rotation requires an offline installation.");
         }
     }
 }

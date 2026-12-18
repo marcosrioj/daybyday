@@ -1,80 +1,31 @@
-import { useEffect, useState, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
+import { Workspace } from "./app/workspace";
 import { UndoProvider } from "./domains/planning/undo";
 import { PreferencesProvider, usePreferences } from "./providers/preferences";
-import { VaultProvider } from "./providers/vault";
-import { Access } from "./domains/security/access";
-import { NewMcpKey } from "./domains/security/mcp-dialogs";
-import { takeGoogleRedirect, finishGoogleRedirect } from "./platform/google";
-import { getSession } from "./platform/api";
-import type { Session } from "./shared/types/contracts";
-import { State } from "./shared/ui/controls";
+import { SessionProvider } from "./providers/session";
+import { consumeGoogleResult } from "./platform/google";
 import "./css/app.css";
 
-let googleRedirect = takeGoogleRedirect();
-const Workspace = lazy(() => import("./app/workspace").then((mod) => ({ default: mod.Workspace })));
+const googleResult = consumeGoogleResult();
+const queries = new QueryClient({
+  defaultOptions: {
+    queries: { retry: false, refetchInterval: 30_000, staleTime: 5000 },
+  },
+});
+
 function App() {
   const { theme } = usePreferences();
-  const [googleFeedback, setGoogleFeedback] = useState("");
-  const [session, setSession] = useState<Session>();
-  const [initialMcpKey, setInitialMcpKey] = useState<string>();
-  const [error, setError] = useState(false);
-  const [failed, setFailed] = useState(false);
-  function refresh() {
-    setError(false);
-    const redirect = googleRedirect;
-    googleRedirect = undefined;
-    void getSession()
-      .then(async (current) => {
-        if (redirect) {
-          setGoogleFeedback(await finishGoogleRedirect(current, redirect));
-          return getSession();
-        }
-        return current;
-      })
-      .then(setSession)
-      .catch(() => setError(true));
-  }
-  useEffect(refresh, []);
-  if (!session)
-    return (
-      <main className="entry">
-        <State pending={!error} error={error} retry={refresh} />
-      </main>
-    );
-  if (!session.unlocked)
-    return (
-      <Access
-        session={session}
-        open={(next, key) => {
-          setFailed(false);
-          setInitialMcpKey(key);
-          setSession(next);
-        }}
-        failed={failed}
-      />
-    );
   return (
-    <VaultProvider
-      session={session}
-      close={(failed) => {
-        setFailed(Boolean(failed));
-        setGoogleFeedback("");
-        setInitialMcpKey(undefined);
-        setSession({ ...session, unlocked: false, csrf: "" });
-      }}
-    >
-      <Suspense fallback={<State pending error={false} retry={refresh} />}>
+    <QueryClientProvider client={queries}>
+      <SessionProvider>
         <UndoProvider>
-          <Workspace googleFeedback={googleFeedback} />
+          <Workspace googleResult={googleResult} />
         </UndoProvider>
-      </Suspense>
-      {initialMcpKey && (
-        <NewMcpKey initial secret={initialMcpKey} close={() => setInitialMcpKey(undefined)} />
-      )}
-      <Toaster theme={theme} position="bottom-right" closeButton />
-    </VaultProvider>
+        <Toaster theme={theme} position="bottom-right" closeButton />
+      </SessionProvider>
+    </QueryClientProvider>
   );
 }
 

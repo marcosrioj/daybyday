@@ -1,0 +1,61 @@
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Models.Security.Dtos.Activity;
+using DayByDay.Security.Common.Persistence.DbContext;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace DayByDay.Security.Business.Session.Activity.Queries.GetActivity;
+
+internal sealed class GetActivityQueryHandler(SecurityDbContext db)
+    : IRequestHandler<GetActivityQuery, ActivityDto[]>
+{
+    public async Task<ActivityDto[]> Handle(GetActivityQuery query, CancellationToken ct)
+    {
+        if (
+            query.Offset < 0
+            || query.Limit is < 1 or > 100
+            || query.Source is not (null or "mcp" or "web" or "api")
+            || query.Status is not (null or "started" or "succeeded" or "failed" or "cancelled")
+            || query.Action is { Length: 0 or > 64 }
+            || query.Action?.Contains('\0') == true
+            || query.InteractionId == Guid.Empty
+        )
+        {
+            throw new ApiErrorException("invalid_activity_filter");
+        }
+        var rows = db.Activity.AsNoTracking();
+        if (query.Source != null)
+        {
+            rows = rows.Where(row => row.Source == query.Source);
+        }
+        if (query.Status != null)
+        {
+            rows = rows.Where(row => row.Status == query.Status);
+        }
+        if (query.Action != null)
+        {
+            rows = rows.Where(row => row.Action == query.Action);
+        }
+        if (query.InteractionId is Guid id)
+        {
+            rows = rows.Where(row => row.Id == id || row.InteractionId == id);
+        }
+        return await rows.OrderByDescending(row => row.StartedUtc)
+            .ThenByDescending(row => row.Id)
+            .Skip(query.Offset)
+            .Take(query.Limit)
+            .Select(row => new ActivityDto(
+                row.Id,
+                row.InteractionId,
+                row.Source,
+                row.Action,
+                row.Status,
+                row.Target,
+                row.Detail,
+                row.Outcome,
+                row.StartedUtc,
+                row.FinishedUtc
+            ))
+            .ToArrayAsync(ct);
+    }
+}

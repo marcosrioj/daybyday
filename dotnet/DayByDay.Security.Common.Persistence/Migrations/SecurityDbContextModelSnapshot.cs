@@ -16,7 +16,7 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218040105_ReplaceLegacyGrant";
+    public override string LastMigrationId => "20261218171319_GoogleOwnerActivity";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -70,88 +70,83 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                 b.HasData(
                     new
                     {
-                        Version = 1
+                        Version = 2
                     });
             });
 
-        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.AuditEntry", b =>
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.ActivityEntry", b =>
             {
                 b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
                     .HasColumnType("uuid")
-                    .HasColumnName("id")
-                    .HasDefaultValueSql("gen_random_uuid()");
+                    .HasColumnName("id");
 
-                b.Property<Guid>("Correlation")
-                    .HasColumnType("uuid")
-                    .HasColumnName("correlation");
+                b.Property<string>("Action")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("action");
 
-                b.Property<DateTimeOffset?>("OccurredUtc")
-                    .ValueGeneratedOnAdd()
+                b.Property<string>("Detail")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("detail");
+
+                b.Property<DateTimeOffset?>("FinishedUtc")
                     .HasColumnType("timestamp with time zone")
-                    .HasColumnName("occurred_utc")
-                    .HasDefaultValueSql("now()");
+                    .HasColumnName("finished_utc");
+
+                b.Property<Guid?>("InteractionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("interaction_id");
 
                 b.Property<string>("Outcome")
                     .IsRequired()
-                    .HasColumnType("text")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
                     .HasColumnName("outcome");
 
-                b.Property<string>("Scope")
+                b.Property<string>("Source")
                     .IsRequired()
-                    .HasColumnType("text")
-                    .HasColumnName("scope");
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("source");
+
+                b.Property<DateTimeOffset>("StartedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("started_utc");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("status");
+
+                b.Property<string>("Target")
+                    .IsRequired()
+                    .HasMaxLength(2048)
+                    .HasColumnType("character varying(2048)")
+                    .HasColumnName("target");
 
                 b.HasKey("Id")
-                    .HasName("audit_pkey");
+                    .HasName("activity_pkey");
 
-                b.HasIndex("OccurredUtc")
-                    .HasDatabaseName("audit_time");
+                b.HasIndex("InteractionId")
+                    .HasDatabaseName("activity_interaction");
 
-                b.ToTable("audit", "security");
+                b.HasIndex("StartedUtc", "Id")
+                    .HasDatabaseName("activity_time");
+
+                b.ToTable("activity", "security");
             });
 
-        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.McpGrant", b =>
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.ActivityEntry", b =>
             {
-                b.Property<bool>("Singleton")
-                    .HasColumnType("boolean")
-                    .HasDefaultValue(true)
-                    .HasColumnName("singleton");
-
-                b.Property<byte[]>("GrantData")
-                    .IsRequired()
-                    .HasColumnType("bytea")
-                    .HasColumnName("grant_data");
-
-                b.HasKey("Singleton")
-                    .HasName("mcp_grants_pkey");
-
-                b.ToTable("mcp_grants", "security", t =>
-                    {
-                        t.HasCheckConstraint("mcp_grants_singleton_check", "singleton");
-                    });
-            });
-
-        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.Owner", b =>
-            {
-                b.Property<bool>("Singleton")
-                    .HasColumnType("boolean")
-                    .HasDefaultValue(true)
-                    .HasColumnName("singleton");
-
-                b.Property<byte[]>("Envelope")
-                    .IsConcurrencyToken()
-                    .IsRequired()
-                    .HasColumnType("bytea")
-                    .HasColumnName("envelope");
-
-                b.HasKey("Singleton")
-                    .HasName("owner_pkey");
-
-                b.ToTable("owner", "security", t =>
-                    {
-                        t.HasCheckConstraint("owner_singleton_check", "singleton");
-                    });
+                b.HasOne("DayByDay.Security.Common.Persistence.Entities.ActivityEntry", null)
+                    .WithMany()
+                    .HasForeignKey("InteractionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("activity_interaction_fk");
             });
 #pragma warning restore 612, 618
     }

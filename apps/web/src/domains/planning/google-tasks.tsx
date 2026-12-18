@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { useVault } from "../../providers/vault";
+import { useSession } from "../../providers/session";
 import { message } from "../../platform/api";
 
 export function useTasks(enabled = true) {
-  const { api } = useVault();
+  const { api } = useSession();
   return useQuery({
     queryKey: ["google-tasks"],
     queryFn: ({ signal }) => api.tasks(signal),
@@ -14,7 +14,7 @@ export function useTasks(enabled = true) {
   });
 }
 
-export function TaskContent({ connect, children }: { connect: () => void; children: ReactNode }) {
+export function TaskContent({ children, connect }: { children: ReactNode; connect: () => void }) {
   const query = useTasks();
   if (query.isPending) return <p role="status">Loading Google Tasks…</p>;
   if (query.isError || !query.data.connected) {
@@ -23,11 +23,11 @@ export function TaskContent({ connect, children }: { connect: () => void; childr
         {query.isError ? (
           <p role="alert">{message(query.error)}</p>
         ) : (
-          <p>Connect your Google account to see your tasks and calendar.</p>
+          <p>Connect Google in Settings to view and edit your tasks.</p>
         )}
         <div className="actions">
           <button className="primary" onClick={connect}>
-            Google settings
+            Open Google settings
           </button>
           <button disabled={query.isFetching} onClick={() => void query.refetch()}>
             Refresh

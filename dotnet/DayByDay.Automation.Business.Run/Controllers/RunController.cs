@@ -20,15 +20,7 @@ public sealed class RunController(IRunService service) : ControllerBase
         CancellationToken ct
     ) => Accepted(await service.Request(id, request, ct));
 
-    [HttpPost("runs/{id:guid}/approve")]
-    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
-    public Task<bool> Approve(Guid id, CancellationToken ct) => service.Approve(id, ct);
-
     [HttpPost("runs/{id:guid}/cancel")]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]
     public Task<bool> Cancel(Guid id, CancellationToken ct) => service.Cancel(id, ct);
-
-    [HttpPost("runs/{id:guid}/reject")]
-    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
-    public Task<bool> Reject(Guid id, CancellationToken ct) => service.Reject(id, ct);
 }

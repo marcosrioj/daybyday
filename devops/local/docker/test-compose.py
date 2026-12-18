@@ -1,733 +1,379 @@
-"""Destructive only to its own random test project. Requires local Docker."""
+"""Exercise the built images using one temporary Compose project and synthetic credentials."""
 
-import base64
-import errno
-import http.cookiejar
+import argparse
+import http.client
 import json
 import os
-import re
-import secrets
-import select
-import socket
 import ssl
-import subprocess
+import tempfile
 import time
-import urllib.error
-import urllib.request
 import uuid
 from pathlib import Path
 
 import cli
 
-ORIGIN = "https://localhost:7443"
-SETUP_OPTION = b"Choose a setup option [0]"
-REPLACE_CODE = b"Generate a replacement setup code?"
-NEW_KIT = b"Generate a new recovery kit and setup code?"
-NEW_PHRASE = b"Enter a new kit passphrase"
-REPEAT_PHRASE = b"Repeat the new kit passphrase"
-OPEN_KIT = b"Enter the kit passphrase for recovery.dby"
+PORT = 17443
+AUTHORITY = "localhost:7443"
+MCP_PORT = 18081
+MCP_HOST = "mcp.example.com"
+SCOPES = tuple(
+    f"{name}:{mode}"
+    for name in ("planning", "activity", "automation")
+    for mode in ("read", "write")
+)
 
 
-def expect_setup_rejection(option, folder, *hints):
-    # An invalid request must fail before a confirmation prompt.
-    master, slave = os.openpty()
-    try:
-        result = subprocess.run(
-            [cli.REPO / "daybyday", "setup-code", option, folder],
-            timeout=10,
-            stdin=slave,
-            stdout=slave,
-            stderr=slave,
-            start_new_session=True,
+class Client:
+    def __init__(self, home):
+        self.tls = ssl.create_default_context(cafile=str(home / "app/ca.crt"))
+        self.key = None
+        self.csrf = None
+
+    def browser(self, path, body=None, *, method=None, status=200):
+        return self.request(
+            path,
+            body,
+            method=method,
+            status=status,
+            headers={
+                "Origin": f"https://{AUTHORITY}",
+                "Cookie": "__Host-Anti=" + self.csrf,
+                "X-CSRF": self.csrf,
+            },
         )
-        os.set_blocking(master, False)
-        output = os.read(master, 8192)
+
+    def issue(self, scopes):
+        previous = self.request("/api/mcp-access")
+        draft = {"scopes": scopes, "expectedKeyId": previous["keyId"]}
+        self.key = self.browser("/api/mcp-access", draft)
+        status = self.request("/api/mcp-access")
         cli.check(
-            result.returncode != 0
-            and REPLACE_CODE not in output
-            and NEW_KIT not in output
-            and all(hint in output for hint in hints),
-            f"Expected setup-code {option} rejection.",
+            status["enabled"]
+            and sorted(status["scopes"]) == sorted(scopes)
+            and status["keyId"] != previous["keyId"]
+            and self.key not in json.dumps(status),
+            "Key status mismatch or secret disclosure.",
         )
-    finally:
-        os.close(slave)
-        os.close(master)
+        self.browser("/api/mcp-access", draft, status=409)
+        return status["keyId"]
 
-
-def terminal(home, command, answers, *, hidden=(), timeout=30):
-    # A separate session keeps getpass on this disposable terminal even when the caller has a TTY.
-    master, slave = os.openpty()
-    prompts = iter(answers)
-    expected = next(prompts, None)
-    output = bytearray()
-    offset = 0
-    try:
-        with subprocess.Popen(
-            command,
-            env={**os.environ, "DAY_HOME": str(home)},
-            stdin=slave,
-            stdout=slave,
-            stderr=slave,
-            start_new_session=True,
-        ) as process:
-            os.close(slave)
-            slave = None
-            try:
-                while True:
-                    step = expected[0].decode() if expected else "completion"
-                    cli.check(
-                        select.select([master], [], [], timeout)[0],
-                        f"Command timed out before {step}.",
-                    )
-                    try:
-                        block = os.read(master, 8192)
-                    except OSError as error:
-                        if error.errno == errno.EIO:  # Linux closes a PTY with EIO.
-                            break
-                        raise
-                    if not block:
-                        break
-                    output.extend(block)
-                    for question in (
-                        SETUP_OPTION,
-                        REPLACE_CODE,
-                        NEW_KIT,
-                        NEW_PHRASE,
-                        REPEAT_PHRASE,
-                        OPEN_KIT,
-                    ):
-                        cli.check(
-                            question not in output
-                            or any(prompt == question for prompt, _ in answers),
-                            "Unexpected setup or kit prompt.",
-                        )
-                    if REPLACE_CODE in output:
-                        cli.check(
-                            b"Verified the vault recovery key"
-                            in output[: output.index(REPLACE_CODE)],
-                            "Asked for replacement before verifying the key.",
-                        )
-                    if expected and expected[0] in output[offset:]:
-                        os.write(master, (str(expected[1]) + "\n").encode())
-                        offset = len(output)
-                        expected = next(prompts, None)
-                if process.wait(timeout=10) or expected is not None:
-                    reason = next(
-                        (
-                            hint
-                            for hint in (
-                                "Port 7443 is in use",
-                                "Check Docker",
-                                "Setup cancelled",
-                                "Release preparation failed",
-                                "Command interrupted",
-                                "configuration error",
-                                "Some services stopped",
-                                "Incorrect kit passphrase",
-                                "cannot load cryptography",
-                            )
-                            if hint.encode() in output
-                        ),
-                        "unexpected output",
-                    )
-                    step = expected[0].decode() if expected else "completion"
-                    raise SystemExit(f"Command failed before {step} ({reason}).")
-            finally:
-                if process.poll() is None:
-                    process.kill()
-    finally:
-        if slave is not None:
-            os.close(slave)
-        os.close(master)
-    cli.check(
-        all(secret not in output for secret in hidden) and b"AGE-SECRET-KEY-" not in output,
-        "Command disclosed a credential or recovery secret.",
-    )
-    return output
-
-
-def launch_release(home, answers, *, hidden=()):
-    output = terminal(home, [cli.REPO / "setup.sh"], answers, hidden=hidden, timeout=600)
-    cli.check(b"Open https://localhost:7443" in output, "Missing startup confirmation.")
-    cli.check(
-        b"Local MCP running at https://localhost:7443/api/mcp" in output,
-        "Missing MCP readiness check.",
-    )
-    cli.check(
-        not re.search(rb"(?m)^[A-Za-z0-9+/]{43}=\r?$", output), "Setup displayed a recovery key."
-    )
-    code = re.search(rb"Setup code \(64 characters, shown once\)\r?\n([0-9a-f]{64})\r?\n", output)
-    return code[1].decode() if code else None
-
-
-def show_key(home, kit, passphrase):
-    bundle = kit / "recovery.dby"
-    cli.check(list(kit.iterdir()) == [bundle], "Expected a single encrypted recovery kit.")
-    output = terminal(
-        home,
-        [cli.REPO / "daybyday", "show-key", "--kit", kit],
-        [(OPEN_KIT, passphrase)],
-        hidden=(passphrase.encode(),),
-    )
-    match = re.search(
-        rb"Vault recovery key \(copy this value into the browser\)\r?\n([A-Za-z0-9+/]{43}=)\r?\n",
-        output,
-    )
-    cli.check(match, "Missing vault recovery key.")
-    contents = bundle.read_bytes()
-    cli.check(
-        all(
-            value not in contents
-            for value in (
-                match[1],
-                base64.b64decode(match[1]),
-                passphrase.encode(),
-                b"AGE-SECRET-KEY-",
+    def request(
+        self,
+        path,
+        body=None,
+        *,
+        method=None,
+        status=200,
+        headers=None,
+        bearer=False,
+        connector=False,
+    ):
+        # The test connector is a second local loopback socket. No external DNS or Cloudflare calls.
+        if connector:
+            connection = http.client.HTTPConnection("127.0.0.1", MCP_PORT, timeout=10)
+            request_headers = {
+                "Host": MCP_HOST,
+                "X-Forwarded-Proto": "https",
+                "CF-Connecting-IP": "192.0.2.17",
+            }
+        else:
+            connection = http.client.HTTPSConnection(
+                "127.0.0.1", PORT, timeout=10, context=self.tls
             )
-        ),
-        "Found unencrypted recovery material.",
-    )
-    return match[1]
-
-
-class Browser:
-    def __init__(self, ca):
-        tls = ssl.create_default_context(cafile=str(ca))
-        self.client = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}),
-            urllib.request.HTTPSHandler(context=tls),
-            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),
-        )
-
-    def request(self, route, data=None):
-        headers = {"Origin": ORIGIN, "Content-Type": "application/json"}
-        if data is not None:
-            headers["X-CSRF"] = self.request("session")["csrf"]
-        request = urllib.request.Request(
-            ORIGIN + "/api/" + route, None if data is None else json.dumps(data).encode(), headers
-        )
-        with self.client.open(request, timeout=10) as response:
-            return json.load(response)
+            request_headers = {"Host": AUTHORITY}
+        try:
+            if body is not None:
+                request_headers["Content-Type"] = "application/json"
+            if bearer and self.key:
+                request_headers["Authorization"] = "Bearer " + self.key
+            connection.request(
+                method or ("GET" if body is None else "POST"),
+                path,
+                json.dumps(body).encode() if body is not None else None,
+                {**request_headers, **(headers or {})},
+            )
+            response = connection.getresponse()
+            payload = response.read().decode()
+            cli.check(
+                response.status == status, f"{path} returned {response.status}, expected {status}."
+            )
+            if path == "/api/mcp" and response.status == 401:
+                cli.check(
+                    response.getheader("WWW-Authenticate") == 'Bearer realm="DayByDay"',
+                    "Missing MCP Bearer challenge.",
+                )
+            if response.getheader("Content-Type", "").startswith("text/event-stream"):
+                payload = next(
+                    line[5:] for line in payload.splitlines() if line.startswith("data:")
+                )
+            return json.loads(payload) if payload else None
+        finally:
+            connection.close()
 
     def wait(self):
-        for _ in range(30):
+        for _ in range(60):
             try:
-                return self.request("session")
-            except urllib.error.URLError:
+                state = self.request("/api/session")
+                self.csrf = state["csrf"]
+                cli.check(
+                    state["configured"] is False and state["connected"] is False,
+                    "Expected a fresh installation with no Google credentials.",
+                )
+                return
+            except ssl.SSLCertVerificationError:
+                raise SystemExit("Unexpected TLS certificate.") from None
+            except (OSError, http.client.HTTPException):
                 time.sleep(1)
-        raise AssertionError("Host did not start")
+        raise SystemExit("The test app did not become ready.")
 
-    def reject_setup(self, code, recovery, phrase):
-        try:
-            self.request(
-                "session/setup",
-                dict(bootstrap=code, passphrase=phrase, recoveryKey=recovery.decode()),
-            )
-        except urllib.error.HTTPError as error:
-            cli.check(error.code == 401, "Unexpected status for obsolete setup credentials.")
-            time.sleep(1)  # First credential failure on this host instance.
-        else:
-            raise AssertionError("The running host accepted obsolete setup credentials.")
-
-
-def check_database_ports(*, published=True):
-    container = cli.compose("ps", "--quiet", "postgres", capture=True).decode().strip()
-    cli.check(container, "PostgreSQL is not running.")
-    ports = json.loads(
-        cli.call(
-            "docker",
-            "inspect",
-            "--format",
-            "{{json .NetworkSettings.Ports}}",
-            container,
-            capture=True,
+    def rpc(self, method, params, *, status=200, headers=None, connector=False):
+        response = self.request(
+            "/api/mcp",
+            {"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+            status=status,
+            bearer=True,
+            connector=connector,
+            headers={"Accept": "application/json, text/event-stream", **(headers or {})},
         )
+        if status != 200:
+            return None
+        cli.check("result" in response, f"Unexpected JSON-RPC error in {method}.")
+        return response["result"]
+
+    def tool(self, name, *, expected=200, failure=False, **arguments):
+        result = self.rpc("tools/call", {"name": name, "arguments": arguments}, status=expected)
+        if result is None:
+            return None
+        cli.check(bool(result.get("isError")) == failure, f"Unexpected result for {name}.")
+        interaction = str(uuid.UUID(result["_meta"]["interactionId"]))
+        if failure:
+            return None, interaction
+        text = result["content"][0]["text"]
+        try:
+            return json.loads(text), interaction
+        except json.JSONDecodeError:
+            return text, interaction
+
+
+def check_access(client):
+    client.request("/api/session", status=403, headers={"Host": "untrusted.example"})
+    client.request("/api/session", status=403, headers={"X-Forwarded-Proto": "https"})
+    initial = client.request("/api/mcp-access")
+    cli.check(
+        initial
+        == {
+            "enabled": False,
+            "scopes": [],
+            "keyId": None,
+            "remoteEndpoint": "https://mcp.example.com/api/mcp",
+        },
+        "Expected no initial key and a configured test endpoint.",
     )
-    actual = {
-        (target, binding["HostIp"], int(binding["HostPort"]))
-        for target, bindings in ports.items()
-        for binding in bindings or []
+    client.request("/api/mcp-access", {}, status=403)
+    client.browser("/api/mcp-access", {"scopes": [], "expectedKeyId": None}, status=422)
+    client.rpc("tools/list", {}, status=401)
+    client.rpc("tools/list", {}, status=401, connector=True)
+    first_id = client.issue(["planning:read", "activity:read"])
+    client.request("/api/activity", bearer=True)
+    client.request("/api/activity", {}, bearer=True, status=403)
+    client.request(
+        "/api/activity", headers={"Origin": f"https://{AUTHORITY}"}, bearer=True, status=401
+    )
+    client.request("/api/activity", headers={"Cookie": "fixture=1"}, bearer=True, status=401)
+    for path in ("/api/planning/google-tasks", "/api/planning/calendar", "/api/mcp-access"):
+        client.request(path, bearer=True, status=401)
+    for path in ("/", "/api/session", "/api/activity", "/api/mcp-access"):
+        client.request(path, {}, bearer=True, connector=True, status=403)
+    client.rpc("tools/list", {}, status=403, connector=True, headers={"Cookie": "fixture=1"})
+    client.rpc("tools/list", {}, status=403, headers={"Origin": "https://other.example"})
+    result = client.rpc(
+        "initialize",
+        {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": {"name": "fixture", "version": "1"},
+        },
+    )
+    cli.check("activity_append" in result["instructions"], "Missing interaction instructions.")
+    tools = client.rpc("tools/list", {})
+    cli.check(
+        {tool["name"] for tool in tools["tools"]} == {"tasks_list", "events_list", "activity_list"},
+        "Discovery exposed tools outside the selected scopes.",
+    )
+    client.tool("task_delete", expected=403, detail="Rejected write.")
+    print("Checking scope changes after atomic key replacement.")
+    old = client.key
+    client.issue(SCOPES)
+    client.browser("/api/mcp-access?expectedKeyId=" + first_id, method="DELETE", status=409)
+    remote = client.rpc("tools/list", {}, connector=True)
+    cli.check(len(remote["tools"]) == 16, "Missing remote tools.")
+    cli.check(len(client.rpc("tools/list", {})["tools"]) == 16, "Incomplete tool registry.")
+    client.rpc("tools/list", {}, status=401, headers={"Authorization": "Bearer " + old})
+
+
+def check_planning_and_activity(client):
+    tasks, interaction = client.tool("tasks_list", detail="Check for open tasks.")
+    cli.check(not tasks["connected"] and not tasks["tasks"], "Unexpected task source.")
+    events, _ = client.tool(
+        "events_list", **{"from": "2026-12-18", "to": "2026-12-19", "zone": "America/Vancouver"}
+    )
+    cli.check(not events["connected"] and not events["events"], "Unexpected event source.")
+    draft = {
+        "listId": "@default",
+        "title": "Synthetic private title",
+        "description": "",
+        "dueDate": None,
+        "completed": False,
     }
-    expected = (
-        {("5432/tcp", "127.0.0.1", port) for port in cli.DATABASE_PORTS} if published else set()
+    client.tool("task_create", task=draft, expected=422)
+    _, failed = client.tool(
+        "task_create", task=draft, detail="Exercise disconnected Tasks.", failure=True
     )
-    cli.check(actual == expected, "Unexpected PostgreSQL port bindings.")
-    if published:
-        # Send only a PostgreSQL v3 startup message. Require a SCRAM challenge before any credentials.
-        startup = b"\x00\x03\x00\x00user\x00dayapp\x00database\x00daybyday\x00\x00"
-        for port in cli.DATABASE_PORTS:
-            with (
-                socket.create_connection(("127.0.0.1", port), timeout=5) as client,
-                client.makefile("rb") as stream,
-            ):
-                client.sendall((len(startup) + 4).to_bytes(4, "big") + startup)
-                header = stream.read(9)
-                length = int.from_bytes(header[1:5], "big")
-                cli.check(
-                    header[:1] == b"R"
-                    and header[5:] == b"\x00\x00\x00\x0a"
-                    and 8 < length <= 512
-                    and b"SCRAM-SHA-256" in stream.read(length - 8).split(b"\x00"),
-                    f"Missing PostgreSQL SCRAM challenge on port {port}.",
-                )
-    return container
-
-
-def check_mcp_network(home, owner, phrase, key):
-    # Bind the actual connector listener, but never start cloudflared or contact a public host.
-    os.environ["DAY_MCP_HOSTNAME"] = "mcp.example.com"
-    cli.compose("up", "-d", "--no-deps", "--no-build", "app", include_tunnel=True)
-    cli.wait_for_tls(home)
-    cli.check(not owner.wait()["unlocked"], "The app must lock on restart.")
-    owner.request("session/unlock", dict(passphrase=phrase))
-    profile = owner.request("mcp-access")
-    cli.check(profile["remoteEndpoint"] == "https://mcp.example.com/api/mcp", "MCP route mismatch.")
-    cli.check(profile["enabled"], "The MCP key did not survive the restart.")
-    # Send the synthetic key only on stdin to a container on the isolated MCP bridge.
-    probe = """
-import http.client
-import sys
-key = sys.stdin.read()
-for route, credential, status in [('/api/mcp', '', 401), ('/api/mcp', key, 200),
-                                   ('/api/session', key, 403), ('/api/mcp-access', key, 403)]:
-    headers = {'Host':'mcp.example.com', 'X-Forwarded-Proto':'https', 'CF-Connecting-IP':'192.0.2.10',
-               'Content-Type':'application/json', 'Accept':'application/json, text/event-stream',
-               'MCP-Protocol-Version':'2025-11-25'}
-    if credential:
-        headers['Authorization'] = 'Bearer ' + credential
-    client = http.client.HTTPConnection('app', 8081, timeout=10)
-    client.request('POST', route, b'{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}', headers)
-    response = client.getresponse()
-    assert response.status == status, (route, response.status)
-    if status == 401:
-        assert response.getheader('WWW-Authenticate') == 'Bearer realm="DayByDay"'
-    if status == 200:
-        payload = response.read()
-        assert b'today_get' in payload and b'items_list' not in payload
-    client.close()
-"""
-    cli.call(
-        "docker",
-        "run",
-        "--rm",
-        "-i",
-        "--read-only",
-        "--cap-drop=ALL",
-        "--network",
-        os.environ["DAY_PROJECT"] + "_mcp",
-        "--entrypoint",
-        "python3",
-        cli.IMAGE,
-        "-IB",
-        "-c",
-        probe,
-        data=key.encode(),
+    rows, _ = client.tool("activity_list", interactionId=failed)
+    cli.check(
+        len(rows) == 1
+        and rows[0]["status"] == "failed"
+        and rows[0]["finishedUtc"]
+        and draft["title"] not in json.dumps(rows),
+        "Failed operation was not recorded safely.",
     )
-    print("MCP-only bridge, public route challenge and credential reuse across restart OK")
+    client.tool(
+        "activity_append", interactionId=str(uuid.uuid4()), detail="Unknown parent.", failure=True
+    )
+    _, appended = client.tool(
+        "activity_append", interactionId=interaction, detail="Reviewed the connection."
+    )
+    rows, _ = client.tool("activity_list", interactionId=interaction)
+    cli.check(
+        [row["id"] for row in rows] == [appended, interaction]
+        and rows[0]["interactionId"] == interaction
+        and rows[0]["detail"] == "Reviewed the connection."
+        and rows[1]["detail"] == "Check for open tasks."
+        and all(row["status"] == "succeeded" and row["finishedUtc"] for row in rows),
+        "Expected the original record and its new detail.",
+    )
+    client.tool("activity_list", unknown="failed", expected=422)
+    rows, _ = client.tool("activity_list", source="mcp", action="task_create", status="failed")
+    cli.check(
+        len(rows) == 2
+        and all(row["action"] == "task_create" and row["status"] == "failed" for row in rows),
+        "Activity filters returned unexpected results.",
+    )
+    for source in ("web", "api"):
+        body = {"interactionId": interaction, "detail": f"Verified from {source}."}
+        if source == "web":
+            added = client.browser("/api/activity", body)
+        else:
+            added = client.request("/api/activity", body, bearer=True)
+        rows = client.request(
+            f"/api/activity?source={source}&interactionId={interaction}", bearer=True
+        )
+        cli.check(
+            len(rows) == 1 and rows[0]["id"] == added and rows[0]["source"] == source,
+            "Unexpected local append or source.",
+        )
+    client.request("/api/activity?limit=101", bearer=True, status=422)
+    return interaction
 
 
-def check_promotion(home, identifier, kit, kit_phrase, recovery, title, hidden):
-    target = home.parent / "recovered"
-    destination, copies = home.parent / "recovered kit", home.parent / "recovered backups"
-    password, new_phrase = secrets.token_hex(32), secrets.token_hex(32)
+def check_simulation(client):
+    routines, _ = client.tool("routines_list")
+    cli.check(
+        len(routines) == 3 and all(r["paused"] for r in routines), "Unexpected default routines."
+    )
+    run_id = str(uuid.uuid4())
+    client.tool(
+        "run_request",
+        routineId=routines[0]["id"],
+        id=run_id,
+        simulate=True,
+        detail="Simulate a default routine with sample tasks.",
+    )
+    for _ in range(20):
+        runs, _ = client.tool("runs_list")
+        if any(run["id"] == run_id and run["status"] == "completed" for run in runs):
+            return
+        time.sleep(1)
+    raise SystemExit("The simulated routine did not complete.")
+
+
+def run(home, *, database_only, origin_port):
+    cli.create_installation(home, "daybyday.fixture@gmail.com")
+    project = json.loads(cli.read(home / "config.json"))["project"]
+    cli.settings(home, project)
+    overlay = home / "test-ports.yml"
+    cli.write(
+        overlay,
+        f"""services:
+  app:
+    environment:
+      DAY_MCP_HOSTNAME: "{MCP_HOST}"
+      DAY_MCP_PORT: "{origin_port}"
+    ports: !override ["127.0.0.1:{PORT}:8443", "127.0.0.1:{MCP_PORT}:{origin_port}"]
+""",
+    )
+
+    def compose(*args, **options):
+        return cli.compose("-f", overlay, *args, **options)
+
+    config = json.loads(compose("config", "--format", "json", capture=True))
+    ports = config["services"]["app"]["ports"]
+    cli.check(
+        config["name"] == project
+        and len(ports) == 2
+        and all(port["host_ip"] == "127.0.0.1" for port in ports)
+        and {int(port["published"]) for port in ports} == {PORT, MCP_PORT}
+        and config["services"]["postgres"]["network_mode"] == "none"
+        and all(v["name"].startswith(project + "_") for v in config["volumes"].values()),
+        "The disposable project is not isolated.",
+    )
+    cli.check(not cli.database_volume_exists(project), "The temporary project already exists.")
     try:
-        output = terminal(
-            home,
-            [
-                cli.REPO / "daybyday",
-                "restore",
-                "--promote",
-                identifier,
-                "--kit",
-                kit,
-                "--new-home",
-                target,
-                "--new-kit",
-                destination,
-                "--backups",
-                copies,
-            ],
-            [
-                (OPEN_KIT, kit_phrase),
-                (b"Enter the full backup ID", identifier),
-                (b"Enter the new vault passphrase", password),
-                (b"Repeat the new vault passphrase", password),
-                (NEW_PHRASE, new_phrase),
-                (REPEAT_PHRASE, new_phrase),
-            ],
-            hidden=(*hidden, password.encode(), new_phrase.encode()),
-            timeout=600,
-        )
-        cli.check(b"Restore and vault unlock verified." in output, "Promotion did not complete.")
+        compose("up", "-d", "--no-build", "--wait", "--wait-timeout", "90", "postgres")
+        if database_only:
+            print("Disposable PostgreSQL started and passed its health check.")
+            return
+        for service in ("migrate", "permissions"):
+            compose("run", "--rm", "--no-deps", "-T", service)
+        compose("up", "-d", "--no-build", "--no-deps", "app")
+        client = Client(home)
+        client.wait()
+        check_access(client)
+        interaction = check_planning_and_activity(client)
+        check_simulation(client)
+        compose("stop", "app")
+        compose("run", "--rm", "--no-deps", "-T", "migrate")
+        compose("start", "app")
+        client.wait()
+        rows, _ = client.tool("activity_list", interactionId=interaction, limit=1, offset=3)
         cli.check(
-            show_key(target, destination, new_phrase) == recovery,
-            "Promotion lost the recovery key.",
+            len(rows) == 1 and rows[0]["id"] == interaction, "Activity did not survive restart."
         )
-        cli.load(target)
-        cli.call(cli.REPO / "daybyday", "up")
-        restored = Browser(target / "app/ca.crt")
-        restored.request("session/unlock", dict(passphrase=password))
-        cli.check(
-            any(row["name"] == title for row in restored.request("automation/routines")),
-            "Missing routine after promotion.",
-        )
-        print("Encrypted kit promotion OK")
+        print("Checking key removal.")
+        key_id = client.request("/api/mcp-access")["keyId"]
+        client.browser("/api/mcp-access?expectedKeyId=" + key_id, method="DELETE")
+        client.request("/api/activity", bearer=True, status=401)
+        client.rpc("tools/list", {}, status=401, connector=True)
+        client.rpc("tools/list", {}, status=401)
     finally:
-        if (target / "config.json").is_file():
-            cli.load(target, incomplete=True)
-            cli.compose("down", "--volumes")
-        cli.load(home)
-
-
-def main():
-    os.umask(0o077)
-    cli.check(cli.port_free(), "The test requires port 7443 to be free.")
-    for port in cli.DATABASE_PORTS:
-        cli.check(cli.port_free(port), f"The test requires port {port} to be free.")
-    cli.docker_ready()
-    with cli.compose_tempdir("day host ") as directory:
-        root = Path(directory).resolve()
-        home, backups, kit = (root / name for name in ("installation", "back ups", "local/kit"))
-
-        def run(*args, capture=False):
-            return cli.call(cli.REPO / "daybyday", *args, capture=capture)
-
-        def expect_backup_blocked(hint):
-            try:
-                cli.call(cli.REPO / "daybyday", "backup", capture=True, stderr=subprocess.PIPE)
-            except subprocess.CalledProcessError as error:
-                cli.check(
-                    not error.stdout
-                    and hint in error.stderr
-                    and b"operation_failed" not in error.stderr,
-                    "Expected an actionable backup message without a request ID.",
-                )
-            else:
-                raise AssertionError("Backup accepted before the installation was ready.")
-
-        try:
-            kit.mkdir(parents=True)
-            kit.chmod(0o755)
-            kit_phrase = secrets.token_hex(32)
-            hidden = (kit_phrase.encode(),)
-            proof = launch_release(
-                home,
-                [
-                    (b"Recovery kit folder", kit),
-                    (b"Encrypted backup folder", backups),
-                    (b"Hours between automatic backups", ""),
-                    (NEW_PHRASE, kit_phrase),
-                    (REPEAT_PHRASE, kit_phrase),
-                    (b"Press Return to start", ""),
-                ],
-                hidden=hidden,
-            )
-            cli.check(proof, "Missing setup code.")
-            original = cli.load(home)
-            check_database_ports()
-            ca = home / "app/ca.crt"
-            owner = Browser(ca)
-            with owner.client.open(ORIGIN + "/", timeout=10) as response:
-                page = response.read()
-                cli.check(
-                    b"/assets/" in page and b"/src/main.tsx" not in page,
-                    "Expected the published web app.",
-                )
-            title = "fixture-" + secrets.token_hex(12)
-            phrase = secrets.token_hex(32)
-            cli.compose(
-                "exec",
-                "-T",
-                "app",
-                "sh",
-                "-ec",
-                """
-                test "$DOTNET_ENVIRONMENT" = Production
-                test "$ASPNETCORE_ENVIRONMENT" = Production
-                test -s /app/wwwroot/index.html
-                test -s /app/DayByDay.Api.Host.dll
-                test -z "$(find /app -name '*.pdb' -o -name '*.map' -o -name node_modules)"
-                test -z "$(dotnet --list-sdks)"
-            """,
-            )
-            keep_running = (b"restart the running services?", "n")
-            digest = home / "app/bootstrap.sha256"
-            recovery = show_key(home, kit, kit_phrase)
-            hidden += (proof.encode(), recovery)
-            new_kit = root / "empty kit"
-            new_kit.mkdir()
-            new_kit.chmod(0o755)
-            expect_setup_rejection(
-                "--kit",
-                new_kit,
-                b"folder is empty",
-                os.fsencode(new_kit / "recovery.dby"),
-                b"--new-kit",
-            )
-            cli.check(
-                not launch_release(home, [keep_running, (SETUP_OPTION, "")], hidden=hidden)
-                and cli.read(digest).decode() == cli.sha(proof.encode()),
-                "Setup code changed without consent.",
-            )
-            run("down")
-            run("setup")
-            checked = terminal(
-                home,
-                [cli.REPO / "daybyday", "check-key", "--kit", kit],
-                [(OPEN_KIT, kit_phrase)],
-                hidden=hidden,
-            )
-            cli.check(
-                b"Verified the vault recovery key" in checked, "Offline recovery key check failed."
-            )
-            run("doctor")
-            expect_backup_blocked(b"./daybyday up")
-            run("migrate")
-            check_database_ports(published=False)
-            expect_backup_blocked(b"backup worker")
-            run("up")
-            check_database_ports()
-            print("PostgreSQL loopback ports and SCRAM challenge OK")
-            for command in ("migrate", "up"):
-                try:
-                    cli.call(cli.REPO / "daybyday", command, stderr=subprocess.PIPE)
-                except subprocess.CalledProcessError as error:
-                    cli.check(b"./daybyday down" in error.stderr, "Unexpected migration failure.")
-                else:
-                    raise AssertionError("Migration allowed while services were running.")
-            binding = cli.compose("port", "app", "8443", capture=True).decode().strip()
-            cli.check(
-                binding == "127.0.0.1:7443", "The port was published on an unexpected interface."
-            )
-            cli.check(not owner.wait()["initialized"], "The installation was already initialized.")
-            expect_backup_blocked(b"create your vault")
-            cli.check(
-                not cli.compose(
-                    "run", "--rm", "--no-deps", "-T", "backup", "status", capture=True
-                ).strip(),
-                "Backup queued without an owner.",
-            )
-            replacement = launch_release(
-                home,
-                [
-                    keep_running,
-                    (SETUP_OPTION, "1"),
-                    (b"Recovery kit folder", kit),
-                    (OPEN_KIT, kit_phrase),
-                    (REPLACE_CODE, "y"),
-                ],
-                hidden=hidden,
-            )
-            cli.check(
-                replacement
-                and replacement != proof
-                and cli.read(digest).decode() == cli.sha(replacement.encode()),
-                "The replacement setup code was not installed.",
-            )
-            owner.reject_setup(proof, recovery, phrase)
-            kit_phrase = secrets.token_hex(32)
-            hidden += (replacement.encode(), kit_phrase.encode())
-            old_files = {p: cli.sha(p.read_bytes()) for p in kit.iterdir()}
-            code = launch_release(
-                home,
-                [
-                    keep_running,
-                    (SETUP_OPTION, "2"),
-                    (b"New recovery kit folder", new_kit),
-                    (NEW_KIT, "y"),
-                    (NEW_PHRASE, kit_phrase),
-                    (REPEAT_PHRASE, kit_phrase),
-                ],
-                hidden=hidden,
-            )
-            conf = cli.load(home)
-            cli.check(
-                code
-                and code != replacement
-                and cli.read(digest).decode() == cli.sha(code.encode()),
-                "Missing setup code for the new kit.",
-            )
-            cli.check(
-                old_files == {p: cli.sha(p.read_bytes()) for p in kit.iterdir()},
-                "The previous kit changed.",
-            )
-            kit = new_kit
-            (kit / "recovery.dby").chmod(0o644)
-            new_recovery = show_key(home, kit, kit_phrase)
-            hidden += (code.encode(), new_recovery)
-            checked = terminal(
-                home,
-                [cli.REPO / "daybyday", "check-key", "--kit", kit],
-                [(OPEN_KIT, kit_phrase)],
-                hidden=hidden,
-            )
-            cli.check(
-                new_recovery != recovery and b"Verified the vault recovery key" in checked,
-                "Invalid replacement recovery key.",
-            )
-            pin = cli.compose("exec", "-T", "backup", "printenv", "DAY_RECIPIENT_ID", capture=True)
-            cli.check(
-                pin.decode().strip() == conf["recipient"] != original["recipient"],
-                "The running worker did not adopt the new recipient.",
-            )
-            combined = terminal(
-                home,
-                [cli.REPO / "daybyday", "setup-code", "--kit", kit, "--show-key"],
-                [(OPEN_KIT, kit_phrase), (REPLACE_CODE, "y")],
-                hidden=tuple(value for value in hidden if value != new_recovery),
-            )
-            issued = re.search(
-                rb"Setup code \(64 characters, shown once\)\r?\n([0-9a-f]{64})\r?\n", combined
-            )
-            cli.check(
-                issued
-                and combined.count(OPEN_KIT) == 1
-                and combined.count(new_recovery) == 1
-                and combined.index(new_recovery) > issued.end()
-                and b"Repeat passphrase" in combined,
-                "Expected both browser values after unlocking the kit once.",
-            )
-            code = issued[1].decode()
-            hidden += (issued[1],)
-            owner.reject_setup(code, recovery, phrase)
-            key = owner.request(
-                "session/setup",
-                dict(bootstrap=code, passphrase=phrase, recoveryKey=new_recovery.decode()),
-            )
-            cli.check(
-                isinstance(key, str) and re.fullmatch("[a-f0-9]{64}", key),
-                "Missing initial MCP key.",
-            )
-            hidden += (key.encode(), phrase.encode())
-            refused = root / "after signup"
-            expect_setup_rejection("--new-kit", refused, b"vault already exists")
-            cli.check(
-                not refused.exists(), "An initialized installation created another recovery kit."
-            )
-            logs = cli.compose("logs", capture=True)
-            cli.check(
-                all(value not in logs for value in hidden), "Private data found in setup logs."
-            )
-            grant = owner.request("mcp-access")
-            cli.check(
-                grant["enabled"]
-                and grant["scopes"] == ["today:read"]
-                and grant["expiresUtc"] is None,
-                "Unexpected default MCP permissions or expiry.",
-            )
-            cli.check(
-                owner.request("planning/google-tasks")
-                == {"connected": False, "lists": [], "tasks": []},
-                "A clean installation must start without Google access.",
-            )
-            owner.request(
-                "automation/routines",
-                dict(
-                    id=str(uuid.uuid4()),
-                    name=title,
-                    kind="weekly",
-                    cron="0 8 * * *",
-                    zone="America/Vancouver",
-                    version=0,
-                    nextUtc=[],
-                    paused=True,
-                ),
-            )
-            try:
-                Browser(ca).request("planning/google-tasks")
-            except urllib.error.HTTPError as error:
-                cli.check(error.code == 401, "Unexpected status for an anonymous request.")
-            else:
-                raise AssertionError("Anonymous access")
-            run("lock")
-            for _ in range(10):
-                if not owner.request("session")["unlocked"]:
-                    break
-                time.sleep(1)
-            else:
-                raise AssertionError("Manual lock did not revoke session")
-            cli.check(
-                b"Local MCP running at" in run("status", capture=True),
-                "MCP should stay online while locked.",
-            )
-            run("down")
-            expect_backup_blocked(b"./daybyday up")
-            cli.check(
-                not launch_release(home, [(b"Publish and start this release?", "y")], hidden=hidden)
-                and cli.read(digest).decode() == cli.sha(code.encode()),
-                "Initialized setup changed.",
-            )
-            cli.check(not owner.wait()["unlocked"], "The session survived a restart.")
-            owner.request("session/unlock", dict(passphrase=phrase))
-            cli.check(
-                owner.request("mcp-access") == grant,
-                "The initial MCP grant changed across restart.",
-            )
-            cli.check(
-                any(row["name"] == title for row in owner.request("automation/routines")),
-                "The routine did not persist.",
-            )
-            cli.compose("stop", "app")
-            identifier = str(uuid.UUID(run("backup", capture=True).decode().strip()))
-            for _ in range(90):
-                if (backups / f"{identifier}.json").exists():
-                    break
-                time.sleep(1)
-            cli.check(
-                b"Local MCP stopped" in run("status", capture=True),
-                "Unexpected MCP state with app stopped.",
-            )
-            run("verify", identifier)
-            kit = kit.rename(root / "moved kit")
-            live_database = check_database_ports()
-            restored = terminal(
-                home,
-                [cli.REPO / "daybyday", "restore", "--dry-run", identifier, "--kit", kit],
-                [(OPEN_KIT, kit_phrase)],
-                hidden=hidden,
-                timeout=600,
-            )
-            cli.check(
-                b"Restore and vault unlock verified." in restored,
-                "Restore verification did not complete.",
-            )
-            cli.check(
-                check_database_ports() == live_database,
-                "Restore replaced the live PostgreSQL container.",
-            )
-            print("Isolated restore alongside published PostgreSQL OK")
-            run("retention")
-            check_mcp_network(home, owner, phrase, key)
-            logs = cli.compose("logs", capture=True, include_tunnel=True)
-            cli.check(
-                all(value not in logs for value in (*hidden, title.encode())),
-                "Private data found in logs.",
-            )
-            run("down")
-            rotated = terminal(
-                home,
-                [cli.REPO / "daybyday", "rotate-key", "--kit", kit],
-                [(OPEN_KIT, kit_phrase), (b"Enter your current vault passphrase", phrase)],
-                hidden=hidden,
-                timeout=600,
-            )
-            cli.check(b"Data key rotated." in rotated, "Rotation did not complete.")
-            run("up")
-            owner.request("session/unlock", dict(passphrase=phrase))
-            cli.check(
-                any(row["name"] == title for row in owner.request("automation/routines")),
-                "Missing routine after rotation.",
-            )
-            cli.check(not owner.request("mcp-access")["enabled"], "Rotation retained the MCP key.")
-            print("Encrypted kit rotation OK")
-            run("down")
-            check_promotion(home, identifier, kit, kit_phrase, new_recovery, title, hidden)
-            print("Docker acceptance OK")
-        finally:
-            if (home / "config.json").is_file():
-                cli.load(home)
-                cli.compose("down", "--volumes", include_tunnel=True)
+        compose("down", "--volumes", "--timeout", "15")
+    print(
+        "Disposable HTTPS, peer authentication, migration, activity, MCP and simulation checks passed."
+    )
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--database-only", action="store_true", help="Check isolated PostgreSQL startup only."
+    )
+    parser.add_argument("--origin-port", choices=["8081", "8082"], default="8081")
+    options = parser.parse_args()
+    os.umask(0o077)
+    cli.docker_ready()
+    with tempfile.TemporaryDirectory(prefix=".daybyday-drill-", dir=Path.home()) as folder:
+        run(
+            Path(folder).resolve() / "installation",
+            database_only=options.database_only,
+            origin_port=options.origin_port,
+        )

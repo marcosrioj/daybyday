@@ -30,7 +30,14 @@ public sealed class ApiErrorHandlingMiddleware(RequestDelegate next)
                 Console.Error.WriteLine($"diagnostic {correlation.Id} {exception.GetType().Name}");
             }
 
-            if (error.Status == StatusCodes.Status401Unauthorized && context.Request.Path == McpAccess.Path)
+            if (
+                error.Status == StatusCodes.Status401Unauthorized
+                && (
+                    context.Request.Path == McpAccess.Path
+                    || context.Request.Path == "/api/activity"
+                        && context.Request.Headers.ContainsKey("Authorization")
+                )
+            )
             {
                 context.Response.Headers.WWWAuthenticate = "Bearer realm=\"DayByDay\"";
             }

@@ -1,13 +1,15 @@
-import { assertKey, registerKey, AuthenticatorError, type AssertionRequest } from "./webauthn";
 import type {
   Session,
+  GoogleClient,
+  McpAccess,
+  McpRequest,
   Schema,
   Item,
   Routine,
   Run,
-  McpGrant,
-  McpGrantRequest,
-  BackupReport,
+  Activity,
+  ActivityAppend,
+  ActivityFilters,
   CalendarPage,
   CalendarWrite,
   TaskPage,
@@ -21,18 +23,22 @@ export class ApiFailure extends Error {
   }
 }
 export function message(error: unknown) {
-  if (error instanceof AuthenticatorError)
-    return "Authenticator verification cancelled or unavailable. Check the device and browser WebAuthn support.";
   const status = error instanceof ApiFailure ? error.status : 0;
   if (error instanceof ApiFailure) {
     switch (error.code) {
+      case "invalid_scopes":
+        return "Choose one or more permissions for this key.";
+      case "invalid_detail":
+        return "Enter up to 2,000 characters of plain text.";
+      case "interaction_not_found":
+        return "This interaction is unavailable. Refresh the log.";
       case "google_reconnect":
       case "google_tasks_disconnected":
-        return "Reconnect Google in Settings → Integrations.";
+        return "Reconnect Google under Settings → Google.";
       case "google_setup_invalid":
-        return "Check the OAuth client ID, client secret and redirect URI.";
+        return "Check your Google web application client file and redirect URI.";
       case "google_consent_invalid":
-        return "Authorization expired or was declined. Connect to Google again.";
+        return "Sign-in expired or was cancelled. Try again.";
       case "google_tasks_busy":
       case "google_tasks_unavailable":
         return "Google Tasks is unavailable. Refresh your tasks before trying again.";
@@ -62,9 +68,6 @@ export function message(error: unknown) {
   if (status === 404) return "The record was not found. Refresh the list.";
   if (status === 422 && error instanceof ApiFailure) {
     if (error.code === "bad_schedule") return "Check the schedule expression and time zone.";
-    if (error.code === "weak_settings")
-      return "Check the passphrase requirements and idle timeout.";
-    if (error.code === "invalid_mcp_grant") return "Check the MCP permissions and key expiry.";
   }
   if (status === 409) return "Concurrent change. Refresh and review before saving.";
   if (status === 429) return "Too many attempts. Wait a moment.";
@@ -91,37 +94,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return response.status === 204 ? (undefined as T) : response.json();
 }
 export const getSession = () => request<Session>("session", { signal: AbortSignal.timeout(8000) });
-export const authenticate = async (
-  csrf: string,
-  credentials: Schema["SessionSetupRequestDto"] | Schema["SessionUnlockRequestDto"],
-  signal: AbortSignal,
-) => {
-  const post = {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-CSRF": csrf },
-    signal,
-  };
-  if ("bootstrap" in credentials) {
-    const key = await request<string>("session/setup", {
-      ...post,
-      body: JSON.stringify(credentials),
-    });
-    if (typeof key !== "string" || !/^[0-9a-f]{64}$/.test(key))
-      throw new Error("Invalid setup response");
-    return key;
-  }
-  const options = await request<AssertionRequest>("webauthn/options", {
-    ...post,
-    body: "{}",
-  });
-  if (typeof options?.required !== "boolean") throw new AuthenticatorError();
-  const assertion = options.required ? await assertKey(options.options, signal) : undefined;
-  await request<boolean>("session/unlock", {
-    ...post,
-    body: JSON.stringify({ ...credentials, assertion }),
-  });
-};
-export function client(session: Session, onDenied: () => void) {
+export function client(session: Pick<Session, "csrf">, onDenied: () => void) {
   const lifetime = new AbortController();
   const headers = {
     "Content-Type": "application/json",
@@ -156,64 +129,27 @@ export function client(session: Session, onDenied: () => void) {
     }
   }
   return {
-    factorStatus: () => send<Schema["WebAuthnStatusDto"]>("webauthn/status"),
-    configureFactor: async (passphrase: string, enabled: boolean, clientSignal: AbortSignal) => {
-      const signal = AbortSignal.any([lifetime.signal, clientSignal, AbortSignal.timeout(120000)]);
-      const credential = enabled
-        ? await registerKey(
-            await send<PublicKeyCredentialCreationOptionsJSON>(
-              "webauthn/register-options",
-              {},
-              "POST",
-              signal,
-            ),
-            signal,
-          )
-        : await assertKey(
-            (
-              await send<AssertionRequest>(
-                "webauthn/options",
-                { disable: true } satisfies Schema["WebAuthnOptionsRequestDto"],
-                "POST",
-                signal,
-              )
-            ).options,
-            signal,
-          );
-      return send<boolean>(
-        "webauthn/configure",
-        {
-          passphrase,
-          enabled,
-          credential,
-        } satisfies Schema["WebAuthnConfigureRequestDto"],
-        "POST",
-        signal,
+    dispose: () => lifetime.abort(),
+    disposed: () => lifetime.signal.aborted,
+    connectGoogle: (data: GoogleClient) => send<string>("session/google", data),
+    disconnectGoogle: () => send<boolean>("session/google", undefined, "DELETE"),
+    mcpAccess: () => send<McpAccess>("mcp-access"),
+    issueMcpKey: (data: McpRequest) => send<string>("mcp-access", data),
+    revokeMcpKey: (expectedKeyId: string) =>
+      send<boolean>("mcp-access?" + new URLSearchParams({ expectedKeyId }), undefined, "DELETE"),
+    activity: (filters: ActivityFilters, signal: AbortSignal) => {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(filters)) {
+        if (value !== undefined && value !== "") params.set(key, String(value));
+      }
+      return send<Activity[]>(
+        "activity?" + params,
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
       );
     },
-    dispose: () => lifetime.abort(),
-    locked: () => lifetime.signal.aborted,
-    lock: () =>
-      request("session/lock", {
-        method: "POST",
-        headers,
-        body: "{}",
-        keepalive: true,
-        signal: AbortSignal.timeout(8000),
-      }),
-    activity: () => send("session/activity", {}),
-    change: (data: Schema["SessionChangeRequestDto"]) => send("session/change", data),
-    authorizeGoogle: (clientId: string, clientSecret: string) =>
-      send<string>("planning/google/authorize", {
-        clientId,
-        clientSecret,
-      } satisfies Schema["GoogleAuthorizeRequestDto"]),
-    connectGoogle: (code: string, state: string) =>
-      send<boolean>("planning/google/connect", {
-        code,
-        state,
-      } satisfies Schema["GoogleConnectRequestDto"]),
-    disconnectGoogle: () => send<boolean>("planning/google/connection", undefined, "DELETE"),
+    appendActivity: (data: ActivityAppend) => send<string>("activity", data),
     tasks: (signal: AbortSignal) =>
       send<TaskPage>(
         "planning/google-tasks",
@@ -262,8 +198,6 @@ export function client(session: Session, onDenied: () => void) {
         undefined,
         etag,
       ),
-    backups: () => send<BackupReport>("operations/backups"),
-    backup: () => send<string>("operations/backups", {}),
     routines: () => send<Routine[]>("automation/routines"),
     preview: (cron: string, zone: string) =>
       send<string[]>("automation/preview", {
@@ -284,10 +218,7 @@ export function client(session: Session, onDenied: () => void) {
         simulate,
       } satisfies Schema["RunRequestDto"]),
     runs: () => send<Run[]>("automation/runs"),
-    decide: (run: Run, decision: "reject" | "cancel") =>
-      send("automation/runs/" + run.id + "/" + decision, {}),
-    mcpAccess: () => send<McpGrant>("mcp-access"),
-    configureMcpAccess: (request: McpGrantRequest) => send<string>("mcp-access", request),
+    cancel: (run: Run) => send("automation/runs/" + run.id + "/cancel", {}),
   };
 }
 export type Api = ReturnType<typeof client>;

@@ -18,8 +18,8 @@ internal sealed class RunRowConfiguration : IEntityTypeConfiguration<RunRow>
         builder.Property(row => row.ScheduledUtc).HasColumnName("scheduled_utc");
         builder.Property(row => row.FinishedUtc).HasColumnName("finished_utc");
         builder.Property(row => row.Status).HasColumnName("status").IsConcurrencyToken();
-        builder.Property(row => row.Ticket).HasColumnName("ticket");
-        builder.Property(row => row.Result).HasColumnName("result");
+        builder.Property(row => row.Ticket).HasColumnName("request");
+        builder.Property(row => row.Result).HasColumnName("summary");
         builder
             .HasOne<RoutineRow>()
             .WithMany()

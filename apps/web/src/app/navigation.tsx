@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
 import {
+  Activity,
   Bell,
   CalendarDays,
   History,
   Inbox,
   ListChecks,
-  LockKeyhole,
+  Link2,
   Menu,
   Search,
   Settings2,
@@ -13,7 +14,7 @@ import {
   Workflow,
   X,
 } from "lucide-react";
-import { useVault } from "../providers/vault";
+import { useSession } from "../providers/session";
 import { pages, type Page } from "../shared/constants/app";
 import { IconButton, Mark } from "../shared/ui/controls";
 
@@ -44,10 +45,15 @@ export const screens = {
     icon: History,
     detail: "Review scheduled runs and simulation results.",
   },
+  activity: {
+    title: "Activity",
+    icon: Activity,
+    detail: "Review MCP interactions and add details to the log.",
+  },
   settings: {
     title: "Settings",
     icon: Settings2,
-    detail: "Manage your preferences, vault and connections.",
+    detail: "Manage Google, MCP access and display preferences.",
   },
 };
 
@@ -62,7 +68,7 @@ export function Navigation({
   open: (dialog: "search" | "alerts") => void;
   alert: boolean;
 }) {
-  const { lock } = useVault();
+  const { session } = useSession();
   const [expanded, setExpanded] = useState(false);
   const menu = useRef<HTMLButtonElement>(null);
 
@@ -85,9 +91,6 @@ export function Navigation({
           <IconButton label="Notifications" onClick={() => open("alerts")}>
             <Bell />
             {alert && <span className="alert-dot" />}
-          </IconButton>
-          <IconButton label="Lock" onClick={lock}>
-            <LockKeyhole />
           </IconButton>
           <button
             type="button"
@@ -131,14 +134,17 @@ export function Navigation({
         </button>
       </div>
       <footer>
-        <span>
-          <span className="dot" />
-          Local vault open
-        </span>
-        <button onClick={lock} aria-label="Lock">
-          <LockKeyhole />
-          Lock
-        </button>
+        {session.connected ? (
+          <span>
+            <span className="dot" />
+            Google connected
+          </span>
+        ) : (
+          <button onClick={() => go("settings")}>
+            <Link2 />
+            Google settings
+          </button>
+        )}
       </footer>
     </aside>
   );

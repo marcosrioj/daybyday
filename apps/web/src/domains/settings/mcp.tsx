@@ -1,0 +1,243 @@
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Copy, KeyRound, RotateCcw, Trash2 } from "lucide-react";
+import { useSession, useWrite } from "../../providers/session";
+import type { McpAccess } from "../../shared/types/contracts";
+import { ContextHint, Dialog, State } from "../../shared/ui/controls";
+import { CopyRow } from "../../shared/ui/copy-row";
+
+const permissions = new Map([
+  ["planning:read", "Read Google tasks and events"],
+  ["planning:write", "Create, edit and delete Google tasks and events"],
+  ["activity:read", "Read the activity log"],
+  ["activity:write", "Add details to logged interactions"],
+  ["automation:read", "Read routines, previews and runs"],
+  ["automation:write", "Manage routines and request runs"],
+]);
+
+function NewKey({ value, close }: { value: string; close: () => void }) {
+  const [feedback, setFeedback] = useState("");
+  const [show, setShow] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setFeedback("Copied to clipboard.");
+    } catch {
+      setShow(true);
+      setFeedback("Clipboard unavailable. Select and copy the key manually.");
+    }
+  }
+  return (
+    <Dialog title="Save your MCP key" close={close}>
+      <div className="stack">
+        <p>
+          This key is shown once. Store it privately in your client’s credential settings before
+          closing this window.
+        </p>
+        {show && (
+          <label>
+            MCP key
+            <input
+              type="text"
+              autoComplete="off"
+              readOnly
+              spellCheck={false}
+              value={value}
+              onFocus={(e) => e.currentTarget.select()}
+            />
+          </label>
+        )}
+        <div className="actions">
+          <button className="primary" data-focus onClick={copy}>
+            <Copy />
+            Copy key
+          </button>
+          <button aria-pressed={show} onClick={() => setShow(!show)}>
+            {show ? "Hide key" : "Show key"}
+          </button>
+          <button onClick={close}>Done</button>
+        </div>
+        <p role="status">{feedback}</p>
+      </div>
+    </Dialog>
+  );
+}
+
+function Grant({ access, generated }: { access: McpAccess; generated: (key: string) => void }) {
+  const { api, write, busy, error } = useWrite();
+  const [selected, setSelected] = useState(
+    access.enabled ? access.scopes : ["planning:read", "activity:read"],
+  );
+  const [action, setAction] = useState<"issue" | "revoke" | null>(null);
+  const label = access.enabled ? "Rotate key" : "Generate key";
+  function confirm() {
+    setAction(null);
+    if (action === "revoke") {
+      const keyId = access.keyId;
+      if (keyId) void write(() => api.revokeMcpKey(keyId));
+      return;
+    }
+    void write(
+      async () => {
+        const key = await api.issueMcpKey({ expectedKeyId: access.keyId, scopes: selected });
+        if (typeof key !== "string" || !/^[0-9a-f]{64}$/.test(key))
+          throw new Error("Invalid MCP key");
+        return key;
+      },
+      generated,
+      false,
+    );
+  }
+  return (
+    <>
+      <fieldset disabled={busy} className="min-w-0">
+        <legend>
+          <strong>Permissions for the new key</strong>
+        </legend>
+        <ContextHint>
+          Select read and write permissions separately. Changes take effect when you issue the new
+          key.
+        </ContextHint>
+        <div className="permissions">
+          {[...permissions].map(([scope, title]) => (
+            <label key={scope} className="check">
+              <input
+                type="checkbox"
+                checked={selected.includes(scope)}
+                onChange={(e) =>
+                  setSelected(
+                    e.target.checked ? [...selected, scope] : selected.filter((s) => s !== scope),
+                  )
+                }
+              />
+              <span>
+                {title}
+                <small>{scope}</small>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {!selected.length && <p role="status">Select at least one permission.</p>}
+      {error && <p role="alert">{error}</p>}
+      <div className="actions">
+        <button
+          className="primary"
+          disabled={busy || !selected.length}
+          onClick={() => setAction("issue")}
+        >
+          {access.enabled ? <RotateCcw /> : <KeyRound />}
+          {label}
+        </button>
+        {access.enabled && (
+          <button className="danger" disabled={busy} onClick={() => setAction("revoke")}>
+            <Trash2 />
+            Revoke key
+          </button>
+        )}
+      </div>
+      {action && (
+        <Dialog title={action === "issue" ? label : "Revoke key"} close={() => setAction(null)}>
+          <div className="stack">
+            {action === "issue" ? (
+              <>
+                <p>
+                  {access.enabled
+                    ? "The current key will stop working immediately. Replace it in every connected client."
+                    : "Anyone with the new key can use the selected permissions on configured endpoints."}
+                </p>
+                <ul className="steps">
+                  {selected.map((scope) => (
+                    <li key={scope}>{permissions.get(scope)}</li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p>
+                All clients using this key will lose access immediately. Earlier changes will
+                remain.
+              </p>
+            )}
+            <div className="actions">
+              <button data-focus onClick={() => setAction(null)}>
+                Cancel
+              </button>
+              <button className={action === "issue" ? "primary" : "danger"} onClick={confirm}>
+                Confirm
+              </button>
+            </div>
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+export function McpSettings() {
+  const { api } = useSession();
+  const access = useQuery({ queryKey: ["mcp-access"], queryFn: api.mcpAccess });
+  const [secret, setSecret] = useState<string | null>(null);
+  useEffect(() => {
+    const clear = () => setSecret(null);
+    window.addEventListener("pagehide", clear);
+    return () => window.removeEventListener("pagehide", clear);
+  }, []);
+  const current = access.data;
+  return (
+    <>
+      <State pending={access.isPending} error={access.isError} retry={access.refetch}>
+        {current && (
+          <>
+            <section className="panel stack">
+              <div className="between">
+                <div>
+                  <h2>MCP access</h2>
+                  <p>
+                    Use Streamable HTTP and send the key as a Bearer token. One key applies to all
+                    endpoints.
+                  </p>
+                </div>
+                <span className={current.enabled ? "badge green" : "badge"}>
+                  {current.enabled ? "Key active" : "No active key"}
+                </span>
+              </div>
+              <div>
+                <h3>Local endpoint</h3>
+                <CopyRow label="local endpoint" value="https://localhost:7443/api/mcp" />
+              </div>
+              <div>
+                <h3>Remote endpoint</h3>
+                {current.remoteEndpoint ? (
+                  <CopyRow label="remote endpoint" value={current.remoteEndpoint} />
+                ) : (
+                  <p>
+                    No tunnel configured. Configure the MCP hostname on the host computer to allow
+                    remote access.
+                  </p>
+                )}
+              </div>
+              <ContextHint>
+                The tunnel exposes only the MCP endpoint. The same key can also authorize local
+                activity API requests with matching permissions.
+              </ContextHint>
+            </section>
+            <section className="panel stack">
+              {current.keyId && (
+                <div>
+                  <h3>Active key · {current.keyId}</h3>
+                  <p>{current.scopes.join(" · ")}</p>
+                </div>
+              )}
+              {import.meta.env.DEV ? (
+                <ContextHint>Manage keys in the installed app.</ContextHint>
+              ) : (
+                <Grant key={current.keyId} access={current} generated={setSecret} />
+              )}
+            </section>
+          </>
+        )}
+      </State>
+      {secret && <NewKey value={secret} close={() => setSecret(null)} />}
+    </>
+  );
+}

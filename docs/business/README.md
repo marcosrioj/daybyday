@@ -1,6 +1,6 @@
 # Daily planning
 
-[Connect Google Tasks and Google Calendar](../integrations/google-calendar.md) before adding tasks or appointments. DayByDay reads and saves changes directly in the connected account. Without a connection, it cannot save changes or queue them for later. Older local records stay in the encrypted database for recovery. They do not appear in the planner or transfer to Google.
+Open [DayByDay on this computer](https://localhost:7443/) to go straight to **Today**. You can review the activity log and simulate routines immediately. To work with real tasks and appointments, [connect Google Tasks and Google Calendar](../integrations/google-calendar.md) in **Settings → Google**. Changes go directly to Google. If the account is disconnected, DayByDay cannot save or queue changes.
 
 In [Today](../frontend/README.md), enter a title and press Enter to create a task due on the displayed day. Quick capture in **Inbox** or **Tasks** creates an undated task. Choose a list when creating a task. Open a task to edit its title, description or due date. Assigned tasks are read-only. **Delete** removes the task from Google Tasks after confirmation.
 
@@ -8,12 +8,12 @@ Task due dates have no time of day. Choose **Block time** on a saved task to dra
 
 ## Try the three routines
 
-The first unlock initializes three paused routines in an empty installation. Under **Routines**, select **Simulate** to try one with sample tasks, even without a Google connection. Find the summary beginning with **Simulation** in **Runs**. Each run has its own ID.
+The application creates three paused routines on startup when the routine list is empty. Under **Routines**, select **Simulate** to try one with sample tasks, even without a Google connection. Find the summary beginning with **Simulation** in **Runs**. Each run has its own ID.
 
 To use your Google Tasks, select **Run now** and confirm. The routines count tasks across the connected lists using the routine's time zone. They save summaries in **Runs** and leave all tasks and events unchanged.
 
 1. **Plan my day** counts open tasks due today and overdue tasks.
-2. **Review overdue tasks** counts open tasks due before today. To change a due date, edit the task yourself. Earlier local proposals can no longer be applied.
+2. **Review overdue tasks** counts open tasks due before today. To change a due date, edit the task yourself.
 3. **Weekly review** counts completed and pending tasks due in the seven days ending on the run date. It also reports recent run failures. A task's due date determines whether it appears in the totals, regardless of when you completed it.
 
 Undated tasks do not enter these counts. If the connection is missing or a read exceeds the [Google integration limits](../integrations/google-calendar.md), real runs cannot produce a summary. Check the result in **Runs** before relying on a schedule.
@@ -24,4 +24,10 @@ Choose **Edit**, confirm the time zone and select **Preview next five times**. F
 
 Select **Enable** to start the schedule. Shutdown and sleep interrupt processing. On return, the scheduler records the first missed occurrence, marks a delay greater than one minute and finds the next future time. It combines any additional missed occurrences into that single catch-up run.
 
-While the vault is locked, due runs wait for unlock. Processing resumes one run at a time. **Cancel** is available for queued runs and runs waiting for unlock. Locking leaves previously committed changes intact.
+Processing runs one job at a time. **Cancel** is available on queued runs in **Runs**.
+
+## Review changes from an assistant
+
+Use [Settings → MCP access](../frontend/README.md#mcp-access) to grant an assistant the permissions it needs. Write permissions allow a client to change or delete records. Start with read access when you only need a summary.
+
+Open [Activity](../frontend/README.md#activity) and select **MCP** under **Source**. Filter by action or status and open an interaction to see its result. If a request has started without a final outcome, check Google before retrying. **Add details** records context for future review without changing the task, event or original entry. Only include details you are willing to share with authorized clients.

@@ -3,9 +3,10 @@ using DayByDay.Api.Host.Middleware;
 using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Security.Constants;
-using DayByDay.Security.Common.Persistence.Models;
+using DayByDay.Security.Business.Session.Activity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mcp;
@@ -14,52 +15,133 @@ public sealed class McpAccessTests
 {
     private const string Host = "mcp.example.com";
 
-    [Theory]
-    [InlineData("items_list")]
-    [InlineData("item_history")]
-    [InlineData("item_create")]
-    [InlineData("item_update")]
-    public async Task ExistingPlanningGrantsCannotReadOrWriteGoogleTasks(string tool)
+    [Fact]
+    public async Task ReadsOnlyAValidScopedKeyAndChecksForRevocationOnEveryRequest()
     {
-        var grant = new Grant(
-            Guid.NewGuid(),
-            "fixture",
-            [McpScopes.PlanningRead, McpScopes.PlanningWrite],
-            DateTimeOffset.UnixEpoch,
-            null
-        );
-        var request = new DefaultHttpContext().Request;
-        request.Method = "POST";
-        request.ContentType = "application/json";
-        request.Body = new MemoryStream(
-            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
-                new { method = "tools/call", @params = new { name = tool } }
+        var folder = Directory.CreateTempSubdirectory();
+        var file = Path.Combine(folder.FullName, "mcp.json");
+        var key = new string('f', 64);
+        await using var services = new ServiceCollection()
+            .AddSingleton(new McpKeyStore(folder.FullName))
+            .BuildServiceProvider();
+        try
+        {
+            Task Validate(string authorization)
+            {
+                var context = new DefaultHttpContext { RequestServices = services };
+                var request = context.Request;
+                request.Method = "POST";
+                request.ContentType = "application/json";
+                request.Headers.Authorization = authorization;
+                request.Body = new MemoryStream("""{"method":"tools/list"}"""u8.ToArray());
+                return McpAccess.Validate(request, default);
+            }
+
+            var bearer = "Bearer " + key;
+            if (OperatingSystem.IsWindows())
+            {
+                return;
+            }
+
+            await Assert.ThrowsAsync<ApiErrorException>(() => Validate(bearer));
+            foreach (
+                var scopes in new[]
+                {
+                    new[] { "planning:write", "planning:write" },
+                    new[] { "today:read" },
+                    Array.Empty<string>(),
+                }
             )
-        );
-        var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            McpAccess.Validate(request, grant, default)
-        );
-        Assert.Equal(403, error.Status);
+            {
+                File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(new { key, scopes }));
+                File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                await Assert.ThrowsAsync<ApiErrorException>(() => Validate(bearer));
+            }
+            File.WriteAllText(
+                file,
+                System.Text.Json.JsonSerializer.Serialize(
+                    new { key, scopes = new[] { McpScopes.ActivityRead } }
+                )
+            );
+            await Validate(bearer);
+            await Assert.ThrowsAsync<ApiErrorException>(() => Validate("Bearer " + new string('e', 64)));
+            await Assert.ThrowsAsync<ApiErrorException>(() => Validate("Basic " + key));
+            await Assert.ThrowsAsync<ApiErrorException>(() => Validate("Bearer " + key.ToUpperInvariant()));
+            File.WriteAllText(file, "{");
+            await Assert.ThrowsAsync<ApiErrorException>(() => Validate(bearer));
+            File.Delete(file);
+            await Assert.ThrowsAsync<ApiErrorException>(() => Validate(bearer));
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
     }
 
     [Fact]
-    public void GrantLifetimeIncludesCreationAndExcludesExpiry()
+    public void KeyStoreRequiresMatchingRevisionAndPrivateFiles()
     {
-        var created = DateTimeOffset.UnixEpoch;
-        var grant = new Grant(Guid.NewGuid(), "fixture", [McpScopes.TodayRead], created, created.AddDays(1));
-        Assert.False(grant.IsActive(created.AddTicks(-1)));
-        Assert.True(grant.IsActive(created));
-        Assert.True(grant.IsActive(created.AddDays(1).AddTicks(-1)));
-        Assert.False(grant.IsActive(created.AddDays(1)));
-        Assert.True((grant with { ExpiresUtc = null }).IsActive(created.AddYears(1)));
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var keys = new McpKeyStore(folder.FullName);
+            var file = Path.Combine(folder.FullName, "mcp.json");
+            Assert.False(keys.Status(null).Enabled);
+            var token = keys.Issue(new([McpScopes.ActivityRead], null), default);
+            var current = keys.Status(Host);
+            Assert.Equal("https://mcp.example.com/api/mcp", current.RemoteEndpoint);
+            Assert.DoesNotContain(token, System.Text.Json.JsonSerializer.Serialize(current));
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
+            Assert.Equal([McpScopes.ActivityRead], keys.Authenticate(token));
+            Assert.Throws<ApiErrorException>(() =>
+                keys.Issue(new([McpScopes.AutomationWrite], null), default)
+            );
+            var next = keys.Issue(new([McpScopes.PlanningRead], current.KeyId), default);
+            Assert.Throws<ApiErrorException>(() => keys.Authenticate(token));
+            Assert.Throws<ApiErrorException>(() => keys.Revoke(current.KeyId!, default));
+            File.SetUnixFileMode(
+                file,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead
+            );
+            Assert.Throws<ApiErrorException>(() => keys.Authenticate(next));
+            File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            Assert.True(keys.Revoke(keys.Status(null).KeyId!, default));
+            Assert.False(File.Exists(file));
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
     }
 
-    [Fact]
-    public void MissingOrChangedConfigurationRejectsPreviouslyValidRequests()
+    [Theory]
+    [InlineData("")]
+    [InlineData("    ")]
+    [InlineData("Bearer SYNTHETIC")]
+    [InlineData("access_token=sample")]
+    [InlineData("client_secret: example")]
+    [InlineData("ya29.example")]
+    public void RejectsEmptyDetailsAndRecognizableCredentials(string value)
+    {
+        Assert.False(ActivityDetail.Valid(value));
+        Assert.False(ActivityDetail.Valid(new string('f', 64)));
+        Assert.False(ActivityDetail.Valid(new string('x', 2001)));
+        Assert.True(ActivityDetail.Valid("Moved a task after the owner confirmed the new due date."));
+    }
+
+    [Theory]
+    [InlineData(8081)]
+    [InlineData(8082)]
+    public void MissingOrChangedConfigurationRejectsPreviouslyValidRequests(int port)
     {
         var context = new DefaultHttpContext();
         context.SetEndpoint(new Endpoint(_ => Task.CompletedTask, null, "MCP"));
-        context.Connection.LocalPort = 8081;
+        context.Connection.LocalPort = port;
         context.Request.Method = HttpMethods.Post;
         context.Request.Host = new HostString(Host);
         context.Request.Path = McpAccess.Path;

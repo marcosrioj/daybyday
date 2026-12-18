@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Security.Cryptography;
+using System.Text.Json;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Security.Common.Domain;
@@ -10,27 +10,39 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Host;
 
 public sealed class GoogleCalendarCredentialsTests : IDisposable
 {
+    private const string Client = "fixture-2026.apps.googleusercontent.com";
+    private const string Email = "daybyday.test.fixture@gmail.com";
     private readonly string folder = Directory.CreateTempSubdirectory().FullName;
     private string Link => Path.Combine(folder, GoogleCalendarGrant.FileName);
 
-    private Machine SaveGrant()
+    private GoogleGrantStore SaveGrant()
     {
+        if (OperatingSystem.IsWindows())
+        {
+            throw new PlatformNotSupportedException();
+        }
+
+        File.WriteAllText(Path.Combine(folder, "owner-email"), Email);
         File.WriteAllText(
-            Path.Combine(folder, "machine"),
-            Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            Path.Combine(folder, "google-client.json"),
+            JsonSerializer.Serialize(
+                new { web = new { client_id = Client, client_secret = "fixture-secret" } }
+            )
         );
-        var machine = new Machine(folder);
-        var encrypted = machine.Protect(
-            GoogleCalendarGrant.Purpose,
-            new GoogleCalendarGrant
-            {
-                ClientId = "desktop",
-                ClientSecret = "fixture-secret",
-                RefreshToken = "fixture-refresh",
-            }
+        File.SetUnixFileMode(
+            Path.Combine(folder, "google-client.json"),
+            UnixFileMode.UserRead | UnixFileMode.UserWrite
         );
-        File.WriteAllText(Link, Convert.ToBase64String(encrypted));
-        return machine;
+        var grant = new GoogleCalendarGrant
+        {
+            Email = Email,
+            ClientId = Client,
+            Subject = "owner-id",
+            RefreshToken = "fixture-refresh",
+        };
+        File.WriteAllText(Link, JsonSerializer.Serialize(grant));
+        File.SetUnixFileMode(Link, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        return new GoogleGrantStore(new Machine(folder), folder);
     }
 
     [Fact]
@@ -40,8 +52,7 @@ public sealed class GoogleCalendarCredentialsTests : IDisposable
         using var credentials = new GoogleCalendarCredentials(
             SaveGrant(),
             TimeProvider.System,
-            new HttpClient(handler),
-            folder
+            new HttpClient(handler)
         );
         var results = await Task.WhenAll(
             Enumerable.Range(0, 4).Select(_ => credentials.GetAccessToken(default).AsTask())
@@ -54,26 +65,43 @@ public sealed class GoogleCalendarCredentialsTests : IDisposable
     }
 
     [Fact]
-    public async Task InvalidGrantsAndTamperingDoNotExposeCredentials()
+    public async Task ChangingTheConfiguredOwnerDisablesCachedTokens()
     {
+        var handler = new TokenHandler(HttpStatusCode.OK);
+        using var credentials = new GoogleCalendarCredentials(
+            SaveGrant(),
+            TimeProvider.System,
+            new HttpClient(handler)
+        );
+        Assert.Equal("fixture-access", await credentials.GetAccessToken(default));
+        File.WriteAllText(Path.Combine(folder, "owner-email"), "other.fixture@gmail.com");
+        Assert.Null(await credentials.GetAccessToken(default));
+        Assert.Equal(1, handler.Requests);
+    }
+
+    [Fact]
+    public async Task UnsafeFilePermissionsAndInvalidGrantsDoNotExposeCredentials()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
         var handler = new TokenHandler(HttpStatusCode.BadRequest);
         using var credentials = new GoogleCalendarCredentials(
             SaveGrant(),
             TimeProvider.System,
-            new HttpClient(handler),
-            folder
+            new HttpClient(handler)
         );
         var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
             credentials.GetAccessToken(default).AsTask()
         );
         Assert.Equal("google_reconnect", error.Message);
-        var bytes = Convert.FromBase64String(File.ReadAllText(Link));
-        bytes[^1] ^= 1;
-        File.WriteAllText(Link, Convert.ToBase64String(bytes));
-        var tampered = await Assert.ThrowsAsync<ApiErrorException>(() =>
+        File.SetUnixFileMode(Link, UnixFileMode.UserRead | UnixFileMode.GroupRead);
+        var rejected = await Assert.ThrowsAsync<ApiErrorException>(() =>
             credentials.GetAccessToken(default).AsTask()
         );
-        Assert.Equal("google_reconnect", tampered.Message);
+        Assert.Equal("google_reconnect", rejected.Message);
         Assert.Equal(1, handler.Requests);
     }
 
@@ -92,6 +120,7 @@ public sealed class GoogleCalendarCredentialsTests : IDisposable
             var form = await request.Content!.ReadAsStringAsync(ct);
             Assert.Contains("grant_type=refresh_token", form);
             Assert.Contains("refresh_token=fixture-refresh", form);
+            Assert.Contains("client_secret=fixture-secret", form);
             await Task.Yield();
             return new HttpResponseMessage(status)
             {

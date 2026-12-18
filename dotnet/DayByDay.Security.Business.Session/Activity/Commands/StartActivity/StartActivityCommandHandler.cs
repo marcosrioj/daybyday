@@ -1,0 +1,32 @@
+using DayByDay.Security.Common.Persistence.DbContext;
+using DayByDay.Security.Common.Persistence.Entities;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace DayByDay.Security.Business.Session.Activity.Commands.StartActivity;
+
+internal sealed class StartActivityCommandHandler(
+    IDbContextFactory<SecurityDbContext> factory,
+    TimeProvider clock
+) : IRequestHandler<StartActivityCommand, Guid>
+{
+    public async Task<Guid> Handle(StartActivityCommand command, CancellationToken ct)
+    {
+        // Commit separately before dispatch. A lost connection or process failure leaves a visible start.
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var entry = new ActivityEntry
+        {
+            Id = Guid.NewGuid(),
+            Source = "mcp",
+            Action = command.Action,
+            Status = "started",
+            Target = command.Target,
+            Detail = command.Detail,
+            Outcome = "",
+            StartedUtc = clock.GetUtcNow(),
+        };
+        db.Activity.Add(entry);
+        await db.SaveChangesAsync(ct);
+        return entry.Id;
+    }
+}

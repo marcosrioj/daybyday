@@ -1,41 +1,58 @@
 # DayByDay web interface
 
-The HTTPS host serves the [frontend build](../../apps/web/), REST endpoints and SignalR from the same origin. The host reads and writes Google Tasks and Google Calendar with an owner-authorized Google connection. It keeps provider tokens out of the browser. The interface uses local fonts and scripts.
+Open [DayByDay](https://localhost:7443/) on the installed host to go straight to **Today**. The workspace has no login. Anyone with access to this local interface can use its connections and manage access keys. Keep the host private. A [configured tunnel](../integrations/cloudflare-tunnel.md) exposes only the MCP endpoint. The [development demo](#debug-the-frontend) runs independently with sample data.
 
 ## First use
 
-1. Follow the [installation guide](../operations/README.md) and open the trusted local HTTPS address. Under **Create my vault**, enter the setup code and the recovery key from [`show-key`](../../README.md#create-my-vault). Enter the kit passphrase only in the terminal. Before registration, you can [generate a new code or recovery kit](../operations/README.md#setup-code-and-recovery-key). Choose a unique vault passphrase of 16 to 256 characters with at least six distinct characters. Repeat it and select **Create and open**. **Save your MCP key** shows the new [daily status key](../integrations/mcp.md#first-vault-key) once. It has no automatic expiry. Replace or revoke it under **Settings → MCP access**.
-2. In **Settings → Backups**, check the backup folder and follow the [recovery procedure](../operations/recovery.md). DayByDay backups contain local vault state. They cannot restore a deleted Google event or task.
-3. From [localhost](https://localhost:7443/), open **Settings → Integrations** and [connect Google Tasks and Calendar](../integrations/google-calendar.md). Choose a task list and add a task. Use the circle to complete or reopen it. Google Tasks stores the due date without a time.
-4. Open **Calendar** to browse your primary Google calendar. Add a timed or all-day event. When you edit an expanded recurring event, only that occurrence changes. Confirm deletions carefully. Google is the system of record.
-5. In **Routines**, choose **Simulate** and review the result in **Runs**. Live runs summarize Google Tasks. Review the [daily workflow](../business/README.md) before enabling schedules.
-6. In **Settings**, choose **System**, **Light** or **Dark** above the tabs. Set the display time zone under **Preferences** and the idle timeout under **Security**. The lock button closes the vault in every tab.
-7. On localhost, **Settings → MCP access** manages [client permissions](../integrations/mcp.md#permission-scopes). A client key does not grant access to your Google records.
-8. To open the planning interface remotely, follow [Cloudflare Access](../integrations/cloudflare-tunnel.md#protect-the-web-interface). Account linking, credentials and backup controls require localhost.
+1. Finish the [installation](../operations/README.md). If you want to explore first, try a simulation in **Routines** or review **Activity**.
+2. Open **Settings → Google**. If prompted, choose the web application client JSON from [Google Cloud](../integrations/google-calendar.md). Select **Sign in with Google**, use the account configured during installation and approve Tasks and Calendar access. You return to Settings. Check the connection badge and account.
+3. In **Today**, type a task and press Enter. The task is due on the displayed day. **Inbox** and **Tasks** create undated tasks by default. Use the circle to complete or reopen a task. **Block time** opens a separate calendar draft.
+4. In **Calendar**, review the 30-day list, day or week. Create an all-day event or set both times. Changes to a recurring event affect the selected occurrence. Confirm the target before deleting anything.
+5. In **Routines**, use **Simulate** to try sample data and **Runs** to review results. Read the [daily workflow](../business/README.md) before enabling schedules.
+
+Return to **Settings → Google** to renew access or choose a different Google Cloud client. **Disconnect Google** asks for confirmation before removing the connection. This also affects routines and clients that use Google Tasks or Calendar. The Google records stay in the account. MCP permissions remain separate.
+
+## MCP access
+
+1. Open **Settings → MCP access** to check the key status and copy the local endpoint or the configured remote endpoint. The remote address appears when a hostname has been configured. Check the route separately before relying on it.
+2. Select just the permissions your client needs. New keys start with reading tasks, events and activity selected. Choose **Generate key**, check the permissions and confirm.
+3. Select **Copy key** and save it in the MCP client's private credential settings. If clipboard access fails, select the key manually. Closing this dialog hides the key permanently in the browser. Use **Rotate key** if you lose it.
+4. Review the active key ID and permissions before making changes. **Rotate key** replaces the current key with the selected permissions. **Revoke key** removes access. Both require confirmation and affect every client using the key, including [local activity scripts](../integrations/mcp.md).
+
+## Activity
+
+Open **Activity** to see interactions in reverse chronological order. Each row shows an action, source, local time, status and a preview of the details or outcome. Use the **Action**, **Status** and **Source** filters together. For example, choose **Create event**, **Failed** and **MCP** to find unsuccessful requests. Clear the filters to return to the full log.
+
+1. Open a row to read the result, target when available, interaction ID and related entries. **Started** alone does not confirm success. Check the corresponding Google record before retrying a task or event creation.
+2. Expand **Add details**, enter up to 2,000 characters and choose **Add to log**. For example, enter “Confirmed the new workshop date with the group.” DayByDay adds a separate entry linked to the original interaction. This leaves the Google record and the original log entry unchanged.
+3. The new entry appears under **Web**. Use **API** for details added by an authorized local REST client and **MCP** for interactions from tools. Select it to reopen the same history. Authorized [MCP clients](../integrations/mcp.md) may read details. Keep sensitive content out of the log.
+
+Each page displays up to 25 entries. While the page is open, the browser checks for updates every 15 seconds. Use **Refresh activity** to check immediately. The [interaction log](../../apps/web/src/domains/activity/activity.tsx) uses the server's filters and keeps text submitted through the form out of URLs.
 
 ## Workspace and themes
 
-The vault screen pairs the form with a [calendar illustration](../../apps/web/src/shared/ui/planner-blueprint.tsx) on wide screens. After unlock, the sidebar keeps the current page, search, notifications and lock controls together. At 860 px and below, **Menu** opens the page list. Search, notifications and lock remain in the top bar. Escape closes the menu and returns focus to its button.
+The sidebar keeps the current page, search, notifications and Google connection status together. At 860 px and below, **Menu** opens the page list. Escape closes the menu and returns focus to its button. Choose **Settings → Preferences** to change the time zone and review keyboard shortcuts.
 
-- **Today** shows Google Tasks due today or overdue alongside Google Calendar events and routines. **Calendar** offers a 30-day list, a single day and a week.
-- Press Ctrl + K or Command + K to search the records loaded into the browser. Search text stays out of the URL.
-- **Runs** combines a local text filter with approval status. Check a routine's next five occurrences again after changing its schedule. In **Settings**, copy an endpoint or command with its copy button. If clipboard access fails, select the displayed text and copy it manually.
-- **System** follows the browser colour scheme. **Light** and **Dark** override it for this browser, including on the locked screen. The [local startup script](../../apps/web/public/theme.js) applies a saved choice before the interface renders. With storage disabled, a selection lasts for the current page.
+- Press Ctrl + K or Command + K to search loaded tasks and the next 30 days of events. The search text stays in the page.
+- **Runs** combines a local text filter with a routine selector and a **Failures** filter. Preview the next five occurrences after editing a schedule.
+- **System** follows the browser colour scheme. **Light** and **Dark** override it for this browser. The [startup script](../../apps/web/public/theme.js) applies the saved choice before rendering.
+- The [preferences provider](../../apps/web/src/providers/preferences.tsx) uses Canadian English and defaults to `America/Vancouver`. Only the time zone and explicit appearance override persist in Web Storage.
 
 ## Implementation and maintenance
 
-- [src/app](../../apps/web/src/app/) binds navigation to the session. [src/domains](../../apps/web/src/domains/) contains security, planning, automation and settings. [src/providers](../../apps/web/src/providers/) manages preferences, queries and session lifecycle. [src/shared](../../apps/web/src/shared/) contains layouts, controls, constants, types, date helpers and real-time invalidation.
-- Follow task creation from `Capture` in [rows.tsx](../../apps/web/src/domains/planning/rows.tsx) to `saveItem` in the [HTTP client](../../apps/web/src/platform/api.ts). Verify the result in Google before retrying an interrupted create operation.
-- The application keeps provider results in the unlocked query cache and refreshes them from Google. SignalR invalidates local service data. The app has no offline queue or local fallback for Google writes.
-- Write visible text, accessible names, errors and test fixtures in English. Map stable API error codes to safe messages in the HTTP client. Keep server diagnostics out of the UI. Render private content as text and preserve it in the language entered by its owner.
-- The [preferences provider](../../apps/web/src/providers/preferences.tsx) uses `react-intl` with Canadian English (`en-CA`) for dates, times and numbers. The default time zone is `America/Vancouver`. Each routine has its own time zone. The browser stores `dbd.zone` and an explicit `dbd.theme` override. Choosing **System** removes the override. The provider ignores and removes the obsolete `dbd.locale` preference.
-- Locking clears the query cache, unmounts forms, closes connections and aborts requests. A hidden tab shields private content until it can recheck the session. Browsers and garbage collectors cannot guarantee physical memory erasure. If the web interface cannot confirm a server lock, check the host and run `./daybyday lock` locally.
+- [src/app](../../apps/web/src/app/) binds navigation to the workspace. [src/domains](../../apps/web/src/domains/) contains planning, activity, automation and settings. [src/providers](../../apps/web/src/providers/) manages preferences and local requests. [src/shared](../../apps/web/src/shared/) contains layouts, controls, constants, types and date helpers.
+- The [session provider](../../apps/web/src/providers/session.tsx) reads connection status and an anti-forgery token from the same host. [Google settings](../../apps/web/src/domains/settings/google.tsx) sends the client ID and secret to that host only when configuring a web client. The [redirect check](../../apps/web/src/platform/google.ts) accepts only the Google consent endpoint with the current origin's callback. The server handles the OAuth exchange. The browser clears the returned status marker from the URL before rendering Settings.
+- [MCP settings](../../apps/web/src/domains/settings/mcp.tsx) reads the endpoint and current permissions independently of Google. Key changes include the previous key ID for concurrency checks. A newly issued key stays in component memory until dismissal or page exit.
+- Follow task creation from `Capture` in [rows.tsx](../../apps/web/src/domains/planning/rows.tsx) to `saveItem` in the [HTTP client](../../apps/web/src/platform/api.ts). The browser polls for updates and refreshes after writes. There is no offline write queue.
+- Write visible text, accessible names, errors and fixtures in English. Render user content as text in its original language. Map stable API errors to safe messages without echoing server diagnostics.
 
 ## Design references
 
-- MrPresetsBuilder2 `82ee55de1e1a12f3c081005c8fcc979818953eb3` supplied the layout and control patterns. The review covered `apps/web/app/globals.css`, `page.tsx`, `shared.tsx`, `Settings.tsx`, `theme.ts` and `Pedal.tsx`. The [navigation](../../apps/web/src/app/navigation.tsx), [controls](../../apps/web/src/css/controls.css), filters, tabs and compact status labels use those patterns for planning and vault actions.
+- MrPresetsBuilder2 `82ee55de1e1a12f3c081005c8fcc979818953eb3` supplied the layout and control patterns. The review covered `apps/web/app/globals.css`, `page.tsx`, `shared.tsx`, `Settings.tsx`, `theme.ts` and `Pedal.tsx`. The [navigation](../../apps/web/src/app/navigation.tsx), [controls](../../apps/web/src/css/controls.css), filters, tabs and compact status labels use those patterns for planning and activity review.
 - DayByDay keeps its golden sunrise and [Rubik](../../apps/web/public/Rubik-OFL.txt) wordmark. The [design tokens](../../apps/web/src/css/app.css) combine dark green text, blue actions, [Sora](../../apps/web/public/Sora-OFL.txt) headings and [Manrope](../../apps/web/public/Manrope-OFL.txt) body text. The application bundles the fonts and Lucide icons locally.
 - Querify `c4b753f77641529bdbc0c8c40de36fb7c1dbaabd` informed [page layouts](../../apps/web/src/shared/layout/page-layouts.tsx), first-use guidance and display preferences. Marcos Lima `fc17d2300182d43e825e6263256b075e0c3d27fd` informed the original typography, gold accents and mobile navigation.
+
+The [Google sign-in button](../../apps/web/src/assets/google-sign-in.png) comes from the [official Google Identity button assets](https://developers.google.com/identity/branding-guidelines). Vite packages the unmodified image with the frontend.
 
 ## Debug the frontend
 
@@ -49,18 +66,18 @@ npm run dev
 
 From the root you can also start it with `npm --prefix apps/web run dev`. Open [the local demo](http://127.0.0.1:5173/) and look for the **Local UI demo** banner. Port 5173 must be free. Stop Vite with Ctrl + C.
 
-Use only sample content. Each page starts unlocked with a sample task. You can edit sample tasks and events without a Google account. Reloading resets the records and reopens the demo after a lock. Display preferences can persist in the browser. The [demo transport](../../apps/web/dev/demo.ts) keeps records in memory and rejects unsupported actions. Authentication, backup jobs, scheduled runs, SignalR and external integrations need a real host. The [development configuration](../../apps/web/dev/vite.config.ts) runs separately from the production build.
+Use only sample content. The [demo transport](../../apps/web/dev/demo.ts) starts with a sample task and a simulated [activity log](../../apps/web/dev/activity.ts). Add a task, create a calendar event or append details to an interaction. A reload resets all three. The demo keeps records in memory, simulates one instance per created event and rejects unsupported operations. Connecting Google, issuing keys, live provider requests and scheduled runs require the installed host. The [development configuration](../../apps/web/dev/vite.config.ts) runs separately from the production build.
 
 For a breakpoint, open `apps/web` in your editor and find `const draft` in the `Capture` form's `submit` function in [rows.tsx](../../apps/web/src/domains/planning/rows.tsx). Start the browser debugger and add a task on **Today**.
 
 - In [VS Code](https://code.visualstudio.com/docs/nodejs/browser-debugging), run **Debug: Open Link** and enter the demo URL.
 - In [Rider](https://www.jetbrains.com/help/rider/Debugging_JavaScript_in_Chrome.html), create a **JavaScript Debug** configuration for the same URL in a Chromium browser.
 
-The demo cannot trigger C# breakpoints. Use the [isolated .NET host](../execution-guide.md#debug-the-net-projects) to trace a real task creation request.
+The demo cannot trigger C# breakpoints. For C# breakpoints, use the [backend debugging guide](../execution-guide.md#debug-the-net-projects).
 
 ## Local verification
 
-The [daybyday-web package](../../apps/web/package.json) uses Node 24.15.0 and npm 11.12.1. The lockfile pins [React and React DOM](https://react.dev/versions) 19.3.1, Vite 8.4.4, Tailwind 4.3.5, SignalR 11.0.0 and TypeScript 5.9.3. The openapi-typescript 7.13.0 generator requires TypeScript 5.x. Strict dependency resolution rejected TypeScript 6.0.3 with this generator.
+The [daybyday-web package](../../apps/web/package.json) uses Node 24.15.0 and npm 11.12.1. The lockfile pins [React and React DOM](https://react.dev/versions) 19.3.1, Vite 8.4.4, Tailwind 4.3.5 and TypeScript 5.9.3. The openapi-typescript 7.13.0 generator requires TypeScript 5.x. Strict dependency resolution rejected TypeScript 6.0.3 with this generator.
 
 ```sh
 cd apps/web
@@ -77,18 +94,16 @@ npm run e2e
 
 The locale check verifies the initial HTML language, the formatter locale and the absence of the old language selection code. Review new copy manually. The browser tests start a loopback preview and intercept API requests with synthetic data. Use the HTTPS installation for daily work. Browser binaries require compatible system libraries. On Linux, review missing system libraries locally with `npx --no-install playwright install-deps --dry-run chromium firefox webkit` from `apps/web`.
 
-For the real host test, follow the [native test prerequisites](../execution-guide.md). Build the backend in Release and the frontend in production mode. Run the following command from the repository root.
-
-```sh
-ASPNETCORE_WEBROOT="$PWD/apps/web/dist" DAY_BROWSER_TEST="$PWD/apps/web/live.sh" tests/native.sh
-```
-
-The test uses two Firefox profiles and a separate Chromium profile on Linux. NSS `certutil` trusts the temporary test CA in isolated profiles. TLS verification stays enabled. See the [visual review](visual.md) for screenshots and test limits.
+See the [visual review](visual.md) for screenshots and browser test coverage.
 
 ## Update the API contract
 
-With the solution built, run `DAY_EXPORT_SCHEMA="$PWD/docs/backend/openapi.json" tests/native.sh` from the repository root. The test reads the OpenAPI document through an authenticated session using synthetic data. Review the changes to [openapi.json](../backend/openapi.json). From `apps/web`, run `npm run api:generate` and `npm run typecheck`. The [generated types](../../apps/web/src/platform/openapi.ts) supply both read and write contracts. The [frontend mappings](../../apps/web/src/shared/types/contracts.ts) narrow enums, numbers and response fields to match server output. Update the generated types, HTTP client and tests together.
+Build the backend in Release using the [execution guide](../execution-guide.md), then run these commands from the repository root.
 
-## Second factor
+```sh
+DAY_EXPORT_SCHEMA="$PWD/docs/backend/openapi.json" dotnet test tests/DayByDay.Common.Infrastructure.Test.IntegrationTest -c Release --no-build --filter FullyQualifiedName~OpenApiTests
+npm --prefix apps/web run api:generate
+npm --prefix apps/web run typecheck
+```
 
-Open **Settings → Security → Second factor**. The [WebAuthn guide](../security/webauthn.md) covers preparation, registration, revocation and recovery. The [browser adapter](../../apps/web/src/platform/webauthn.ts) checks the localhost relying party ID and requires user verification before parsing [registration](https://developer.mozilla.org/en-US/docs/Web/API/PublicKeyCredential/parseCreationOptionsFromJSON_static) and authentication options. The browser [sends the credential response as JSON](https://developer.mozilla.org/en-US/docs/Web/API/PublicKeyCredential/toJSON) without writing it to page storage.
+Review the [OpenAPI export](../backend/openapi.json) and [generated types](../../apps/web/src/platform/openapi.ts). Update [frontend mappings](../../apps/web/src/shared/types/contracts.ts), the HTTP client and tests together.

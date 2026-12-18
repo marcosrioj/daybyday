@@ -5,8 +5,6 @@ using DayByDay.Automation.Common.Domain.Models;
 using DayByDay.Automation.Common.Persistence.Abstractions;
 using DayByDay.Automation.Common.Persistence.DbContext;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Planning.Common.Persistence.Abstractions;
-using DayByDay.Security.Common.Domain;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -17,9 +15,7 @@ internal sealed class RunsProcessDueRunsCommandHandler(
     IAutomationTransaction transactions,
     IRoutineRepository routines,
     IRunStore runs,
-    IPlanningTransaction planningTransaction,
     AutomationDbContext db,
-    Vault vault,
     TimeProvider clock,
     RunEvaluation evaluation
 ) : IRequestHandler<RunsProcessDueRunsCommand, bool>
@@ -27,23 +23,14 @@ internal sealed class RunsProcessDueRunsCommandHandler(
     public async Task<bool> Handle(RunsProcessDueRunsCommand command, CancellationToken ct)
     {
         await using var tx = await transactions.Begin(ct);
-        await planningTransaction.Join(tx, ct);
         var schedules = await routines.List(ct);
         await EnqueueDue(schedules, ct);
-        if (vault.Active)
-        {
-            await ProcessNext(tx, schedules, ct);
-        }
-        else
-        {
-            await WaitForUnlock(ct);
-        }
-
+        await ProcessNext(tx, schedules, ct);
         await tx.CommitAsync(ct);
         return true;
     }
 
-    private async Task EnqueueDue(IReadOnlyList<Schedule> schedules, CancellationToken ct)
+    private async Task EnqueueDue(IReadOnlyList<RoutineDefinition> schedules, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         foreach (var schedule in schedules.Where(s => !s.Paused && s.NextUtc <= now))
@@ -54,22 +41,17 @@ internal sealed class RunsProcessDueRunsCommandHandler(
         }
     }
 
-    private Task WaitForUnlock(CancellationToken ct) =>
-        db
-            .Runs.Where(row => row.Status == "queued")
-            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.Status, "waiting_for_unlock"), ct);
-
     private async Task ProcessNext(
         IDbContextTransaction tx,
-        IReadOnlyList<Schedule> schedules,
+        IReadOnlyList<RoutineDefinition> schedules,
         CancellationToken ct
     )
     {
-        using var work = CancellationTokenSource.CreateLinkedTokenSource(ct, vault.Authorize(null, true));
+        using var work = CancellationTokenSource.CreateLinkedTokenSource(ct);
         work.CancelAfter(TimeSpan.FromSeconds(15));
         var next = await db
             .Runs.AsNoTracking()
-            .Where(row => row.Status == "queued" || row.Status == "waiting_for_unlock")
+            .Where(row => row.Status == "queued")
             .OrderBy(row => row.ScheduledUtc)
             .ThenBy(row => row.Id)
             .Select(row => new { row.Id, row.Status })
@@ -87,7 +69,7 @@ internal sealed class RunsProcessDueRunsCommandHandler(
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {
-            // Preserve queued occurrences, but undo any effects of this attempt in both contexts.
+            // Preserve queued occurrences, but undo any effects of this attempt.
             await tx.RollbackToSavepointAsync("execute_run", ct);
             await RecordInterruption(next.Id, next.Status, ct);
         }
@@ -95,15 +77,13 @@ internal sealed class RunsProcessDueRunsCommandHandler(
 
     private async Task RecordInterruption(Guid id, string previousStatus, CancellationToken ct)
     {
-        var failed = vault.Active;
-        var status = failed ? "failed" : "waiting_for_unlock";
-        DateTimeOffset? finishedUtc = failed ? clock.GetUtcNow() : null;
+        var finishedUtc = clock.GetUtcNow();
         var updated = await db
             .Runs.Where(row => row.Id == id && row.Status == previousStatus)
             .ExecuteUpdateAsync(
                 setters =>
                     setters
-                        .SetProperty(row => row.Status, status)
+                        .SetProperty(row => row.Status, "failed")
                         .SetProperty(row => row.FinishedUtc, finishedUtc),
                 ct
             );
@@ -113,7 +93,7 @@ internal sealed class RunsProcessDueRunsCommandHandler(
         }
     }
 
-    private async Task Process(Guid id, IReadOnlyList<Schedule> schedules, CancellationToken ct)
+    private async Task Process(Guid id, IReadOnlyList<RoutineDefinition> schedules, CancellationToken ct)
     {
         var run = await runs.Get(id, ct);
         RunRules.RequirePending(run.Status);
@@ -129,8 +109,7 @@ internal sealed class RunsProcessDueRunsCommandHandler(
 
         var failures = ticket.Simulate ? 0 : await CountRecentFailures(ct);
         var output = await evaluation.Calculate(ticket, failures, ct);
-        var status = !ticket.Simulate && output.Changes.Length > 0 ? "waiting_for_approval" : "completed";
-        await runs.SetStatus(run, status, output, ct);
+        await runs.SetStatus(run, "completed", output, ct);
     }
 
     private Task<int> CountRecentFailures(CancellationToken ct)

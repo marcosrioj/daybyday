@@ -16,6 +16,10 @@ RUN dotnet restore dotnet/DayByDay.Api.Host --locked-mode -p:Configuration=Relea
        -p:DebugType=None -p:DebugSymbols=false -p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0.1@sha256:5cc5fe85eb117efd296c76547c44d24ff2aea1e90000a881f0a1c15748efda60
+# Apply the distribution's account-file fixes and omit unused base-image tooling.
+RUN apt-get -o APT::Update::Error-Mode=any update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --only-upgrade login.defs passwd \
+    && rm -rf /var/lib/apt/lists/* /usr/bin/pebble
 WORKDIR /app
 ENV DOTNET_ENVIRONMENT=Production ASPNETCORE_ENVIRONMENT=Production
 COPY --from=build /out/ ./

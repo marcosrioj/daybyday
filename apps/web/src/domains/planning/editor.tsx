@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { CalendarPlus, Save, Trash2 } from "lucide-react";
 import { Dialog, ContextHint } from "../../shared/ui/controls";
-import { useWrite } from "../../providers/vault";
+import { useWrite } from "../../providers/session";
 import type { Entry, Item, TaskList } from "../../shared/types/contracts";
 import { newEvent } from "./calendar";
 import { EventEditor } from "./event-editor";

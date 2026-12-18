@@ -1,14 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
-import { useVault } from "../../providers/vault";
+import { useSession } from "../../providers/session";
 import { useLocale } from "../../providers/preferences";
 import { message } from "../../platform/api";
 import { shift } from "../../shared/lib/time";
 
 export function useCalendar(first: string, days: number) {
   const { zone } = useLocale();
-  const { api } = useVault();
+  const { api } = useSession();
   const end = shift(first, days);
   return useQuery({
     queryKey: ["google-calendar", first, end, zone],
@@ -34,20 +34,14 @@ export function CalendarContent({
         {calendar.isError ? (
           <p role="alert">{message(calendar.error)}</p>
         ) : (
-          <>
-            <p>Connect Google Calendar to view and edit events.</p>
-            {connect ? (
-              <div className="actions">
-                <button className="primary" onClick={connect}>
-                  Google settings
-                </button>
-              </div>
-            ) : (
-              <p className="hint">See Settings → Integrations.</p>
-            )}
-          </>
+          <p>Connect your primary Google Calendar in Settings.</p>
         )}
         <div className="actions">
+          {connect && (
+            <button className="primary" onClick={connect}>
+              Open Google settings
+            </button>
+          )}
           <button disabled={calendar.isFetching} onClick={() => void calendar.refetch()}>
             <RefreshCw />
             {calendar.isError ? "Retry" : "Check connection"}

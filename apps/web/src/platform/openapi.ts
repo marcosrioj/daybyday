@@ -4,49 +4,6 @@
  */
 
 export interface paths {
-  "/api/automation/preview": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/*+json": components["schemas"]["RoutinePreviewRequestDto"];
-          "application/json": components["schemas"]["RoutinePreviewRequestDto"];
-          "text/json": components["schemas"]["RoutinePreviewRequestDto"];
-        };
-      };
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": string[];
-            "text/json": string[];
-            "text/plain": string[];
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/automation/routines": {
     parameters: {
       query?: never;
@@ -69,9 +26,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
+            "text/plain": components["schemas"]["RoutineDto"][];
             "application/json": components["schemas"]["RoutineDto"][];
             "text/json": components["schemas"]["RoutineDto"][];
-            "text/plain": components["schemas"]["RoutineDto"][];
           };
         };
       };
@@ -86,9 +43,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["RoutineCreateRequestDto"];
           "application/json": components["schemas"]["RoutineCreateRequestDto"];
           "text/json": components["schemas"]["RoutineCreateRequestDto"];
+          "application/*+json": components["schemas"]["RoutineCreateRequestDto"];
         };
       };
       responses: {
@@ -98,9 +55,52 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
+            "text/plain": string;
             "application/json": string;
             "text/json": string;
-            "text/plain": string;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/automation/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["RoutinePreviewRequestDto"];
+          "text/json": components["schemas"]["RoutinePreviewRequestDto"];
+          "application/*+json": components["schemas"]["RoutinePreviewRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": string[];
+            "application/json": string[];
+            "text/json": string[];
           };
         };
       };
@@ -130,9 +130,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["RoutineUpdateRequestDto"];
           "application/json": components["schemas"]["RoutineUpdateRequestDto"];
           "text/json": components["schemas"]["RoutineUpdateRequestDto"];
+          "application/*+json": components["schemas"]["RoutineUpdateRequestDto"];
         };
       };
       responses: {
@@ -142,59 +142,14 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
+            "text/plain": string;
             "application/json": string;
             "text/json": string;
-            "text/plain": string;
           };
         };
       };
     };
     post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/automation/routines/{id}/run": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/*+json": components["schemas"]["RunRequestDto"];
-          "application/json": components["schemas"]["RunRequestDto"];
-          "text/json": components["schemas"]["RunRequestDto"];
-        };
-      };
-      responses: {
-        /** @description Accepted */
-        202: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": string;
-            "text/json": string;
-            "text/plain": string;
-          };
-        };
-      };
-    };
     delete?: never;
     options?: never;
     head?: never;
@@ -223,9 +178,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
+            "text/plain": components["schemas"]["RunDto"][];
             "application/json": components["schemas"]["RunDto"][];
             "text/json": components["schemas"]["RunDto"][];
-            "text/plain": components["schemas"]["RunDto"][];
           };
         };
       };
@@ -238,7 +193,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/automation/runs/{id}/approve": {
+  "/api/automation/routines/{id}/run": {
     parameters: {
       query?: never;
       header?: never;
@@ -256,17 +211,23 @@ export interface paths {
         };
         cookie?: never;
       };
-      requestBody?: never;
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["RunRequestDto"];
+          "text/json": components["schemas"]["RunRequestDto"];
+          "application/*+json": components["schemas"]["RunRequestDto"];
+        };
+      };
       responses: {
-        /** @description OK */
-        200: {
+        /** @description Accepted */
+        202: {
           headers: {
             [name: string]: unknown;
           };
           content: {
-            "application/json": boolean;
-            "text/json": boolean;
-            "text/plain": boolean;
+            "text/plain": string;
+            "application/json": string;
+            "text/json": string;
           };
         };
       };
@@ -303,168 +264,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
+            "text/plain": boolean;
             "application/json": boolean;
             "text/json": boolean;
-            "text/plain": boolean;
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/automation/runs/{id}/reject": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": boolean;
-            "text/json": boolean;
-            "text/plain": boolean;
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/mcp-access": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["McpGrantDto"];
-            "text/json": components["schemas"]["McpGrantDto"];
-            "text/plain": components["schemas"]["McpGrantDto"];
-          };
-        };
-      };
-    };
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/*+json": components["schemas"]["McpGrantConfigureRequestDto"];
-          "application/json": components["schemas"]["McpGrantConfigureRequestDto"];
-          "text/json": components["schemas"]["McpGrantConfigureRequestDto"];
-        };
-      };
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": string;
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/operations/backups": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["BackupReportDto"];
-            "text/json": components["schemas"]["BackupReportDto"];
-            "text/plain": components["schemas"]["BackupReportDto"];
-          };
-        };
-      };
-    };
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Accepted */
-        202: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": string;
-            "text/json": string;
-            "text/plain": string;
           };
         };
       };
@@ -501,9 +303,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
+            "text/plain": components["schemas"]["CalendarPageDto"];
             "application/json": components["schemas"]["CalendarPageDto"];
             "text/json": components["schemas"]["CalendarPageDto"];
-            "text/plain": components["schemas"]["CalendarPageDto"];
           };
         };
       };
@@ -518,9 +320,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["CalendarCreateRequestDto"];
           "application/json": components["schemas"]["CalendarCreateRequestDto"];
           "text/json": components["schemas"]["CalendarCreateRequestDto"];
+          "application/*+json": components["schemas"]["CalendarCreateRequestDto"];
         };
       };
       responses: {
@@ -560,9 +362,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["CalendarUpdateRequestDto"];
           "application/json": components["schemas"]["CalendarUpdateRequestDto"];
           "text/json": components["schemas"]["CalendarUpdateRequestDto"];
+          "application/*+json": components["schemas"]["CalendarUpdateRequestDto"];
         };
       };
       responses: {
@@ -597,9 +399,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
+            "text/plain": boolean;
             "application/json": boolean;
             "text/json": boolean;
-            "text/plain": boolean;
           };
         };
       };
@@ -631,9 +433,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
+            "text/plain": components["schemas"]["GoogleTaskPageDto"];
             "application/json": components["schemas"]["GoogleTaskPageDto"];
             "text/json": components["schemas"]["GoogleTaskPageDto"];
-            "text/plain": components["schemas"]["GoogleTaskPageDto"];
           };
         };
       };
@@ -648,9 +450,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["GoogleTaskCreateRequestDto"];
           "application/json": components["schemas"]["GoogleTaskCreateRequestDto"];
           "text/json": components["schemas"]["GoogleTaskCreateRequestDto"];
+          "application/*+json": components["schemas"]["GoogleTaskCreateRequestDto"];
         };
       };
       responses: {
@@ -690,9 +492,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["GoogleTaskUpdateRequestDto"];
           "application/json": components["schemas"]["GoogleTaskUpdateRequestDto"];
           "text/json": components["schemas"]["GoogleTaskUpdateRequestDto"];
+          "application/*+json": components["schemas"]["GoogleTaskUpdateRequestDto"];
         };
       };
       responses: {
@@ -729,130 +531,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
+            "text/plain": boolean;
             "application/json": boolean;
             "text/json": boolean;
-            "text/plain": boolean;
-          };
-        };
-      };
-    };
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/planning/google/authorize": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/*+json": components["schemas"]["GoogleAuthorizeRequestDto"];
-          "application/json": components["schemas"]["GoogleAuthorizeRequestDto"];
-          "text/json": components["schemas"]["GoogleAuthorizeRequestDto"];
-        };
-      };
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": string;
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/planning/google/connect": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/*+json": components["schemas"]["GoogleConnectRequestDto"];
-          "application/json": components["schemas"]["GoogleConnectRequestDto"];
-          "text/json": components["schemas"]["GoogleConnectRequestDto"];
-        };
-      };
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": boolean;
-            "text/json": boolean;
-            "text/plain": boolean;
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/planning/google/connection": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": boolean;
-            "text/json": boolean;
-            "text/plain": boolean;
           };
         };
       };
@@ -884,9 +565,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
+            "text/plain": components["schemas"]["SessionDto"];
             "application/json": components["schemas"]["SessionDto"];
             "text/json": components["schemas"]["SessionDto"];
-            "text/plain": components["schemas"]["SessionDto"];
           };
         };
       };
@@ -899,44 +580,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/session/activity": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": boolean;
-            "text/json": boolean;
-            "text/plain": boolean;
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/session/change": {
+  "/api/session/google": {
     parameters: {
       query?: never;
       header?: never;
@@ -954,89 +598,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["SessionChangeRequestDto"];
-          "application/json": components["schemas"]["SessionChangeRequestDto"];
-          "text/json": components["schemas"]["SessionChangeRequestDto"];
-        };
-      };
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": boolean;
-            "text/json": boolean;
-            "text/plain": boolean;
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/session/lock": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": boolean;
-            "text/json": boolean;
-            "text/plain": boolean;
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/session/setup": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/*+json": components["schemas"]["SessionSetupRequestDto"];
-          "application/json": components["schemas"]["SessionSetupRequestDto"];
-          "text/json": components["schemas"]["SessionSetupRequestDto"];
+          "application/json": components["schemas"]["GoogleClientRequestDto"];
+          "text/json": components["schemas"]["GoogleClientRequestDto"];
+          "application/*+json": components["schemas"]["GoogleClientRequestDto"];
         };
       };
       responses: {
@@ -1051,151 +615,7 @@ export interface paths {
         };
       };
     };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/session/unlock": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/*+json": components["schemas"]["SessionUnlockRequestDto"];
-          "application/json": components["schemas"]["SessionUnlockRequestDto"];
-          "text/json": components["schemas"]["SessionUnlockRequestDto"];
-        };
-      };
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": boolean;
-            "text/json": boolean;
-            "text/plain": boolean;
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/webauthn/configure": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/*+json": components["schemas"]["WebAuthnConfigureRequestDto"];
-          "application/json": components["schemas"]["WebAuthnConfigureRequestDto"];
-          "text/json": components["schemas"]["WebAuthnConfigureRequestDto"];
-        };
-      };
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": boolean;
-            "text/json": boolean;
-            "text/plain": boolean;
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/webauthn/options": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/*+json": components["schemas"]["WebAuthnOptionsRequestDto"];
-          "application/json": components["schemas"]["WebAuthnOptionsRequestDto"];
-          "text/json": components["schemas"]["WebAuthnOptionsRequestDto"];
-        };
-      };
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["WebAuthnOptionsDto"];
-            "text/json": components["schemas"]["WebAuthnOptionsDto"];
-            "text/plain": components["schemas"]["WebAuthnOptionsDto"];
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/webauthn/register-options": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
+    delete: {
       parameters: {
         query?: never;
         header?: never;
@@ -1210,9 +630,112 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "application/json": components["schemas"]["JsonElement"];
-            "text/json": components["schemas"]["JsonElement"];
-            "text/plain": components["schemas"]["JsonElement"];
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/session/google/callback": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Found */
+        302: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/activity": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          offset?: number | string;
+          limit?: number | string;
+          status?: string;
+          action?: string;
+          source?: string;
+          interactionId?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["ActivityDto"][];
+            "application/json": components["schemas"]["ActivityDto"][];
+            "text/json": components["schemas"]["ActivityDto"][];
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["ActivityAppendRequestDto"];
+          "text/json": components["schemas"]["ActivityAppendRequestDto"];
+          "application/*+json": components["schemas"]["ActivityAppendRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": string;
+            "application/json": string;
+            "text/json": string;
           };
         };
       };
@@ -1223,7 +746,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/webauthn/status": {
+  "/api/mcp-access": {
     parameters: {
       query?: never;
       header?: never;
@@ -1245,16 +768,64 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "application/json": components["schemas"]["WebAuthnStatusDto"];
-            "text/json": components["schemas"]["WebAuthnStatusDto"];
-            "text/plain": components["schemas"]["WebAuthnStatusDto"];
+            "text/plain": components["schemas"]["McpAccessDto"];
+            "application/json": components["schemas"]["McpAccessDto"];
+            "text/json": components["schemas"]["McpAccessDto"];
           };
         };
       };
     };
     put?: never;
-    post?: never;
-    delete?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["McpAccessRequestDto"];
+          "text/json": components["schemas"]["McpAccessRequestDto"];
+          "application/*+json": components["schemas"]["McpAccessRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": string;
+          };
+        };
+      };
+    };
+    delete: {
+      parameters: {
+        query?: {
+          expectedKeyId?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+      };
+    };
     options?: never;
     head?: never;
     patch?: never;
@@ -1264,103 +835,102 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
-    BackupEntryDto: {
-      /** Format: date-time */
-      completedUtc: null | string;
-      error: null | string;
+    ActivityAppendRequestDto: {
+      /** Format: uuid */
+      interactionId: string;
+      detail: string;
+    };
+    ActivityDto: {
       /** Format: uuid */
       id: string;
-      /** Format: date-time */
-      requestedUtc: string;
-      /** Format: int64 */
-      sizeBytes: null | number | string;
+      /** Format: uuid */
+      interactionId: null | string;
+      source: string;
+      action: string;
       status: string;
-    };
-    BackupReportDto: {
-      /** Format: int32 */
-      hours: number | string;
-      items: components["schemas"]["BackupEntryDto"][];
-      path: string;
+      target: string;
+      detail: string;
+      outcome: string;
+      /** Format: date-time */
+      startedUtc: string;
+      /** Format: date-time */
+      finishedUtc: null | string;
     };
     CalendarCreateRequestDto: {
+      id: string;
+      title: string;
       description: string;
+      zone: string;
       /** Format: date */
       dueDate?: null | string;
       /** Format: date */
       endDate?: null | string;
       /** Format: date-time */
+      startUtc?: null | string;
+      /** Format: date-time */
       endUtc?: null | string;
-      id: string;
       /** @default none */
       recurrence: string;
-      /** Format: date-time */
-      startUtc?: null | string;
-      title: string;
-      zone: string;
     };
     CalendarEventDto: {
+      id: string;
+      etag: string;
+      title: string;
       description: string;
       /** Format: date */
       dueDate: null | string;
       /** Format: date */
       endDate: null | string;
       /** Format: date-time */
-      endUtc: null | string;
-      etag: string;
-      id: string;
-      readOnly: boolean;
-      recurring: boolean;
-      /** Format: date-time */
       startUtc: null | string;
-      title: string;
+      /** Format: date-time */
+      endUtc: null | string;
+      recurring: boolean;
+      readOnly: boolean;
     };
     CalendarPageDto: {
       connected: boolean;
       events: components["schemas"]["CalendarEventDto"][];
     };
     CalendarUpdateRequestDto: {
+      etag: string;
+      id: string;
+      title: string;
       description: string;
+      zone: string;
       /** Format: date */
       dueDate?: null | string;
       /** Format: date */
       endDate?: null | string;
       /** Format: date-time */
+      startUtc?: null | string;
+      /** Format: date-time */
       endUtc?: null | string;
-      etag: string;
-      id: string;
       /** @default none */
       recurrence: string;
-      /** Format: date-time */
-      startUtc?: null | string;
-      title: string;
-      zone: string;
     };
-    GoogleAuthorizeRequestDto: {
-      clientId: string;
-      clientSecret: string;
-    };
-    GoogleConnectRequestDto: {
-      code: string;
-      state: string;
+    GoogleClientRequestDto: {
+      clientId?: null | string;
+      clientSecret?: null | string;
     };
     GoogleTaskCreateRequestDto: {
-      completed: boolean;
+      listId: string;
+      title: string;
       description: string;
       /** Format: date */
       dueDate: null | string;
-      listId: string;
-      title: string;
+      completed: boolean;
     };
     GoogleTaskDto: {
-      completed: boolean;
+      id: string;
+      etag: string;
+      listId: string;
+      title: string;
       description: string;
       /** Format: date */
       dueDate: null | string;
-      etag: string;
-      id: string;
-      listId: string;
+      completed: boolean;
       readOnly: boolean;
-      title: string;
     };
     GoogleTaskListDto: {
       id: string;
@@ -1372,84 +942,73 @@ export interface components {
       tasks: components["schemas"]["GoogleTaskDto"][];
     };
     GoogleTaskUpdateRequestDto: {
-      completed: boolean;
-      description: string;
-      /** Format: date */
-      dueDate: null | string;
       etag: string;
       listId: string;
       title: string;
+      description: string;
+      /** Format: date */
+      dueDate: null | string;
+      completed: boolean;
     };
-    JsonElement: unknown;
-    McpGrantConfigureRequestDto: {
+    McpAccessDto: {
       enabled: boolean;
-      /** Format: uuid */
-      expectedKeyId?: null | string;
-      /** Format: int32 */
-      expiresInDays: number;
-      passphrase: string;
       scopes: string[];
+      remoteEndpoint: null | string;
+      keyId: null | string;
     };
-    McpGrantDto: {
-      /** Format: date-time */
-      createdUtc?: null | string;
-      enabled: boolean;
-      /** Format: date-time */
-      expiresUtc?: null | string;
-      /** Format: uuid */
-      keyId?: null | string;
-      remoteEndpoint?: null | string;
+    McpAccessRequestDto: {
       scopes: string[];
+      expectedKeyId: null | string;
     };
     RoutineCreateRequestDto: {
-      cron: string;
       /** Format: uuid */
       id: string;
-      kind: string;
-      name: string;
-      nextUtc: string[];
-      paused: boolean;
       /** Format: int32 */
       version: number | string;
+      kind: string;
+      name: string;
+      cron: string;
       zone: string;
+      paused: boolean;
+      nextUtc: string[];
     };
     RoutineDto: {
-      cron: string;
       /** Format: uuid */
       id: string;
-      kind: string;
-      name: string;
-      nextUtc: string[];
-      paused: boolean;
       /** Format: int32 */
       version: number | string;
+      kind: string;
+      name: string;
+      cron: string;
       zone: string;
+      paused: boolean;
+      nextUtc: string[];
     };
     RoutinePreviewRequestDto: {
       cron: string;
       zone: string;
     };
     RoutineUpdateRequestDto: {
-      cron: string;
       /** Format: uuid */
       id: string;
-      kind: string;
-      name: string;
-      nextUtc: string[];
-      paused: boolean;
       /** Format: int32 */
       version: number | string;
+      kind: string;
+      name: string;
+      cron: string;
       zone: string;
+      paused: boolean;
+      nextUtc: string[];
     };
     RunDto: {
-      /** Format: date-time */
-      finishedUtc: null | string;
       /** Format: uuid */
       id: string;
       /** Format: uuid */
       routineId: string;
       /** Format: date-time */
       scheduledUtc: string;
+      /** Format: date-time */
+      finishedUtc: null | string;
       status: string;
       summary: string;
     };
@@ -1458,42 +1017,11 @@ export interface components {
       id: string;
       simulate: boolean;
     };
-    SessionChangeRequestDto: {
-      /** Format: int32 */
-      idleMinutes: number | string;
-      newPassphrase: string;
-      passphrase: string;
-    };
     SessionDto: {
+      configured: boolean;
+      connected: boolean;
       csrf: string;
-      /** Format: int32 */
-      idleMinutes: number | string;
-      initialized: boolean;
-      unlocked: boolean;
-    };
-    SessionSetupRequestDto: {
-      bootstrap: string;
-      passphrase: string;
-      recoveryKey: string;
-    };
-    SessionUnlockRequestDto: {
-      assertion?: null | components["schemas"]["JsonElement"];
-      passphrase: string;
-    };
-    WebAuthnConfigureRequestDto: {
-      credential: components["schemas"]["JsonElement"];
-      enabled: boolean;
-      passphrase: string;
-    };
-    WebAuthnOptionsDto: {
-      options?: null | components["schemas"]["JsonElement"];
-      required: boolean;
-    };
-    WebAuthnOptionsRequestDto: {
-      disable?: boolean;
-    };
-    WebAuthnStatusDto: {
-      enabled: boolean;
+      email: null | string;
     };
   };
   responses: never;

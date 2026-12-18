@@ -1,6 +1,6 @@
 namespace DayByDay.Automation.Business.Routine.Abstractions;
 
-internal interface IRoutineNotificationService
+public interface IRoutineNotificationService
 {
     Task InitializeDefaults(CancellationToken ct);
 }

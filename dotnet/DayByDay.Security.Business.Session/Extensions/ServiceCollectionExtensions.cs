@@ -1,6 +1,4 @@
 using DayByDay.Security.Business.Session.Abstractions;
-using DayByDay.Security.Business.Session.Notifications;
-using DayByDay.Security.Business.Session.Queries.GetSession;
 using DayByDay.Security.Business.Session.Service;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,11 +8,8 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddSessionBusiness(this IServiceCollection services)
     {
-        services.AddScoped<VaultUnlockNotifier>();
         services.AddScoped<ISessionService, SessionService>();
-        services.AddMediatR(options =>
-            options.RegisterServicesFromAssemblyContaining<SessionsGetSessionQueryHandler>()
-        );
+        services.AddMediatR(options => options.RegisterServicesFromAssemblyContaining<SessionService>());
         return services;
     }
 }

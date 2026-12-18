@@ -4,8 +4,8 @@
     <ProjectReference Include="../DayByDay.Security.Common.Persistence/DayByDay.Security.Common.Persistence.csproj" />
     <ProjectReference Include="../DayByDay.Security.Common.Domain/DayByDay.Security.Common.Domain.csproj" />
     <ProjectReference Include="../DayByDay.Models.Security/DayByDay.Models.Security.csproj" />
-    <ProjectReference Include="../DayByDay.Security.Business.WebAuthn/DayByDay.Security.Business.WebAuthn.csproj" />
     <PackageReference Include="MediatR" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../DayByDay.Common.Infrastructure.ApiErrorHandling/DayByDay.Common.Infrastructure.ApiErrorHandling.csproj" />
   </ItemGroup>
 </Project>

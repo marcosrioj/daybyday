@@ -1,4 +1,5 @@
 import { ArrowRight, CalendarDays, CalendarPlus, ListChecks, Plus, Workflow } from "lucide-react";
+import { useSession } from "../../providers/session";
 import { useLocale } from "../../providers/preferences";
 import { DetailLayout } from "../../shared/layout/page-layouts";
 import { dayOf } from "../../shared/lib/time";
@@ -14,8 +15,7 @@ import { Capture, EventRows, Rows, type PlanningProps } from "./rows";
 type TodayProps = PlanningProps & {
   routines: Routine[];
   runs: Run[];
-  go: (page: "calendar" | "tasks" | "runs" | "settings", backup?: boolean) => void;
-  backupAvailable: boolean;
+  go: (page: "calendar" | "tasks" | "runs") => void;
 };
 
 function RoutineSummary({
@@ -99,6 +99,8 @@ export function TodayActions({
   lists,
 }: Pick<PlanningProps, "open" | "today" | "lists">) {
   const calendar = useCalendar(today, 1);
+  const { session } = useSession();
+  if (!session.connected) return null;
   return (
     <>
       <button
@@ -121,9 +123,35 @@ export function TodayActions({
 }
 
 export function Today(props: TodayProps) {
-  const { items, today, open, go, backupAvailable } = props;
+  const { items, today, open, go } = props;
+  const { session } = useSession();
   const tasks = tasksForToday(items, today);
   const firstUse = items.length === 0 && !!props.lists.length;
+  if (!session.connected) {
+    return (
+      <div className="stack">
+        <section className="welcome">
+          <div className="stack">
+            <div>
+              <div className="eyebrow">Getting started</div>
+              <h2>Plan your day with Google</h2>
+              <p>
+                Connect Google Tasks and Calendar to see your lists and events here. You can explore
+                routines and the activity log now.
+              </p>
+            </div>
+            <div className="actions">
+              <button className="primary" onClick={props.connect}>
+                Open Google settings <ArrowRight />
+              </button>
+            </div>
+          </div>
+          <PlannerBlueprint />
+        </section>
+        <RoutineSummary {...props} />
+      </div>
+    );
+  }
 
   return (
     <DetailLayout
@@ -155,11 +183,6 @@ export function Today(props: TodayProps) {
               </>
             )}
             {props.lists.length > 0 && <Capture day={today} list={props.lists[0]} />}
-            {firstUse && backupAvailable && (
-              <button className="inline-link" onClick={() => go("settings", true)}>
-                Check backup folder <ArrowRight />
-              </button>
-            )}
           </div>
           {firstUse ? (
             <PlannerBlueprint />
@@ -176,11 +199,6 @@ export function Today(props: TodayProps) {
             </>
           )}
         </TaskContent>
-        {!firstUse && backupAvailable && !props.lists.length && (
-          <button className="inline-link" onClick={() => go("settings", true)}>
-            Check backup folder <ArrowRight />
-          </button>
-        )}
       </section>
     </DetailLayout>
   );

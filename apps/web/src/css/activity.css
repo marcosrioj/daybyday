@@ -1,0 +1,87 @@
+.activity-list,
+.activity-thread {
+  padding-inline-start: 0;
+}
+.activity-list li + li,
+.activity-thread li + li {
+  margin-top: 0;
+}
+.activity-compose {
+  border: 0;
+  padding: 0;
+}
+.activity-compose summary {
+  min-height: 44px;
+  padding-block: 10px;
+}
+.activity-list li + li,
+.activity-thread li {
+  border-top: 1px solid var(--line);
+}
+.activity-list button {
+  width: 100%;
+  padding: 16px 8px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 16px;
+  line-height: 1.5;
+}
+.activity-list button > svg {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  color: var(--muted);
+}
+.activity-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 14px;
+}
+.activity-summary .meta {
+  margin-top: 2px;
+}
+.activity-preview {
+  padding-left: 58px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 540;
+  color: var(--muted);
+}
+.activity-reference {
+  display: grid;
+  gap: 4px;
+}
+.activity-reference code {
+  user-select: all;
+  font-size: 0.85rem;
+}
+.activity-thread li {
+  display: grid;
+  gap: 8px;
+  padding-block: 16px;
+  font-size: 0.92rem;
+}
+.activity-thread .summary {
+  color: var(--ink);
+}
+@media (max-width: 530px) {
+  .activity-summary {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 10px;
+  }
+  .activity-summary .badge {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .activity-preview {
+    padding-left: 54px;
+  }
+  .activity-list button {
+    padding-inline: 0;
+    column-gap: 4px;
+  }
+}

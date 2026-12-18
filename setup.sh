@@ -34,27 +34,31 @@ wait_for_tool() {
 
 prerequisites_only=false
 cloudflare=false
+recreate=false
+owner=''
 retry='./setup.sh'
-case "${1-}" in
-    -h|--help)
-        printf '%s\n' 'Usage: ./setup.sh [--prerequisites-only | --cloudflare]' \
-            'By default, prepare and start the local production release on Linux or macOS.' \
-            'Use --cloudflare to add the Docker connector for an existing named tunnel.' \
-            'Saved connectors start automatically. Cloudflare runs only in Docker Compose.' \
-            'Before vault creation, choose a new recovery kit and setup code or replace the code only.' \
-            'Choose a new or empty folder on a local or USB drive. The drive can remain unencrypted.' \
-            'Enter a separate kit passphrase at the hidden prompts to encrypt recovery.dby.' \
-            'For code-only replacement, select your existing kit folder.' \
-            'Run ./daybyday show-key --kit FOLDER to display the vault recovery key for the browser.' \
-            'Run ./daybyday setup-code --kit FOLDER --show-key to replace the code and display both values.' \
-            'Use --prerequisites-only to check and install host tools without building or starting DayByDay.' \
-            'Run in a private terminal. Set DAY_HOME to select an installation.' \
-            'Missing system packages and service restarts require confirmation.'
-        exit 0 ;;
-    --prerequisites-only) prerequisites_only=true; retry='./setup.sh --prerequisites-only'; shift ;;
-    --cloudflare) cloudflare=true; retry='./setup.sh --cloudflare'; shift ;;
-esac
-[ "$#" = 0 ] || stop_setup 'Run ./setup.sh --help for usage.'
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -h|--help)
+            printf '%s\n' 'Usage: ./setup.sh [--cloudflare] [--owner EMAIL] [--recreate] | --prerequisites-only' \
+                'Run the local production release on Linux or macOS.' \
+                'Use --owner for the Gmail address used for Calendar and Tasks.' \
+                'Use --cloudflare to add one Docker connector to a named tunnel.' \
+                'Saved connectors run only in Docker Compose and start automatically.' \
+                'Use --recreate to archive the previous installation and start a fresh database.' \
+                'Use --prerequisites-only to check host tools without starting DayByDay.'
+            exit 0 ;;
+        --cloudflare) cloudflare=true ;;
+        --recreate) recreate=true ;;
+        --owner) shift; owner=${1:?Supply the owner Gmail address} ;;
+        --prerequisites-only) prerequisites_only=true; retry='./setup.sh --prerequisites-only' ;;
+        *) stop_setup 'Run ./setup.sh --help for usage.' ;;
+    esac
+    shift
+done
+if [ "$prerequisites_only" = true ] && [ "$cloudflare$recreate$owner" != falsefalse ]; then
+    stop_setup 'Run --prerequisites-only separately. See ./setup.sh --help.'
+fi
 [ -t 0 ] && [ -t 1 ] || stop_setup 'Run ./setup.sh in a private interactive terminal.'
 [ "$(id -u)" != 0 ] || stop_setup 'Run ./setup.sh as your own account without sudo.'
 system=$(uname -s)
@@ -67,11 +71,6 @@ root=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
 
 has_python() {
     python3 -I -B -c 'import sys; sys.exit(sys.version_info < (3,10))' 2>/dev/null
-}
-
-has_cryptography() {
-    python3 -I -B -c 'from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from cryptography.hazmat.primitives.kdf.scrypt import Scrypt' 2>/dev/null
 }
 
 has_openssl() {
@@ -114,17 +113,9 @@ if [ "$prerequisites_only" = true ]; then
 else
     printf '%s\n' 'DayByDay • Guided production setup'
 fi
-printf '%s\n' 'Checking Python 3.10+ with cryptography, OpenSSL 3 and the Docker CLI with Compose and Buildx...'
+printf '%s\n' 'Checking Python 3.10+, OpenSSL 3 and the Docker CLI with Compose and Buildx...'
 set --
-if ! has_python || ! has_cryptography; then
-    if [ "$system" = Darwin ]; then
-        # Homebrew builds cryptography for its own Python interpreters.
-        set -- "$@" python3 cryptography
-    else
-        has_python || set -- "$@" python3
-        set -- "$@" python3-cryptography
-    fi
-fi
+if ! has_python; then set -- "$@" python3; fi
 if ! has_openssl; then
     if [ "$system" = Darwin ]; then set -- "$@" openssl@3; else set -- "$@" openssl; fi
 fi
@@ -152,23 +143,22 @@ if [ "$#" -gt 0 ] || [ "$need_docker" = true ]; then
     elif command -v apt-get >/dev/null 2>&1; then
         packages="$*"
         if [ "$need_docker" = true ]; then packages="${packages:+$packages, }Docker Engine, Compose and Buildx"; fi
-        printf '%s\n' 'sudo may ask for your system password. Keep your kit and vault passphrases private.'
+        printf '%s\n' 'sudo may ask for your system password.'
         confirm_install "Use sudo to refresh APT package lists and install $packages?"
         sudo apt-get update
         if [ "$#" -gt 0 ]; then sudo apt-get install --no-remove "$@"; fi
         if [ "$need_docker" = true ]; then install_docker_apt; fi
     elif command -v dnf >/dev/null 2>&1; then
         if [ "$need_docker" = true ]; then set -- "$@" moby-engine docker-compose docker-buildx; fi
-        printf '%s\n' 'sudo may ask for your system password. Keep your kit and vault passphrases private.'
+        printf '%s\n' 'sudo may ask for your system password.'
         confirm_install "Install $* with sudo dnf?"
         sudo dnf install "$@"
     else
-        stop_setup "Install Python 3.10+ with cryptography, OpenSSL 3 and Docker Engine 28+ with Compose and Buildx, then rerun $retry."
+        stop_setup "Install Python 3.10+, OpenSSL 3 and Docker Engine 28+ with Compose and Buildx, then rerun $retry."
     fi
 fi
 
 has_python || stop_setup "Put Python 3.10 or newer on PATH, then rerun $retry."
-has_cryptography || stop_setup "The selected Python cannot load cryptography for kit encryption. Put a Python 3.10+ installation with cryptography first on PATH, then rerun $retry."
 has_openssl || stop_setup "Put OpenSSL 3 on PATH, then rerun $retry."
 if [ "$system" = Darwin ] && ! (docker compose version && docker buildx version) >/dev/null 2>&1; then
     printf '%s\n' 'Docker Compose or Buildx is unavailable. Docker Desktop can finish setting up the plugins.'
@@ -186,4 +176,6 @@ fi
 printf '%s\n' 'Host tools are ready. The installer will now check Docker Engine 28+ and your local installation.'
 set -- start
 if [ "$cloudflare" = true ]; then set -- "$@" --cloudflare; fi
+if [ "$recreate" = true ]; then set -- "$@" --recreate; fi
+if [ -n "$owner" ]; then set -- "$@" --owner "$owner"; fi
 exec "$root/daybyday" "$@"

@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type PropsWithChildren 
 import { X } from "lucide-react";
 import { IconButton } from "../../shared/ui/controls";
 import type { Item } from "../../shared/types/contracts";
-import { useWrite } from "../../providers/vault";
+import { useWrite } from "../../providers/session";
 
 import { useTasks } from "./google-tasks";
 type Change = { previous: Item; next: Item };

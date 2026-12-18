@@ -18,7 +18,11 @@ const calendarViews = [
   { key: "week", title: "Week", days: 7 },
 ];
 
-export function CalendarView({ today, open, connect }: Omit<PlanningProps, "items">) {
+export function CalendarView({
+  today,
+  open,
+  connect,
+}: Pick<PlanningProps, "today" | "open" | "connect">) {
   const { date, zone } = useLocale();
   const [view, setView] = useState(calendarViews[0]);
   const [cursor, setCursor] = useState(today);

@@ -8,7 +8,6 @@ namespace DayByDay.Api.Host.Configuration;
 // Only the connector network uses this listener. Docker never publishes its port.
 public sealed class McpIngress(string? hostname)
 {
-    private const int Port = 8081;
     public string? Hostname => hostname;
 
     public static McpIngress Configure(WebApplicationBuilder builder)
@@ -32,11 +31,18 @@ public sealed class McpIngress(string? hostname)
             "https://127.0.0.1:7443" => "127.0.0.1",
             _ => throw new InvalidOperationException("Unexpected local HTTPS binding for MCP."),
         };
-        builder.WebHost.UseUrls(local, $"http://{address}:{Port}", $"http://{address}:{AccessIngress.Port}");
+        // Some existing Docker routes still target the previous web port. Bind exactly
+        // one origin and enforce the same MCP-only policy for either selection.
+        var port = builder.Configuration["DAY_MCP_PORT"] ?? "8081";
+        if (port is not ("8081" or "8082"))
+        {
+            throw new InvalidOperationException("Unsupported private MCP port.");
+        }
+        builder.WebHost.UseUrls(local, $"http://{address}:{port}");
         return new McpIngress(host);
     }
 
-    public static bool IsConnector(HttpContext context) => context.Connection.LocalPort == Port;
+    public static bool IsConnector(HttpContext context) => context.Connection.LocalPort is 8081 or 8082;
 
     public bool Validate(HttpContext context)
     {
@@ -46,9 +52,8 @@ public sealed class McpIngress(string? hostname)
         {
             // A misrouted tunnel must not turn the local UI into a public origin.
             if (
-                headers.ContainsKey("CF-Connecting-IP")
-                || headers.ContainsKey("CF-Ray")
-                || headers.ContainsKey("Forwarded")
+                headers.ContainsKey("Forwarded")
+                || headers.Keys.Any(key => key.StartsWith("CF-", StringComparison.OrdinalIgnoreCase))
                 || headers.Keys.Any(key => key.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase))
             )
             {

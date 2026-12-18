@@ -8,11 +8,6 @@ const root = resolve(import.meta.dirname, "..");
 const demo: Plugin = {
   name: "daybyday-local-demo",
   apply: "serve",
-  load(id) {
-    if (id === resolve(root, "src/shared/realtime/connection.ts")) {
-      return "export function connect() { return () => {}; }";
-    }
-  },
   transformIndexHtml() {
     return [
       {

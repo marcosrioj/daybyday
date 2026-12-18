@@ -1,8 +1,9 @@
-# The optional connector can reach the private MCP and Access-protected web listeners.
+# The optional connector can reach the private MCP listener.
 services:
   app:
     networks: [mcp]
     environment:
+      DAY_MCP_PORT: "${DAY_MCP_PORT:-8081}"
       DAY_MCP_HOSTNAME: "${DAY_MCP_HOSTNAME:-}"
 
   tunnel:

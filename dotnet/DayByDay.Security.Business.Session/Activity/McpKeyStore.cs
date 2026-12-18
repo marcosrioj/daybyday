@@ -1,0 +1,149 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Models.Security.Constants;
+using DayByDay.Models.Security.Dtos.McpAccess;
+
+namespace DayByDay.Security.Business.Session.Activity;
+
+public sealed class McpKeyStore(string directory)
+{
+    private const UnixFileMode Private = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+    private readonly string path = Path.Combine(directory, "mcp.json");
+    private readonly Lock gate = new();
+
+    private sealed record KeyFile(string Key, string[] Scopes);
+
+    private static readonly JsonSerializerOptions FileOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        AllowDuplicateProperties = false,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        MaxDepth = 3,
+    };
+
+    private static bool ValidKey(string? key) => key is { Length: 64 } && key.All(char.IsAsciiHexDigitLower);
+
+    private static string? KeyId(KeyFile? file) =>
+        file == null
+            ? null
+            : Convert.ToHexStringLower(SHA256.HashData(Convert.FromHexString(file.Key)))[..16];
+
+    public string[] Authenticate(string bearer)
+    {
+        lock (gate)
+        {
+            var file = Read();
+            if (
+                file != null
+                && ValidKey(bearer)
+                && CryptographicOperations.FixedTimeEquals(
+                    Convert.FromHexString(file.Key),
+                    Convert.FromHexString(bearer)
+                )
+            )
+            {
+                return file.Scopes;
+            }
+        }
+        throw ApiErrorException.Denied;
+    }
+
+    public McpAccessDto Status(string? hostname)
+    {
+        var endpoint =
+            Uri.CheckHostName(hostname) == UriHostNameType.Dns && hostname!.Contains('.')
+                ? $"https://{hostname}/api/mcp"
+                : null;
+        lock (gate)
+        {
+            var file = Read();
+            return new McpAccessDto(file != null, file?.Scopes ?? [], endpoint, KeyId(file));
+        }
+    }
+
+    public string Issue(McpAccessRequestDto request, CancellationToken ct)
+    {
+        if (!McpScopes.IsValid(request.Scopes))
+        {
+            throw new ApiErrorException("invalid_scopes");
+        }
+        if (OperatingSystem.IsWindows())
+        {
+            throw ApiErrorException.Denied;
+        }
+
+        lock (gate)
+        {
+            if (KeyId(Read()) != request.ExpectedKeyId)
+            {
+                throw ApiErrorException.Conflict;
+            }
+            var key = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+            var temporary = Path.Combine(directory, Path.GetRandomFileName());
+            try
+            {
+                using (
+                    var output = new FileStream(
+                        temporary,
+                        new FileStreamOptions
+                        {
+                            Mode = FileMode.CreateNew,
+                            Access = FileAccess.Write,
+                            Share = FileShare.None,
+                            UnixCreateMode = Private,
+                        }
+                    )
+                )
+                {
+                    JsonSerializer.Serialize(output, new KeyFile(key, request.Scopes), FileOptions);
+                    output.Flush(flushToDisk: true);
+                }
+                ct.ThrowIfCancellationRequested();
+                File.Move(temporary, path, overwrite: true);
+                return key;
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
+        }
+    }
+
+    public bool Revoke(string expectedKeyId, CancellationToken ct)
+    {
+        lock (gate)
+        {
+            if (string.IsNullOrEmpty(expectedKeyId) || KeyId(Read()) != expectedKeyId)
+            {
+                throw ApiErrorException.Conflict;
+            }
+            ct.ThrowIfCancellationRequested();
+            File.Delete(path);
+            return true;
+        }
+    }
+
+    private KeyFile? Read()
+    {
+        try
+        {
+            if (
+                OperatingSystem.IsWindows()
+                || File.GetUnixFileMode(path) != Private
+                || File.ResolveLinkTarget(path, false) != null
+                || new FileInfo(path).Length > 4096
+            )
+            {
+                return null;
+            }
+            var file = JsonSerializer.Deserialize<KeyFile>(File.ReadAllBytes(path), FileOptions);
+            return file != null && ValidKey(file.Key) && McpScopes.IsValid(file.Scopes) ? file : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+}

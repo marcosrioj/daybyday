@@ -1,0 +1,32 @@
+using DayByDay.Security.Common.Persistence.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace DayByDay.Security.Common.Persistence.Configurations;
+
+internal sealed class ActivityEntryConfiguration : IEntityTypeConfiguration<ActivityEntry>
+{
+    public void Configure(EntityTypeBuilder<ActivityEntry> builder)
+    {
+        builder.ToTable("activity", "security");
+        builder.HasKey(row => row.Id).HasName("activity_pkey");
+        builder.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(row => row.InteractionId).HasColumnName("interaction_id");
+        builder.Property(row => row.Source).HasColumnName("source").HasMaxLength(16);
+        builder.Property(row => row.Action).HasColumnName("action").HasMaxLength(64);
+        builder.Property(row => row.Status).HasColumnName("status").HasMaxLength(16);
+        builder.Property(row => row.Target).HasColumnName("target").HasMaxLength(2048);
+        builder.Property(row => row.Detail).HasColumnName("detail").HasMaxLength(2000);
+        builder.Property(row => row.Outcome).HasColumnName("outcome").HasMaxLength(256);
+        builder.Property(row => row.StartedUtc).HasColumnName("started_utc");
+        builder.Property(row => row.FinishedUtc).HasColumnName("finished_utc");
+        builder
+            .HasOne<ActivityEntry>()
+            .WithMany()
+            .HasForeignKey(row => row.InteractionId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("activity_interaction_fk");
+        builder.HasIndex(row => new { row.StartedUtc, row.Id }).HasDatabaseName("activity_time");
+        builder.HasIndex(row => row.InteractionId).HasDatabaseName("activity_interaction");
+    }
+}

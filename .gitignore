@@ -19,6 +19,11 @@
 *.age
 *.dby
 *.dump
+client_secret*.json
+google-client.json
+google-refresh.json
+mcp.json
+tunnel-token
 .env*
 __pycache__/
 .ruff_cache/

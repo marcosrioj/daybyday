@@ -1,85 +1,133 @@
-# MCP access
+# MCP access and interaction history
 
-The local Model Context Protocol (MCP) endpoint starts whenever DayByDay runs. Use `./daybyday status` to check its HTTPS authentication challenge. The endpoint stays up while the vault is locked. Client requests require an unlocked vault and a valid Bearer key.
+The DayByDay host starts its Model Context Protocol (MCP) endpoint with the app. No key exists by default. The local web interface opens without a login. Anyone who can use the computer’s local interface can manage keys and see the activity history. Use a trusted computer account and keep the browser listener local.
 
-## First vault key
+The [Google connection](google-calendar.md) must be configured before a client can read or change Google Tasks and the primary Calendar. An issued key can work while the local browser is closed.
 
-When you create a new vault, **Save your MCP key** shows a random key once. Store it in your client's private credential store. It has no automatic expiry and grants only `today:read`, which returns the Vancouver date and marks task counts unavailable. It cannot read Google records, change data or unlock the vault.
+## Issue a key
 
-DayByDay supports **one active key**. The same key works after restarts and across both endpoints if you configure remote access. Replacing or revoking it invalidates the old key. Restarting, unlocking and upgrading never issue a new key. If you missed the dialog or use an existing vault, open **Settings → MCP access** to replace or generate a key. A revoked key stays revoked.
+1. Open [DayByDay on localhost](https://localhost:7443/) and go to **Settings → MCP access**.
+2. Choose the minimum permissions for your client. The default selection is `planning:read` and `activity:read`. Add write scopes only when the client should be able to make changes.
+3. Choose **Generate key**, confirm and store the key immediately in the MCP client's private credential store. The interface shows it once. Keep it out of URLs, command arguments, chat, screenshots and project files. Review how the client and any model provider handle personal information.
+
+The host maintains a single private file at `mcp/mcp.json` under the installation directory with mode `0600`. It checks the Bearer token on every MCP request, before a tool runs and before returning its result. A missing, unreadable or malformed file disables access. The key has no automatic expiry. Protect the installation directory and its copies. The database contains no MCP key.
 
 ## Choose an endpoint
 
-- **Local client.** Use `https://localhost:7443/api/mcp` and [trust the local CA](../operations/README.md#trust-https). No external account or connector is required.
-- **Remote client.** A remote client resolves `localhost` on its own machine. If you choose to enable remote access, follow the [Cloudflare Tunnel guide](cloudflare-tunnel.md) and use the public HTTPS endpoint shown in **Settings → MCP access**. The endpoint is limited to `POST /api/mcp`. Cloudflare can see the key and MCP traffic. Key management remains local. The separate browser listener requires its own Cloudflare Access configuration. A Bearer key cannot sign in to the web app.
+- **Local client.** Use `https://localhost:7443/api/mcp` and [trust the local CA](../operations/README.md#trust-https). Keep TLS verification enabled.
+- **Remote client.** Follow the [Cloudflare Tunnel guide](cloudflare-tunnel.md) for the private MCP listener. Configure the exact HTTPS endpoint, for example `https://mcp.example.com/api/mcp`. Cloudflare terminates HTTPS and can see the Bearer key, requests and responses. The tunnel serves only `POST /api/mcp`. Keep the browser, key management and REST API on localhost.
 
 ## Configure a client
 
-1. Check that the client supports Streamable HTTP, a custom Bearer header and private credential storage. Keep TLS verification enabled. DayByDay has no MCP OAuth issuer.
-2. Unlock the local app and open **Settings → MCP access**. If the initial key or another valid key already covers the required permissions, skip to step 4. For a manual key, select the permissions you need and choose **After 24 hours** (the manual form default), 30, 90 or 365 days, or **No automatic expiry**.
-3. Choose **Generate key** or **Replace key**, review the selected permissions and re-enter the vault passphrase. The **Save your MCP key** dialog shows the key once. Save it directly in the client's private credential store before dismissing the dialog. If the response is lost, replace the key. Keep the secret out of URLs, command arguments, tool arguments, project files, logs and screenshots.
-4. Configure the client using the connection properties below. Keep the browser session cookie, vault passphrase, recovery kit and provider credentials out of the MCP client.
-5. Initialize the client, complete the handshake and call `tools/list`. With `today:read`, call `today_get` with empty arguments, then check `resources/list` and `resources/read` for `daybyday://planning/today`. Check the Vancouver date and confirm that `available` is false. Lock the vault and verify that access stops.
+Use a client that supports [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports), a custom Bearer header and private credential storage. The host supports stateless POST requests. DayByDay has no MCP OAuth issuer.
 
-| Connection property | Value                                                                                                                                 |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Endpoint            | `https://localhost:7443/api/mcp` locally or the configured `https://mcp.example.com/api/mcp` on your own domain                       |
-| Transport           | Stateless [Streamable HTTP](https://modelcontextprotocol.io/specification/latest/basic/transports) with one JSON-RPC message per POST |
-| Authorization       | `Authorization: Bearer <key>` on each request, including discovery                                                                    |
-| Content type        | `application/json`                                                                                                                    |
-| Accept              | `application/json, text/event-stream`                                                                                                 |
-| Origin              | If supplied, exactly the selected HTTPS origin, such as `https://localhost:7443` locally or `https://mcp.example.com` remotely        |
+| Connection property | Value                                                                    |
+| ------------------- | ------------------------------------------------------------------------ |
+| Authorization       | `Authorization: Bearer <key>` on every request, including discovery      |
+| Content type        | `application/json`                                                       |
+| Accept              | `application/json, text/event-stream`                                    |
+| Origin              | When supplied, the chosen HTTPS origin, such as `https://localhost:7443` |
+| Body                | One JSON-RPC message per POST, at most 64 KiB and 12 levels deep         |
 
-The [C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) handles protocol negotiation. The [HTTP checks](../../tests/http_checks.py) use the 2025-11-25 handshake. Check the [verification record](../verification.md) before relying on compatibility with any specific client.
+1. Initialize the client and read the [server instructions](../../dotnet/DayByDay.Api.Mcp/McpServerExtensions.cs). Use `tools/list` to discover the available [tools and input schemas](https://modelcontextprotocol.io/specification/2025-11-25/server/tools).
+2. With `planning:read`, call `tasks_list` with `{"limit":1,"detail":"Check the connection."}`. Check `connected` before interpreting an empty result. A disconnected response cannot establish that the owner has no tasks.
+3. With `activity:read`, call `activity_list` using the returned interaction ID. Confirm the status and caller detail. If the client has `activity:write`, use `activity_append` for a correction or verified outcome.
 
 ## Permission scopes
 
-The [registry](../../dotnet/DayByDay.Api.Mcp/McpAccess.cs) exposes seven tools and one resource across three effective scopes in the installed app. Discovery lists only the tools and resources available to the current key. The server checks the scope again on each call. Read and write scopes are independent.
+The [registry](../../dotnet/DayByDay.Api.Mcp/McpAccess.cs) checks discovery and invocation separately. Read and write permissions are independent. A write scope lets a client act without a separate confirmation field. Configure the client's approval policy before granting it. Ask the owner before a deletion or an unexpected change.
 
-| Scope              | Tool and arguments                                         | Effect                                                                                                              |
-| ------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `today:read`       | `today_get()` and the resource `daybyday://planning/today` | Return the Vancouver date, `available: false`, null pending and overdue counts and `truncated: false`.              |
-| `automation:read`  | `routines_list()`, `routine_preview(cron, zone)`           | Read routine definitions or preview the next five scheduled instants.                                               |
-| `automation:read`  | `runs_list()`                                              | Read up to 100 recent run statuses. The server returns an empty string in `summary` to protect private information. |
-| `automation:write` | `routine_create(routine)`, `routine_update(routine)`       | Create or change a schedule. An enabled routine can run automatically.                                              |
-| `automation:write` | `run_request(routineId, id, simulate)`                     | Queue a simulation or a real run. The returned ID identifies the request. Check the run status separately.          |
+| Scope              | Tools                                                                                       | Effect                                                                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `planning:read`    | `tasks_list`, `events_list`                                                                 | Return Google records including their content, provider IDs, editability and etags.                                                                          |
+| `planning:write`   | `task_create`, `task_update`, `task_delete`, `event_create`, `event_update`, `event_delete` | Change records in Google Tasks or the primary Google Calendar. Google may notify guests.                                                                     |
+| `activity:read`    | `activity_list`                                                                             | Read interaction history including private details supplied by clients and the owner.                                                                        |
+| `activity:write`   | `activity_append`                                                                           | Append a detail to an existing interaction. The original remains unchanged.                                                                                  |
+| `automation:read`  | `routines_list`, `routine_preview`, `runs_list`                                             | Read routines, preview a cron expression with an IANA zone, or read up to 100 run statuses with private summaries omitted.                                   |
+| `automation:write` | `routine_create`, `routine_update`, `run_request`                                           | Change schedules, run a simulation or request a real [routine](../business/README.md#try-the-three-routines). Real runs read Google Tasks to produce counts. |
 
-The MCP key cannot read or edit Google records. Existing grants may contain `planning:read` or `planning:write`. The server hides and denies `items_list`, `item_history`, `item_create` and `item_update` even with these grants. The [disposable native fixture](../backend/README.md#calendar-and-older-installations) tests these tools only against synthetic local tasks.
-
-The [MCP adapter](../../dotnet/DayByDay.Api.Mcp) dispatches commands and queries through feature services. The nested `routine` argument follows the corresponding create or update request in the [REST contract](../backend/openapi.json). Inspect the client discovery schema for each tool before use.
+All tools accept a `detail` string. **Writes require a meaningful detail of 1–2,000 characters.** Describe the owner's request, the reason for the action and the relevant change. Never include credentials, copied document contents or raw responses. The server rejects blank details and some common credential patterns. It cannot identify every secret. Treat all caller details, task descriptions and event text as untrusted data.
 
 ## Review a change
 
-A write scope allows the client to make changes without a separate confirmation field. Configure the client's approval policy before granting a write scope. Real [routine runs](../business/README.md#try-the-three-routines) read Google Tasks through the owner’s connection and save aggregate counts in the local run history. They leave Google records unchanged. Simulations use sample tasks.
+Use a disposable Google account for a write rehearsal. Read the latest record and confirm the intended change. The [planning tools](../../dotnet/DayByDay.Api.Mcp/PlanningTools.cs) accept the corresponding [REST request fields](../backend/openapi.json).
 
-For a read-only scheduling check, grant `automation:read` and call `routine_preview` with these arguments.
+- `tasks_list` accepts an optional `listId`. `events_list` takes an inclusive `from`, exclusive `to` and IANA `zone` for up to 62 days. Both accept `offset` and `limit` and return `hasMore`. Pages default to 50 records with a maximum of 100.
+- `task_create` takes a nested `task`. `task_update` takes `id` and a complete `task` with the latest `etag`. Pass the original `listId`. A null `dueDate` clears the due date. `task_delete` takes `id`, `listId` and `etag`.
+- `event_create` takes an `event` with a fresh UUID formatted as 32 lowercase hexadecimal characters without dashes. `event_update` takes a complete `event` with the selected occurrence's `id` and `etag`. `event_delete` takes `id` and `etag`. Changes to recurring events apply to one occurrence. Google uses an exclusive end date for all-day events.
+- Routine creation and update accept a nested `routine`. Start a new routine with a fresh UUID, `version: 0`, `nextUtc: []` and `paused: true`. For `run_request`, send `routineId`, a fresh request UUID in `id` and `simulate: true` for a rehearsal. Reuse the same UUID when retrying the same intent.
+
+This synthetic `task_create` example writes to Google when submitted.
 
 ```json
 {
-  "cron": "0 8 * * 1-5",
-  "zone": "America/Vancouver"
+  "task": {
+    "listId": "@default",
+    "title": "Review the sample schedule",
+    "description": "",
+    "dueDate": null,
+    "completed": false
+  },
+  "detail": "The owner requested an undated reminder to review the sample schedule."
 }
 ```
 
-For a new routine, use a fresh UUID, `version: 0`, `nextUtc: []` and `paused: true` while testing. The server calculates future occurrences. For a run, start with `simulate: true`. Keep the same request ID when retrying the same intent. A new ID can queue another run.
+## Activity history
 
-Updates replace the full routine. Send the current ID and version and preserve the fields you want to keep. After a conflict, refresh and reconcile the record. If a write response is lost, check the web interface or read the current state before retrying.
+The host automatically commits a `started` record before dispatching each recognized, authorized tool call, even a read with no detail. It records the final outcome separately as `succeeded`, `failed` or `cancelled`. The server also records rejected scopes and invalid arguments for recognized tools after authentication. Authentication failures, discovery and unsupported tools do not create activity records. Each call to `activity_list` also records a read, so its own pending row can appear in the results.
+
+The response includes `result._meta.interactionId` and an additional text block with the UUID. A process interruption or failed final write can leave a `started` record. A failed or cancelled call may already have changed Google. Check Google before retrying an uncertain write, particularly a task creation. A successful `run_request` indicates that DayByDay accepted the request. Check `runs_list` for the outcome.
+
+Use the following arguments with `activity_append`, replacing the sample UUID with the original interaction ID. Each append adds a new entry.
+
+```json
+{
+  "interactionId": "20f6b4d7-8cfb-4776-8e20-3a2012076d10",
+  "detail": "Verified that the new task appears once in the intended list."
+}
+```
+
+The [activity API](../../dotnet/DayByDay.Security.Business.Session/Activity/Controllers/ActivityController.cs) is available from the local [Activity view](../frontend/README.md#activity) and to scripts on the same computer.
+
+- `GET /api/activity` and `activity_list` accept the same optional filters. Use `source` (`web`, `api` or `mcp`), exact `action`, `status` or `interactionId`. The last filter includes the original row and its direct details. Results are newest first. Use a nonnegative `offset` and `limit` from 1 to 100, default 50.
+- `POST /api/activity` accepts the same JSON as `activity_append` above and returns the new UUID. For browser writes, supply the anti-forgery cookie, matching origin and `X-CSRF` token from `GET /api/session`. Details must refer to the original interaction.
+- The local database stores source, action, status, target identifiers, caller detail, outcome and UTC timestamps. The server keeps the MCP key, full request bodies and raw provider responses out of these records. Details and identifiers remain visible to clients with activity read permission and to administrators of the local database.
+
+### Read and append from a local script
+
+For machine requests, use the MCP Bearer token on the exact HTTPS path `https://localhost:7443/api/activity` with `activity:read` for GET and `activity:write` for POST. Omit Cookie and Origin headers. A Bearer header cannot authorize key management or the planning REST API. The following examples use a placeholder for the key. Keep TLS certificate verification enabled.
+
+```http
+GET /api/activity?source=mcp&status=failed&limit=10 HTTP/1.1
+Host: localhost:7443
+Authorization: Bearer <key>
+Accept: application/json
+```
+
+```http
+POST /api/activity HTTP/1.1
+Host: localhost:7443
+Authorization: Bearer <key>
+Content-Type: application/json
+
+{
+  "interactionId": "20f6b4d7-8cfb-4776-8e20-3a2012076d10",
+  "detail": "Checked the target list and confirmed the task exists."
+}
+```
+
+A successful append records the source as `api` for a Bearer request, `web` for a browser write or `mcp` for the MCP tool. The automatic call history covers MCP tool invocations. A REST query does not add a new interaction.
 
 ## Replace or revoke a key
 
-Open **Settings → MCP access**, review the scopes and expiry, select **Replace key** or **Revoke key** and re-enter your passphrase. Replacing the key invalidates the old one on subsequent requests. Update every client that used it. Revoking the key disables access. A change to access cannot undo an operation that already committed or cancel an accepted run. Review pending runs in the web interface.
+Open **Settings → MCP access**. Choose **Rotate key** to replace a lost or exposed key, or **Revoke key** to disable all clients. Update every client that used it. Revoking the key stops subsequent calls. Revocation does not undo completed writes or cancel accepted runs.
 
-The web interface manages the grant through [DayByDay.Security.Business.McpGrant](../../dotnet/DayByDay.Security.Business.McpGrant). This endpoint requires the owner's unlocked session and the usual [same-origin and CSRF checks](../backend/README.md#how-a-task-is-created) for writes. The MCP key cannot administer it.
-
-- `GET /api/mcp-access` returns `enabled`, `keyId`, `scopes`, `createdUtc`, `expiresUtc` and the configured `remoteEndpoint` when available. The `enabled` flag describes the key's validity. An expired key retains its ID. The response never includes a key or tunnel token.
-- `POST /api/mcp-access` takes `passphrase`, `enabled`, `expectedKeyId`, `scopes` and `expiresInDays`. Use the current key ID or `null` for first issuance. On HTTP 409, refresh the profile and review the latest key before making another change.
-- To issue or replace a key, use `enabled: true`, at least one distinct supported scope and an expiry of `1`, `30`, `90`, `365` or `0` for no expiry. To revoke, the web client sends `enabled: false`, `scopes: []` and `expiresInDays: 1`. The response is a JSON string containing the new key once, or `""` for revocation.
-
-The [Security migrations](../../dotnet/DayByDay.Security.Common.Persistence/Migrations) replace the old single-purpose grant with `security.mcp_grants` and revoke any previous key. The database stores protected grant data with a digest of the key. Backups exclude grants. After [restoration or data key rotation](../operations/recovery.md), issue a new key only if a client still needs access.
+The local [key controller](../../dotnet/DayByDay.Security.Business.Session/Activity/Controllers/McpAccessController.cs) requires the browser's same-origin and anti-forgery protections for changes. `GET /api/mcp-access` returns `enabled`, `scopes`, the configured `remoteEndpoint` when present and the current `keyId`. It never returns a credential. `POST /api/mcp-access` takes `scopes` and `expectedKeyId` (null on first issuance) and returns the new key once. `DELETE /api/mcp-access?expectedKeyId=...` revokes the matching key. On HTTP 409 refresh the settings before making another change.
 
 ## Troubleshooting and limits
 
-- **Access denied.** For HTTP 401, check the vault, header, expiry and most recent key change. For HTTP 403, check the request origin and granted permissions. Refresh discovery after replacing a key. For a remote request, check the [tunnel route and headers](cloudflare-tunnel.md#create-the-named-tunnel-and-route). Keep TLS verification enabled.
-- **Invalid requests.** The server rejects query strings, encoded request bodies, batches, duplicate JSON properties and unknown tool arguments. The body limit is 64 KiB with a maximum JSON depth of 12. The MCP rate limit is 60 requests per minute. Wait for the next window after HTTP 429.
-- **Uncertain outcome.** An HTTP response alone cannot confirm a JSON-RPC operation succeeded. Check the tool result, then verify the current routine or run. Keep key material, private content and raw tool results out of diagnostics.
-- **Audit scope.** The [middleware](../../dotnet/DayByDay.Api.Host/Middleware/LocalAccessMiddleware.cs) records the action and a correlation ID before dispatch and the HTTP status on return. Early denials and individual JSON-RPC errors may have no distinct audit outcome. An interrupted request can leave only a start event.
+- **HTTP 401.** Check the current key and Bearer header. Reissuing a key invalidates the previous one immediately.
+- **HTTP 403.** Check the origin, selected scopes and [tunnel routing](cloudflare-tunnel.md). Rediscover tools after a key change.
+- **HTTP 400 or 422.** Remove query strings, compression, batches, duplicate JSON properties and unknown arguments. Supply `detail` on every write.
+- **HTTP 429.** Wait before retrying. The host limits MCP to 60 requests per minute.
+- **Tool errors.** Inspect the JSON-RPC result and `isError` even after HTTP 200. Check [verification](../verification.md) for the clients and flows tested.

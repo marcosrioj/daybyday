@@ -14,7 +14,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddAutomationPersistence(this IServiceCollection services)
     {
         services.TryAddScoped(provider => provider.GetRequiredService<NpgsqlDataSource>().CreateConnection());
-        // Routine and Run register independently. Both use the connection shared with Planning.
+        // Routine and Run register independently.
         if (!services.Any(service => service.ServiceType == typeof(AutomationDbContext)))
         {
             services.AddDbContext<AutomationDbContext>(

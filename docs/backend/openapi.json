@@ -1,183 +1,1204 @@
 {
+  "openapi": "3.2.0",
+  "info": {
+    "title": "DayByDay.Api.Host | v1",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://localhost:7443"
+    }
+  ],
+  "paths": {
+    "/api/automation/routines": {
+      "get": {
+        "tags": [
+          "Routine"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoutineDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoutineDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoutineDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Routine"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutineCreateRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutineCreateRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutineCreateRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/automation/preview": {
+      "post": {
+        "tags": [
+          "Routine"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutinePreviewRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutinePreviewRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutinePreviewRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/automation/routines/{id}": {
+      "put": {
+        "tags": [
+          "Routine"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutineUpdateRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutineUpdateRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutineUpdateRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/automation/runs": {
+      "get": {
+        "tags": [
+          "Run"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/automation/routines/{id}/run": {
+      "post": {
+        "tags": [
+          "Run"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/automation/runs/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Run"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/planning/calendar": {
+      "get": {
+        "tags": [
+          "Calendar"
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "zone",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarPageDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarPageDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarPageDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Calendar"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarCreateRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarCreateRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarCreateRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/planning/calendar/{id}": {
+      "put": {
+        "tags": [
+          "Calendar"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarUpdateRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarUpdateRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarUpdateRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Calendar"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/planning/google-tasks": {
+      "get": {
+        "tags": [
+          "GoogleTasks"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleTaskPageDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleTaskPageDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleTaskPageDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "GoogleTasks"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleTaskCreateRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleTaskCreateRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleTaskCreateRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/planning/google-tasks/{id}": {
+      "put": {
+        "tags": [
+          "GoogleTasks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleTaskUpdateRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleTaskUpdateRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleTaskUpdateRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "GoogleTasks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "listId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/session": {
+      "get": {
+        "tags": [
+          "Session"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/session/google": {
+      "post": {
+        "tags": [
+          "Session"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleClientRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleClientRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleClientRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Session"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/session/google/callback": {
+      "get": {
+        "tags": [
+          "Session"
+        ],
+        "responses": {
+          "302": {
+            "description": "Found"
+          }
+        }
+      }
+    },
+    "/api/activity": {
+      "get": {
+        "tags": [
+          "Activity"
+        ],
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 50
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "interactionId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Activity"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityAppendRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityAppendRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityAppendRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mcp-access": {
+      "get": {
+        "tags": [
+          "McpAccess"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpAccessDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpAccessDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpAccessDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "McpAccess"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpAccessRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpAccessRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpAccessRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "McpAccess"
+        ],
+        "parameters": [
+          {
+            "name": "expectedKeyId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
   "components": {
     "schemas": {
-      "BackupEntryDto": {
+      "ActivityAppendRequestDto": {
+        "required": [
+          "interactionId",
+          "detail"
+        ],
+        "type": "object",
         "properties": {
-          "completedUtc": {
-            "format": "date-time",
-            "type": [
-              "null",
-              "string"
-            ]
+          "interactionId": {
+            "type": "string",
+            "format": "uuid"
           },
-          "error": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "ActivityDto": {
+        "required": [
+          "id",
+          "interactionId",
+          "source",
+          "action",
+          "status",
+          "target",
+          "detail",
+          "outcome",
+          "startedUtc",
+          "finishedUtc"
+        ],
+        "type": "object",
+        "properties": {
           "id": {
-            "format": "uuid",
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           },
-          "requestedUtc": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "sizeBytes": {
-            "format": "int64",
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
+          "interactionId": {
             "type": [
               "null",
-              "integer",
               "string"
-            ]
+            ],
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
           },
           "status": {
             "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "requestedUtc",
-          "status",
-          "completedUtc",
-          "sizeBytes",
-          "error"
-        ],
-        "type": "object"
-      },
-      "BackupReportDto": {
-        "properties": {
-          "hours": {
-            "format": "int32",
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ]
           },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/BackupEntryDto"
-            },
-            "type": "array"
-          },
-          "path": {
+          "target": {
             "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "startedUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
-        },
-        "required": [
-          "path",
-          "hours",
-          "items"
-        ],
-        "type": "object"
+        }
       },
       "CalendarCreateRequestDto": {
-        "properties": {
-          "description": {
-            "type": "string"
-          },
-          "dueDate": {
-            "format": "date",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "endDate": {
-            "format": "date",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "endUtc": {
-            "format": "date-time",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "id": {
-            "type": "string"
-          },
-          "recurrence": {
-            "default": "none",
-            "type": "string"
-          },
-          "startUtc": {
-            "format": "date-time",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "zone": {
-            "type": "string"
-          }
-        },
         "required": [
           "id",
           "title",
           "description",
           "zone"
         ],
-        "type": "object"
-      },
-      "CalendarEventDto": {
+        "type": "object",
         "properties": {
-          "description": {
-            "type": "string"
-          },
-          "dueDate": {
-            "format": "date",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "endDate": {
-            "format": "date",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "endUtc": {
-            "format": "date-time",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "etag": {
-            "type": "string"
-          },
           "id": {
             "type": "string"
           },
-          "readOnly": {
-            "type": "boolean"
+          "title": {
+            "type": "string"
           },
-          "recurring": {
-            "type": "boolean"
+          "description": {
+            "type": "string"
           },
-          "startUtc": {
-            "format": "date-time",
+          "zone": {
+            "type": "string"
+          },
+          "dueDate": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "format": "date"
           },
-          "title": {
-            "type": "string"
+          "endDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "startUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "recurrence": {
+            "type": "string",
+            "default": "none"
           }
-        },
+        }
+      },
+      "CalendarEventDto": {
         "required": [
           "id",
           "etag",
@@ -190,76 +1211,75 @@
           "recurring",
           "readOnly"
         ],
-        "type": "object"
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "etag": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "endDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "startUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "recurring": {
+            "type": "boolean"
+          },
+          "readOnly": {
+            "type": "boolean"
+          }
+        }
       },
       "CalendarPageDto": {
+        "required": [
+          "connected",
+          "events"
+        ],
+        "type": "object",
         "properties": {
           "connected": {
             "type": "boolean"
           },
           "events": {
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/CalendarEventDto"
-            },
-            "type": "array"
+            }
           }
-        },
-        "required": [
-          "connected",
-          "events"
-        ],
-        "type": "object"
+        }
       },
       "CalendarUpdateRequestDto": {
-        "properties": {
-          "description": {
-            "type": "string"
-          },
-          "dueDate": {
-            "format": "date",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "endDate": {
-            "format": "date",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "endUtc": {
-            "format": "date-time",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "etag": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "recurrence": {
-            "default": "none",
-            "type": "string"
-          },
-          "startUtc": {
-            "format": "date-time",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "zone": {
-            "type": "string"
-          }
-        },
         "required": [
           "etag",
           "id",
@@ -267,60 +1287,75 @@
           "description",
           "zone"
         ],
-        "type": "object"
-      },
-      "GoogleAuthorizeRequestDto": {
+        "type": "object",
         "properties": {
-          "clientId": {
+          "etag": {
             "type": "string"
           },
-          "clientSecret": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "clientId",
-          "clientSecret"
-        ],
-        "type": "object"
-      },
-      "GoogleConnectRequestDto": {
-        "properties": {
-          "code": {
+          "id": {
             "type": "string"
           },
-          "state": {
+          "title": {
             "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "state"
-        ],
-        "type": "object"
-      },
-      "GoogleTaskCreateRequestDto": {
-        "properties": {
-          "completed": {
-            "type": "boolean"
           },
           "description": {
             "type": "string"
           },
+          "zone": {
+            "type": "string"
+          },
           "dueDate": {
-            "format": "date",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "endDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "startUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "recurrence": {
+            "type": "string",
+            "default": "none"
+          }
+        }
+      },
+      "GoogleClientRequestDto": {
+        "type": "object",
+        "properties": {
+          "clientId": {
             "type": [
               "null",
               "string"
             ]
           },
-          "listId": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
+          "clientSecret": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
-        },
+        }
+      },
+      "GoogleTaskCreateRequestDto": {
         "required": [
           "listId",
           "title",
@@ -328,39 +1363,30 @@
           "dueDate",
           "completed"
         ],
-        "type": "object"
-      },
-      "GoogleTaskDto": {
+        "type": "object",
         "properties": {
-          "completed": {
-            "type": "boolean"
+          "listId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           },
           "description": {
             "type": "string"
           },
           "dueDate": {
-            "format": "date",
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "format": "date"
           },
-          "etag": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "listId": {
-            "type": "string"
-          },
-          "readOnly": {
+          "completed": {
             "type": "boolean"
-          },
-          "title": {
-            "type": "string"
           }
-        },
+        }
+      },
+      "GoogleTaskDto": {
         "required": [
           "id",
           "etag",
@@ -371,62 +1397,10 @@
           "completed",
           "readOnly"
         ],
-        "type": "object"
-      },
-      "GoogleTaskListDto": {
+        "type": "object",
         "properties": {
           "id": {
             "type": "string"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title"
-        ],
-        "type": "object"
-      },
-      "GoogleTaskPageDto": {
-        "properties": {
-          "connected": {
-            "type": "boolean"
-          },
-          "lists": {
-            "items": {
-              "$ref": "#/components/schemas/GoogleTaskListDto"
-            },
-            "type": "array"
-          },
-          "tasks": {
-            "items": {
-              "$ref": "#/components/schemas/GoogleTaskDto"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "connected",
-          "lists",
-          "tasks"
-        ],
-        "type": "object"
-      },
-      "GoogleTaskUpdateRequestDto": {
-        "properties": {
-          "completed": {
-            "type": "boolean"
-          },
-          "description": {
-            "type": "string"
-          },
-          "dueDate": {
-            "format": "date",
-            "type": [
-              "null",
-              "string"
-            ]
           },
           "etag": {
             "type": "string"
@@ -436,8 +1410,66 @@
           },
           "title": {
             "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "readOnly": {
+            "type": "boolean"
           }
-        },
+        }
+      },
+      "GoogleTaskListDto": {
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "GoogleTaskPageDto": {
+        "required": [
+          "connected",
+          "lists",
+          "tasks"
+        ],
+        "type": "object",
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "lists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleTaskListDto"
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleTaskDto"
+            }
+          }
+        }
+      },
+      "GoogleTaskUpdateRequestDto": {
         "required": [
           "etag",
           "listId",
@@ -446,68 +1478,49 @@
           "dueDate",
           "completed"
         ],
-        "type": "object"
-      },
-      "JsonElement": {},
-      "McpGrantConfigureRequestDto": {
+        "type": "object",
         "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "expectedKeyId": {
-            "format": "uuid",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "expiresInDays": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "passphrase": {
+          "etag": {
             "type": "string"
           },
-          "scopes": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "passphrase",
-          "enabled",
-          "scopes",
-          "expiresInDays"
-        ],
-        "type": "object"
-      },
-      "McpGrantDto": {
-        "properties": {
-          "createdUtc": {
-            "format": "date-time",
+          "listId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "dueDate": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "format": "date"
           },
+          "completed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "McpAccessDto": {
+        "required": [
+          "enabled",
+          "scopes",
+          "remoteEndpoint",
+          "keyId"
+        ],
+        "type": "object",
+        "properties": {
           "enabled": {
             "type": "boolean"
           },
-          "expiresUtc": {
-            "format": "date-time",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "keyId": {
-            "format": "uuid",
-            "type": [
-              "null",
-              "string"
-            ]
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "remoteEndpoint": {
             "type": [
@@ -515,209 +1528,198 @@
               "string"
             ]
           },
-          "scopes": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "enabled",
-          "scopes"
-        ],
-        "type": "object"
-      },
-      "RoutineCreateRequestDto": {
-        "properties": {
-          "cron": {
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "nextUtc": {
-            "items": {
-              "format": "date-time",
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "paused": {
-            "type": "boolean"
-          },
-          "version": {
-            "format": "int32",
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ]
-          },
-          "zone": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "version",
-          "kind",
-          "name",
-          "cron",
-          "zone",
-          "paused",
-          "nextUtc"
-        ],
-        "type": "object"
-      },
-      "RoutineDto": {
-        "properties": {
-          "cron": {
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "nextUtc": {
-            "items": {
-              "format": "date-time",
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "paused": {
-            "type": "boolean"
-          },
-          "version": {
-            "format": "int32",
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ]
-          },
-          "zone": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "version",
-          "kind",
-          "name",
-          "cron",
-          "zone",
-          "paused",
-          "nextUtc"
-        ],
-        "type": "object"
-      },
-      "RoutinePreviewRequestDto": {
-        "properties": {
-          "cron": {
-            "type": "string"
-          },
-          "zone": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "cron",
-          "zone"
-        ],
-        "type": "object"
-      },
-      "RoutineUpdateRequestDto": {
-        "properties": {
-          "cron": {
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "nextUtc": {
-            "items": {
-              "format": "date-time",
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "paused": {
-            "type": "boolean"
-          },
-          "version": {
-            "format": "int32",
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ]
-          },
-          "zone": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "version",
-          "kind",
-          "name",
-          "cron",
-          "zone",
-          "paused",
-          "nextUtc"
-        ],
-        "type": "object"
-      },
-      "RunDto": {
-        "properties": {
-          "finishedUtc": {
-            "format": "date-time",
+          "keyId": {
             "type": [
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "McpAccessRequestDto": {
+        "required": [
+          "scopes",
+          "expectedKeyId"
+        ],
+        "type": "object",
+        "properties": {
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
+          "expectedKeyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "RoutineCreateRequestDto": {
+        "required": [
+          "id",
+          "version",
+          "kind",
+          "name",
+          "cron",
+          "zone",
+          "paused",
+          "nextUtc"
+        ],
+        "type": "object",
+        "properties": {
           "id": {
-            "format": "uuid",
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "kind": {
             "type": "string"
           },
-          "routineId": {
-            "format": "uuid",
+          "name": {
             "type": "string"
           },
-          "scheduledUtc": {
-            "format": "date-time",
+          "cron": {
             "type": "string"
           },
-          "status": {
+          "zone": {
             "type": "string"
           },
-          "summary": {
+          "paused": {
+            "type": "boolean"
+          },
+          "nextUtc": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
+      },
+      "RoutineDto": {
+        "required": [
+          "id",
+          "version",
+          "kind",
+          "name",
+          "cron",
+          "zone",
+          "paused",
+          "nextUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "cron": {
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "nextUtc": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
+      },
+      "RoutinePreviewRequestDto": {
+        "required": [
+          "cron",
+          "zone"
+        ],
+        "type": "object",
+        "properties": {
+          "cron": {
+            "type": "string"
+          },
+          "zone": {
             "type": "string"
           }
-        },
+        }
+      },
+      "RoutineUpdateRequestDto": {
+        "required": [
+          "id",
+          "version",
+          "kind",
+          "name",
+          "cron",
+          "zone",
+          "paused",
+          "nextUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "cron": {
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "nextUtc": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
+      },
+      "RunDto": {
         "required": [
           "id",
           "routineId",
@@ -726,1609 +1728,91 @@
           "status",
           "summary"
         ],
-        "type": "object"
-      },
-      "RunRequestDto": {
+        "type": "object",
         "properties": {
           "id": {
-            "format": "uuid",
+            "type": "string",
+            "format": "uuid"
+          },
+          "routineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scheduledUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "status": {
             "type": "string"
           },
-          "simulate": {
-            "type": "boolean"
+          "summary": {
+            "type": "string"
           }
-        },
+        }
+      },
+      "RunRequestDto": {
         "required": [
           "id",
           "simulate"
         ],
-        "type": "object"
-      },
-      "SessionChangeRequestDto": {
+        "type": "object",
         "properties": {
-          "idleMinutes": {
-            "format": "int32",
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ]
+          "id": {
+            "type": "string",
+            "format": "uuid"
           },
-          "newPassphrase": {
-            "type": "string"
-          },
-          "passphrase": {
-            "type": "string"
+          "simulate": {
+            "type": "boolean"
           }
-        },
-        "required": [
-          "passphrase",
-          "newPassphrase",
-          "idleMinutes"
-        ],
-        "type": "object"
+        }
       },
       "SessionDto": {
+        "required": [
+          "configured",
+          "connected",
+          "csrf",
+          "email"
+        ],
+        "type": "object",
         "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "connected": {
+            "type": "boolean"
+          },
           "csrf": {
             "type": "string"
           },
-          "idleMinutes": {
-            "format": "int32",
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
+          "email": {
             "type": [
-              "integer",
+              "null",
               "string"
             ]
-          },
-          "initialized": {
-            "type": "boolean"
-          },
-          "unlocked": {
-            "type": "boolean"
           }
-        },
-        "required": [
-          "csrf",
-          "initialized",
-          "unlocked",
-          "idleMinutes"
-        ],
-        "type": "object"
-      },
-      "SessionSetupRequestDto": {
-        "properties": {
-          "bootstrap": {
-            "type": "string"
-          },
-          "passphrase": {
-            "type": "string"
-          },
-          "recoveryKey": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "bootstrap",
-          "passphrase",
-          "recoveryKey"
-        ],
-        "type": "object"
-      },
-      "SessionUnlockRequestDto": {
-        "properties": {
-          "assertion": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/JsonElement"
-              }
-            ]
-          },
-          "passphrase": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "passphrase"
-        ],
-        "type": "object"
-      },
-      "WebAuthnConfigureRequestDto": {
-        "properties": {
-          "credential": {
-            "$ref": "#/components/schemas/JsonElement"
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "passphrase": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "enabled",
-          "passphrase",
-          "credential"
-        ],
-        "type": "object"
-      },
-      "WebAuthnOptionsDto": {
-        "properties": {
-          "options": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/JsonElement"
-              }
-            ]
-          },
-          "required": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "required"
-        ],
-        "type": "object"
-      },
-      "WebAuthnOptionsRequestDto": {
-        "properties": {
-          "disable": {
-            "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
-      "WebAuthnStatusDto": {
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "enabled"
-        ],
-        "type": "object"
+        }
       }
     }
   },
-  "info": {
-    "title": "DayByDay.Api.Host | v1",
-    "version": "1.0.0"
-  },
-  "openapi": "3.2.0",
-  "paths": {
-    "/api/automation/preview": {
-      "post": {
-        "requestBody": {
-          "content": {
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/RoutinePreviewRequestDto"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RoutinePreviewRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RoutinePreviewRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "type": "array"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "items": {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "type": "array"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "items": {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Routine"
-        ]
-      }
-    },
-    "/api/automation/routines": {
-      "get": {
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/RoutineDto"
-                  },
-                  "type": "array"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/RoutineDto"
-                  },
-                  "type": "array"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/RoutineDto"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Routine"
-        ]
-      },
-      "post": {
-        "requestBody": {
-          "content": {
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/RoutineCreateRequestDto"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RoutineCreateRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RoutineCreateRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "format": "uuid",
-                  "type": "string"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "format": "uuid",
-                  "type": "string"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "format": "uuid",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Created"
-          }
-        },
-        "tags": [
-          "Routine"
-        ]
-      }
-    },
-    "/api/automation/routines/{id}": {
-      "put": {
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/RoutineUpdateRequestDto"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RoutineUpdateRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RoutineUpdateRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "format": "uuid",
-                  "type": "string"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "format": "uuid",
-                  "type": "string"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "format": "uuid",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Routine"
-        ]
-      }
-    },
-    "/api/automation/routines/{id}/run": {
-      "post": {
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/RunRequestDto"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RunRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RunRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "format": "uuid",
-                  "type": "string"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "format": "uuid",
-                  "type": "string"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "format": "uuid",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Accepted"
-          }
-        },
-        "tags": [
-          "Run"
-        ]
-      }
-    },
-    "/api/automation/runs": {
-      "get": {
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/RunDto"
-                  },
-                  "type": "array"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/RunDto"
-                  },
-                  "type": "array"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/RunDto"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Run"
-        ]
-      }
-    },
-    "/api/automation/runs/{id}/approve": {
-      "post": {
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "boolean"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Run"
-        ]
-      }
-    },
-    "/api/automation/runs/{id}/cancel": {
-      "post": {
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "boolean"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Run"
-        ]
-      }
-    },
-    "/api/automation/runs/{id}/reject": {
-      "post": {
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "boolean"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Run"
-        ]
-      }
-    },
-    "/api/mcp-access": {
-      "get": {
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/McpGrantDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/McpGrantDto"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/McpGrantDto"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "McpGrant"
-        ]
-      },
-      "post": {
-        "requestBody": {
-          "content": {
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/McpGrantConfigureRequestDto"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/McpGrantConfigureRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/McpGrantConfigureRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "McpGrant"
-        ]
-      }
-    },
-    "/api/operations/backups": {
-      "get": {
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BackupReportDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BackupReportDto"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/BackupReportDto"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Backup"
-        ]
-      },
-      "post": {
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "format": "uuid",
-                  "type": "string"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "format": "uuid",
-                  "type": "string"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "format": "uuid",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Accepted"
-          }
-        },
-        "tags": [
-          "Backup"
-        ]
-      }
-    },
-    "/api/planning/calendar": {
-      "get": {
-        "parameters": [
-          {
-            "in": "query",
-            "name": "from",
-            "schema": {
-              "format": "date",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "to",
-            "schema": {
-              "format": "date",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "zone",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CalendarPageDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CalendarPageDto"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/CalendarPageDto"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Calendar"
-        ]
-      },
-      "post": {
-        "requestBody": {
-          "content": {
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/CalendarCreateRequestDto"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CalendarCreateRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CalendarCreateRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Calendar"
-        ]
-      }
-    },
-    "/api/planning/calendar/{id}": {
-      "delete": {
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "If-Match",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "boolean"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Calendar"
-        ]
-      },
-      "put": {
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/CalendarUpdateRequestDto"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CalendarUpdateRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CalendarUpdateRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Calendar"
-        ]
-      }
-    },
-    "/api/planning/google-tasks": {
-      "get": {
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GoogleTaskPageDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GoogleTaskPageDto"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/GoogleTaskPageDto"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "GoogleTasks"
-        ]
-      },
-      "post": {
-        "requestBody": {
-          "content": {
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/GoogleTaskCreateRequestDto"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GoogleTaskCreateRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GoogleTaskCreateRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "GoogleTasks"
-        ]
-      }
-    },
-    "/api/planning/google-tasks/{id}": {
-      "delete": {
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "listId",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "If-Match",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "boolean"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "GoogleTasks"
-        ]
-      },
-      "put": {
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/GoogleTaskUpdateRequestDto"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GoogleTaskUpdateRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GoogleTaskUpdateRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "GoogleTasks"
-        ]
-      }
-    },
-    "/api/planning/google/authorize": {
-      "post": {
-        "requestBody": {
-          "content": {
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/GoogleAuthorizeRequestDto"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GoogleAuthorizeRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GoogleAuthorizeRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "GoogleConnection"
-        ]
-      }
-    },
-    "/api/planning/google/connect": {
-      "post": {
-        "requestBody": {
-          "content": {
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/GoogleConnectRequestDto"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GoogleConnectRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GoogleConnectRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "boolean"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "GoogleConnection"
-        ]
-      }
-    },
-    "/api/planning/google/connection": {
-      "delete": {
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "boolean"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "GoogleConnection"
-        ]
-      }
-    },
-    "/api/session": {
-      "get": {
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionDto"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionDto"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Session"
-        ]
-      }
-    },
-    "/api/session/activity": {
-      "post": {
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "boolean"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Session"
-        ]
-      }
-    },
-    "/api/session/change": {
-      "post": {
-        "requestBody": {
-          "content": {
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/SessionChangeRequestDto"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SessionChangeRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SessionChangeRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "boolean"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Session"
-        ]
-      }
-    },
-    "/api/session/lock": {
-      "post": {
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "boolean"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Session"
-        ]
-      }
-    },
-    "/api/session/setup": {
-      "post": {
-        "requestBody": {
-          "content": {
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/SessionSetupRequestDto"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SessionSetupRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SessionSetupRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Session"
-        ]
-      }
-    },
-    "/api/session/unlock": {
-      "post": {
-        "requestBody": {
-          "content": {
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/SessionUnlockRequestDto"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SessionUnlockRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SessionUnlockRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "boolean"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Session"
-        ]
-      }
-    },
-    "/api/webauthn/configure": {
-      "post": {
-        "requestBody": {
-          "content": {
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/WebAuthnConfigureRequestDto"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WebAuthnConfigureRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WebAuthnConfigureRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "boolean"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "WebAuthn"
-        ]
-      }
-    },
-    "/api/webauthn/options": {
-      "post": {
-        "requestBody": {
-          "content": {
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/WebAuthnOptionsRequestDto"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WebAuthnOptionsRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WebAuthnOptionsRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WebAuthnOptionsDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WebAuthnOptionsDto"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/WebAuthnOptionsDto"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "WebAuthn"
-        ]
-      }
-    },
-    "/api/webauthn/register-options": {
-      "post": {
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JsonElement"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JsonElement"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/JsonElement"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "WebAuthn"
-        ]
-      }
-    },
-    "/api/webauthn/status": {
-      "get": {
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WebAuthnStatusDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WebAuthnStatusDto"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/WebAuthnStatusDto"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "WebAuthn"
-        ]
-      }
-    }
-  },
-  "servers": [
-    {
-      "url": "https://localhost:7443"
-    }
-  ],
   "tags": [
     {
-      "name": "Backup"
+      "name": "Activity"
     },
     {
       "name": "Calendar"
     },
     {
-      "name": "GoogleConnection"
-    },
-    {
       "name": "GoogleTasks"
     },
     {
-      "name": "McpGrant"
+      "name": "McpAccess"
     },
     {
       "name": "Routine"
@@ -2338,9 +1822,6 @@
     },
     {
       "name": "Session"
-    },
-    {
-      "name": "WebAuthn"
     }
   ]
 }

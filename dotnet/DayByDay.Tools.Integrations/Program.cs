@@ -66,37 +66,16 @@ internal static class Program
             "daybyday"
         );
 
-    private static async Task CalendarsAsync(
-        string provider,
-        string action,
-        HttpClient http,
-        CancellationToken ct
-    )
+    private static async Task CalendarsAsync(string action, HttpClient http, CancellationToken ct)
     {
-        CalendarSource[] sources;
-        Func<string, Task<CalendarDelta>> fetch;
-        if (provider == "google")
-        {
-            var login = new Authorization(
-                AccountProvider.Google,
-                Prompt("Desktop app client ID"),
-                TimeProvider.System
-            );
-            string secret = Secret("Desktop app client secret (optional)");
-            var google = new GoogleCalendar(http, await login.LoginAsync(http, default, secret, null, ct));
-            sources = await google.ListAsync(ct);
-            fetch = id => google.FetchAsync(id, null, ct);
-        }
-        else
-        {
-            var apple = new AppleCalendar(
-                http,
-                Secret("Apple Account email"),
-                Secret("App-specific password (never enter your main password)")
-            );
-            sources = await apple.ListAsync(ct);
-            fetch = id => apple.FetchAsync(id, ct);
-        }
+        var login = new Authorization(
+            AccountProvider.Google,
+            Prompt("Desktop app client ID"),
+            TimeProvider.System
+        );
+        string secret = Secret("Desktop app client secret (optional)");
+        var google = new GoogleCalendar(http, await login.LoginAsync(http, default, secret, null, ct));
+        var sources = await google.ListAsync(ct);
         Console.WriteLine($"{sources.Length} calendars available to read.");
         if (action != "read")
         {
@@ -104,63 +83,8 @@ internal static class Program
         }
 
         var selected = sources[Pick(sources.Select(c => c.Title).ToArray())];
-        var result = await fetch(selected.Id);
+        var result = await google.FetchAsync(selected.Id, null, ct);
         Console.WriteLine($"Read {result.Events.Count} records into memory. The calendar is unchanged.");
-    }
-
-    private static async Task DriveAsync(string action, HttpClient http, CancellationToken ct)
-    {
-        bool upload = action == "upload";
-        var id = action == "check" ? Guid.Empty : Guid.Parse(Prompt("Completed backup ID"));
-        BackupPair? pair = upload ? await BackupPair.OpenAsync(Home, id, ct) : null;
-        var signer =
-            action == "download"
-                ? await BackupPair.ReadKitSignerAsync(
-                    Prompt(
-                        "For an encrypted kit, first run ./daybyday export-verification --kit FOLDER --out EMPTY_FOLDER\n"
-                            + "Absolute path to the public verification folder containing verify.pem and verify.sha256"
-                    ),
-                    ct
-                )
-                : null;
-        Confirm(
-            upload
-                ? "Files.ReadWrite allows the app to read and modify all your personal OneDrive files."
-                : "Files.Read allows the app to read all your personal OneDrive files."
-        );
-        var login = new Authorization(
-            upload ? AccountProvider.OneDrive : AccountProvider.OneDriveRead,
-            Prompt("Microsoft Entra public client application ID"),
-            TimeProvider.System
-        );
-        var drive = new OneDrive(
-            http,
-            await login.LoginAsync(http, default, null, null, ct),
-            TimeProvider.System
-        );
-        var target = await drive.ResolveAsync(ct);
-        string masked = Convert.ToHexString(
-            SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(target.OwnerId))
-        )[..10];
-        Console.WriteLine($"Found /{Destination.Path} in personal account #{masked}.");
-        if (signer != null)
-        {
-            Confirm("Download the encrypted backup and manifest to a private local temporary folder?");
-            var download = await drive.RecoverAsync(target, id, signer, ct);
-            var path = await download.StageAsync(ct);
-            Console.WriteLine(
-                $"Signature and hash verified. For the restore rehearsal, use --from \"{path}\"."
-            );
-            return;
-        }
-        if (pair == null)
-        {
-            return;
-        }
-
-        Confirm("Upload the encrypted backup and manifest to this folder?");
-        await drive.UploadAsync(target, pair, ct);
-        Console.WriteLine("Remote content verified.");
     }
 
     private static async Task ChatAsync(string action, HttpClient http, CancellationToken ct)
@@ -171,9 +95,7 @@ internal static class Program
         }
 
         using var state = new ChatStore(Home);
-        var profile = await state.OpenAsync(
-            Secret("Unique passphrase for this local ChatGPT registration (at least 16 characters)")
-        );
+        var profile = await state.OpenAsync();
         if (profile.Last is { } receipt)
         {
             Console.WriteLine(
@@ -239,18 +161,9 @@ internal static class Program
 
     private static async Task<int> Main(string[] args)
     {
-        if (
-            args
-            is not (
-                ["chatgpt", "check" or "suggest" or "status"]
-                or ["google" or "icloud", "check" or "read"]
-                or ["onedrive", "check" or "upload" or "download"]
-            )
-        )
+        if (args is not (["chatgpt", "check" or "suggest" or "status"] or ["google", "check" or "read"]))
         {
-            Console.WriteLine(
-                "chatgpt check|suggest|status • google check|read • icloud check|read • onedrive check|upload|download"
-            );
+            Console.WriteLine("chatgpt check|suggest|status • google check|read");
             return args is ["--help"] ? 0 : 2;
         }
         if (Console.IsInputRedirected || Console.IsOutputRedirected)
@@ -272,11 +185,8 @@ internal static class Program
                 case "chatgpt":
                     await ChatAsync(args[1], http, stop.Token);
                     break;
-                case "onedrive":
-                    await DriveAsync(args[1], http, stop.Token);
-                    break;
                 default:
-                    await CalendarsAsync(args[0], args[1], http, stop.Token);
+                    await CalendarsAsync(args[1], http, stop.Token);
                     break;
             }
             return 0;

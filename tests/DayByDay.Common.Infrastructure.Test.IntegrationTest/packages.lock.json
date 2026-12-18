@@ -29,24 +29,6 @@
         "resolved": "3.1.5",
         "contentHash": "tKi7dSTwP4m5m9eXPM2Ime4Kn7xNf4x4zT9sdLO/G4hZVnQCRiMTWoSZqI/pYTVeI27oPPqHBKYI/DjJ9GsYgA=="
       },
-      "Fido2.Models": {
-        "type": "Transitive",
-        "resolved": "4.3.3",
-        "contentHash": "G/Q8MYgptOwMrbWgDoGsy90u3J5GTdNAHub8aZRg/mQrUETzB5CqFzstGdTXE9UhL0qD6sRynOoPUnqCwKRnMw==",
-        "dependencies": {
-          "Microsoft.Bcl.Memory": "9.0.14"
-        }
-      },
-      "Konscious.Security.Cryptography.Blake2": {
-        "type": "Transitive",
-        "resolved": "1.1.1",
-        "contentHash": "odwOyzj/J/lHJZNwFWJGU/LRecBShupAJ2S8TQqZfhUe9niHzu/voBYK5wuVKsvSpzbfupKQYZguVyIk1sgOkQ=="
-      },
-      "libsodium": {
-        "type": "Transitive",
-        "resolved": "1.0.20.1",
-        "contentHash": "pkiceEqJDQFHjbga3k/oPfTVX9g+GKJZ1VrkuiLhaymt9YNw1Dr7cX9hNuZuNaWcr9WD0moW55k4pMwzQ7JaZQ=="
-      },
       "Microsoft.AspNetCore.WebUtilities": {
         "type": "Transitive",
         "resolved": "11.0.1",
@@ -54,11 +36,6 @@
         "dependencies": {
           "Microsoft.Net.Http.Headers": "11.0.1"
         }
-      },
-      "Microsoft.Bcl.Memory": {
-        "type": "Transitive",
-        "resolved": "9.0.14",
-        "contentHash": "laQCcjTM2FnbyznkAu9hwBuQh3z2/OtJKwjGkJOUevylFpFXZIUVq/+MU2jM0HQm1n5wsjjwtLIDOiWJ6Nai3A=="
       },
       "Microsoft.CodeCoverage": {
         "type": "Transitive",
@@ -191,15 +168,6 @@
           "Microsoft.Extensions.Logging.EventSource": "11.0.1"
         }
       },
-      "Microsoft.Extensions.Http": {
-        "type": "Transitive",
-        "resolved": "9.0.0",
-        "contentHash": "DqI4q54U4hH7bIAq9M5a/hl5Odr/KBAoaZ0dcT4OgutD8dook34CbkvAfAIzkMVjYXiL+E5ul9etwwqiX4PHGw==",
-        "dependencies": {
-          "Microsoft.Extensions.Diagnostics": "9.0.0",
-          "Microsoft.Extensions.Logging": "9.0.0"
-        }
-      },
       "Microsoft.Extensions.Logging": {
         "type": "Transitive",
         "resolved": "11.0.1",
@@ -323,23 +291,10 @@
           "Microsoft.Extensions.AI.Abstractions": "10.11.0"
         }
       },
-      "NSec.Cryptography": {
-        "type": "Transitive",
-        "resolved": "25.4.0",
-        "contentHash": "Z3wPpG0xefMLmhn9T+Ka/EzAmMQPT0THL/5E4lf9cXI/N9rbGH0G23ZFpRcPnD0ast2k7ieG6QSVNIjmfPCXBQ==",
-        "dependencies": {
-          "libsodium": "[1.0.20.1, 1.0.21)"
-        }
-      },
       "System.Diagnostics.EventLog": {
         "type": "Transitive",
         "resolved": "11.0.1",
         "contentHash": "Wv979ZuULHO6tPZKue5W5BHfDUQ5CraE5R5YlcFyzruqTssOT4ePSmo1Y6aTCHZu3WF6LukqeXQ+OOKwsgvxXg=="
-      },
-      "System.Formats.Cbor": {
-        "type": "Transitive",
-        "resolved": "9.0.24",
-        "contentHash": "SEfEvHu6qXcXoDsDKagddLDf8A9iHIhHUD0hGemdmwlP206KLLCI5ksskOpeXMgNpQCs2diB0fOBKcnjySHFUQ=="
       },
       "xunit.abstractions": {
         "type": "Transitive",
@@ -390,15 +345,10 @@
           "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
           "DayByDay.Models.Planning": "[1.0.0, )",
           "DayByDay.Models.Security": "[1.0.0, )",
-          "DayByDay.Operations.Business.Backup": "[1.0.0, )",
-          "DayByDay.Operations.Worker.Business.Watchdog": "[1.0.0, )",
           "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
-          "DayByDay.Security.Business.McpGrant": "[1.0.0, )",
           "DayByDay.Security.Business.Session": "[1.0.0, )",
-          "DayByDay.Security.Business.WebAuthn": "[1.0.0, )",
           "DayByDay.Security.Common.Domain": "[1.0.0, )",
           "DayByDay.Security.Common.Persistence": "[1.0.0, )",
-          "DayByDay.Tools.Maintenance": "[1.0.0, )",
           "DayByDay.Tools.Migration": "[1.0.0, )",
           "Microsoft.AspNetCore.OpenApi": "[11.0.1, )",
           "Microsoft.Bcl.Cryptography": "[11.0.1, )",
@@ -414,7 +364,8 @@
           "DayByDay.Automation.Business.Run": "[1.0.0, )",
           "DayByDay.Models.Security": "[1.0.0, )",
           "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
-          "DayByDay.Security.Common.Persistence": "[1.0.0, )",
+          "DayByDay.Security.Business.Session": "[1.0.0, )",
+          "DayByDay.Security.Common.Domain": "[1.0.0, )",
           "ModelContextProtocol.AspNetCore": "[2.4.1, )"
         }
       },
@@ -425,8 +376,6 @@
           "DayByDay.Automation.Common.Persistence": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
           "DayByDay.Models.Automation": "[1.0.0, )",
-          "DayByDay.Models.Security": "[1.0.0, )",
-          "DayByDay.Security.Common.Domain": "[1.0.0, )",
           "MediatR": "[12.5.0, )"
         }
       },
@@ -439,9 +388,6 @@
           "DayByDay.Models.Automation": "[1.0.0, )",
           "DayByDay.Models.Planning": "[1.0.0, )",
           "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
-          "DayByDay.Planning.Common.Domain": "[1.0.0, )",
-          "DayByDay.Planning.Common.Persistence": "[1.0.0, )",
-          "DayByDay.Security.Common.Domain": "[1.0.0, )",
           "MediatR": "[12.5.0, )",
           "Microsoft.EntityFrameworkCore": "[11.0.1, )",
           "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )"
@@ -459,7 +405,6 @@
         "dependencies": {
           "DayByDay.Automation.Common.Domain": "[1.0.0, )",
           "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
-          "DayByDay.Security.Common.Domain": "[1.0.0, )",
           "Microsoft.EntityFrameworkCore": "[11.0.1, )",
           "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
@@ -482,9 +427,6 @@
       "daybyday.models.automation": {
         "type": "Project"
       },
-      "daybyday.models.operations": {
-        "type": "Project"
-      },
       "daybyday.models.planning": {
         "type": "Project"
       },
@@ -494,97 +436,31 @@
           "MediatR.Contracts": "[2.0.1, )"
         }
       },
-      "daybyday.operations.business.backup": {
-        "type": "Project",
-        "dependencies": {
-          "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
-          "DayByDay.Models.Operations": "[1.0.0, )",
-          "DayByDay.Operations.Common.Persistence": "[1.0.0, )",
-          "MediatR": "[12.5.0, )",
-          "Microsoft.EntityFrameworkCore": "[11.0.1, )"
-        }
-      },
-      "daybyday.operations.common.persistence": {
-        "type": "Project",
-        "dependencies": {
-          "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
-          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
-          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
-          "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
-        }
-      },
-      "daybyday.operations.worker.business.watchdog": {
-        "type": "Project",
-        "dependencies": {
-          "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
-          "DayByDay.Operations.Common.Persistence": "[1.0.0, )",
-          "DayByDay.Planning.Common.Persistence": "[1.0.0, )",
-          "DayByDay.Security.Common.Domain": "[1.0.0, )",
-          "MediatR": "[12.5.0, )",
-          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
-          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )"
-        }
-      },
       "daybyday.planning.business.taskitem": {
         "type": "Project",
         "dependencies": {
+          "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
           "DayByDay.Models.Planning": "[1.0.0, )",
-          "DayByDay.Planning.Common.Domain": "[1.0.0, )",
-          "DayByDay.Planning.Common.Persistence": "[1.0.0, )",
           "DayByDay.Security.Common.Domain": "[1.0.0, )",
-          "MediatR": "[12.5.0, )"
-        }
-      },
-      "daybyday.planning.common.domain": {
-        "type": "Project"
-      },
-      "daybyday.planning.common.persistence": {
-        "type": "Project",
-        "dependencies": {
-          "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
-          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
-          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
-          "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
-        }
-      },
-      "daybyday.security.business.mcpgrant": {
-        "type": "Project",
-        "dependencies": {
-          "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
-          "DayByDay.Models.Security": "[1.0.0, )",
-          "DayByDay.Security.Common.Domain": "[1.0.0, )",
-          "DayByDay.Security.Common.Persistence": "[1.0.0, )",
           "MediatR": "[12.5.0, )"
         }
       },
       "daybyday.security.business.session": {
         "type": "Project",
         "dependencies": {
-          "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
-          "DayByDay.Models.Security": "[1.0.0, )",
-          "DayByDay.Security.Business.WebAuthn": "[1.0.0, )",
-          "DayByDay.Security.Common.Domain": "[1.0.0, )",
-          "DayByDay.Security.Common.Persistence": "[1.0.0, )",
-          "MediatR": "[12.5.0, )"
-        }
-      },
-      "daybyday.security.business.webauthn": {
-        "type": "Project",
-        "dependencies": {
+          "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
           "DayByDay.Models.Security": "[1.0.0, )",
           "DayByDay.Security.Common.Domain": "[1.0.0, )",
           "DayByDay.Security.Common.Persistence": "[1.0.0, )",
-          "Fido2": "[4.3.3, )",
           "MediatR": "[12.5.0, )"
         }
       },
       "daybyday.security.common.domain": {
         "type": "Project",
         "dependencies": {
-          "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
-          "Konscious.Security.Cryptography.Argon2": "[1.3.1, )"
+          "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )"
         }
       },
       "daybyday.security.common.persistence": {
@@ -598,26 +474,11 @@
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }
       },
-      "daybyday.tools.maintenance": {
-        "type": "Project",
-        "dependencies": {
-          "DayByDay.Automation.Common.Domain": "[1.0.0, )",
-          "DayByDay.Automation.Common.Persistence": "[1.0.0, )",
-          "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
-          "DayByDay.Operations.Common.Persistence": "[1.0.0, )",
-          "DayByDay.Planning.Common.Persistence": "[1.0.0, )",
-          "DayByDay.Security.Common.Domain": "[1.0.0, )",
-          "DayByDay.Security.Common.Persistence": "[1.0.0, )",
-          "Npgsql": "[11.0.0, )"
-        }
-      },
       "daybyday.tools.migration": {
         "type": "Project",
         "dependencies": {
           "DayByDay.Automation.Common.Persistence": "[1.0.0, )",
           "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
-          "DayByDay.Operations.Common.Persistence": "[1.0.0, )",
-          "DayByDay.Planning.Common.Persistence": "[1.0.0, )",
           "DayByDay.Security.Common.Persistence": "[1.0.0, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }
@@ -627,28 +488,6 @@
         "requested": "[0.13.0, )",
         "resolved": "0.13.0",
         "contentHash": "Nkve+Yi0+ol3ntSBRHeW0ka9cJQ8vndSUvvkXqF9LVqwpoqWueyxu/HS275r98RDOmF7/mzRnZW5XXUBXob+TA=="
-      },
-      "Fido2": {
-        "type": "CentralTransitive",
-        "requested": "[4.3.3, )",
-        "resolved": "4.3.3",
-        "contentHash": "++G8ohXlhp9AH49FXIvYqziXUAEpuCtT+z5HBevX6+Pl6sYz9zfDHGTgvne6t3UEhM0hudesgMudyNG7RlpaEA==",
-        "dependencies": {
-          "Fido2.Models": "4.3.3",
-          "Microsoft.Extensions.Http": "9.0.0",
-          "Microsoft.IdentityModel.JsonWebTokens": "8.2.0",
-          "NSec.Cryptography": "25.4.0",
-          "System.Formats.Cbor": "9.0.24"
-        }
-      },
-      "Konscious.Security.Cryptography.Argon2": {
-        "type": "CentralTransitive",
-        "requested": "[1.3.1, )",
-        "resolved": "1.3.1",
-        "contentHash": "T+OAGwzYYXftahpOxO7J4xA5K6urxwGnWQf3M+Jpi+76Azv/0T3M5SuN+h7/QvXuiqNw3ZEZ5QqVLI5ygDAylw==",
-        "dependencies": {
-          "Konscious.Security.Cryptography.Blake2": "1.1.1"
-        }
       },
       "MediatR": {
         "type": "CentralTransitive",

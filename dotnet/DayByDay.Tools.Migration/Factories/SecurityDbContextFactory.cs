@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Design;
 
 namespace DayByDay.Tools.Migration.Factories;
 
-// Scaffolding must work offline without a vault, account or database password.
+// Design-time model inspection needs no database connection.
 public sealed class SecurityDbContextFactory : IDesignTimeDbContextFactory<SecurityDbContext>
 {
     public SecurityDbContext CreateDbContext(string[] args) =>

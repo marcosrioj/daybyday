@@ -16,7 +16,7 @@ partial class AutomationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218035530_InitialAutomation";
+    public override string LastMigrationId => "20261218171322_PlainSchedules";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -33,15 +33,10 @@ partial class AutomationDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("id");
 
-                b.Property<byte[]>("Definition")
+                b.Property<string>("Definition")
                     .IsRequired()
-                    .HasColumnType("bytea")
-                    .HasColumnName("definition");
-
-                b.Property<byte[]>("Snapshot")
-                    .IsRequired()
-                    .HasColumnType("bytea")
-                    .HasColumnName("snapshot");
+                    .HasColumnType("text")
+                    .HasColumnName("schedule");
 
                 b.Property<int>("Version")
                     .IsConcurrencyToken()
@@ -67,9 +62,9 @@ partial class AutomationDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("finished_utc");
 
-                b.Property<byte[]>("Result")
-                    .HasColumnType("bytea")
-                    .HasColumnName("result");
+                b.Property<string>("Result")
+                    .HasColumnType("text")
+                    .HasColumnName("summary");
 
                 b.Property<Guid>("RoutineId")
                     .HasColumnType("uuid")
@@ -85,10 +80,10 @@ partial class AutomationDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("status");
 
-                b.Property<byte[]>("Ticket")
+                b.Property<string>("Ticket")
                     .IsRequired()
-                    .HasColumnType("bytea")
-                    .HasColumnName("ticket");
+                    .HasColumnType("text")
+                    .HasColumnName("request");
 
                 b.HasKey("Id")
                     .HasName("runs_pkey");
@@ -149,7 +144,7 @@ partial class AutomationDbContextModelSnapshot : ModelSnapshot
                 b.HasData(
                     new
                     {
-                        Version = 1
+                        Version = 2
                     });
             });
 

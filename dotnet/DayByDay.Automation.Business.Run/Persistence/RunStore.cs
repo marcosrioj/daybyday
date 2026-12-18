@@ -1,19 +1,18 @@
+using System.Text.Json;
 using DayByDay.Automation.Business.Run.Abstractions;
 using DayByDay.Automation.Business.Run.Models;
 using DayByDay.Automation.Common.Domain.Models;
 using DayByDay.Automation.Common.Persistence.DbContext;
 using DayByDay.Automation.Common.Persistence.Entities;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Security.Common.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Automation.Business.Run.Persistence;
 
-internal sealed class RunStore(AutomationDbContext db, Machine machine, Vault vault, TimeProvider clock)
-    : IRunStore
+internal sealed class RunStore(AutomationDbContext db, TimeProvider clock) : IRunStore
 {
     public async Task<bool> Enqueue(
-        Schedule schedule,
+        RoutineDefinition schedule,
         Guid id,
         DateTimeOffset atUtc,
         bool simulate,
@@ -46,8 +45,8 @@ internal sealed class RunStore(AutomationDbContext db, Machine machine, Vault va
                 Id = id,
                 RoutineId = schedule.Id,
                 ScheduledUtc = atUtc,
-                Status = vault.Active ? "queued" : "waiting_for_unlock",
-                Ticket = machine.Protect($"run/{id}", ticket),
+                Status = "queued",
+                Ticket = JsonSerializer.Serialize(ticket),
             }
         );
         await db.SaveChangesAsync(ct);
@@ -56,12 +55,12 @@ internal sealed class RunStore(AutomationDbContext db, Machine machine, Vault va
 
     public async Task<Ticket?> GetTicket(Guid id, CancellationToken ct)
     {
-        var bytes = await db
+        var json = await db
             .Runs.AsNoTracking()
             .Where(row => row.Id == id)
             .Select(row => row.Ticket)
             .FirstOrDefaultAsync(ct);
-        return bytes is { Length: > 0 } ? machine.Verify<Ticket>($"run/{id}", bytes) : null;
+        return json == null ? null : JsonSerializer.Deserialize<Ticket>(json);
     }
 
     public async Task<RunState> Get(Guid id, CancellationToken ct)
@@ -78,26 +77,17 @@ internal sealed class RunStore(AutomationDbContext db, Machine machine, Vault va
             })
             .FirstOrDefaultAsync(ct)
             ?? throw new ApiErrorException("missing_run", 404);
-        // Recovery intentionally invalidates old capabilities.
-        if (run.Ticket.Length == 0)
+        var ticket = JsonSerializer.Deserialize<Ticket>(run.Ticket);
+        if (ticket == null || ticket.RoutineId != run.RoutineId)
         {
             throw ApiErrorException.Conflict;
         }
-
-        var ticket = machine.Verify<Ticket>($"run/{id}", run.Ticket);
-        if (ticket.RoutineId != run.RoutineId)
-        {
-            throw ApiErrorException.Conflict;
-        }
-
-        var result = run.Result == null ? null : vault.Decrypt<Outcome>($"result/{id}", run.Result);
-        return new(id, run.Status, ticket, result);
+        return new(id, run.Status, ticket, run.Result);
     }
 
-    public async Task SetStatus(RunState run, string status, Outcome? result, CancellationToken ct)
+    public async Task SetStatus(RunState run, string status, string? result, CancellationToken ct)
     {
-        var encrypted = result == null ? null : vault.Encrypt($"result/{run.Id}", result);
-        DateTimeOffset? finishedUtc = status == "waiting_for_approval" ? null : clock.GetUtcNow();
+        var finishedUtc = clock.GetUtcNow();
         var updated = await db
             .Runs.Where(row =>
                 row.Id == run.Id && row.RoutineId == run.Ticket.RoutineId && row.Status == run.Status
@@ -107,7 +97,7 @@ internal sealed class RunStore(AutomationDbContext db, Machine machine, Vault va
                     setters
                         .SetProperty(row => row.Status, status)
                         .SetProperty(row => row.FinishedUtc, finishedUtc)
-                        .SetProperty(row => row.Result, encrypted),
+                        .SetProperty(row => row.Result, result),
                 ct
             );
         if (updated != 1)

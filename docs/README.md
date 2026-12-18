@@ -1,24 +1,20 @@
-# DayByDay documentation
+# DayByDay guides
 
-This is the canonical index. Before starting work, read [AGENTS.md](../AGENTS.md) and follow the [execution guide](execution-guide.md) and [behaviour change playbook](behavior-change-playbook.md). Keep durable documentation under `docs/` and link new guides here.
+Start with the [project overview](../README.md) and [agent instructions](../AGENTS.md).
 
-| I want to                                            | Start here                                                                                                                                                                                                                                                                                   |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Understand what works                                | [Verification](verification.md), [implementation status](implementation-status.md), [remaining work](future/README.md)                                                                                                                                                                       |
-| Install and operate DayByDay                         | [Guided production installation](operations/README.md#guided-production-installation), [terminal inputs](operations/README.md#terminal-inputs), [browser address and HTTPS trust](operations/README.md#trust-https), [services and background workers](operations/README.md#daily-operation) |
-| Connect to the local database                        | [PostgreSQL settings for DBeaver and port conflicts](operations/README.md#connect-to-postgresql-with-dbeaver)                                                                                                                                                                                |
-| Create a vault or generate a new recovery key        | [Show both setup values in one command](../README.md#create-my-vault), [setup code and recovery key options](operations/README.md#setup-code-and-recovery-key), [individual commands](../README.md#individual-commands)                                                                      |
-| Store a recovery kit on this computer or a USB drive | [Encrypted recovery kits](operations/README.md#encrypted-recovery-kits), [encrypt an existing kit without changing keys](operations/README.md#encrypt-an-existing-kit)                                                                                                                       |
-| Use the web interface                                | [Daily workflow and routines](business/README.md), [Web interface guide](frontend/README.md), [workspace and themes](frontend/README.md#workspace-and-themes), [visual review](frontend/visual.md)                                                                                           |
-| Protect the vault                                    | [Threat model](security/daybyday-threat-model.md), [data and keys](security/README.md), [WebAuthn](security/webauthn.md)                                                                                                                                                                     |
-| Create or troubleshoot a backup                      | [Required services, vault setup and backup verification](operations/recovery.md#create-and-verify-a-backup)                                                                                                                                                                                  |
-| Restore or move an installation                      | [Recovery drills and promotion](operations/recovery.md#isolated-restore-drill)                                                                                                                                                                                                               |
-| Test an external provider                            | [OneDrive](integrations/onedrive.md), [Google Tasks and Calendar](integrations/google-calendar.md), [iCloud](integrations/icloud-calendar.md), [ChatGPT](integrations/chatgpt.md)                                                                                                            |
-| Open the web interface remotely                      | [Set up Cloudflare Access](integrations/cloudflare-tunnel.md#protect-the-web-interface), [activate the web listener](integrations/cloudflare-tunnel.md#activate-the-web-listener), [troubleshoot sign-in and 502 errors](integrations/cloudflare-tunnel.md#verify-sign-in-and-troubleshoot)  |
-| Configure an MCP client                              | [Automatic local MCP, initial key and permissions](integrations/mcp.md), [optional remote access through Cloudflare Tunnel](integrations/cloudflare-tunnel.md)                                                                                                                               |
-| Understand a design decision                         | [Architecture](architecture/README.md), [source references](architecture/reference-map.md), [engineering practices](quality/ecc.md)                                                                                                                                                          |
-| Implement a backend feature                          | [Backend and HTTP contracts](backend/README.md), [Querify conventions](backend/patterns.md), [OpenAPI](backend/openapi.json)                                                                                                                                                                 |
-| Organize projects or change a schema                 | [Project and namespace conventions](backend/patterns.md#find-the-owning-project), [EF Core migrations and deployment permissions](backend/tools/migration-tool.md)                                                                                                                           |
-| Debug locally                                        | [Web demo with npm](frontend/README.md#debug-the-frontend), [C# tests and isolated .NET host](execution-guide.md#debug-the-net-projects)                                                                                                                                                     |
-| Format and check source files                        | [Formatting](quality/local-verification.md#formatting)                                                                                                                                                                                                                                       |
-| Change behaviour and verify it                       | [Execution guide](execution-guide.md), [change playbook](behavior-change-playbook.md), [local verification](quality/local-verification.md)                                                                                                                                                   |
+## Use and operate
+
+- [Daily workflow](business/README.md) and [implemented features](implementation-status.md)
+- [Installation, HTTPS and updates](operations/README.md) and [exports, recreation and rollback](operations/recovery.md)
+- [Google Cloud, Calendar and Tasks](integrations/google-calendar.md)
+- [MCP tools, permissions and activity history](integrations/mcp.md) and [MCP-only Docker tunnel](integrations/cloudflare-tunnel.md)
+- [Optional ChatGPT CLI experiment](integrations/chatgpt.md)
+- [Local access and secrets](security/README.md) and [threat model](security/daybyday-threat-model.md)
+
+## Develop and verify
+
+- [Execution and debugging guide](execution-guide.md) and [behaviour change playbook](behavior-change-playbook.md)
+- [Architecture](architecture/README.md) and [reference projects](architecture/reference-map.md)
+- [Backend and HTTP](backend/README.md), [conventions](backend/patterns.md), [migrations](backend/tools/migration-tool.md) and [OpenAPI](backend/openapi.json)
+- [Frontend](frontend/README.md) and [interface review](frontend/visual.md)
+- [Local verification](quality/local-verification.md), [ECC review](quality/ecc.md), [evidence](verification.md) and [remaining work](future/README.md)
