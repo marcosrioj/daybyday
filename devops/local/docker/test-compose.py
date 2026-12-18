@@ -63,6 +63,8 @@ def main():
             run("setup")
             run("doctor")
             run("up")
+            binding = cli.compose("port", "app", "8443", capture=True).decode().strip()
+            cli.check(binding == "127.0.0.1:7443", "Publicação em interface inesperada.")
             cli.check(not owner.wait()["initialized"], "Instalação inesperada.")
             owner.request("session/setup", dict(bootstrap=proof, passphrase=phrase,
                                                 recoveryKey=cli.read(kit / "key").decode()))

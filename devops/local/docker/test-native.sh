@@ -40,7 +40,7 @@ fingerprint() {
         select encode(sha256(payload),'hex') from planning.history order by id,version"
 }
 before=$(fingerprint)
-broken=$(psql -XAtqc "insert into automation.routines values(gen_random_uuid(),1,decode('00','hex')) returning id")
+broken=$(psql -XAtqc "insert into automation.routines values(gen_random_uuid(),1,decode('00','hex'),decode('00','hex')) returning id")
 if rotate >/dev/null 2>&1; then exit 1; fi
 test "$before" = "$(fingerprint)"
 psql -Xq -v ON_ERROR_STOP=1 -c "delete from automation.routines where id='$broken'"
@@ -63,6 +63,19 @@ head -c 256 "$tmp/copy" > "$DAY_BACKUPS/$id.age"
 if worker verify "$id" 2>/dev/null; then exit 1; fi
 mv "$tmp/copy" "$DAY_BACKUPS/$id.age"
 if DAY_RECIPIENT_ID=bad worker verify "$id" 2>/dev/null; then exit 1; fi
+# Exercise the .NET Graph download adapter against in-memory HTTP responses,
+# then restore the downloaded bytes into a second clean database.
+openssl dgst -sha256 -r < "$DAY_KIT/verify.pem" | cut -d' ' -f1 > "$DAY_KIT/verify.sha256"
+DAY_SYNTHETIC_PAIR="$other" dotnet test tests/DayByDay.Integrations.Tests -c Release --no-build \
+    --filter FullyQualifiedName~DownloadUsesOnlyOriginalSignerAndNoActiveDatabase
+createdb daybyday_download
+PGDATABASE=daybyday_download psql -Xq -v ON_ERROR_STOP=1 -c 'REVOKE ALL ON DATABASE daybyday_download FROM PUBLIC;
+    GRANT CONNECT, CREATE ON DATABASE daybyday_download TO migrator;
+    REVOKE ALL ON SCHEMA public FROM PUBLIC;'
+PGDATABASE=daybyday_download host --migrate
+PGDATABASE=daybyday_download PGUSER=migrator DAY_BACKUPS="$tmp/downloaded" DAY_CONFIG="$tmp/migrator" python3 -IB "$here/backup.py" restore "$other"
+PGDATABASE=daybyday_download host --verify-kit < "$DAY_KIT/key"
+printf '%s\n' 'Restored signed ciphertext downloaded via synthetic Graph transport OK'
 createdb daybyday_test
 export PGDATABASE=daybyday_test
 psql -Xq -v ON_ERROR_STOP=1 -c 'REVOKE ALL ON DATABASE daybyday_test FROM PUBLIC;
@@ -87,7 +100,7 @@ openssl rand -hex 32 > "$tmp/recovered-phrase"
     cat "$tmp/recovered-phrase"
 } | host --recover-kit
 host --verify-kit < "$DAY_KIT/key"
-for table in security.muse automation.routines automation.runs planning.outbox operations.locks; do
+for table in security.muse planning.outbox operations.locks; do
     test "$(psql -XAtqc "SELECT count(*) FROM $table")" = 0
 done
 printf '%s\n' 'recovery key validation, rewrap and invalidation OK'

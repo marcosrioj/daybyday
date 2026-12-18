@@ -1,16 +1,16 @@
 # Instalação e operação local
 
-O DayByDay usa três contêineres permanentes. O Portal e a API ocupam o mesmo host. O PostgreSQL e o serviço de cópias não publicam portas. Só a porta TCP 7443 de 127.0.0.1 chega ao listener HTTPS 8443 do Kestrel. Todos participam apenas de uma rede Docker interna. As integrações que dependem de saída de rede permanecem indisponíveis nesse perfil.
+O DayByDay usa três contêineres permanentes. O Portal e a API ocupam o mesmo host. O PostgreSQL e o serviço de cópias não publicam portas. Só a porta TCP 7443 de 127.0.0.1 chega ao listener HTTPS 8443 do Kestrel. Os três compartilham a rede interna. Somente o app participa também da rede bridge `portal` para publicação IPv4 em loopback. A escolha considera o uso de um gateway pelo [driver de rede do Docker](https://github.com/moby/moby/blob/master/daemon/libnetwork/drivers/bridge/bridge_linux.go). O roteamento de saída com mascaramento IP está desligado nessa bridge. Isso **não equivale a um firewall de saída**. Endereços acessíveis pela própria rede ou via rotas do host ainda podem ser alcançáveis. O host do produto não inclui o módulo de provedores nem configura clientes HTTP externos. As ferramentas que falam com provedores funcionam separadamente sob demanda.
 
 O fluxo Docker tem um ensaio automatizado pendente de execução com daemon acessível. Veja a [matriz de evidências](../verification.md) antes de colocar dados pessoais. A operação das cópias com PostgreSQL nativo foi exercitada separadamente.
 
 ## Preparar a máquina
 
-1. Use uma conta local exclusiva, sem compartilhamento da sessão, com bloqueio de tela e disco cifrado. Restrinja o acesso ao Docker a administradores de confiança. Quem controla o daemon pode ler os segredos montados.
+1. Use um contexto Docker local por socket Unix. A CLI bloqueia contextos TCP e SSH. Use uma conta local exclusiva, sem compartilhamento da sessão, com bloqueio de tela e disco cifrado. Restrinja o acesso ao Docker a administradores de confiança. Quem controla o daemon pode ler os segredos montados.
 2. Use Linux ou macOS em amd64 ou arm64, shell POSIX, Python 3.10 ou mais recente, OpenSSL 3 e Docker Engine 28 ou superior com Compose v2 recente ou v5 e BuildKit. O limite de versão do Engine evita [uma ressalva anterior da publicação em loopback](https://docs.docker.com/engine/network/port-publishing/). O build inicial baixa imagens, pacotes, Rubik e ferramentas. A execução diária local dispensa login externo.
 3. No Linux, use uma conta sem root com acesso ao daemon local. O perfil atual depende de UID/GID correspondentes nas montagens. O diagnóstico recusa a modalidade [rootless](https://docs.docker.com/engine/security/rootless/) com remapeamento até existir suporte validado a ACL. Não conceda acesso a todos para contornar uma falha.
 4. No macOS, inicie o Docker Desktop. Confirme em Settings → Resources → File Sharing que as pastas escolhidas para dados, cópias e mídia de recuperação estão acessíveis quando necessárias. Use uma versão atual do Python e coloque o OpenSSL 3 antes do LibreSSL no PATH. Confirme com `openssl version`. A execução em Mac ainda precisa de validação.
-5. Prepare uma mídia removível cifrada, por exemplo APFS cifrado no Mac ou LUKS no Linux, com permissões POSIX preservadas. O kit contém segredos legíveis quando o dispositivo está montado. Guarde outra cópia protegida em local físico separado. Nunca coloque o kit em Git, pasta compartilhada, nuvem ou computador de uso diário.
+5. Prepare uma mídia removível cifrada, por exemplo APFS cifrado no Mac ou LUKS no Linux, com permissões POSIX preservadas. O kit contém segredos legíveis quando o dispositivo está montado. A pasta pai do kit precisa existir. Se a mídia e a instalação aparecerem no mesmo sistema de arquivos, a CLI interrompe a operação para confirmação explícita. Confira a montagem. Cancele se o destino estiver no disco de uso diário. Guarde outra cópia protegida em local físico separado. Nunca coloque o kit em Git, pasta compartilhada, nuvem ou computador de uso diário.
 6. Escolha três caminhos absolutos canônicos, separados, de sua propriedade, sem links simbólicos. O diretório de configuração padrão é `$HOME/.local/share/daybyday`, selecionável por `DAY_HOME`. A pasta de cópias sugerida é `$HOME/DayByDay/backups`. As pastas devem ser novas ou vazias na primeira instalação, com modo 0700 e arquivos 0600. Verifique ausência de sincronização automática. O programa só reconhece nomes comuns de pastas sincronizadas.
 
 ## Configurar e abrir
@@ -37,6 +37,8 @@ O setup cria uma autoridade local única, emite um certificado para localhost v�
 ./daybyday up
 ./daybyday status
 ```
+
+O comando `up` confere o HTTPS com a CA local e exige que a API de sessão responda antes de imprimir a URL. Se houver falha, verifique pelo `status` se o Docker publicou a porta apenas em 127.0.0.1. A publicação ainda precisa de ensaio nos dois sistemas. Não amplie a interface de escuta no host para contornar a falha.
 
 Abra [https://localhost:7443](https://localhost:7443). Na primeira tela, informe a prova, uma frase exclusiva com pelo menos 16 caracteres e o valor de `key`. O servidor confere o material de recuperação abrindo uma sentinela. Remova a mídia, descarte a prova e adicione uma tarefa fictícia. Reinicie com `./daybyday down` e `./daybyday up`. A primeira tela deve voltar bloqueada e a tarefa deve persistir depois do desbloqueio. Faça já um [ensaio de restauração](recovery.md).
 

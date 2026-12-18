@@ -6,6 +6,6 @@ FROM age-${TARGETARCH}
 RUN tar xzf /age.tar.gz --strip-components=1 -C /usr/local/bin age/age age/age-keygen age/LICENSE \
     && apt-get update && apt-get install -y --no-install-recommends python3 openssl \
     && rm -rf /var/lib/apt/lists/*
-COPY devops/local/docker/backup.py /opt/day/backup.py
+COPY --chmod=0644 devops/local/docker/backup.py /opt/day/backup.py
 USER postgres
 ENTRYPOINT ["python3","-I","-B","/opt/day/backup.py"]

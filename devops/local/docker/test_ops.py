@@ -23,6 +23,44 @@ class InfrastructureTests(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
+    def test_remote_docker_rejected_and_socket_pinned(self):
+        os.environ.pop("DOCKER_CONTEXT", None)
+        os.environ["DOCKER_HOST"] = "ssh://host.invalid"
+        with self.assertRaises(SystemExit):
+            cli.local_docker()
+        os.environ["DOCKER_CONTEXT"] = "fixture"
+        with patch.object(cli, "call", return_value=b"tcp://host.invalid:2375"):
+            with self.assertRaises(SystemExit):
+                cli.local_docker()
+        with patch.object(cli, "call", return_value=b"unix:///tmp/synthetic.sock"):
+            cli.local_docker()
+        self.assertEqual(os.environ["DOCKER_HOST"], "unix:///tmp/synthetic.sock")
+        self.assertNotIn("DOCKER_CONTEXT", os.environ)
+
+    def test_kit_missing_mount_and_same_device(self):
+        with self.assertRaises(SystemExit):
+            cli.confirm_kit(self.base / "missing" / "kit", self.base / "state")
+        with patch.object(sys.stdin, "isatty", return_value=True):
+            with patch("builtins.input", return_value=""), self.assertRaises(SystemExit):
+                cli.confirm_kit(self.base / "kit", self.base / "state")
+            with patch("builtins.input", return_value="MIDIA EXTERNA"):
+                cli.confirm_kit(self.base / "kit", self.base / "state")
+        self.assertEqual(list(self.base.iterdir()), [])
+
+    def test_readiness_requires_trusted_tls_and_session(self):
+        with (patch.object(cli.ssl, "create_default_context") as context,
+              patch.object(cli.http.client, "HTTPSConnection") as connection,
+              patch.object(cli.time, "sleep")):
+            response = connection.return_value.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b'{"initialized":false}'
+            cli.wait_for_tls(self.base)
+            context.assert_called_once_with(cafile=str(self.base / "app/ca.crt"))
+            connection.return_value.request.assert_called_once_with("GET", "/api/session")
+            connection.return_value.request.side_effect = cli.ssl.SSLCertVerificationError()
+            with self.assertRaises(SystemExit):
+                cli.wait_for_tls(self.base)
+
     def test_cli_private_configuration_and_local_ca(self):
         dirs = [self.base / name for name in ("state", "copies", "offline")]
         with patch.object(cli, "generate_identity", return_value=(b"synthetic", b"recipient")):
@@ -50,9 +88,12 @@ class InfrastructureTests(unittest.TestCase):
         self.assertEqual(set(name for name, service in services.items() if "profiles" not in service),
                          {"app", "backup", "postgres"})
         self.assertTrue(graph["networks"]["local"]["internal"])
+        options = graph["networks"]["portal"]["driver_opts"]
+        self.assertEqual(options["com.docker.network.bridge.host_binding_ipv4"], "127.0.0.1")
+        self.assertEqual(options["com.docker.network.bridge.enable_ip_masquerade"], "false")
         for name, service in services.items():
             self.assertNotIn("privileged", service)
-            self.assertEqual(set(service["networks"]), {"local"})
+            self.assertEqual(set(service["networks"]), {"local", "portal"} if name == "app" else {"local"})
             if name != "app":
                 self.assertFalse(service.get("ports"))
             else:

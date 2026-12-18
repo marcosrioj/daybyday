@@ -1,5 +1,5 @@
-#!/bin/sh
-set -eu
+#!/bin/bash
+set -euo pipefail
 {
     for role in migrator dayapp daybackup; do
         password=$(cat "/run/localdb/$role")

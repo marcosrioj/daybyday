@@ -65,7 +65,8 @@ if recovered:
     call('session/unlock', dict(passphrase=(root/'recovered-phrase').read_text().strip()))
     assert session()['unlocked']
     assert any(x['priority']==2 and 'DBD-SYNTHETIC' in x['title'] for x in call('planning/tasks'))
-    assert not call('automation/runs')
+    assert all(r['paused'] for r in call('automation/routines'))
+    assert all(r['status'] in ['completed','cancelled','failed','rejected'] for r in call('automation/runs'))
     assert not call('muse')['enabled']
     print('Restored content through new owner session, no old jobs OK')
     sys.exit()
@@ -147,6 +148,10 @@ else:
     call('session/unlock',dict(passphrase=phrase))
     session()
     routine=next(r for r in routines if r['kind']=='plan')
+    # Leave time to lock before the next minute on slower CI hosts.
+    remaining = 60 - time.time() % 60
+    if remaining < 5:
+        time.sleep(remaining + .1)
     routine.update(paused=False,cron="* * * * *")
     url=auto+'routines/'+routine['id']
     call(url,routine,method='PUT')

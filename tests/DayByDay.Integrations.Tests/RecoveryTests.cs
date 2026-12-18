@@ -76,9 +76,28 @@ public sealed class RecoveryTests
         }
     }
 
+    // Native harness also exercises a real encrypted PostgreSQL dump through this transport.
+    private static async Task StageNativeFixture(string root, Guid id)
+    {
+        Assert.Matches("^/tmp/day test[.][a-zA-Z0-9]{8}$", root);
+        var kit = Path.Combine(root, "kit");
+        var signer = await BackupPair.ReadKitSignerAsync(kit, default);
+        var folder = Path.Combine(root, "backups");
+        var manifest = await File.ReadAllBytesAsync(Path.Combine(folder, $"{id:D}.json"));
+        var age = await File.ReadAllBytesAsync(Path.Combine(folder, $"{id:D}.age"));
+        using var http = new HttpClient(new SyntheticDrive(manifest, age));
+        var client = new OneDrive(http, new Grant { ExpiresUtc = DateTimeOffset.UtcNow.AddHours(1), Access = "test", Client = "test", Scopes = ["Files.Read"] }, TimeProvider.System);
+        var destination = await client.ResolveAsync(default);
+        var pair = await client.RecoverAsync(destination, id, signer, default);
+        var path = await pair.StageAsync(default);
+        Directory.Move(path, Path.Combine(root, "downloaded"));
+    }
+
     [Fact]
     public async Task DownloadUsesOnlyOriginalSignerAndNoActiveDatabase()
     {
+        if (Environment.GetEnvironmentVariable("DAY_SYNTHETIC_PAIR") is { } nativeId)
+            await StageNativeFixture(Environment.GetEnvironmentVariable("tmp")!, Guid.Parse(nativeId));
         var kit = Directory.CreateTempSubdirectory();
         string? staged = null;
         try

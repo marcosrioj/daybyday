@@ -9,10 +9,14 @@ unset PGPASSWORD PGSERVICE PGOPTIONS
 export ASPNETCORE_URLS=https://127.0.0.1:7443 ASPNETCORE_Kestrel__Certificates__Default__Path="$tmp/app/tls.crt" ASPNETCORE_Kestrel__Certificates__Default__KeyPath="$tmp/app/tls.key" BACKUP_ROOT="$tmp/backups"
 dll=dotnet/DayByDay.Host/bin/Release/net11.0/DayByDay.Host.dll
 test -f "$dll"
+stop_peer(){
+ if [ -n "${peer:-}" ]; then kill "$peer" 2>/dev/null || true; wait "$peer" || true; peer=; fi
+}
 stop_host(){
  if [ -n "${pid:-}" ]; then kill "$pid" 2>/dev/null || true; wait "$pid" || true; pid=; fi
 }
 cleanup(){
+ stop_peer
  stop_host
  if test -f "$tmp/data/postmaster.pid"; then pg_ctl -D "$tmp/data" -m fast -w stop >/dev/null; fi
  rm -rf "$tmp"
@@ -50,6 +54,14 @@ openssl x509 -req -in "$tmp/req" -CA "$tmp/ca.crt" -CAkey "$tmp/ca.key" -CAcreat
 migrate(){ PGUSER=migrator DAY_CONFIG="$tmp/migrator" dotnet "$dll" --migrate; }
 migrate
 migrate
+# Assert the actual grants, not just the migration text.
+test "$(psql -XAtqw -v ON_ERROR_STOP=1 -c "
+ select not has_database_privilege('dayapp',current_database(),'CREATE,TEMP') and
+ not has_schema_privilege('dayapp','planning','CREATE') and
+ not has_table_privilege('daybackup','planning.items','UPDATE,INSERT,DELETE') and
+ not pg_has_role('dayapp','pg_read_server_files','MEMBER') and
+ not pg_has_role('dayapp','migrator','MEMBER') and
+ not exists(select from pg_roles where rolname in ('dayapp','daybackup','migrator') and rolsuper)")" = t
 start_host(){
  PGUSER=dayapp DAY_CONFIG="$tmp/app" dotnet "$dll" >> "$tmp/app.log" 2>&1 &
  pid=$!
@@ -65,10 +77,21 @@ start_host
 python3 tests/http_checks.py first
 stop_host
 start_host
+# A second locked process competes to record due occurrences, never to unlock.
+PGUSER=dayapp DAY_CONFIG="$tmp/app" ASPNETCORE_URLS=https://127.0.0.1:0 dotnet "$dll" > "$tmp/peer.log" 2>&1 &
+peer=$!
 python3 tests/http_checks.py restart
+kill -0 "$peer"
+stop_peer
+test "$(psql -XAtqw -v ON_ERROR_STOP=1 -c 'select count(*) from automation.runs')" = 5
 if [ -n "${DAY_BROWSER_TEST:-}" ]; then "$DAY_BROWSER_TEST" "$tmp"; fi
 stop_host
-pg_dump -w -Fc -Z0 | grep -aF 'DBD-SYNTHETIC' >/dev/null && exit 1
+python3 - <<'PY'
+import subprocess
+# Everything in the fixture is synthetic. Do not write the database to disk.
+dump = subprocess.check_output(['pg_dump','-w','-Fc','-Z0'])
+assert dump.startswith(b'PGDMP') and b'DBD-SYNTHETIC' not in dump
+PY
 if grep -F 'DBD-SYNTHETIC' "$tmp"/*.log; then exit 1; fi
 devops/local/docker/test-native.sh "$tmp"
 cp "$tmp/migrator/machine" "$tmp/app/machine"

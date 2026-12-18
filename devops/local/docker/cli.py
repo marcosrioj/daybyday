@@ -3,6 +3,7 @@ import argparse
 import base64
 import getpass
 import hashlib
+import http.client
 import json
 import os
 import platform
@@ -10,9 +11,11 @@ import re
 import secrets
 import shutil
 import socket
+import ssl
 import subprocess as sp
 import sys
 import tempfile
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -146,7 +149,22 @@ def load(home=HOME, *, incomplete=False):
     return conf
 
 
+def local_docker():
+    # Pin the selected Unix socket for all later commands, even if another
+    # terminal changes the active Docker context during a recovery.
+    endpoint = os.getenv("DOCKER_HOST")
+    if not endpoint or os.getenv("DOCKER_CONTEXT"):
+        endpoint = call("docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}",
+                        capture=True).decode().strip()
+    check(endpoint.startswith("unix:///") and not any(ord(c) < 32 for c in endpoint),
+          "Use Docker local por socket Unix. Contextos remotos estão bloqueados.")
+    os.environ.pop("DOCKER_CONTEXT", None)
+    os.environ["DOCKER_HOST"] = endpoint
+    os.environ.pop("BUILDX_BUILDER", None)
+
+
 def docker_ready():
+    local_docker()
     check(os.getuid() != 0, "Execute como usuário local sem privilégios.")
     check(platform.machine().lower() in ("arm64", "aarch64", "amd64", "x86_64"),
           "Arquitetura não suportada.")
@@ -184,6 +202,7 @@ def check_mount():
 
 def prepare(home, backups, kit, hours, *, recover=None, dry=False):
     separate(home, backups, kit)
+    check(kit.parent.is_dir(), "Monte a mídia de recuperação. A pasta pai do kit deve existir.")
     for directory in (home, backups, kit):
         validate(directory, exists=False, empty=True)
     check(1 <= hours <= 168, "Escolha um intervalo de 1 a 168 horas.")
@@ -228,6 +247,18 @@ def prepare(home, backups, kit, hours, *, recover=None, dry=False):
     return bootstrap
 
 
+def confirm_kit(kit, home):
+    validate(kit, exists=False, empty=True)
+    check(kit.parent.is_dir(), "Monte a mídia cifrada primeiro. A pasta pai do kit deve existir.")
+    active = next(path for path in (home, *home.parents) if path.exists())
+    location = kit if kit.exists() else kit.parent
+    if location.stat().st_dev == active.stat().st_dev:
+        print("ATENÇÃO. A pasta do kit está no mesmo sistema de arquivos da instalação.")
+        print("Confira a montagem antes de prosseguir. O kit precisa ficar em mídia cifrada externa.")
+        check(sys.stdin.isatty() and input("Digite MIDIA EXTERNA para confirmar a mídia: ") == "MIDIA EXTERNA",
+              "Configuração cancelada antes de gravar o kit.")
+
+
 def setup(args):
     if (HOME / "config.json").exists():
         conf = load()
@@ -238,6 +269,7 @@ def setup(args):
         return
     check(args.kit and sys.stdin.isatty() and sys.stdout.isatty(),
           "Use um terminal interativo e indique --kit /pasta/externa/nova.")
+    confirm_kit(args.kit, HOME)
     docker_ready()
     build()
     secret = prepare(HOME, args.backups or DEFAULT_BACKUPS, args.kit, args.hours)
@@ -267,6 +299,25 @@ def port_free():
             return True
     except OSError:
         return False
+
+
+def wait_for_tls(home):
+    context = ssl.create_default_context(cafile=str(home / "app/ca.crt"))
+    for _ in range(30):
+        client = http.client.HTTPSConnection("localhost", 7443, timeout=2, context=context)
+        try:
+            client.request("GET", "/api/session")
+            response = client.getresponse()
+            if response.status == 200 and type(json.loads(response.read(4096)).get("initialized")) is bool:
+                return
+        except ssl.SSLCertVerificationError:
+            raise SystemExit("Certificado inesperado. Confira a instalação e a porta 7443.")
+        except (OSError, http.client.HTTPException, ValueError, AttributeError):
+            pass
+        finally:
+            client.close()
+        time.sleep(1)
+    raise SystemExit("O Portal não respondeu em HTTPS. Confira status, certificado e publicação local da porta 7443.")
 
 
 def doctor():
@@ -338,6 +389,7 @@ def recovery(args):
         check(args.new_home and args.new_kit and args.backups and sys.stdin.isatty(),
               "A promoção exige --new-home, --new-kit, --backups e terminal interativo.")
         separate(source, args.kit, args.new_home, args.new_kit, args.backups)
+        confirm_kit(args.new_kit, args.new_home)
         if (HOME / "config.json").exists():
             installed = load()
             separate(HOME, Path(installed["backups"]), args.new_home, args.new_kit, args.backups)
@@ -456,11 +508,13 @@ def main():
     if cmd == "restore":
         return recovery(args)
     conf = load(incomplete=cmd in ("status", "down"))
+    local_docker()
     if cmd == "up":
         validate(Path(conf["backups"]))
         check_mount()
         migrate()
         compose("up", "-d", "--no-build", "app", "backup")
+        wait_for_tls(HOME)
         print("https://localhost:7443")
     elif cmd == "down":
         compose("down")
