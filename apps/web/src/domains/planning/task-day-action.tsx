@@ -40,9 +40,8 @@ export function TaskDayAction({ item, occurrence, busy, dirty, complete }: Props
               <time dateTime={nextDate}>{nextDate}</time>
             </strong>
             <br />
-            {occurrence.countLimited && "Google must confirm this date is still in the series. "}
-            DayByDay checks the next date first. If the task is missing, it copies the title and
-            notes for that date only. Google may also add its own repeat.
+            DayByDay checks the next occurrence in Google Tasks, then completes only the selected
+            date. It won’t create a copy.
           </>
         )}
       </p>

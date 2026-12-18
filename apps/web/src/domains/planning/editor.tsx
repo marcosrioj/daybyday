@@ -26,12 +26,13 @@ export function Editor({ item, ...props }: EditorProps & { item: Entry }) {
 }
 
 function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: Item }) {
-  const { api, busy, error, write } = useWrite();
+  const { api, busy, error, errorCode, write } = useWrite();
   const calendar = useCalendar(today, 1);
   const repeat = useTaskRepeat(item, items);
   const { stamp } = useLocale();
   const [detailed, setDetailed] = useState(false);
   const [deleting, setDeleting] = useDeleteRoute(item.id);
+  const [daySubmitted, setDaySubmitted] = useState(false);
   const [title, setTitle] = useState(item.title);
   const [description, setDescription] = useState(item.description);
   const [listId, setListId] = useState(item.listId);
@@ -40,6 +41,16 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
   const [completed, setCompleted] = useState(item.completed);
   const [date, setDate] = useState(item.dueDate ?? "");
   const siblings = items.filter((task) => task.listId === listId);
+  const current = siblings.find((task) => task.id === item.id);
+  const stale =
+    !!item.id &&
+    (errorCode === "revision_conflict" ||
+      errorCode === "google_task_missing" ||
+      current?.etag !== item.etag ||
+      current.completed !== item.completed ||
+      current.dueDate !== item.dueDate ||
+      current.readOnly !== item.readOnly);
+  const readOnly = item.readOnly || stale || busy;
   const eligible = siblings.filter((task) => !task.parentId && !task.readOnly && !task.completed);
   const validList = !!item.id || lists.some((list) => list.id === listId);
   const validParent = !parentId || eligible.some((task) => task.id === parentId);
@@ -52,9 +63,27 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
     date !== (item.dueDate ?? "") ||
     deadline !== (item.deadline ?? "");
   const close = () => open(null);
+  // Only an unchanged form can submit this action. Keep the original date visible
+  // after an error without offering another write against the old snapshot.
+  if (daySubmitted && error) {
+    return (
+      <Dialog key="day-result" title="Google task" close={close}>
+        <div className="stack">
+          <strong>
+            {item.title} · {item.dueDate}
+          </strong>
+          <p role="alert">{error}</p>
+          <ProviderLink href={item.webLink}>Open Google Tasks</ProviderLink>
+          <button data-focus onClick={close}>
+            Back to planner
+          </button>
+        </div>
+      </Dialog>
+    );
+  }
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (deleting || busy || item.readOnly || !title.trim() || !validList || !validParent) return;
+    if (deleting || readOnly || !title.trim() || !validList || !validParent) return;
     const draft = {
       ...item,
       title: title.trim(),
@@ -87,6 +116,12 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
           )}
         </div>
         {item.readOnly && <p className="notice">This task is read-only in DayByDay.</p>}
+        {stale && (
+          <p role="alert">
+            This task changed or is unavailable. Copy any edits you want to keep, then close and
+            reopen the task.
+          </p>
+        )}
         {item.parentId && (
           <ContextHint>Subtask of {parent ? parent.title : "a task in this list"}</ContextHint>
         )}
@@ -101,16 +136,19 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
               onChange={(e) => setTitle(e.target.value)}
               maxLength={1024}
               required
-              readOnly={item.readOnly}
+              readOnly={readOnly}
             />
           </Field>
-          {repeat && !deleting && (
+          {repeat && !deleting && !stale && (
             <TaskDayAction
               item={item}
               occurrence={repeat.occurrence}
               busy={busy || repeat.checking}
               dirty={detailsChanged || completed !== item.completed}
-              complete={(draft) => void write(() => api.completeTaskDay(item.id, draft), close)}
+              complete={(draft) => {
+                setDaySubmitted(true);
+                void write(() => api.completeTaskDay(item.id, draft), close);
+              }}
             />
           )}
           <div className="pair">
@@ -131,7 +169,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
                 if (next !== listId) setParentId("");
                 setListId(next);
               }}
-              disabled={!!item.id || item.readOnly}
+              disabled={!!item.id || readOnly}
               required
             />
             <Field
@@ -143,7 +181,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
                 name="date"
                 value={date}
                 onChange={(event) => setDate(event.target.value)}
-                readOnly={item.readOnly}
+                readOnly={readOnly}
               />
             </Field>
           </div>
@@ -154,7 +192,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
               onChange={(event) => setDescription(event.target.value)}
               rows={3}
               maxLength={8192}
-              readOnly={item.readOnly}
+              readOnly={readOnly}
             />
           </Field>
         </FormSection>
@@ -177,7 +215,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
               >
                 <select
                   name="status"
-                  disabled={item.readOnly}
+                  disabled={readOnly}
                   value={completed ? "completed" : "open"}
                   onChange={(event) => setCompleted(event.target.value === "completed")}
                 >
@@ -193,7 +231,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
                   type="date"
                   value={deadline}
                   onChange={(event) => setDeadline(event.target.value)}
-                  readOnly={item.readOnly}
+                  readOnly={readOnly}
                 />
               </Field>
             </div>
@@ -264,7 +302,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
             "Save the task, then set repeats in Google Tasks."
           )}
         </ContextHint>
-        {!item.readOnly && (
+        {!item.readOnly && !stale && (
           <EditorActions
             busy={busy}
             error={error}

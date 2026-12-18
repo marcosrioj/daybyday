@@ -15,9 +15,12 @@ type Props = Omit<PlanningProps, "open"> & {
   snapshot?: Entry;
 };
 
-// A background refresh must never silently advance the version a form is editing.
-function Snapshot({ entry, ...props }: Props & { entry: Entry }) {
-  const [original] = useState(entry);
+// Pin the first available version, even on a direct link. A background
+// refresh can remove the task without discarding an open draft or write result.
+function Snapshot({ entry, ...props }: Props & { entry?: Entry }) {
+  const [original, setOriginal] = useState(entry);
+  if (!original && entry) setOriginal(entry);
+  if (!original) return <Missing {...props} />;
   return <Editor item={original} {...props} />;
 }
 
@@ -57,6 +60,5 @@ export function RoutedEditor(props: Props) {
     action === "new" && list
       ? createItem(list, isDay(id) ? id : null)
       : items.find((task) => task.listId === group && task.id === id);
-  if (!entry) return <Missing {...props} />;
   return <Snapshot entry={entry} {...props} />;
 }

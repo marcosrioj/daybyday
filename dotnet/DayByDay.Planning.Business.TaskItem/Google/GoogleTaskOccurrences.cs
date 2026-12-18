@@ -43,10 +43,43 @@ internal sealed class GoogleTaskOccurrences(HttpClient client, IGoogleOccurrence
         bool Deleted,
         GoogleTaskRecurrence? RecurrenceRule,
         string? Link,
-        DateTimeOffset? LastModified
+        DateTimeOffset? LastModified,
+        string? TaskListId,
+        string? Description,
+        string? ScheduledTime,
+        string? TimeZone
+    );
+
+    // Compare this metadata only between MCP results. Keep it out of the public schedule projection.
+    internal sealed record ScheduledTask(
+        GoogleTaskOccurrenceDto Occurrence,
+        GoogleTaskRecurrence? Rule,
+        string? TaskListId,
+        string Description,
+        string ScheduledTime,
+        string TimeZone
     );
 
     public async Task<GoogleTaskOccurrencePageDto> List(DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        var rows = await Read(from, to, ct);
+        return new(
+            rows != null,
+            rows?.Select(row => row.Occurrence)
+                .DistinctBy(row => (row.Id, row.ScheduledDate))
+                .OrderBy(row => row.ScheduledDate)
+                .ThenBy(row => row.Title, StringComparer.Ordinal)
+                .ThenBy(row => row.Id, StringComparer.Ordinal)
+                .ToArray()
+                ?? []
+        );
+    }
+
+    // Retain duplicate rows for verification so an ambiguous response cannot authorize a write.
+    internal async Task<List<ScheduledTask>> ReadDay(DateOnly day, CancellationToken ct) =>
+        await Read(day, day.AddDays(1), ct) ?? [];
+
+    private async Task<List<ScheduledTask>?> Read(DateOnly from, DateOnly to, CancellationToken ct)
     {
         if (from == default || to.DayNumber - from.DayNumber is < 1 or > 62)
         {
@@ -56,9 +89,9 @@ internal sealed class GoogleTaskOccurrences(HttpClient client, IGoogleOccurrence
         var token = await credentials.GetAccessToken(ct);
         if (token == null)
         {
-            return new(false, []);
+            return null;
         }
-        var rows = new List<GoogleTaskOccurrenceDto>();
+        var rows = new List<ScheduledTask>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         string? pageToken = null;
         try
@@ -90,32 +123,33 @@ internal sealed class GoogleTaskOccurrences(HttpClient client, IGoogleOccurrence
                         throw Unavailable();
                     }
                     // MCP IDs and REST IDs are unrelated. The slash also prevents REST writes.
+                    var occurrence = new GoogleTaskOccurrenceDto(
+                        "mcp/" + entry.Id,
+                        entry.Title ?? "",
+                        day,
+                        entry.Completed,
+                        entry.RecurrenceRule?.Describe(day),
+                        GoogleLink.ToTask(entry.Link),
+                        entry.LastModified?.ToUniversalTime(),
+                        true,
+                        entry.Completed ? null : entry.RecurrenceRule?.NextDate(day),
+                        entry.RecurrenceRule?.CountLimit != null
+                    );
                     rows.Add(
                         new(
-                            "mcp/" + entry.Id,
-                            entry.Title ?? "",
-                            day,
-                            entry.Completed,
-                            entry.RecurrenceRule?.Describe(day),
-                            GoogleLink.ToTask(entry.Link),
-                            entry.LastModified?.ToUniversalTime(),
-                            true,
-                            entry.Completed ? null : entry.RecurrenceRule?.NextDate(day),
-                            entry.RecurrenceRule?.CountLimit != null
+                            occurrence,
+                            entry.RecurrenceRule,
+                            entry.TaskListId,
+                            entry.Description ?? "",
+                            entry.ScheduledTime ?? "",
+                            entry.TimeZone ?? ""
                         )
                     );
                 }
                 pageToken = page.NextPageToken;
                 if (string.IsNullOrEmpty(pageToken))
                 {
-                    return new(
-                        true,
-                        rows.DistinctBy(row => (row.Id, row.ScheduledDate))
-                            .OrderBy(row => row.ScheduledDate)
-                            .ThenBy(row => row.Title, StringComparer.Ordinal)
-                            .ThenBy(row => row.Id, StringComparer.Ordinal)
-                            .ToArray()
-                    );
+                    return rows;
                 }
                 if (pageToken.Length > 8192 || !seen.Add(pageToken))
                 {

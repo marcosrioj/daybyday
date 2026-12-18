@@ -78,8 +78,38 @@ export function createDemo(today: string) {
     },
   ];
   const records = new Map(examples.map((task) => [task.id, task]));
-  const nextDate = (task: TaskRecord) =>
-    task.id === "chapter" && task.dueDate ? shift(task.dueDate, 7) : null;
+  // The demo schedule has a second chapter date even before completion.
+  // Only the first date has a writable Google Tasks record.
+  function schedule() {
+    return [...records.values()].flatMap((task) => {
+      if (!task.dueDate) return [];
+      const nextDate = task.id === "chapter" ? shift(task.dueDate, 7) : null;
+      const row = {
+        id: "mcp/" + task.id,
+        title: task.title,
+        scheduledDate: task.dueDate,
+        completed: task.completed,
+        recurrence: nextDate ? "Every week" : null,
+        countLimited: false,
+        nextDate,
+        webLink: task.webLink,
+        updatedUtc: task.updatedUtc,
+        readOnly: true,
+      };
+      if (!nextDate) return [row];
+      return [
+        row,
+        {
+          ...row,
+          id: "mcp/chapter-next",
+          scheduledDate: nextDate,
+          completed: false,
+          nextDate: null,
+          updatedUtc: null,
+        },
+      ];
+    });
+  }
   const calendar = demoCalendar(today);
   const automation = demoAutomation(today);
   const activity = demoActivity(today);
@@ -109,20 +139,9 @@ export function createDemo(today: string) {
     if (path === tasks + "/occurrences" && request.method === "GET") {
       const from = url.searchParams.get("from") ?? "";
       const to = url.searchParams.get("to") ?? "";
-      const occurrences = [...records.values()]
-        .filter((task) => task.dueDate && task.dueDate >= from && task.dueDate < to)
-        .map((task) => ({
-          id: "mcp/" + task.id,
-          title: task.title,
-          scheduledDate: task.dueDate,
-          completed: task.completed,
-          recurrence: task.id === "chapter" ? "Every week" : null,
-          countLimited: false,
-          nextDate: nextDate(task),
-          webLink: task.webLink,
-          updatedUtc: task.updatedUtc,
-          readOnly: true,
-        }));
+      const occurrences = schedule().filter(
+        (row) => row.scheduledDate >= from && row.scheduledDate < to,
+      );
       return Response.json({ connected: true, occurrences });
     }
     const completion = path.match(
@@ -142,30 +161,17 @@ export function createDemo(today: string) {
       if (task.readOnly) return Response.json({}, { status: 403 });
       const now = new Date().toISOString();
       if (checkNext) {
-        const date = nextDate(task);
+        const rows = schedule();
+        const date = rows.find((row) => row.id === "mcp/" + task.id)?.nextDate;
         if (!date || task.completed || date !== draft.nextDate)
           return Response.json({ errorCode: "google_task_repeat_changed" }, { status: 409 });
-        const matches = [...records.values()].filter(
-          (next) =>
-            next.listId === task.listId && next.title === task.title && next.dueDate === date,
+        const next = rows.filter(
+          (row) => row.webLink === task.webLink && row.scheduledDate === date,
         );
-        const [next] = matches;
-        if (
-          matches.length > 1 ||
-          (next && (next.completed || next.readOnly || next.description !== task.description))
-        )
+        if (next.length > 1)
           return Response.json({ errorCode: "google_task_next_conflict" }, { status: 409 });
-        if (!next) {
-          const id = crypto.randomUUID();
-          records.set(id, {
-            ...task,
-            id,
-            webLink: "https://tasks.google.com/task/" + id,
-            dueDate: date,
-            etag: JSON.stringify(crypto.randomUUID()),
-            updatedUtc: now,
-          });
-        }
+        if (!next.length || next[0].completed || !next[0].recurrence)
+          return Response.json({ errorCode: "google_task_next_unconfirmed" }, { status: 502 });
       }
       const completed = checkNext || draft.completed;
       records.set(task.id, {

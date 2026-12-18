@@ -9,7 +9,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { State } from "../shared/ui/controls";
 import { toast } from "sonner";
-import { client, getSession, message, type Api } from "../platform/api";
+import { ApiFailure, client, getSession, message, type Api } from "../platform/api";
 import type { Session } from "../shared/types/contracts";
 
 type Context = {
@@ -26,11 +26,11 @@ export function useWrite() {
   const { api } = useSession();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<{ text: string; code?: string }>();
   async function write<T>(action: () => Promise<T>, success?: (result: T) => void, notice = true) {
     if (busy || api.disposed()) return;
     setBusy(true);
-    setError("");
+    setFailure(undefined);
     try {
       const result = await action();
       if (api.disposed()) return;
@@ -40,7 +40,7 @@ export function useWrite() {
     } catch (e) {
       if (!api.disposed()) {
         const text = message(e);
-        setError(text);
+        setFailure({ text, code: e instanceof ApiFailure ? e.code : undefined });
         toast.error(text);
         void qc.invalidateQueries();
       }
@@ -48,7 +48,7 @@ export function useWrite() {
       setBusy(false);
     }
   }
-  return { api, busy, error, write };
+  return { api, busy, error: failure?.text ?? "", errorCode: failure?.code, write };
 }
 
 export function SessionProvider({ children }: PropsWithChildren) {

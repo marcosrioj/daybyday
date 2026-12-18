@@ -34,7 +34,9 @@ For tasks, choose the circle beside the correct date. The [completion action](..
 
 From **Today → Today & overdue**, select the title of an open repeating task. Look directly below **Title** in the [task editor](task-day-action.png), even in **Simple** mode. When Google supplies a matching schedule and a usable next date, review both dates and choose [**Mark this day’s task as done**](../integrations/google-calendar.md#verify-the-next-task-before-completing-this-day). An overdue task keeps its original scheduled date. Save or discard edits first.
 
-The same action is available in **Check schedules**. For an overdue task, set **Starting date** to its scheduled day. DayByDay verifies the next task in Google and creates a one-time copy in the same list if needed before completing the selected date. Use the circle or **Complete this occurrence** for ordinary completion without a DayByDay copy.
+The same action is available in **Check schedules**. For an overdue task, set **Starting date** to its scheduled day. DayByDay checks Google's schedule for the next open occurrence and completes only the selected date. Google manages the series. Use the circle or **Complete this occurrence** for ordinary completion without checking the next date.
+
+If the editor reports a problem, check the selected date under **Open Google Tasks**. Choose **Back to planner** to leave the result. Close and reopen a changed task before making another edit. **Check schedules → Refresh** updates both the task list and the schedule. Look for the [review guidance](../integrations/google-calendar.md#review-a-day-completion) if separate records share a title and date.
 
 ## Find a future task
 

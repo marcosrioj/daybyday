@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useIsFetching, useQuery } from "@tanstack/react-query";
 import { useSession } from "../../providers/session";
 import { shift } from "../../shared/lib/time";
 import type { Item, Schema } from "../../shared/types/contracts";
@@ -67,6 +67,7 @@ export function matchingTask(row: Occurrence, rows: Occurrence[], items: Item[])
 
 export function useTaskRepeat(item: Item, items: Item[]) {
   const { query } = useOccurrences(item.id && item.webLink && item.dueDate ? item.dueDate : "", 1);
+  const checkingTasks = useIsFetching({ queryKey: ["google-tasks"] }) > 0;
   if (!query.isEnabled || !query.isSuccess || !query.data.connected) return;
   const rows = query.data.occurrences;
   const occurrence = rows.find(
@@ -75,5 +76,5 @@ export function useTaskRepeat(item: Item, items: Item[]) {
   if (!occurrence?.recurrence) return;
   const match = matchingTask(occurrence, rows, items);
   if (match?.id === item.id && match.listId === item.listId && match.etag === item.etag)
-    return { occurrence, checking: query.isFetching };
+    return { occurrence, checking: query.isFetching || checkingTasks };
 }

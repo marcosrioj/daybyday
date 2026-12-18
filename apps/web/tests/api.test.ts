@@ -41,9 +41,31 @@ describe("API contracts", () => {
     };
     for (const attempt of [1, 2]) {
       const result = await api.completeTaskDay("original", draft).catch((error: unknown) => error);
-      expect(message(result)).toContain("Check both dates in Google Tasks");
+      expect(message(result)).toContain("Check the selected date in Google Tasks");
       expect(fetch).toHaveBeenCalledTimes(attempt);
     }
+  });
+
+  it.each([
+    [409, "google_task_next_conflict", "could not identify a single next occurrence"],
+    [502, "google_task_next_unconfirmed", "No completion request was sent"],
+    [502, "google_task_day_unconfirmed", "sent the completion request"],
+    [409, "google_task_day_open", "still shows the selected date as open"],
+    [422, "google_task_day_rejected", "Google rejected the completion request"],
+    [409, "revision_conflict", "review the latest version"],
+  ])("explains %s %s without retrying completion", async (status, errorCode, text) => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ errorCode }, { status }));
+    vi.stubGlobal("fetch", fetch);
+    const failure = await client(session, () => {})
+      .completeTaskDay("original", {
+        etag: "v1",
+        listId: "list",
+        dueDate: "2026-12-18",
+        nextDate: "2026-12-25",
+      })
+      .catch((error: unknown) => error);
+    expect(message(failure)).toContain(text);
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it("uploads the original file as bytes without including its name or contents in the URL", async () => {

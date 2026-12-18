@@ -4,6 +4,7 @@ import { useSession, useWrite } from "../../providers/session";
 import type { Item } from "../../shared/types/contracts";
 import { SearchField } from "../../shared/ui/controls";
 import { ProviderLink } from "./editor-controls";
+import { useTasks } from "./google-tasks";
 import { TaskDayAction } from "./task-day-action";
 import { matchingTask, useOccurrences } from "./task-schedules";
 import { Paged } from "./results";
@@ -18,6 +19,8 @@ export default function Schedules({ today, items, connect }: Props) {
   const [pageSize, setPageSize] = useState(5);
   const [search, setSearch] = useState("");
   const { valid, query } = useOccurrences(from, days);
+  const tasks = useTasks();
+  const pending = busy || query.isFetching || tasks.isFetching;
   if (!session.occurrencesConnected || query.data?.connected === false) {
     return (
       <div className="stack">
@@ -71,7 +74,13 @@ export default function Schedules({ today, items, connect }: Props) {
         >
           Today
         </button>
-        <button disabled={!valid || query.isFetching || busy} onClick={() => void query.refetch()}>
+        <button
+          disabled={!valid || pending}
+          onClick={() => {
+            void tasks.refetch();
+            void query.refetch();
+          }}
+        >
           Refresh
         </button>
       </div>
@@ -97,7 +106,23 @@ export default function Schedules({ today, items, connect }: Props) {
           {(slice) => (
             <div className="stack">
               {slice.map((row) => {
-                const item = matchingTask(row, rows, items);
+                const item =
+                  tasks.isSuccess && tasks.data.connected
+                    ? matchingTask(row, rows, items)
+                    : undefined;
+                // This is a review hint only. Separate records must retain separate links and actions.
+                const sharesDateWithRepeat =
+                  !row.recurrence &&
+                  !!row.title &&
+                  !!row.webLink &&
+                  rows.some(
+                    (other) =>
+                      other.recurrence &&
+                      other.webLink &&
+                      other.webLink !== row.webLink &&
+                      other.title === row.title &&
+                      other.scheduledDate === row.scheduledDate,
+                  );
                 return (
                   <article
                     className="stack panel"
@@ -110,19 +135,25 @@ export default function Schedules({ today, items, connect }: Props) {
                         {row.completed ? "Completed" : "Open"}
                       </p>
                       <p>{row.recurrence ?? "No repeat rule returned"}</p>
+                      {sharesDateWithRepeat && (
+                        <p className="hint">
+                          A repeating task has the same title and date. Review both in Google Tasks
+                          before making changes.
+                        </p>
+                      )}
                     </div>
                     {item && (
                       <TaskDayAction
                         item={item}
                         occurrence={row}
-                        busy={busy || query.isFetching}
+                        busy={pending}
                         complete={(draft) => void write(() => api.completeTaskDay(item.id, draft))}
                       />
                     )}
                     <div className="actions">
                       {item ? (
                         <button
-                          disabled={busy || query.isFetching}
+                          disabled={pending}
                           onClick={() =>
                             void write(() => api.setTaskCompletion(item, !item.completed))
                           }

@@ -33,6 +33,7 @@ test("schedules distinguish dates, never write a preview ID and only toggle the 
   }));
   const writes: string[] = [];
   const ranges: string[] = [];
+  let taskReads = 0;
   await page.route("**/api/planning/google-tasks**", (route) => {
     const request = route.request();
     const { pathname, searchParams } = new URL(request.url());
@@ -76,6 +77,7 @@ test("schedules distinguish dates, never write a preview ID and only toggle the 
         },
       });
     }
+    taskReads++;
     return route.fulfill({ json: { connected: true, lists, tasks } });
   });
   await page.goto("/#/tasks");
@@ -87,6 +89,10 @@ test("schedules distinguish dates, never write a preview ID and only toggle the 
   await expect(rows.last().getByRole("button")).toHaveCount(0);
   await expect(rows.first()).toContainText("Every week on Thursday");
   await expect(rows.first().getByRole("button", { name: dayAction })).toBeEnabled();
+  const beforeRefresh = { taskReads, ranges: ranges.length };
+  await dialog.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect.poll(() => taskReads).toBeGreaterThan(beforeRefresh.taskReads);
+  await expect.poll(() => ranges.length).toBeGreaterThan(beforeRefresh.ranges);
   await expect(rows.nth(1).getByRole("button", { name: dayAction })).toHaveCount(0);
   await expect(dialog).toHaveJSProperty("open", true);
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -149,12 +155,13 @@ test("the day action sends one checked request and never falls back to plain com
   await expect(action).toHaveCount(1);
   await expect(action).toHaveAccessibleDescription(/2026-12-25/);
   await action.click();
-  await expect(editor.getByRole("alert")).toContainText("left this one open");
+  await expect(editor.getByRole("alert")).toContainText("No completion request was sent");
   await expect(action).toBeEnabled();
   expect(writes).toHaveLength(1);
   await page.keyboard.press("Escape");
   const title = page.getByText("Read the last chapter", { exact: true });
-  await title.click();
+  await expect(title).toHaveCount(2);
+  await page.getByRole("button", { name: /^Read the last chapter/ }).click();
   await expect(action).toBeEnabled();
   await editor.getByLabel("Description", { exact: true }).fill("New notes");
   await expect(action).toBeDisabled();
@@ -175,6 +182,7 @@ test("the day action sends one checked request and never falls back to plain com
   await expect(chapters).toHaveCount(2);
   await expect(chapters.first()).toContainText("2026-12-18 · Completed");
   await expect(chapters.last()).toContainText("2026-12-25 · Open");
+  await expect(chapters.last()).toContainText("Read-only");
   await expect(action).toHaveCount(0);
   expect(writes).toHaveLength(2);
   for (const write of writes) {

@@ -38,15 +38,31 @@ describe("local UI demo", () => {
     );
   });
 
-  it("copies one scheduled task, rejects a changed next date and reuses the copy after reopening", async () => {
+  it("completes only the original date and preserves the next occurrence and a same-title task", async () => {
     const demo = createDemo(day);
     const read = async (): Promise<TaskRecord[]> =>
       (await (await demo(request(tasks))).json()).tasks;
-    const before = await read();
-    const chapter = before.find((task) => task.id === "chapter")!;
+    const chapter = (await read()).find((task) => task.id === "chapter")!;
     const path = tasks + "/" + chapter.id;
     const { etag, listId, dueDate } = chapter;
     const nextDate = "2026-12-26";
+    const next = async () =>
+      (await demo(request(tasks + "/occurrences?from=" + nextDate + "&to=2026-12-27"))).json();
+    const schedule = await next();
+    expect(schedule.occurrences).toMatchObject([
+      { scheduledDate: nextDate, webLink: chapter.webLink, completed: false, readOnly: true },
+    ]);
+    await demo(
+      request(tasks, "POST", {
+        listId,
+        title: chapter.title,
+        description: "Separate reminder",
+        dueDate: nextDate,
+        completed: false,
+      }),
+    );
+    const before = await read();
+    const withReminder = await next();
     const draft = { etag, listId, dueDate, nextDate };
     const complete = (fields: typeof draft) =>
       demo(request(path + "/complete-day", "POST", fields));
@@ -56,21 +72,17 @@ describe("local UI demo", () => {
     const after = await read();
     const done = after.find((task) => task.id === chapter.id)!;
     expect(done.completed).toBe(true);
-    expect(after).toHaveLength(before.length + 1);
-    expect(after.at(-1)).toMatchObject({
-      title: chapter.title,
-      description: chapter.description,
-      listId,
-      dueDate: nextDate,
-      completed: false,
-    });
+    const others = (rows: TaskRecord[]) => rows.filter((row) => row.id !== chapter.id);
+    expect(others(after)).toEqual(others(before));
+    expect(await next()).toEqual(withReminder);
     expect((await complete(draft)).status).toBe(409);
     await demo(
       request(path + "/completion", "PUT", { etag: done.etag, listId, dueDate, completed: false }),
     );
     const reopened = (await read()).find((task) => task.id === chapter.id)!;
     expect((await complete({ ...draft, etag: reopened.etag })).ok).toBe(true);
-    expect(await read()).toHaveLength(after.length);
+    expect(others(await read())).toEqual(others(before));
+    expect(await next()).toEqual(withReminder);
   });
 
   it("keeps local answers and tag counts consistent across revisions", async () => {

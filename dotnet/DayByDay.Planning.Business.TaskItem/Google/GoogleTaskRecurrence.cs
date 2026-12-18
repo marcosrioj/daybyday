@@ -22,9 +22,23 @@ internal sealed record GoogleTaskRecurrence(
 
     internal sealed record RelativeDay(int WeekNumber, string DayOfWeek);
 
+    // Weekly days are an unordered list. Record equality alone compares the array references.
+    public bool SameSchedule(GoogleTaskRecurrence other) =>
+        (Interval ?? 1) == (other.Interval ?? 1)
+        && CountLimit == other.CountLimit
+        && EndDate == other.EndDate
+        && DailySchedule == other.DailySchedule
+        && MonthlySchedule == other.MonthlySchedule
+        && YearlySchedule == other.YearlySchedule
+        && (
+            WeeklySchedule == null && other.WeeklySchedule == null
+            || WeeklySchedule?.DaysOfWeek is { Length: > 0 and <= 7 } days
+                && other.WeeklySchedule?.DaysOfWeek is { Length: > 0 and <= 7 } next
+                && days.Order(StringComparer.Ordinal).SequenceEqual(next.Order(StringComparer.Ordinal))
+        );
+
     public DateOnly? NextDate(DateOnly current)
     {
-        // For a count-limited series the command must also confirm the next date with Google.
         var interval = Interval ?? 1;
         if (
             current == default

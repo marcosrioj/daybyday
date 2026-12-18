@@ -1,5 +1,19 @@
 # Verification record
 
+## Completing a scheduled day without creating another task
+
+Linux x86-64, 18 December 2026, following `c34f3a8`. The earlier command could create an independent task for a date already present in Google's schedule. It also reported a stale revision on the final read as an uncertain completion, even before sending a PATCH. The old error did not preserve enough information to identify the cause of an individual failed request.
+
+The [day command tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/GoogleTask/GoogleTaskDayTests.cs) used synthetic provider responses. They covered distinct links, matching list and repeat details, an existing standalone task, missing and ambiguous dates, stale versions, cancellation, overlapping requests, rejected changes and lost responses. An inconclusive PATCH caused one read of the original task and no second write. Only confirmed completion produced a change entry.
+
+- Locked Release build, 355 application tests, 33 CLI tests, all three model checks and the native PostgreSQL and HTTPS drill passed. The exported OpenAPI and regenerated web types were unchanged.
+- Both disposable Compose configurations, the isolated restore drill, 18 operations tests and 13 setup tests passed.
+- Lint, Canadian English, TypeScript and 70 web unit tests passed. The production build retained the existing warning about the main JavaScript chunk exceeding 500 kB.
+- The 189 browser scenarios passed in Chromium, Firefox and WebKit. After the final review hint and direct-link changes, all 42 focused browser cases for [scheduled items](../apps/web/tests/scheduled-items.spec.ts), [occurrences](../apps/web/tests/task-occurrences.spec.ts) and [editors](../apps/web/tests/planning-editors.spec.ts) passed on the rebuilt bundle.
+- Formatting, documentation checks, npm audit and the Trivy source secret scan passed. With the local Trivy database, the app image had no high or critical findings. The PostgreSQL image retained 71 high findings and one critical finding.
+
+After a private database export, a normal installation update and `./daybyday doctor` passed. Browser inspection with writes blocked confirmed the new action text, the review hint and matching counts in **Today**, **Next 7 days** and **All future**. During separate owner-authorized cleanup, removing an independent record changed the versions of other tasks without changing their displayed fields or update timestamps. This supports a stale version as a possible explanation for the old failure after an insert. The original provider response remains unknown. Live completion still needs a [disposable account](future/README.md).
+
 ## Scheduled dates in Next 7 days and repeating task completion
 
 Linux x86-64, 18 December 2026, following `7be6109`. The [adapter regression tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/GoogleTask/GoogleTaskDayTests.cs) covered different navigation parameters, mismatched paths, ambiguous records and conditional completion. The [web tests](../apps/web/tests/scheduled-items.test.ts) used synthetic occurrences to check date boundaries, separate deadlines, list membership and deduplication. The [browser examples](frontend/visual.md) use intercepted requests.

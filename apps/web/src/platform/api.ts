@@ -75,13 +75,19 @@ export function message(error: unknown) {
       case "google_task_repeat_changed":
         return "The repeat schedule changed or is unavailable. Refresh and review the dates.";
       case "google_task_next_conflict":
-        return "There’s a conflict on the next date. Check that day in Google Tasks before trying again.";
+        return "DayByDay could not identify a single next occurrence. Check the repeat schedule in Google Tasks. No completion request was sent.";
       case "google_task_next_unconfirmed":
-        return "DayByDay could not verify the next task and left this one open. Check Google Tasks before trying again.";
+        return "DayByDay could not verify the next scheduled occurrence in Google Tasks. No completion request was sent.";
       case "google_task_day_unconfirmed":
-        return "The next task was verified, but completion is unconfirmed. Check both dates in Google Tasks before trying again.";
+        return "DayByDay sent the completion request but could not confirm the result. Check the selected date in Google Tasks before trying again.";
+      case "google_task_day_open":
+        return "Google Tasks still shows the selected date as open. Review that occurrence in Google Tasks before trying again.";
+      case "google_task_day_rejected":
+        return "Google rejected the completion request. Open Google Tasks to complete the selected date there.";
       case "google_task_day_unknown":
-        return "DayByDay could not confirm the result. Check both dates in Google Tasks before trying again.";
+        return "DayByDay did not receive confirmation. Check the selected date in Google Tasks before trying again.";
+      case "revision_conflict":
+        return "Concurrent change. Refresh and review the latest version before trying again.";
       case "google_setup_invalid":
         return "Check your Google web application client file and redirect URI.";
       case "google_consent_invalid":
@@ -311,7 +317,7 @@ export function client(
       } catch (error) {
         if (error instanceof ApiFailure && (error.status < 500 || error.code)) throw error;
       }
-      // A lost response may follow either write. Never resubmit automatically.
+      // Google may have completed the task before the response was lost. Never replay the request.
       throw new ApiFailure(502, "google_task_day_unknown");
     },
     setEventCompletion: (id: string, etag: string, completed: boolean) =>

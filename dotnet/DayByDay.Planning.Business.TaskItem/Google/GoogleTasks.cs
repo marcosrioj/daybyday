@@ -28,6 +28,8 @@ internal sealed class GoogleTasks(
 
     private sealed record Receipt(string Id);
 
+    private sealed record DayReceipt(string Id, string Status, DateTimeOffset? Due);
+
     private sealed record DeadlineInfo(CalendarDate? Date);
 
     private sealed record CalendarDate(int Year, int Month, int Day)
@@ -214,7 +216,7 @@ internal sealed class GoogleTasks(
         return (current, tasks);
     }
 
-    internal async Task<GoogleTaskDto> ReadTask(string listId, string id, CancellationToken ct)
+    private async Task<GoogleTaskDto> ReadTask(string listId, string id, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(
             HttpMethod.Get,
@@ -308,23 +310,35 @@ internal sealed class GoogleTasks(
         string id,
         GoogleTaskCompletionRequestDto draft,
         CancellationToken ct,
-        bool completeDay = false
+        GoogleTaskDto? completeDay = null
     )
     {
         var resource = Resource(draft.ListId, id);
         var tag = StrongTag(draft.Etag);
         var token = await RequireToken(ct);
         var current = await RequireEditable(resource, id, tag, token, ct);
-        if (current.DueDate != draft.DueDate)
+        if (
+            current.DueDate != draft.DueDate
+            || completeDay != null
+                && (
+                    !draft.Completed
+                    || current.Status != "needsAction"
+                    || current.Parent != null
+                    || current.Deadline != null
+                    || current.Title != completeDay.Title
+                    || GoogleLink.ToTask(current.WebViewLink) != completeDay.WebLink
+                )
+        )
         {
             throw ApiErrorException.Conflict;
         }
         var body = JsonContent.Create(new { status = draft.Completed ? "completed" : "needsAction" });
-        var saved = await Patch(resource, id, tag, token, body, ct);
+        ct.ThrowIfCancellationRequested();
+        var saved = await Patch(resource, id, tag, token, body, ct, completeDay);
         if (log != null)
         {
             await log.Record(
-                completeDay ? "task_complete_day" : "task_completion",
+                completeDay != null ? "task_complete_day" : "task_completion",
                 $"list={draft.ListId} task={id}",
                 current.CompletionChange(draft.Completed)
             );
@@ -338,17 +352,72 @@ internal sealed class GoogleTasks(
         EntityTagHeaderValue tag,
         string token,
         JsonContent body,
-        CancellationToken ct
+        CancellationToken ct,
+        GoogleTaskDto? day = null
     )
     {
-        using var request = new HttpRequestMessage(HttpMethod.Patch, resource + "?fields=id")
+        var fields = day == null ? "id" : "id,status,due";
+        using var request = new HttpRequestMessage(HttpMethod.Patch, resource + "?fields=" + fields)
         {
             Content = body,
         };
         request.Headers.IfMatch.Add(tag);
-        using var response = await Send(request, token, ct);
-        var receipt = await Read<Receipt>(response, ct);
-        return receipt.Id == id ? id : throw Unavailable();
+        if (day == null)
+        {
+            using var response = await Send(request, token, ct);
+            var receipt = await Read<Receipt>(response, ct);
+            return receipt.Id == id ? id : throw Unavailable();
+        }
+
+        try
+        {
+            using var response = await Send(request, token, ct);
+            var receipt = await Read<DayReceipt>(response, ct);
+            if (
+                receipt.Id == day.Id
+                && receipt.Status == "completed"
+                && receipt.Due is { } due
+                && DateOnly.FromDateTime(due.Date) == day.DueDate
+            )
+            {
+                return day.Id;
+            }
+        }
+        catch (ApiErrorException error) when (error.Message == "invalid_google_task")
+        {
+            throw new ApiErrorException("google_task_day_rejected");
+        }
+        catch (Exception error) when (error is ApiErrorException { Status: 502 } or IOException)
+        {
+            // The PATCH may have succeeded. Never repeat it or assume a future task proves completion.
+        }
+
+        return await ReconcileDay(day, tag, ct);
+    }
+
+    private async Task<string> ReconcileDay(GoogleTaskDto day, EntityTagHeaderValue tag, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        GoogleTaskDto original;
+        EntityTagHeaderValue version;
+        try
+        {
+            original = await ReadTask(day.ListId, day.Id, ct);
+            version = StrongTag(original.Etag);
+        }
+        catch (Exception error) when (error is ApiErrorException or IOException)
+        {
+            throw DayUnconfirmed();
+        }
+        if (original.DueDate != day.DueDate || original.WebLink != day.WebLink || original.Title != day.Title)
+        {
+            throw DayUnconfirmed();
+        }
+        if (!original.Completed)
+        {
+            throw new ApiErrorException("google_task_day_open", 409);
+        }
+        return !version.Equals(tag) ? day.Id : throw DayUnconfirmed();
     }
 
     public async Task<bool> Delete(string id, string listId, string etag, CancellationToken ct)
@@ -377,7 +446,8 @@ internal sealed class GoogleTasks(
     {
         using var request = new HttpRequestMessage(
             HttpMethod.Get,
-            resource + "?fields=id,etag,due,title,notes,status,deleted,assignmentInfo,parent,deadline/date"
+            resource
+                + "?fields=id,etag,due,title,notes,status,deleted,assignmentInfo,parent,deadline/date,webViewLink"
         );
         using var response = await Send(request, token, ct);
         var current = await Read<Entry>(response, ct);
@@ -443,7 +513,7 @@ internal sealed class GoogleTasks(
                 HttpStatusCode.Unauthorized => new ApiErrorException("google_reconnect", 503),
                 HttpStatusCode.Forbidden => new ApiErrorException("google_tasks_denied"),
                 HttpStatusCode.TooManyRequests => new ApiErrorException("google_tasks_busy", 503),
-                HttpStatusCode.BadRequest => Invalid(),
+                HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity => Invalid(),
                 HttpStatusCode.NotFound or HttpStatusCode.Gone => new ApiErrorException(
                     "google_task_missing",
                     404
@@ -476,6 +546,8 @@ internal sealed class GoogleTasks(
     }
 
     private static ApiErrorException Invalid() => new("invalid_google_task");
+
+    private static ApiErrorException DayUnconfirmed() => new("google_task_day_unconfirmed", 502);
 
     private static ApiErrorException Limit() => new("google_tasks_limit");
 
