@@ -204,6 +204,8 @@ class InfrastructureTests(unittest.TestCase):
                     call("POST", "/api/mcp", body=b"{}", headers={"Content-Type": "application/json"})])
                 challenge.getheader.assert_called_once_with("WWW-Authenticate")
                 self.assertIn("https://localhost:7443/api/mcp", str(output.call_args_list))
+                self.assertIn("Open https://localhost:7443/ in your browser", str(output.call_args_list))
+                self.assertIn("Watchdog", str(output.call_args_list))
 
     def test_readiness_rejects_untrusted_tls_and_unexpected_mcp_responses(self):
         with (patch.object(cli.ssl, "create_default_context"),
@@ -233,6 +235,9 @@ class InfrastructureTests(unittest.TestCase):
                   patch.object(cli.ssl, "create_default_context", side_effect=OSError("private")) as context):
                 cli.main()
                 self.assertEqual(context.called, "app" in services)
+                self.assertEqual("Open https://localhost:7443/ in your browser" in str(output.call_args_list),
+                                 "app" in services)
+                self.assertEqual("Watchdog" in str(output.call_args_list), "app" in services)
                 self.assertIn(message, str(output.call_args_list))
                 self.assertNotIn("private", str(output.call_args_list))
                 compose.assert_called_with("run", "--rm", "--no-deps", "-T", "backup", "status")

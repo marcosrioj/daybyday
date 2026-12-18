@@ -5,7 +5,7 @@ This is the canonical index. Before starting work, read [AGENTS.md](../AGENTS.md
 | I want to | Start here |
 |---|---|
 | Understand what works | [Verification](verification.md), [implementation status](implementation-status.md), [remaining work](future/README.md) |
-| Install and operate DayByDay | [Guided production installation](operations/README.md#guided-production-installation), [Docker, configuration and HTTPS](operations/README.md) |
+| Install and operate DayByDay | [Guided production installation](operations/README.md#guided-production-installation), [browser address and HTTPS trust](operations/README.md#trust-https), [services and background workers](operations/README.md#daily-operation) |
 | Use the web interface | [Daily workflow and routines](business/README.md), [Web interface guide](frontend/README.md), [visual review](frontend/visual.md) |
 | Protect the vault | [Threat model](security/daybyday-threat-model.md), [data and keys](security/README.md), [WebAuthn](security/webauthn.md) |
 | Create or troubleshoot a backup | [Required services, vault setup and backup verification](operations/recovery.md#create-and-verify-a-backup) |

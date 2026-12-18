@@ -14,9 +14,9 @@ From the checkout root on Linux or macOS, run the [production installer](docs/op
 ./setup.sh
 ```
 
-The installer checks host tools, restores dependencies, publishes the .NET backend in Release and packages the production frontend. Docker runs PostgreSQL, the app and the encrypted backup worker. No host .NET SDK or Node.js installation is required.
+The installer checks host tools, restores dependencies, publishes the .NET backend in Release and packages the production frontend. Docker runs PostgreSQL, the app and the encrypted backup worker. The app starts the Watchdog and routine scheduler automatically. No host .NET SDK or Node.js installation is required.
 
-Choose separate private folders for the recovery kit and backups. Both can be on this computer. Save the one-time setup code and fingerprints. [Trust the local CA](docs/operations/README.md#trust-https) and open [https://localhost:7443](https://localhost:7443) to **create your vault before requesting a backup**.
+Choose separate private folders for the recovery kit and backups. Both can be on this computer. Save the one-time setup code and fingerprints. [Configure browser trust](docs/operations/README.md#trust-https) and open [https://localhost:7443/](https://localhost:7443/) to **create your vault before requesting a backup**. The web app requires HTTPS and the hostname `localhost`.
 
 Creating a vault automatically issues a read-only MCP key for today's counts. **Save it when shown.** It has no automatic expiry. Replace or revoke it in **Settings → MCP access**.
 

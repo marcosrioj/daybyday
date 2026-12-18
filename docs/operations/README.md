@@ -19,7 +19,7 @@ From the checked-out repository, open a private terminal with recording disabled
 1. Review the host package prompts. The installer checks Python 3.10+, OpenSSL 3, Docker Engine 28+, Compose and Buildx. The first publication downloads dependencies. Docker must be reachable by your user over a local Unix socket.
 2. On a new installation, choose separate private folders for your recovery kit and encrypted backups. Enter an absolute path or use `~/` without shell quotes. Press Return for the suggested locations and the six-hour backup interval. Set `DAY_HOME` before launch if you want a different configuration folder. Keep that setting for future commands.
 3. The [production image](../../devops/local/docker/App.Dockerfile) uses `npm ci` and Vite production mode for the frontend. The backend uses a locked NuGet restore and `dotnet publish -c Release`. The runtime serves the compiled web assets and ASP.NET Core API together with both .NET environment variables set to `Production`. Node, the SDK, source maps and debug symbols stay out of the runtime image.
-4. Save the one-time setup code and fingerprints before pressing Return. [Trust the local CA](#trust-https) in your browser after checking its fingerprint. The installer leaves certificate trust under your control. It checks the backup mount, applies EF migrations and grants, starts the services and verifies HTTPS.
+4. Save the one-time setup code and fingerprints before pressing Return. [Configure browser trust](#trust-https) after checking the local CA fingerprint. The installer leaves certificate trust under your control. It checks the backup mount, applies EF migrations and grants, starts the services and verifies HTTPS.
 5. When the installer prints [https://localhost:7443](https://localhost:7443), open it and [create the vault](../frontend/README.md#first-use). Enter the passphrase and recovery key only in the trusted web interface. Save the [initial MCP key](../integrations/mcp.md#first-vault-key) shown once in the browser. The installer has already started the services, so skip the manual `up` step below.
 
 ### Host packages and Docker access
@@ -64,10 +64,22 @@ Running setup again preserves the configuration and does not display the setup c
 
 ### Trust HTTPS
 
-Setup creates a unique local certificate authority (CA), issues a localhost certificate valid for 180 days and discards the CA's private key. Compare the CA's SHA-256 fingerprint with the value shown in the terminal before trusting it. Import only `app/ca.crt` from the configuration folder. Do not bypass certificate warnings.
+Open **[https://localhost:7443/](https://localhost:7443/)**. Docker shows the port binding `127.0.0.1:7443`. A plain HTTP link to that port disconnects because the listener expects TLS. Using the IP address over HTTPS also fails because the [local access checks](../../dotnet/DayByDay.Api.Host/Middleware/LocalAccessMiddleware.cs) require the hostname `localhost`.
 
-- **Firefox on Linux.** Go to **Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import**. Select the CA, verify the DayByDay Local name and fingerprint, trust the CA to identify websites and restart Firefox. To undo, remove only this CA in the same panel. On managed machines, review the [distribution's instructions](https://ubuntu.com/server/docs/how-to/security/install-a-root-ca-certificate-in-the-trust-store/) before considering system-wide trust.
+Setup creates a unique local certificate authority (CA), issues a localhost certificate valid for 180 days and discards the CA's private key. Compare the SHA-256 fingerprint of `app/ca.crt` in the configuration folder with the value shown by setup. Stop if they differ. Do not bypass certificate warnings or import a private key.
+
+- **Chrome on Linux.** You can trust only this installation's server certificate in your account's [shared NSS database](https://chromium.googlesource.com/chromium/src/%2B/main/docs/linux/cert_management.md). Verify `app/tls.crt` against the checked CA with the command below. After a successful check, use the linked guide's `certutil -A` procedure with `app/tls.crt`, a unique nickname and the server trust flags `P,,`. Restart Chrome. To undo, remove only that nickname from the same database.
+- **Firefox on Linux.** Go to **Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import**. Select `app/ca.crt`, verify the DayByDay Local name and fingerprint, trust the CA to identify websites and restart Firefox. To undo, remove only this CA in the same panel. On managed machines, review the [distribution's instructions](https://ubuntu.com/server/docs/how-to/security/install-a-root-ca-certificate-in-the-trust-store/) before considering system-wide trust.
 - **macOS.** Use Keychain Access to import the certificate into the login keychain. Open the imported CA, compare the fingerprint and [adjust trust](https://support.apple.com/guide/keychain-access/change-the-trust-settings-of-a-certificate-kyca11871/mac) for SSL. Close and confirm locally. To undo, delete this CA from the keychain. Firefox may require a separate import into the browser profile.
+
+To verify the server certificate before trusting it, expect `OK` from OpenSSL.
+
+```sh
+app_dir="${DAY_HOME:-$HOME/.local/share/daybyday}/app"
+openssl verify -CAfile "$app_dir/ca.crt" -verify_hostname localhost -purpose sslserver "$app_dir/tls.crt"
+```
+
+For a manual installation, start the services and check their status.
 
 ```sh
 ./daybyday up
@@ -80,10 +92,12 @@ Open [https://localhost:7443](https://localhost:7443). On the initial screen, en
 
 ### Daily operation
 
+The `app` container starts [DayByDay.Operations.Worker.Business.Watchdog](../../dotnet/DayByDay.Operations.Worker.Business.Watchdog/HostedServices/WatchdogHostedService.cs) inside the .NET host. Every second it checks for lock requests and session expiry. While the vault is unlocked, it also sends pending planning notifications. The routine scheduler runs in the same host. Both continue when you close the browser and stop with the app. Only the backup worker has a separate container.
+
 | Command | Expected result |
 | --- | --- |
 | `./daybyday doctor` | Checks local conditions without reading business records. An occupied port is normal while the app runs. |
-| `./daybyday status` | Shows the services, local MCP endpoint and last local restore drill. When the database is running, it lists up to five recent backup requests. |
+| `./daybyday status` | Lists services and the last local restore drill. When the app runs, it shows the browser URL, identifies the hosted workers and checks local MCP. When PostgreSQL runs, it lists up to five recent backup requests. |
 | `./daybyday lock` | Queues a lock for the host to process at its next check. You can also use the lock button in the web interface. |
 | `./daybyday backup` | [Queues a backup](recovery.md#create-and-verify-a-backup) and returns its ID. Requires an existing vault, PostgreSQL and the backup worker. The app can be stopped. |
 | `./daybyday down` | Removes the project's containers and networks while preserving its volume and backups. |
@@ -102,7 +116,7 @@ Run `./daybyday tunnel disable` to stop the connector and remove its saved token
 
 ### Renew TLS
 
-Run `./daybyday down`, remove trust for the previous CA and run `./daybyday renew`. Type `RENEW` to confirm. Check the new fingerprint with the following command, then [import the new CA](#trust-https) and run `./daybyday up`.
+Run `./daybyday down`, remove trust for the previous server certificate or CA and run `./daybyday renew`. Type `RENEW` to confirm. Check the new fingerprint with the following command, then [configure browser trust](#trust-https) and run `./daybyday up`.
 
 ```sh
 openssl x509 -in "${DAY_HOME:-$HOME/.local/share/daybyday}/app/ca.crt" -fingerprint -sha256 -noout

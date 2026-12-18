@@ -279,7 +279,7 @@ def setup(args):
     build()
     create_installation(args.kit, args.backups or DEFAULT_BACKUPS, args.hours)
     check_mount()
-    print("After trusting the local CA, run ./daybyday up and create your vault at https://localhost:7443.")
+    print("After configuring browser trust, run ./daybyday up and create your vault at https://localhost:7443/.")
 
 
 def create_installation(kit, backups, hours):
@@ -293,7 +293,7 @@ def create_installation(kit, backups, hours):
 
 
 def show_certificate():
-    print("Verify the fingerprint and trust the local CA as described in the operations guide.")
+    print("Verify the local CA fingerprint and follow the browser instructions in docs/operations/README.md.")
     print(HOME / "app/ca.crt")
     print(openssl("x509", "-in", HOME / "app/ca.crt", "-fingerprint", "-sha256", "-noout").decode())
 
@@ -328,6 +328,11 @@ def mcp_challenge(client):
         client.close()
 
 
+def show_app_access():
+    print("Open https://localhost:7443/ in your browser. Keep HTTPS and the localhost hostname.", flush=True)
+    print("The app hosts the Watchdog and the routine scheduler.", flush=True)
+
+
 def report_local_mcp(home, *, required=False):
     try:
         context = ssl.create_default_context(cafile=str(home / "app/ca.crt"))
@@ -354,6 +359,7 @@ def wait_for_tls(home):
                 initialized = json.loads(response.read(4096)).get("initialized")
                 if type(initialized) is bool:
                     report_local_mcp(home, required=True)
+                    show_app_access()
                     return initialized
         except ssl.SSLCertVerificationError:
             raise SystemExit("Unexpected certificate. Check the installation and port 7443.")
@@ -449,7 +455,7 @@ def tunnel(args):
 def doctor():
     print(platform.system(), platform.machine(), platform.python_version(), flush=True)
     call("openssl", "version")
-    print("127.0.0.1:7443", "available" if port_free() else "in use or restricted", flush=True)
+    print("Loopback port 7443", "available" if port_free() else "in use or restricted", flush=True)
     configured = (HOME / "config.json").exists()
     if configured:
         conf = load()
@@ -632,7 +638,6 @@ def up(conf):
     os.environ["DAY_MCP_HOSTNAME"] = hostname
     compose("up", "-d", "--no-build", "app", "backup", include_tunnel=bool(hostname))
     initialized = wait_for_tls(HOME)
-    print("https://localhost:7443", flush=True)
     if hostname:
         try:
             compose("up", "-d", "--no-build", "--no-deps", "--wait", "--wait-timeout", "75",
@@ -721,7 +726,6 @@ def database_volume_exists(project):
 def show_launch_result(initialized):
     missing = {"postgres", "app", "backup"} - running_services()
     check(not missing, "Some services stopped during startup. Run ./daybyday status and ./daybyday doctor.")
-    print("Open https://localhost:7443 in your browser.")
     if not initialized:
         print("Create your vault with your saved setup code, a new passphrase and the contents of the kit's key file.")
         print("Save the MCP key when the app shows it. It reads only today's counts and has no automatic expiry.")
@@ -844,6 +848,7 @@ def main():
         compose("ps", "--all", include_tunnel=True)
         running = running_services()
         if "app" in running:
+            show_app_access()
             report_local_mcp(HOME)
         else:
             print("Local MCP stopped with the app.", flush=True)
@@ -859,7 +864,8 @@ def main():
         check(sys.stdin.isatty() and input("Replace the local CA and certificate? Type RENEW to confirm: ")
               == "RENEW", "Cancelled.")
         issue(HOME / "app")
-        print("Remove trust for the previous CA, install the new CA and restart the app.")
+        print("Remove the old trust entry, follow the browser instructions in docs/operations/README.md "
+              "and restart the app.")
     elif cmd == "retention":
         ids = [json.loads(read(path))["id"] for path in HOME.glob("verified-*")]
         limits = (args.days, args.weeks, args.months)
