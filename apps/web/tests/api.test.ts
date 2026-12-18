@@ -140,14 +140,14 @@ describe("API contracts", () => {
       .fn()
       .mockResolvedValueOnce(
         Response.json(
-          { errorCode: "bad_schedule", messageError: "private sentinel" },
+          { errorCode: "invalid_detail", messageError: "private sentinel" },
           { status: 422 },
         ),
       );
     vi.stubGlobal("fetch", fetch);
     const failure = await getSession().catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(ApiFailure);
-    expect(message(failure)).toBe("Check the schedule expression and time zone.");
+    expect(message(failure)).toBe("Enter up to 2,000 characters of plain text.");
     expect(message(new ApiFailure(422, "private sentinel"))).toBe(
       "Check the fields and try again.",
     );

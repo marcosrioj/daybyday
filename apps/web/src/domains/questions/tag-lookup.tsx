@@ -1,9 +1,9 @@
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, ChevronLeft, ChevronRight, Hash, Search } from "lucide-react";
+import { Check, Hash, Search } from "lucide-react";
 import { useSession } from "../../providers/session";
 import type { QuestionTagPage } from "../../shared/types/contracts";
-import { IconButton } from "../../shared/ui/controls";
+import { ListPagination, usePageSize, usePageTarget } from "../../shared/ui/pagination";
 import { tagName, useSearchTerm } from "./filters";
 
 type TagLookupProps = {
@@ -21,7 +21,6 @@ type TagLookupProps = {
   add?: () => void;
 };
 
-const pageSize = 10;
 const suggestionCount = 6;
 
 function emptyMessage(
@@ -41,6 +40,7 @@ function useMatchingTags(
   input: string,
   directory: boolean,
   page: number,
+  pageSize: number,
   exclude: string[],
   enabled: boolean,
   selectionTags: TagLookupProps["selectionTags"],
@@ -90,6 +90,8 @@ export function TagLookup({
   const workspace = mode === "workspace";
   const explicitTag = (mode === "search" || workspace) && term !== undefined;
   const [page, setPage] = useState(0);
+  const preference = usePageSize("tags");
+  const results = usePageTarget<HTMLInputElement>((next) => setPage(next - 1));
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState("");
   const input = tagName(term ?? value);
@@ -98,10 +100,12 @@ export function TagLookup({
     input,
     directory,
     page,
+    preference.size,
     exclude,
     lookup,
     selectionTags,
   );
+  if (page && query.isSuccess && !loading && !options.length) setPage(0);
   const expanded = lookup && (directory || editor || !!options.length || explicitTag);
   const active = options.findIndex(({ tag }) => tag === highlight);
   const activeId = active < 0 ? undefined : listId + "-" + active;
@@ -153,6 +157,7 @@ export function TagLookup({
 
   const inputField = (
     <input
+      ref={results.target}
       role="combobox"
       data-focus={workspace || undefined}
       id={editor ? "new-tag" : undefined}
@@ -239,20 +244,15 @@ export function TagLookup({
                 : emptyMessage(mode, input, exclude, page)}
             </p>
           ) : null}
-          {directory && (page > 0 || query.data?.hasMore) && (
-            <nav className="between" aria-label="Tag pages">
-              <IconButton label="Previous tags" onClick={() => setPage(page - 1)} disabled={!page}>
-                <ChevronLeft />
-              </IconButton>
-              <small role="status">Page {page + 1}</small>
-              <IconButton
-                label="Next tags"
-                onClick={() => setPage(page + 1)}
-                disabled={!query.data?.hasMore}
-              >
-                <ChevronRight />
-              </IconButton>
-            </nav>
+          {directory && !loading && !query.isError && (
+            <ListPagination
+              label="Tag pages"
+              page={page + 1}
+              preference={preference}
+              more={!!query.data?.hasMore}
+              count={options.length}
+              change={results.navigate}
+            />
           )}
         </div>
       )}

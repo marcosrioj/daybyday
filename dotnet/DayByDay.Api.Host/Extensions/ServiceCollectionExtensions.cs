@@ -3,10 +3,6 @@ using System.Threading.RateLimiting;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Api.Mcp;
-using DayByDay.Automation.Business.Routine.Controllers;
-using DayByDay.Automation.Business.Routine.Extensions;
-using DayByDay.Automation.Business.Run.Controllers;
-using DayByDay.Automation.Business.Run.Extensions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Knowledge.Business.Question.Controllers;
 using DayByDay.Knowledge.Business.Question.Extensions;
@@ -65,8 +61,6 @@ public static class ServiceCollectionExtensions
         services.AddActivityBusiness();
         services.AddBackupBusiness();
         services.AddQuestionBusiness();
-        services.AddRoutineBusiness();
-        services.AddRunBusiness();
         services.AddTaskItemBusiness();
         services.AddSessionBusiness();
         return services;
@@ -78,8 +72,6 @@ public static class ServiceCollectionExtensions
         services
             .AddControllers()
             .AddApplicationPart(typeof(BackupController).Assembly)
-            .AddApplicationPart(typeof(RoutineController).Assembly)
-            .AddApplicationPart(typeof(RunController).Assembly)
             .AddApplicationPart(typeof(CalendarController).Assembly)
             .AddApplicationPart(typeof(QuestionController).Assembly)
             .AddApplicationPart(typeof(SessionController).Assembly)

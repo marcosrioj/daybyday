@@ -139,7 +139,24 @@ public sealed class McpKeyStore(string directory)
                 return null;
             }
             var file = JsonSerializer.Deserialize<KeyFile>(File.ReadAllBytes(path), FileOptions);
-            return file != null && ValidKey(file.Key) && McpScopes.IsValid(file.Scopes) ? file : null;
+            if (file?.Scopes == null || !ValidKey(file.Key))
+            {
+                return null;
+            }
+            // Older installations can have both retired and active grants on the same key.
+            // Ignore only those two grants, and reject malformed files or an empty remainder.
+            if (!McpScopes.IsValid(file.Scopes))
+            {
+                if (file.Scopes.Distinct(StringComparer.Ordinal).Count() != file.Scopes.Length)
+                {
+                    return null;
+                }
+                var active = file
+                    .Scopes.Where(scope => scope is not ("automation:read" or "automation:write"))
+                    .ToArray();
+                return McpScopes.IsValid(active) ? file with { Scopes = active } : null;
+            }
+            return file;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
         {

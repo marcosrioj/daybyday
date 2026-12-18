@@ -28,14 +28,7 @@ export function RestoreBackup({
       () => api.restoreBackup(backup.id, confirmation),
       () => {
         // Clear cached records before a different revision is opened on another screen.
-        for (const key of [
-          "questions",
-          "question",
-          "question-tags",
-          "activity",
-          "runs",
-          "routines",
-        ])
+        for (const key of ["questions", "question", "question-tags", "activity"])
           void cache.resetQueries({ queryKey: [key] });
         restored();
       },
@@ -67,21 +60,13 @@ export function RestoreBackup({
             <dd>{backup.tags}</dd>
           </div>
           <div>
-            <dt>Routines</dt>
-            <dd>{backup.routines}</dd>
-          </div>
-          <div>
-            <dt>Runs</dt>
-            <dd>{backup.runs}</dd>
-          </div>
-          <div>
             <dt>Activity entries</dt>
             <dd>{backup.activity}</dd>
           </div>
         </dl>
         <p className="notice">
-          Restoring replaces your local database, pauses routines and cancels queued runs. Google
-          data and credentials stay unchanged.
+          Restoring replaces your questions, answers, tags and activity. Google data and credentials
+          stay unchanged.
         </p>
         <label>
           Type RESTORE to confirm

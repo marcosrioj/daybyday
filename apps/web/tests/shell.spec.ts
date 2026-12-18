@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { fixtures } from "./fixtures";
+import { createItem } from "../src/domains/planning/items";
+import { fixtures, lists } from "./fixtures";
 import { backupFixture } from "./backup-fixture";
 
 test("desktop navigation, the page trail and commands share one workspace", async ({
@@ -34,9 +35,9 @@ test("desktop navigation, the page trail and commands share one workspace", asyn
   await expect(page).toHaveTitle("Settings | DayByDay");
   await button("Search workspace").click();
   const search = page.getByRole("dialog", { name: "Search" });
-  await search.getByRole("combobox").fill("rout");
-  await search.getByRole("button", { name: "Routines" }).click();
-  await expect(page).toHaveURL(/#\/routines$/);
+  await search.getByRole("combobox").fill("acti");
+  await search.getByRole("button", { name: "Activity" }).click();
+  await expect(page).toHaveURL(/#\/activity$/);
   await expect(trail).toContainText("Administration");
   await page.goBack();
   await expect(page).toHaveURL(/#\/settings\/backups$/);
@@ -81,30 +82,35 @@ test("the drawer yields to desktop navigation and account actions remain availab
   await expect(page).toHaveURL(/#\/settings\/google$/);
 });
 
-test("the run notice opens just the failed and uncertain results", async ({ context, page }) => {
+test("notifications open overdue tasks with earlier deadlines and skip completed items", async ({
+  context,
+  page,
+}) => {
   await fixtures(context);
-  await page.route("**/api/automation/runs", (route) =>
-    route.fulfill({
-      json: ["failed", "outcome_unknown", "failed", "completed"].map((status, index) => ({
-        routineId: "routine-test",
-        id: "record-" + index,
-        status,
-        scheduledUtc: "2026-12-17T16:00:00Z",
-        finishedUtc: null,
-        summary: "Result " + index,
-      })),
-    }),
+  await page.clock.setFixedTime(new Date("2026-12-17T19:00:00Z"));
+  const tasks = [
+    { ...createItem(lists[0], "2026-12-18", "Return books"), id: "books", deadline: "2026-12-16" },
+    { ...createItem(lists[1], "2026-12-16", "Finish reading"), id: "read", completed: true },
+    { ...createItem(lists[0], "2026-12-17", "Print pictures"), id: "prints" },
+  ];
+  await page.route("**/api/planning/google-tasks", (route) =>
+    route.fulfill({ json: { connected: true, lists, tasks } }),
   );
   await page.goto("/");
-  const notice = page.getByRole("region", { name: "Runs requiring attention" });
-  await expect(notice).toContainText("Failed · 2");
-  await expect(notice).toContainText("Uncertain · 1");
-  await notice.getByRole("button", { name: "Review runs" }).click();
-  await expect(page).toHaveURL(/#\/runs\/failures$/);
-  await expect(page.getByRole("list", { name: "Run history" }).getByRole("listitem")).toHaveCount(
-    3,
-  );
-  await expect(page.getByText("Result 3")).toHaveCount(0);
+  await page.getByRole("button", { name: "Notifications" }).click();
+  const notice = page.getByRole("dialog", { name: "Notifications" });
+  await notice.getByRole("button", { name: "Review 1 overdue task" }).click();
+  await expect(page).toHaveURL(/#\/tasks\/overdue$/);
+  const entries = page.getByRole("list", { name: "Tasks" }).getByRole("listitem");
+  await expect(entries).toHaveCount(1);
+  await expect(entries.first()).toContainText("Return books");
+  await page.getByRole("textbox", { name: "Filter" }).fill("Print pictures");
+  await expect(entries).toHaveCount(0);
+  await page.getByRole("button", { name: "Notifications" }).click();
+  await notice.getByRole("button", { name: "Review 1 overdue task" }).click();
+  await expect(entries).toHaveCount(1);
+  await expect(page.getByRole("textbox", { name: "Filter" })).toHaveValue("");
   await page.goBack();
-  await expect(notice).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
 });

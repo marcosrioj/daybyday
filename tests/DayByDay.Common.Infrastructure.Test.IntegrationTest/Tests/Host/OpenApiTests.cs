@@ -17,7 +17,7 @@ public sealed class OpenApiTests
     [Fact]
     public async Task SessionAndPlanningContractsArePublishedWithoutAProviderOrDatabase()
     {
-        // Resolve the same MVC application parts as production, without starting a listener or workers.
+        // Resolve the same MVC application parts as production, without starting a listener.
         var builder = WebApplication.CreateBuilder(
             new WebApplicationOptions
             {
@@ -42,6 +42,9 @@ public sealed class OpenApiTests
         Assert.Contains("/api/session/google", document.Paths.Keys);
         Assert.Contains(SessionCookies.Callback, document.Paths.Keys);
         Assert.DoesNotContain("/api/session/logout", document.Paths.Keys);
+        Assert.DoesNotContain(document.Paths.Keys, path =>
+            path.StartsWith("/api/automation", StringComparison.Ordinal)
+        );
         Assert.Contains("/api/activity", document.Paths.Keys);
         Assert.Contains("/api/backups", document.Paths.Keys);
         Assert.Contains("/api/backups/upload", document.Paths.Keys);

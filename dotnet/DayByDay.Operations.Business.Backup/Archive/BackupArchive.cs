@@ -1,6 +1,9 @@
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Knowledge.Common.Persistence.Entities;
+using DayByDay.Security.Common.Persistence.Entities;
 
 namespace DayByDay.Operations.Business.Backup.Archive;
 
@@ -8,14 +11,24 @@ public static class BackupArchive
 {
     public const int MaxBytes = 32 * 1024 * 1024;
     private const string Format = "daybyday";
-    private const int Version = 1;
+    private const int Version = 2;
 
-    private sealed record Envelope(string Format, int Version, string Sha256, BackupSnapshot Data);
+    private sealed record Envelope<T>(string Format, int Version, string Sha256, T Data);
+
+    private sealed record LegacyData(
+        DateTimeOffset CreatedUtc,
+        JsonElement Routines,
+        JsonElement Runs,
+        ActivityEntry[] Activity,
+        QuestionEntry[] Questions,
+        Tag[] Tags,
+        QuestionTag[] QuestionTags
+    );
 
     public static byte[] Encode(BackupSnapshot snapshot)
     {
         SnapshotRules.Validate(snapshot);
-        var envelope = new Envelope(Format, Version, Checksum(snapshot), snapshot);
+        var envelope = new Envelope<BackupSnapshot>(Format, Version, Checksum(snapshot), snapshot);
         using var output = new LimitedStream();
         JsonSerializer.Serialize(output, envelope, ArchiveJson.File);
         return output.ToArray();
@@ -29,23 +42,52 @@ public static class BackupArchive
         }
         try
         {
-            var envelope = JsonSerializer.Deserialize<Envelope>(bytes, ArchiveJson.File);
-            if (envelope is not { Format: Format, Version: Version, Sha256.Length: 64 })
+            var envelope = JsonSerializer.Deserialize<Envelope<JsonElement>>(bytes, ArchiveJson.File);
+            if (envelope is not { Format: Format, Sha256.Length: 64, Data.ValueKind: JsonValueKind.Object })
             {
                 throw Invalid();
             }
 
-            SnapshotRules.Validate(envelope.Data);
-            if (envelope.Sha256 != Checksum(envelope.Data))
+            var snapshot = envelope.Version switch
+            {
+                Version => envelope.Data.Deserialize<BackupSnapshot>(ArchiveJson.File) ?? throw Invalid(),
+                1 => ReadLegacy(envelope),
+                _ => throw Invalid(),
+            };
+            SnapshotRules.Validate(snapshot);
+            if (envelope.Version == Version && envelope.Sha256 != Checksum(snapshot))
             {
                 throw Invalid();
             }
-            return envelope.Data;
+            return snapshot;
         }
         catch (JsonException)
         {
             throw Invalid();
         }
+    }
+
+    // v1 wrote the normalized payload directly into the envelope. Check all of its original
+    // bytes, including retired collections, before projecting the four supported tables.
+    private static BackupSnapshot ReadLegacy(Envelope<JsonElement> envelope)
+    {
+        var bytes = Encoding.UTF8.GetBytes(envelope.Data.GetRawText());
+        if (envelope.Sha256 != Convert.ToHexString(SHA256.HashData(bytes)))
+        {
+            throw Invalid();
+        }
+        var data = JsonSerializer.Deserialize<LegacyData>(bytes, ArchiveJson.File);
+        if (data is not { Routines.ValueKind: JsonValueKind.Array, Runs.ValueKind: JsonValueKind.Array })
+        {
+            throw Invalid();
+        }
+        return new BackupSnapshot(
+            data.CreatedUtc,
+            data.Activity,
+            data.Questions,
+            data.Tags,
+            data.QuestionTags
+        );
     }
 
     // A digest of the normalized data detects accidental edits. It cannot authenticate a file.

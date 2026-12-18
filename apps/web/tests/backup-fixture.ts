@@ -18,8 +18,6 @@ export async function backupFixture(context: BrowserContext, count = 0, rejectUp
       questions: 18,
       tags: 9,
       activity: 72,
-      routines: 3,
-      runs: 14,
     });
     return id;
   };

@@ -1,9 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
-using DayByDay.Automation.Common.Domain.BusinessRules.Routine;
-using DayByDay.Automation.Common.Domain.Models;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Security.Common.Persistence.Activity;
 
@@ -11,88 +8,17 @@ namespace DayByDay.Operations.Business.Backup.Archive;
 
 internal static class SnapshotRules
 {
-    private sealed record RunTicket(
-        Guid RoutineId,
-        int Version,
-        string Kind,
-        string Zone,
-        [property: JsonPropertyName("At")] DateTimeOffset AtUtc,
-        bool Simulate,
-        bool Late
-    );
-
     public static void Validate(BackupSnapshot snapshot)
     {
         Require(Utc(snapshot.CreatedUtc));
         try
         {
-            Automation(snapshot);
             Activity(snapshot);
             Knowledge(snapshot);
         }
-        catch (Exception error)
-            when (error is ApiErrorException or ArgumentException or JsonException or InvalidTimeZoneException
-            )
+        catch (Exception error) when (error is ApiErrorException or ArgumentException or JsonException)
         {
             throw BackupArchive.Invalid();
-        }
-    }
-
-    private static void Automation(BackupSnapshot snapshot)
-    {
-        Require(snapshot.Routines.Length <= RoutineRules.MaximumCount);
-        var schedules = new Dictionary<Guid, RoutineDefinition>();
-        foreach (var row in snapshot.Routines)
-        {
-            Require(row is not null && Text(row.Definition, 4096));
-            var schedule = JsonSerializer.Deserialize<RoutineDefinition>(row.Definition, ArchiveJson.Nested);
-            Require(schedule != null && row.Id == schedule.Id && row.Version == schedule.Version);
-            Require(schedule.Version > 0 && Utc(schedule.NextUtc) && Text(schedule.Name, 80));
-            Require(schedules.TryAdd(row.Id, schedule));
-            // Check the schedule with the same rules used by the editor, without rescheduling the row.
-            RoutineRules.Prepare(
-                row.Id,
-                row.Version - 1,
-                schedule.Kind,
-                schedule.Name,
-                schedule.Cron,
-                schedule.Zone,
-                schedule.Paused,
-                DateTimeOffset.UnixEpoch
-            );
-        }
-
-        var ids = new HashSet<Guid>();
-        var occurrences = new HashSet<(Guid, long)>();
-        foreach (var run in snapshot.Runs)
-        {
-            Require(run != null && run.Id != Guid.Empty && ids.Add(run.Id));
-            Require(schedules.TryGetValue(run.RoutineId, out var routine));
-            Require(
-                Utc(run.ScheduledUtc) && occurrences.Add((run.RoutineId, Microseconds(run.ScheduledUtc)))
-            );
-            Require(run.Status is "queued" or "completed" or "failed" or "cancelled");
-            Require(
-                run.FinishedUtc is { } finish ? Utc(finish) && run.Status != "queued" : run.Status == "queued"
-            );
-            Require(
-                run.Result == null
-                    ? run.Status != "completed"
-                    : run.Status == "completed" && Text(run.Result, 2048)
-            );
-            Require(Text(run.Ticket, 2048));
-            var ticket = JsonSerializer.Deserialize<RunTicket>(run.Ticket, ArchiveJson.Nested);
-            Require(ticket != null && ticket.RoutineId == run.RoutineId);
-            Require(ticket.Version > 0 && ticket.Version <= routine.Version);
-            Require(ticket.Kind == routine.Kind);
-            Require(
-                Text(ticket.Zone, 128)
-                    && TimeZoneInfo.TryFindSystemTimeZoneById(ticket.Zone, out var zone)
-                    && (zone.HasIanaId || ticket.Zone == "UTC")
-            );
-            Require(ticket.Version < routine.Version || ticket.Zone == routine.Zone);
-            // PostgreSQL timestamps truncate the last 100 ns digit of the embedded ticket.
-            Require(Microseconds(ticket.AtUtc) == Microseconds(run.ScheduledUtc));
         }
     }
 
@@ -128,6 +54,7 @@ internal static class SnapshotRules
                             or "event_completion"
                             or "question_update"
                             or "question_delete"
+                            // Historical comparisons can still be present in the activity log.
                             or "routine_update"
                             or "run_cancel"
                 );
@@ -198,9 +125,6 @@ internal static class SnapshotRules
         instant.Offset == TimeSpan.Zero
         && instant != DateTimeOffset.MinValue
         && instant != DateTimeOffset.MaxValue;
-
-    private static long Microseconds(DateTimeOffset instant) =>
-        instant.UtcTicks / TimeSpan.TicksPerMicrosecond;
 
     private static void Require([DoesNotReturnIf(false)] bool valid)
     {

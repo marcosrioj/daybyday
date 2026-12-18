@@ -16,7 +16,7 @@ public sealed class McpAccessTests
     private const string Host = "mcp.example.com";
 
     [Fact]
-    public void AllEightScopesCanBeGrantedTogetherButRemainDistinct()
+    public void AllSixScopesCanBeGrantedTogetherButRemainDistinct()
     {
         string[] scopes =
         [
@@ -24,14 +24,13 @@ public sealed class McpAccessTests
             McpScopes.PlanningWrite,
             McpScopes.ActivityRead,
             McpScopes.ActivityWrite,
-            McpScopes.AutomationRead,
-            McpScopes.AutomationWrite,
             McpScopes.KnowledgeRead,
             McpScopes.KnowledgeWrite,
         ];
         Assert.True(McpScopes.IsValid(scopes));
         Assert.False(McpScopes.IsValid([McpScopes.KnowledgeRead, McpScopes.KnowledgeRead]));
         Assert.False(McpScopes.IsValid(["knowledge:admin"]));
+        Assert.False(McpScopes.IsValid(["planning:read", "automation:write"]));
     }
 
     [Fact]
@@ -68,6 +67,9 @@ public sealed class McpAccessTests
                 {
                     new[] { "planning:write", "planning:write" },
                     new[] { "today:read" },
+                    new[] { "automation:read" },
+                    new[] { "automation:write", "knowledge:read", "unknown:write" },
+                    new[] { "automation:read", "automation:read", "planning:write" },
                     Array.Empty<string>(),
                 }
             )
@@ -76,12 +78,15 @@ public sealed class McpAccessTests
                 File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                 await Assert.ThrowsAsync<ApiErrorException>(() => Validate(bearer));
             }
-            File.WriteAllText(
-                file,
-                System.Text.Json.JsonSerializer.Serialize(
-                    new { key, scopes = new[] { McpScopes.ActivityRead } }
-                )
-            );
+            var legacy = new
+            {
+                key,
+                scopes = new[] { "automation:read", McpScopes.ActivityRead, "automation:write" },
+            };
+            File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(legacy));
+            var store = services.GetRequiredService<McpKeyStore>();
+            Assert.Equal([McpScopes.ActivityRead], store.Status(null).Scopes);
+            Assert.Equal([McpScopes.ActivityRead], store.Authenticate(key));
             await Validate(bearer);
             await Assert.ThrowsAsync<ApiErrorException>(() => Validate("Bearer " + new string('e', 64)));
             await Assert.ThrowsAsync<ApiErrorException>(() => Validate("Basic " + key));
@@ -118,7 +123,7 @@ public sealed class McpAccessTests
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
             Assert.Equal([McpScopes.ActivityRead], keys.Authenticate(token));
             Assert.Throws<ApiErrorException>(() =>
-                keys.Issue(new([McpScopes.AutomationWrite], null), default)
+                keys.Issue(new([McpScopes.KnowledgeWrite], null), default)
             );
             var next = keys.Issue(new([McpScopes.PlanningRead], current.KeyId), default);
             Assert.Throws<ApiErrorException>(() => keys.Authenticate(token));

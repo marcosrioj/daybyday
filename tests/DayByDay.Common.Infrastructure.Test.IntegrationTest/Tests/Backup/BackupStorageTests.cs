@@ -1,5 +1,4 @@
 using DayByDay.Api.Host.Middleware;
-using DayByDay.Automation.Common.Persistence.Entities;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Operations.Business.Backup.Archive;
 using DayByDay.Operations.Business.Backup.Persistence;
@@ -10,7 +9,7 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Backup;
 
 public sealed class BackupStorageTests
 {
-    private static BackupSnapshot Empty() => new(DateTimeOffset.UnixEpoch, [], [], [], [], [], []);
+    private static BackupSnapshot Empty() => new(DateTimeOffset.UnixEpoch, [], [], [], []);
 
     [Fact]
     public async Task OnlyCompletedPrivateArchivesAreAvailable()
@@ -106,20 +105,31 @@ public sealed class BackupStorageTests
     }
 
     [Fact]
-    public void QueuedWorkIsNeverReplayedAndCompletedWorkIsPreserved()
+    public async Task ExistingBackupSummariesRemainReadableWithoutRetiredCounts()
     {
-        var queued = new RunRow { Status = "queued", Ticket = "sample" };
-        var finished = new RunRow
+        if (OperatingSystem.IsWindows())
         {
-            Status = "completed",
-            Ticket = "sample",
-            Result = "Summary",
-        };
-        var now = DateTimeOffset.UnixEpoch;
-        BackupDatabase.PauseAutomation(Empty() with { Runs = [queued, finished] }, now);
-        Assert.Equal("cancelled", queued.Status);
-        Assert.Equal(now, queued.FinishedUtc);
-        Assert.Equal("completed", finished.Status);
-        Assert.Equal("Summary", finished.Result);
+            return;
+        }
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var files = new BackupFiles(folder.FullName, TimeProvider.System);
+            var snapshot = Empty();
+            var id = await files.Save(snapshot, BackupArchive.Encode(snapshot), "manual", default);
+            var index = Path.Combine(folder.FullName, id.ToString("N"), "summary.json");
+            var current = await File.ReadAllTextAsync(index);
+            Assert.DoesNotContain("Routines", current);
+            Assert.DoesNotContain("Runs", current);
+            var previous = current.Replace("\"Activity\":", "\"Routines\":2,\"Runs\":4,\"Activity\":");
+            Assert.NotEqual(current, previous);
+            await File.WriteAllTextAsync(index, previous);
+            Assert.Equal(id, Assert.Single(files.List(0, 20).Items).Id);
+            Assert.Equal(snapshot.CreatedUtc, (await files.Load(id, default)).CreatedUtc);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 }

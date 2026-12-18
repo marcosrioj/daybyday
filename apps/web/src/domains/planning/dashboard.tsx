@@ -8,12 +8,14 @@ import {
   ArrowUpRight,
   CalendarClock,
 } from "lucide-react";
+import { Hint } from "../../shared/ui/controls";
 import { useLocale } from "../../providers/preferences";
 import { shift, when } from "../../shared/lib/time";
 import type { TodayProps } from "./today";
 import { actionDate, byDate } from "./items";
 import { Capture, EventRows, Rows } from "./rows";
 import { TaskContent, TaskRepeatHint, TaskSchedules } from "./google-tasks";
+import { Paged } from "./results";
 import { DayStrip } from "./day-strip";
 import { CalendarContent, type useCalendar } from "./google-calendar";
 import {
@@ -57,12 +59,20 @@ export function Overview({
   const quickStart = !checkingSchedules && !!lists.length && !items.length && !events?.length;
   const readouts = [
     {
+      label: "Tasks today",
+      value: remaining,
+      pending: tasksPending,
+      text: total ? done + " of " + total + " done" : "Scheduled or due",
+      icon: ListChecks,
+      action: () => go("tasks", { period: "today" }),
+    },
+    {
       label: "Overdue",
       value: overdue,
       pending: tasksPending,
       text: "Open tasks from earlier dates",
       icon: CircleAlert,
-      tone: attention ? "risk" : "success",
+      urgent: attention,
       action: () => go("tasks", { period: "overdue" }),
     },
     {
@@ -71,115 +81,89 @@ export function Overview({
       pending: tasksPending || checkingSchedules,
       text: "Tasks starting tomorrow",
       icon: CalendarRange,
-      tone: "info",
       action: () => go("tasks", { period: "next" }),
     },
     {
       label: "Upcoming",
       value: events?.length ?? null,
       pending: calendar.isPending,
-      text: "Calendar events in the next 30 days",
+      text: "Events in the next 30 days",
       icon: CalendarClock,
-      tone: "success",
       action: () => go("calendar", { upcoming: true }),
     },
   ];
   return (
-    <section className="overview" aria-label="Planning overview">
-      <article className="panel daily-focus" data-attention={attention || undefined}>
-        {quickStart ? (
-          <div className="between">
-            <h2>
-              <ListChecks /> Quick add for today
-            </h2>
-            <button className="inline-link" onClick={() => go("tasks")}>
-              All tasks <ArrowRight />
-            </button>
+    <section className="overview panel" aria-label="Planning overview">
+      {quickStart ? (
+        <div className="between">
+          <h2>
+            <ListChecks /> Quick add for today
+          </h2>
+          <button className="inline-link" onClick={() => go("tasks")}>
+            All tasks <ArrowRight />
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="readout-list">
+            {readouts.map(({ label, value, pending, text, icon: Icon, urgent, action }) => (
+              <button
+                className="readout"
+                key={label}
+                data-urgent={urgent || undefined}
+                onClick={action}
+                disabled={value === null}
+              >
+                <span className="metric-label">
+                  <Icon aria-hidden /> {label}
+                  <ArrowUpRight className="metric-link" aria-hidden />
+                </span>
+                <strong>{value ?? "—"}</strong>
+                <small>{value === null ? (pending ? "Loading…" : "Unavailable") : text}</small>
+              </button>
+            ))}
           </div>
-        ) : (
-          <>
-            <div className="between">
-              <span
-                className={"badge " + (remaining === null ? "" : attention ? "amber" : "green")}
-              >
-                {attention ? <CircleAlert aria-hidden /> : <ListChecks aria-hidden />}
-                {taskStatus(remaining, tasksPending, attention)}
-              </span>
-              <button
-                className="primary"
-                onClick={() => go("tasks", { period: attention ? "overdue" : "today" })}
-                disabled={remaining === null}
-              >
-                {attention ? "Review overdue" : "Review today"} <ArrowRight />
-              </button>
-            </div>
-            <div>
-              <button
-                className="headline-count"
-                disabled={remaining === null}
-                onClick={() => go("tasks", { period: "today" })}
-              >
-                <span className="metric-label">Tasks today</span>
-                <strong>{remaining ?? "—"}</strong>
-                <span>{total ? done + " of " + total + " done" : "Scheduled or due"}</span>
-              </button>
+          <div className="focus-summary">
+            <span className={"badge " + (remaining === null ? "" : attention ? "amber" : "green")}>
+              {attention ? <CircleAlert aria-hidden /> : <ListChecks aria-hidden />}
+              {taskStatus(remaining, tasksPending, attention)}
+            </span>
+            <div className="day-completion">
+              Completed <strong>{remaining === null ? "—" : done}</strong>
               <progress
                 className="day-progress"
                 aria-label="Tasks completed for today"
                 max={total || 1}
                 value={done}
               />
-              <p>
+              <Hint label="task progress">
                 {attention
                   ? "Start with overdue tasks, then review today’s schedule."
                   : "Tasks are grouped by the earlier of their scheduled date and deadline."}
-              </p>
+              </Hint>
             </div>
-            <div className="focus-summary">
-              <div>
-                <span className="metric-label">Completed</span>
-                <strong>{remaining === null ? "—" : done}</strong>
-                <small>Of today’s tasks</small>
-              </div>
-              <button
-                disabled={remaining === null}
-                onClick={() => go("tasks", { period: "undated" })}
-              >
-                <span className="metric-label">
-                  No date <ArrowUpRight />
-                </span>
-                <strong>{count("undated") ?? "—"}</strong>
-                <small>Open tasks to schedule</small>
-              </button>
-            </div>
-          </>
-        )}
-        <TaskContent connect={connect}>
-          {lists.length > 0 && <Capture day={today} list={lists[0]} />}
-        </TaskContent>
-      </article>
-      {!quickStart && (
-        <div className="readout-list">
-          {readouts.map(({ label, value, pending, text, icon: Icon, tone, action }) => (
             <button
-              className="readout"
-              key={label}
-              data-tone={tone}
-              onClick={action}
-              disabled={value === null}
+              className="inline-link"
+              disabled={remaining === null}
+              title="Open tasks to schedule"
+              onClick={() => go("tasks", { period: "undated" })}
             >
-              <span className="metric-label">
-                {label}{" "}
-                <span className="metric-icon">
-                  <Icon aria-hidden />
-                </span>
-              </span>
-              <strong>{value ?? "—"}</strong>
-              <small>{value === null ? (pending ? "Loading…" : "Unavailable") : text}</small>
+              No date <strong>{count("undated") ?? "—"}</strong>
+              <ArrowUpRight aria-hidden />
             </button>
-          ))}
-        </div>
+            <button
+              className="inline-link"
+              onClick={() => go("tasks", { period: attention ? "overdue" : "today" })}
+              disabled={remaining === null}
+            >
+              {attention ? "Review overdue" : "Review today"} <ArrowRight />
+            </button>
+          </div>
+        </>
       )}
+      <TaskContent connect={connect}>
+        {lists.length > 0 && <Capture day={today} list={lists[0]} />}
+      </TaskContent>
     </section>
   );
 }
@@ -228,7 +212,7 @@ export function Agenda({ today, open, go, calendar }: Props) {
   const tomorrow = shift(today, 1);
   const later = future.filter((event) => (when(event, zone) ?? "") >= tomorrow);
   const next = future.find((event) => event.startUtc && Date.parse(event.startUtc) > Date.now());
-  const entries = selected?.entries ?? future.slice(0, 5);
+  const entries = selected?.entries ?? future;
   return (
     <section className="panel agenda">
       <div className="between">
@@ -252,13 +236,17 @@ export function Agenda({ today, open, go, calendar }: Props) {
           </button>
         </div>
         {entries.length ? (
-          <EventRows
-            nextId={next?.id}
-            events={entries}
-            conflicts={conflicts}
-            today={today}
-            open={open}
-          />
+          <Paged name="agenda" label="Agenda pages" items={entries} key={day}>
+            {(slice) => (
+              <EventRows
+                nextId={next?.id}
+                events={slice}
+                conflicts={conflicts}
+                today={today}
+                open={open}
+              />
+            )}
+          </Paged>
         ) : (
           <p>
             {selected

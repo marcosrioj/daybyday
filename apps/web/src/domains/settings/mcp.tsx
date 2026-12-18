@@ -15,8 +15,6 @@ const permissions = new Map([
   ["knowledge:write", "Create, edit and delete questions and answers"],
   ["activity:read", "Read the activity log"],
   ["activity:write", "Add details to logged interactions"],
-  ["automation:read", "Read routines, previews and runs"],
-  ["automation:write", "Manage routines and request runs"],
 ]);
 
 function NewKey({ value, close }: { value: string; close: () => void }) {
@@ -70,7 +68,9 @@ function NewKey({ value, close }: { value: string; close: () => void }) {
 function Grant({ access, generated }: { access: McpAccess; generated: (key: string) => void }) {
   const { api, write, busy, error } = useWrite();
   const [selected, setSelected] = useState(
-    access.enabled ? access.scopes : ["planning:read", "activity:read"],
+    access.enabled
+      ? access.scopes.filter((scope) => permissions.has(scope))
+      : ["planning:read", "activity:read"],
   );
   const { path, navigate } = useRoute();
   const issue = access.enabled ? "rotate" : "generate";

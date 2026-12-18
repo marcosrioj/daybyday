@@ -4,7 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../DayByDay.Knowledge.Common.Persistence/DayByDay.Knowledge.Common.Persistence.csproj" />
-    <ProjectReference Include="../DayByDay.Automation.Common.Persistence/DayByDay.Automation.Common.Persistence.csproj" />
     <ProjectReference Include="../DayByDay.Security.Common.Persistence/DayByDay.Security.Common.Persistence.csproj" />
     <ProjectReference Include="../DayByDay.Common.EntityFramework.Core/DayByDay.Common.EntityFramework.Core.csproj" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />

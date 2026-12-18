@@ -12,8 +12,6 @@ import type {
   BackupPage,
   Schema,
   Item,
-  Routine,
-  Run,
   Activity,
   ActivityAppend,
   ActivityFilters,
@@ -119,9 +117,6 @@ export function message(error: unknown) {
     }
   }
   if (status === 404) return "The record was not found. Refresh the list.";
-  if (status === 422 && error instanceof ApiFailure) {
-    if (error.code === "bad_schedule") return "Check the schedule expression and time zone.";
-  }
   if (status === 409) return "Concurrent change. Refresh and review before saving.";
   if (status === 429) return "Too many attempts. Wait a moment.";
   if (status === 401 || status === 403) return "Access denied. Check your credentials.";
@@ -383,27 +378,6 @@ export function client(
         undefined,
         etag,
       ),
-    routines: () => send<Routine[]>("automation/routines"),
-    preview: (cron: string, zone: string) =>
-      send<string[]>("automation/preview", {
-        cron,
-        zone,
-      } satisfies Schema["RoutinePreviewRequestDto"]),
-    saveRoutine: (data: Routine) =>
-      data.version
-        ? send<string>(
-            "automation/routines/" + data.id,
-            data satisfies Schema["RoutineUpdateRequestDto"],
-            "PUT",
-          )
-        : send<string>("automation/routines", data satisfies Schema["RoutineCreateRequestDto"]),
-    run: (routine: Routine, simulate: boolean) =>
-      send<string>("automation/routines/" + routine.id + "/run", {
-        id: crypto.randomUUID(),
-        simulate,
-      } satisfies Schema["RunRequestDto"]),
-    runs: () => send<Run[]>("automation/runs"),
-    cancel: (run: Run) => send("automation/runs/" + run.id + "/cancel", {}),
   };
 }
 export type Api = ReturnType<typeof client>;

@@ -144,7 +144,11 @@ export function Catalog({ items, today, open, page, lists }: Props) {
           </button>
         </ListResultSummary>
         <Capture day={null} list={selected} />
-        <Paged key={JSON.stringify([list, query, state, period, order])} items={visible}>
+        <Paged
+          name={page}
+          key={JSON.stringify([page, list, query, state, period, order])}
+          items={visible}
+        >
           {(slice, index) => <TaskPageRows items={slice} page={index} open={open} today={today} />}
         </Paged>
         {!visible.length && !completedMatches && (

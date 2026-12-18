@@ -3,7 +3,12 @@ import { X } from "lucide-react";
 import { IconButton } from "./controls";
 
 // Key each row by identity and revision. A refresh must never select a new revision.
-export function useRowSelection<T>(rows: T[], scope: string, key: (row: T) => string) {
+export function useRowSelection<T>(
+  rows: T[],
+  scope: string,
+  key: (row: T) => string,
+  limit = Infinity,
+) {
   const [state, setState] = useState({ scope, keys: new Set<string>() });
   const has = (row: T) => state.scope === scope && state.keys.has(key(row));
   const selected = rows.filter(has);
@@ -15,7 +20,7 @@ export function useRowSelection<T>(rows: T[], scope: string, key: (row: T) => st
 
   function toggle(row: T) {
     const keys = new Set(state.keys);
-    if (!keys.delete(key(row))) keys.add(key(row));
+    if (!keys.delete(key(row)) && keys.size < limit) keys.add(key(row));
     setState({ scope, keys });
   }
 
@@ -24,8 +29,17 @@ export function useRowSelection<T>(rows: T[], scope: string, key: (row: T) => st
     has,
     toggle,
     total: rows.length,
+    limit,
+    full: selected.length >= limit,
     clear: () => setState({ scope, keys: new Set() }),
-    selectAll: () => setState({ scope, keys: new Set(rows.map(key)) }),
+    selectAll: () => {
+      const keys = new Set(visibleKeys);
+      for (const row of rows) {
+        if (keys.size >= limit) break;
+        keys.add(key(row));
+      }
+      setState({ scope, keys });
+    },
   };
 }
 
@@ -48,6 +62,7 @@ type BarProps = {
   selection: {
     selected: unknown[];
     total: number;
+    limit: number;
     selectAll: () => void;
     clear: () => void;
   };
@@ -61,10 +76,10 @@ export function SelectionBar({
   disabled,
   children,
 }: PropsWithChildren<BarProps>) {
-  const { total, selected, selectAll, clear } = selection;
+  const { total, selected, selectAll, clear, limit } = selection;
   if (!total) return null;
   const count = selected.length;
-  const all = count === total;
+  const all = count === Math.min(total, limit);
   return (
     <div className="actions selection-bar" data-selected={count > 0 || undefined}>
       <label className="check">
@@ -77,7 +92,7 @@ export function SelectionBar({
           onChange={all ? clear : selectAll}
           disabled={disabled}
         />
-        {label}
+        {total > limit ? "Select up to " + limit : label}
       </label>
       <small role="status">
         {count} of {total} selected

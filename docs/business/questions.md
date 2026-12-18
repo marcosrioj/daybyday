@@ -1,6 +1,6 @@
 # Questions and answers
 
-**Questions** is the owner's local reference for decisions. Save a preference once and make it available to authorized assistants. It works without a Google connection. Saving an answer never creates a task, books an appointment or starts a routine.
+**Questions** is the owner's local reference for decisions. Save a preference once and make it available to authorized assistants. It works without a Google connection. Saving an answer never creates a task or books an appointment.
 
 ## Build a useful reference
 
@@ -9,6 +9,8 @@
 3. Type part of a tag in **Tags**. Click a suggestion or highlight it with the arrow keys and press Enter. Existing tags show how many questions use them. Enter a new name with Enter or a comma. Add `meetings` and `work`, then choose **Save question**.
 4. Start typing `#meet` in question search and select `meetings` to filter by tag. From any page, press **Ctrl+K** or **⌘K** and choose a tag to open **Questions** with the same filter. To search within that tag, type `calls #meet` and choose the suggestion. You can also select a tag on a question or in **Tags**. On a narrow screen, use **Browse tags**. Counts cover the full collection. Combine the selected tag with text search or **Unanswered**. Clear the filters to see all questions.
 5. Open a question to read the full answer. Edit the entry when circumstances change. Clearing the answer reopens it. Deleting an entry removes its question, answer and tag associations. Other questions using the same tags remain. The local [change history](../frontend/README.md#review-edits-and-deletions) and backups can retain removed values.
+
+Questions and the tag directory have separate [page controls](README.md#browse-long-lists). Changing the number of questions displayed leaves the directory size unchanged.
 
 The date, revision and source help you check the last edit. The source describes the channel used to save the current version, not a verified author. Review automated changes. A client might write an incorrect preference. There is no automatic approval workflow or version history. If someone edits the same question while you work, review the newer version before replacing it.
 

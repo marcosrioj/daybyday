@@ -2,16 +2,14 @@ import {
   ListFilters,
   ListFilterField,
   ListTable,
-  ListPagination,
   ListResultSummary,
   ListRow,
-  usePageTarget,
 } from "../../shared/ui/list-controls";
+import { ListPagination, usePageSize, usePageTarget } from "../../shared/ui/pagination";
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   CalendarDays,
-  ChevronLeft,
   ChevronRight,
   Diff,
   ListChecks,
@@ -19,7 +17,6 @@ import {
   MessagesSquare,
   Plus,
   RefreshCw,
-  Workflow,
 } from "lucide-react";
 import { useRoute } from "../../shared/lib/route";
 import { useLocale } from "../../providers/preferences";
@@ -57,23 +54,18 @@ const actions = new Map([
   ["question_delete", "Delete question"],
   ["activity_list", "Read activity"],
   ["activity_append", "Add details"],
-  ["routines_list", "List routines"],
-  ["routine_create", "Create routine"],
-  ["routine_update", "Update routine"],
-  ["routine_preview", "Preview schedule"],
-  ["runs_list", "List runs"],
-  ["run_request", "Request run"],
-  ["run_cancel", "Cancel run"],
 ]);
 const sources = new Map([
   ["mcp", "MCP"],
   ["web", "Web"],
   ["api", "API"],
 ]);
-const pageSize = 25;
 
-function useActivity(page: number, filters: Omit<ActivityFilters, "offset" | "limit">) {
+function useActivity(filters: Omit<ActivityFilters, "offset" | "limit">) {
   const { api } = useSession();
+  const preference = usePageSize(filters.interactionId ? "history" : "activity");
+  const [page, setPage] = useState(0);
+  const pageSize = preference.size;
   const params = { ...filters, offset: page * pageSize, limit: pageSize + 1 };
   const query = useQuery({
     queryKey: ["activity", params],
@@ -81,32 +73,15 @@ function useActivity(page: number, filters: Omit<ActivityFilters, "offset" | "li
     refetchInterval: 15_000,
   });
   const rows = query.data ?? [];
-  return { query, entries: rows.slice(0, pageSize), more: rows.length > pageSize };
-}
-
-function Paging({
-  page,
-  more,
-  change,
-}: {
-  page: number;
-  more: boolean;
-  change: (page: number) => void;
-}) {
-  if (!page && !more) return null;
-  return (
-    <nav className="actions pager" aria-label="Activity pages">
-      <button onClick={() => change(page - 1)} disabled={!page}>
-        <ChevronLeft />
-        Previous
-      </button>
-      <span role="status">Page {page + 1}</span>
-      <button onClick={() => change(page + 1)} disabled={!more}>
-        Next
-        <ChevronRight />
-      </button>
-    </nav>
-  );
+  if (page && query.isSuccess && !rows.length) setPage(0);
+  return {
+    page,
+    setPage,
+    preference,
+    query,
+    entries: rows.slice(0, pageSize),
+    more: rows.length > pageSize,
+  };
 }
 
 function Summary({ entry }: { entry: Activity }) {
@@ -115,11 +90,9 @@ function Summary({ entry }: { entry: Activity }) {
     ? ListChecks
     : entry.action.startsWith("event")
       ? CalendarDays
-      : entry.action.startsWith("activity")
-        ? MessageSquareText
-        : entry.action.startsWith("question")
-          ? MessagesSquare
-          : Workflow;
+      : entry.action.startsWith("question")
+        ? MessagesSquare
+        : MessageSquareText;
   return (
     <span className="activity-summary">
       <span className="icon-block">
@@ -185,8 +158,8 @@ function Interaction({ interactionId }: { interactionId: string }) {
     path: [action],
     navigate,
   } = useRoute();
-  const [page, setPage] = useState(0);
-  const { query, entries, more } = useActivity(page, { interactionId });
+  const { page, setPage, preference, query, entries, more } = useActivity({ interactionId });
+  const results = usePageTarget<HTMLDivElement>((next) => setPage(next - 1));
   const { stamp, zone } = useLocale();
   const canAppend = entries.some(
     (row) => row.action !== "activity_append" || row.interactionId === interactionId,
@@ -194,21 +167,19 @@ function Interaction({ interactionId }: { interactionId: string }) {
   const composing = action === "append";
   return (
     <Dialog title="Interaction details" close={() => navigate([], true)}>
-      <div className="stack">
-        {canAppend && (
-          <details className="activity-compose" open={composing}>
-            <summary
-              data-focus
-              onClick={(e) => {
-                e.preventDefault();
-                navigate([composing ? "view" : "append", interactionId]);
-              }}
-            >
-              Add details
-            </summary>
-            <AppendDetail interactionId={interactionId} added={() => setPage(0)} />
-          </details>
-        )}
+      <div className="stack" ref={results.target} tabIndex={-1}>
+        <details hidden={!canAppend} className="activity-compose" open={composing}>
+          <summary
+            data-focus
+            onClick={(e) => {
+              e.preventDefault();
+              navigate([composing ? "view" : "append", interactionId]);
+            }}
+          >
+            Add details
+          </summary>
+          <AppendDetail interactionId={interactionId} added={() => setPage(0)} />
+        </details>
         <State pending={query.isPending} error={query.isError} retry={query.refetch}>
           {!entries.length && <p role="status">This interaction is unavailable.</p>}
           <ContextHint>Newest first · {zone}</ContextHint>
@@ -230,7 +201,14 @@ function Interaction({ interactionId }: { interactionId: string }) {
               </li>
             ))}
           </ol>
-          <Paging page={page} more={more} change={setPage} />
+          <ListPagination
+            label="Interaction pages"
+            page={page + 1}
+            count={entries.length}
+            preference={preference}
+            more={more}
+            change={results.navigate}
+          />
         </State>
         <div className="activity-reference">
           <small>Interaction ID</small>
@@ -249,8 +227,7 @@ export function ActivityPage() {
     path: [action, id],
     navigate,
   } = useRoute();
-  const [page, setPage] = useState(0);
-  const { query, entries, more } = useActivity(page, filters);
+  const { page, setPage, preference, query, entries, more } = useActivity(filters);
   const results = usePageTarget((next) => setPage(next - 1));
   const { zone, stamp } = useLocale();
   // Log details and target identifiers must stay out of request URLs.
@@ -413,6 +390,8 @@ export function ActivityPage() {
           )}
           <ListPagination
             label="Activity pages"
+            count={entries.length}
+            preference={preference}
             page={page + 1}
             more={more}
             change={results.navigate}

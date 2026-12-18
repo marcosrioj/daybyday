@@ -8,7 +8,5 @@ public sealed record BackupDto(
     string Source,
     int Questions,
     int Tags,
-    int Routines,
-    int Runs,
     int Activity
 );

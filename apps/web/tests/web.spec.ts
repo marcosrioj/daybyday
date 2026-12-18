@@ -83,9 +83,6 @@ for (const width of [360, 768, 1440]) {
     }
     await go("Calendar");
     await shot("calendar");
-    await go("Routines");
-    await expect(page.getByText("Plan my day")).toBeVisible();
-    await shot("routine");
     await go("Activity");
     await expect(page.getByText("Move the workshop to Friday morning.")).toBeVisible();
     await shot("activity");
@@ -286,82 +283,6 @@ test("synthetic day with conflicts and 200% text size", async ({ context, page }
     path: info.outputPath("large-text.png"),
     fullPage: true,
   });
-});
-
-test("a routine preview follows the edited schedule and resets on changes", async ({
-  page,
-  context,
-}) => {
-  await fixtures(context);
-  await page.route("**/api/automation/preview", (route) =>
-    route.fulfill({
-      json: [21, 22, 23, 24, 25].map((day) => `2026-12-${day}T17:30:00Z`),
-    }),
-  );
-  await page.goto("/");
-  await page.getByRole("button", { name: "Routines", exact: true }).click();
-  const edit = page.getByRole("button", { name: "Edit", exact: true });
-  await edit.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Schedule routine" });
-  await expect(dialog.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
-  await dialog.getByRole("combobox", { name: "Repeat" }).selectOption("1-5");
-  const time = dialog.getByLabel("Time", { exact: true });
-  await time.fill("09:30");
-  const preview = page.waitForRequest("**/api/automation/preview");
-  await dialog.getByRole("button", { name: "Preview next five times" }).click();
-  expect((await preview).postDataJSON()).toEqual({
-    cron: "30 9 * * 1-5",
-    zone: "America/Vancouver",
-  });
-  await expect(dialog.getByRole("listitem")).toHaveCount(5);
-  await time.fill("10:00");
-  await expect(dialog.getByRole("listitem")).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(edit).toBeFocused();
-});
-
-test("run history combines private search with failure filtering", async ({ context, page }) => {
-  await fixtures(context);
-  const base = {
-    routineId: "routine-test",
-    scheduledUtc: "2026-12-17T16:00:00Z",
-    finishedUtc: null,
-  };
-  await page.route("**/api/automation/runs", (route) =>
-    route.fulfill({
-      json: [
-        {
-          ...base,
-          id: "review-001",
-          status: "failed",
-          summary: "Move the workshop to Friday",
-        },
-        {
-          ...base,
-          id: "simulation-002",
-          status: "completed",
-          summary: "Simulation · No conflicts",
-        },
-      ],
-    }),
-  );
-  await page.goto("/");
-  await page.getByRole("button", { name: "Runs", exact: true }).click();
-  const rows = page.getByRole("list", { name: "Run history" }).getByRole("listitem");
-  await expect(rows).toHaveCount(2);
-  const filter = page.getByRole("textbox", { name: "Filter runs" });
-  await filter.fill("Workshop");
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText("review-001");
-  await page.getByRole("button", { name: "Filters", exact: true }).click();
-  await page.getByRole("button", { name: "Failures" }).click();
-  await filter.fill("simulation-002");
-  await expect(page.getByText("No runs match these filters.")).toBeVisible();
-  await page.getByRole("button", { name: "Failures" }).click();
-  await expect(rows).toContainText("No conflicts");
-  expect(page.url()).not.toContain("simulation-002");
-  await page.getByRole("button", { name: "Clear (1)" }).click();
-  await expect(rows).toHaveCount(2);
 });
 
 test("tasks paginate locally and filtering returns to the first page", async ({
@@ -1001,7 +922,7 @@ test("Settings saves, downloads and uploads backups without changing data until 
   const start = row.getByRole("button", { name: "Restore" });
   await start.press("Enter");
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("pauses routines and cancels queued runs");
+  await expect(dialog).toContainText("replaces your questions, answers, tags and activity");
   await expect(dialog).toContainText("Tags");
   const field = dialog.getByLabel("Type RESTORE to confirm");
   await expect(field).toBeFocused();

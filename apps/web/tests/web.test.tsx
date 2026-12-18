@@ -2,7 +2,8 @@ import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import { PreferencesProvider } from "../src/providers/preferences";
 import { ThemePicker } from "../src/shared/ui/theme-picker";
-import { asInstant, overlaps } from "../src/shared/lib/time";
+import { asInstant } from "../src/shared/lib/time";
+import { conflictingIds } from "../src/domains/planning/outlook";
 import { createItem, search, tasksForToday } from "../src/domains/planning/items";
 import { eventDraft, eventFields, eventsOnDay, newEvent } from "../src/domains/planning/calendar";
 import { readFileSync } from "node:fs";
@@ -86,14 +87,17 @@ describe("calendar", () => {
     };
     expect(eventsOnDay([event], "2024-03-10", zone)).toHaveLength(0);
     expect(
-      overlaps(event, {
-        ...event,
-        id: "b",
-        startUtc: "2024-03-09T18:00:00Z",
-        endUtc: "2024-03-09T18:30:00Z",
-      }),
-    ).toBe(false);
-    expect(overlaps(event, { ...event, id: "c" })).toBe(true);
+      conflictingIds([
+        event,
+        {
+          ...event,
+          id: "b",
+          startUtc: "2024-03-09T18:00:00Z",
+          endUtc: "2024-03-09T18:30:00Z",
+        },
+      ]).size,
+    ).toBe(0);
+    expect(conflictingIds([event, { ...event, id: "c" }])).toEqual(new Set([event.id, "c"]));
   });
 });
 function luminance(hex: string) {

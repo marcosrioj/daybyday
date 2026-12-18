@@ -1,23 +1,15 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ChevronLeft,
-  ChevronRight,
-  DatabaseBackup,
-  Download,
-  RefreshCw,
-  RotateCcw,
-  Upload,
-} from "lucide-react";
+import { DatabaseBackup, Download, RefreshCw, RotateCcw, Upload } from "lucide-react";
 import { message } from "../../platform/api";
 import { useLocale } from "../../providers/preferences";
 import { useSession } from "../../providers/session";
 import { useRoute } from "../../shared/lib/route";
 import type { Backup } from "../../shared/types/contracts";
 import { IconButton } from "../../shared/ui/controls";
+import { ListPagination, usePageSize, usePageTarget } from "../../shared/ui/pagination";
 import { RestoreBackup } from "./restore-backup";
 
-const pageSize = 10;
 // The host stores at most 100 summaries. Resolve restore links across pages without fetching files.
 const indexLimit = 100;
 const pagePath = (page: number) => (page > 0 ? ["backups", "page", String(page + 1)] : ["backups"]);
@@ -49,8 +41,9 @@ function BackupSummary({ backup }: { backup: Backup }) {
         </span>
       </div>
       <small>
-        {size} {unit} · {count(backup.questions, "question")} · {count(backup.routines, "routine")}{" "}
-        · {count(backup.runs, "run")}
+        {size} {unit} · {count(backup.questions, "question")} · {count(backup.tags, "tag")} ·{" "}
+        {intl.formatNumber(Number(backup.activity))} activity{" "}
+        {Number(backup.activity) === 1 ? "entry" : "entries"}
       </small>
       {backup.source === "upload" && (
         <small>
@@ -76,8 +69,8 @@ export function BackupSettings() {
       <div>
         <h2 id="backups-title">Database backups</h2>
         <p>
-          Save questions, answers, tags, routines, runs and activity on this computer. Activity can
-          include edited or deleted task and event details. Credentials stay separate.
+          Save questions, answers, tags and activity on this computer. Activity can include edited
+          or deleted task and event details. Credentials stay separate.
         </p>
       </div>
       {import.meta.env.DEV ? (
@@ -98,6 +91,9 @@ function BackupFiles() {
   const queries = useQueryClient();
   const picker = useRef<HTMLInputElement>(null);
   const { path, navigate } = useRoute();
+  const preference = usePageSize("backups");
+  const pageSize = preference.size;
+  const results = usePageTarget<HTMLHeadingElement>((next) => navigate(pagePath(next - 1)));
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -197,7 +193,9 @@ function BackupFiles() {
       <div>
         <div className="between backup-heading">
           <div>
-            <h3>Saved backups</h3>
+            <h3 tabIndex={-1} ref={results.target}>
+              Saved backups
+            </h3>
             <small>Most recently saved first · {zone}</small>
           </div>
           <IconButton
@@ -251,20 +249,15 @@ function BackupFiles() {
             ))}
           </ul>
         )}
-        {lastPage > 0 && (
-          <nav className="actions pager" aria-label="Backup pages">
-            <button disabled={busy || !page} onClick={() => navigate(pagePath(page - 1))}>
-              <ChevronLeft aria-hidden /> Previous
-            </button>
-            <span role="status">Page {page + 1}</span>
-            <button
-              disabled={busy || page === lastPage}
-              onClick={() => navigate(pagePath(page + 1))}
-            >
-              Next <ChevronRight aria-hidden />
-            </button>
-          </nav>
-        )}
+        <ListPagination
+          label="Backup pages"
+          preference={preference}
+          page={page + 1}
+          count={visible.length}
+          total={backups.length}
+          change={results.navigate}
+          disabled={busy}
+        />
       </div>
       {selected && !busy && (
         <RestoreBackup
@@ -272,9 +265,7 @@ function BackupFiles() {
           backup={selected}
           close={() => navigate(pagePath(page), true)}
           restored={() => {
-            refresh(
-              "Database restored. Your previous data is saved as a safety copy. Review your routines before enabling them.",
-            );
+            refresh("Database restored. Your previous data is saved as a safety copy.");
           }}
         />
       )}

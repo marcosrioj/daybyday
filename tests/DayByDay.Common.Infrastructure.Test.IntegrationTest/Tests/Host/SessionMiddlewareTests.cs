@@ -193,13 +193,7 @@ public sealed class SessionMiddlewareTests
         unknown.Request.Headers.Authorization = "Bearer " + RandomToken();
         await Rejected(unknown, 401);
         foreach (
-            var path in new[]
-            {
-                "/api/activity/",
-                "/api/planning/calendar",
-                "/api/session",
-                "/api/automation/runs",
-            }
+            var path in new[] { "/api/activity/", "/api/planning/calendar", "/api/session", "/api/backups" }
         )
         {
             var another = key.RequestFor("GET");

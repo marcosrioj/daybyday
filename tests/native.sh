@@ -129,13 +129,12 @@ grants=$(PGUSER=dayapp psql -XqwAt -v ON_ERROR_STOP=1 <<'SQL'
 SELECT bool_and(
     has_table_privilege(relation, 'DELETE') = editable
     AND NOT has_table_privilege(relation, 'TRUNCATE')
-) AND has_column_privilege('security.activity', 'changes_json', 'UPDATE')
+) AND to_regnamespace('automation') IS NULL
+  AND has_column_privilege('security.activity', 'changes_json', 'UPDATE')
   AND NOT has_column_privilege('security.activity', 'detail', 'UPDATE')
 FROM (VALUES
-    ('automation.routines', true), ('automation.runs', true),
     ('knowledge.questions', true), ('knowledge.tags', true), ('knowledge.question_tags', true),
     ('security.activity', true),
-    ('automation.ef_migrations', false), ('automation.migrations', false),
     ('knowledge.ef_migrations', false), ('knowledge.migrations', false),
     ('security.ef_migrations', false), ('security.migrations', false)
 ) AS expected(relation, editable);
@@ -156,8 +155,17 @@ else
  wait "$pid"
  pid=""
 
- # Rehearse an upgrade using the original two schemas and actual synthetic
- # activity. Incomplete installations must still be rejected.
+ # Simulate a format 2 dump with retired records and runtime grants.
+ PGUSER=migrator psql -Xqw -v ON_ERROR_STOP=1 <<'SQL'
+CREATE SCHEMA automation;
+CREATE TABLE automation.migrations (LIKE security.migrations INCLUDING ALL);
+INSERT INTO automation.migrations VALUES (2);
+CREATE TABLE automation.ef_migrations (LIKE security.ef_migrations INCLUDING ALL);
+CREATE TABLE automation.legacy (id integer PRIMARY KEY);
+INSERT INTO automation.legacy VALUES (42);
+GRANT USAGE ON SCHEMA automation TO dayapp;
+GRANT SELECT, INSERT, UPDATE, DELETE ON automation.legacy TO dayapp;
+SQL
  pg_dump --format=custom --schema=security --schema=automation --file="$tmp/before.dump"
  check_tag_upgrade
  createdb --owner=migrator partial
@@ -171,6 +179,17 @@ else
  pg_restore --exit-on-error --dbname=upgrade "$tmp/before.dump"
  export PGDATABASE=upgrade
  migrate_database
+ migrate_database
+ retired=$(PGUSER=migrator psql -XqwAt -v ON_ERROR_STOP=1 <<'SQL'
+SELECT (SELECT id FROM automation.legacy) = 42
+   AND NOT has_schema_privilege('dayapp', 'automation', 'USAGE')
+   AND NOT has_table_privilege('dayapp', 'automation.legacy', 'SELECT,INSERT,UPDATE,DELETE');
+SQL
+ )
+ if [ "$retired" != t ]; then
+  echo "Retired records must be preserved without runtime access." >&2
+  exit 1
+ fi
  PGUSER=dayapp dotnet "$dll" > "$tmp/upgrade.log" 2>&1 &
  pid=$!
  python3 -B tests/http_checks.py "$tmp" --upgraded

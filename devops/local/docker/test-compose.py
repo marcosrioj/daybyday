@@ -17,9 +17,7 @@ AUTHORITY = "localhost:7443"
 MCP_PORT = 18081
 MCP_HOST = "mcp.example.com"
 SCOPES = tuple(
-    f"{name}:{mode}"
-    for name in ("planning", "activity", "automation", "knowledge")
-    for mode in ("read", "write")
+    f"{name}:{mode}" for name in ("planning", "activity", "knowledge") for mode in ("read", "write")
 )
 
 
@@ -228,8 +226,8 @@ def check_access(client):
     client.issue(SCOPES)
     client.browser("/api/mcp-access?expectedKeyId=" + first_id, method="DELETE", status=409)
     remote = client.rpc("tools/list", {}, connector=True)
-    cli.check(len(remote["tools"]) == 25, "Missing remote tools.")
-    cli.check(len(client.rpc("tools/list", {})["tools"]) == 25, "Incomplete tool registry.")
+    cli.check(len(remote["tools"]) == 19, "Missing remote tools.")
+    cli.check(len(client.rpc("tools/list", {})["tools"]) == 19, "Incomplete tool registry.")
     client.rpc("tools/list", {}, status=401, headers={"Authorization": "Bearer " + old})
 
 
@@ -303,27 +301,6 @@ def check_planning_and_activity(client):
     return interaction
 
 
-def check_simulation(client):
-    routines, _ = client.tool("routines_list")
-    cli.check(
-        len(routines) == 3 and all(r["paused"] for r in routines), "Unexpected default routines."
-    )
-    run_id = str(uuid.uuid4())
-    client.tool(
-        "run_request",
-        routineId=routines[0]["id"],
-        id=run_id,
-        simulate=True,
-        detail="Simulate a default routine with sample tasks.",
-    )
-    for _ in range(20):
-        runs, _ = client.tool("runs_list")
-        if any(run["id"] == run_id and run["status"] == "completed" for run in runs):
-            return
-        time.sleep(1)
-    raise SystemExit("The simulated routine did not complete.")
-
-
 def check_backup_restore(client, backup, question):
     for path in ("/api/backups", f"/api/backups/{backup}/download"):
         client.request(path, bearer=True, status=401)
@@ -333,7 +310,7 @@ def check_backup_restore(client, backup, question):
     client.request(restore, confirmation, bearer=True, connector=True, status=403)
     saved = client.request("/api/backups")["items"][0]
     cli.check(
-        saved["id"] == backup and saved["runs"] == 1 and saved["questions"] == 1,
+        saved["id"] == backup and saved["questions"] == 1,
         "Settings backup did not survive restart.",
     )
     client.browser(f"/api/questions/{question}?version=1", method="DELETE")
@@ -343,11 +320,6 @@ def check_backup_restore(client, backup, question):
     cli.check(
         copies[0]["id"] == safety and copies[0]["source"] == "safety" and len(copies) == 2,
         "Missing safety copy.",
-    )
-    runs, _ = client.tool("runs_list")
-    cli.check(
-        len(runs) == 1 and runs[0]["status"] == "completed",
-        "Completed run did not survive restore.",
     )
     restored, _ = client.tool("question_get", id=question)
     cli.check(
@@ -399,7 +371,6 @@ def run(home, *, database_only, origin_port):
         client.wait()
         check_access(client)
         interaction = check_planning_and_activity(client)
-        check_simulation(client)
         entry = {
             "question": "Which day is best for planning?",
             "answer": "Friday",
@@ -440,8 +411,8 @@ def run(home, *, database_only, origin_port):
     finally:
         compose("down", "--volumes", "--timeout", "15")
     print(
-        "Disposable HTTPS, peer authentication, migration, Settings backup, activity, MCP and "
-        "simulation checks passed."
+        "Disposable HTTPS, peer authentication, migration, Settings backup, activity and MCP "
+        "checks passed."
     )
 
 

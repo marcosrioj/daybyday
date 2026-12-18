@@ -109,7 +109,7 @@ function GoogleClientForm({
       {!taskOccurrences && (
         <ContextHint>
           {session.connected ? "Sign in again if Google asks you to renew access. " : ""}
-          Routines and authorized MCP clients can use this connection while the app runs.
+          Authorized MCP clients can use this connection while DayByDay is running.
         </ContextHint>
       )}
       {error && <p role="alert">{error}</p>}
@@ -257,7 +257,7 @@ export function GoogleSettings({
       {confirming && (
         <Dialog title="Disconnect Google" close={close}>
           <p>
-            DayByDay, routines and MCP clients will lose access to your Google Tasks and Calendar.
+            DayByDay and MCP clients will lose access to your Google Tasks and Calendar.
             {session.occurrencesConnected &&
               " This also disconnects task schedules and repeats."}{" "}
             Your Google records will remain unchanged.

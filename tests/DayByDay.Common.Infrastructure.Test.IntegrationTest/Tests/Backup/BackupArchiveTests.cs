@@ -1,8 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using DayByDay.Automation.Common.Domain.BusinessRules.Routine;
-using DayByDay.Automation.Common.Persistence.Entities;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Knowledge.Common.Persistence.Entities;
 using DayByDay.Operations.Business.Backup.Archive;
@@ -17,14 +15,17 @@ public sealed class BackupArchiveTests
     private static readonly DateTimeOffset NowUtc = DateTimeOffset.UnixEpoch.AddYears(55);
 
     [Fact]
-    public void PreviousActivityArchiveKeepsItsOriginalBytesAndChecksum()
+    public void PreviousArchiveChecksAllOriginalDataButRestoresOnlySupportedTables()
     {
         var data = """
-            {"createdUtc":"2025-01-01T00:00:00+00:00","routines":[],"runs":[],"activity":[
+            {"createdUtc":"2025-01-01T00:00:00+00:00","routines":[{"definition":"legacy"}],
+            "runs":[{"scheduledUtc":"2025-01-01T00:00:00+00:00"}],"activity":[
             {"id":"12345678-1234-1234-1234-123456789abc","interactionId":null,"source":"mcp",
             "action":"task_update","status":"started","target":"","detail":"","outcome":"",
             "startedUtc":"2025-01-01T00:00:00+00:00","finishedUtc":null}],
-            "questions":[],"tags":[],"questionTags":[]}
+            "questions":[{"id":"12345678-1234-1234-1234-123456789abc","question":"Where?","answer":"Here",
+            "version":1,"createdUtc":"2025-01-01T00:00:00+00:00","updatedUtc":"2025-01-01T00:00:00+00:00",
+            "source":"web"}],"tags":[],"questionTags":[]}
             """.ReplaceLineEndings("");
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(data)));
         var file = Encoding.UTF8.GetBytes(
@@ -32,7 +33,12 @@ public sealed class BackupArchiveTests
         );
         var copy = BackupArchive.Decode(file);
         Assert.Null(Assert.Single(copy.Activity).ChangesJson);
-        Assert.Equal(file, BackupArchive.Encode(copy));
+        Assert.Equal("Here", Assert.Single(copy.Questions).Answer);
+        Reject(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(file).Replace("legacy", "changed")));
+        var updated = JsonElement.Parse(BackupArchive.Encode(copy));
+        Assert.Equal(2, updated.GetProperty("version").GetInt32());
+        Assert.False(updated.GetProperty("data").TryGetProperty("routines", out _));
+        Assert.False(updated.GetProperty("data").TryGetProperty("runs", out _));
     }
 
     [Theory]
@@ -91,8 +97,6 @@ public sealed class BackupArchiveTests
         var copy = BackupArchive.Decode(bytes);
 
         Assert.Equal(snapshot.CreatedUtc, copy.CreatedUtc);
-        Assert.Equal(snapshot.Routines[0].Definition, Assert.Single(copy.Routines).Definition);
-        Assert.Equal(snapshot.Runs[0].Ticket, Assert.Single(copy.Runs).Ticket);
         Assert.Equal(copy.Activity[1].Id, copy.Activity[0].InteractionId);
         var question = Assert.Single(copy.Questions);
         var tag = Assert.Single(copy.Tags);
@@ -118,7 +122,8 @@ public sealed class BackupArchiveTests
             json[..^1],
             json + "{}",
             json.Replace("daybyday", "foreign"),
-            json.Replace("\"version\":1", "\"version\":2"),
+            json.Replace("\"version\":2", "\"version\":3"),
+            json.Replace("\"activity\":[", "\"runs\":[],\"activity\":["),
             json.Replace("\"work\"", "\"home\""),
             json.Replace("\"data\":", "\"data\":{},\"data\":"),
             json.Replace("\"questions\":[", "\"questions\":[null,"),
@@ -145,8 +150,6 @@ public sealed class BackupArchiveTests
     {
         var data = Sample();
         var link = data.QuestionTags[0];
-        Reject(WithDigest(data with { Routines = [] }));
-        Reject(WithDigest(data with { Runs = [data.Runs[0], data.Runs[0]] }));
         Reject(WithDigest(data with { Questions = [] }));
         Reject(WithDigest(data with { Tags = [] }));
         Reject(WithDigest(data with { QuestionTags = [] }));
@@ -181,18 +184,6 @@ public sealed class BackupArchiveTests
         data = Sample();
         data.Activity[0].FinishedUtc = null;
         Reject(WithDigest(data));
-        data = Sample();
-        data.Runs[0].Status = "unknown";
-        Reject(WithDigest(data));
-        data = Sample();
-        data.Runs[0].Ticket = data.Runs[0].Ticket.Replace("\"Version\":1", "\"Version\":1,\"Version\":1");
-        Reject(WithDigest(data));
-        data = Sample();
-        data.Routines[0].Definition = data.Routines[0].Definition.Replace("0 8 * * *", "bad");
-        Reject(WithDigest(data));
-        data = Sample();
-        data.Routines[0].Definition = data.Routines[0].Definition.Replace("\"Paused\":true,", "");
-        Reject(WithDigest(data));
         Reject(WithDigest(Sample() with { CreatedUtc = NowUtc.ToOffset(TimeSpan.FromHours(2)) }));
     }
 
@@ -223,7 +214,7 @@ public sealed class BackupArchiveTests
                 Source = "web",
             })
             .ToArray();
-        var snapshot = new BackupSnapshot(NowUtc, [], [], [], questions, [], []);
+        var snapshot = new BackupSnapshot(NowUtc, [], questions, [], []);
         var error = Assert.Throws<ApiErrorException>(() => BackupArchive.Encode(snapshot));
         Assert.Equal(413, error.Status);
         Assert.Equal("backup_too_large", error.Message);
@@ -244,7 +235,7 @@ public sealed class BackupArchiveTests
             new
             {
                 format = "daybyday",
-                version = 1,
+                version = 2,
                 sha256,
                 data,
             },
@@ -254,41 +245,6 @@ public sealed class BackupArchiveTests
 
     private static BackupSnapshot Sample()
     {
-        var routine = RoutineRules.Prepare(
-            Guid.NewGuid(),
-            0,
-            "plan",
-            "Plan",
-            "0 8 * * *",
-            "UTC",
-            true,
-            NowUtc
-        );
-        var schedule = new RoutineRow
-        {
-            Id = routine.Id,
-            Version = routine.Version,
-            Definition = JsonSerializer.Serialize(routine),
-        };
-        var run = new RunRow
-        {
-            Id = Guid.NewGuid(),
-            RoutineId = routine.Id,
-            ScheduledUtc = NowUtc,
-            Status = "queued",
-            Ticket = JsonSerializer.Serialize(
-                new
-                {
-                    RoutineId = routine.Id,
-                    routine.Version,
-                    routine.Kind,
-                    routine.Zone,
-                    At = NowUtc.AddTicks(4),
-                    Simulate = true,
-                    Late = false,
-                }
-            ),
-        };
         var call = new ActivityEntry
         {
             Id = Guid.NewGuid(),
@@ -334,6 +290,6 @@ public sealed class BackupArchiveTests
         };
         question.QuestionTags.Add(link);
         tag.QuestionTags.Add(link);
-        return new BackupSnapshot(NowUtc, [schedule], [run], [addition, call], [question], [tag], [link]);
+        return new BackupSnapshot(NowUtc, [addition, call], [question], [tag], [link]);
     }
 }

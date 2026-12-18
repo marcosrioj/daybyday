@@ -1,22 +1,21 @@
 .list-refine,
 .list-results {
   padding: clamp(12px, 2vw, 20px);
-  background: linear-gradient(
-    to bottom,
-    color-mix(in oklab, var(--soft) 28%, var(--surface)),
-    var(--surface) 8rem
-  );
 }
-.list-refine > h2,
+.list-results > .sr-only + .list-toolbar {
+  margin-top: 0;
+}
+.list-refine > h2 {
+  font-size: 1.1rem;
+}
+
 .list-field > span,
 .list-filter-fields .form-field label,
 .result-summary dt,
 .list-head,
 .cell-label {
-  font: 600 0.6875rem/1.45 var(--body);
+  font: 720 0.82rem/1.45 var(--body);
   color: var(--muted);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
 }
 .list-refine > * + * {
   margin-top: 12px;
@@ -58,7 +57,6 @@
 .list-filter-actions,
 .list-filter-fields:not([hidden]),
 .list-toolbar,
-.list-pagination,
 .list-identity,
 .list-preview {
   display: flex;
@@ -116,28 +114,24 @@
   padding-block: 3px;
 }
 .list-toolbar,
-.list-pagination,
 .list-filter-fields .periods {
   border: 1px solid var(--line);
-  background: color-mix(in oklab, var(--soft) 25%, var(--surface));
+  background: var(--soft);
   padding: 12px;
   border-radius: 8px;
 }
 .list-filter-fields .periods {
   padding: 4px;
 }
-.list-toolbar,
-.list-pagination {
+.list-toolbar {
   justify-content: space-between;
 }
-.list-toolbar > .actions,
-.list-pagination > .actions {
+.list-toolbar > .actions {
   margin-inline-start: auto;
   justify-content: flex-end;
 }
 .list-toolbar > *,
-.list-table *,
-.list-pagination > * {
+.list-table * {
   min-width: 0;
   max-width: 100%;
 }
@@ -168,22 +162,20 @@
   color: inherit;
 }
 .result-summary dd {
-  font-size: 0.875rem;
+  font-size: 0.9rem;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
-.list-results .results,
-.results:has(> .list-pagination) {
+.list-results .results {
   display: grid;
   gap: 16px;
   grid-template-columns: minmax(0, 1fr);
 }
+.results > .row + .list-pagination {
+  margin-top: 12px;
+}
 .list-results .selection-bar {
   padding-block: 0;
-}
-.list-results .selection-bar[data-selected],
-.list-results .question-selection:has([data-selected]) {
-  top: calc(var(--portal-header-height) + 8px);
 }
 .list-table > ul {
   list-style: none;
@@ -200,7 +192,7 @@
   background: var(--selected);
 }
 .list-table {
-  font-size: 0.875rem;
+  font-size: 0.9rem;
 }
 .list-head {
   display: none;
@@ -249,7 +241,7 @@ button.list-row {
   padding: 0;
 }
 .list-table .question-link strong {
-  font-size: 0.9rem;
+  font-size: 0.96rem;
 }
 .list-identity small,
 .list-cell > div > small {
@@ -275,33 +267,6 @@ button.list-row {
   padding-inline: 10px;
   min-height: 34px;
 }
-.list-pagination {
-  gap: 12px;
-  font-size: 0.875rem;
-}
-.list-pagination .actions {
-  gap: 5px;
-}
-.list-pagination select {
-  width: 5rem;
-  min-height: 32px;
-  padding-block: 4px;
-}
-.list-pagination .actions span {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-.list-pagination button {
-  min-width: 32px;
-  min-height: 32px;
-  padding: 4px;
-  font-size: 0.8125rem;
-}
-.list-pagination button[aria-current] {
-  color: var(--selected-ink);
-  background: var(--selected);
-}
 @media (max-width: 1279px) {
   .list-table > ul > li {
     border: 1px solid var(--line);
@@ -312,10 +277,7 @@ button.list-row {
     margin-top: 12px;
   }
   .list-cell {
-    padding: 10px;
-    border-radius: 6px;
-    border: 1px solid color-mix(in oklab, var(--line) 70%, transparent);
-    background: color-mix(in oklab, var(--soft) 20%, transparent);
+    padding: 4px;
   }
   .cell-label {
     display: block;
@@ -361,27 +323,10 @@ button.list-row {
     flex: 1 1 auto;
     padding-inline: 8px;
   }
-  .list-pagination .actions {
-    justify-content: flex-start;
-    margin: 0;
-  }
-  .list-pagination .actions span:not(:has([aria-current])) {
-    display: none;
-  }
-  .list-pagination .actions button {
-    min-width: 40px;
-    min-height: 40px;
-  }
 }
 @media (min-width: 1280px) {
   .task-table {
     --columns: minmax(0, 2fr) minmax(0, 1fr) repeat(2, minmax(0, 1fr)) 13rem;
-  }
-  .run-table {
-    --columns: minmax(0, 1.25fr) minmax(0, 1.25fr) 8rem minmax(0, 1.5fr) 6rem;
-  }
-  .routine-table {
-    --columns: minmax(0, 1.5fr) 7rem minmax(0, 1fr) minmax(0, 1.7fr);
   }
   .questions-table {
     --columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);

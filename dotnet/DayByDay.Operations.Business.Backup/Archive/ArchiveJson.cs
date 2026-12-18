@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
-using DayByDay.Automation.Common.Persistence.Entities;
 using DayByDay.Knowledge.Common.Persistence.Entities;
 using DayByDay.Security.Common.Persistence.Entities;
 
@@ -9,7 +8,7 @@ namespace DayByDay.Operations.Business.Backup.Archive;
 
 internal static class ArchiveJson
 {
-    public static readonly JsonSerializerOptions Nested = new()
+    public static readonly JsonSerializerOptions File = new()
     {
         MaxDepth = 6,
         AllowDuplicateProperties = false,
@@ -17,15 +16,11 @@ internal static class ArchiveJson
         RespectRequiredConstructorParameters = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         Converters = { new UtcInstantConverter() },
-    };
-
-    public static readonly JsonSerializerOptions File = new(Nested)
-    {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { SelectColumns } },
     };
 
-    // Freeze the v1 columns. EF navigation graphs and future entity properties stay outside the file.
+    // Freeze the archive columns. EF navigation graphs and future entity properties stay outside the file.
     private static void SelectColumns(JsonTypeInfo type)
     {
         string[]? columns = type.Type switch
@@ -33,23 +28,10 @@ internal static class ArchiveJson
             var t when t == typeof(BackupSnapshot) =>
             [
                 "createdUtc",
-                "routines",
-                "runs",
                 "activity",
                 "questions",
                 "tags",
                 "questionTags",
-            ],
-            var t when t == typeof(RoutineRow) => ["id", "version", "definition"],
-            var t when t == typeof(RunRow) =>
-            [
-                "id",
-                "routineId",
-                "scheduledUtc",
-                "finishedUtc",
-                "status",
-                "ticket",
-                "result",
             ],
             var t when t == typeof(ActivityEntry) =>
             [
@@ -89,7 +71,7 @@ internal static class ArchiveJson
             if (order >= 0)
             {
                 property.Order = order;
-                // Earlier v1 archives omitted changesJson. Keep their normalized checksum unchanged.
+                // Older archives can omit changesJson.
                 if (type.Type == typeof(ActivityEntry) && property.Name == "changesJson")
                 {
                     property.ShouldSerialize = (_, value) => value != null;

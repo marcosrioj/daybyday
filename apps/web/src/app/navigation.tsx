@@ -3,7 +3,6 @@ import {
   Activity,
   CalendarDays,
   ChevronsUpDown,
-  History,
   Inbox,
   Laptop,
   ListChecks,
@@ -13,7 +12,6 @@ import {
   PanelLeftOpen,
   Settings2,
   Sun,
-  Workflow,
   X,
 } from "lucide-react";
 import { useSession } from "../providers/session";
@@ -26,7 +24,7 @@ export const screens = {
     title: "Today",
     icon: Sun,
     group: "Modules",
-    detail: "Your tasks, events and routine results for today.",
+    detail: "Your tasks and events for today.",
   },
   inbox: {
     title: "Inbox",
@@ -51,18 +49,6 @@ export const screens = {
     icon: MessagesSquare,
     group: "Modules",
     detail: "Keep answers that help MCP clients make decisions.",
-  },
-  routines: {
-    title: "Routines",
-    icon: Workflow,
-    group: "Administration",
-    detail: "Simulate a routine or schedule it to run locally.",
-  },
-  runs: {
-    title: "Runs",
-    icon: History,
-    group: "Administration",
-    detail: "Review scheduled runs and simulation results.",
   },
   activity: {
     title: "Activity",

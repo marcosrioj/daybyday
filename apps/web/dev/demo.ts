@@ -1,6 +1,5 @@
 import { demoQuestions } from "./questions";
 import { demoActivity } from "./activity";
-import { demoAutomation } from "./automation";
 import { shift } from "../src/shared/lib/time";
 import { demoCalendar } from "./calendar";
 import type { TaskRecord, Session } from "../src/shared/types/contracts";
@@ -111,7 +110,6 @@ export function createDemo(today: string) {
     });
   }
   const calendar = demoCalendar(today);
-  const automation = demoAutomation(today);
   const activity = demoActivity(today);
   const questions = demoQuestions(today);
   const session: Session = {
@@ -219,7 +217,6 @@ export function createDemo(today: string) {
       }
       return Response.json(records.delete(task[1]));
     }
-    if (path.startsWith("/api/automation/")) return automation(request);
     // Unsupported actions never fall back to a running host.
     return Response.json({}, { status: 501 });
   };

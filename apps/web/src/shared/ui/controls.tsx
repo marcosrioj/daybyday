@@ -5,7 +5,6 @@ import {
   useState,
   type PropsWithChildren,
   type ButtonHTMLAttributes,
-  type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { Info, X, RefreshCw, Search, CircleAlert, Inbox } from "lucide-react";
@@ -91,43 +90,6 @@ export function Dialog({
       </div>
       {children}
     </dialog>
-  );
-}
-export function ConfirmAction({
-  title,
-  description,
-  commit,
-  busy,
-}: {
-  title: string;
-  description: ReactNode;
-  commit: () => void;
-  busy: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button className="primary" type="button" disabled={busy} onClick={() => setOpen(true)}>
-        {title}
-      </button>
-      {open && (
-        <Dialog title={title} close={() => setOpen(false)}>
-          {description}
-          <div className="actions mt-5">
-            <button onClick={() => setOpen(false)}>Back</button>
-            <button
-              className="primary"
-              onClick={() => {
-                setOpen(false);
-                commit();
-              }}
-            >
-              Confirm
-            </button>
-          </div>
-        </Dialog>
-      )}
-    </>
   );
 }
 // Keep help in the active dialog's top layer, outside any clipped table or field.
@@ -266,16 +228,10 @@ export function State({
   return children;
 }
 const statuses = new Map([
-  ["queued", ["Queued", "blue"]],
-  ["running", ["Running", "blue"]],
-  ["completed", ["Completed", "green"]],
   ["failed", ["Failed", "red"]],
   ["started", ["Started", "blue"]],
   ["succeeded", ["Succeeded", "green"]],
   ["cancelled", ["Cancelled", ""]],
-  ["rejected", ["Rejected", ""]],
-  ["outcome_unknown", ["Outcome uncertain", "amber"]],
-  ["blocked", ["Blocked", "red"]],
 ]);
 
 export function Status({ status }: { status: string }) {

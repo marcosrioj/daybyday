@@ -11,7 +11,6 @@
   display: none;
 }
 .tag-directory h2,
-.question-footer,
 .question-revision,
 .question-tags,
 .question-tags span {
@@ -41,17 +40,6 @@
   font-variant-numeric: tabular-nums;
   margin-inline-start: auto;
   color: var(--muted);
-}
-.question-list {
-  list-style: none;
-  padding: 0;
-}
-.question-list li {
-  border-top: 1px solid var(--line);
-  padding-block: 16px 0;
-}
-.question-list li + li {
-  margin-top: 12px;
 }
 .question-link {
   width: 100%;
@@ -87,15 +75,9 @@
   color: var(--muted);
   white-space: pre-line;
 }
-.question-footer,
 .question-revision,
 .question-tags {
   flex-wrap: wrap;
-}
-.question-footer {
-  justify-content: space-between;
-  margin-top: 4px;
-  min-height: 44px;
 }
 .question-revision {
   font-size: 0.79rem;
@@ -158,9 +140,6 @@
 }
 .tag-input {
   margin-top: 6px;
-}
-.question-filters {
-  gap: 6px;
 }
 .question-tags button {
   min-width: 44px;

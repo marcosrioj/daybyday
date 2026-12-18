@@ -5,8 +5,6 @@
     <ProjectReference Include="../DayByDay.Security.Common.Persistence/DayByDay.Security.Common.Persistence.csproj" />
     <ProjectReference Include="../DayByDay.Models.Security/DayByDay.Models.Security.csproj" />
     <ProjectReference Include="../DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />
-    <ProjectReference Include="../DayByDay.Automation.Business.Routine/DayByDay.Automation.Business.Routine.csproj" />
-    <ProjectReference Include="../DayByDay.Automation.Business.Run/DayByDay.Automation.Business.Run.csproj" />
     <ProjectReference Include="../DayByDay.Common.Infrastructure.ApiErrorHandling/DayByDay.Common.Infrastructure.ApiErrorHandling.csproj" />
     <ProjectReference Include="../DayByDay.Planning.Business.TaskItem/DayByDay.Planning.Business.TaskItem.csproj" />
     <ProjectReference Include="../DayByDay.Security.Common.Domain/DayByDay.Security.Common.Domain.csproj" />

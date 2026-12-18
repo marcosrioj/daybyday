@@ -6,8 +6,8 @@ Start with the [project overview](../README.md) and [agent instructions](../AGEN
 
 - [Questions, answers, tag suggestions and REST API](business/questions.md) and [how assistants use answers](integrations/mcp.md#use-answers-to-make-decisions)
 - [Today and upcoming events](frontend/README.md#today-and-upcoming-events), [Next 7 days and scheduled repeats](frontend/README.md#find-a-future-task), [completing one date](frontend/README.md#complete-one-date), [bulk changes](frontend/README.md#review-several-records) and [frontend routes](frontend/README.md#local-routes)
-- [Daily workflow](business/README.md) and [implemented features](implementation-status.md)
-- [Installation, HTTPS and updates](operations/README.md) and [exports, recreation and rollback](operations/recovery.md)
+- [Daily workflow](business/README.md), [selection](business/README.md#browse-long-lists), [page sizes and navigation](frontend/README.md#page-through-results) and [implemented features](implementation-status.md)
+- [Installation and HTTPS](operations/README.md), [updating an existing installation](operations/README.md#daily-operation) and [exports, recreation and rollback](operations/recovery.md)
 - [Backups in Settings](frontend/README.md#backups), [file formats and recovery](operations/recovery.md#choose-a-backup) and [local backup API](backend/README.md#database-backups)
 - [Google Cloud, Calendar and Tasks](integrations/google-calendar.md), [task schedules](integrations/google-calendar.md#check-task-schedules), [verifying the next occurrence](integrations/google-calendar.md#verify-the-next-task-before-completing-this-day), [completion errors and earlier copies](integrations/google-calendar.md#review-a-day-completion), [single event completion](integrations/google-calendar.md#complete-one-event), [separate deadlines](integrations/google-calendar.md#schedule-a-task-and-set-a-deadline) and [recurring events](integrations/google-calendar.md#plan-recurring-events)
 - [Read changes in Activity](frontend/README.md#review-edits-and-deletions) and [update the activity table](backend/tools/migration-tool.md#activity-changes)
@@ -20,5 +20,5 @@ Start with the [project overview](../README.md) and [agent instructions](../AGEN
 - [Execution and debugging guide](execution-guide.md) and [behaviour change playbook](behavior-change-playbook.md)
 - [Architecture](architecture/README.md) and [reference projects](architecture/reference-map.md)
 - [Backend and HTTP](backend/README.md), [CQRS and backend conventions](backend/patterns.md#cqrs-folders), [migrations](backend/tools/migration-tool.md) and [OpenAPI](backend/openapi.json)
-- [Frontend](frontend/README.md), [Querify component and usability review](frontend/querify.md) and [interface review](frontend/visual.md)
+- [Frontend](frontend/README.md), [component and usability review](frontend/querify.md) and [interface review](frontend/visual.md)
 - [Local verification](quality/local-verification.md), [ECC review](quality/ecc.md), [evidence](verification.md) and [remaining work](future/README.md)

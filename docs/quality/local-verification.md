@@ -5,7 +5,7 @@ Run builds, tests and scans on your development machine. Work from the repositor
 ## Choose the checks
 
 - For documentation changes, run `python3 -B tests/docs.py` and `git diff --check`.
-- For application changes, follow the [local build and test commands](../execution-guide.md#local-checks). They cover .NET, all three EF Core models, the web app, browser tests and Docker configuration.
+- For application changes, follow the [local build and test commands](../execution-guide.md#local-checks). They cover .NET, both EF Core models, the web app, browser tests and Docker configuration.
 - For database, security and integration changes, run the [native Linux drill](../execution-guide.md#disposable-native-integration) with a disposable database and HTTPS certificate.
 - For deployment and recovery changes, run `python3 -B devops/local/docker/test_ops.py` and `python3 -B devops/local/docker/test_setup.py`. The launcher tests use simulated host tools. Run the [Compose drill](../execution-guide.md#disposable-compose-drill) for real local production startup, the MCP listener and activity persistence. The drill leaves the public tunnel disabled.
 - For Settings backups, run the [file and gate tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Backup), [disposable HTTP checks](../../tests/backup_checks.py) through `tests/native.sh`, both Compose configurations and the [browser tests](../frontend/visual.md). Use synthetic archives. Verify rejection before confirmation, transaction rollback on a failed insert, restoration from a safety copy, preservation across restart and connector isolation.
@@ -26,7 +26,7 @@ dotnet restore DayByDay.slnx --locked-mode
 ./format --check
 ```
 
-Run `./format` to apply fixes, inspect the diff and run `./format --check` again. These tools are development dependencies. The installer and scheduled jobs do not use them.
+Run `./format` to apply fixes, inspect the diff and run `./format --check` again. These tools are development dependencies. The installer does not use them.
 
 - Prettier covers supported files across the repository, including Markdown, JSON, YAML, HTML, CSS, JavaScript and TypeScript. The [ignore list](../../.prettierignore) protects tool state, dependency locks and the generated OpenAPI document. The web package formats its TypeScript client as part of `npm run api:generate`.
 - [Ruff](../../ruff.toml) sorts imports and formats Python at 100 columns. Check mode also reports lint errors.

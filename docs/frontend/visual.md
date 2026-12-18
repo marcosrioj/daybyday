@@ -8,20 +8,22 @@ The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production b
 | Google            | Web application client file validation, same-tab connection through a simulated Google page, callback status handling and confirmed disconnection.                                                                                                |
 | MCP               | Local and remote endpoint display, default scopes, confirmation, one-time copy fallback, key rotation and revocation.                                                                                                                             |
 | Backups           | Create, download, choose a file, upload, reject invalid files, paginate and review the restore confirmation. Check keyboard cancellation, the required confirmation text and the safety copy after restoration.                                   |
-| Responsive layout | First use, Today, editor, calendar, Questions, routines, Activity and settings at 360, 768 and 1440 px. The 768 px test uses dark mode. Enlarged text is checked separately at 720 × 450 px.                                                      |
+| Responsive layout | First use, Today, editor, calendar, Questions, Activity and settings at 360, 768 and 1440 px. The 768 px test uses dark mode. Enlarged text is checked separately at 720 × 450 px.                                                                |
 | Keyboard          | Enter saves a task. Escape dismisses suggestions before closing an editor. Ctrl + K opens workspace search. Choosing a tag opens Questions and keeps the preceding words as a text filter. Mobile navigation and calendar views work by keyboard. |
 | Planning          | Selecting a list, completing and undoing tasks, paginating and filtering records, creating, editing and deleting events, conflicts and disconnected provider handling.                                                                            |
 | Questions         | Tag suggestions and counts in search, browsing and editing, pasted lists, keyboard selection, phone layouts, unavailable suggestions, concurrent MCP changes and opt-in permissions with Google disconnected.                                     |
 | Activity          | Combined filters, changed lines, deletion on a narrow screen, keyboard return, pagination, linked details, preserving a rejected draft and displaying markup as plain text.                                                                       |
 | Appearance        | System, Light and Dark choices. An explicit choice survives reload. System removes the override. The [component tests](../../apps/web/tests/web.test.tsx) check 12 text and background combinations in both themes.                               |
 
-The [dashboard tests](../../apps/web/tests/outlook.spec.ts) check future tasks across years, completed matches, date and series navigation, agenda copying, locked rows and partial failures. The [editor tests](../../apps/web/tests/planning-editors.spec.ts) cover weekly rules and subtasks. The [admin scenarios](../../apps/web/tests/admin-operations.spec.ts) exercise tag changes, schedule selection and restricted cancellation. [Settings links](../../apps/web/tests/settings-routes.spec.ts) reopen fresh reviews without replaying a write.
+The [dashboard tests](../../apps/web/tests/outlook.spec.ts) check future tasks across years, completed matches, date and series navigation, agenda copying, locked rows and partial failures. The [editor tests](../../apps/web/tests/planning-editors.spec.ts) cover weekly rules and subtasks. The [admin scenarios](../../apps/web/tests/admin-operations.spec.ts) exercise tag changes and selection resets. [Settings links](../../apps/web/tests/settings-routes.spec.ts) reopen fresh reviews without replaying a write.
 
 The [task schedule scenarios](../../apps/web/tests/task-occurrences.spec.ts) distinguish occurrences with identical titles and verify that unmatched dates are read-only. They check the separate day action, unsaved edits, refresh of both sources, failed verification and the open schedule on the next date. The [event completion tests](../../apps/web/tests/event-completion.spec.ts) check the selected ID, stale versions, reopening and the remaining series. The [schedule connection tests](../../apps/web/tests/google-settings.spec.ts) exercise a second client with intercepted consent.
 
 The [combined task scenarios](../../apps/web/tests/scheduled-items.spec.ts) compare the dashboard with **Next 7 days** and **All future**, check read-only dates and recovery after a failed schedule read, and open an overdue task from **Today** on a narrow screen. They also cover a lost response, stale edits and the review hint for a separate task beside a repeat.
 
-The [Querify comparison](querify.md) explains how the shell and shared controls map to daily work. The [shell tests](../../apps/web/tests/shell.spec.ts) check the page trail, sidebar preference, drawer, help, search, notifications and failed-run link. The [list scenarios](../../apps/web/tests/list-controls.spec.ts) check 320, 360, 375, 414, 768, 1024, 1279, 1280 and 1440 px, including an unbroken value and browser history. [Form tests](../../apps/web/tests/form-fields.test.tsx) cover searchable options, help associations and required fields.
+The [Querify comparison](querify.md) explains how the shell and shared controls map to daily work. The [shell tests](../../apps/web/tests/shell.spec.ts) check the page trail, sidebar preference, drawer, help, search, notifications and the overdue task link. The [list scenarios](../../apps/web/tests/list-controls.spec.ts) check 320, 360, 375, 414, 768, 1024, 1279, 1280 and 1440 px, including an unbroken value and browser history. [Form tests](../../apps/web/tests/form-fields.test.tsx) cover searchable options, help associations and required fields.
+
+The [pagination scenarios](../../apps/web/tests/pagination.spec.ts) check separate sizes for each list, saved preferences, keyboard focus, jumping on a 320 px phone and the last page after results shrink. They also cover agenda selection across pages, independent activity and detail lists and the position of the restore button when the last page has a single backup.
 
 ## Chromium captures
 
@@ -52,8 +54,6 @@ The [Querify comparison](querify.md) explains how the shell and shared controls 
 ![Keyboard selection in existing tag suggestions while creating a question](tag-suggestions.png)
 
 ![Questions filtered by the work tag on a 360 pixel screen](questions-mobile.png)
-
-![Routine status, schedule, simulation and run actions](routines.png)
 
 ![Activity with a changes badge, action, outcome and time](activity.png)
 

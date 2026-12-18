@@ -51,6 +51,11 @@ export function actionDate(item: Item) {
   return deadline && deadline < dueDate ? deadline : dueDate;
 }
 
+export function isOverdue(item: Item, today: string) {
+  const date = actionDate(item);
+  return !item.completed && date !== null && date < today;
+}
+
 export function byDate(a: Item, b: Item) {
   return (
     (actionDate(a) ?? "z").localeCompare(actionDate(b) ?? "z") || a.title.localeCompare(b.title)

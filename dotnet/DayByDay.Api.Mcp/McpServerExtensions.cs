@@ -11,7 +11,7 @@ namespace DayByDay.Api.Mcp;
 public static class McpServerExtensions
 {
     private const string Instructions = """
-        Use the available DayByDay tools for Google Tasks, primary Google Calendar, local routines, questions and activity.
+        Use the available DayByDay tools for Google Tasks, primary Google Calendar, questions and activity.
         Before a decision or action, consult relevant saved answers when knowledge:read is available.
         Use question_tags to find a topic, questions_list to search or filter by tag, then question_get
         to verify the answer, source, updatedUtc and version. Source identifies the last editing channel.
@@ -50,7 +50,6 @@ public static class McpServerExtensions
             .WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
             .WithTools<PlanningTools>(json)
             .WithTools<QuestionTools>(json)
-            .WithTools<AutomationTools>(json)
             .WithTools<ActivityTools>(json)
             .WithRequestFilters(filters =>
                 filters

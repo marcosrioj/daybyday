@@ -10,6 +10,7 @@ import type { CalendarRecord } from "../../shared/types/contracts";
 import { search } from "./items";
 import { newEvent } from "./calendar";
 import { CalendarContent, useCalendar } from "./google-calendar";
+import { ListPagination, useListPage, usePageSize } from "../../shared/ui/pagination";
 import { DayStrip } from "./day-strip";
 import { EventRows, type PlanningProps } from "./rows";
 import { useAgendaSelection } from "./agenda-selection";
@@ -78,13 +79,19 @@ export function CalendarView({ today, open, connect }: Props) {
       (!status || !!event.completed === (status === "completed")) &&
       matchesType(event, type, conflicts),
   );
-  const selection = useAgendaSelection(
-    found,
-    JSON.stringify([view.key, first, query, type, status, series]),
-  );
+  const scope = JSON.stringify([view.key, first, query, type, status, series, zone]);
+  // Copying an agenda still covers all matches. Count a multi-day event only once per page.
+  const selection = useAgendaSelection(found, scope);
+  const preference = usePageSize("calendar");
+  const page = useListPage(found, scope, preference.size);
+  const visible = new Set(page.rows.map((event) => event.id));
   const filters = !!(query.trim() || type || status || series);
   const periodDays = daysWithEvents(found, first, days, zone);
-  const rows = periodDays.filter((row) => row.entries.length || (!filters && days <= 7));
+  const rows = periodDays.flatMap(({ day, entries }) => {
+    const shown = entries.filter((event) => visible.has(event.id));
+    const emptyDay = !entries.length && !filters && days <= 7 && page.page === 1;
+    return shown.length || emptyDay ? [{ day, entries: shown }] : [];
+  });
   const last = shift(first, days - 1);
   const period =
     date(first) +
@@ -172,7 +179,7 @@ export function CalendarView({ today, open, connect }: Props) {
           </ListFilters>
         }
       >
-        <section className="panel list-results calendar-explore">
+        <section className="panel list-results calendar-explore" ref={page.target} tabIndex={-1}>
           <div className="between">
             <h2>{period}</h2>
             <div className="actions calendar-controls">
@@ -280,6 +287,14 @@ export function CalendarView({ today, open, connect }: Props) {
               </p>
             </section>
           )}
+          <ListPagination
+            label="Event pages"
+            preference={preference}
+            page={page.page}
+            change={page.change}
+            count={page.rows.length}
+            total={found.length}
+          />
           {days === 30 && (
             <button className="inline-link next-period" onClick={() => move(shift(first, days))}>
               Next 30 days <ChevronRight />

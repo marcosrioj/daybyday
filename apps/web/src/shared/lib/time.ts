@@ -18,15 +18,3 @@ export function shift(day: string, n: number) {
 export function when(item: CalendarRecord, zone: string) {
   return item.startUtc ? dayOf(item.startUtc, zone) : item.dueDate;
 }
-type Interval = Pick<CalendarRecord, "id" | "startUtc" | "endUtc">;
-export function overlaps(a: Interval, b: Interval) {
-  return !!(
-    a.id !== b.id &&
-    a.startUtc &&
-    a.endUtc &&
-    b.startUtc &&
-    b.endUtc &&
-    +new Date(a.startUtc) < +new Date(b.endUtc) &&
-    +new Date(a.endUtc) > +new Date(b.startUtc)
-  );
-}

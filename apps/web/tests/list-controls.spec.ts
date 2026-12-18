@@ -1,32 +1,34 @@
 import { expect, test } from "@playwright/test";
-import { fixtures } from "./fixtures";
+import { createItem } from "../src/domains/planning/items";
+import { fixtures, lists } from "./fixtures";
 
-test("the failures route survives Back and Forward while run records adapt to the viewport", async ({
+test("the overdue filter survives Back and Forward while task rows adapt to the viewport", async ({
   context,
   page,
 }) => {
   await fixtures(context);
-  const rows = ["failed", "outcome_unknown", "completed"].map((status, index) => ({
-    id: "run-" + index,
-    routineId: "routine-test",
-    scheduledUtc: "2026-12-18T00:00:00Z",
-    finishedUtc: "2026-12-18T00:01:00Z",
-    summary: "Sample " + "a".repeat(120),
-    status,
+  await page.clock.setFixedTime(new Date("2026-12-18T18:00:00Z"));
+  const tasks = ["2026-12-16", "2026-12-17", "2026-12-18"].map((date, index) => ({
+    ...createItem(lists[0], date, "Sample " + index + " " + "a".repeat(120)),
+    id: "task-" + index,
   }));
-  await page.route("**/api/automation/runs", (route) => route.fulfill({ json: rows }));
-  await page.goto("/#/runs/failures");
-  const entries = page.getByRole("list", { name: "Run history" }).getByRole("listitem");
+  await page.route("**/api/planning/google-tasks", (route) =>
+    route.fulfill({ json: { connected: true, lists, tasks } }),
+  );
+  await page.goto("/#/tasks/overdue");
+  const entries = page.getByRole("list", { name: "Tasks" }).getByRole("listitem");
   await expect(entries).toHaveCount(2);
-  await expect(entries.first()).toContainText("run-0");
-  await expect(entries.last()).toContainText("run-1");
+  await expect(entries.first()).toContainText("Sample 0");
+  await expect(entries.last()).toContainText("Sample 1");
   const filters = page.getByRole("button", { name: "Filters", exact: true });
   await expect(filters).toHaveAttribute("aria-expanded", "false");
   await filters.click();
-  await expect(page.getByLabel("Run status", { exact: true })).toHaveValue("failures");
+  await expect(
+    page.getByRole("group", { name: "Filter by date" }).getByRole("button", { name: /Overdue/ }),
+  ).toHaveAttribute("aria-pressed", "true");
   for (const width of [320, 360, 375, 414, 768, 1024, 1279, 1280, 1440]) {
     await page.setViewportSize({ width, height: 800 });
-    const header = page.locator(".run-table .list-head");
+    const header = page.locator(".task-table .list-head");
     if (width < 1280) await expect(header).toBeHidden();
     else await expect(header).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -39,7 +41,7 @@ test("the failures route survives Back and Forward while run records adapt to th
     );
   }
   await page.getByRole("button", { name: "Clear (1)" }).click();
-  await expect(page).toHaveURL(/#\/runs$/);
+  await expect(page).toHaveURL(/#\/tasks$/);
   await expect(entries).toHaveCount(3);
   await page.goBack();
   await expect(entries).toHaveCount(2);
@@ -47,25 +49,23 @@ test("the failures route survives Back and Forward while run records adapt to th
   await expect(entries).toHaveCount(3);
 });
 
-test("opening a new page of runs returns focus to its first results on a phone", async ({
+test("opening a new page of tasks returns focus to its first results on a phone", async ({
   context,
   page,
 }) => {
   await fixtures(context);
-  const runs = Array.from({ length: 51 }, (_, index) => ({
-    id: "run-" + index,
-    routineId: "routine-test",
-    scheduledUtc: "2026-12-18T00:00:00Z",
-    finishedUtc: "2026-12-18T00:01:00Z",
-    summary: "Routine finished",
-    status: "completed",
+  const tasks = Array.from({ length: 51 }, (_, index) => ({
+    ...createItem(lists[0], null, "Task " + String(index).padStart(2, "0")),
+    id: "task-" + index,
   }));
-  await page.route("**/api/automation/runs", (route) => route.fulfill({ json: runs }));
+  await page.route("**/api/planning/google-tasks", (route) =>
+    route.fulfill({ json: { connected: true, lists, tasks } }),
+  );
   await page.setViewportSize({ width: 360, height: 780 });
-  await page.goto("/#/runs");
+  await page.goto("/#/tasks");
   await page.getByRole("button", { name: "Next", exact: true }).click();
-  const first = page.getByRole("list", { name: "Run history" }).getByRole("listitem").first();
-  await expect(first).toContainText("run-25");
+  const first = page.getByRole("list", { name: "Tasks" }).getByRole("listitem").first();
+  await expect(first).toContainText("Task 25");
   await expect(first).toBeInViewport();
-  await expect(page.locator(".list-results")).toBeFocused();
+  await expect(page.locator(".results")).toBeFocused();
 });

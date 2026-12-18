@@ -1,8 +1,6 @@
-.activity-list,
 .activity-thread {
   padding-inline-start: 0;
 }
-.activity-list li + li,
 .activity-thread li + li {
   margin-top: 0;
 }
@@ -14,25 +12,8 @@
   min-height: 44px;
   padding-block: 10px;
 }
-.activity-list li + li,
 .activity-thread li {
   border-top: 1px solid var(--line);
-}
-.activity-list button {
-  width: 100%;
-  padding: 16px 8px;
-  border: none;
-  background: transparent;
-  text-align: left;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 5px 16px;
-  line-height: 1.5;
-}
-.activity-list button > svg {
-  grid-column: 2;
-  grid-row: 1 / 3;
-  color: var(--muted);
 }
 .activity-summary {
   display: grid;
@@ -83,8 +64,8 @@
   color: light-dark(#921e2c, #ffbac0);
 }
 .activity-field ins {
-  background: var(--selected);
-  color: var(--selected-ink);
+  background: light-dark(#e5f7ef, #143b31);
+  color: light-dark(#116443, #7ce5b4);
 }
 .diff-gutter {
   font:
@@ -105,14 +86,6 @@
 .activity-field button.inline-link {
   padding-inline: 12px;
   font-size: 0.84rem;
-}
-.activity-preview {
-  padding-left: 58px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 540;
-  color: var(--muted);
 }
 .activity-reference {
   display: grid;
@@ -139,12 +112,5 @@
   .activity-summary .badge {
     grid-column: 2;
     justify-self: start;
-  }
-  .activity-preview {
-    padding-left: 54px;
-  }
-  .activity-list button {
-    padding-inline: 0;
-    column-gap: 4px;
   }
 }

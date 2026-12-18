@@ -5,10 +5,7 @@ using System.Text.Json;
 
 namespace DayByDay.Tools.Integrations;
 
-internal sealed class ProviderError(string code, TimeSpan? wait = null) : Exception(code)
-{
-    public TimeSpan? Wait { get; } = wait;
-}
+internal sealed class ProviderError(string code) : Exception(code);
 
 internal static class ProviderHttp
 {
@@ -117,8 +114,7 @@ internal static class ProviderHttp
                 507 => "disk_full",
                 >= 500 => "temporary",
                 _ => "request_rejected",
-            },
-            response.Headers.RetryAfter?.Delta ?? (response.Headers.RetryAfter?.Date - DateTimeOffset.UtcNow)
+            }
         );
     }
 

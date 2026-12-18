@@ -1,0 +1,80 @@
+.list-pagination {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.backup-list + .list-pagination {
+  margin-top: 12px;
+}
+.page-info,
+.page-size,
+.page-buttons,
+.page-jump {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+}
+.page-info {
+  gap: 2px 12px;
+  margin-inline-end: auto;
+}
+.page-info [role="status"] {
+  font-weight: 600;
+  color: var(--ink);
+}
+.page-size {
+  font-size: inherit;
+  gap: 8px;
+}
+.list-pagination :is(button, select, input) {
+  width: auto;
+  min-height: 34px;
+  min-width: 34px;
+  margin: 0;
+  padding: 4px 6px;
+  font-size: inherit;
+}
+.page-jump input {
+  width: 5rem;
+}
+.page-buttons button {
+  border-color: transparent;
+  background: transparent;
+}
+.page-buttons button[aria-current] {
+  color: var(--selected-ink);
+  background: var(--selected);
+  border-color: color-mix(in oklab, var(--brand) 30%, var(--line));
+}
+@container (max-width: 33rem) {
+  .page-buttons .page-number {
+    display: none;
+  }
+  .list-pagination :is(button, select, input) {
+    min-height: 40px;
+    min-width: 40px;
+  }
+}
+@container (max-width: 20rem) {
+  .page-info {
+    flex-direction: column;
+    align-items: start;
+  }
+  .page-buttons {
+    gap: 0;
+  }
+  .list-pagination .page-jump input {
+    width: 3rem;
+  }
+}

@@ -37,9 +37,6 @@ internal static class McpTarget
             "event_update" or "event_create" => $"primary event={Field("id", "event")}",
             "event_completion" or "event_delete" => $"primary event={Field("id")}",
             "activity_append" or "activity_list" => Field("interactionId"),
-            "routine_create" or "routine_update" => $"routine={Field("id", "routine")}",
-            "run_request" => $"routine={Field("routineId")} run={Field("id")}",
-            "routine_preview" => $"zone={Field("zone")}",
             _ => "",
         };
     }

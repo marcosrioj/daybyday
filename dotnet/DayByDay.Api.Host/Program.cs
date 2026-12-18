@@ -2,7 +2,6 @@ using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Extensions;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Api.Mcp;
-using DayByDay.Automation.Business.Routine.Abstractions;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Tools.Migration.Runners;
 
@@ -44,11 +43,6 @@ internal static class Program
         builder.Services.AddSingleton(machine).AddSingleton(db).AddFeatures().AddWebServices();
 
         var app = builder.Build();
-        await using (var scope = app.Services.CreateAsyncScope())
-        {
-            var routines = scope.ServiceProvider.GetRequiredService<IRoutineNotificationService>();
-            await routines.InitializeDefaults(app.Lifetime.ApplicationStopping);
-        }
 
         app.Use(McpIngress.RouteConnector);
         app.UseRouting();

@@ -39,9 +39,3 @@ export type CalendarWrite = CalendarCreate &
   };
 export type CalendarEvent = CalendarRecord & { kind: "event" };
 export type Entry = Item | CalendarEvent;
-
-export type Routine = Schema["RoutineDto"] & {
-  version: number;
-  kind: "plan" | "weekly" | "review";
-};
-export type Run = Schema["RunDto"];

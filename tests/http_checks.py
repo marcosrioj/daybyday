@@ -90,7 +90,7 @@ if sys.argv[2:] == ["--upgraded"]:
     preserved = request("activity?interactionId=" + previous.read_text())
     assert len(preserved) == 4
     assert request("questions") == {"items": [], "hasMore": False}
-    print("Existing activity survived the two-schema upgrade.")
+    print("Existing activity survived the upgrade.")
 csrf = session["csrf"]
 local = {"Cookie": "__Host-Anti=" + csrf, "X-CSRF": csrf}
 for route in (
@@ -98,10 +98,11 @@ for route in (
     "planning/google-tasks",
     "planning/google-tasks/occurrences?from=2026-01-01&to=2026-01-02",
     "activity",
-    "automation/routines",
     "openapi/v1.json",
 ):
     request(route)
+for path in ("automation/routines", "automation/runs"):
+    request(path, 404)
 for target, incomplete in (
     ("calendar", {"etag": '"event"'}),
     ("google-tasks", {"etag": '"task"', "listId": "list", "completed": True}),
@@ -125,8 +126,6 @@ access = {
         "planning:read",
         "activity:read",
         "activity:write",
-        "automation:read",
-        "automation:write",
         "knowledge:read",
         "knowledge:write",
     ],
@@ -141,7 +140,8 @@ invoke("task_delete", status=403)
 invoke("event_delete", status=403)
 invoke("task_completion", status=403)
 invoke("event_completion", status=403)
-invoke("routine_create", status=422)
+for retired in ("routines_list", "runs_list", "routine_create", "run_request"):
+    invoke(retired, status=403)
 occurrences = invoke("task_occurrences", {"from": "2026-01-01", "to": "2026-01-02"})
 assert not occurrences.get("isError")
 result = invoke("tasks_list", {"detail": "Read the disposable task list."})
@@ -154,8 +154,6 @@ result = invoke(
 assert not result.get("isError")
 history = invoke("activity_list", {"interactionId": interaction})
 assert "Confirmed the account is disconnected." in json.dumps(history)
-routines = invoke("routines_list")
-assert "Plan my day" in json.dumps(routines)
 endpoint = "activity?interactionId=" + interaction
 bearer = {"Authorization": "Bearer " + key}
 request("activity", 403, {"interactionId": interaction, "detail": "No CSRF."})

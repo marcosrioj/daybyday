@@ -1,39 +1,54 @@
-import type { ReactNode } from "react";
-import { ChildListPagination, ListPagination, useListPage } from "../../shared/ui/list-controls";
+import { Fragment, type ReactNode } from "react";
+import {
+  ListPagination,
+  useListPage,
+  usePageSize,
+  type ListName,
+} from "../../shared/ui/pagination";
 import { Rows, type ResultsProps } from "./rows";
 
 // Page through the filtered results in memory. Search text stays out of URLs.
-export function Results({ items, open, today }: ResultsProps) {
-  return <Paged items={items}>{(slice) => <Rows items={slice} today={today} open={open} />}</Paged>;
+export function Results({
+  items,
+  open,
+  today,
+  name = "search",
+}: ResultsProps & { name?: "search" | "today" }) {
+  return (
+    <Paged
+      name={name}
+      label={name === "today" ? "Today’s task pages" : "Search pages"}
+      items={items}
+    >
+      {(slice) => <Rows items={slice} today={today} open={open} />}
+    </Paged>
+  );
 }
 
 export function Paged<T>({
   items,
-  child,
+  name,
+  label,
   children,
 }: {
   items: T[];
-  child?: { size: number; resize: (size: number) => void };
+  name: ListName;
+  label?: string;
   children: (slice: T[], page: number) => ReactNode;
 }) {
-  const { rows, page, pages, change, target } = useListPage(items, "", child?.size);
+  const preference = usePageSize(name);
+  const { rows, page, change, target } = useListPage(items, "", preference.size);
   return (
     <section className="results" tabIndex={-1} ref={target}>
-      {children(rows, page)}
-      {child ? (
-        <ChildListPagination
-          page={page}
-          size={child.size}
-          total={items.length}
-          change={change}
-          resize={(size) => {
-            child.resize(size);
-            change(1);
-          }}
-        />
-      ) : (
-        <ListPagination page={page} pages={pages} change={change} />
-      )}
+      <Fragment key={preference.size}>{children(rows, page)}</Fragment>
+      <ListPagination
+        label={label}
+        count={rows.length}
+        page={page}
+        total={items.length}
+        change={change}
+        preference={preference}
+      />
     </section>
   );
 }

@@ -1,6 +1,6 @@
 # ChatGPT with a personal plan
 
-The integration runs as a standalone test on your computer. The local app has no persistent ChatGPT connection and the application has no inference worker. The CLI can list models and request a suggested order for two synthetic tasks. It never reads your tasks.
+The integration runs as a standalone test on your computer. The local app has no persistent ChatGPT connection. The CLI can list models and request a suggested order for two synthetic tasks. It never reads your tasks.
 
 ## Test your account on the host
 
@@ -32,4 +32,4 @@ The CLI uses the [Responses API and official model catalogue](https://developers
 - For `plan_disabled`, check usage permissions, eligibility, workspace policy and ChatGPT consent. For `quota`, review the app and plan limits. See [error handling and recovery](https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery). Usage may incur costs.
 - To disconnect, close the process and remove DayByDay access in ChatGPT connection settings. Revoke access manually if the CLI cannot confirm revocation. Deleting the local file loses the receipt and registration binding while leaving provider access intact.
 
-Run `dotnet test tests/DayByDay.Tools.Test.Integrations -c Release` to check the loopback callback, port collisions, replay, signatures, nonces, effort selection, private receipts, partial responses, quota handling and refusal fixtures. These tests use synthetic data. No live sign-in or generation took place. Remaining work includes model selection and budgets per routine, multiple accounts, real data integration, configurable retention, a worker and a durable history of all attempts.
+Run `dotnet test tests/DayByDay.Tools.Test.Integrations -c Release` to check the loopback callback, port collisions, replay, signatures, nonces, effort selection, private receipts, partial responses, quota handling and refusal fixtures. These tests use synthetic data. No live sign-in or generation took place. The CLI keeps the latest receipt for a single registration.

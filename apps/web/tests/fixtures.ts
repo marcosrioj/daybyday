@@ -126,19 +126,6 @@ export async function fixtures(context: BrowserContext, connected = true, config
       };
       return ok(item.id);
     }
-    if (path === "/api/automation/routines")
-      return ok([
-        {
-          id: "routine-test",
-          name: "Plan my day",
-          kind: "plan",
-          zone: "America/Vancouver",
-          cron: "0 8 * * *",
-          paused: true,
-          version: 1,
-          nextUtc: [],
-        },
-      ]);
     return ok([]);
   });
 }

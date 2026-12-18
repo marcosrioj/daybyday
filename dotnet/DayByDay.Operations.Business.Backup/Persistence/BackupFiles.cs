@@ -48,8 +48,6 @@ internal sealed class BackupFiles(string root, TimeProvider clock)
             source,
             snapshot.Questions.Length,
             snapshot.Tags.Length,
-            snapshot.Routines.Length,
-            snapshot.Runs.Length,
             snapshot.Activity.Length
         );
         var entry = new Entry(summary, Convert.ToHexString(SHA256.HashData(data)));

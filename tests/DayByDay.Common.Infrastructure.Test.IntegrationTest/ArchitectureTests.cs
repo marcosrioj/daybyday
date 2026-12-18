@@ -140,7 +140,7 @@ public sealed class ArchitectureTests
             Assert.DoesNotMatch(directDatabaseCall, File.ReadAllText(file));
         }
 
-        foreach (var module in new[] { "Security", "Automation", "Knowledge" })
+        foreach (var module in new[] { "Security", "Knowledge" })
         {
             var folder = Path.Combine(Source, $"DayByDay.{module}.Common.Persistence", "Migrations");
             Assert.True(File.Exists(Path.Combine(folder, $"{module}DbContextModelSnapshot.cs")));
@@ -169,7 +169,7 @@ public sealed class ArchitectureTests
         {
             var name = feature.GetName().Name!;
             Assert.Contains(name, references);
-            Assert.Matches(@"^DayByDay\.\w+(\.Worker)?\.Business\.\w+$", name);
+            Assert.Matches(@"^DayByDay\.\w+\.Business\.\w+$", name);
             Assert.NotNull(feature.GetType(name + ".Extensions.ServiceCollectionExtensions"));
             Assert.DoesNotContain(feature.GetTypes(), type =>
                 type.Name.EndsWith("Dto", StringComparison.Ordinal)
@@ -189,11 +189,6 @@ public sealed class ArchitectureTests
             foreach (var reference in project.Descendants("ProjectReference"))
             {
                 var target = reference.Attribute("Include")!.Value;
-                if (name.Contains(".Planning."))
-                {
-                    Assert.DoesNotContain(".Automation.", target);
-                }
-
                 if (
                     name.Contains(".Models.")
                     || name.Contains(".Common.Domain.")
@@ -304,12 +299,6 @@ public sealed class ArchitectureTests
                     method.GetCustomAttributes<ProducesResponseTypeAttribute>(),
                     attribute => attribute.StatusCode is >= 200 and < 300
                 );
-                // These POSTs return a preview.
-                if ((controller.Name, route.Template) is ("RoutineController", "preview"))
-                {
-                    continue;
-                }
-
                 Assert.Contains(response.Type, Simple);
                 if (response.StatusCode is 201 or 202)
                 {
@@ -385,17 +374,13 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
-    public void OnlyServiceLayerStartsFeatureSpansAndWorkersUseProcessors()
+    public void OnlyServiceLayerStartsFeatureSpansAndNoBackgroundServicesAreRegistered()
     {
+        Assert.DoesNotContain(new ServiceCollection().AddFeatures(), registration =>
+            registration.ServiceType == typeof(IHostedService)
+        );
         foreach (var type in Features.SelectMany(a => a.GetTypes()).Where(t => t.IsClass && !t.IsNested))
         {
-            if (type.IsAssignableTo(typeof(BackgroundService)))
-            {
-                var code = File.ReadAllText(FileFor(type));
-                Assert.Contains("ProcessorService>", code);
-                Assert.DoesNotContain("Npgsql", code);
-                Assert.DoesNotContain(".Send(", code);
-            }
             if (type.Namespace?.EndsWith(".Service", StringComparison.Ordinal) != true)
             {
                 continue;

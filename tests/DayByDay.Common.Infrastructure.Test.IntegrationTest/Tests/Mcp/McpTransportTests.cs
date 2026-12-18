@@ -3,8 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Api.Mcp;
-using DayByDay.Automation.Business.Routine.Abstractions;
-using DayByDay.Automation.Business.Run.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Knowledge.Business.Question.Abstractions;
@@ -46,8 +44,6 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         builder.Services.AddSingleton<IActivityService>(activity);
         builder.Services.AddSingleton<IGoogleTasksService>(tasks);
         builder.Services.AddSingleton<ICalendarService>(calendar);
-        builder.Services.AddSingleton<IRunService>(_ => throw new NotSupportedException());
-        builder.Services.AddSingleton<IRoutineService>(_ => throw new NotSupportedException());
         builder.Services.AddSingleton<IQuestionService>(questions);
         builder.Services.AddDayByDayMcp();
         app = builder.Build();

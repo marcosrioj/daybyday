@@ -11,13 +11,15 @@ Both formats contain private plaintext. Keep a copy on a separate private device
 
 ## Restore from Settings
 
-Use the [installed workspace](https://localhost:7443/) with Docker running. The Vite demo has no database. Open **Settings → Backups**. Choose **Create backup**, then **Download** on the new row. This saves the six application tables, including versioned questions, ordered tag associations, schedules, run history and the activity log with linked details. The database schema, grants and migration history stay with the installation. Earlier version 1 files still load. Files containing field comparisons require a release with [activity changes](../backend/tools/migration-tool.md#activity-changes) support.
+Use the [installed workspace](https://localhost:7443/) with Docker running. The Vite demo has no database. Open **Settings → Backups**. Choose **Create backup**, then **Download** on the new row. This saves versioned questions and answers, tags, their order on each question and the activity log with linked details. The database schema, grants and migration history stay with the installation.
+
+New manual backups and safety copies use archive version 2. You can still upload, download and restore version 1 copies. DayByDay preserves the original file and checksum, including data from retired features. The restore uses only questions, answers, tags, links and activity. Keep older files private. To transfer just the current records, create a new backup after verifying the restore.
 
 1. Choose an existing row or use **Upload backup** to import a trusted `.daybyday.json` file from another installation. DayByDay verifies the file format, version, checksum, fields and relationships before saving it. Uploading creates a separate copy and leaves the current records intact. PostgreSQL archives and SQL scripts require separate tools.
 2. Finish edits and stop automated clients temporarily. Select **Restore**, check the original date and record counts, type `RESTORE` and choose **Restore database**. This replaces the full local collection, including the activity log. It does not merge changes.
 3. DayByDay validates the saved file again. It creates a **Safety copy** before replacing the records in one database transaction. A failed safety copy prevents replacement. If a later write fails, PostgreSQL rolls back the transaction. A completed safety copy remains in the list even if restoration failed.
-4. Refresh other open tabs and check **Questions**, **Activity** and **Runs**. Review restored routines before enabling them. Restored schedules are paused and queued runs are cancelled so pending work cannot replay. This also applies when returning to a safety copy.
-5. To undo a restore, check the date of the **Safety copy** taken immediately before it and restore that entry. This creates a new safety copy of the current data. Restart automation clients after reviewing the restored records and their access.
+4. Refresh other open tabs and check **Questions** and **Activity**. Confirm the expected answers, tags and recent interactions.
+5. To undo a restore, check the date of the **Safety copy** taken immediately before it and restore that entry. This creates a new safety copy of the current data. Restart MCP clients after reviewing the restored records and their access.
 
 ### Storage and troubleshooting
 
@@ -29,7 +31,7 @@ Use the [installed workspace](https://localhost:7443/) with Docker running. The 
 
 ## Start a new database
 
-For a previous release that used a passphrase, first use that release's backup and verification procedure. Save access to the earlier checkout, configuration, database and any recovery material. Starting over **does not import** earlier routines, run history, local planning records, credentials or MCP keys. Google Tasks and Google Calendar remain with Google.
+For a previous release that used a passphrase, first use that release's backup and verification procedure. Save access to the earlier checkout, configuration, database and any recovery material. Starting over **does not import** earlier local records, credentials or MCP keys. Google Tasks and Google Calendar remain with Google.
 
 ```sh
 ./setup.sh --recreate
@@ -37,13 +39,13 @@ For a previous release that used a passphrase, first use that release's backup a
 
 Enter the Google owner address, review the prompt and type `RECREATE` only when you intend to start fresh. The installer stages a private configuration and builds both images before stopping services. It renames the old configuration to a sibling folder with suffix `.previous-<old-project>`, keeps the old PostgreSQL volume offline and creates a new Compose project. Only the local HTTPS files and a configured Docker connector carry over. Settings backups stay in the archived installation directory. Download any required copies before recreation. **No MCP key is issued automatically.** Open local Settings to reconnect Google and enable the needed MCP scopes.
 
-After a normal installation, use `./setup.sh` without recreation for routine updates. A missing volume can mean the wrong Docker context. Check `docker context show` and the original installation location before continuing. Never run `docker volume prune` during recovery.
+After a normal installation, use `./setup.sh` without recreation for subsequent updates. A missing volume can mean the wrong Docker context. Check `docker context show` and the original installation location before continuing. Never run `docker volume prune` during recovery.
 
 ## Export a current database
 
-Run `./daybyday backup` with PostgreSQL running. The CLI streams a custom PostgreSQL dump to a private temporary file, checks its catalogue with `pg_restore --list` and publishes it under `DAY_HOME/exports`. The default home is `$HOME/.local/share/daybyday`. The export includes the three schemas, migration histories, questions, answers, tags, routines, runs and activity. The export excludes live Google records and grants, the MCP key, local HTTPS material and the tunnel token. Restoring a format 2 export with only the two original schemas creates an empty Knowledge schema. Exports with the earlier tag arrays [upgrade automatically](../backend/tools/migration-tool.md#convert-existing-question-tags).
+Run `./daybyday backup` with PostgreSQL running. The CLI streams a custom PostgreSQL dump to a private temporary file, checks its catalogue with `pg_restore --list` and publishes it under `DAY_HOME/exports`. The default home is `$HOME/.local/share/daybyday`. The export includes the Security and Knowledge schemas, migration histories, questions, answers, tags and activity. It also retains any [inactive schema from an earlier release](../backend/tools/migration-tool.md#upgrade-and-recovery-guarantees). The export excludes live Google records and grants, the MCP key, local HTTPS material and the tunnel token. Restoring a format 2 export from before Questions were introduced creates an empty Knowledge schema. Exports with the earlier tag arrays [upgrade automatically](../backend/tools/migration-tool.md#convert-existing-question-tags).
 
-**These exports are plaintext and manual.** Keep copies on a private, access-controlled device, set files to 0600 and folders to 0700, and exclude them from sync. There is no automatic retention. The older scheduled backup worker, encrypted backup pairs, OneDrive transfer and recovery kit are outside this release. A catalogue check alone cannot prove that a dump can be restored.
+**These exports are plaintext and manual.** Keep copies on a private, access-controlled device, set files to 0600 and folders to 0700, and exclude them from sync. There is no automatic retention. The application does not encrypt or transfer exports to OneDrive. A catalogue check alone cannot prove that a dump can be restored.
 
 ## Isolated restore drill
 
@@ -58,10 +60,10 @@ export DAY_HOME="$HOME/.local/share/daybyday-restored"
 
 The restore command refuses an existing destination. It initializes a separate project, restores in a single transaction, applies the restricted EF migration and grants, stops the database and prints the new local CA fingerprint. No app, credentials or connector are activated. For a synthetic rehearsal use [the local drill](../execution-guide.md#disposable-compose-drill).
 
-Before using the restored installation, stop the original project from a shell with the original `DAY_HOME`. In the new shell run `./daybyday up`, [trust its CA](README.md#trust-https) and check Questions, routines and activity locally. Review enabled schedules before connecting Google. Generate a new MCP key only when needed. Set the chosen `DAY_HOME` in future shells. To switch back, run `./daybyday down` in the restored shell before restarting the original project.
+Before using the restored installation, stop the original project from a shell with the original `DAY_HOME`. In the new shell run `./daybyday up`, [trust its CA](README.md#trust-https) and check **Questions** and **Activity** locally before connecting Google. Generate a new MCP key only when needed. Set the chosen `DAY_HOME` in future shells. To switch back, run `./daybyday down` in the restored shell before restarting the original project.
 
 ## Return to the previous release
 
-To return to the array-based Questions release, stop the upgraded services and use the earlier checkout (`92c1e8b`) and its build to [restore the pre-upgrade export separately](#isolated-restore-drill). Changes since that export will be absent. Do not run earlier binaries on the upgraded volume.
+Stop the upgraded services and use the checkout and build that created the pre-upgrade export to [restore it separately](#isolated-restore-drill). For example, use `92c1e8b` for an export from that array-based Questions release. Changes since that export will be absent. Do not run earlier binaries on the upgraded volume.
 
 For rollback after a full recreation, stop the new project first. Preserve its directory under a different name. Return the archived configuration to its original path, including its original project name. Use the matching earlier checkout, tools and images to start the previous database. The earlier release may require its original credentials. Never attach the new application to the old volume or import old dumps into the new schema. After rollback, check whether external services still reflect actions taken by the newer release. An offline volume and its matching configuration are sensitive. Keep them private until you have confirmed which installation to retain.

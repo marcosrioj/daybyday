@@ -3,7 +3,6 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 namespace DayByDay.Operations.Business.Backup.Persistence;
 
 // The single host must not replace an activity while a provider call is in flight.
-// The scheduler is serialized separately by the Automation transaction lock.
 public sealed class BackupGate
 {
     private readonly Lock sync = new();

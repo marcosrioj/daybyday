@@ -4,7 +4,7 @@ select,
 textarea {
   min-width: 0;
   font: inherit;
-  font-size: 0.875rem;
+  font-size: 0.9rem;
 }
 button {
   display: inline-flex;
@@ -14,11 +14,11 @@ button {
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--control-outline);
-  border-radius: 6px;
-  font-weight: 550;
+  border-radius: 8px;
+  font-weight: 740;
   line-height: 1.35;
   min-height: var(--portal-control-height);
-  padding: 8px 14px;
+  padding: 10px 16px;
   text-align: center;
   cursor: pointer;
   transition:
@@ -90,8 +90,8 @@ select:disabled {
 label,
 legend {
   color: var(--ink);
-  font-weight: 550;
-  font-size: 0.875rem;
+  font-weight: 700;
+  font-size: 0.9rem;
 }
 label {
   display: block;
@@ -105,12 +105,12 @@ select,
 textarea {
   width: 100%;
   min-width: 0;
-  font-weight: 400;
+  font-weight: 520;
   background: var(--field);
   color: var(--ink);
   padding: 8px 12px;
   border: 1px solid var(--control-outline);
-  border-radius: 6px;
+  border-radius: 8px;
   line-height: 1.4;
   min-height: var(--portal-control-height);
 }
@@ -167,36 +167,11 @@ summary {
   cursor: pointer;
   color: var(--hover);
   font-size: 0.91rem;
-  font-weight: 550;
+  font-weight: 700;
 }
 details[open] > * + * {
   margin-top: 16px;
 }
-.table-wrap {
-  overflow-x: auto;
-}
-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.87rem;
-  text-align: left;
-}
-caption {
-  text-align: left;
-  padding-bottom: 12px;
-}
-th,
-td {
-  padding: 14px 12px;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  vertical-align: top;
-  overflow-wrap: normal;
-}
-thead {
-  background: var(--soft);
-}
-
 .check {
   display: flex;
   gap: 10px;
@@ -262,7 +237,7 @@ thead {
   min-height: 36px;
   padding: 6px 12px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 8px;
   font-size: 0.86rem;
   color: var(--muted);
 }
@@ -307,11 +282,13 @@ thead {
   align-items: center;
   color: light-dark(#414854, #d3dbea);
   background: light-dark(#f0f2f7, #303949);
-  font-size: 0.75rem;
-  font-weight: 550;
+  width: fit-content;
+  align-self: flex-start;
+  font-size: 0.78rem;
+  font-weight: 760;
   padding: 3px 8px;
   gap: 5px;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 .badge.green {
   background: light-dark(#e5f7ef, #143b31);
@@ -330,10 +307,6 @@ thead {
   color: light-dark(#1f5194, #b3d7ff);
 }
 
-.badge {
-  width: fit-content;
-  align-self: flex-start;
-}
 h2 .badge {
   align-self: center;
   font-family: var(--body);
@@ -341,7 +314,7 @@ h2 .badge {
 }
 .notice {
   color: light-dark(#743b11, #ffd59d);
-  font-size: 0.875rem;
+  font-size: 0.9rem;
   background: light-dark(#fff7e5, #392b1c);
   border-radius: 9px;
   padding: 13px 16px;
@@ -352,10 +325,6 @@ h2 .badge {
   margin-right: 0.5em;
 }
 
-.skeleton {
-  color: var(--muted);
-  padding: 24px;
-}
 .undo {
   position: fixed;
   right: 24px;
@@ -457,7 +426,7 @@ button.context-trigger svg.lucide {
   color: var(--ink);
   padding: 9px 12px;
   max-width: min(20rem, calc(100vw - 24px));
-  font: 400 0.8125rem/1.55 var(--body);
+  font: 500 0.875rem/1.5 var(--body);
   text-wrap: pretty;
   pointer-events: none;
 }
@@ -474,6 +443,7 @@ button.context-trigger svg.lucide {
   color: var(--muted);
 }
 .skeleton {
+  color: var(--muted);
   padding: 18px;
   display: grid;
   gap: 16px;

@@ -3,18 +3,6 @@
     <Project Path="dotnet/DayByDay.Api.Mcp/DayByDay.Api.Mcp.csproj" />
     <Project Path="dotnet/DayByDay.Api.Host/DayByDay.Api.Host.csproj" />
   </Folder>
-  <Folder Name="/Automation/" />
-  <Folder Name="/Automation/Business/">
-    <Project Path="dotnet/DayByDay.Automation.Business.Routine/DayByDay.Automation.Business.Routine.csproj" />
-    <Project Path="dotnet/DayByDay.Automation.Business.Run/DayByDay.Automation.Business.Run.csproj" />
-  </Folder>
-  <Folder Name="/Automation/Common/" />
-  <Folder Name="/Automation/Common/Domain/">
-    <Project Path="dotnet/DayByDay.Automation.Common.Domain/DayByDay.Automation.Common.Domain.csproj" />
-  </Folder>
-  <Folder Name="/Automation/Common/Persistence/">
-    <Project Path="dotnet/DayByDay.Automation.Common.Persistence/DayByDay.Automation.Common.Persistence.csproj" />
-  </Folder>
   <Folder Name="/Common/" />
   <Folder Name="/Common/EntityFramework/" />
   <Folder Name="/Common/EntityFramework/Core/">
@@ -40,7 +28,6 @@
     <Project Path="dotnet/DayByDay.Knowledge.Common.Persistence/DayByDay.Knowledge.Common.Persistence.csproj" />
   </Folder>
   <Folder Name="/Models/">
-    <Project Path="dotnet/DayByDay.Models.Automation/DayByDay.Models.Automation.csproj" />
     <Project Path="dotnet/DayByDay.Models.Knowledge/DayByDay.Models.Knowledge.csproj" />
     <Project Path="dotnet/DayByDay.Models.Operations/DayByDay.Models.Operations.csproj" />
     <Project Path="dotnet/DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />

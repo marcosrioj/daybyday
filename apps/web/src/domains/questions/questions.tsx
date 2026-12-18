@@ -2,11 +2,11 @@ import {
   ListFilters,
   ListFilterField,
   ListTable,
-  ListPagination,
   ListResultSummary,
   ListRow,
 } from "../../shared/ui/list-controls";
-import { useRef, useState } from "react";
+import { ListPagination, usePageSize, usePageTarget } from "../../shared/ui/pagination";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, ListFilter, MessagesSquare, Plus, RefreshCw, Tags, X } from "lucide-react";
 import { useRoute, useReviewRoute } from "../../shared/lib/route";
@@ -22,7 +22,6 @@ import { TagLookup } from "./tag-lookup";
 import { QuestionDialog, QuestionEditor } from "./editor";
 import { BulkTags } from "./bulk-tags";
 
-const limit = 25;
 const initial = { search: "", tag: "", unanswered: false };
 export function QuestionsPage({
   tag = "",
@@ -34,6 +33,8 @@ export function QuestionsPage({
   const { api } = useSession();
   const cache = useQueryClient();
   const [filters, setFilters] = useState({ ...initial, tag, search: initialSearch });
+  const preference = usePageSize("questions");
+  const limit = preference.size;
   const [page, setPage] = useState(0);
   const {
     path: [action, id],
@@ -41,7 +42,7 @@ export function QuestionsPage({
   } = useRoute();
   const [tagging, setTagging] = useReviewRoute<Question[]>("tags");
   const [order, setOrder] = useState("latest");
-  const results = useRef<HTMLHeadingElement>(null);
+  const { target: results, navigate: changePage } = usePageTarget<HTMLHeadingElement>(setPage);
   const completion = questionSearch(filters.search);
   const search = useSearchTerm(completion?.prefix ?? filters.search);
   const params = { ...filters, search, offset: limit * page, limit };
@@ -52,13 +53,15 @@ export function QuestionsPage({
     refetchInterval: 15_000,
   });
   const items = [...(query.data?.items ?? [])];
+  if (page && query.isSuccess && !items.length) setPage(0);
   if (order === "name") items.sort((a, b) => a.question.localeCompare(b.question, "en-CA"));
   if (order === "unanswered") items.sort((a, b) => Number(!!a.answer) - Number(!!b.answer));
   const typing = search !== (completion?.prefix ?? filters.search).trim();
   const selection = useRowSelection(
     typing || query.isError ? [] : items,
-    JSON.stringify([filters, page, order]),
+    JSON.stringify([filters, page, limit, order]),
     (row) => row.id + ":" + row.version,
+    25,
   );
   const filtered = !!(filters.search || filters.tag || filters.unanswered);
   function change(update: Partial<typeof initial>) {
@@ -67,10 +70,6 @@ export function QuestionsPage({
   }
   function selectTag(tag: string) {
     change({ tag: filters.tag === tag ? "" : tag });
-    results.current?.focus();
-  }
-  function changePage(next: number) {
-    setPage(next);
     results.current?.focus();
   }
   function close() {
@@ -204,7 +203,7 @@ export function QuestionsPage({
                         <RowCheck
                           label={"Select " + item.question}
                           checked={selection.has(item)}
-                          disabled={typing}
+                          disabled={typing || (selection.full && !selection.has(item))}
                           onChange={() => selection.toggle(item)}
                         />
                         <button
@@ -240,7 +239,9 @@ export function QuestionsPage({
             <ListPagination
               label="Question pages"
               page={page + 1}
-              more={query.data?.hasMore}
+              more={!!query.data?.hasMore}
+              count={items.length}
+              preference={preference}
               change={(next) => changePage(next - 1)}
             />
           </State>

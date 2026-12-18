@@ -55,10 +55,7 @@ function Preferences() {
       <section className="panel">
         <div>
           <h2>Dates and times</h2>
-          <p>
-            This browser displays events and activity in your selected time zone. Each routine keeps
-            its own time zone.
-          </p>
+          <p>This browser displays events and activity in your selected time zone.</p>
         </div>
         <div className="grid">
           <TimeZoneField

@@ -8,15 +8,14 @@ The [solution](../../DayByDay.slnx) groups projects by module and responsibility
 
 For example, `Planning/Business` contains [DayByDay.Planning.Business.TaskItem.csproj](../../dotnet/DayByDay.Planning.Business.TaskItem/DayByDay.Planning.Business.TaskItem.csproj). The [host](../../dotnet/DayByDay.Api.Host/Program.cs) in `Api` configures the server and the HTTP and MCP adapters. The [composition root](../../dotnet/DayByDay.Api.Host/Extensions/ServiceCollectionExtensions.cs) registers each feature through its `Add*Business()` method and adds the feature assemblies to MVC for controller discovery.
 
-The `Api` folder also contains [DayByDay.Api.Mcp](../../dotnet/DayByDay.Api.Mcp). Its tools and resources call the Planning, Knowledge, Security and Automation service interfaces. Keep validation, concurrency and persistence in the owning features. For a new MCP operation, define the required [scope and tool contract](../integrations/mcp.md#permission-scopes), enforce it on the server and test both authorized and denied requests.
+The `Api` folder also contains [DayByDay.Api.Mcp](../../dotnet/DayByDay.Api.Mcp). Its tools call the Planning, Knowledge and Security service interfaces. Keep validation, concurrency and persistence in the owning features. For a new MCP operation, define the required [scope and tool contract](../integrations/mcp.md#permission-scopes), enforce it on the server and test both authorized and denied requests.
 
-| Solution folder       | Feature projects                                                                                                                    | Responsibilities                                                                                    |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `Operations/Business` | [Backup](../../dotnet/DayByDay.Operations.Business.Backup)                                                                          | Coordinate local snapshots, file validation and recovery through the three owning EF Core contexts. |
-| `Knowledge/Business`  | [Question](../../dotnet/DayByDay.Knowledge.Business.Question)                                                                       | Validate questions and answers, normalize tags, search, count and reconcile versions.               |
-| `Planning/Business`   | [TaskItem](../../dotnet/DayByDay.Planning.Business.TaskItem)                                                                        | Validate and apply Google Tasks and Calendar operations.                                            |
-| `Automation/Business` | [Routine](../../dotnet/DayByDay.Automation.Business.Routine) and [Run](../../dotnet/DayByDay.Automation.Business.Run)               | Preview schedules, process requests and read run history.                                           |
-| `Security/Business`   | [Session](../../dotnet/DayByDay.Security.Business.Session) and [activity](../../dotnet/DayByDay.Security.Business.Session/Activity) | Manage Google consent, local CSRF state, MCP keys and interaction history.                          |
+| Solution folder       | Feature projects                                                                                                                    | Responsibilities                                                                        |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `Operations/Business` | [Backup](../../dotnet/DayByDay.Operations.Business.Backup)                                                                          | Coordinate local snapshots, file validation and recovery through both EF Core contexts. |
+| `Knowledge/Business`  | [Question](../../dotnet/DayByDay.Knowledge.Business.Question)                                                                       | Validate questions and answers, normalize tags, search, count and reconcile versions.   |
+| `Planning/Business`   | [TaskItem](../../dotnet/DayByDay.Planning.Business.TaskItem)                                                                        | Validate and apply Google Tasks and Calendar operations.                                |
+| `Security/Business`   | [Session](../../dotnet/DayByDay.Security.Business.Session) and [activity](../../dotnet/DayByDay.Security.Business.Session/Activity) | Manage Google consent, local CSRF state, MCP keys and interaction history.              |
 
 Within a module, `Common/Domain` holds shared rules and `Common/Persistence` owns the EF Core context, entities, configurations, migrations and model snapshot. [Common/EntityFramework/Core](../../dotnet/DayByDay.Common.EntityFramework.Core) holds the shared context base and PostgreSQL function mappings. The top-level `Models` folder groups contracts by module. `Common/Infrastructure` contains shared error handling and telemetry. [DayByDay.Common.Infrastructure.Test.IntegrationTest](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest) lives in `Common/Infrastructure/Test/IntegrationTest` and [DayByDay.Tools.Test.Integrations](../../tests/DayByDay.Tools.Test.Integrations) lives in `Tools/Test`. `Solution Items` exposes shared build files, Docker configuration and documentation.
 
@@ -38,18 +37,13 @@ The [architecture tests](../../tests/DayByDay.Common.Infrastructure.Test.Integra
 - [Persistence](../../dotnet/DayByDay.Knowledge.Business.Question/Persistence) coordinates question writes and updates tag links.
 - [Projections](../../dotnet/DayByDay.Knowledge.Business.Question/Projections) maps stored questions to the read contract.
 - [BusinessRules](../../dotnet/DayByDay.Knowledge.Business.Question/BusinessRules) validates input and search filters. Put pure rules shared across features in `Common.Domain/BusinessRules/<Feature>`.
-- [Evaluation](../../dotnet/DayByDay.Automation.Business.Run/Evaluation/RunEvaluation.cs) calculates the summary for each routine.
 
 ## Writes, reads and persistence
 
-A command returns `Guid`, `bool`, `string` or no value. A Google create returns an external string ID. A routine create returns a UUID. Request updated state separately. Preserve provider etags, stable operation IDs, UTC timestamps and date-only task deadlines. Do not infer local success when Google times out.
+A command returns `Guid`, `bool`, `string` or no value. A Google create returns an external string ID. Creating a question returns a UUID. Request updated state separately. Preserve provider etags, stable operation IDs, UTC timestamps and date-only task deadlines. Do not infer local success when Google times out.
 
 Use an owning EF context for every .NET database operation. Project only the requested fields with `AsNoTracking`, bounded pages and deterministic ordering. [Activity reads](../../dotnet/DayByDay.Security.Business.Session/Activity/Queries/GetActivity/GetActivityQueryHandler.cs) use timestamp and UUID order. The server opens and closes each interaction independently of the remote call. Append follow-up details without rewriting the caller's original account.
 
 ## Change a schema
 
-Use the [migration guide](tools/migration-tool.md). Keep released migrations immutable. The installer upgrades all three active schemas under the migration identity before starting the web app. Review role privileges for every table and field, rehearse installation and restore, and keep version compatibility explicit.
-
-## Local processing
-
-The [scheduler](../../dotnet/DayByDay.Automation.Business.Run/HostedServices/RunScheduler.cs) creates a scope. The [processor](../../dotnet/DayByDay.Automation.Business.Run/Service/RunProcessorService.cs) dispatches one [request](../../dotnet/DayByDay.Automation.Business.Run/Commands/ProcessDueRuns) to handle due work. Preserve cancellation and time limits. Keep provider writes out of the scheduler and avoid putting raw task text in telemetry.
+Use the [migration guide](tools/migration-tool.md). Keep released migrations immutable. The installer upgrades both active schemas under the migration identity before starting the web app. Review role privileges for every table and field, rehearse installation and restore, and keep version compatibility explicit.

@@ -7,6 +7,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
 }
 .panel h2 .lucide {
   color: var(--accent);
@@ -25,9 +26,6 @@
 }
 .quick-add [role="alert"] {
   margin-top: 8px;
-}
-.next-event {
-  color: var(--hover);
 }
 .item-row {
   flex-wrap: nowrap;
@@ -82,13 +80,6 @@
 .meta:empty {
   display: none;
 }
-.flag {
-  gap: 4px;
-}
-.flag .lucide {
-  width: 14px;
-  height: 14px;
-}
 .meta .danger {
   font-weight: 720;
 }
@@ -101,9 +92,9 @@
 .calendar-controls input {
   width: auto;
 }
-@media (min-width: 1280px) {
+@media (min-width: 1024px) {
   .detail {
-    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 620px) {

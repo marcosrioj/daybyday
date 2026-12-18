@@ -3,8 +3,6 @@
     <ProjectReference Include="../DayByDay.Knowledge.Business.Question/DayByDay.Knowledge.Business.Question.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
-    <ProjectReference Include="../DayByDay.Automation.Business.Routine/DayByDay.Automation.Business.Routine.csproj" />
-    <ProjectReference Include="../DayByDay.Automation.Business.Run/DayByDay.Automation.Business.Run.csproj" />
     <ProjectReference Include="../DayByDay.Planning.Business.TaskItem/DayByDay.Planning.Business.TaskItem.csproj" />
     <ProjectReference Include="../DayByDay.Models.Security/DayByDay.Models.Security.csproj" />
     <ProjectReference Include="../DayByDay.Security.Business.Session/DayByDay.Security.Business.Session.csproj" />

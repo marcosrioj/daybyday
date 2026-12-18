@@ -1,7 +1,7 @@
 import { shift } from "../../shared/lib/time";
 import type { CalendarRecord, Item } from "../../shared/types/contracts";
 import { eventsOnDay } from "./calendar";
-import { actionDate } from "./items";
+import { actionDate, isOverdue } from "./items";
 
 export type TaskPeriod = "any" | "overdue" | "today" | "next" | "future" | "undated" | "deadline";
 export type PlanningTarget = { period?: TaskPeriod; calendarDay?: string; upcoming?: boolean };
@@ -13,7 +13,7 @@ export function taskPeriods(items: Item[], today: string) {
     {
       key: "overdue",
       label: "Overdue",
-      matches: (item) => !item.completed && (actionDate(item) ?? "z") < today,
+      matches: (item) => isOverdue(item, today),
     },
     { key: "today", label: "Today", matches: (item) => actionDate(item) === today },
     {

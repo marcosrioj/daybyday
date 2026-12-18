@@ -66,7 +66,7 @@ The [schedule reader](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/Go
 
 ## Disconnect and protect credentials
 
-Choose **Settings → Google → Disconnect Google** and confirm. This removes both local refresh grants, including optional schedule access. The client configuration remains available for reconnection. Existing Google tasks and events stay at Google. Scheduled routines and [MCP clients](mcp.md) lose Google access for subsequent requests. Closing a tab leaves the provider connected.
+Choose **Settings → Google → Disconnect Google** and confirm. This removes both local refresh grants, including optional schedule access. The client configuration remains available for reconnection. Existing Google tasks and events stay at Google. [MCP clients](mcp.md) lose Google access for subsequent requests. Closing a tab leaves the provider connected.
 
 The host stores the permitted address in `DAY_HOME/app/owner-email`. The [grant store](../../dotnet/DayByDay.Api.Host/Configuration/GoogleGrantStore.cs) uses `DAY_HOME/google/google-client.json` for the client and `DAY_HOME/google/google-refresh.json` for the refresh token and account identifiers. Docker mounts this private folder at `/run/google`. Optional schedule access uses separate `google-occurrences-client.json` and `google-occurrences-refresh.json` files in that folder. **All credential files contain plaintext secrets.** Keep their permissions at `0600` and the directory at `0700`. Use disk encryption, keep the files out of cloud sync and never share a client JSON, callback URL, authorization code or token.
 

@@ -7,7 +7,7 @@ import uuid
 
 
 def check_rollback(request, restore, confirmation, local, interaction, history, root):
-    # Fail at the last insert after all six tables have been cleared in the transaction.
+    # Fail at the last insert after all four tables have been cleared in the transaction.
     if os.environ.get("PGHOST") != str(root) or not (root / "data/postmaster.pid").is_file():
         raise SystemExit("The rollback test requires the disposable socket.")
 
@@ -30,11 +30,10 @@ def check_rollback(request, restore, confirmation, local, interaction, history, 
         permissions("GRANT INSERT ON security.activity TO dayapp")
     assert request("questions")["items"] == []
     assert request(interaction) == history
-    assert any(not row["paused"] for row in request("automation/routines"))
 
 
 def check_backups(request, local, bearer, interaction, root):
-    # Every run starts with a clean question collection, including after the two-schema upgrade.
+    # Every run starts with a clean question collection, including after the upgrade.
     draft = {
         "question": "When should we plan?",
         "answer": "Friday afternoon",
@@ -47,10 +46,7 @@ def check_backups(request, local, bearer, interaction, root):
     expected = [request(first), request(second)]
     links = request("questions/tags")
     history = request(interaction)
-    routine = request("automation/routines")[0]
-    schedule = "automation/routines/" + routine["id"]
-    request(schedule, 200, {**routine, "paused": False}, method="PUT", **local)
-    change = request("activity?source=web&action=routine_update&changesOnly=true")[0]
+    change = request("activity?source=web&action=question_update&changesOnly=true")[0]
     change_path = "activity?interactionId=" + change["id"]
     fields = request(change_path)[0]["changes"]
     assert fields and change["hasChanges"]
@@ -73,7 +69,9 @@ def check_backups(request, local, bearer, interaction, root):
     saved = page["items"][0]
     assert saved["id"] == original and saved["source"] == "manual"
     assert saved["questions"] == 2 and saved["tags"] == 2
-    assert saved["activity"] >= len(history) and saved["routines"] >= 1
+    assert saved["activity"] >= len(history)
+    for retired in ("routines", "runs"):
+        assert retired not in saved and retired not in payload["data"]
     assert saved["sizeBytes"] == len(archive)
 
     # Reject malformed or changed archives without saving them or touching the database.
@@ -112,7 +110,6 @@ def check_backups(request, local, bearer, interaction, root):
     assert request("questions/tags") == links
     assert request(interaction) == history
     assert request(change_path)[0]["changes"] == fields
-    assert all(item["paused"] for item in request("automation/routines"))
 
     # Roll back from the safety copy and confirm machine credentials were left alone.
     request(f"backups/{safety}/restore", 200, confirmation, **local)

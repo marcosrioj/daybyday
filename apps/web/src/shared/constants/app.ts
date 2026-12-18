@@ -7,8 +7,6 @@ export const pages = [
   "tasks",
   "calendar",
   "questions",
-  "routines",
-  "runs",
   "activity",
   "settings",
 ] as const;

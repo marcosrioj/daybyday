@@ -1,5 +1,6 @@
 @import "tailwindcss" source(none);
-@import "@fontsource-variable/host-grotesk";
+@import "@fontsource-variable/manrope";
+@import "@fontsource-variable/sora";
 @import "controls.css";
 @import "layouts.css";
 @import "navigation.css";
@@ -15,43 +16,44 @@
 @import "portal-forms.css";
 @source "..";
 
-/* Querify Portal palette. Small text and filled actions use stronger contrast. */
+@font-face {
+  font-family: Rubik;
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url("@fontsource-variable/rubik/files/rubik-latin-wght-normal.woff2") format("woff2");
+}
 :root {
   color-scheme: light dark;
-  --brand: light-dark(oklch(59.6% 0.139 158.8), var(--color-emerald-400));
-  --canvas: light-dark(#fcfcfa, #0a0e14);
-  --surface: light-dark(#ffffff, #10151c);
-  --field: light-dark(#ffffff, #141a22);
-  --ink: light-dark(#0b121a, #f2f5f8);
-  --muted: light-dark(#555f6b, #a2acb9);
-  --soft: light-dark(#f2f5f8, #191e26);
-  --line: light-dark(#dfe4ea, #303743);
-  --control-outline: light-dark(#d6dce3, #37404c);
-  --selected: light-dark(#dcf7e7, #103326);
-  --selected-ink: light-dark(#00623f, #80e9be);
-  --accent: light-dark(#057149, #64dfac);
-  --hover: light-dark(#005839, #8df3cc);
-  --primary: light-dark(#077c50, #087950);
-  --primary-hover: light-dark(#06643f, #056741);
+  --brand: var(--accent);
   --primary-ink: #fff;
-  --risk: light-dark(#b72525, #ff9d9d);
-  --radius: 0.75rem;
-  --shadow-premium-card: 0 18px 54px -40px rgb(15 23 42 / 0.5);
-  --shadow-premium-elevated: 0 24px 80px -44px rgb(15 23 42 / 0.55);
-  --portal-page-max-width: 1440px;
-  --portal-control-height: 2.5rem;
-  --portal-sidebar-width: 292px;
+  --radius: 14px;
+  --shadow-premium-card: 0 2px 4px rgb(19 33 60 / 0.02);
+  --shadow-premium-elevated: 0 14px 48px -12px rgb(13 27 52 / 0.2);
+  --portal-page-max-width: 1230px;
+  --portal-control-height: 2.75rem;
+  --portal-sidebar-width: 242px;
   --portal-header-height: 64px;
-  --panel-pad: clamp(16px, 2vw, 24px);
   --section-gap: 20px;
-  --body: "Host Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
-  --heading: var(--body);
+  --canvas: light-dark(#ffffff, #101319);
+  --surface: light-dark(#ffffff, #191e27);
+  --field: light-dark(#ffffff, #11161e);
+  --ink: light-dark(#172b2e, #f1f4fb);
+  --accent: light-dark(#2457f5, #8baeff);
+  --hover: light-dark(#1b43c9, #b0c8ff);
+  --primary: light-dark(#2457f5, #315de1);
+  --primary-hover: light-dark(#1b43c9, #3864e4);
+  --soft: light-dark(#f4f6fb, #232a36);
+  --line: light-dark(#dfe3ed, #333d4d);
+  --muted: light-dark(#5b6472, #acb7c9);
+  --selected: light-dark(#e7eeff, #253a64);
+  --selected-ink: light-dark(#204bdb, #afc9ff);
+  --control-outline: light-dark(#c5ccda, #5b6b81);
+  --risk: light-dark(#ad293a, #ff99a8);
+  --panel-pad: clamp(20px, 2.1vw, 30px);
+  --heading: "Sora Variable", "Helvetica Neue", sans-serif;
+  --body: "Manrope Variable", "Helvetica Neue", sans-serif;
   background: var(--canvas);
-}
-@media (min-width: 1024px) {
-  :root {
-    --section-gap: 30px;
-  }
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -78,26 +80,24 @@ fieldset {
 body {
   color: var(--ink);
   background: var(--canvas);
-  font: 400 0.875rem/1.5 var(--body);
+  font: 500 0.9375rem/1.58 var(--body);
   -webkit-font-smoothing: antialiased;
   overflow-wrap: anywhere;
 }
 
 h1,
 h2,
-h3,
-caption {
-  font: 600 1rem/1.4 var(--heading);
-  letter-spacing: -0.01em;
+h3 {
+  font: 630 1rem/1.25 var(--heading);
+  letter-spacing: -0.035em;
 }
 h1 {
-  font-size: 1.25rem;
+  font-size: clamp(1.8rem, 3vw, 2.3rem);
 }
 h2 {
-  font-size: 1.0625rem;
+  font-size: 1.27rem;
 }
-h3,
-caption {
+h3 {
   font-size: 1rem;
 }
 h1 + p,
@@ -107,7 +107,6 @@ h3 + p {
 }
 p,
 small,
-.muted,
 .hint,
 .meta,
 dt,
@@ -118,14 +117,13 @@ p {
   max-width: 80ch;
 }
 small,
-.hint,
-.muted {
+.hint {
   font-size: 0.86rem;
-  font-weight: 450;
+  font-weight: 540;
 }
 strong,
 b {
-  font-weight: 600;
+  font-weight: 770;
 }
 ul,
 ol {
@@ -135,8 +133,8 @@ li + li {
   margin-top: 6px;
 }
 svg.lucide {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   flex: none;
   stroke-width: 1.85;
 }
@@ -155,15 +153,10 @@ kbd {
   border-radius: 5px;
 }
 :focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
 }
 
-html.shield #root,
-html.shield dialog,
-html.shield dialog::backdrop {
-  visibility: hidden;
-}
 @media (max-width: 620px) {
   :root {
     --panel-pad: 17px;

@@ -4,76 +4,25 @@ import {
   ListChecks,
   Plus,
   Sparkles,
-  Workflow,
   CheckCircle2,
   Circle,
 } from "lucide-react";
 import { useSession } from "../../providers/session";
-import { useLocale } from "../../providers/preferences";
 import { DetailLayout } from "../../shared/layout/page-layouts";
-import { dayOf } from "../../shared/lib/time";
-import type { Routine, Run } from "../../shared/types/contracts";
-import { Status, EmptyState, Hint } from "../../shared/ui/controls";
+import { EmptyState, Hint } from "../../shared/ui/controls";
 import { createItem, tasksForToday } from "./items";
 import { newEvent } from "./calendar";
 import { Agenda, FutureTasks, Overview } from "./dashboard";
 import { taskPeriods, type PlanningTarget } from "./outlook";
 import { useCalendar } from "./google-calendar";
-import { Rows, type PlanningProps } from "./rows";
+import type { PlanningProps } from "./rows";
+import { Results } from "./results";
 
 export type TodayProps = PlanningProps & {
-  routines: Routine[];
-  runs: Run[];
-  routineError: boolean;
   tasksPending: boolean;
   checkingSchedules: boolean;
-  go: (page: "calendar" | "tasks" | "runs", target?: PlanningTarget) => void;
+  go: (page: "calendar" | "tasks", target?: PlanningTarget) => void;
 };
-
-function RoutineSummary({
-  routines,
-  routineError,
-  runs,
-  today,
-  go,
-}: Pick<TodayProps, "routines" | "runs" | "today" | "go" | "routineError">) {
-  const { zone, time } = useLocale();
-  const activity = runs.filter((run) => dayOf(run.scheduledUtc, zone) === today);
-  const upcoming = routines
-    .filter(
-      (routine) =>
-        !routine.paused && routine.nextUtc[0] && dayOf(routine.nextUtc[0], zone) === today,
-    )
-    .sort((a, b) => a.nextUtc[0].localeCompare(b.nextUtc[0]));
-
-  return (
-    <section className="panel">
-      <h2>
-        <Workflow /> Routines
-      </h2>
-      {activity.map((run) => (
-        <div className="row" key={run.id}>
-          <time dateTime={run.scheduledUtc}>{time(run.scheduledUtc)}</time>
-          <strong>
-            {routines.find((routine) => routine.id === run.routineId)?.name ?? "Routine"}
-          </strong>
-          <Status status={run.status} />
-        </div>
-      ))}
-      {upcoming.map((routine) => (
-        <div className="row" key={routine.id}>
-          <time dateTime={routine.nextUtc[0]}>{time(routine.nextUtc[0])}</time>
-          {routine.name}
-        </div>
-      ))}
-      {routineError && <p role="alert">Some routine information is unavailable.</p>}
-      {!routineError && !activity.length && !upcoming.length && <p>No routines scheduled today.</p>}
-      <button className="inline-link" onClick={() => go("runs")}>
-        View runs <ArrowRight />
-      </button>
-    </section>
-  );
-}
 
 export function TodayActions({
   open,
@@ -118,15 +67,8 @@ export function Today(props: TodayProps) {
     <div className="stack dashboard">
       {(!session.connected || firstUse) && <SetupFocus connect={props.connect} />}
       {session.connected && <Overview {...props} calendar={calendar} periods={periods} />}
-      {session.connected ? (
-        <DetailLayout
-          sidebar={
-            <>
-              <Agenda key={today} {...props} calendar={calendar} />
-              <RoutineSummary {...props} />
-            </>
-          }
-        >
+      {session.connected && (
+        <DetailLayout sidebar={<Agenda key={today} {...props} calendar={calendar} />}>
           {!firstUse && !props.tasksPending && (
             <section className="panel day-queue">
               <div className="between">
@@ -141,7 +83,7 @@ export function Today(props: TodayProps) {
                 </button>
               </div>
               {tasks.length ? (
-                <Rows items={tasks} today={today} open={open} />
+                <Results name="today" key={today} items={tasks} today={today} open={open} />
               ) : props.checkingSchedules ? null : props.lists.length ? (
                 <EmptyState title="No tasks left for today.">
                   <p>Use quick add above or review upcoming work.</p>
@@ -155,8 +97,6 @@ export function Today(props: TodayProps) {
             <FutureTasks {...props} items={periods.find((p) => p.key === "future")!.items} />
           )}
         </DetailLayout>
-      ) : (
-        <RoutineSummary {...props} />
       )}
     </div>
   );
@@ -181,7 +121,7 @@ function SetupFocus({ connect }: Pick<PlanningProps, "connect">) {
         <p>
           {session.connected
             ? "Add a task for today. Open it to adjust the date or block time on your calendar."
-            : "Connect Google Tasks and Calendar to see your lists and events here. Routines, questions and activity are available now."}
+            : "Connect Google Tasks and Calendar to see your lists and events here. Questions and activity are available now."}
         </p>
         <ol className="setup-steps">
           {steps.map(({ label, done }) => (

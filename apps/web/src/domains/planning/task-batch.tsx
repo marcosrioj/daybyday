@@ -19,6 +19,7 @@ export function TaskPageRows({ items, open, today, page }: Props) {
     items.filter((item) => !item.readOnly),
     String(page),
     key,
+    25,
   );
   const [review, setReview] = useReviewRoute<Review>("tasks");
   const [date, setDate] = useState("");
@@ -72,6 +73,7 @@ export function TaskPageRows({ items, open, today, page }: Props) {
                   <RowCheck
                     label={"Select task · " + item.title}
                     checked={selection.has(item)}
+                    disabled={selection.full && !selection.has(item)}
                     onChange={() => selection.toggle(item)}
                   />
                 )

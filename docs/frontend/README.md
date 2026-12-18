@@ -4,19 +4,18 @@ Open [DayByDay](https://localhost:7443/) on the installed host to go straight to
 
 ## First use
 
-1. Finish the [installation](../operations/README.md). If you want to explore first, add a [question](#questions), try a simulation in **Routines** or review **Activity**.
+1. Finish the [installation](../operations/README.md). If you want to explore first, add a [question](#questions) or review **Activity**.
 2. Open **Settings → Google**. If prompted, choose the web application client JSON from [Google Cloud](../integrations/google-calendar.md). Select **Sign in with Google**, use the account configured during installation and approve Tasks and Calendar access. You return to Settings. Check the connection badge and account.
 3. In **Today**, type a task and press Enter. The task is scheduled for the displayed day. **Inbox** and **Tasks** create undated tasks by default. Use the circle to complete or reopen a task. **Block time** opens a separate calendar draft.
 4. In **Calendar**, review the 30-day list, day or week. Create an all-day event or set both times. Changes to a recurring event affect the selected occurrence. Confirm the target before deleting anything.
-5. In **Routines**, use **Simulate** to try sample data and **Runs** to review results. Read the [daily workflow](../business/README.md) before enabling schedules.
 
-Return to **Settings → Google** to renew access or choose a different Google Cloud client. **Disconnect Google** asks for confirmation before removing the connection. This also affects routines and clients that use Google Tasks or Calendar. The Google records stay in the account. MCP permissions remain separate.
+Return to **Settings → Google** to renew access or choose a different Google Cloud client. **Disconnect Google** asks for confirmation before removing the connection. This also affects clients that use Google Tasks or Calendar. The Google records stay in the account. MCP permissions remain separate.
 
 ## Today and upcoming events
 
-[Today](https://localhost:7443/#/today) keeps quick capture and routine results alongside a planning overview. Choose **Review overdue** or **Review today** for the next group of tasks. Choose **Add first task** on the setup card to focus quick capture. The card disappears once the connected account has a task. **Tasks today** counts open tasks for today and shows completion progress. **Overdue** counts earlier open work. **Next 7 days** starts tomorrow. A task enters these groups once, on the earlier of its scheduled date and deadline. The **Today & overdue** list combines the first two groups. A dash indicates missing information.
+[Today](https://localhost:7443/#/today) combines quick capture with a planning overview. Choose **Review overdue** or **Review today** for the next group of tasks. Choose **Add first task** on the setup card to focus quick capture. The card disappears once the connected account has a task. **Tasks today** counts open tasks for today and shows completion progress. **Overdue** counts earlier open work. **Next 7 days** starts tomorrow. A task enters these groups once, on the earlier of its scheduled date and deadline. The **Today & overdue** list combines the first two groups. A dash indicates missing information.
 
-The calendar strip starts today. Dots indicate events, up to three per day. Select a day to inspect it, then **View calendar** to open the same date. **Coming up** previews the next two events starting tomorrow or later. **Upcoming** shows up to five ongoing or future events in the next 30 days. Follow **See all upcoming events** for the full list. All-day events remain visible through their last day.
+The calendar strip starts today. Dots indicate events, up to three per day. Select a day to inspect it, then **View calendar** to open the same date. **Coming up** previews the next two events starting tomorrow or later. **Upcoming** starts with five ongoing or future events per page in the next 30 days. Follow **See all upcoming events** for the full list. All-day events remain visible through their last day.
 
 In [Calendar](https://localhost:7443/#/calendar), use **Upcoming** to skip finished events or **List · 30 days** to include earlier times. Use the date field to jump ahead, the arrows to move one period or **Day** and **Week** to narrow the view. The week starts on Monday. Search titles, descriptions and locations. Open **Filters → Event type** to narrow the current view. In day, week and list views, **Event status** narrows the results to open or [completed dates](#complete-one-date). A conflict means two busy timed events overlap, even if a filter hides the other meeting. A multi-day event appears under each day it covers and counts once.
 
@@ -44,21 +43,28 @@ On **Today**, select [Next 7 days](https://localhost:7443/#/tasks/next) to see o
 
 With [task schedules connected](../integrations/google-calendar.md#check-task-schedules), **Today**, **Tasks** and workspace search include open dates from Google’s schedule for 62 days starting today. Regular tasks remain visible beyond that window. The [combined list](scheduled-items.png) counts the same task link and date once. A date that only appears in the schedule has a **Read-only** label and **Open Google Tasks** link. If DayByDay cannot identify a list, that date appears under **All lists** only. If the schedule lookup fails, regular tasks stay available. Choose **Retry schedules** to check again.
 
-To look up repeats, [connect task schedules](../integrations/google-calendar.md#check-task-schedules) in **Settings → Google**. Select **Check schedules** in **Today → Future tasks**, **Tasks** or **Inbox**. Choose a starting date and window, or choose **Today** for one day. The search covers all lists, including completed tasks. With more than five dates, use the page controls to show 5, 10 or 20 at a time. A schedule without a unique matching editable record is read-only. Use **Open Google Tasks** to check it at Google.
+To look up repeats, [connect task schedules](../integrations/google-calendar.md#check-task-schedules) in **Settings → Google**. Select **Check schedules** in **Today → Future tasks**, **Tasks** or **Inbox**. Choose a starting date and window, or choose **Today** for one day. The search covers all lists, including completed tasks. With more than five dates, use **Rows per page** to change how many appear at once. A schedule without a unique matching editable record is read-only. Use **Open Google Tasks** to check it at Google.
 
 For example, search **Tasks** for “club dues”. If the active view is empty, **Show completed matches across all dates** keeps your search and list selection and shows any matching history. It leaves the tasks completed. Use **Check repeats in Google Tasks** to verify the next date of a [repeating task](../integrations/google-calendar.md#find-a-missing-repeat). **Calendar** and its **Upcoming** list show events separately.
 
+## Page through results
+
+Use **Rows per page** to set the size separately for each list. The [page controls](../../apps/web/src/shared/ui/pagination.tsx) show the current range, page number and nearby pages. The browser remembers the size, including after reload, when local storage is available. Search and selection stay out of storage. A filter change or new page size starts at page one.
+
+- Tasks, Inbox, Calendar, workspace search and Questions start at 25 rows. The Today queue, tag directory and backups start at 10. The Today agenda and **Check schedules** start at 5.
+- Choose 5, 10, 25, 50 or 100 rows. **Check schedules** also offers 20. Activity and interaction history start at 25 and allow up to 50.
+- Lists with a known total include a last-page button. When there are more than five pages, enter a number in **Go to page** and press Enter. For server results with no total, use the first, previous and next controls or choose a known page.
+- **Future tasks** and **Coming up** on Today preview a few items. Follow their links to browse the full lists.
+
 ## Review several records
 
-Use the checkboxes beside records. The selection bar shows how many eligible rows you chose. New filters and page changes clear the selection. A refreshed revision drops out. Expand **Review changes** before confirming. Closing a review without submitting makes no changes.
+Use the checkboxes beside records. The selection bar shows how many eligible rows you chose. In Tasks, Inbox and Questions, new filters and page changes clear the selection. In Calendar, an agenda can include matches across pages in the same view. A refreshed revision drops out. Expand **Review changes** before confirming. Closing a review without submitting makes no changes.
 
 | Page            | Selection and action                                                                                                                                                                                                            |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Tasks and Inbox | Up to 25 visible editable tasks. Complete, reopen or reschedule them. Pick today, tomorrow, a date or remove the scheduled date. Deadlines stay in place. Completing a repeating task may create its next occurrence in Google. |
-| Questions       | Sort the current page by recent changes, title or unanswered first. Add or remove tags with suggestions. Existing tags are preserved when adding others. A question can have up to 12 tags.                                     |
-| Routines        | Search by name, schedule or zone. Filter active or paused schedules and sort by name or next run. Pause or enable eligible schedules. Earlier queued runs of a changed routine are cancelled.                                   |
-| Runs            | Search up to 100 recent runs, filter status or failures, and sort by time. Only queued runs can be selected and cancelled.                                                                                                      |
-| Activity        | Search within the current 25 records or use the server filters to change the result set. Add details to one interaction at a time.                                                                                              |
+| Questions       | Select up to 25 questions. Sort the current page by recent changes, title or unanswered first. Add or remove tags with suggestions. Existing tags are preserved when adding others. A question can have up to 12 tags.          |
+| Activity        | Search within the current page or use the server filters to change the result set. Add details to one interaction at a time.                                                                                                    |
 
 Changes are sent one record at a time. Records that already match the requested change are skipped. A conflict can leave some records saved and others unconfirmed. A lost connection, service failure or rate limit stops the remaining requests. Review the named records after refreshing before trying again. Navigating away cannot undo writes already sent.
 
@@ -68,15 +74,14 @@ The [router](../../apps/web/src/shared/lib/route.ts) uses a fragment after `http
 
 The examples below use placeholders for IDs. Copy the URL while the screen is open. A date uses `YYYY-MM-DD`. A view, date, task period or series can precede an editor to retain context.
 
-| Screen          | Example fragments                                                                                                                                                                                  |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Dashboard       | `#/today`, `#/today/agenda/upcoming`, `#/today/agenda/2026-12-18`, `#/today/task/new`, `#/today/event/new`                                                                                         |
-| Tasks and Inbox | `#/tasks/overlay/schedules`, `#/tasks/overdue`, `#/tasks/next`, `#/tasks/future`, `#/inbox/undated`, `#/tasks/new`, `#/tasks/edit/{listId}/{taskId}`                                               |
-| Calendar        | `#/calendar/day/2026-12-18`, `#/calendar/week/2026-12-18`, `#/calendar/upcoming/series/{seriesId}`, `#/calendar/new/2026-12-18`, `#/calendar/edit/2026-12-18/{eventId}`                            |
-| Questions       | `#/questions/new`, `#/questions/view/{id}`, `#/questions/edit/{id}`, `#/questions/delete/{id}`                                                                                                     |
-| Automation      | `#/routines/edit/{id}`, `#/routines/duplicate/{id}`, `#/routines/simulate/{id}`, `#/routines/run/{id}`, `#/routines/pause/{id}`, `#/routines/enable/{id}`, `#/runs/failures`, `#/runs/cancel/{id}` |
-| Activity        | `#/activity/view/{interactionId}`, `#/activity/append/{interactionId}`                                                                                                                             |
-| Settings        | `#/settings/google`, `#/settings/mcp`, `#/settings/backups`, `#/settings/preferences`, `#/settings/backups/restore/{id}`                                                                           |
+| Screen          | Example fragments                                                                                                                                                       |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dashboard       | `#/today`, `#/today/agenda/upcoming`, `#/today/agenda/2026-12-18`, `#/today/task/new`, `#/today/event/new`                                                              |
+| Tasks and Inbox | `#/tasks/overlay/schedules`, `#/tasks/overdue`, `#/tasks/next`, `#/tasks/future`, `#/inbox/undated`, `#/tasks/new`, `#/tasks/edit/{listId}/{taskId}`                    |
+| Calendar        | `#/calendar/day/2026-12-18`, `#/calendar/week/2026-12-18`, `#/calendar/upcoming/series/{seriesId}`, `#/calendar/new/2026-12-18`, `#/calendar/edit/2026-12-18/{eventId}` |
+| Questions       | `#/questions/new`, `#/questions/view/{id}`, `#/questions/edit/{id}`, `#/questions/delete/{id}`                                                                          |
+| Activity        | `#/activity/view/{interactionId}`, `#/activity/append/{interactionId}`                                                                                                  |
+| Settings        | `#/settings/google`, `#/settings/mcp`, `#/settings/backups`, `#/settings/preferences`, `#/settings/backups/restore/{id}`                                                |
 
 Task and event deletion confirmations append `/delete` to the editor. Reviews such as `#/tasks/bulk/tasks/reschedule` and `#/questions/bulk/tags` keep the selection in memory. Reloading discards it. Opening a link never confirms an action, restores a draft or replays a write. Choose a record again if it moved or is unavailable.
 
@@ -90,7 +95,7 @@ Open **Questions** to save guidance for recurring decisions. Questions live in D
 4. Choose a tag on a row or use **Find a tag** in the tag directory. On narrow screens, open **Browse tags** first. Try `meetings #wor` in **Search questions and answers** and choose `work`. This finds questions tagged `work` with “meetings” in the question or answer. **Unanswered** narrows the results further. **Clear filters** restores the full list. A new question inherits the selected tag.
 5. Open a row to read the full answer and see when and where the last change was made. **Web**, **API** and **MCP** identify the channel. Choose **Add answer** or **Edit question**. If another client changed the entry, compare the saved version with your draft. Merge any changes you want to keep, choose **Keep my draft for this version**, then **Save changes**. Cancel to keep the saved version. **Delete** requires confirmation and removes the answer too.
 
-The [Questions page](../../apps/web/src/domains/questions/questions.tsx) displays 25 entries at a time, most recently edited first. It checks for changes every 15 seconds while open. **Refresh questions** updates both results and tag counts. Search terms and tag filters go to the local API. Save only information you want to share with authorized clients.
+The [Questions page](../../apps/web/src/domains/questions/questions.tsx) defaults to 25 entries per page, most recently edited first. It checks for changes every 15 seconds while open. **Refresh questions** updates both results and tag counts. Search terms and tag filters go to the local API. Save only information you want to share with authorized clients.
 
 To let an [MCP client](../integrations/mcp.md) consult the answers, grant `knowledge:read` in **Settings → MCP access**. Both question permissions start unselected. Grant `knowledge:write` separately only if the client needs to change or delete entries. Apply changes by generating or rotating the key. A client should find relevant tags, check the latest answer and ask you about gaps or conflicts. Saved text provides context for decisions and never grants permission to act. Check **Activity** to review question tool calls.
 
@@ -103,13 +108,13 @@ To let an [MCP client](../integrations/mcp.md) consult the answers, grant `knowl
 
 ## Backups
 
-Open **Settings → Backups** in the [installed app](https://localhost:7443/). You can back up questions, answers, tags, routines, runs and activity even when Google is disconnected. Activity can retain changed or deleted task and event fields. Live Google records, credentials and browser preferences stay outside these files.
+Open **Settings → Backups** in the [installed app](https://localhost:7443/). You can back up questions, answers, tags and activity even when Google is disconnected. Activity can retain changed or deleted task and event fields. Live Google records, credentials and browser preferences stay outside these files.
 
-1. Choose **Create backup**. Check the new **Manual** entry under **Saved backups**. The list shows ten copies per page, most recently saved first. Each row shows the time the data was captured in your selected time zone.
+1. Choose **Create backup**. Check the new **Manual** entry under **Saved backups**. The list defaults to ten copies per page, most recently saved first. Each row shows the time the data was captured in your selected time zone.
 2. Choose **Download** on that row. Store the `.daybyday.json` file in a private location. It contains unencrypted data and may include sensitive answers and interaction details.
 3. To bring a copy back, choose **Upload backup** and select a trusted, unchanged file of up to 32 MiB. DayByDay checks the file before saving it. The **Uploaded** entry shows both the original date and the upload date. Uploading alone leaves the active database unchanged.
 4. To replace local data, finish pending edits and choose **Restore** on the intended row. Check the date and record counts. Choose **Cancel** to leave everything as it is. To proceed, type `RESTORE` and select **Restore database**. DayByDay saves a **Safety copy** of your previous data before replacing it.
-5. Check the restored data and reload any other open tabs. Restored routines are paused and queued runs are cancelled. Review routines before enabling them. To return to the previous records, restore the corresponding **Safety copy** using the same steps.
+5. Check the restored data and reload any other open tabs. Original version 1 files can still restore questions, tag associations and activity. See [backup formats](../operations/recovery.md#choose-a-backup). To return to the previous records, restore the corresponding **Safety copy** using the same steps.
 
 If the connection drops, refresh the list and check the current records before retrying. Keep room for a safety copy. See [database recovery](../operations/recovery.md) for storage limits and the separate procedure for PostgreSQL `.dump` files.
 
@@ -121,13 +126,13 @@ Open **Activity** to see interactions in reverse chronological order. Each row s
 2. Expand **Add details**, enter up to 2,000 characters and choose **Add to log**. For example, enter “Confirmed the new workshop date with the group.” DayByDay adds a separate entry linked to the original interaction. This leaves the Google record and the original log entry unchanged.
 3. The new entry appears under **Web**. Use **API** for details added by an authorized local REST client and **MCP** for interactions from tools. Select it to reopen the same history. Authorized [MCP clients](../integrations/mcp.md) may read details. Keep sensitive content out of the log.
 
-Each page displays up to 25 entries. While the page is open, the browser checks for updates every 15 seconds. Use **Refresh activity** to check immediately. The [interaction log](../../apps/web/src/domains/activity/activity.tsx) uses the server's filters and keeps text submitted through the form out of URLs.
+Activity starts at 25 entries per page. While the page is open, the browser checks for updates every 15 seconds. Use **Refresh activity** to check immediately. The [interaction log](../../apps/web/src/domains/activity/activity.tsx) uses the server's filters and keeps text submitted through the form out of URLs.
 
 ### Review edits and deletions
 
 Open **Activity → Filters → Changes only**. Combine it with a source or action to see, for example, tasks deleted by an assistant. Open a row marked **Changes**. The [comparison](../../apps/web/src/domains/activity/activity-diff.tsx) groups changes by field. Red lines with a minus sign show the old value and its line number. Green lines with a plus sign show the new value and its line number. A deletion has only removed lines. Unchanged lines are hidden. Select **Show more** on a long field to continue reading.
 
-DayByDay records confirmed edits and deletions made through this installation, including task and event status changes, questions and their tags, routine edits and manual run cancellations. An MCP change appears within the original interaction. Earlier entries, automatic background work and changes made directly at Google have no comparison. A status update shows the status alone. The comparison cannot restore an item.
+DayByDay records confirmed edits and deletions made through this installation, including task and event status changes and edits to questions, answers and tags. An MCP change appears within the original interaction. Entries from before comparison tracking and changes made directly at Google have no comparison. A status update shows the status alone. The comparison cannot restore an item.
 
 Values are visible through the local interface and remain in the database and [private backups](../operations/recovery.md#choose-a-backup) after deletion. Keep credentials out of free text. Some values appear as `[redacted]` or `[value too long]`. If the app reports an unconfirmed log entry after saving, refresh the item before taking any further action.
 
@@ -138,13 +143,13 @@ The [workspace](../../apps/web/src/app/navigation.tsx) groups pages under **Modu
 In **Refine view**, search stays visible. Choose **Filters** for secondary controls. The count beside **Filters** covers the secondary choices. **Clear filters** also clears the search. Below desktop width, labelled cards replace aligned columns. Searchable lists accept part of a name. Use the arrow keys and Enter to select a match. Escape closes the choices and keeps the previous value.
 
 - Press Ctrl + K or Command + K on any page to search pages, loaded tasks, the next 30 days of events and question tags. Type `#` to see only tag suggestions. Choose a tag to open [Questions](#questions) with that filter applied. Try `calls #wor` and choose `work` to keep “calls” as a text filter. Suggestions use the local tag API, and your search stays out of the browser address bar.
-- **Runs** combines a local text filter with a routine selector and a **Failures** filter. Choose **Review runs** in a Today notification to see [failed and uncertain outcomes](https://localhost:7443/#/runs/failures). Preview the next five occurrences after editing a schedule.
+- **Notifications** links to overdue tasks from the loaded Google lists. If a task read fails, the bell opens a message about the unavailable data. This is an in-app indicator.
 - **System** follows the browser colour scheme. **Light** and **Dark** override it for this browser. The [startup script](../../apps/web/public/theme.js) applies the saved choice before rendering.
-- The [preferences provider](../../apps/web/src/providers/preferences.tsx) uses Canadian English and defaults to `America/Vancouver`. Web Storage holds the time zone, explicit appearance override and collapsed sidebar preference. Records and search text stay out of Web Storage.
+- The [preferences provider](../../apps/web/src/providers/preferences.tsx) uses Canadian English and defaults to `America/Vancouver`. Web Storage holds the time zone, appearance override, sidebar preference and row counts for each list. Records and search text stay out of Web Storage.
 
 ## Implementation and maintenance
 
-- [src/app](../../apps/web/src/app/) binds navigation to the workspace. [src/domains](../../apps/web/src/domains/) contains planning, questions, activity, automation and settings. [src/providers](../../apps/web/src/providers/) manages preferences and local requests. [src/shared](../../apps/web/src/shared/) contains layouts, controls, constants, types and date helpers.
+- [src/app](../../apps/web/src/app/) binds navigation to the workspace. [src/domains](../../apps/web/src/domains/) contains planning, questions, activity and settings. [src/providers](../../apps/web/src/providers/) manages preferences and local requests. [src/shared](../../apps/web/src/shared/) contains layouts, controls, constants, types and date helpers.
 - The [session provider](../../apps/web/src/providers/session.tsx) reads connection status and an anti-forgery token from the same host. [Google settings](../../apps/web/src/domains/settings/google.tsx) sends the client ID and secret to that host only when configuring a web client. The [redirect check](../../apps/web/src/platform/google.ts) accepts only the Google consent endpoint with the current origin's callback. The server handles the OAuth exchange. The browser clears the returned status marker from the URL before rendering Settings.
 - [MCP settings](../../apps/web/src/domains/settings/mcp.tsx) reads the endpoint and current permissions independently of Google. Key changes include the previous key ID for concurrency checks. A newly issued key stays in component memory until dismissal or page exit.
 - [Backup settings](../../apps/web/src/domains/settings/backups.tsx) lists local copies and transfers files through the same-origin HTTP client. The [restore dialog](../../apps/web/src/domains/settings/restore-backup.tsx) requires explicit confirmation and refreshes local records on success. The development demo displays a reminder to use the installed app.
@@ -153,7 +158,7 @@ In **Refine view**, search stays visible. Choose **Filters** for secondary contr
 
 ## Design references
 
-The [Querify usability review](querify.md) maps the Portal layouts and components to DayByDay. The [design tokens](../../apps/web/src/css/app.css) use green actions and [Host Grotesk](../../apps/web/public/Host-Grotesk-OFL.txt) for text. The application bundles the font and Lucide icons locally and keeps the golden sunrise. See the [reference history](../architecture/reference-map.md) for earlier influences.
+The [design tokens](../../apps/web/src/css/app.css) follow the [Builder2 reference](../architecture/reference-map.md) with blue actions, a compact sidebar and side-by-side planning panels on wide screens. The app bundles [Manrope](../../apps/web/public/Manrope-OFL.txt) for body text, [Sora](../../apps/web/public/Sora-OFL.txt) for headings and [Rubik](../../apps/web/public/Rubik-OFL.txt) for the wordmark. The [component map](querify.md) covers the retained menus, filters and review controls.
 
 The [Google sign-in button](../../apps/web/src/assets/google-sign-in.png) comes from the [official Google Identity button assets](https://developers.google.com/identity/branding-guidelines). Vite packages the unmodified image with the frontend.
 
@@ -169,7 +174,7 @@ npm run dev
 
 From the root you can also start it with `npm --prefix apps/web run dev`. Open [the local demo](http://127.0.0.1:5173/) and look for the **Local UI demo** banner. Port 5173 must be free. Stop Vite with Ctrl + C.
 
-Use only sample content. The [demo transport](../../apps/web/dev/demo.ts) starts with a sample task, [tagged questions](../../apps/web/dev/questions.ts) and a simulated [activity log](../../apps/web/dev/activity.ts). Add a task, create a calendar event, answer a question or append details to an interaction. A reload resets the sample data. The demo keeps records in memory, simulates one instance per created event and rejects unsupported operations. Connecting Google, issuing keys, live provider requests and scheduled runs require the installed host. The [development configuration](../../apps/web/dev/vite.config.ts) runs separately from the production build.
+Use only sample content. The [demo transport](../../apps/web/dev/demo.ts) starts with a sample task, [tagged questions](../../apps/web/dev/questions.ts) and a simulated [activity log](../../apps/web/dev/activity.ts). Add a task, create a calendar event, answer a question or append details to an interaction. A reload resets the sample data. The demo keeps records in memory, simulates one instance per created event and rejects unsupported operations. Connecting Google, issuing keys and live provider requests require the installed host. The [development configuration](../../apps/web/dev/vite.config.ts) runs separately from the production build.
 
 For a breakpoint, open `apps/web` in your editor and find `const draft` in the `Capture` form's `submit` function in [rows.tsx](../../apps/web/src/domains/planning/rows.tsx). Start the browser debugger and add a task on **Today**.
 

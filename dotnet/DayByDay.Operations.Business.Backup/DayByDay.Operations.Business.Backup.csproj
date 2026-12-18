@@ -2,8 +2,6 @@
   <ItemGroup>
     <ProjectReference Include="../DayByDay.Models.Operations/DayByDay.Models.Operations.csproj" />
     <ProjectReference Include="../DayByDay.Knowledge.Common.Persistence/DayByDay.Knowledge.Common.Persistence.csproj" />
-    <ProjectReference Include="../DayByDay.Automation.Common.Persistence/DayByDay.Automation.Common.Persistence.csproj" />
-    <ProjectReference Include="../DayByDay.Automation.Common.Domain/DayByDay.Automation.Common.Domain.csproj" />
     <ProjectReference Include="../DayByDay.Security.Common.Persistence/DayByDay.Security.Common.Persistence.csproj" />
     <ProjectReference Include="../DayByDay.Common.Infrastructure.Telemetry/DayByDay.Common.Infrastructure.Telemetry.csproj" />
     <ProjectReference Include="../DayByDay.Common.Infrastructure.ApiErrorHandling/DayByDay.Common.Infrastructure.ApiErrorHandling.csproj" />

@@ -10,7 +10,7 @@
   justify-content: space-between;
   gap: 14px;
 }
-.bar:not(.flex-wrap) {
+.bar {
   flex-wrap: nowrap;
 }
 .tabs {
@@ -67,16 +67,11 @@
   border-top: 1px solid var(--line);
 }
 
-.panel-heading {
-  align-items: flex-start;
-}
-.panel-heading > div,
 .between > div:first-child {
   flex: 1 1 230px;
 }
-.panel-heading p,
 .panel p {
-  font-size: 0.875rem;
+  font-size: 0.92rem;
 }
 .panel .row:last-child {
   padding-bottom: 0;
@@ -87,8 +82,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 15px;
-  padding: 15px 0;
-  font-size: 0.875rem;
+  padding: 16px 0;
+  font-size: 0.92rem;
 }
 .row > p {
   font-size: 0.87rem;
@@ -97,7 +92,7 @@
   flex: 1 1 180px;
 }
 .row strong {
-  font-size: 0.9rem;
+  font-size: 0.98rem;
 }
 .row strong + p {
   font-weight: 520;
@@ -108,9 +103,6 @@
   display: grid;
   gap: 20px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.wide {
-  grid-column: 1 / -1;
 }
 
 .data {
@@ -136,48 +128,6 @@
   padding: 10px 14px;
 }
 
-.timeline {
-  list-style: none;
-  padding: 0;
-}
-.timeline li {
-  position: relative;
-  padding: 0 0 25px 28px;
-  display: grid;
-  grid-template-columns: 170px 1fr;
-  gap: 6px;
-  margin: 0;
-}
-.timeline li:last-child {
-  padding-bottom: 0;
-}
-.timeline li::before {
-  content: "";
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  position: absolute;
-  left: 0;
-  top: 7px;
-  background: var(--accent);
-}
-.timeline li:not(:last-child)::after {
-  content: "";
-  width: 1px;
-  position: absolute;
-  left: 4px;
-  top: 19px;
-  bottom: -3px;
-  background: var(--line);
-}
-.timeline time {
-  font-size: 0.85rem;
-  padding-top: 2px;
-}
-.timeline p {
-  margin: 4px 0;
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -187,8 +137,7 @@
 .actions > *,
 .row > *,
 .grid > *,
-.between > *,
-.timeline > li > * {
+.between > * {
   min-width: 0;
   max-width: 100%;
 }
@@ -206,19 +155,9 @@
 .steps li + li {
   margin-top: 16px;
 }
-.pager {
-  display: flex;
-  justify-content: center;
-  margin-top: 22px;
-}
 @media (max-width: 1080px) {
   .tabs {
     column-gap: 17px;
-  }
-}
-@media (max-width: 860px) {
-  .timeline li {
-    grid-template-columns: 1fr;
   }
 }
 @media (max-width: 620px) {
@@ -262,16 +201,16 @@
   font-weight: 500;
 }
 .settings-nav > button[aria-current] {
-  background: var(--soft);
-  color: var(--ink);
-  font-weight: 600;
+  background: var(--selected);
+  color: var(--selected-ink);
+  font-weight: 740;
 }
 .settings-nav > button[aria-current] .lucide {
   color: var(--accent);
 }
 @media (min-width: 1280px) {
   .settings-layout {
-    grid-template-columns: 260px minmax(0, 1fr);
+    grid-template-columns: 220px minmax(0, 1fr);
   }
   .settings-layout .settings-nav {
     grid-template-columns: minmax(0, 1fr);

@@ -1,4 +1,3 @@
-using DayByDay.Automation.Common.Persistence.DbContext;
 using DayByDay.Common.EntityFramework.Core.DbContext;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Persistence.DbContext;
@@ -14,29 +13,27 @@ public static class DatabaseMigrationRunner
     {
         await using var connection = await db.OpenConnectionAsync(ct);
         await using var security = ModuleDbContext.Create<SecurityDbContext>(connection);
-        await using var automation = ModuleDbContext.Create<AutomationDbContext>(connection);
         await using var knowledge = ModuleDbContext.Create<KnowledgeDbContext>(connection);
         await using var catalog = new SchemaCatalogDbContext(
             new DbContextOptionsBuilder<SchemaCatalogDbContext>().UseNpgsql(connection).Options
         );
-        ModuleDbContext[] modules = [security, automation, knowledge];
 
         // Serialize concurrent deployments before inspecting schema history.
         await using var transaction = await security.Database.BeginTransactionAsync(ct);
         await security.AcquireLock(7443001, ct);
-        foreach (var context in modules.Skip(1))
-        {
-            await context.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
-        }
-
+        await knowledge.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
         await catalog.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
 
-        var installed = await catalog.Inspect(modules.Select(context => context.Schema).ToArray(), ct);
-        // Existing format 2 installations predate Questions. Only Knowledge can be
-        // absent on upgrade. Never silently recreate either original module.
+        // A pre-Questions export has Security and the retired schema. Never mistake
+        // an incomplete export with Security alone for that supported upgrade path.
+        const string legacySchema = "automation";
+        var installed = await catalog.Inspect([security.Schema, knowledge.Schema, legacySchema], ct);
         if (
             installed.Count > 0
-            && (!installed.Contains(security.Schema) || !installed.Contains(automation.Schema))
+            && (
+                !installed.Contains(security.Schema)
+                || (!installed.Contains(knowledge.Schema) && !installed.Contains(legacySchema))
+            )
         )
         {
             throw new InvalidOperationException(
@@ -44,6 +41,7 @@ public static class DatabaseMigrationRunner
             );
         }
 
+        ModuleDbContext[] modules = [security, knowledge];
         foreach (var context in modules)
         {
             if (context.Database.HasPendingModelChanges())

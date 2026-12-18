@@ -38,12 +38,6 @@ public static class McpAccess
         ["event_update"] = new(McpScopes.PlanningWrite, "event"),
         ["event_completion"] = new(McpScopes.PlanningWrite, "id", "completion"),
         ["event_delete"] = new(McpScopes.PlanningWrite, "id", "etag"),
-        ["routines_list"] = new(McpScopes.AutomationRead),
-        ["routine_preview"] = new(McpScopes.AutomationRead, "cron", "zone"),
-        ["runs_list"] = new(McpScopes.AutomationRead),
-        ["routine_create"] = new(McpScopes.AutomationWrite, "routine"),
-        ["routine_update"] = new(McpScopes.AutomationWrite, "routine"),
-        ["run_request"] = new(McpScopes.AutomationWrite, "routineId", "id", "simulate"),
         ["activity_list"] = new(
             McpScopes.ActivityRead,
             "offset",

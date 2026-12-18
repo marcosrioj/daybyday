@@ -265,3 +265,37 @@ test("a day chosen from Upcoming keeps its open events and empty days accept bla
   await expect(page.getByText("No events.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
 });
+
+test("Today keeps its four totals, quick add and planning actions across screen sizes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const overview = page.getByRole("region", { name: "Planning overview" });
+  await expect(overview.getByRole("button", { name: /Next 7 days 1/ })).toBeVisible();
+  await expect(
+    overview.getByRole("progressbar", { name: "Tasks completed for today" }),
+  ).toBeVisible();
+  await expect(overview.getByRole("textbox", { name: "New task" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeInViewport();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator("body")).toHaveCSS("font-family", /Manrope/);
+  await expect(page.locator("h1")).toHaveCSS("font-family", /Sora/);
+  await expect(page.locator(".mark")).toHaveCSS("font-family", /Rubik/);
+  const metrics = overview.locator(".readout");
+  const rowCounts = () =>
+    metrics.evaluateAll(
+      (buttons) => new Set(buttons.map((button) => button.getBoundingClientRect().top)).size,
+    );
+  await expect(metrics).toHaveCount(4);
+  expect(await rowCounts()).toBe(1);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(page.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
+  expect(await rowCounts()).toBe(2);
+  await overview.getByRole("button", { name: "Review overdue" }).click();
+  await expect(page).toHaveURL(/#\/tasks\/overdue$/);
+  await page.goBack();
+  await overview.getByRole("button", { name: /No date 1/ }).click();
+  await expect(page).toHaveURL(/#\/tasks\/undated$/);
+});

@@ -20,10 +20,10 @@
   background: var(--selected);
 }
 @media (min-height: 620px) {
-  :is(.stack, .panel) > .selection-bar[data-selected],
+  :is(.stack, .panel, .results) > .selection-bar[data-selected],
   .question-selection:has(.selection-bar[data-selected]) {
     position: sticky;
-    top: 8px;
+    top: var(--selection-top);
     z-index: 1;
     border-radius: 10px;
     box-shadow: 0 2px 6px rgb(0 0 0 / 10%);
@@ -45,9 +45,6 @@
 .selection-bar[data-selected] > small {
   color: var(--selected-ink);
 }
-.run-order select {
-  width: auto;
-}
 .batch-review {
   max-height: 32dvh;
   overflow-y: auto;
@@ -61,20 +58,6 @@
 .batch-review li + li {
   margin-top: 8px;
 }
-.routine-title {
-  display: flex;
-  align-items: start;
-}
-.routine-title > .row-check {
-  margin: -10px 0 0 -12px;
-}
-.routine-card[data-selected] {
-  border-color: var(--accent);
-  box-shadow: inset 3px 0 var(--accent);
-}
-.timeline li[data-selected] > section {
-  background: var(--selected);
-}
 .question-selection {
   display: flex;
   align-items: center;
@@ -85,31 +68,7 @@
   flex: 1 1 240px;
   min-width: 0;
 }
-.question-selection > select {
-  flex: 1 1 auto;
-  width: auto;
-  max-width: 100%;
-}
-.question-list li {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-}
-.question-list .row-check {
-  margin-top: -6px;
-}
-.question-list .question-footer {
-  grid-column: 2;
-}
-.question-list li[data-selected] {
-  background: var(--selected);
-  border-color: transparent;
-  padding-inline-end: 8px;
-  border-radius: 8px;
-}
 @media (max-width: 620px) {
-  .question-list .question-footer {
-    grid-column: 1 / -1;
-  }
   .selection-bar {
     column-gap: 8px;
     row-gap: 4px;

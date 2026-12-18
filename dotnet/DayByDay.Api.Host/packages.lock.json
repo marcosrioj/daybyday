@@ -103,55 +103,12 @@
       "daybyday.api.mcp": {
         "type": "Project",
         "dependencies": {
-          "DayByDay.Automation.Business.Routine": "[1.0.0, )",
-          "DayByDay.Automation.Business.Run": "[1.0.0, )",
           "DayByDay.Knowledge.Business.Question": "[1.0.0, )",
           "DayByDay.Models.Security": "[1.0.0, )",
           "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
           "DayByDay.Security.Business.Session": "[1.0.0, )",
           "DayByDay.Security.Common.Domain": "[1.0.0, )",
           "ModelContextProtocol.AspNetCore": "[2.4.1, )"
-        }
-      },
-      "daybyday.automation.business.routine": {
-        "type": "Project",
-        "dependencies": {
-          "DayByDay.Automation.Common.Domain": "[1.0.0, )",
-          "DayByDay.Automation.Common.Persistence": "[1.0.0, )",
-          "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
-          "DayByDay.Models.Automation": "[1.0.0, )",
-          "MediatR": "[12.5.0, )"
-        }
-      },
-      "daybyday.automation.business.run": {
-        "type": "Project",
-        "dependencies": {
-          "DayByDay.Automation.Common.Domain": "[1.0.0, )",
-          "DayByDay.Automation.Common.Persistence": "[1.0.0, )",
-          "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
-          "DayByDay.Models.Automation": "[1.0.0, )",
-          "DayByDay.Models.Planning": "[1.0.0, )",
-          "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
-          "MediatR": "[12.5.0, )",
-          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
-          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )"
-        }
-      },
-      "daybyday.automation.common.domain": {
-        "type": "Project",
-        "dependencies": {
-          "Cronos": "[0.13.0, )",
-          "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )"
-        }
-      },
-      "daybyday.automation.common.persistence": {
-        "type": "Project",
-        "dependencies": {
-          "DayByDay.Automation.Common.Domain": "[1.0.0, )",
-          "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
-          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
-          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
-          "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }
       },
       "daybyday.common.entityframework.core": {
@@ -187,9 +144,6 @@
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }
       },
-      "daybyday.models.automation": {
-        "type": "Project"
-      },
       "daybyday.models.knowledge": {
         "type": "Project"
       },
@@ -208,8 +162,6 @@
       "daybyday.operations.business.backup": {
         "type": "Project",
         "dependencies": {
-          "DayByDay.Automation.Common.Domain": "[1.0.0, )",
-          "DayByDay.Automation.Common.Persistence": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
           "DayByDay.Knowledge.Common.Persistence": "[1.0.0, )",
@@ -259,18 +211,11 @@
       "daybyday.tools.migration": {
         "type": "Project",
         "dependencies": {
-          "DayByDay.Automation.Common.Persistence": "[1.0.0, )",
           "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
           "DayByDay.Knowledge.Common.Persistence": "[1.0.0, )",
           "DayByDay.Security.Common.Persistence": "[1.0.0, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }
-      },
-      "Cronos": {
-        "type": "CentralTransitive",
-        "requested": "[0.13.0, )",
-        "resolved": "0.13.0",
-        "contentHash": "Nkve+Yi0+ol3ntSBRHeW0ka9cJQ8vndSUvvkXqF9LVqwpoqWueyxu/HS275r98RDOmF7/mzRnZW5XXUBXob+TA=="
       },
       "MediatR": {
         "type": "CentralTransitive",

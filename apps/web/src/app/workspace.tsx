@@ -1,13 +1,12 @@
 import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from "react";
-import { useIsFetching, useQuery } from "@tanstack/react-query";
+import { useIsFetching } from "@tanstack/react-query";
 import { ArrowRight, CalendarDays } from "lucide-react";
 import { Temporal } from "@js-temporal/polyfill";
-import { useSession } from "../providers/session";
 import { useLocale } from "../providers/preferences";
 import type { Page } from "../shared/constants/app";
 import type { GoogleResult } from "../platform/google";
 import type { Entry } from "../shared/types/contracts";
-import { Dialog, State } from "../shared/ui/controls";
+import { Dialog } from "../shared/ui/controls";
 import { ThemePicker } from "../shared/ui/theme-picker";
 import { PageHeader } from "../shared/layout/page-layouts";
 
@@ -18,7 +17,7 @@ import { Today, TodayActions } from "../domains/planning/today";
 
 import { useTasks, TaskContent } from "../domains/planning/google-tasks";
 import { useTaskOutlook } from "../domains/planning/task-schedules";
-import { taskItems } from "../domains/planning/items";
+import { isOverdue, taskItems } from "../domains/planning/items";
 import { Navigation, screens } from "./navigation";
 import { ToolbarActions, useMediaQuery, type Tools } from "./workspace-tools";
 
@@ -41,12 +40,6 @@ function scrollToTop(area: HTMLElement | null) {
   area?.scrollTo(0, 0);
 }
 
-const Templates = lazy(() =>
-  import("../domains/automation/automation").then((module) => ({ default: module.Templates })),
-);
-const Runs = lazy(() =>
-  import("../domains/automation/runs").then((module) => ({ default: module.Runs })),
-);
 const Catalog = lazy(() =>
   import("../domains/planning/catalog").then((module) => ({ default: module.Catalog })),
 );
@@ -71,14 +64,11 @@ const Activity = lazy(() =>
 );
 
 function useWorkspaceData() {
-  const { api } = useSession();
   const query = useTasks();
   const tasks = query.isSuccess && query.data.connected ? query.data : null;
   const items = tasks ? taskItems(tasks) : [];
   const lists = tasks?.lists ?? [];
-  const routines = useQuery({ queryKey: ["routines"], queryFn: api.routines });
-  const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs });
-  return { lists, items, routines, runs, tasksPending: query.isPending };
+  return { lists, items, tasksPending: query.isPending, tasksError: query.isError };
 }
 
 export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
@@ -104,10 +94,11 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
   }, [editor]);
   const [feedback, setFeedback] = useState<GoogleResult>(googleResult);
   const [questionFilter, setQuestionFilter] = useState({ tag: "", search: "", revision: 0 });
+  const [taskRevision, setTaskRevision] = useState(0);
   const [, tick] = useState(0);
   const main = useRef<HTMLElement>(null);
   const today = Temporal.Now.plainDateISO(zone).toString();
-  const { lists, items, routines, runs, tasksPending } = useWorkspaceData();
+  const { lists, items, tasksPending, tasksError } = useWorkspaceData();
   const taskView = page === "today" || page === "tasks" || page === "inbox";
   const outlook = useTaskOutlook(
     items,
@@ -133,6 +124,9 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
   }
 
   function go(target: Page, { period, calendarDay, upcoming }: PlanningTarget = {}) {
+    // An alert always opens the entire overdue list, even from a filtered task page.
+    if (page === "tasks" && target === "tasks" && period === "overdue")
+      setTaskRevision((revision) => revision + 1);
     changePage(
       target,
       period ? [period] : calendarDay ? ["day", calendarDay] : upcoming ? ["upcoming"] : [],
@@ -174,42 +168,13 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
     };
   }, []);
 
-  const failed = runs.data?.filter((run) => run.status === "failed").length ?? 0;
-  const uncertain = runs.data?.filter((run) => run.status === "outcome_unknown").length ?? 0;
-  const hasAlerts = failed + uncertain > 0 || runs.isError;
+  const overdue = items.filter((item) => isOverdue(item, today)).length;
   const tools: Tools = {
     mobile: useMediaQuery("(max-width: 1279px)"),
     open: showModal,
-    alert: hasAlerts,
+    alert: overdue > 0 || tasksError,
     settings: (tab) => changePage("settings", [tab]),
   };
-  const alerts = hasAlerts ? (
-    <section className="run-notice" aria-label="Runs requiring attention">
-      <div>
-        <div className="actions">
-          {runs.isError ? (
-            <span className="badge amber">Run history unavailable</span>
-          ) : (
-            <>
-              {failed > 0 && <span className="badge red">Failed · {failed}</span>}
-              {uncertain > 0 && <span className="badge amber">Uncertain · {uncertain}</span>}
-            </>
-          )}
-        </div>
-        <p>
-          {runs.isError
-            ? "Open Runs to refresh the latest results."
-            : "Check the latest results before running these routines again."}
-        </p>
-      </div>
-      <button onClick={() => changePage("runs", runs.isError ? [] : ["failures"])}>
-        {runs.isError ? "Check runs" : "Review runs"} <ArrowRight aria-hidden />
-      </button>
-    </section>
-  ) : (
-    <p>{runs.isPending ? "Checking routine runs…" : "No notifications."}</p>
-  );
-
   const planning = {
     connect: () => go("settings"),
     lists,
@@ -231,14 +196,6 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
     switch (page) {
       case "calendar":
         return <CalendarView {...planning} />;
-      case "routines":
-        return (
-          <State pending={routines.isPending} error={routines.isError} retry={routines.refetch}>
-            <Templates routines={routines.data ?? []} onRun={() => go("runs")} />
-          </State>
-        );
-      case "runs":
-        return <Runs routines={routines.data ?? []} />;
       case "questions":
         return (
           <Questions
@@ -267,15 +224,12 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
               <Today
                 tasksPending={tasksPending}
                 checkingSchedules={outlook.checking}
-                routineError={runs.isError || routines.isError}
                 {...display}
                 go={go}
-                routines={routines.data ?? []}
-                runs={runs.data ?? []}
               />
             ) : (
               <TaskContent connect={planning.connect}>
-                <Catalog key={page} {...display} page={page} />
+                <Catalog key={page + taskRevision} {...display} page={page} />
               </TaskContent>
             )}
           </>
@@ -303,7 +257,8 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
         className="workspace"
         onScroll={(event) => {
           const area = event.currentTarget;
-          if (area.scrollTop > 32) area.dataset.scrolled = "true";
+          // Keep the gap wider than the toolbar’s 30px height change so short pages stay still.
+          if (area.scrollTop > 48) area.dataset.scrolled = "true";
           if (area.scrollTop <= 8) delete area.dataset.scrolled;
         }}
       >
@@ -328,13 +283,25 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
               </div>
             </div>
           )}
-          {page === "today" && hasAlerts && alerts}
           <Suspense fallback={<p role="status">Loading…</p>}>{content()}</Suspense>
         </div>
       </main>
       {modal === "alerts" && (
         <Dialog title="Notifications" close={closeModal}>
-          {alerts}
+          {tasksError ? (
+            <div className="stack">
+              <p role="alert">Google Tasks is unavailable.</p>
+              <button onClick={() => go("tasks")}>
+                Open Tasks <ArrowRight aria-hidden />
+              </button>
+            </div>
+          ) : overdue ? (
+            <button onClick={() => go("tasks", { period: "overdue" })}>
+              Review {overdue} overdue {overdue === 1 ? "task" : "tasks"} <ArrowRight aria-hidden />
+            </button>
+          ) : (
+            <p>{tasksPending ? "Checking tasks…" : "No notifications."}</p>
+          )}
         </Dialog>
       )}
       {modal === "schedules" && (

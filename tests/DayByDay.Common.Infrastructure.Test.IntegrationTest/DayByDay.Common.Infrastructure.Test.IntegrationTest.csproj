@@ -2,8 +2,6 @@
   <ItemGroup>
     <ProjectReference Include="../../dotnet/DayByDay.Operations.Business.Backup/DayByDay.Operations.Business.Backup.csproj" />
     <ProjectReference Include="../../dotnet/DayByDay.Knowledge.Business.Question/DayByDay.Knowledge.Business.Question.csproj" />
-    <ProjectReference Include="../../dotnet/DayByDay.Automation.Business.Routine/DayByDay.Automation.Business.Routine.csproj" />
-    <ProjectReference Include="../../dotnet/DayByDay.Automation.Business.Run/DayByDay.Automation.Business.Run.csproj" />
     <ProjectReference Include="../../dotnet/DayByDay.Planning.Business.TaskItem/DayByDay.Planning.Business.TaskItem.csproj" />
     <ProjectReference Include="../../dotnet/DayByDay.Security.Business.Session/DayByDay.Security.Business.Session.csproj" />
     <ProjectReference Include="../../dotnet/DayByDay.Api.Host/DayByDay.Api.Host.csproj" />

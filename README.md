@@ -1,10 +1,10 @@
 # DayByDay
 
-A personal planner for one computer. Open [DayByDay](https://localhost:7443/) directly, without a login. Tasks live in Google Tasks and events in the primary Google Calendar. Questions and answers, routines, runs and the activity history live in a local PostgreSQL database.
+A personal planner for one computer. Open [DayByDay](https://localhost:7443/) directly, without a login. Tasks live in Google Tasks and events in the primary Google Calendar. Questions, answers, tags and activity history live in a local PostgreSQL database.
 
 ## Start here
 
-1. Run `./setup.sh` in a terminal from this checkout on Linux or macOS. Enter the Gmail address you intend to connect. Follow the [installation and HTTPS instructions](docs/operations/README.md). If you have an older installation, read [how to start a new database](docs/operations/recovery.md) first.
+1. Run `./setup.sh` in a terminal from this checkout on Linux or macOS. Enter the Gmail address you intend to connect. Follow the [installation and HTTPS instructions](docs/operations/README.md). For an existing installation, follow the [update instructions](docs/operations/README.md#daily-operation) to preserve your records.
 2. Open [localhost](https://localhost:7443/). Follow the [Google Cloud checklist](docs/integrations/google-calendar.md) to connect Calendar and Tasks in **Settings**. You can manage local settings without Google.
 3. Open [Questions](docs/business/questions.md) to record preferences, tag answers and flag unanswered questions. Grant an assistant `knowledge:read` if it should consult those answers before decisions.
 4. To use an automated client, set its permissions in **Settings** and copy its [MCP key](docs/integrations/mcp.md) once. The optional [Docker tunnel](docs/integrations/cloudflare-tunnel.md) serves MCP at the HTTPS hostname with **Path** left empty in Cloudflare. Review interactions in **Activity** or through the [local API](docs/backend/README.md).
