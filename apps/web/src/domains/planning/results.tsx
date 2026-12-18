@@ -1,6 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import type { Entry } from "../../shared/types/contracts";
 import { Rows, type ResultsProps } from "./rows";
 
 const pageSize = 25;
@@ -10,7 +9,7 @@ export function Results({ items, open, today }: ResultsProps) {
   return <Paged items={items}>{(slice) => <Rows items={slice} today={today} open={open} />}</Paged>;
 }
 
-export function Paged<T extends Entry>({
+export function Paged<T>({
   items,
   children,
 }: {

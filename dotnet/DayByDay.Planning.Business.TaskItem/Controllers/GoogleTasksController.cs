@@ -12,6 +12,13 @@ public sealed class GoogleTasksController(IGoogleTasksService service) : Control
     [HttpGet]
     public Task<GoogleTaskPageDto> List(CancellationToken ct) => service.List(ct);
 
+    [HttpGet("occurrences")]
+    public Task<GoogleTaskOccurrencePageDto> Occurrences(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        CancellationToken ct
+    ) => service.Occurrences(from, to, ct);
+
     [HttpPost]
     [Produces("application/json")]
     [ProducesResponseType<string>(StatusCodes.Status200OK)]
@@ -28,6 +35,15 @@ public sealed class GoogleTasksController(IGoogleTasksService service) : Control
         [FromBody] GoogleTaskUpdateRequestDto request,
         CancellationToken ct
     ) => new(await service.Update(id, request, ct));
+
+    [HttpPut("{id}/completion")]
+    [Produces("application/json")]
+    [ProducesResponseType<string>(StatusCodes.Status200OK)]
+    public async Task<JsonResult> SetCompletion(
+        string id,
+        [FromBody] GoogleTaskCompletionRequestDto request,
+        CancellationToken ct
+    ) => new(await service.SetCompletion(id, request, ct));
 
     [HttpDelete("{id}")]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]

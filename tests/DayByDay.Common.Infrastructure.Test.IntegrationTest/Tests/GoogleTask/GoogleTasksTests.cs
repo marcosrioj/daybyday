@@ -57,6 +57,119 @@ public sealed class GoogleTasksTests
     private static HttpResponseMessage Reply(object body) =>
         new(HttpStatusCode.OK) { Content = JsonContent.Create(body) };
 
+    [Theory]
+    [InlineData(true, "completed")]
+    [InlineData(false, "needsAction")]
+    public async Task CompletionOnlyChangesTheSelectedOccurrenceStatus(bool completed, string status)
+    {
+        const string path = "/tasks/v1/lists/personal/tasks/today";
+        using var http = new Transport(
+            request =>
+            {
+                Assert.Equal(HttpMethod.Get, request.Method);
+                Assert.Equal(path, request.RequestUri!.AbsolutePath);
+                return Reply(
+                    new
+                    {
+                        id = "today",
+                        etag = "v1",
+                        due = "2026-12-18T20:30:00Z",
+                    }
+                );
+            },
+            request =>
+            {
+                Assert.Equal(HttpMethod.Patch, request.Method);
+                Assert.Equal(path, request.RequestUri!.AbsolutePath);
+                Assert.Equal("\"v1\"", Assert.Single(request.Headers.IfMatch).Tag);
+                var body = JsonSerializer.SerializeToElement(
+                    Assert.IsType<JsonContent>(request.Content).Value
+                );
+                Assert.Single(body.EnumerateObject());
+                Assert.Equal(status, body.GetProperty("status").GetString());
+                return Reply(new { id = "today" });
+            }
+        );
+        await using var services = Services(http);
+        var service = services.GetRequiredService<IGoogleTasksService>();
+        Assert.Equal(
+            "today",
+            await service.SetCompletion("today", new("v1", Draft.ListId, Draft.DueDate, completed), default)
+        );
+        Assert.Equal(2, http.Calls);
+    }
+
+    [Theory]
+    [InlineData("today", "v1", "2026-12-19T00:00:00Z")]
+    [InlineData("today", "v1", null)]
+    [InlineData("tomorrow", "v1", "2026-12-18T00:00:00Z")]
+    [InlineData("today", "v2", "2026-12-18T00:00:00Z")]
+    public async Task CompletionRejectsAnotherDayIdOrVersionAndNeverTriesAMcpId(
+        string id,
+        string etag,
+        string? due
+    )
+    {
+        using var http = new Transport(_ =>
+            Reply(
+                new
+                {
+                    id,
+                    etag,
+                    due,
+                }
+            )
+        );
+        await using var services = Services(http);
+        var service = services.GetRequiredService<IGoogleTasksService>();
+        var draft = new GoogleTaskCompletionRequestDto("v1", Draft.ListId, Draft.DueDate, true);
+        await Assert.ThrowsAsync<ApiErrorException>(() => service.SetCompletion("mcp/today", draft, default));
+        Assert.Equal(0, http.Calls);
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            service.SetCompletion("today", draft, default)
+        );
+        Assert.Equal(ApiErrorException.Conflict.Message, error.Message);
+        Assert.Equal(1, http.Calls);
+    }
+
+    [Fact]
+    public async Task OrdinaryEditAlsoSkipsUnchangedScheduleTitleAndNotesOnCompletion()
+    {
+        using var http = new Transport(
+            _ =>
+                Reply(
+                    new
+                    {
+                        id = "today",
+                        etag = "v1",
+                        title = Draft.Title,
+                        notes = Draft.Description,
+                        status = "needsAction",
+                        due = "2026-12-18T00:00:00Z",
+                    }
+                ),
+            request =>
+            {
+                var body = JsonSerializer.SerializeToElement(
+                    Assert.IsType<JsonContent>(request.Content).Value
+                );
+                Assert.Single(body.EnumerateObject());
+                Assert.Equal("completed", body.GetProperty("status").GetString());
+                return Reply(new { id = "today" });
+            }
+        );
+        await using var services = Services(http);
+        var service = services.GetRequiredService<IGoogleTasksService>();
+        Assert.Equal(
+            "today",
+            await service.Update(
+                "today",
+                new("v1", Draft.ListId, Draft.Title, Draft.Description, Draft.DueDate, true),
+                default
+            )
+        );
+    }
+
     [Fact]
     public async Task DisconnectedNeverFallsBackToLocalStorage()
     {

@@ -36,13 +36,12 @@ export function taskPeriods(items: Item[], today: string) {
 }
 
 export function upcomingEvents(events: CalendarRecord[], today: string, now: number) {
-  return events.filter((event) =>
-    event.endUtc
-      ? Date.parse(event.endUtc) > now
-      : event.endDate
-        ? event.endDate > today
-        : !!event.dueDate && event.dueDate >= today,
-  );
+  return events.filter((event) => {
+    if (event.completed) return false;
+    if (event.endUtc) return Date.parse(event.endUtc) > now;
+    if (event.endDate) return event.endDate > today;
+    return !!event.dueDate && event.dueDate >= today;
+  });
 }
 
 // Keep the furthest busy end so nested meetings are also marked. Free time never blocks a slot.

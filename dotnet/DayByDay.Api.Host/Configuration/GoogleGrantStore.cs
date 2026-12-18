@@ -8,7 +8,23 @@ namespace DayByDay.Api.Host.Configuration;
 
 public sealed class GoogleGrantStore(Machine machine, string? directory = null)
 {
-    private const string ClientFileName = "google-client.json";
+    private GoogleGrantStore? Primary { get; init; }
+    private string ClientFileName =>
+        Primary == null ? "google-client.json" : "google-occurrences-client.json";
+    private string GrantFileName =>
+        Primary == null ? GoogleCalendarGrant.FileName : "google-occurrences-refresh.json";
+
+    internal GoogleGrantStore ForOccurrences() => new(machine, folder) { Primary = this };
+
+    internal bool CanUse(Client client, string? subject = null) =>
+        Primary == null
+        || (
+            Primary.Settings() is { } original
+            && original.Id != client.Id
+            && Primary.Read(original) is { } grant
+            && (subject == null || subject == grant.Subject)
+        );
+
     private const UnixFileMode Private = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private readonly string? folder = directory ?? Environment.GetEnvironmentVariable("DAY_GOOGLE_DIR");
 
@@ -77,8 +93,13 @@ public sealed class GoogleGrantStore(Machine machine, string? directory = null)
 
     internal GoogleCalendarGrant? Read(Client client)
     {
-        var grant = ReadPrivate<GoogleCalendarGrant>(GoogleCalendarGrant.FileName);
-        if (grant == null || grant.ClientId != client.Id || grant.Email != client.Owner)
+        var grant = ReadPrivate<GoogleCalendarGrant>(GrantFileName);
+        if (
+            grant == null
+            || grant.ClientId != client.Id
+            || grant.Email != client.Owner
+            || !CanUse(client, grant.Subject)
+        )
         {
             return null;
         }
@@ -92,9 +113,13 @@ public sealed class GoogleGrantStore(Machine machine, string? directory = null)
     internal void Save(Client? original, Client client, GoogleCalendarGrant grant, CancellationToken ct)
     {
         if (
-            Settings() != original
+            !CanUse(client, grant.Subject)
+            || Settings() != original
             || Parse(client.Id, client.Secret) != client
-            || original != null && Read(original) is { } previous && previous.Subject != grant.Subject
+            || Primary == null
+                && original != null
+                && Read(original) is { } previous
+                && previous.Subject != grant.Subject
         )
         {
             throw new ApiErrorException("google_consent_invalid");
@@ -106,14 +131,14 @@ public sealed class GoogleGrantStore(Machine machine, string? directory = null)
         {
             WritePrivate(ClientFileName, new ClientFile(new WebClient(client.Id, client.Secret)));
         }
-        WritePrivate(GoogleCalendarGrant.FileName, grant);
+        WritePrivate(GrantFileName, grant);
     }
 
     internal void Disconnect()
     {
         if (Available)
         {
-            File.Delete(Path.Combine(folder!, GoogleCalendarGrant.FileName));
+            File.Delete(Path.Combine(folder!, GrantFileName));
         }
     }
 

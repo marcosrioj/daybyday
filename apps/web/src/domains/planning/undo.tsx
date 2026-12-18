@@ -47,7 +47,10 @@ export function UndoProvider({ children }: PropsWithChildren) {
             disabled={busy}
             onClick={() =>
               void write(
-                () => api.saveItem(undo),
+                () =>
+                  undo.completed !== latest?.completed
+                    ? api.setTaskCompletion(undo, undo.completed)
+                    : api.saveItem(undo),
                 () => remember(null),
               )
             }

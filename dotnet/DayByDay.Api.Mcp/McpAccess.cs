@@ -28,12 +28,15 @@ public static class McpAccess
         ["question_update"] = new(McpScopes.KnowledgeWrite, "id", "entry"),
         ["question_delete"] = new(McpScopes.KnowledgeWrite, "id", "version"),
         ["tasks_list"] = new(McpScopes.PlanningRead, "listId", "offset", "limit"),
+        ["task_occurrences"] = new(McpScopes.PlanningRead, "from", "to", "offset", "limit"),
         ["task_create"] = new(McpScopes.PlanningWrite, "task"),
         ["task_update"] = new(McpScopes.PlanningWrite, "id", "task"),
+        ["task_completion"] = new(McpScopes.PlanningWrite, "id", "completion"),
         ["task_delete"] = new(McpScopes.PlanningWrite, "id", "listId", "etag"),
         ["events_list"] = new(McpScopes.PlanningRead, "from", "to", "zone", "offset", "limit"),
         ["event_create"] = new(McpScopes.PlanningWrite, "event"),
         ["event_update"] = new(McpScopes.PlanningWrite, "event"),
+        ["event_completion"] = new(McpScopes.PlanningWrite, "id", "completion"),
         ["event_delete"] = new(McpScopes.PlanningWrite, "id", "etag"),
         ["routines_list"] = new(McpScopes.AutomationRead),
         ["routine_preview"] = new(McpScopes.AutomationRead, "cron", "zone"),
@@ -149,6 +152,15 @@ public static class McpAccess
                         && (!tool.Arguments.Contains(arg.Name) || arg.Value.ValueKind == JsonValueKind.Null)
                     )
             )
+        )
+        {
+            await Reject(service, action, "invalid_arguments", 422, ct);
+        }
+
+        // The occurrence feed has its own read-only IDs. Only tasks_list returns writable task IDs.
+        if (
+            action is "task_completion" or "task_update" or "task_delete"
+            && Text(args, "id")?.StartsWith("mcp/", StringComparison.Ordinal) == true
         )
         {
             await Reject(service, action, "invalid_arguments", 422, ct);

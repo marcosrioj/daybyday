@@ -86,7 +86,10 @@ export function TaskRow({
   function update(changes: Partial<Item>) {
     const next = { ...item, ...changes };
     void write(
-      () => api.saveItem(next),
+      () =>
+        changes.completed === undefined
+          ? api.saveItem(next)
+          : api.setTaskCompletion(item, changes.completed),
       () => remember({ previous: item, next }),
       false,
     );
@@ -166,7 +169,7 @@ function EventRow({
   const edit = () => open({ ...event, kind: "event" });
 
   return (
-    <div className="row item-row event-row">
+    <div className={"row item-row event-row" + (event.completed ? " done" : "")}>
       {check ? (
         check(event)
       ) : (
@@ -183,6 +186,7 @@ function EventRow({
             {last && last !== first && " – " + date(last)}
             {event.endUtc && (last === first ? " – " : " ") + time(event.endUtc)}
           </span>
+          {event.completed && <span className="badge green">Completed</span>}
           {nextId === event.id && <span className="badge green">Up next</span>}
           {event.recurring && (
             <span className="badge blue row-flag">

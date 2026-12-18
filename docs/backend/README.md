@@ -26,6 +26,12 @@ Caller errors use stable codes. On conflict, refresh the record or key state bef
 
 Use the [Google task and event field guide](../integrations/google-calendar.md#use-and-limits) with the [OpenAPI schemas](openapi.json). The same commands serve the [MCP planning tools](../integrations/mcp.md). Read fresh records before writing, preserve their etags and keep the original task list ID. A task's scheduled date and deadline are independent. Recurring calendar edits target an expanded occurrence. The server rejects visibility changes on a recurring occurrence.
 
+Use `GET /api/planning/google-tasks/occurrences?from=2026-12-17&to=2026-12-18` for one scheduled day. The exclusive end date can be up to 62 days after the start. Check `connected` before interpreting the result. [Schedule consent](../integrations/google-calendar.md#check-task-schedules) uses `POST /api/session/google` with `taskOccurrences: true`. Session status includes `occurrencesConfigured` and `occurrencesConnected`.
+
+- `PUT /api/planning/google-tasks/{id}/completion` requires `etag`, `listId`, `dueDate` (explicitly null for an undated task) and `completed`. Take these identifiers from the ordinary task list. An `mcp/` schedule ID cannot be used for a write.
+- `PUT /api/planning/calendar/{id}/completion` requires `etag` and `completed`. Use the expanded occurrence ID. A series ID is ineligible. Read [how completion is stored](../integrations/google-calendar.md#complete-one-event).
+- Both return the confirmed ID. Pass `false` to reopen one record. On a version or date conflict, reload and verify the specific record again.
+
 The [browser batch runner](../../apps/web/src/shared/lib/batch.ts) sends one request per reviewed record. There is no transaction across provider writes. Inspect the outcome of a partial batch before retrying. Opening a [frontend route](../frontend/README.md#local-routes) can fetch records but cannot submit a change.
 
 ## Database backups

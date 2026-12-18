@@ -21,7 +21,7 @@ export function EventEditor({ item, close }: { item: CalendarEvent; close: () =>
     handleSubmit,
     setError,
     watch,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = form;
   const [date, start, eventZone, location, visibility] = watch([
     "date",
@@ -31,6 +31,7 @@ export function EventEditor({ item, close }: { item: CalendarEvent; close: () =>
     "visibility",
   ]);
   const readOnly = item.readOnly;
+  const target = item.recurring ? "this occurrence" : "event";
   const attendeeCount = Number(item.attendeeCount);
   const save = handleSubmit((fields) => {
     if (readOnly || deleting || busy) return;
@@ -55,6 +56,7 @@ export function EventEditor({ item, close }: { item: CalendarEvent; close: () =>
       <form className="stack planning-editor" autoComplete="off" onSubmit={save}>
         <div className="between">
           <EditorMode detailed={detailed} change={setDetailed} />
+          {item.completed && <span className="badge green">Completed</span>}
           {item.etag && (
             <ProviderLink href={item.webLink || "https://calendar.google.com/"}>
               Open Google Calendar
@@ -157,6 +159,11 @@ export function EventEditor({ item, close }: { item: CalendarEvent; close: () =>
               {item.etag
                 ? "Google may notify guests of changes."
                 : "This event will be saved in your primary Google Calendar."}
+              {item.etag &&
+                !deleting &&
+                (isDirty
+                  ? " Save or discard your edits before changing completion."
+                  : " Upcoming excludes completed events.")}
             </ContextHint>
             <EditorActions
               busy={busy}
@@ -174,7 +181,22 @@ export function EventEditor({ item, close }: { item: CalendarEvent; close: () =>
                   ? () => void write(() => api.deleteEvent(item.id, item.etag), close, false)
                   : undefined
               }
-            />
+            >
+              {item.etag && (
+                <button
+                  type="button"
+                  disabled={busy || isDirty}
+                  onClick={() =>
+                    void write(
+                      () => api.setEventCompletion(item.id, item.etag, !item.completed),
+                      close,
+                    )
+                  }
+                >
+                  {item.completed ? "Reopen " + target : "Mark " + target + " done"}
+                </button>
+              )}
+            </EditorActions>
           </>
         )}
       </form>

@@ -12,6 +12,7 @@ export function eventDefaults() {
     reminderMode: "default",
     reminders: [],
     attendeeCount: 0,
+    completed: false,
     seriesId: null,
     webLink: null,
     meetingLink: null,

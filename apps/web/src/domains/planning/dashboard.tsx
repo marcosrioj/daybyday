@@ -13,7 +13,7 @@ import { shift, when } from "../../shared/lib/time";
 import type { TodayProps } from "./today";
 import { actionDate, byDate } from "./items";
 import { EventRows, Rows } from "./rows";
-import { TaskRepeatHint } from "./google-tasks";
+import { TaskRepeatHint, TaskSchedules } from "./google-tasks";
 import { DayStrip } from "./day-strip";
 import { CalendarContent, type useCalendar } from "./google-calendar";
 import {
@@ -109,6 +109,7 @@ export function FutureTasks({
       ) : (
         <p>No open tasks with a next action after today.</p>
       )}
+      <TaskSchedules />
       <TaskRepeatHint />
     </section>
   );

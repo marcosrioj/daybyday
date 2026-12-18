@@ -1,5 +1,16 @@
 # Verification record
 
+## Scheduled occurrences and single-record completion
+
+Linux x86-64, 18 December 2026, following `18e9792`. The tests used disposable records, simulated Google responses and intercepted browser traffic. The [schedule reader](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/GoogleTask/GoogleTaskOccurrencesTests.cs) checks date boundaries, recurrence descriptions, pagination, read-only IDs and failure handling. The [connection tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Host/GoogleConnectionTests.cs) check separate credentials, restricted scopes, verified identity and disconnection.
+
+- Locked restore and Release build passed with 241 application tests and 33 CLI tests. The three EF Core models have no pending changes. OpenAPI and TypeScript contracts were regenerated.
+- The disposable Linux HTTPS and PostgreSQL drill passed before and after the upgrade, including scope and CSRF checks, required completion fields, backups and activity. All 18 operations and 13 setup tests passed. Disposable Compose projects passed on connector ports 8081 and 8082 using separate local image tags. Neither drill enabled a public tunnel.
+- Lint, Canadian English, TypeScript, 44 web unit tests and the production build passed. The main JavaScript chunk still exceeds the Vite size threshold. All 144 [browser scenarios](frontend/visual.md) passed across Chromium, Firefox and WebKit. They include two dates with the same title, a read-only unmatched task, stale writes and reopening a single occurrence.
+- Formatting, document links, npm audit and the source secret scan passed. Trivy reported no high or critical findings in the host image. The PostgreSQL image retained the previously recorded 71 high findings and one critical finding in `libxml2`.
+
+No live OAuth consent, provider writes or installed instance were used. A [live rehearsal](future/README.md) is still needed to verify the dates and task links Google returns, series exceptions and the time at which the next task appears.
+
 ## Future tasks and completed matches
 
 Linux x86-64, 18 December 2026, following `65def54`. The [task filters](../apps/web/tests/outlook.test.ts) and [browser scenarios](../apps/web/tests/outlook.spec.ts) used synthetic records. They covered the seven-day boundary, dates in another year, deadlines without scheduled dates, opening a task and returning to the future list, and finding a completed match without a write.

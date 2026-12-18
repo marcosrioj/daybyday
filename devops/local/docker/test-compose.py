@@ -219,7 +219,7 @@ def check_access(client):
         tools = client.rpc("tools/list", {}, connector=connector, path=path)
         cli.check(
             {tool["name"] for tool in tools["tools"]}
-            == {"tasks_list", "events_list", "activity_list"},
+            == {"tasks_list", "task_occurrences", "events_list", "activity_list"},
             "Discovery exposed tools outside the selected scopes.",
         )
     client.tool("task_delete", expected=403, detail="Rejected write.")
@@ -228,14 +228,19 @@ def check_access(client):
     client.issue(SCOPES)
     client.browser("/api/mcp-access?expectedKeyId=" + first_id, method="DELETE", status=409)
     remote = client.rpc("tools/list", {}, connector=True)
-    cli.check(len(remote["tools"]) == 22, "Missing remote tools.")
-    cli.check(len(client.rpc("tools/list", {})["tools"]) == 22, "Incomplete tool registry.")
+    cli.check(len(remote["tools"]) == 25, "Missing remote tools.")
+    cli.check(len(client.rpc("tools/list", {})["tools"]) == 25, "Incomplete tool registry.")
     client.rpc("tools/list", {}, status=401, headers={"Authorization": "Bearer " + old})
 
 
 def check_planning_and_activity(client):
     tasks, interaction = client.tool("tasks_list", detail="Check for open tasks.")
     cli.check(not tasks["connected"] and not tasks["tasks"], "Unexpected task source.")
+    occurrences, _ = client.tool("task_occurrences", **{"from": "2026-12-18", "to": "2026-12-19"})
+    cli.check(
+        not occurrences["connected"] and not occurrences["occurrences"],
+        "Unexpected task occurrence source.",
+    )
     events, _ = client.tool(
         "events_list", **{"from": "2026-12-18", "to": "2026-12-19", "zone": "America/Vancouver"}
     )

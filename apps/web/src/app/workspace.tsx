@@ -31,6 +31,7 @@ const Catalog = lazy(() =>
 const CalendarView = lazy(() =>
   import("../domains/planning/calendar-view").then((module) => ({ default: module.CalendarView })),
 );
+const TaskOccurrences = lazy(() => import("../domains/planning/task-occurrences"));
 const WorkspaceSearch = lazy(() => import("./workspace-search"));
 const Editor = lazy(() =>
   import("../domains/planning/routed-editor").then((mod) => ({ default: mod.RoutedEditor })),
@@ -220,6 +221,13 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
       {modal === "alerts" && (
         <Dialog title="Notifications" close={closeModal}>
           {alerts}
+        </Dialog>
+      )}
+      {modal === "schedules" && (
+        <Dialog title="Task schedules and repeats" close={closeModal}>
+          <Suspense fallback={<p role="status">Loading…</p>}>
+            <TaskOccurrences today={today} items={items} connect={planning.connect} />
+          </Suspense>
         </Dialog>
       )}
       {modal === "search" && (

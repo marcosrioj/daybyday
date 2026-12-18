@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
@@ -12,9 +13,11 @@ namespace DayByDay.Planning.Business.TaskItem.Google;
 internal sealed class GoogleCalendar(HttpClient client, IGoogleCalendarCredentials credentials)
 {
     private const string Events = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+    private const string TargetFields =
+        "id,etag,status,start,end,recurrence,recurringEventId,originalStartTime,visibility,locked,eventType,organizer/self";
     private const string Fields =
-        "id,etag,status,summary,description,start,end,recurringEventId,recurrence,locked,eventType,organizer/self,"
-        + "location,visibility,transparency,colorId,reminders,htmlLink,hangoutLink,attendees(responseStatus)";
+        TargetFields
+        + ",summary,description,location,transparency,colorId,reminders,htmlLink,hangoutLink,attendees(responseStatus),extendedProperties/private";
     private const int MaxPages = 20;
     private const int MaxEvents = 2500;
 
@@ -112,10 +115,41 @@ internal sealed class GoogleCalendar(HttpClient client, IGoogleCalendarCredentia
     public async Task<string> Update(string id, CalendarUpdateRequestDto draft, CancellationToken ct)
     {
         var body = GoogleEventBody.Update(id, draft);
-        var tag = CheckTarget(id, draft.Etag);
-        var token = await RequireAccess(ct);
-        var current = await EnsureEditable(id, tag, token, ct);
+        var (current, tag, token) = await EnsureEditable(id, draft.Etag, ct);
         GoogleEventBody.ProtectExistingSettings(body, draft, current);
+        return await Patch(id, tag, token, body, ct);
+    }
+
+    public async Task<string> SetCompletion(
+        string id,
+        CalendarCompletionRequestDto draft,
+        CancellationToken ct
+    )
+    {
+        // Google silently truncates extended property values longer than 1024 characters.
+        if (draft.Completed && id is { Length: > 1024 })
+        {
+            throw new ApiErrorException("invalid_calendar_event");
+        }
+        var (_, tag, token) = await EnsureEditable(id, draft.Etag, ct);
+        var body = new JsonObject
+        {
+            ["extendedProperties"] = new JsonObject
+            {
+                ["private"] = new JsonObject { [GoogleEvent.CompletionKey] = draft.Completed ? id : null },
+            },
+        };
+        return await Patch(id, tag, token, body, ct);
+    }
+
+    private async Task<string> Patch(
+        string id,
+        EntityTagHeaderValue tag,
+        string token,
+        JsonObject body,
+        CancellationToken ct
+    )
+    {
         using var request = new HttpRequestMessage(HttpMethod.Patch, $"{Events}/{id}?fields=id")
         {
             Content = JsonContent.Create(body),
@@ -126,9 +160,7 @@ internal sealed class GoogleCalendar(HttpClient client, IGoogleCalendarCredentia
 
     public async Task<bool> Delete(string id, string etag, CancellationToken ct)
     {
-        var tag = CheckTarget(id, etag);
-        var token = await RequireAccess(ct);
-        await EnsureEditable(id, tag, token, ct);
+        var (_, tag, token) = await EnsureEditable(id, etag, ct);
         using var request = new HttpRequestMessage(HttpMethod.Delete, $"{Events}/{id}");
         request.Headers.IfMatch.Add(tag);
         using var response = await Send(request, token, ct);
@@ -151,17 +183,16 @@ internal sealed class GoogleCalendar(HttpClient client, IGoogleCalendarCredentia
         return tag;
     }
 
-    private async Task<GoogleEvent> EnsureEditable(
+    private async Task<(GoogleEvent Current, EntityTagHeaderValue Tag, string Token)> EnsureEditable(
         string id,
-        EntityTagHeaderValue tag,
-        string token,
+        string etag,
         CancellationToken ct
     )
     {
         // A series ID or protected event may have been submitted outside the editor.
-        var url =
-            $"{Events}/{id}?fields=id,etag,status,start,end,recurrence,recurringEventId,visibility,locked,eventType,organizer/self";
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        var tag = CheckTarget(id, etag);
+        var token = await RequireAccess(ct);
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{Events}/{id}?fields={TargetFields}");
         using var response = await Send(request, token, ct);
         var current = await Read<GoogleEvent>(response, ct);
         if (current.Id != id || current.Etag != tag.Tag || current.Status == "cancelled")
@@ -172,7 +203,7 @@ internal sealed class GoogleCalendar(HttpClient client, IGoogleCalendarCredentia
         {
             throw new ApiErrorException("google_calendar_forbidden");
         }
-        return current;
+        return (current, tag, token);
     }
 
     private async Task<string> Save(HttpRequestMessage request, string token, string id, CancellationToken ct)

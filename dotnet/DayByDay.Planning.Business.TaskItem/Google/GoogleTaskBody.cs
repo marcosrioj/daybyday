@@ -65,6 +65,22 @@ internal sealed class GoogleTaskBody
     internal static GoogleTaskBody Update(GoogleTaskUpdateRequestDto draft) =>
         new(draft.Title, draft.Description, draft.Completed, draft.Deadline, draft.ClearDeadline);
 
+    internal void OmitUnchanged(string? title, string? notes, string? status)
+    {
+        if (_body["title"]?.GetValue<string>() == title)
+        {
+            _body.Remove("title");
+        }
+        if (_body["notes"]?.GetValue<string>() == (notes ?? ""))
+        {
+            _body.Remove("notes");
+        }
+        if (_body["status"]?.GetValue<string>() == status)
+        {
+            _body.Remove("status");
+        }
+    }
+
     internal JsonContent WithDueDate(DateOnly? due, DateOnly? current)
     {
         // Rewriting the same date can erase a time set in Google Tasks. Null removes an existing date.

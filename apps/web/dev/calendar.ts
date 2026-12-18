@@ -1,4 +1,4 @@
-import type { CalendarRecord, CalendarWrite } from "../src/shared/types/contracts";
+import type { CalendarRecord, CalendarWrite, Schema } from "../src/shared/types/contracts";
 import { eventDefaults } from "../src/domains/planning/calendar";
 import { defaultZone } from "../src/shared/constants/app";
 import { asInstant, dayOf, shift } from "../src/shared/lib/time";
@@ -57,7 +57,8 @@ export function demoCalendar(today: string) {
   const path = "/api/planning/calendar";
   return async (request: Request) => {
     const url = new URL(request.url);
-    const id = decodeURIComponent(url.pathname.slice(path.length + 1));
+    const [eventPath, action] = url.pathname.slice(path.length + 1).split("/");
+    const id = decodeURIComponent(eventPath);
     const existing = events.get(id);
     if (request.method === "GET") {
       const from = url.searchParams.get("from")!;
@@ -70,9 +71,17 @@ export function demoCalendar(today: string) {
       });
       return Response.json({ connected: true, events: visible });
     }
-    if (id && !existing) return Response.json({}, { status: 404 });
+    if ((id || action) && !existing) return Response.json({}, { status: 404 });
+    if (existing?.readOnly) return Response.json({}, { status: 403 });
+    if (action && existing) {
+      if (action !== "completion" || request.method !== "PUT")
+        return Response.json({}, { status: 404 });
+      const { etag, completed }: Schema["CalendarCompletionRequestDto"] = await request.json();
+      if (etag !== existing.etag) return Response.json({}, { status: 409 });
+      events.set(id, { ...existing, completed, etag: JSON.stringify(crypto.randomUUID()) });
+      return Response.json(id);
+    }
     if (request.method === "DELETE" && existing) {
-      if (existing.readOnly) return Response.json({}, { status: 403 });
       if (existing.etag !== request.headers.get("If-Match"))
         return Response.json({}, { status: 409 });
       return Response.json(events.delete(id));
@@ -81,7 +90,6 @@ export function demoCalendar(today: string) {
     if (existing?.etag !== draft.etag || (!id && events.has(draft.id))) {
       return Response.json({}, { status: 409 });
     }
-    if (existing?.readOnly) return Response.json({}, { status: 403 });
     const {
       id: eventId,
       title,

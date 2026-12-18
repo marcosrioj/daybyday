@@ -17,6 +17,8 @@ The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production b
 
 The [dashboard tests](../../apps/web/tests/outlook.spec.ts) check future tasks across years, completed matches, date and series navigation, agenda copying, locked rows and partial failures. The [editor tests](../../apps/web/tests/planning-editors.spec.ts) cover weekly rules and subtasks. The [admin scenarios](../../apps/web/tests/admin-operations.spec.ts) exercise tag changes, schedule selection and restricted cancellation. [Settings links](../../apps/web/tests/settings-routes.spec.ts) reopen fresh reviews without replaying a write.
 
+The [task schedule scenarios](../../apps/web/tests/task-occurrences.spec.ts) distinguish occurrences with identical titles and verify that unmatched dates are read-only. The [event completion tests](../../apps/web/tests/event-completion.spec.ts) check the selected ID, stale versions, reopening and the remaining series. The [schedule connection tests](../../apps/web/tests/google-settings.spec.ts) exercise a second client with intercepted consent.
+
 ## Chromium captures
 
 ![Google connection in Settings](google.png)
@@ -26,6 +28,8 @@ The [dashboard tests](../../apps/web/tests/outlook.spec.ts) check future tasks a
 ![First-use guidance for an empty Google Tasks list](welcome.png)
 
 ![Planning totals, future tasks, Google Calendar and upcoming events in Today](today.png)
+
+![Checking task schedules by date on a narrow screen](task-schedules.png)
 
 ![Reviewing selected tasks with independent deadlines](task-selection.png)
 

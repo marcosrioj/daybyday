@@ -27,6 +27,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
     private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory();
     private readonly HttpClient http = new(new SocketsHttpHandler { UseProxy = false });
     private readonly Activity activity = new();
+    private readonly Calendar calendar = new();
     private readonly Questions questions = new();
     private readonly Tasks tasks;
     private readonly McpKeyStore keys;
@@ -44,7 +45,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         builder.Services.AddScoped<RequestCorrelation>();
         builder.Services.AddSingleton<IActivityService>(activity);
         builder.Services.AddSingleton<IGoogleTasksService>(tasks);
-        builder.Services.AddSingleton<ICalendarService>(new Calendar());
+        builder.Services.AddSingleton<ICalendarService>(calendar);
         builder.Services.AddSingleton<IRunService>(_ => throw new NotSupportedException());
         builder.Services.AddSingleton<IRoutineService>(_ => throw new NotSupportedException());
         builder.Services.AddSingleton<IQuestionService>(questions);
@@ -149,6 +150,134 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         Assert.True(updateTask.TryGetProperty("deadline", out _));
         Assert.True(updateTask.TryGetProperty("clearDeadline", out _));
         Assert.False(createTask.TryGetProperty("recurrence", out _));
+        Assert.Equal(
+            ["completed", "dueDate", "etag", "listId"],
+            Fields("task_completion", "completion").EnumerateObject().Select(field => field.Name).Order()
+        );
+        Assert.Equal(
+            ["completed", "etag"],
+            Fields("event_completion", "completion").EnumerateObject().Select(field => field.Name).Order()
+        );
+    }
+
+    [Fact]
+    public async Task TaskOccurrencesUseAnExclusiveRangeAndCannotBeUsedForWrites()
+    {
+        Configure("planning:read");
+        var from = new DateOnly(2026, 3, 8);
+        var to = from.AddDays(2);
+        var invalid = await Tool(
+            "task_occurrences",
+            new
+            {
+                from,
+                to,
+                limit = 101,
+            }
+        );
+        Assert.True(invalid.GetProperty("isError").GetBoolean());
+        Assert.Empty(tasks.Ranges);
+        foreach (var offset in new[] { 0, 1 })
+        {
+            var result = await Tool(
+                "task_occurrences",
+                new
+                {
+                    from,
+                    to,
+                    offset,
+                    limit = 1,
+                }
+            );
+            var text = result.GetProperty("content")[0].GetProperty("text").GetString();
+            var page = JsonSerializer.Deserialize<JsonElement>(text!);
+            Assert.Equal(offset == 0, page.GetProperty("hasMore").GetBoolean());
+            var row = Assert.Single(page.GetProperty("occurrences").EnumerateArray());
+            Assert.True(row.GetProperty("readOnly").GetBoolean());
+            Assert.Equal("mcp/" + offset, row.GetProperty("id").GetString());
+            Assert.Equal("Every day", row.GetProperty("recurrence").GetString());
+            Assert.Equal("from=2026-03-08 to=2026-03-10", activity.Last.Target);
+            Assert.DoesNotContain("Private", JsonSerializer.Serialize(activity.Last));
+        }
+        Assert.Equal([(from, to), (from, to)], tasks.Ranges);
+        await Tool("task_completion", new { }, 403);
+        await Tool("event_completion", new { }, 403);
+
+        Configure("planning:write");
+        await Tool("task_occurrences", new { from, to }, 403);
+        foreach (var name in new[] { "task_completion", "task_update", "task_delete" })
+        {
+            await Tool(name, new { id = "mcp/0", detail = "Attempt a read-only action." }, 422);
+            Assert.Equal("invalid_arguments", activity.Last.Outcome);
+            Assert.Empty(activity.Last.Target);
+        }
+        Assert.Empty(tasks.Completions);
+    }
+
+    [Fact]
+    public async Task CompletionRequiresExplicitStateAndRecordsOnlyTheSelectedTarget()
+    {
+        Configure("planning:write");
+        const string detail = "Change the selected occurrence.";
+        const string etag = "private-version";
+        var task = new GoogleTaskCompletionRequestDto(etag, "sample", new DateOnly(2026, 3, 8), true);
+        await Tool("task_completion", new { id = "one", completion = task }, 422);
+        Assert.Equal("invalid_detail", activity.Last.Outcome);
+        var incomplete = await Tool(
+            "task_completion",
+            new
+            {
+                id = "one",
+                completion = new
+                {
+                    etag,
+                    listId = "sample",
+                    completed = true,
+                },
+                detail,
+            }
+        );
+        Assert.True(incomplete.GetProperty("isError").GetBoolean());
+        Assert.Empty(tasks.Completions);
+        await Tool(
+            "task_completion",
+            new
+            {
+                id = "one",
+                completion = task,
+                detail,
+            }
+        );
+        Assert.Equal(("one", task), Assert.Single(tasks.Completions));
+        Assert.Equal("list=sample task=one", activity.Last.Target);
+        Assert.Equal("Google task completed.", activity.Last.Outcome);
+
+        const string id = "series_20260308";
+        var missingState = await Tool(
+            "event_completion",
+            new
+            {
+                id,
+                completion = new { etag },
+                detail,
+            }
+        );
+        Assert.True(missingState.GetProperty("isError").GetBoolean());
+        Assert.Empty(calendar.Completions);
+        var completion = new CalendarCompletionRequestDto(etag, false);
+        await Tool(
+            "event_completion",
+            new
+            {
+                id,
+                completion,
+                detail,
+            }
+        );
+        Assert.Equal((id, completion), Assert.Single(calendar.Completions));
+        Assert.Equal("primary event=" + id, activity.Last.Target);
+        Assert.Equal("Calendar occurrence reopened.", activity.Last.Outcome);
+        Assert.DoesNotContain(etag, JsonSerializer.Serialize(activity.Entries));
     }
 
     [Fact]
@@ -167,7 +296,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         Assert.Contains("activity_append", info.GetProperty("instructions").GetString());
         var tools = await Call("tools/list", new { });
         Assert.Equal(
-            ["events_list", "tasks_list"],
+            ["events_list", "task_occurrences", "tasks_list"],
             tools
                 .GetProperty("tools")
                 .EnumerateArray()
@@ -188,7 +317,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             .EnumerateArray()
             .Where(tool => tool.GetProperty("name").GetString() != "activity_list")
             .ToArray();
-        Assert.Equal(7, writes.Length);
+        Assert.Equal(9, writes.Length);
         foreach (var writeTool in writes)
         {
             var required = writeTool.GetProperty("inputSchema").GetProperty("required");
@@ -340,6 +469,8 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         public TaskCompletionSource Started { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Creates { get; private set; }
+        public List<(DateOnly From, DateOnly To)> Ranges { get; } = [];
+        public List<(string Id, GoogleTaskCompletionRequestDto Request)> Completions { get; } = [];
 
         public async Task<GoogleTaskPageDto> List(CancellationToken ct)
         {
@@ -349,6 +480,17 @@ public sealed partial class McpTransportTests : IAsyncLifetime
                 await Task.Delay(TimeSpan.FromSeconds(10), ct);
             }
             return new GoogleTaskPageDto(true, [], []);
+        }
+
+        public Task<GoogleTaskOccurrencePageDto> Occurrences(DateOnly from, DateOnly to, CancellationToken ct)
+        {
+            Ranges.Add((from, to));
+            GoogleTaskOccurrenceDto[] rows =
+            [
+                new("mcp/0", "Private", from, false, "Every day", null, null, true),
+                new("mcp/1", "Private", from.AddDays(1), false, "Every day", null, null, true),
+            ];
+            return Task.FromResult(new GoogleTaskOccurrencePageDto(true, rows));
         }
 
         public Task<string> Create(GoogleTaskCreateRequestDto request, CancellationToken ct)
@@ -361,12 +503,24 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         public Task<string> Update(string id, GoogleTaskUpdateRequestDto request, CancellationToken ct) =>
             throw new NotSupportedException();
 
+        public Task<string> SetCompletion(
+            string id,
+            GoogleTaskCompletionRequestDto request,
+            CancellationToken ct
+        )
+        {
+            Completions.Add((id, request));
+            return Task.FromResult(id);
+        }
+
         public Task<bool> Delete(string id, string listId, string etag, CancellationToken ct) =>
             throw new ApiErrorException("private response");
     }
 
     private sealed class Calendar : ICalendarService
     {
+        public List<(string Id, CalendarCompletionRequestDto Request)> Completions { get; } = [];
+
         public Task<CalendarPageDto> List(DateOnly from, DateOnly to, string zone, CancellationToken ct) =>
             throw new NotSupportedException();
 
@@ -375,6 +529,16 @@ public sealed partial class McpTransportTests : IAsyncLifetime
 
         public Task<string> Update(string id, CalendarUpdateRequestDto request, CancellationToken ct) =>
             throw new NotSupportedException();
+
+        public Task<string> SetCompletion(
+            string id,
+            CalendarCompletionRequestDto request,
+            CancellationToken ct
+        )
+        {
+            Completions.Add((id, request));
+            return Task.FromResult(id);
+        }
 
         public Task<bool> Delete(string id, string etag, CancellationToken ct) =>
             throw new NotSupportedException();

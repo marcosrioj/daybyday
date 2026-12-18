@@ -81,6 +81,7 @@ for attempt in range(80):
         time.sleep(0.25)
 
 assert not session["connected"] and not session["configured"]
+assert not session["occurrencesConfigured"] and not session["occurrencesConnected"]
 previous = root / "interaction"
 if sys.argv[2:] == ["--upgraded"]:
     preserved = request("activity?interactionId=" + previous.read_text())
@@ -92,11 +93,20 @@ local = {"Cookie": "__Host-Anti=" + csrf, "X-CSRF": csrf}
 for route in (
     "planning/calendar?from=2026-01-01&to=2026-01-02&zone=UTC",
     "planning/google-tasks",
+    "planning/google-tasks/occurrences?from=2026-01-01&to=2026-01-02",
     "activity",
     "automation/routines",
     "openapi/v1.json",
 ):
     request(route)
+for target, incomplete in (
+    ("calendar", {"etag": '"event"'}),
+    ("google-tasks", {"etag": '"task"', "listId": "list", "completed": True}),
+    ("google-tasks", {"etag": '"task"', "listId": "list", "dueDate": None}),
+):
+    completion = f"planning/{target}/sample/completion"
+    request(completion, 403, incomplete, method="PUT")
+    request(completion, 400, incomplete, method="PUT", **local)
 request("session", 403, Origin="https://other.example.com")
 request("session", 403, Host="other.example.com")
 request("session/google", 403, {})
@@ -121,7 +131,11 @@ access_id = request("mcp-access")["keyId"]
 request("mcp-access", 409, access, **local)
 invoke("task_delete", status=403)
 invoke("event_delete", status=403)
+invoke("task_completion", status=403)
+invoke("event_completion", status=403)
 invoke("routine_create", status=422)
+occurrences = invoke("task_occurrences", {"from": "2026-01-01", "to": "2026-01-02"})
+assert not occurrences.get("isError")
 result = invoke("tasks_list", {"detail": "Read the disposable task list."})
 interaction = str(uuid.UUID(result["_meta"]["interactionId"]))
 assert not result.get("isError")

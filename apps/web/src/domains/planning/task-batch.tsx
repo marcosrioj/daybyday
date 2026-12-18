@@ -81,12 +81,9 @@ export function TaskPageRows({ items, open, today, page }: Props) {
             item.title + " · " + item.listName + (item.dueDate ? " · " + item.dueDate : "")
           }
           apply={(api, item) =>
-            api.saveItem({
-              ...item,
-              ...(review.action === "Reschedule"
-                ? { dueDate: date || null }
-                : { completed: review.action === "Complete" }),
-            })
+            review.action === "Reschedule"
+              ? api.saveItem({ ...item, dueDate: date || null })
+              : api.setTaskCompletion(item, review.action === "Complete")
           }
           close={(submitted) => {
             setReview(undefined);

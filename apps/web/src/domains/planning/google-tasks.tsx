@@ -1,8 +1,19 @@
+import { Repeat2 } from "lucide-react";
+import { useRoute } from "../../shared/lib/route";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useSession } from "../../providers/session";
 import { message } from "../../platform/api";
 import { ProviderLink } from "./editor-controls";
+
+export function TaskSchedules() {
+  const { path, navigate } = useRoute();
+  return (
+    <button className="inline-link" onClick={() => navigate([...path, "overlay", "schedules"])}>
+      <Repeat2 /> Check schedules
+    </button>
+  );
+}
 
 export function TaskRepeatHint() {
   return (

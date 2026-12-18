@@ -52,6 +52,11 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>(),
             ProviderClient()
         ));
+        services.AddSingleton<IGoogleOccurrenceCredentials>(provider => new GoogleOccurrenceCredentials(
+            provider.GetRequiredService<GoogleGrantStore>(),
+            provider.GetRequiredService<TimeProvider>(),
+            ProviderClient()
+        ));
         services.AddSingleton<IGoogleConnection>(provider => new GoogleConnection(
             provider.GetRequiredService<GoogleGrantStore>(),
             provider.GetRequiredService<TimeProvider>(),

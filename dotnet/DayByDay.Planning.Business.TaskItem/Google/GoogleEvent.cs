@@ -13,6 +13,7 @@ internal sealed record GoogleEvent(
     GoogleEvent.When? Start,
     GoogleEvent.When? End,
     string? RecurringEventId,
+    GoogleEvent.When? OriginalStartTime,
     string[]? Recurrence,
     bool Locked,
     string? EventType,
@@ -24,9 +25,14 @@ internal sealed record GoogleEvent(
     GoogleEvent.ReminderSettings? Reminders,
     string? HtmlLink,
     string? HangoutLink,
-    JsonElement[]? Attendees
+    JsonElement[]? Attendees,
+    GoogleEvent.Properties? ExtendedProperties
 )
 {
+    internal const string CompletionKey = "dayByDayCompleted";
+
+    internal sealed record Properties(Dictionary<string, string>? Private);
+
     internal sealed record When(DateOnly? Date, DateTimeOffset? DateTime, string? TimeZone);
 
     internal sealed record ReminderSettings(bool UseDefault, CalendarReminderDto[]? Overrides)
@@ -41,12 +47,20 @@ internal sealed record GoogleEvent(
 
     internal sealed record Page(string? AccessRole, GoogleEvent[]? Items, string? NextPageToken);
 
-    // Expanded recurring instances can be edited individually. Never modify a whole series.
+    private bool Recurring => RecurringEventId != null || OriginalStartTime != null || Recurrence != null;
+
+    // Google omits recurrence on instances and retains the original start even after a move.
+    private bool HasSingleTarget =>
+        !Recurring
+        || (
+            Recurrence == null
+            && !string.IsNullOrWhiteSpace(RecurringEventId)
+            && RecurringEventId != Id
+            && OriginalStartTime is { Date: not null, DateTime: null } or { Date: null, DateTime: not null }
+        );
+
     internal bool ReadOnly =>
-        Locked
-        || Organizer is not { Self: true }
-        || EventType is not (null or "default")
-        || Recurrence is { Length: > 0 };
+        Locked || Organizer is not { Self: true } || EventType is not (null or "default") || !HasSingleTarget;
 
     internal CalendarEventDto ToEvent(bool writable)
     {
@@ -72,7 +86,7 @@ internal sealed record GoogleEvent(
             End.Date,
             Start.DateTime?.ToUniversalTime(),
             End.DateTime?.ToUniversalTime(),
-            RecurringEventId != null || Recurrence is { Length: > 0 },
+            Recurring,
             !writable || ReadOnly,
             Location ?? "",
             Start.TimeZone,
@@ -84,7 +98,9 @@ internal sealed record GoogleEvent(
             RecurringEventId,
             GoogleLink.ToGoogle(HtmlLink),
             GoogleLink.ToGoogle(HangoutLink),
-            Attendees?.Length ?? 0
+            Attendees?.Length ?? 0,
+            // A copied or inherited marker must never complete another occurrence.
+            HasSingleTarget && ExtendedProperties?.Private?.GetValueOrDefault(CompletionKey) == Id
         );
     }
 }

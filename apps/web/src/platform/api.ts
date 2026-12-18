@@ -66,6 +66,12 @@ export function message(error: unknown) {
       case "google_reconnect":
       case "google_tasks_disconnected":
         return "Reconnect Google under Settings → Google.";
+      case "google_occurrence_client_invalid":
+        return "Connect Google Tasks first, then use a separate Google Cloud web client for task schedules.";
+      case "google_task_occurrences_denied":
+        return "Check your read access and the Google Tasks MCP API in Google settings.";
+      case "google_task_occurrences_unavailable":
+        return "Google could not return task schedules. Try again later.";
       case "google_setup_invalid":
         return "Check your Google web application client file and redirect URI.";
       case "google_consent_invalid":
@@ -263,6 +269,25 @@ export function client(session: Pick<Session, "csrf">, onDenied: () => void) {
         undefined,
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+      ),
+    taskOccurrences: (from: string, to: string, signal: AbortSignal) =>
+      send<Schema["GoogleTaskOccurrencePageDto"]>(
+        "planning/google-tasks/occurrences?" + new URLSearchParams({ from, to }),
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+      ),
+    setTaskCompletion: ({ id, etag, listId, dueDate }: Item, completed: boolean) =>
+      send<string>(
+        "planning/google-tasks/" + encodeURIComponent(id) + "/completion",
+        { etag, listId, dueDate, completed } satisfies Schema["GoogleTaskCompletionRequestDto"],
+        "PUT",
+      ),
+    setEventCompletion: (id: string, etag: string, completed: boolean) =>
+      send<string>(
+        "planning/calendar/" + encodeURIComponent(id) + "/completion",
+        { etag, completed } satisfies Schema["CalendarCompletionRequestDto"],
+        "PUT",
       ),
     saveItem: (item: Item, changedDeadline?: string | null) => {
       const { id, listId, title, description, dueDate, completed, etag, parentId } = item;

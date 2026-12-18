@@ -13,6 +13,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IGoogleTasksService, GoogleTasksService>();
         AddGoogleClient<GoogleCalendar>(services);
         AddGoogleClient<GoogleTasks>(services);
+        AddGoogleClient<GoogleTaskOccurrences>(services);
         return services.AddMediatR(config =>
             config.RegisterServicesFromAssemblyContaining<CalendarService>()
         );

@@ -82,6 +82,8 @@ public sealed class GoogleCalendarTests
             Assert.Contains("attendees(responseStatus)", fields);
             Assert.DoesNotContain("email", fields);
             Assert.Contains("reminders", fields);
+            Assert.Contains("originalStartTime", fields);
+            Assert.Contains("extendedProperties/private", fields);
             Assert.Equal(Zone, query["timeZone"].ToString());
             Assert.Equal("2026-03-08T00:00:00.0000000-08:00", query["timeMin"].ToString());
             Assert.Equal("2026-03-09T00:00:00.0000000-07:00", query["timeMax"].ToString());
@@ -123,6 +125,7 @@ public sealed class GoogleCalendarTests
                             id = Instance,
                             etag = Etag,
                             recurringEventId = Id,
+                            originalStartTime = new { dateTime = "2026-03-08T09:00:00-07:00" },
                             summary = "Recurring",
                             organizer = new { self = true },
                             start = new { dateTime = "2026-03-08T09:00:00-07:00", timeZone = Zone },
@@ -158,6 +161,7 @@ public sealed class GoogleCalendarTests
         Assert.Equal(Day, allDay.DueDate);
         Assert.Equal(Day.AddDays(2), allDay.EndDate);
         Assert.True(allDay.ReadOnly);
+        Assert.False(allDay.Completed);
         Assert.Null(allDay.WebLink);
         Assert.Null(allDay.MeetingLink);
         Assert.Equal("default", allDay.ReminderMode);
@@ -195,6 +199,7 @@ public sealed class GoogleCalendarTests
                         id = Instance,
                         etag = Etag,
                         recurringEventId = Id,
+                        originalStartTime = new { date = Day },
                         organizer = new { self = true },
                     }
                 );
@@ -253,6 +258,72 @@ public sealed class GoogleCalendarTests
             Assert.EndsWith("/" + Instance, write.Path);
             Assert.Equal(Etag, write.Match);
         }
+    }
+
+    [Theory]
+    [InlineData(Id)]
+    [InlineData(Instance)]
+    public async Task CompletesAndReopensOnlyTheSelectedEventWithAPrivateMarker(string id)
+    {
+        string? marker = null;
+        object Entry(string eventId) =>
+            new
+            {
+                id = eventId,
+                etag = Etag,
+                recurringEventId = eventId == Id ? null : Id,
+                originalStartTime = eventId == Id ? null : new { date = Day.AddDays(-1) },
+                start = new { date = Day },
+                end = new { date = Day.AddDays(1) },
+                organizer = new { self = true },
+                extendedProperties = new
+                {
+                    @private = new { dayByDayCompleted = marker, unrelated = "preserve" },
+                    shared = new { dayByDayCompleted = eventId },
+                },
+            };
+        using var http = new Transport(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/events", StringComparison.Ordinal))
+            {
+                // Even a copied marker must not apply to another occurrence.
+                return Reply(
+                    new { accessRole = "owner", items = new[] { Entry(id), Entry(Id + "_20260309") } }
+                );
+            }
+            Assert.EndsWith("/" + id, path);
+            if (request.Method == HttpMethod.Get)
+            {
+                var fields = QueryHelpers.ParseQuery(request.RequestUri.Query)["fields"].ToString();
+                Assert.Contains("recurrence", fields);
+                Assert.Contains("recurringEventId", fields);
+                Assert.Contains("originalStartTime", fields);
+                return Reply(Entry(id));
+            }
+            Assert.Equal(HttpMethod.Patch, request.Method);
+            Assert.Equal(Etag, Assert.Single(request.Headers.IfMatch).Tag);
+            var body = JsonSerializer.SerializeToElement(Assert.IsType<JsonContent>(request.Content).Value);
+            var properties = Assert.Single(body.EnumerateObject());
+            Assert.Equal("extendedProperties", properties.Name);
+            var scope = Assert.Single(properties.Value.EnumerateObject());
+            Assert.Equal("private", scope.Name);
+            var property = Assert.Single(scope.Value.EnumerateObject());
+            Assert.Equal("dayByDayCompleted", property.Name);
+            marker = property.Value.GetString();
+            return Reply(new { id });
+        });
+        await using var services = Services(http);
+        var calendar = services.GetRequiredService<ICalendarService>();
+        foreach (var completed in new[] { true, false })
+        {
+            Assert.Equal(id, await calendar.SetCompletion(id, new(Etag, completed), default));
+            Assert.Equal(completed ? id : null, marker);
+            var page = await calendar.List(Day, Day.AddDays(1), Zone, default);
+            Assert.Equal(completed, page.Events[0].Completed);
+            Assert.False(page.Events[1].Completed);
+        }
+        Assert.Equal(6, http.Calls);
     }
 
     [Fact]
@@ -385,6 +456,7 @@ public sealed class GoogleCalendarTests
                         id = Instance,
                         etag = Etag,
                         recurringEventId = Id,
+                        originalStartTime = new { date = Day },
                         visibility = "public",
                         organizer = new { self = true },
                     }
@@ -554,41 +626,94 @@ public sealed class GoogleCalendarTests
         await Assert.ThrowsAsync<ApiErrorException>(() => calendar.Delete("../other", Etag, default));
         await Assert.ThrowsAsync<ApiErrorException>(() => calendar.Delete(Id, "*", default));
         await Assert.ThrowsAsync<ApiErrorException>(() => calendar.Delete(Id, "W/\"v1\"", default));
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
+            calendar.SetCompletion(Id, new("*", true), default)
+        );
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
+            calendar.SetCompletion(new string('a', 1025), new(Etag, true), default)
+        );
+        var edit = new CalendarUpdateRequestDto(Etag, Instance, "Updated", "", Zone, Day);
+        await Assert.ThrowsAsync<ApiErrorException>(() => calendar.Update(Id, edit, default));
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
+            calendar.Update(Instance, edit with { Recurrence = "daily" }, default)
+        );
         Assert.Equal(0, http.Calls);
     }
 
     [Fact]
-    public async Task MissingOrganizerMeansReadOnlyForListingAndBothMutations()
+    public async Task SeriesIncompleteInstancesAndMissingOrganizersAreReadOnlyEvenWithAMatchingEtag()
     {
-        var entry = new
+        object Entry(string? series = null, object? original = null, string[]? recurrence = null) =>
+            new
+            {
+                id = Id,
+                etag = Etag,
+                organizer = new { self = true },
+                start = new { date = Day },
+                end = new { date = Day.AddDays(1) },
+                recurringEventId = series,
+                originalStartTime = original,
+                recurrence,
+            };
+        var original = new { date = Day };
+        object[] blocked =
+        [
+            new
+            {
+                id = Id,
+                etag = Etag,
+                start = new { date = Day },
+                end = new { date = Day.AddDays(1) },
+            },
+            Entry(recurrence: ["RRULE:FREQ=DAILY"]),
+            Entry(recurrence: []),
+            Entry(Id, original),
+            Entry("", original),
+            Entry(null, original),
+            Entry("series"),
+            Entry("series", new { timeZone = Zone }),
+            Entry("series", original, ["RRULE:FREQ=WEEKLY"]),
+        ];
+        foreach (var entry in blocked)
         {
-            id = Id,
-            etag = Etag,
-            start = new { date = "2026-03-08" },
-            end = new { date = "2026-03-09" },
-        };
-        using var http = new Transport(request =>
-        {
-            Assert.Equal(HttpMethod.Get, request.Method);
-            return request.RequestUri!.AbsolutePath.EndsWith("/events", StringComparison.Ordinal)
-                ? Reply(new { accessRole = "owner", items = new[] { entry } })
-                : Reply(entry);
-        });
-        await using var services = Services(http);
-        var calendar = services.GetRequiredService<ICalendarService>();
-        var page = await calendar.List(Day, Day.AddDays(1), Zone, default);
-        Assert.True(Assert.Single(page.Events).ReadOnly);
-
-        var edit = new CalendarUpdateRequestDto(Etag, Id, "Updated", "", Zone, Day);
-        var update = await Assert.ThrowsAsync<ApiErrorException>(() => calendar.Update(Id, edit, default));
-        var delete = await Assert.ThrowsAsync<ApiErrorException>(() => calendar.Delete(Id, Etag, default));
-        Assert.Equal("google_calendar_forbidden", update.Message);
-        Assert.Equal("google_calendar_forbidden", delete.Message);
-        Assert.Equal(3, http.Calls);
+            using var http = new Transport(request =>
+            {
+                Assert.Equal(HttpMethod.Get, request.Method);
+                return request.RequestUri!.AbsolutePath.EndsWith("/events", StringComparison.Ordinal)
+                    ? Reply(new { accessRole = "owner", items = new[] { entry } })
+                    : Reply(entry);
+            });
+            await using var services = Services(http);
+            var calendar = services.GetRequiredService<ICalendarService>();
+            var page = await calendar.List(Day, Day.AddDays(1), Zone, default);
+            Assert.True(Assert.Single(page.Events).ReadOnly);
+            var edit = new CalendarUpdateRequestDto(Etag, Id, "Updated", "", Zone, Day);
+            var update = await Assert.ThrowsAsync<ApiErrorException>(() =>
+                calendar.Update(Id, edit, default)
+            );
+            var delete = await Assert.ThrowsAsync<ApiErrorException>(() =>
+                calendar.Delete(Id, Etag, default)
+            );
+            var complete = await Assert.ThrowsAsync<ApiErrorException>(() =>
+                calendar.SetCompletion(Id, new(Etag, true), default)
+            );
+            Assert.Equal("google_calendar_forbidden", update.Message);
+            Assert.Equal("google_calendar_forbidden", delete.Message);
+            Assert.Equal("google_calendar_forbidden", complete.Message);
+            Assert.Equal(4, http.Calls);
+        }
     }
 
-    [Fact]
-    public async Task RefusesSeriesDeletesAndStaleVersions()
+    [Theory]
+    [InlineData(null, Etag, "confirmed")]
+    [InlineData(Id, Etag, "confirmed")]
+    [InlineData(Instance, "\"v2\"", "confirmed")]
+    [InlineData(Instance, Etag, "cancelled")]
+    public async Task ChangedOrCancelledEventsCannotBeCompletedOrDeleted(
+        string? id,
+        string etag,
+        string status
+    )
     {
         using var http = new Transport(request =>
         {
@@ -596,19 +721,23 @@ public sealed class GoogleCalendarTests
             return Reply(
                 new
                 {
-                    id = Id,
-                    etag = Etag,
+                    id,
+                    etag,
+                    status,
                     organizer = new { self = true },
-                    recurrence = new[] { "RRULE:FREQ=DAILY" },
                 }
             );
         });
         await using var services = Services(http);
         var calendar = services.GetRequiredService<ICalendarService>();
-        var series = await Assert.ThrowsAsync<ApiErrorException>(() => calendar.Delete(Id, Etag, default));
-        Assert.Equal("google_calendar_forbidden", series.Message);
-        var stale = await Assert.ThrowsAsync<ApiErrorException>(() => calendar.Delete(Id, "\"v0\"", default));
+        var stale = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            calendar.SetCompletion(Instance, new(Etag, true), default)
+        );
         Assert.Equal(409, stale.Status);
+        var delete = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            calendar.Delete(Instance, Etag, default)
+        );
+        Assert.Equal(409, delete.Status);
         Assert.Equal(2, http.Calls);
     }
 

@@ -53,11 +53,22 @@ To import the client from a private terminal instead of selecting the file in Se
 
 The [installer](../../devops/local/docker/cli.py) checks the callback and saves the client. Reload the page, then finish authorization under **Settings → Google**. A restart is unnecessary.
 
+## Check task schedules
+
+The standard Google Tasks connection works on its own. To read scheduled occurrences and available repeat rules, configure the optional [Google Tasks MCP service](https://developers.google.com/workspace/tasks/guides/configure-mcp-server). This outbound connection is independent of the [DayByDay MCP endpoint](mcp.md). It requires no tunnel or DayByDay access key.
+
+1. Connect Tasks and Calendar first. Enable the **Google Tasks MCP API** (`tasksmcp.googleapis.com`) in Google Cloud. Under **Data Access**, add `https://www.googleapis.com/auth/tasks.readonly` alongside the identity and email scopes.
+2. Create a separate OAuth **Web application** client. Select **Use this client for an AI-powered agent**. Register the same redirect URI, `https://localhost:7443/api/session/google/callback`. Keep the original client for standard Tasks and Calendar access.
+3. In **Settings → Google → Task schedules and repeats**, select the second file under **Task schedules client JSON**. Sign in with the same Google account. The host checks the verified subject against the original connection and rejects a reused client or broader scope.
+4. Choose **Check schedules** in **Today → Future tasks** or **Tasks**. Set the first date and a window of 1, 7, 30 or 62 days. **Today** selects only the current day. The search filters these results across lists, including completed tasks.
+
+The [schedule reader](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleTaskOccurrences.cs) calls only [list_tasks](https://developers.google.com/workspace/tasks/reference/mcp/tools_list/list_tasks). It requests scheduled dates, skips deleted tasks and reads at most 50 pages of 100 records. The [repeat description](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleTaskRecurrence.cs) describes a returned rule. An absent rule is inconclusive. If Google requires additional interactive approval, check the record directly in Google Tasks. No approval is submitted automatically.
+
 ## Disconnect and protect credentials
 
-Choose **Settings → Google → Disconnect Google** and confirm. This removes the local refresh grant. The client configuration remains available for reconnection. Existing Google tasks and events stay at Google. Scheduled routines and [MCP clients](mcp.md) lose Google access for subsequent requests. Closing a tab leaves the provider connected.
+Choose **Settings → Google → Disconnect Google** and confirm. This removes both local refresh grants, including optional schedule access. The client configuration remains available for reconnection. Existing Google tasks and events stay at Google. Scheduled routines and [MCP clients](mcp.md) lose Google access for subsequent requests. Closing a tab leaves the provider connected.
 
-The host stores the permitted address in `DAY_HOME/app/owner-email`. The [grant store](../../dotnet/DayByDay.Api.Host/Configuration/GoogleGrantStore.cs) uses `DAY_HOME/google/google-client.json` for the client and `DAY_HOME/google/google-refresh.json` for the refresh token and account identifiers. Docker mounts this private folder at `/run/google`. **Both credential files contain plaintext secrets.** Keep their permissions at `0600` and the directory at `0700`. Use disk encryption, keep the files out of cloud sync and never share a client JSON, callback URL, authorization code or token.
+The host stores the permitted address in `DAY_HOME/app/owner-email`. The [grant store](../../dotnet/DayByDay.Api.Host/Configuration/GoogleGrantStore.cs) uses `DAY_HOME/google/google-client.json` for the client and `DAY_HOME/google/google-refresh.json` for the refresh token and account identifiers. Docker mounts this private folder at `/run/google`. Optional schedule access uses separate `google-occurrences-client.json` and `google-occurrences-refresh.json` files in that folder. **All credential files contain plaintext secrets.** Keep their permissions at `0600` and the directory at `0700`. Use disk encryption, keep the files out of cloud sync and never share a client JSON, callback URL, authorization code or token.
 
 To revoke access at Google, remove DayByDay from [Google Account connections](https://myaccount.google.com/connections). On suspected exposure, follow the [security guide](../security/README.md).
 
@@ -72,7 +83,7 @@ To revoke access at Google, remove DayByDay from [Google Account connections](ht
 
 Use **Simple** for the title, description, list and scheduled date. The scheduled date (`dueDate`) determines when Google displays the task. Select **Detailed** to change completion status, set a separate deadline or [create a subtask](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/insert) under an eligible task in the same list. Existing tasks can show the parent, timestamps and related links when available.
 
-The [Google Tasks API](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks) exposes scheduled dates without times. It does not expose a repeat rule or reliably identify repeating tasks. Use **Open Google Tasks** to inspect or change repetition. Google rejects new deadlines on repeating tasks. An unchanged scheduled date stays out of the Google update to protect a time set at Google.
+The [Google Tasks API](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks) exposes scheduled dates without times. It does not expose a repeat rule or reliably identify repeating tasks. Use [Check schedules](#check-task-schedules) to inspect returned rules and **Open Google Tasks** to change repetition. Google rejects new deadlines on repeating tasks. An unchanged scheduled date stays out of the Google update to protect a time set at Google.
 
 For example, schedule a task for 18 December and allow two more days to finish it. In the [HTTP API](../backend/README.md) or [MCP](mcp.md), use `"dueDate": "2026-12-18"` and `"deadline": "2026-12-20"`. Include the current `dueDate` when editing. A null scheduled date removes it. Omit an unchanged deadline and send `"clearDeadline": true` to remove one. Only supply `parentId` on creation.
 
@@ -80,7 +91,13 @@ For example, schedule a task for 18 December and allow two more days to finish i
 
 The [Google Tasks REST resource](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks) has no repeat rule. [Google can display future repetitions](https://support.google.com/tasks/answer/12132599) before the [list request](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/list) returns a separate open task. DayByDay requests all available task dates. A completed occurrence stays in the history. It cannot establish the next date or whether the series is still active.
 
-Check the account in **Settings → Google**, then use [Tasks → All future](../frontend/README.md#find-a-future-task). If only a completed occurrence is available, confirm the schedule in Google Tasks before creating another reminder. DayByDay never generates tasks from past payments or turns them into calendar events automatically.
+Check the account in **Settings → Google**, then use [Tasks → All future](../frontend/README.md#find-a-future-task). Check the relevant day with [Check schedules](#check-task-schedules). If only a completed occurrence is available, confirm the schedule in Google Tasks before creating another reminder. DayByDay never generates tasks from past payments or turns them into calendar events automatically.
+
+### Complete one task
+
+Select the circle on the intended task. The [task adapter](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleTasks.cs) reads that task in its original list, verifies the ID, current etag, scheduled date (including an absent date) and editability, then conditionally patches just `status`. Reopening follows the same checks. Google controls when another occurrence appears. Undo requires a fresh revision of the same task with the expected fields. It cannot advance to the next date.
+
+The schedule service and the standard Tasks API have separate identifiers. A schedule result can offer completion only when a unique task link and scheduled date lead to a single editable Tasks record with the same title and status. The write uses the Tasks record and its own etag. Other results remain read-only. Never use deletion to mark a repeat done.
 
 ### Plan recurring events
 
@@ -91,6 +108,12 @@ When creating an event, repeat daily, weekly, monthly or yearly at intervals of 
 For example, to meet every other Monday and Wednesday for six occurrences, start on a Monday and set `recurrence` to `weekly`, `recurrenceInterval` to `2`, `recurrenceDays` to `["MO", "WE"]` and `recurrenceCount` to `6`. Use `recurrenceUntil` in place of the count for a date limit.
 
 Each [occurrence](https://developers.google.com/workspace/calendar/api/guides/recurringevents) has its own ID and shares a `seriesId` with related occurrences. Edit or delete by occurrence ID and latest etag. Google can apply an instance's [visibility change to the entire series](https://developers.google.com/workspace/calendar/api/v3/reference/events/insert), so DayByDay blocks visibility changes on repeating instances. Open Google Calendar to change visibility, repetition or the full series.
+
+### Complete one event
+
+Open the event for the intended day and choose **Mark this occurrence done**. The calendar adapter verifies the instance ID, its original start, organizer access and version, then conditionally sets a [private event property](https://developers.google.com/workspace/calendar/api/guides/extended-properties) named `dayByDayCompleted` to the selected ID. Single events use their own ID. Only an exact match counts as completed. The event stays on the calendar with its original time and availability. **Upcoming** omits it. Use the day or list view to reopen it and clear that property.
+
+Google Calendar has no native DayByDay completion status. The marker belongs to the owner's calendar copy. An instance change can create an exception to the series. A series master or incomplete instance is ineligible for completion, editing and deletion.
 
 ## Troubleshooting
 
@@ -119,4 +142,4 @@ dotnet test tests/DayByDay.Common.Infrastructure.Test.IntegrationTest -c Release
 dotnet test tests/DayByDay.Tools.Test.Integrations -c Release --no-build --filter FullyQualifiedName~Google
 ```
 
-The [connection tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Host/GoogleConnectionTests.cs) use synthetic signing keys and mocked Google responses. The [middleware checks](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Host/SessionMiddlewareTests.cs) cover navigation, CSRF and protected requests. The [task](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/GoogleTask/GoogleTasksTests.cs), [calendar](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Calendar/GoogleCalendarTests.cs) and [browser](../../apps/web/tests/web.spec.ts) checks use sample records. A personal account still requires Google consent.
+The [connection tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Host/GoogleConnectionTests.cs) use synthetic signing keys and mocked Google responses. The [middleware checks](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Host/SessionMiddlewareTests.cs) cover navigation, CSRF and protected requests. The [schedule](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/GoogleTask/GoogleTaskOccurrencesTests.cs), [task](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/GoogleTask/GoogleTasksTests.cs), [calendar](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Calendar/GoogleCalendarTests.cs) and [browser](../../apps/web/tests/web.spec.ts) checks use sample records. A personal account still requires Google consent.

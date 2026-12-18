@@ -21,5 +21,6 @@ public sealed record CalendarEventDto(
     string? SeriesId,
     string? WebLink,
     string? MeetingLink,
-    int AttendeeCount
+    int AttendeeCount,
+    bool Completed = false
 );

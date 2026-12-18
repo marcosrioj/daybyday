@@ -7,6 +7,7 @@ import type { Entry, Item, TaskList } from "../../shared/types/contracts";
 import { newEvent } from "./calendar";
 import { EditorActions, EditorMode, ProviderLink, useDeleteRoute } from "./editor-controls";
 import { EventEditor } from "./event-editor";
+import { useTaskRepeat } from "./task-schedules";
 import { useCalendar } from "./google-calendar";
 
 type EditorProps = {
@@ -24,6 +25,7 @@ export function Editor({ item, ...props }: EditorProps & { item: Entry }) {
 function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: Item }) {
   const { api, busy, error, write } = useWrite();
   const calendar = useCalendar(today, 1);
+  const repeat = useTaskRepeat(item, items);
   const { stamp } = useLocale();
   const [detailed, setDetailed] = useState(false);
   const [deleting, setDeleting] = useDeleteRoute(item.id);
@@ -51,7 +53,21 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
       completed,
     };
     const changedDeadline = deadline === (item.deadline ?? "") ? undefined : draft.deadline;
-    void write(() => api.saveItem(draft, changedDeadline), close);
+    const completionOnly =
+      item.id &&
+      completed !== item.completed &&
+      title === item.title &&
+      draft.description === item.description &&
+      draft.listId === item.listId &&
+      draft.dueDate === item.dueDate &&
+      changedDeadline === undefined;
+    void write(
+      () =>
+        completionOnly
+          ? api.setTaskCompletion(item, completed)
+          : api.saveItem(draft, changedDeadline),
+      close,
+    );
   }
   return (
     <Dialog title="Google task" close={deleting ? () => setDeleting(false) : close}>
@@ -196,10 +212,15 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
           ))}
         </fieldset>
         <ContextHint>
-          Google Tasks shares dates without times or repeat rules.{" "}
-          {item.id
-            ? "Check or change repeats in Google Tasks."
-            : "Save the task, then set repeats in Google Tasks."}
+          {repeat ? (
+            <>
+              <strong>{repeat}</strong> · Completing or reopening affects only this occurrence.
+            </>
+          ) : item.id ? (
+            "Complete or reopen this task only. Check schedules in Tasks or change repeats in Google Tasks."
+          ) : (
+            "Save the task, then set repeats in Google Tasks."
+          )}
         </ContextHint>
         {!item.readOnly && (
           <EditorActions

@@ -3,7 +3,9 @@ using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Commands.CreateGoogleTask;
 using DayByDay.Planning.Business.TaskItem.Commands.DeleteGoogleTask;
+using DayByDay.Planning.Business.TaskItem.Commands.SetGoogleTaskCompletion;
 using DayByDay.Planning.Business.TaskItem.Commands.UpdateGoogleTask;
+using DayByDay.Planning.Business.TaskItem.Queries.GetGoogleTaskOccurrences;
 using DayByDay.Planning.Business.TaskItem.Queries.GetGoogleTasks;
 using MediatR;
 
@@ -15,6 +17,16 @@ public sealed class GoogleTasksService(ISender sender) : IGoogleTasksService
     {
         using var activity = FeatureTelemetry.Start("GoogleTasks.List");
         return await sender.Send(new GetGoogleTasksQuery(), ct);
+    }
+
+    public async Task<GoogleTaskOccurrencePageDto> Occurrences(
+        DateOnly from,
+        DateOnly to,
+        CancellationToken ct
+    )
+    {
+        using var activity = FeatureTelemetry.Start("GoogleTasks.Occurrences");
+        return await sender.Send(new GetGoogleTaskOccurrencesQuery(from, to), ct);
     }
 
     public async Task<string> Create(GoogleTaskCreateRequestDto request, CancellationToken ct)
@@ -29,6 +41,17 @@ public sealed class GoogleTasksService(ISender sender) : IGoogleTasksService
         ArgumentNullException.ThrowIfNull(request);
         using var activity = FeatureTelemetry.Start("GoogleTasks.Update");
         return await sender.Send(new UpdateGoogleTaskCommand(id, request), ct);
+    }
+
+    public async Task<string> SetCompletion(
+        string id,
+        GoogleTaskCompletionRequestDto request,
+        CancellationToken ct
+    )
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var activity = FeatureTelemetry.Start("GoogleTasks.SetCompletion");
+        return await sender.Send(new SetGoogleTaskCompletionCommand(id, request), ct);
     }
 
     public async Task<bool> Delete(string id, string listId, string etag, CancellationToken ct)

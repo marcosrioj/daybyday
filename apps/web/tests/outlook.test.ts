@@ -1,7 +1,7 @@
 import { it, expect } from "vitest";
 import { parseRoute } from "../src/shared/lib/route";
 import { actionDate, createItem } from "../src/domains/planning/items";
-import { newEvent } from "../src/domains/planning/calendar";
+import { eventsOnDay, newEvent } from "../src/domains/planning/calendar";
 import { conflictingIds, taskPeriods, upcomingEvents } from "../src/domains/planning/outlook";
 import { isDay, planningRoute } from "../src/domains/planning/planning-route";
 
@@ -69,6 +69,21 @@ it("excludes free and touching events from conflicts, even with overlapping time
   expect(
     upcomingEvents([...events, base, newEvent("2026-12-16")], today, end).map((event) => event.id),
   ).toEqual(["touching", "free", base.id]);
+});
+
+it("keeps completed all-day and timed events on their day but out of Upcoming", () => {
+  const completed = { ...newEvent(today), completed: true };
+  const timed = {
+    ...completed,
+    id: "meeting",
+    startUtc: today + "T17:00:00Z",
+    endUtc: today + "T18:00:00Z",
+    dueDate: null,
+    endDate: null,
+  };
+  const events = [completed, timed];
+  expect(eventsOnDay(events, today, "America/Vancouver")).toEqual(events);
+  expect(upcomingEvents(events, today, Date.parse(today + "T16:00:00Z"))).toEqual([]);
 });
 
 it("decodes each opaque route segment once and safely handles invalid dates or escapes", () => {

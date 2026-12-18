@@ -197,9 +197,40 @@ internal sealed class GoogleTasks(HttpClient client, IGoogleCalendarCredentials 
         var tag = StrongTag(draft.Etag);
         var token = await RequireToken(ct);
         var current = await RequireEditable(resource, id, tag, token, ct);
+        body.OmitUnchanged(current.Title, current.Notes, current.Status);
+        return await Patch(resource, id, tag, token, body.WithDueDate(draft.DueDate, current.DueDate), ct);
+    }
+
+    public async Task<string> SetCompletion(
+        string id,
+        GoogleTaskCompletionRequestDto draft,
+        CancellationToken ct
+    )
+    {
+        var resource = Resource(draft.ListId, id);
+        var tag = StrongTag(draft.Etag);
+        var token = await RequireToken(ct);
+        var current = await RequireEditable(resource, id, tag, token, ct);
+        if (current.DueDate != draft.DueDate)
+        {
+            throw ApiErrorException.Conflict;
+        }
+        var body = JsonContent.Create(new { status = draft.Completed ? "completed" : "needsAction" });
+        return await Patch(resource, id, tag, token, body, ct);
+    }
+
+    private async Task<string> Patch(
+        string resource,
+        string id,
+        EntityTagHeaderValue tag,
+        string token,
+        JsonContent body,
+        CancellationToken ct
+    )
+    {
         using var request = new HttpRequestMessage(HttpMethod.Patch, resource + "?fields=id")
         {
-            Content = body.WithDueDate(draft.DueDate, current.DueDate),
+            Content = body,
         };
         request.Headers.IfMatch.Add(tag);
         using var response = await Send(request, token, ct);
@@ -229,7 +260,7 @@ internal sealed class GoogleTasks(HttpClient client, IGoogleCalendarCredentials 
     {
         using var request = new HttpRequestMessage(
             HttpMethod.Get,
-            resource + "?fields=id,etag,due,deleted,assignmentInfo"
+            resource + "?fields=id,etag,due,title,notes,status,deleted,assignmentInfo"
         );
         using var response = await Send(request, token, ct);
         var current = await Read<Entry>(response, ct);

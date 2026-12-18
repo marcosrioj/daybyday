@@ -1174,6 +1174,55 @@
         }
       }
     },
+    "/api/planning/calendar/{id}/completion": {
+      "put": {
+        "tags": [
+          "Calendar"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarCompletionRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarCompletionRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarCompletionRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/planning/google-tasks": {
       "get": {
         "tags": [
@@ -1233,6 +1282,53 @@
               "application/json": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/planning/google-tasks/occurrences": {
+      "get": {
+        "tags": [
+          "GoogleTasks"
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleTaskOccurrencePageDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleTaskOccurrencePageDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleTaskOccurrencePageDto"
                 }
               }
             }
@@ -1333,6 +1429,55 @@
               "text/json": {
                 "schema": {
                   "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/planning/google-tasks/{id}/completion": {
+      "put": {
+        "tags": [
+          "GoogleTasks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleTaskCompletionRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleTaskCompletionRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleTaskCompletionRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -1910,6 +2055,21 @@
           }
         }
       },
+      "CalendarCompletionRequestDto": {
+        "required": [
+          "etag",
+          "completed"
+        ],
+        "type": "object",
+        "properties": {
+          "etag": {
+            "type": "string"
+          },
+          "completed": {
+            "type": "boolean"
+          }
+        }
+      },
       "CalendarCreateRequestDto": {
         "required": [
           "id",
@@ -2165,6 +2325,10 @@
               "string"
             ],
             "format": "int32"
+          },
+          "completed": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -2307,6 +2471,9 @@
       "GoogleClientRequestDto": {
         "type": "object",
         "properties": {
+          "taskOccurrences": {
+            "type": "boolean"
+          },
           "clientId": {
             "type": [
               "null",
@@ -2318,6 +2485,33 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "GoogleTaskCompletionRequestDto": {
+        "required": [
+          "etag",
+          "listId",
+          "dueDate",
+          "completed"
+        ],
+        "type": "object",
+        "properties": {
+          "etag": {
+            "type": "string"
+          },
+          "listId": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "completed": {
+            "type": "boolean"
           }
         }
       },
@@ -2484,6 +2678,74 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "GoogleTaskOccurrenceDto": {
+        "required": [
+          "id",
+          "title",
+          "scheduledDate",
+          "completed",
+          "recurrence",
+          "webLink",
+          "updatedUtc",
+          "readOnly"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "scheduledDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "recurrence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "webLink": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updatedUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "readOnly": {
+            "type": "boolean"
+          }
+        }
+      },
+      "GoogleTaskOccurrencePageDto": {
+        "required": [
+          "connected",
+          "occurrences"
+        ],
+        "type": "object",
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "occurrences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleTaskOccurrenceDto"
+            }
           }
         }
       },
@@ -3018,6 +3280,14 @@
               "null",
               "string"
             ]
+          },
+          "occurrencesConfigured": {
+            "type": "boolean",
+            "default": false
+          },
+          "occurrencesConnected": {
+            "type": "boolean",
+            "default": false
           }
         }
       }

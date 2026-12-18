@@ -3,6 +3,7 @@ using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Commands.CreateCalendarEvent;
 using DayByDay.Planning.Business.TaskItem.Commands.DeleteCalendarEvent;
+using DayByDay.Planning.Business.TaskItem.Commands.SetCalendarCompletion;
 using DayByDay.Planning.Business.TaskItem.Commands.UpdateCalendarEvent;
 using DayByDay.Planning.Business.TaskItem.Queries.GetCalendar;
 using MediatR;
@@ -29,6 +30,17 @@ public sealed class CalendarService(ISender sender) : ICalendarService
         ArgumentNullException.ThrowIfNull(request);
         using var activity = FeatureTelemetry.Start("Calendar.Update");
         return await sender.Send(new UpdateCalendarEventCommand(id, request), ct);
+    }
+
+    public async Task<string> SetCompletion(
+        string id,
+        CalendarCompletionRequestDto request,
+        CancellationToken ct
+    )
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var activity = FeatureTelemetry.Start("Calendar.SetCompletion");
+        return await sender.Send(new SetCalendarCompletionCommand(id, request), ct);
     }
 
     public async Task<bool> Delete(string id, string etag, CancellationToken ct)

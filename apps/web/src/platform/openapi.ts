@@ -833,6 +833,49 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/planning/calendar/{id}/completion": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["CalendarCompletionRequestDto"];
+          "text/json": components["schemas"]["CalendarCompletionRequestDto"];
+          "application/*+json": components["schemas"]["CalendarCompletionRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": string;
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/planning/google-tasks": {
     parameters: {
       query?: never;
@@ -889,6 +932,46 @@ export interface paths {
         };
       };
     };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/planning/google-tasks/occurrences": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          from?: string;
+          to?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["GoogleTaskOccurrencePageDto"];
+            "application/json": components["schemas"]["GoogleTaskOccurrencePageDto"];
+            "text/json": components["schemas"]["GoogleTaskOccurrencePageDto"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -960,6 +1043,49 @@ export interface paths {
         };
       };
     };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/planning/google-tasks/{id}/completion": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["GoogleTaskCompletionRequestDto"];
+          "text/json": components["schemas"]["GoogleTaskCompletionRequestDto"];
+          "application/*+json": components["schemas"]["GoogleTaskCompletionRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": string;
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -1315,6 +1441,10 @@ export interface components {
     BackupRestoreRequestDto: {
       confirmation: string;
     };
+    CalendarCompletionRequestDto: {
+      etag: string;
+      completed: boolean;
+    };
     CalendarCreateRequestDto: {
       id: string;
       title: string;
@@ -1371,6 +1501,8 @@ export interface components {
       meetingLink: null | string;
       /** Format: int32 */
       attendeeCount: number | string;
+      /** @default false */
+      completed: boolean;
     };
     CalendarPageDto: {
       connected: boolean;
@@ -1405,8 +1537,16 @@ export interface components {
       reminders?: null | components["schemas"]["CalendarReminderDto"][];
     };
     GoogleClientRequestDto: {
+      taskOccurrences?: boolean;
       clientId?: null | string;
       clientSecret?: null | string;
+    };
+    GoogleTaskCompletionRequestDto: {
+      etag: string;
+      listId: string;
+      /** Format: date */
+      dueDate: null | string;
+      completed: boolean;
     };
     GoogleTaskCreateRequestDto: {
       listId: string;
@@ -1447,6 +1587,22 @@ export interface components {
     GoogleTaskListDto: {
       id: string;
       title: string;
+    };
+    GoogleTaskOccurrenceDto: {
+      id: string;
+      title: string;
+      /** Format: date */
+      scheduledDate: string;
+      completed: boolean;
+      recurrence: null | string;
+      webLink: null | string;
+      /** Format: date-time */
+      updatedUtc: null | string;
+      readOnly: boolean;
+    };
+    GoogleTaskOccurrencePageDto: {
+      connected: boolean;
+      occurrences: components["schemas"]["GoogleTaskOccurrenceDto"][];
     };
     GoogleTaskPageDto: {
       connected: boolean;
@@ -1577,6 +1733,10 @@ export interface components {
       connected: boolean;
       csrf: string;
       email: null | string;
+      /** @default false */
+      occurrencesConfigured: boolean;
+      /** @default false */
+      occurrencesConnected: boolean;
     };
   };
   responses: never;

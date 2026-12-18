@@ -32,6 +32,15 @@ public sealed class CalendarController(ICalendarService service) : ControllerBas
         CancellationToken ct
     ) => new(await service.Update(id, request, ct));
 
+    [HttpPut("{id}/completion")]
+    [Produces("application/json")]
+    [ProducesResponseType<string>(StatusCodes.Status200OK)]
+    public async Task<JsonResult> SetCompletion(
+        string id,
+        [FromBody] CalendarCompletionRequestDto request,
+        CancellationToken ct
+    ) => new(await service.SetCompletion(id, request, ct));
+
     [HttpDelete("{id}")]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]
     public Task<bool> Delete(string id, [FromHeader(Name = "If-Match")] string etag, CancellationToken ct) =>

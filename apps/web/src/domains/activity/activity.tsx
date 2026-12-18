@@ -27,12 +27,15 @@ import {
 
 const actions = new Map([
   ["tasks_list", "List tasks"],
+  ["task_occurrences", "List task occurrences"],
   ["task_create", "Create task"],
   ["task_update", "Update task"],
+  ["task_completion", "Complete or reopen task"],
   ["task_delete", "Delete task"],
   ["events_list", "List events"],
   ["event_create", "Create event"],
   ["event_update", "Update event"],
+  ["event_completion", "Complete or reopen event"],
   ["event_delete", "Delete event"],
   ["questions_list", "List questions"],
   ["question_get", "Read question"],

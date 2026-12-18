@@ -12,6 +12,9 @@ export async function fixtures(context: BrowserContext, connected = true, config
   const activity = demoActivity("2026-12-17");
   const items: TaskRecord[] = [];
   const csrf = "unit-test";
+  let occurrencesConfigured = false;
+  let occurrencesConnected = false;
+  let connectingSchedules = false;
   // Respond entirely in the test context. No Google API or sign-in request leaves the browser.
   await context.route("https://accounts.google.com/**", (route) => {
     const url = new URL(route.request().url());
@@ -32,18 +35,25 @@ export async function fixtures(context: BrowserContext, connected = true, config
       return ok({
         connected,
         configured,
+        occurrencesConfigured,
+        occurrencesConnected,
         email: connected ? "owner@example.invalid" : null,
         csrf,
       });
     if (path === "/api/session/google") {
       if (req.method() === "DELETE") {
         connected = false;
+        occurrencesConnected = false;
         return ok(true);
       }
       expect(req.method()).toBe("POST");
-      expect(req.postDataJSON()).toEqual(
-        configured ? {} : { clientId: "synthetic", clientSecret: "fixture-only" },
-      );
+      const body = req.postDataJSON();
+      connectingSchedules = body.taskOccurrences === true;
+      if (connectingSchedules) expect(connected).toBe(true);
+      else
+        expect(body).toEqual(
+          configured ? {} : { clientId: "synthetic", clientSecret: "fixture-only" },
+        );
       const query = new URLSearchParams({
         redirect_uri: origin + "/api/session/google/callback",
         state: "fixture",
@@ -51,8 +61,13 @@ export async function fixtures(context: BrowserContext, connected = true, config
       return ok("https://accounts.google.com/o/oauth2/v2/auth?" + query);
     }
     if (path === "/api/session/google/callback") {
-      connected = true;
-      configured = true;
+      if (connectingSchedules) {
+        occurrencesConnected = true;
+        occurrencesConfigured = true;
+      } else {
+        connected = true;
+        configured = true;
+      }
       // WebKit cannot fulfil an intercepted request with a 302.
       return route.fulfill({
         contentType: "text/html",
@@ -74,6 +89,8 @@ export async function fixtures(context: BrowserContext, connected = true, config
       return route.fulfill({ status: response.status, json: await response.json() });
     }
     if (path === "/api/planning/calendar") return ok({ connected, events: [] });
+    if (path === "/api/planning/google-tasks/occurrences")
+      return ok({ connected: occurrencesConnected, occurrences: [] });
     if (path.startsWith("/api/planning/google-tasks")) {
       if (req.method() === "GET")
         return ok({ connected, lists: connected ? lists : [], tasks: connected ? items : [] });
@@ -82,7 +99,8 @@ export async function fixtures(context: BrowserContext, connected = true, config
         items.push({ ...req.postDataJSON(), id, etag: '"1"', readOnly: false });
         return ok(id);
       }
-      const index = items.findIndex((task) => task.id === path.split("/").at(-1));
+      const completion = path.endsWith("/completion");
+      const index = items.findIndex((task) => task.id === path.split("/").at(completion ? -2 : -1));
       const item = items[index];
       if (req.method() === "DELETE") {
         expect(req.headers()["if-match"]).toBe(item.etag);
@@ -92,6 +110,15 @@ export async function fixtures(context: BrowserContext, connected = true, config
       }
       const body = req.postDataJSON();
       expect(body.etag).toBe(item.etag);
+      if (completion) {
+        expect(req.method()).toBe("PUT");
+        expect(body).toEqual({
+          etag: item.etag,
+          listId: item.listId,
+          dueDate: item.dueDate,
+          completed: !item.completed,
+        });
+      }
       items[index] = {
         ...item,
         ...body,

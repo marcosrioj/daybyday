@@ -22,11 +22,19 @@ In [Calendar](https://localhost:7443/#/calendar), use **Upcoming** to skip finis
 
 - **Series** shows occurrences sharing the same Google series ID. **Simple** handles everyday changes. **Detailed** includes the time zone, place, availability, visibility, colour and reminders. Set the interval, weekdays or end condition when creating a [repeating event](../integrations/google-calendar.md#plan-recurring-events). To change the whole series or manage guests, open Google Calendar.
 - To copy an agenda, choose **Select events**, check individual events or all matches and choose **Preview agenda**. Review the time zone, dates, times and titles before selecting **Copy**. Locations, guests, descriptions and meeting links stay out of this text.
-- In [Tasks](https://localhost:7443/#/tasks), filter by list, status and date. Sort by earliest date, deadline, title or last update. **Inbox** uses the default list. The date groups use the earlier date, while **Has deadline** includes every task with a deadline. **Detailed** lets you set a [deadline](../integrations/google-calendar.md#schedule-a-task-and-set-a-deadline), change completion or create a subtask. Use **Open Google Tasks** to check repetition. Google does not report a task's repeat rule or scheduled time to DayByDay.
+- In [Tasks](https://localhost:7443/#/tasks), filter by list, status and date. Sort by earliest date, deadline, title or last update. **Inbox** uses the default list. The date groups use the earlier date, while **Has deadline** includes every task with a deadline. **Detailed** lets you set a [deadline](../integrations/google-calendar.md#schedule-a-task-and-set-a-deadline), change completion or create a subtask. Select **Check schedules** to inspect dates and available repeat rules. Manage repetition in Google Tasks. The regular task list uses dates without times.
+
+## Complete one date
+
+Open the event in **Calendar → Day** or **Today**. Check the displayed date. Choose **Mark this occurrence done** for a repeating event or **Mark event done** for a single event. Save or discard edits first. Completed events have a **Completed** label in day, week and list views. They stay on the calendar and leave **Upcoming**. Reopen the event from its date to undo the [private marker](../integrations/google-calendar.md#complete-one-event).
+
+For tasks, choose the circle beside the correct date. The [completion action](../integrations/google-calendar.md#complete-one-task) changes that record only. If the task moved, refresh before trying again. For a linked task with an available repeat rule, the editor shows the schedule.
 
 ## Find a future task
 
 On **Today**, **Future tasks** counts open tasks across all lists and previews the next three in date order. Choose **View all** or open [Tasks → All future](https://localhost:7443/#/tasks/future) to see every available task from tomorrow onwards. **Next 7 days** covers only the first week. A task with both a scheduled date and a deadline appears under the earlier date. For a future deadline with no scheduled date, open the task to choose when to work on it.
+
+To look up repeats, [connect task schedules](../integrations/google-calendar.md#check-task-schedules) in **Settings → Google**. Select **Check schedules** in **Today → Future tasks**, **Tasks** or **Inbox**. Choose a starting date and window, or choose **Today** for one day. The search covers all lists, including completed tasks. A schedule without a unique matching editable record is read-only. Use **Open Google Tasks** to check it at Google.
 
 For example, search **Tasks** for “club dues”. If the active view is empty, **Show completed matches across all dates** keeps your search and list selection and shows any matching history. It leaves the tasks completed. Use **Check repeats in Google Tasks** to verify the next date of a [repeating task](../integrations/google-calendar.md#find-a-missing-repeat). **Calendar** and its **Upcoming** list show events separately.
 
@@ -53,7 +61,7 @@ The examples below use placeholders for IDs. Copy the URL while the screen is op
 | Screen          | Example fragments                                                                                                                                                               |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Dashboard       | `#/today`, `#/today/agenda/upcoming`, `#/today/agenda/2026-12-18`, `#/today/task/new`, `#/today/event/new`                                                                      |
-| Tasks and Inbox | `#/tasks/overdue`, `#/tasks/next`, `#/tasks/future`, `#/inbox/undated`, `#/tasks/new`, `#/tasks/edit/{listId}/{taskId}`                                                         |
+| Tasks and Inbox | `#/tasks/overlay/schedules`, `#/tasks/overdue`, `#/tasks/next`, `#/tasks/future`, `#/inbox/undated`, `#/tasks/new`, `#/tasks/edit/{listId}/{taskId}`                            |
 | Calendar        | `#/calendar/day/2026-12-18`, `#/calendar/week/2026-12-18`, `#/calendar/upcoming/series/{seriesId}`, `#/calendar/new/2026-12-18`, `#/calendar/edit/2026-12-18/{eventId}`         |
 | Questions       | `#/questions/new`, `#/questions/view/{id}`, `#/questions/edit/{id}`, `#/questions/delete/{id}`                                                                                  |
 | Automation      | `#/routines/edit/{id}`, `#/routines/duplicate/{id}`, `#/routines/simulate/{id}`, `#/routines/run/{id}`, `#/routines/pause/{id}`, `#/routines/enable/{id}`, `#/runs/cancel/{id}` |

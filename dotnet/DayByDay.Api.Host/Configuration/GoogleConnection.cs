@@ -18,7 +18,13 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
     internal const string TokenUrl = "https://oauth2.googleapis.com/token";
     private const string AuthorizeUrl = "https://accounts.google.com/o/oauth2/v2/auth";
     private const string Redirect = "https://localhost:7443" + SessionCookies.Callback;
-    private static readonly string[] Scopes = [GoogleCalendarGrant.Scope, GoogleCalendarGrant.TasksScope];
+    private readonly GoogleGrantStore occurrences = grants.ForOccurrences();
+    private static readonly string[] OccurrenceScopes = [GoogleCalendarGrant.TasksScope + ".readonly"];
+    private static readonly string[] StandardScopes =
+    [
+        GoogleCalendarGrant.Scope,
+        GoogleCalendarGrant.TasksScope,
+    ];
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
     private readonly GoogleIdentity identity = new(http, clock);
     private readonly Lock gate = new();
@@ -28,11 +34,15 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
 
     private sealed class Pending(
         string browser,
+        GoogleGrantStore store,
+        string[] scopes,
         GoogleGrantStore.Client? original,
         GoogleGrantStore.Client client,
         DateTimeOffset expires
     )
     {
+        public GoogleGrantStore Store { get; } = store;
+        public string[] Scopes { get; } = scopes;
         public string Browser { get; } = browser;
         public GoogleGrantStore.Client? Original { get; } = original;
         public GoogleGrantStore.Client Client { get; } = client;
@@ -55,7 +65,33 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
         try
         {
             var grant = client == null ? null : grants.Read(client);
-            return new SessionDto(client != null, grant != null, csrf, grant?.Email);
+            var extra = occurrences.Settings();
+            var connected = false;
+            if (grant != null && extra != null)
+            {
+                try
+                {
+                    connected = occurrences.Read(extra) != null;
+                }
+                catch (Exception error)
+                    when (error
+                            is IOException
+                                or UnauthorizedAccessException
+                                or JsonException
+                                or ApiErrorException
+                    )
+                {
+                    // The optional read grant must not interrupt ordinary Tasks or Calendar access.
+                }
+            }
+            return new SessionDto(
+                client != null,
+                grant != null,
+                csrf,
+                grant?.Email,
+                extra != null,
+                connected
+            );
         }
         catch (Exception error)
             when (error is IOException or UnauthorizedAccessException or JsonException or ApiErrorException)
@@ -70,9 +106,15 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
         Pending attempt;
         lock (gate)
         {
-            var original = grants.Settings();
-            var client = grants.Resolve(request, original);
-            attempt = new Pending(browser, original, client, clock.GetUtcNow().Add(Lifetime));
+            var store = request.TaskOccurrences ? occurrences : grants;
+            var original = store.Settings();
+            var client = store.Resolve(request, original);
+            if (!store.CanUse(client) || !request.TaskOccurrences && occurrences.Settings()?.Id == client.Id)
+            {
+                throw new ApiErrorException("google_occurrence_client_invalid");
+            }
+            var scopes = request.TaskOccurrences ? OccurrenceScopes : StandardScopes;
+            attempt = new Pending(browser, store, scopes, original, client, clock.GetUtcNow().Add(Lifetime));
             Reset();
             pending = attempt;
             expiry = clock.CreateTimer(Expire, null, Lifetime, Timeout.InfiniteTimeSpan);
@@ -88,7 +130,7 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
                 ["client_id"] = attempt.Client.Id,
                 ["redirect_uri"] = Redirect,
                 ["response_type"] = "code",
-                ["scope"] = "openid email " + string.Join(" ", Scopes),
+                ["scope"] = "openid email " + string.Join(" ", attempt.Scopes),
                 ["access_type"] = "offline",
                 ["prompt"] = "consent select_account",
                 ["state"] = attempt.State,
@@ -133,7 +175,7 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
                 {
                     throw InvalidConsent();
                 }
-                grants.Save(attempt.Original, attempt.Client, grant, ct);
+                attempt.Store.Save(attempt.Original, attempt.Client, grant, ct);
             }
             return true;
         }
@@ -151,6 +193,7 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
             {
                 Reset();
                 grants.Disconnect();
+                occurrences.Disconnect();
             }
             return true;
         }
@@ -209,7 +252,20 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
             || result.IdToken is not { Length: > 0 and <= 16384 }
             || !string.Equals(result.TokenType, "Bearer", StringComparison.OrdinalIgnoreCase)
             || result.Scope == null
-            || !Scopes.All(result.Scope.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains)
+            || !attempt.Scopes.All(result.Scope.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains)
+        )
+        {
+            throw ApiErrorException.Denied;
+        }
+
+        if (
+            attempt.Store == occurrences
+            && result
+                .Scope.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Any(scope =>
+                    !OccurrenceScopes.Contains(scope)
+                    && scope is not ("openid" or "email" or "https://www.googleapis.com/auth/userinfo.email")
+                )
         )
         {
             throw ApiErrorException.Denied;

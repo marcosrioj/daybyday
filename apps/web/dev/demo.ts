@@ -47,6 +47,7 @@ export function createDemo(today: string) {
     {
       ...sample,
       id: "chapter",
+      webLink: "https://tasks.google.com/task/chapter",
       title: "Read the last chapter",
       listId: "reading",
       dueDate: shift(today, 1),
@@ -85,6 +86,8 @@ export function createDemo(today: string) {
   const session: Session = {
     connected: true,
     configured: true,
+    occurrencesConnected: true,
+    occurrencesConfigured: true,
     email: "demo@example.invalid",
     csrf: "demo",
   };
@@ -101,6 +104,45 @@ export function createDemo(today: string) {
     const tasks = "/api/planning/google-tasks";
     if (path === tasks && request.method === "GET") {
       return Response.json({ connected: true, lists, tasks: [...records.values()] });
+    }
+    if (path === tasks + "/occurrences" && request.method === "GET") {
+      const from = url.searchParams.get("from") ?? "";
+      const to = url.searchParams.get("to") ?? "";
+      const occurrences = [...records.values()]
+        .filter((task) => task.dueDate && task.dueDate >= from && task.dueDate < to)
+        .map((task) => ({
+          id: "mcp/" + task.id,
+          title: task.title,
+          scheduledDate: task.dueDate,
+          completed: task.completed,
+          recurrence: task.id === "chapter" ? "Every week" : null,
+          webLink: task.webLink,
+          updatedUtc: task.updatedUtc,
+          readOnly: true,
+        }));
+      return Response.json({ connected: true, occurrences });
+    }
+    const completion = path.match(/^\/api\/planning\/google-tasks\/([^/]+)\/completion$/);
+    if (completion && request.method === "PUT") {
+      const draft = await request.json();
+      const task = records.get(completion[1]);
+      if (
+        !task ||
+        task.etag !== draft.etag ||
+        task.listId !== draft.listId ||
+        task.dueDate !== draft.dueDate
+      )
+        return Response.json({}, { status: 409 });
+      if (task.readOnly) return Response.json({}, { status: 403 });
+      const now = new Date().toISOString();
+      records.set(task.id, {
+        ...task,
+        completed: draft.completed,
+        updatedUtc: now,
+        completedUtc: draft.completed ? now : null,
+        etag: JSON.stringify(crypto.randomUUID()),
+      });
+      return Response.json(task.id);
     }
     const task = path.match(/^\/api\/planning\/google-tasks\/([^/]+)$/);
     if ((request.method === "POST" && path === tasks) || (request.method === "PUT" && task)) {

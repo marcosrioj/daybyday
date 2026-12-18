@@ -10,7 +10,7 @@ import { taskPeriods, type TaskPeriod } from "./outlook";
 import { Capture, type PlanningProps } from "./rows";
 import { Paged } from "./results";
 import { TaskPageRows } from "./task-batch";
-import { TaskRepeatHint } from "./google-tasks";
+import { TaskRepeatHint, TaskSchedules } from "./google-tasks";
 
 const orders: Record<string, (a: Item, b: Item) => number> = {
   date: byDate,
@@ -119,9 +119,12 @@ export function Catalog({ items, today, open, page, lists }: Props) {
             ))}
         </div>
         <section className="panel">
-          <h2>
-            Tasks <span className="badge">{visible.length}</span>
-          </h2>
+          <div className="between">
+            <h2>
+              Tasks <span className="badge">{visible.length}</span>
+            </h2>
+            <TaskSchedules />
+          </div>
           <Paged key={JSON.stringify([list, query, state, period, order])} items={visible}>
             {(slice, index) => (
               <TaskPageRows items={slice} page={index} open={open} today={today} />
