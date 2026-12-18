@@ -1,6 +1,12 @@
 # MCP access
 
-DayByDay serves the Model Context Protocol (MCP) on the same computer as the web interface. MCP access and the remote connector both start disabled. The owner can issue **one active key**. Its permissions and expiry apply to both local and remote requests. The vault must be unlocked on this computer. The key cannot unlock it, change its own permissions, manage a session or approve a proposal.
+The local Model Context Protocol (MCP) endpoint starts whenever DayByDay runs. Use `./daybyday status` to check its HTTPS authentication challenge. The endpoint stays up while the vault is locked. Client requests require an unlocked vault and a valid Bearer key.
+
+## First vault key
+
+When you create a new vault, **Save your MCP key** shows a random key once. Store it in your client's private credential store. It has no automatic expiry and grants only `today:read`, which covers the date and summary counts. It cannot read item text, change records, unlock the vault or approve a proposal.
+
+DayByDay supports **one active key**. The same key works after restarts and across both endpoints if you configure remote access. Replacing or revoking it invalidates the old key. Restarting, unlocking and upgrading never issue a new key. If you missed the dialog or use an existing vault, open **Settings → MCP access** to replace or generate a key. A revoked key stays revoked.
 
 ## Choose an endpoint
 
@@ -10,7 +16,7 @@ DayByDay serves the Model Context Protocol (MCP) on the same computer as the web
 ## Configure a client
 
 1. Check that the client supports Streamable HTTP, a custom Bearer header and private credential storage. Keep TLS verification enabled. DayByDay has no MCP OAuth issuer.
-2. Unlock the local app and open **Settings → MCP access**. If you already have a valid key with the required permissions, skip to step 4. Otherwise start with **Today’s counts** (`today:read`) to test a summary without sharing task text. Choose **After 24 hours** (default), 30, 90 or 365 days, or **No automatic expiry**. A key without an expiry needs manual rotation or revocation.
+2. Unlock the local app and open **Settings → MCP access**. If the initial key or another valid key already covers the required permissions, skip to step 4. For a manual key, select the permissions you need and choose **After 24 hours** (the manual form default), 30, 90 or 365 days, or **No automatic expiry**.
 3. Choose **Generate key** or **Replace key**, review the selected permissions and re-enter the vault passphrase. The **Save your MCP key** dialog shows the key once. Save it directly in the client's private credential store before dismissing the dialog. If the response is lost, replace the key. Keep the secret out of URLs, command arguments, tool arguments, project files, logs and screenshots.
 4. Configure the client using the connection properties below. Keep the browser session cookie, vault passphrase, recovery kit and provider credentials out of the MCP client.
 5. Initialize the client, complete the handshake and call `tools/list`. With `today:read`, call `today_get` with empty arguments, then check `resources/list` and `resources/read` for `daybyday://planning/today`. Compare the date and counts with your sample records. Lock the vault and verify that access stops.
@@ -77,7 +83,7 @@ Open **Settings → MCP access**, review the scopes and expiry, select **Replace
 
 The web interface manages the grant through [DayByDay.Security.Business.McpGrant](../../dotnet/DayByDay.Security.Business.McpGrant). This endpoint requires the owner's unlocked session and the usual [same-origin and CSRF checks](../backend/README.md#how-a-task-is-created) for writes. The MCP key cannot administer it.
 
-- `GET /api/mcp-access` returns `enabled`, `keyId`, `scopes`, `createdUtc`, `expiresUtc` and the configured `remoteEndpoint` when available. An expired key retains its ID. The response never includes a key or tunnel token.
+- `GET /api/mcp-access` returns `enabled`, `keyId`, `scopes`, `createdUtc`, `expiresUtc` and the configured `remoteEndpoint` when available. The `enabled` flag describes the key's validity. An expired key retains its ID. The response never includes a key or tunnel token.
 - `POST /api/mcp-access` takes `passphrase`, `enabled`, `expectedKeyId`, `scopes` and `expiresInDays`. Use the current key ID or `null` for first issuance. On HTTP 409, refresh the profile and review the latest key before making another change.
 - To issue or replace a key, use `enabled: true`, at least one distinct supported scope and an expiry of `1`, `30`, `90`, `365` or `0` for no expiry. To revoke, the web client sends `enabled: false`, `scopes: []` and `expiresInDays: 1`. The response is a JSON string containing the new key once, or `""` for revocation.
 

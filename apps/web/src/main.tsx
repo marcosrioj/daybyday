@@ -5,6 +5,7 @@ import { UndoProvider } from "./domains/planning/undo";
 import { PreferencesProvider } from "./providers/preferences";
 import { VaultProvider } from "./providers/vault";
 import { Access } from "./domains/security/access";
+import { NewMcpKey } from "./domains/security/mcp-dialogs";
 import { getSession } from "./platform/api";
 import type { Session } from "./shared/types/contracts";
 import { State } from "./shared/ui/controls";
@@ -15,6 +16,7 @@ const Workspace = lazy(() =>
 );
 function App() {
   const [session, setSession] = useState<Session>();
+  const [initialMcpKey, setInitialMcpKey] = useState<string>();
   const [error, setError] = useState(false);
   const [failed, setFailed] = useState(false);
   function refresh() {
@@ -34,8 +36,9 @@ function App() {
     return (
       <Access
         session={session}
-        open={(next) => {
+        open={(next, key) => {
           setFailed(false);
+          setInitialMcpKey(key);
           setSession(next);
         }}
         failed={failed}
@@ -46,6 +49,7 @@ function App() {
       session={session}
       close={(failed) => {
         setFailed(Boolean(failed));
+        setInitialMcpKey(undefined);
         setSession({ ...session, unlocked: false, csrf: "" });
       }}
     >
@@ -54,6 +58,13 @@ function App() {
           <Workspace />
         </UndoProvider>
       </Suspense>
+      {initialMcpKey && (
+        <NewMcpKey
+          initial
+          secret={initialMcpKey}
+          close={() => setInitialMcpKey(undefined)}
+        />
+      )}
       <Toaster theme="system" position="bottom-center" />
     </VaultProvider>
   );

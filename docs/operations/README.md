@@ -8,6 +8,34 @@ The optional [Cloudflare Tunnel](../integrations/cloudflare-tunnel.md) adds a fo
 
 The [automated drill](../../devops/local/docker/test-compose.py) on Docker Desktop for Linux included a restore after moving the local kit. Review the [test results and limits](../verification.md) before adding personal data.
 
+## Guided production installation
+
+From the checked-out repository, open a private terminal with recording disabled and run the [installer](../../setup.sh) as your normal user.
+
+```sh
+./setup.sh
+```
+
+1. Review the host package prompts. The installer checks Python 3.10+, OpenSSL 3, Docker Engine 28+, Compose and Buildx. The first publication downloads dependencies. Docker must be reachable by your user over a local Unix socket.
+2. On a new installation, choose separate private folders for your recovery kit and encrypted backups. Enter an absolute path or use `~/` without shell quotes. Press Return for the suggested locations and the six-hour backup interval. Set `DAY_HOME` before launch if you want a different configuration folder. Keep that setting for future commands.
+3. The [production image](../../devops/local/docker/App.Dockerfile) uses `npm ci` and Vite production mode for the frontend. The backend uses a locked NuGet restore and `dotnet publish -c Release`. The runtime serves the compiled web assets and ASP.NET Core API together with both .NET environment variables set to `Production`. Node, the SDK, source maps and debug symbols stay out of the runtime image.
+4. Save the one-time setup code and fingerprints before pressing Return. [Trust the local CA](#trust-https) in your browser after checking its fingerprint. The installer leaves certificate trust under your control. It checks the backup mount, applies EF migrations and grants, starts the services and verifies HTTPS.
+5. When the installer prints [https://localhost:7443](https://localhost:7443), open it and [create the vault](../frontend/README.md#first-use). Enter the passphrase and recovery key only in the trusted web interface. Save the [initial MCP key](../integrations/mcp.md#first-vault-key) shown once in the browser. The installer has already started the services, so skip the manual `up` step below.
+
+### Host packages and Docker access
+
+- On [Ubuntu](https://docs.docker.com/engine/install/ubuntu/) and [Debian](https://docs.docker.com/engine/install/debian/), the installer offers to install missing packages using APT. If Docker Engine is missing and Docker's package repository is unavailable, a separate prompt asks to add it. The installer checks the downloaded signing key against a pinned SHA-256 digest. If verification fails, check the official installation instructions before retrying. On Fedora the installer offers distribution packages through DNF.
+- On macOS, the installer can use [Homebrew](https://docs.brew.sh/Installation) to install Python, [OpenSSL 3](https://formulae.brew.sh/formula/openssl@3) and [Docker Desktop](https://formulae.brew.sh/cask/docker-desktop). If Homebrew is needed, install it when prompted. Complete Docker Desktop's first launch in the app. Both launchers look for Homebrew's OpenSSL without changing your shell profile.
+- If your package manager is unsupported, a plugin is missing or a tool is too old, follow [Prepare the machine](#prepare-the-machine) and rerun the installer. On Linux, if `docker info` fails with a permission error, review [Docker's post-installation instructions](https://docs.docker.com/engine/install/linux-postinstall/). Docker group membership grants root-level privileges. The installer leaves group membership unchanged. Never run DayByDay with sudo.
+
+### Repeat runs
+
+Use `./daybyday up` for ordinary startup after `./daybyday down`. Run `./setup.sh` again to publish the current checkout. It preserves the existing installation and asks before a deployment. Declining a restart leaves active services running. A publication failure leaves the old containers running. Before an upgrade, [verify a recent backup and rehearse recovery](recovery.md). If a tunnel is already configured, the installer warns that it will reconnect on startup. A new installation starts locally with the tunnel disabled.
+
+If the installer finds configuration without its PostgreSQL volume, check `docker context show`. Docker Desktop and Docker Engine can use different local storage. Enter `INITIALIZE` only to finish a first installation that stopped before creating its database. If a vault already exists, switch back to the original local Docker context or [recover from a verified backup](recovery.md#move-to-another-machine-or-promote-a-backup).
+
+If the installer stops, check the reported step and run `./daybyday status` for a configured installation. See [upgrade and recovery](#upgrade-the-application) for migration failures. Preserve the original folders and volume. The setup code is shown only once.
+
 ## Prepare the machine
 
 1. Use a local Docker context over a Unix socket. The CLI blocks TCP and SSH contexts. Use a dedicated local account with a private session, screen lock and disk encryption. Restrict Docker access to trusted administrators. Anyone who controls the daemon can read mounted secrets.
@@ -55,7 +83,7 @@ Open [https://localhost:7443](https://localhost:7443). On the initial screen, en
 | Command | Expected result |
 | --- | --- |
 | `./daybyday doctor` | Checks local conditions without reading business records. An occupied port is normal while the app runs. |
-| `./daybyday status` | Shows the services and last local restore drill. When the database is running, it lists up to five recent backup requests. |
+| `./daybyday status` | Shows the services, local MCP endpoint and last local restore drill. When the database is running, it lists up to five recent backup requests. |
 | `./daybyday lock` | Queues a lock for the host to process at its next check. You can also use the lock button in the web interface. |
 | `./daybyday backup` | [Queues a backup](recovery.md#create-and-verify-a-backup) and returns its ID. Requires an existing vault, PostgreSQL and the backup worker. The app can be stopped. |
 | `./daybyday down` | Removes the project's containers and networks while preserving its volume and backups. |
@@ -63,6 +91,8 @@ Open [https://localhost:7443](https://localhost:7443). On the initial screen, en
 Closing the browser leaves the services and lock timers running. Compose uses `unless-stopped`. Docker Desktop can start when you sign in if you enable that setting. The CLI leaves system startup settings unchanged. After sleep, the backup worker checks the last successful backup and catches up on a missed interval. Nothing runs while Docker or the machine is off.
 
 ### Optional remote MCP
+
+Local MCP always starts with the app. Startup and `./daybyday status` check the local authentication challenge without sending a key. An endpoint can be running even when the vault is locked or the owner has revoked the key.
 
 The local application needs no tunnel. A remote client can use a persistent [named Cloudflare Tunnel](../integrations/cloudflare-tunnel.md) for `POST /api/mcp` only. Configure the route and token from a private terminal, then run `./daybyday tunnel status` to check the endpoint and connector health. A configured connector restarts with `./daybyday up`. After a restart, unlock the vault locally to resume MCP access.
 

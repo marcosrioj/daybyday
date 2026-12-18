@@ -2,4 +2,5 @@
 set -eu
 umask 077
 root=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
+. "$root/devops/local/docker/host.sh"
 exec python3 -I -B "$root/devops/local/docker/cli.py" "$@"

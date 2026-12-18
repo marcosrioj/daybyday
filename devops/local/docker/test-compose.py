@@ -1,9 +1,12 @@
 """Destructive only to its own random test project. Requires local Docker."""
+import errno
 import http.cookiejar
 import json
 import os
 from pathlib import Path
+import re
 import secrets
+import select
 import ssl
 import subprocess
 import time
@@ -14,6 +17,52 @@ import uuid
 import cli
 
 ORIGIN = "https://localhost:7443"
+
+
+def launch_release(home, answers):
+    # Keep the one-time setup code in a private pseudo-terminal, never in test logs.
+    master, slave = os.openpty()
+    prompts = iter(answers)
+    expected = next(prompts, None)
+    output = bytearray()
+    try:
+        with subprocess.Popen([cli.REPO / "setup.sh"], env={**os.environ, "DAY_HOME": str(home)},
+                              stdin=slave, stdout=slave, stderr=slave) as process:
+            os.close(slave)
+            slave = None
+            try:
+                while True:
+                    cli.check(select.select([master], [], [], 600)[0], "Setup stopped responding.")
+                    try:
+                        block = os.read(master, 8192)
+                    except OSError as error:
+                        if error.errno == errno.EIO:  # Linux closes a PTY with EIO.
+                            break
+                        raise
+                    if not block:
+                        break
+                    output.extend(block)
+                    if expected and expected[0] in output:
+                        os.write(master, (str(expected[1]) + "\n").encode())
+                        expected = next(prompts, None)
+                if process.wait(timeout=10) or expected is not None:
+                    reason = next((hint for hint in ("Port 7443 is in use", "Check Docker", "Setup cancelled",
+                                                     "Release preparation failed", "Command interrupted",
+                                                     "configuration error", "Some services stopped")
+                                   if hint.encode() in output), "unexpected output")
+                    step = expected[0].decode() if expected else "completion"
+                    raise SystemExit(f"Release launch failed before {step} ({reason}).")
+            finally:
+                if process.poll() is None:
+                    process.kill()
+    finally:
+        if slave is not None:
+            os.close(slave)
+        os.close(master)
+    cli.check(b"Open https://localhost:7443" in output, "Missing startup confirmation.")
+    cli.check(b"Local MCP running at https://localhost:7443/api/mcp" in output, "Missing MCP readiness check.")
+    code = re.search(rb"password manager\.\r?\n([0-9a-f]{64})\r?\n", output)
+    return code[1].decode() if code else None
 
 
 class Browser:
@@ -84,17 +133,9 @@ def main():
     os.umask(0o077)
     cli.check(cli.port_free(), "The test requires port 7443 to be free.")
     cli.docker_ready()
-    cli.build()
     with cli.compose_tempdir("day host ") as directory:
         root = Path(directory).resolve()
         home, backups, kit = (root / name for name in ("installation", "back ups", "local/kit"))
-        proof = cli.prepare(home, backups, kit, 6)
-        ca = home / "app/ca.crt"
-        owner = Browser(ca)
-        title = "fixture-" + secrets.token_hex(12)
-        phrase = secrets.token_hex(32)
-        cli.load(home)
-
         def run(*args, capture=False):
             return cli.call(cli.REPO / "daybyday", *args, capture=capture)
 
@@ -108,6 +149,27 @@ def main():
                 raise AssertionError("Backup accepted before the installation was ready.")
 
         try:
+            proof = launch_release(home, [(b"Recovery kit folder", kit), (b"Encrypted backup folder", backups),
+                                          (b"Hours between automatic backups", ""), (b"Press Return to start", "")])
+            cli.check(proof, "Missing setup code.")
+            cli.load(home)
+            ca = home / "app/ca.crt"
+            owner = Browser(ca)
+            with owner.client.open(ORIGIN + "/", timeout=10) as response:
+                page = response.read()
+                cli.check(b'/assets/' in page and b'/src/main.tsx' not in page, "Expected the published web app.")
+            title = "fixture-" + secrets.token_hex(12)
+            phrase = secrets.token_hex(32)
+            cli.compose("exec", "-T", "app", "sh", "-ec", """
+                test "$DOTNET_ENVIRONMENT" = Production
+                test "$ASPNETCORE_ENVIRONMENT" = Production
+                test -s /app/wwwroot/index.html
+                test -s /app/DayByDay.Api.Host.dll
+                test -z "$(find /app -name '*.pdb' -o -name '*.map' -o -name node_modules)"
+                test -z "$(dotnet --list-sdks)"
+            """)
+            cli.check(not launch_release(home, [(b"restart the running services?", "n")]), "Repeated setup code.")
+            run("down")
             run("setup")
             run("doctor")
             expect_backup_blocked(b"./daybyday up")
@@ -127,8 +189,12 @@ def main():
             expect_backup_blocked(b"create your vault")
             cli.check(not cli.compose("run", "--rm", "--no-deps", "-T", "backup", "status",
                                       capture=True).strip(), "Backup queued without an owner.")
-            owner.request("session/setup", dict(bootstrap=proof, passphrase=phrase,
-                                                recoveryKey=cli.read(kit / "key").decode()))
+            key = owner.request("session/setup", dict(bootstrap=proof, passphrase=phrase,
+                                                      recoveryKey=cli.read(kit / "key").decode()))
+            cli.check(isinstance(key, str) and re.fullmatch("[a-f0-9]{64}", key), "Missing initial MCP key.")
+            grant = owner.request("mcp-access")
+            cli.check(grant["enabled"] and grant["scopes"] == ["today:read"] and grant["expiresUtc"] is None,
+                      "Unexpected default MCP permissions or expiry.")
             owner.request("planning/tasks", dict(id=str(uuid.uuid4()), title=title))
             try:
                 Browser(ca).request("planning/tasks")
@@ -136,8 +202,6 @@ def main():
                 cli.check(error.code == 401, "Unexpected status for an anonymous request.")
             else:
                 raise AssertionError("Anonymous access")
-            key = owner.request("mcp-access", dict(passphrase=phrase, enabled=True, scopes=["today:read"],
-                                                   expectedKeyId=None, expiresInDays=30))
             run("lock")
             for _ in range(10):
                 if not owner.request("session")["unlocked"]:
@@ -145,11 +209,13 @@ def main():
                 time.sleep(1)
             else:
                 raise AssertionError("Manual lock did not revoke session")
+            cli.check(b"Local MCP running at" in run("status", capture=True), "MCP should stay online while locked.")
             run("down")
             expect_backup_blocked(b"./daybyday up")
-            run("up")
+            cli.check(not launch_release(home, [(b"Publish and start this release?", "y")]), "Repeated setup code.")
             cli.check(not owner.wait()["unlocked"], "The session survived a restart.")
             owner.request("session/unlock", dict(passphrase=phrase))
+            cli.check(owner.request("mcp-access") == grant, "The initial MCP grant changed across restart.")
             cli.check(owner.request("planning/tasks")[0]["title"] == title, "The task did not persist.")
             cli.compose("stop", "app")
             identifier = str(uuid.UUID(run("backup", capture=True).decode().strip()))
@@ -157,7 +223,7 @@ def main():
                 if (backups / f"{identifier}.json").exists():
                     break
                 time.sleep(1)
-            run("status")
+            cli.check(b"Local MCP stopped" in run("status", capture=True), "Unexpected MCP state with app stopped.")
             run("verify", identifier)
             kit = kit.rename(root / "moved kit")
             run("restore", "--dry-run", identifier, "--kit", kit)
@@ -167,8 +233,9 @@ def main():
             cli.check(title.encode() not in logs and key.encode() not in logs, "Private data found in logs.")
             print("Docker acceptance OK")
         finally:
-            cli.load(home)
-            cli.compose("down", "--volumes", include_tunnel=True)
+            if (home / "config.json").is_file():
+                cli.load(home)
+                cli.compose("down", "--volumes", include_tunnel=True)
 
 
 if __name__ == "__main__":

@@ -25,9 +25,14 @@ public sealed class SessionController(ISessionService service) : ControllerBase
     }
 
     [HttpPost("setup")]
-    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
-    public async Task<bool> Setup([FromBody] SessionSetupRequestDto body, CancellationToken ct) =>
-        IssueCookies(await service.Setup(body, ct));
+    [Produces("application/json")]
+    [ProducesResponseType<string>(StatusCodes.Status200OK)]
+    public async Task<JsonResult> Setup([FromBody] SessionSetupRequestDto body, CancellationToken ct)
+    {
+        var (session, mcpKey) = await service.Setup(body, ct);
+        IssueCookies(session);
+        return new JsonResult(mcpKey);
+    }
 
     [HttpPost("unlock")]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]

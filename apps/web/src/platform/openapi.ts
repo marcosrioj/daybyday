@@ -847,9 +847,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "application/json": boolean;
-            "text/json": boolean;
-            "text/plain": boolean;
+            "application/json": string;
           };
         };
       };

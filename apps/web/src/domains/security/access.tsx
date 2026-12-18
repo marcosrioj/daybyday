@@ -10,7 +10,7 @@ export function Access({
   failed,
 }: {
   session: Session;
-  open: (value: Session) => void;
+  open: (value: Session, initialMcpKey?: string) => void;
   failed: boolean;
 }) {
   const [busy, setBusy] = useState(false);
@@ -48,7 +48,7 @@ export function Access({
         open({ ...current, unlocked: false });
         return;
       }
-      await authenticate(
+      const initialMcpKey = await authenticate(
         current.csrf,
         {
           passphrase,
@@ -62,8 +62,9 @@ export function Access({
         signal,
       );
       const next = await getSession();
+      signal.throwIfAborted();
       if (!next.unlocked) throw new Error();
-      open(next);
+      open(next, initialMcpKey);
     } catch (e) {
       setError(message(e));
     } finally {
@@ -87,7 +88,7 @@ export function Access({
           <h1>{setup ? "Create my vault" : "Unlock"}</h1>
           <p>
             {setup
-              ? "Use the terminal code and the contents of the “key” file in the folder you chose with --kit. Never share the contents of “identity”."
+              ? "Use the terminal code and the contents of the “key” file in your recovery kit. Never share the contents of “identity”."
               : "Enter your passphrase to open your calendar, tasks and notes."}
           </p>
           <form
@@ -145,6 +146,10 @@ export function Access({
                     required
                   />
                 </label>
+                <ContextHint>
+                  Creating your vault also issues a read-only MCP key for
+                  today’s counts. It stays valid until you replace or revoke it.
+                </ContextHint>
               </>
             )}
             {failed && (

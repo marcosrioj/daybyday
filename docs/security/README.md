@@ -39,6 +39,8 @@ Archiving is reversible. Individual items, revisions, run receipts and audit rec
 
 ## MCP clients
 
+Creating a new vault automatically issues an [MCP key for today's counts](../integrations/mcp.md#first-vault-key) with no automatic expiry. The browser shows the key once. If you lose the setup response, replace the key in Settings. Revoke an unused key promptly.
+
 Use **Settings → MCP access** to issue, replace or revoke the single active key. Each change requires the owner's session and passphrase. The [grant store](../../dotnet/DayByDay.Security.Common.Persistence/Stores/McpGrantStore.cs) protects the SHA-256 digest of a random 256-bit secret, checks the active grant on each request and rejects stale changes. Locking blocks use of the key until the next unlock. Revoke the key to stop future access.
 
 Review [scope effects](../integrations/mcp.md#permission-scopes) before granting a client access. Planning reads can expose private notes. Write scopes can change records, schedules and runs without another passphrase prompt. The client can retain or forward any data it receives. Check its credential storage and data handling. Backups exclude the active grant, and offline data key rotation revokes it.

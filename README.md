@@ -4,26 +4,23 @@ DayByDay is a local personal organizer for Linux and macOS. Tasks, events, notes
 
 **Validation is ongoing.** Native PostgreSQL and Docker Desktop have been tested on Linux. Check the [verification record](docs/verification.md) and rehearse recovery before entering personal data. External provider integrations are optional command-line tools.
 
-[MCP access](docs/integrations/mcp.md) starts disabled. For a remote client, an optional [Cloudflare Tunnel](docs/integrations/cloudflare-tunnel.md) can publish only `POST /api/mcp` on your own domain. Cloudflare can see the MCP key and content in transit. The web interface, key management and vault unlock stay local.
+[Local MCP](docs/integrations/mcp.md) starts automatically with the app at `https://localhost:7443/api/mcp`. Clients need a valid key and an unlocked vault. An optional [Cloudflare Tunnel](docs/integrations/cloudflare-tunnel.md) can publish only `POST /api/mcp` on your own domain. Cloudflare can see the MCP key and content in transit. The web interface, key management and vault unlock stay local.
 
 ## Quick start
 
-Use a non-root account, Docker Engine 28+ or Docker Desktop with Compose, Python 3.10+ and OpenSSL 3. The first build needs network access.
-
-Set `--kit` to the absolute path of a private, new or empty folder. You can keep the recovery keys anywhere on the machine, including the same disk as the installation. Keep the folder separate from configuration and backups. You manage its location, protection and availability.
+From the checkout root on Linux or macOS, run the [production installer](docs/operations/README.md#guided-production-installation) as your own user in a private terminal. The first run needs internet access.
 
 ```sh
-./daybyday doctor
-./daybyday setup --kit "$HOME/DayByDay/kit" --backups "$HOME/DayByDay/backups"
+./setup.sh
 ```
 
-Save the one-time setup code and verify the fingerprint. [Trust the local CA](docs/operations/README.md#trust-https), then start the services.
+The installer checks host tools, restores dependencies, publishes the .NET backend in Release and packages the production frontend. Docker runs PostgreSQL, the app and the encrypted backup worker. No host .NET SDK or Node.js installation is required.
 
-```sh
-./daybyday up
-```
+Choose separate private folders for the recovery kit and backups. Both can be on this computer. Save the one-time setup code and fingerprints. [Trust the local CA](docs/operations/README.md#trust-https) and open [https://localhost:7443](https://localhost:7443) to **create your vault before requesting a backup**.
 
-Open [localhost](https://localhost:7443) and **create your vault before requesting a backup**. Enter a sample task. In **Routines**, choose **Simulate** and check **Runs**.
+Creating a vault automatically issues a read-only MCP key for today's counts. **Save it when shown.** It has no automatic expiry. Replace or revoke it in **Settings → MCP access**.
+
+Enter a sample task. In **Routines**, choose **Simulate** and check **Runs**.
 
 ```sh
 ./daybyday status
@@ -31,7 +28,7 @@ Open [localhost](https://localhost:7443) and **create your vault before requesti
 ./daybyday lock
 ```
 
-Wait for the backup to finish and complete a [recovery drill](docs/operations/recovery.md). Stop the services with `./daybyday down` to keep the volume for the next start.
+Wait for the backup to finish and complete a [recovery drill](docs/operations/recovery.md). Use `./daybyday down` to stop the services and `./daybyday up` to start the installed release again.
 
 ## Working on DayByDay
 

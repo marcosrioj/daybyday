@@ -1,15 +1,11 @@
-import {
-  useEffect,
-  useState,
-  type FormEvent,
-  type PropsWithChildren,
-} from "react";
+import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Copy, KeyRound } from "lucide-react";
+import { KeyRound } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useVault, useWrite } from "../../providers/vault";
 import type { McpGrant } from "../../shared/types/contracts";
-import { ContextHint, Dialog, State } from "../../shared/ui/controls";
+import { ContextHint, State } from "../../shared/ui/controls";
+import { McpDialog, NewMcpKey } from "../security/mcp-dialogs";
 
 const permissions = [
   [
@@ -38,69 +34,6 @@ const permissions = [
     "Create or update routines and request runs.",
   ],
 ] as const;
-
-function McpDialog({
-  title,
-  close,
-  children,
-}: PropsWithChildren<{ title: string; close: () => void }>) {
-  // A restored page must not reopen a passphrase or one-time key.
-  useEffect(() => {
-    window.addEventListener("pagehide", close);
-    return () => window.removeEventListener("pagehide", close);
-  }, [close]);
-  return (
-    <Dialog title={title} close={close}>
-      {children}
-    </Dialog>
-  );
-}
-
-function NewKey({ secret, close }: { secret: string; close: () => void }) {
-  const [visible, setVisible] = useState(false);
-  const [feedback, setFeedback] = useState("");
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(secret);
-      setFeedback("Key copied.");
-    } catch {
-      setVisible(true);
-      setFeedback("Clipboard unavailable. Select and copy the key manually.");
-    }
-  }
-  return (
-    <McpDialog title="Save your MCP key" close={close}>
-      <div className="stack">
-        <p>
-          This key appears only once. Save it in your client’s secure credential
-          store before closing this window.
-        </p>
-        <label>
-          New MCP key
-          <input
-            type={visible ? "text" : "password"}
-            readOnly
-            autoComplete="off"
-            spellCheck={false}
-            value={secret}
-            onFocus={(e) => e.currentTarget.select()}
-          />
-        </label>
-        <div className="actions flex-wrap">
-          <button data-focus className="primary" onClick={copy}>
-            <Copy />
-            Copy key
-          </button>
-          <button aria-pressed={visible} onClick={() => setVisible(!visible)}>
-            {visible ? "Hide key" : "Show key"}
-          </button>
-          <button onClick={close}>Dismiss</button>
-        </div>
-        <p role="status">{feedback}</p>
-      </div>
-    </McpDialog>
-  );
-}
 
 function GrantEditor({
   grant,
@@ -284,12 +217,13 @@ export function McpAccess() {
           {grant && (
             <>
               <div className="notice flex-col" role="status">
+                <span>Local MCP is running.</span>
                 <strong>
                   {grant.enabled
                     ? "Key active"
                     : grant.keyId
                       ? "Key expired"
-                      : "Access disabled"}
+                      : "No active key"}
                 </strong>
                 {grant.keyId && (
                   <>
@@ -359,7 +293,7 @@ export function McpAccess() {
           URL.
         </ContextHint>
       </section>
-      {secret && <NewKey secret={secret} close={() => setSecret("")} />}
+      {secret && <NewMcpKey secret={secret} close={() => setSecret("")} />}
     </>
   );
 }

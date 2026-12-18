@@ -103,7 +103,7 @@ export DAY_HOME="$NEW_HOME"
 ./daybyday doctor
 ```
 
-Promotion repeats verification in a new volume, retains the data key and envelope recovery key, replaces the machine secret and generates a new age recipient and signing identity. The new passphrase rewraps the data key. [MCP access](../integrations/mcp.md) and the [optional tunnel](../integrations/cloudflare-tunnel.md) start disabled in the recovered installation. Register the second factor again if you used one.
+Promotion repeats verification in a new volume, retains the data key and envelope recovery key, replaces the machine secret and generates a new age recipient and signing identity. The new passphrase rewraps the data key. [Local MCP](../integrations/mcp.md) starts with the recovered app. Recovery leaves the vault without a client key and the [optional tunnel](../integrations/cloudflare-tunnel.md) disabled. Register the second factor again if you used one.
 
 Recovery recreates custom routine definitions in a paused state and keeps historical results. It cancels incomplete runs and invalidates previous authorization tickets. Preserve the original backup for auditing. Re-enable each routine only after reconciling any external effects.
 

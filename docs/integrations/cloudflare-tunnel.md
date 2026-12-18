@@ -50,7 +50,7 @@ Run `./daybyday tunnel check` to send one HTTPS request to the configured public
 
 ## Connect a client
 
-1. Open [the local app](https://localhost:7443), unlock the vault and review **Settings → MCP access**. An existing valid MCP key works for both endpoints. If access is disabled, [generate a key](mcp.md#configure-a-client) with only the permissions required. Start with **Today’s counts** and a short expiry for a synthetic check.
+1. Open [the local app](https://localhost:7443), unlock the vault and review **Settings → MCP access**. An existing valid MCP key works for both endpoints. If no active key exists, [generate a key](mcp.md#configure-a-client) with only the permissions required. Start with **Today’s counts** and a short expiry for a synthetic check.
 2. Configure the remote client with the exact HTTPS endpoint from `tunnel status`, the [MCP transport settings](mcp.md#configure-a-client) and the MCP key in its secret store. Keep TLS verification enabled and cookies off. The tunnel token stays on the installation.
 3. If you have chosen to activate remote access, use synthetic records and start with discovery and `today_get`. Lock the vault in the local app and confirm that subsequent calls fail. Do not use real writes to check connectivity. Review [scope effects](mcp.md#permission-scopes) before enabling a write scope.
 

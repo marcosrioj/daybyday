@@ -39,12 +39,17 @@ internal sealed class McpGrantStore(SecurityDbContext db, Machine machine, Vault
         }
     }
 
-    public async Task Save(byte[]? original, Grant? grant, CancellationToken ct)
+    internal static byte[] Protect(Machine machine, Grant? grant)
     {
         if (grant != null)
             Validate(grant);
         // A protected null removes the previous credential without granting DELETE to the host.
-        var data = machine.Protect(Purpose, grant);
+        return machine.Protect(Purpose, grant);
+    }
+
+    public async Task Save(byte[]? original, Grant? grant, CancellationToken ct)
+    {
+        var data = Protect(machine, grant);
         if (original != null)
         {
             var changed = await db.McpGrants.Where(row => row.Singleton && row.GrantData == original)

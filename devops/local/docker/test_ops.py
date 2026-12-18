@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 import uuid
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 import backup
 import cli
@@ -91,6 +91,80 @@ class InfrastructureTests(unittest.TestCase):
         self.assertEqual(cli.read(kit / "key"), b"existing")
         self.assertEqual(list(self.base.iterdir()), [kit])
 
+    def test_guided_setup_retries_invalid_paths_and_intervals(self):
+        kit = self.base / "local kit"
+        backups = self.base / "daily copies"
+        answers = ["relative", str(kit), str(kit / "nested"), str(backups), "0", "169", "six", "12"]
+        with (patch.object(cli, "HOME", self.base / "configuration"),
+              patch("builtins.input", side_effect=answers), patch("builtins.print")):
+            self.assertEqual(cli.installation_options(), (kit, backups, 12))
+        self.assertFalse(kit.exists() or backups.exists())
+
+    def test_guided_setup_rejects_redirects_and_busy_port_before_publication(self):
+        with (patch.object(cli, "HOME", self.base / "configuration"), patch.object(cli, "build") as build,
+              patch.object(cli, "prepare_docker") as docker, patch.object(cli, "port_free", return_value=False),
+              patch.object(sys.stdin, "isatty", return_value=True),
+              patch.object(sys.stdout, "isatty", return_value=False) as terminal):
+            with self.assertRaisesRegex(SystemExit, "interactive"):
+                cli.guided_start()
+            docker.assert_not_called()
+            terminal.return_value = True
+            with self.assertRaisesRegex(SystemExit, "7443"):
+                cli.guided_start()
+            build.assert_not_called()
+
+    def test_release_reloads_the_selected_project_before_restart(self):
+        (self.base / "config.json").touch()
+        conf = {"project": "daybyday-fixture", "backups": str(self.base), "hours": 6, "recipient": "test"}
+        running = {"postgres", "backup", "app"}
+        with (patch.object(cli, "HOME", self.base), patch.object(cli, "prepare_docker"),
+              patch.object(cli, "load", side_effect=lambda: cli.settings(self.base, conf) or conf),
+              patch.object(cli, "database_volume_exists", return_value=True),
+              patch.object(cli, "running_services", return_value=running),
+              patch.object(cli, "show_certificate"), patch.object(cli, "up", return_value=True) as up,
+              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
+              patch("builtins.print"), patch.object(cli, "confirm", return_value=True),
+              patch.object(cli, "compose") as compose, patch.object(cli, "create_installation") as create):
+            compose.side_effect = cli.sp.CalledProcessError(1, ["docker"])
+            with self.assertRaisesRegex(SystemExit, "No services were stopped"):
+                cli.guided_start()
+            compose.assert_called_once_with("build", "postgres", "app", "backup")
+            up.assert_not_called()
+            projects = []
+            compose.side_effect = lambda *args, **kwargs: projects.append((args, os.environ["DAY_PROJECT"]))
+            cli.guided_start()
+            self.assertEqual(projects, [(("build", "postgres", "app", "backup"), "daybyday-build"),
+                                        (("down",), conf["project"])])
+            up.assert_called_once_with(conf)
+            create.assert_not_called()
+
+    def test_guided_setup_does_not_replace_missing_database(self):
+        (self.base / "config.json").touch()
+        conf = {"project": "daybyday-fixture", "backups": str(self.base)}
+        with (patch.object(cli, "HOME", self.base), patch.object(cli, "load", return_value=conf),
+              patch.object(cli, "call", return_value=b"daybyday-other_pgdata\n"),
+              patch.object(cli, "prepare_docker"), patch.object(cli, "port_free", return_value=True),
+              patch.object(cli, "running_services", return_value=set()), patch.object(cli, "build") as build,
+              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
+              patch("builtins.print"), patch("builtins.input", return_value="yes") as prompt):
+            with self.assertRaisesRegex(SystemExit, "No database"):
+                cli.guided_start()
+            self.assertIn("INITIALIZE", prompt.call_args.args[0])
+            build.assert_not_called()
+
+    def test_guided_setup_rechecks_directory_aliases_before_creating_keys(self):
+        kit = self.base / "kit"
+        copies = self.base / "KIT"
+        home = self.base / "installation"
+        samefile = Path.samefile
+
+        def same_directory(first, second):
+            return {first, second} == {kit, copies} or samefile(first, second)
+
+        with patch.object(Path, "samefile", same_directory), self.assertRaisesRegex(SystemExit, "separate"):
+            cli.prepare(home, copies, kit, 6)
+        self.assertFalse(any(path.is_file() for path in self.base.rglob("*")))
+
     def test_renew_requires_the_exact_confirmation_in_an_interactive_terminal(self):
         with (patch.object(sys, "argv", ["./daybyday", "renew"]),
               patch.object(cli.os, "getuid", return_value=1000),
@@ -112,19 +186,56 @@ class InfrastructureTests(unittest.TestCase):
             cli.main()
             issue.assert_called_once_with(self.base / "app")
 
-    def test_readiness_requires_trusted_tls_and_session(self):
-        with (patch.object(cli.ssl, "create_default_context") as context,
+    def test_readiness_checks_local_mcp_before_setup_and_while_locked(self):
+        for initialized in (False, True):
+            with (self.subTest(initialized=initialized), patch.object(cli.ssl, "create_default_context") as context,
+                  patch.object(cli.http.client, "HTTPSConnection") as connection, patch("builtins.print") as output):
+                session = Mock(status=200)
+                session.read.return_value = json.dumps({"initialized": initialized, "unlocked": False}).encode()
+                challenge = Mock(status=401)
+                challenge.getheader.return_value = 'Bearer realm="DayByDay"'
+                connection.return_value.getresponse.side_effect = [session, challenge]
+                self.assertIs(cli.wait_for_tls(self.base), initialized)
+                self.assertEqual(context.call_args_list, [call(cafile=str(self.base / "app/ca.crt"))] * 2)
+                self.assertEqual(connection.call_args_list,
+                                 [call("localhost", 7443, timeout=2, context=context.return_value)] * 2)
+                self.assertEqual(connection.return_value.request.call_args_list, [
+                    call("GET", "/api/session"),
+                    call("POST", "/api/mcp", body=b"{}", headers={"Content-Type": "application/json"})])
+                challenge.getheader.assert_called_once_with("WWW-Authenticate")
+                self.assertIn("https://localhost:7443/api/mcp", str(output.call_args_list))
+
+    def test_readiness_rejects_untrusted_tls_and_unexpected_mcp_responses(self):
+        with (patch.object(cli.ssl, "create_default_context"),
               patch.object(cli.http.client, "HTTPSConnection") as connection,
-              patch.object(cli.time, "sleep")):
-            response = connection.return_value.getresponse.return_value
-            response.status = 200
-            response.read.return_value = b'{"initialized":false}'
-            cli.wait_for_tls(self.base)
-            context.assert_called_once_with(cafile=str(self.base / "app/ca.crt"))
-            connection.return_value.request.assert_called_once_with("GET", "/api/session")
+              patch.object(cli.time, "sleep") as sleep):
+            session = Mock(status=200)
+            session.read.return_value = b'{"initialized":false}'
+            for status in (200, 302, 401, 429):
+                challenge = Mock(status=status)
+                challenge.getheader.return_value = "Basic"
+                connection.return_value.getresponse.side_effect = [session, challenge]
+                with self.subTest(status=status), self.assertRaisesRegex(SystemExit, "local MCP"):
+                    cli.wait_for_tls(self.base)
             connection.return_value.request.side_effect = cli.ssl.SSLCertVerificationError()
-            with self.assertRaises(SystemExit):
+            with self.assertRaisesRegex(SystemExit, "Unexpected certificate"):
                 cli.wait_for_tls(self.base)
+            sleep.assert_not_called()
+
+    def test_mcp_status_preserves_backup_reporting(self):
+        for services, message in (({"postgres"}, "Local MCP stopped"),
+                                  ({"postgres", "app"}, "Could not verify local MCP")):
+            with (self.subTest(services=services), patch.object(cli, "HOME", self.base),
+                  patch.object(sys, "argv", ["daybyday", "status"]), patch.object(cli, "load"),
+                  patch.object(cli, "local_docker"), patch.object(os, "getuid", return_value=1000),
+                  patch.object(cli, "running_services", return_value=services),
+                  patch.object(cli, "compose") as compose, patch("builtins.print") as output,
+                  patch.object(cli.ssl, "create_default_context", side_effect=OSError("private")) as context):
+                cli.main()
+                self.assertEqual(context.called, "app" in services)
+                self.assertIn(message, str(output.call_args_list))
+                self.assertNotIn("private", str(output.call_args_list))
+                compose.assert_called_with("run", "--rm", "--no-deps", "-T", "backup", "status")
 
     def test_cli_private_configuration_and_local_ca(self):
         dirs = [self.base / name for name in ("state", "copies", "kit")]

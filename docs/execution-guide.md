@@ -42,6 +42,7 @@ dotnet format DayByDay.slnx --verify-no-changes --no-restore
 ./ef migrations-check Operations
 python3 -B tests/docs.py
 python3 -B devops/local/docker/test_ops.py
+python3 -B devops/local/docker/test_setup.py
 cd apps/web
 npm ci --strict-peer-deps
 npm run api:generate
@@ -70,6 +71,6 @@ Run `tests/native.sh` without the two variables for REST, MCP, migration and rec
 
 ## Disposable Compose drill
 
-With Docker running and port 7443 free, run `python3 -B devops/local/docker/test-compose.py` on a test machine. The script creates and removes its own random project and temporary volume. See [local verification](quality/local-verification.md) for additional checks and scanning. Never publish artifacts containing private data, production diagnostics or keys.
+With [host prerequisites](operations/README.md#prepare-the-machine) installed, Docker running and port 7443 free, run `python3 -B devops/local/docker/test-compose.py` on a test machine. The script drives the production installer in a private terminal, checks the runtime, exercises repeat launches and removes its own random project and temporary volume. See [local verification](quality/local-verification.md) for additional checks and scanning. Never publish artifacts containing private data, production diagnostics or keys.
 
 For tunnel changes, run the [CLI and Compose configuration tests](../devops/local/docker/test_ops.py) and the native checks. Verify that only the exact MCP POST succeeds with a valid key. Exercise the disabled configuration, rejected routes, host and protocol checks, lock and revocation. Keep real Cloudflare tokens and public routes out of automated tests. Record connector readiness, local tests and any separately authorized public check as distinct results.

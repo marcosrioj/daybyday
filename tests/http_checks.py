@@ -111,10 +111,12 @@ if recovered:
     print('Restored content through new owner session, no old jobs OK')
     sys.exit()
 if first:
-    call('session/setup', dict(bootstrap=(root/'bootstrap').read_text(), passphrase=phrase,
-                               recoveryKey=(root/'kit/key').read_text().strip()))
+    registration = dict(bootstrap=(root/'bootstrap').read_text(), passphrase=phrase,
+                        recoveryKey=(root/'kit/key').read_text().strip())
+    initial_key = call('session/setup', registration)
+    assert isinstance(initial_key, str) and len(initial_key) == 64 and initial_key not in cookies.values()
 else:
-    call('session/unlock', dict(passphrase=phrase))
+    assert call('session/unlock', dict(passphrase=phrase)) is True
 assert session()['unlocked']
 call('planning/tasks', status=401, anon=True)
 tasks = 'planning/tasks'
@@ -135,6 +137,26 @@ if first:
     assert call('planning/today')['overdue'] == 1
     assert call('operations/backups', {}, 202)
     assert call('operations/backups')['items'][0]['status'] == 'queued'
+    profile = call('mcp-access')
+    assert profile['enabled'] and profile['scopes'] == ['today:read'] and profile['expiresUtc'] is None
+    assert initial_key not in json.dumps(profile)
+    assert [tool['name'] for tool in rpc('tools/list', {}, initial_key)['result']['tools']] == ['today_get']
+    summary = json.dumps(rpc('tools/call', dict(name='today_get', arguments={}), initial_key)['result'])
+    assert 'overdue' in summary and 'DBD-SYNTHETIC' not in summary
+    for name in ('items_list', 'item_create', 'routines_list', 'run_request'):
+        rpc('tools/call', dict(name=name, arguments={}), initial_key, 403)
+    call('session/lock', {})
+    rpc('tools/list', {}, initial_key, 401)
+    assert call('session/unlock', dict(passphrase=phrase)) is True
+    session()
+    assert call('mcp-access') == profile
+    rpc('tools/list', {}, initial_key)
+    assert call('mcp-access', dict(passphrase=phrase, enabled=False, expectedKeyId=profile['keyId'],
+                                   scopes=[], expiresInDays=1)) == ''
+    rpc('tools/list', {}, initial_key, 401)
+    call('session/setup', registration, 401)
+    assert not call('mcp-access')['enabled']
+    print('Initial MCP key, counts-only permissions, lock, revocation and setup replay OK')
     print('HTTPS, CSRF, isolation, idempotency, history, optimistic concurrency OK')
 else:
     assert call(tasks)[0]['priority'] == 2

@@ -40,9 +40,15 @@ def call(*args, data=None, capture=False, **options):
                        "COMPOSE_PARALLEL_LIMIT": "2"}, **options).stdout
 
 
+def contains(directory, path):
+    # Existing directories can have multiple spellings on case-insensitive volumes.
+    return path.is_relative_to(directory) or (directory.exists() and any(
+        part.exists() and part.samefile(directory) for part in (path, *path.parents)))
+
+
 def validate(path, *, private=True, exists=True, empty=False):
-    check(path.is_absolute() and path == path.resolve() and not path.is_relative_to(REPO)
-          and not REPO.is_relative_to(path) and not any(ord(c) < 32 for c in str(path)),
+    check(path.is_absolute() and path == path.resolve() and not contains(REPO, path)
+          and not contains(path, REPO) and not any(ord(c) < 32 for c in str(path)),
           "Use a canonical absolute path outside the repository with no symbolic links.")
     for part in path.parts:
         check(not part.lower().startswith(("onedrive", "dropbox", "google drive",
@@ -66,7 +72,7 @@ def make_dir(path):
 def separate(*paths):
     for index, path in enumerate(paths):
         for other in paths[index + 1:]:
-            check(not path.is_relative_to(other) and not other.is_relative_to(path),
+            check(not contains(other, path) and not contains(path, other),
                   "Use separate, non-nested folders for the configuration, backups and recovery kit.")
 
 
@@ -215,6 +221,8 @@ def prepare(home, backups, kit, hours, *, recover=None, dry=False):
     check(1 <= hours <= 168, "Choose a backup interval between 1 and 168 hours.")
     for directory in (home, backups, kit):
         make_dir(directory)
+    # Recheck file identities before writing any keys into newly created folders.
+    separate(home, backups, kit)
     enough(backups)
     app, backup, pg, migration = (home / part for part in ("app", "backup", "postgres", "migrator"))
     for path in (app, backup, pg, migration):
@@ -269,17 +277,25 @@ def setup(args):
     validate(args.kit, exists=False, empty=True)
     docker_ready()
     build()
-    secret = prepare(HOME, args.backups or DEFAULT_BACKUPS, args.kit, args.hours)
+    create_installation(args.kit, args.backups or DEFAULT_BACKUPS, args.hours)
+    check_mount()
+    print("After trusting the local CA, run ./daybyday up and create your vault at https://localhost:7443.")
+
+
+def create_installation(kit, backups, hours):
+    secret = prepare(HOME, backups, kit, hours)
     print("Save this one-time setup code temporarily in your password manager.")
     print(secret)
-    print("When creating the vault, use the contents of", args.kit / "key")
+    print("When creating the vault, use the contents of", kit / "key")
     print("Store this SHA-256 fingerprint of the backup verification key separately.")
-    print(sha(read(args.kit / "verify.pem")))
+    print(sha(read(kit / "verify.pem")))
+    show_certificate()
+
+
+def show_certificate():
     print("Verify the fingerprint and trust the local CA as described in the operations guide.")
     print(HOME / "app/ca.crt")
     print(openssl("x509", "-in", HOME / "app/ca.crt", "-fingerprint", "-sha256", "-noout").decode())
-    check_mount()
-    print("After trusting the local CA, run ./daybyday up and create your vault at https://localhost:7443.")
 
 
 def build():
@@ -293,10 +309,38 @@ def build():
 def port_free():
     try:
         with socket.socket() as sock:
+            # A recently stopped HTTPS connection can still be in TIME_WAIT.
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             sock.bind(("127.0.0.1", 7443))
+            sock.listen(1)
             return True
     except OSError:
         return False
+
+
+def mcp_challenge(client):
+    # Verify the route without credentials, cookies or redirects, even before vault setup.
+    try:
+        client.request("POST", "/api/mcp", body=b"{}", headers={"Content-Type": "application/json"})
+        response = client.getresponse()
+        return response.status == 401 and response.getheader("WWW-Authenticate") == 'Bearer realm="DayByDay"'
+    finally:
+        client.close()
+
+
+def report_local_mcp(home, *, required=False):
+    try:
+        context = ssl.create_default_context(cafile=str(home / "app/ca.crt"))
+        ready = mcp_challenge(http.client.HTTPSConnection("localhost", 7443, timeout=2, context=context))
+    except (OSError, http.client.HTTPException, ValueError):
+        ready = False
+    if ready:
+        print("Local MCP running at https://localhost:7443/api/mcp", flush=True)
+    else:
+        message = "Could not verify local MCP. Check the local certificate and retry ./daybyday status."
+        if required:
+            raise SystemExit(message)
+        print(message, flush=True)
 
 
 def wait_for_tls(home):
@@ -306,8 +350,11 @@ def wait_for_tls(home):
         try:
             client.request("GET", "/api/session")
             response = client.getresponse()
-            if response.status == 200 and type(json.loads(response.read(4096)).get("initialized")) is bool:
-                return
+            if response.status == 200:
+                initialized = json.loads(response.read(4096)).get("initialized")
+                if type(initialized) is bool:
+                    report_local_mcp(home, required=True)
+                    return initialized
         except ssl.SSLCertVerificationError:
             raise SystemExit("Unexpected certificate. Check the installation and port 7443.")
         except (OSError, http.client.HTTPException, ValueError, AttributeError):
@@ -350,17 +397,11 @@ def configured_tunnel(home):
 
 def check_tunnel(hostname):
     check(hostname, "Configure the MCP tunnel before checking its route.")
-    # Verify the public TLS route without sending credentials or following redirects.
     client = http.client.HTTPSConnection(hostname, timeout=10, context=ssl.create_default_context())
     try:
-        client.request("POST", "/api/mcp", body=b"{}", headers={"Content-Type": "application/json"})
-        response = client.getresponse()
-        check(response.status == 401 and response.getheader("WWW-Authenticate") == 'Bearer realm="DayByDay"',
-              "Unexpected response. Check the hostname, Cloudflare routing and HTTPS policy.")
+        check(mcp_challenge(client), "Unexpected response. Check the hostname, Cloudflare routing and HTTPS policy.")
     except (OSError, http.client.HTTPException):
         raise SystemExit("The MCP route did not respond. Check DNS, TLS and ./daybyday tunnel status.") from None
-    finally:
-        client.close()
     print("The HTTPS route returned the expected DayByDay Bearer challenge. No key was sent.")
 
 
@@ -583,6 +624,163 @@ def rotate(kit):
             compose("stop", "postgres")
 
 
+def up(conf):
+    hostname = configured_tunnel(HOME)
+    validate(Path(conf["backups"]))
+    check_mount()
+    migrate()
+    os.environ["DAY_MCP_HOSTNAME"] = hostname
+    compose("up", "-d", "--no-build", "app", "backup", include_tunnel=bool(hostname))
+    initialized = wait_for_tls(HOME)
+    print("https://localhost:7443", flush=True)
+    if hostname:
+        try:
+            compose("up", "-d", "--no-build", "--no-deps", "--wait", "--wait-timeout", "75",
+                    "tunnel", include_tunnel=True)
+        except sp.CalledProcessError:
+            raise SystemExit("The local app is running. Check the connector with ./daybyday tunnel status "
+                             "and the route in Cloudflare.") from None
+        print(f"Cloudflare connector ready. Verify https://{hostname}/api/mcp with your MCP client.")
+    return initialized
+
+
+def confirm(question):
+    return input(question + " [y/N] ").strip().lower() in ("y", "yes")
+
+
+def prepare_docker():
+    # Validate the endpoint before contacting a daemon, including during first launch.
+    original = {key: os.environ.get(key) for key in ("DOCKER_HOST", "DOCKER_CONTEXT")}
+    local_docker()
+    try:
+        call("docker", "info", "--format", "{{.ServerVersion}}", capture=True, stderr=sp.DEVNULL)
+    except sp.CalledProcessError:
+        endpoint = os.environ["DOCKER_HOST"]
+        if platform.system() == "Darwin" and confirm("Open Docker Desktop?"):
+            call("open", "-a", "Docker")
+            input("Finish Docker Desktop setup and press Return when Docker is running. ")
+            # First launch can select a new local context.
+            for name, value in original.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+        elif (platform.system() == "Linux" and endpoint in ("unix:///var/run/docker.sock", "unix:///run/docker.sock")
+              and not Path(endpoint[7:]).exists() and shutil.which("systemctl")
+              and confirm("Start Docker Engine with sudo systemctl start docker?")):
+            call("sudo", "systemctl", "start", "docker")
+        else:
+            raise SystemExit("Start your local Docker service and verify that docker info works without sudo. "
+                             "See docs/operations/README.md for Docker access.") from None
+    try:
+        docker_ready()
+    except sp.CalledProcessError:
+        raise SystemExit("Docker is unavailable. Check docker info as your own account and rerun ./setup.sh.") from None
+
+
+def ask_folder(label, default, *others):
+    while True:
+        entry = input(f"{label} [{default}] ").strip()
+        try:
+            folder = Path(entry).expanduser() if entry else default
+            validate(folder, exists=False, empty=True)
+            separate(folder, *others)
+            return folder
+        except SystemExit as error:
+            print(error)
+        except (RuntimeError, OSError, ValueError):
+            print("Enter a valid absolute path or a path starting with ~/.")
+
+
+def installation_options():
+    validate(HOME, exists=False, empty=True)
+    print("Choose separate, new or empty private folders. Press Return to accept each default.")
+    base = DEFAULT_BACKUPS.parent
+    if base.exists() and base.samefile(REPO):
+        base = Path.home() / "DayByDay Data"
+    kit = ask_folder("Recovery kit folder", base / "kit", HOME)
+    backups = ask_folder("Encrypted backup folder", base / "backups", HOME, kit)
+    while True:
+        value = input("Hours between automatic backups, 1 to 168 [6] ").strip() or "6"
+        if value.isdecimal() and len(value) <= 3 and 1 <= int(value) <= 168:
+            return kit, backups, int(value)
+        print("Enter a whole number from 1 to 168.")
+
+
+def running_services():
+    return set(compose("ps", "--status", "running", "--services", include_tunnel=True,
+                       capture=True).decode().split())
+
+
+def database_volume_exists(project):
+    names = call("docker", "volume", "ls", "--filter", f"label=com.docker.compose.project={project}",
+                 "--format", "{{.Name}}", capture=True)
+    return f"{project}_pgdata" in names.decode().splitlines()
+
+
+def show_launch_result(initialized):
+    missing = {"postgres", "app", "backup"} - running_services()
+    check(not missing, "Some services stopped during startup. Run ./daybyday status and ./daybyday doctor.")
+    print("Open https://localhost:7443 in your browser.")
+    if not initialized:
+        print("Create your vault with your saved setup code, a new passphrase and the contents of the kit's key file.")
+        print("Save the MCP key when the app shows it. It reads only today's counts and has no automatic expiry.")
+    print("Use ./daybyday status to check services and ./daybyday down to stop them.")
+
+
+def guided_start():
+    check(sys.stdin.isatty() and sys.stdout.isatty(), "Use a private interactive terminal for setup.")
+    existing = (HOME / "config.json").exists()
+    conf = load() if existing else None
+    prepare_docker()
+    running = running_services() if existing else set()
+    if "app" not in running:
+        check(port_free(), "Port 7443 is in use. Free it before running ./setup.sh.")
+    print("Configuration folder", HOME)
+    if existing:
+        validate(Path(conf["backups"]))
+        hostname = configured_tunnel(HOME)
+        volume_exists = database_volume_exists(conf["project"])
+        if not volume_exists:
+            print("The database volume is missing in this Docker context. If you already created a vault, "
+                  "check the Docker context or follow docs/operations/recovery.md.")
+            check(not running and input("Only for an unfinished first installation, type INITIALIZE to create "
+                                        "an empty database. ") == "INITIALIZE", "No database was created.")
+        print("Keeping the current configuration, recovery keys and backup folder.")
+        if hostname:
+            print(f"Starting this release will reconnect the configured MCP tunnel at {hostname}.")
+        print("A release can apply migrations. Verify a recent backup before upgrading an existing vault.")
+        if running and not confirm("Publish this release and restart the running services?"):
+            check("app" in running, "Services left unchanged. Run ./daybyday status to inspect them.")
+            print("Keeping the running version.")
+            return show_launch_result(wait_for_tls(HOME))
+        if not running:
+            check(confirm("Publish and start this release?"), "Setup cancelled. No services started.")
+    else:
+        options = installation_options()
+
+    print("Downloading dependencies, publishing .NET in Release and preparing the production web app...", flush=True)
+    try:
+        build()
+    except sp.CalledProcessError:
+        raise SystemExit("Release preparation failed. Check Docker, network access and disk space, "
+                         "then rerun ./setup.sh. No services were stopped.") from None
+    if existing:
+        # build() uses a separate Compose project. Restore the selected installation before any service change.
+        check(load() == conf and configured_tunnel(HOME) == hostname and running_services() == running
+              and database_volume_exists(conf["project"]) == volume_exists,
+              "The installation changed during publication. Check ./daybyday status and rerun ./setup.sh.")
+        show_certificate()
+        if running:
+            compose("down", include_tunnel=True)
+    else:
+        create_installation(*options)
+        input("Save the one-time setup code and fingerprints now. Press Return to start DayByDay. ")
+        conf = load()
+    print("Checking mounts, applying EF Core migrations and starting the production services...", flush=True)
+    show_launch_result(up(conf))
+
+
 def main():
     os.umask(0o077)
     check(os.getuid() != 0, "Run as a local, non-root user.")
@@ -590,6 +788,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     for command in ("doctor", "up", "down", "status", "lock", "backup", "renew", "build", "migrate"):
         commands.add_parser(command)
+    commands.add_parser("start", help="Guided production setup and launch. Use ./setup.sh to check host tools first.")
     actions = commands.add_parser("tunnel", help="Manage the optional Cloudflare MCP tunnel.").add_subparsers(
         dest="action", required=True)
     actions.add_parser("configure").add_argument("--hostname", required=True, help="Public hostname, e.g. mcp.example.com")
@@ -620,6 +819,8 @@ def main():
     restore.add_argument("--backups", type=Path)
     args = parser.parse_args()
     cmd = args.command
+    if cmd == "start":
+        return guided_start()
     if cmd == "build":
         docker_ready()
         return build()
@@ -636,29 +837,19 @@ def main():
     if cmd == "migrate":
         return migrate()
     if cmd == "up":
-        hostname = configured_tunnel(HOME)
-        validate(Path(conf["backups"]))
-        check_mount()
-        migrate()
-        os.environ["DAY_MCP_HOSTNAME"] = hostname
-        compose("up", "-d", "--no-build", "app", "backup", include_tunnel=bool(hostname))
-        wait_for_tls(HOME)
-        print("https://localhost:7443", flush=True)
-        if hostname:
-            try:
-                compose("up", "-d", "--no-build", "--no-deps", "--wait", "--wait-timeout", "75",
-                        "tunnel", include_tunnel=True)
-            except sp.CalledProcessError:
-                raise SystemExit("The local app is running. Check the connector with ./daybyday tunnel status "
-                                 "and the route in Cloudflare.") from None
-            print(f"Cloudflare connector ready. Verify https://{hostname}/api/mcp with your MCP client.")
+        return up(conf)
     elif cmd == "down":
         compose("down", include_tunnel=True)
     elif cmd == "status":
         compose("ps", "--all", include_tunnel=True)
+        running = running_services()
+        if "app" in running:
+            report_local_mcp(HOME)
+        else:
+            print("Local MCP stopped with the app.", flush=True)
         verified = [json.loads(read(path))["utc"] for path in HOME.glob("verified-*")]
         print("Last local restore drill", max(verified, default="pending"))
-        if compose("ps", "--status", "running", "--services", "postgres", capture=True).strip():
+        if "postgres" in running:
             compose("run", "--rm", "--no-deps", "-T", "backup", "status")
     elif cmd == "lock":
         compose("run", "--rm", "--no-deps", "-T", "recovery", "lock")
@@ -683,6 +874,8 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except (EOFError, KeyboardInterrupt):
+        sys.exit("Command interrupted.")
     except sp.CalledProcessError:
         sys.exit("Command interrupted. Check Docker, certificates and permissions.")
     except (OSError, ValueError, KeyError, TypeError):

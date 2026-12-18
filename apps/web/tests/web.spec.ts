@@ -15,8 +15,9 @@ const disabledGrant: McpGrant = {
   createdUtc: null,
   expiresUtc: null,
 };
-async function fixtures(context: BrowserContext) {
+async function fixtures(context: BrowserContext, initialKey?: string) {
   let unlocked = false;
+  let initialized = !initialKey;
   const items: Item[] = [];
   const csrf = "unit-test";
   await context.route("**/api/**", async (route) => {
@@ -28,7 +29,12 @@ async function fixtures(context: BrowserContext) {
     if (path === "/api/webauthn/options")
       return ok({ required: false, options: null });
     if (path === "/api/session")
-      return ok({ unlocked, initialized: true, csrf, idleMinutes: 5 });
+      return ok({ unlocked, initialized, csrf, idleMinutes: 5 });
+    if (path === "/api/session/setup" && !initialized) {
+      initialized = true;
+      unlocked = true;
+      return ok(initialKey);
+    }
     if (path === "/api/session/unlock") {
       unlocked = true;
       return ok(true);
@@ -39,7 +45,18 @@ async function fixtures(context: BrowserContext) {
       return ok(true);
     }
     if (path === "/api/session/activity") return ok(true);
-    if (path === "/api/mcp-access") return ok(disabledGrant);
+    if (path === "/api/mcp-access")
+      return ok(
+        initialKey
+          ? {
+              enabled: true,
+              keyId: "initial",
+              scopes: ["today:read"],
+              createdUtc: "2026-12-17T16:00:00Z",
+              expiresUtc: null,
+            }
+          : disabledGrant,
+      );
     if (path.startsWith("/api/planning/tasks")) {
       if (req.method() === "GET") return ok(items);
       const body = req.postDataJSON() as Item;
@@ -157,7 +174,8 @@ for (const width of [360, 768, 1440]) {
     );
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "MCP access" }).click();
-    await expect(page.getByText("Access disabled")).toBeVisible();
+    await expect(page.getByText("Local MCP is running.")).toBeVisible();
+    await expect(page.getByText("No active key")).toBeVisible();
     await expect(
       page.getByText("./daybyday tunnel configure --hostname <hostname>"),
     ).toBeVisible();
@@ -341,6 +359,58 @@ test("synthetic day with conflicts and 200% text size", async ({
   });
 });
 
+for (const action of ["dismiss", "pagehide", "lock"]) {
+  test(
+    "vault setup clears its one-time MCP key on " + action,
+    async ({ context, page }) => {
+      const key = "ab".repeat(32);
+      const phrase = "DBD-SYNTHETIC test phrase";
+      await fixtures(context, key);
+      await page.goto("/");
+      await expect(page.getByText(/issues a read-only MCP key/)).toBeVisible();
+      await page.getByLabel("Setup code").fill("test-code");
+      await page.getByLabel("Vault recovery key").fill("test-recovery");
+      await page.getByLabel("Passphrase", { exact: true }).fill(phrase);
+      await page.getByLabel("Repeat passphrase").fill(phrase);
+      await page.getByRole("button", { name: "Create and open" }).click();
+      const dialog = page.getByRole("dialog", { name: "Save your MCP key" });
+      const secret = dialog.getByLabel("New MCP key");
+      await expect(secret).toHaveAttribute("type", "password");
+      await expect(secret).toHaveValue(key);
+      await expect(dialog).toContainText("today’s counts");
+      await expect(dialog).toContainText("no automatic expiry");
+      await expect(dialog).toContainText("Settings → MCP access");
+      await dialog.getByRole("button", { name: "Show key" }).click();
+      await expect(secret).toHaveAttribute("type", "text");
+      expect(
+        await page.evaluate(() =>
+          JSON.stringify([localStorage, sessionStorage]),
+        ),
+      ).not.toContain(key);
+      if (action === "pagehide") {
+        await page.evaluate(() => {
+          for (const type of ["pagehide", "pageshow"])
+            window.dispatchEvent(
+              new PageTransitionEvent(type, { persisted: true }),
+            );
+        });
+      } else if (action === "lock") {
+        await dialog.getByRole("button", { name: "Lock" }).click();
+        await page.getByLabel("Passphrase").fill(phrase);
+        await page.getByRole("button", { name: "Open vault" }).click();
+      } else {
+        await dialog.getByRole("button", { name: "Dismiss" }).click();
+      }
+      await expect(page.getByLabel("New task", { exact: true })).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+      expect(await page.content()).not.toContain(key);
+      await page.reload();
+      await expect(page.getByLabel("New task", { exact: true })).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+    },
+  );
+}
+
 test("MCP access confirms key changes and refuses stale replacements", async ({
   context,
   page,
@@ -463,7 +533,8 @@ test("MCP access confirms key changes and refuses stale replacements", async ({
   await button("Cancel").click();
   expect(requests).toHaveLength(3);
   await confirm("Revoke key");
-  await expect(page.getByText("Access disabled")).toBeVisible();
+  await expect(page.getByText("Local MCP is running.")).toBeVisible();
+  await expect(page.getByText("No active key")).toBeVisible();
   expect(requests[3]).toMatchObject({
     expectedKeyId: "key-3",
     enabled: false,

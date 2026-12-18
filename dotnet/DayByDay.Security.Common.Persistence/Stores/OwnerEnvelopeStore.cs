@@ -3,6 +3,7 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Security.Common.Persistence.Abstractions;
 using DayByDay.Security.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Persistence.Entities;
+using DayByDay.Security.Common.Persistence.Models;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -21,8 +22,10 @@ internal sealed class OwnerEnvelopeStore(SecurityDbContext db, Machine machine) 
         return (original, machine.Owner(original));
     }
 
-    public async Task<bool> TryInsert(Envelope owner, CancellationToken ct)
+    public async Task<bool> TryInsert(Envelope owner, Grant initialGrant, CancellationToken ct)
     {
+        // Commit both singleton rows in one EF transaction. Unlock and recovery never issue a key.
+        var grant = db.McpGrants.Add(new McpGrant { GrantData = McpGrantStore.Protect(machine, initialGrant) });
         var entry = db.Owners.Add(new Owner { Envelope = machine.SignOwner(owner) });
         try
         {
@@ -30,11 +33,14 @@ internal sealed class OwnerEnvelopeStore(SecurityDbContext db, Machine machine) 
             return true;
         }
         catch (DbUpdateException error) when (error.InnerException is PostgresException
-        { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "owner_pkey" })
+        { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "owner_pkey" or "mcp_grants_pkey" })
         {
-            // A concurrent setup claimed the single owner first.
-            entry.State = EntityState.Detached;
             return false;
+        }
+        finally
+        {
+            entry.State = EntityState.Detached;
+            grant.State = EntityState.Detached;
         }
     }
 

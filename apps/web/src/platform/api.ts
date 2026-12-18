@@ -73,29 +73,32 @@ export const authenticate = async (
     Schema["SessionSetupRequestDto"] | Schema["SessionUnlockRequestDto"],
   signal: AbortSignal,
 ) => {
-  const options =
-    "bootstrap" in credentials
-      ? null
-      : await request<AssertionRequest>("webauthn/options", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-CSRF": csrf },
-          body: "{}",
-          signal,
-        });
-  if (options && typeof options.required !== "boolean")
-    throw new AuthenticatorError();
-  const assertion = options?.required
+  const post = {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF": csrf },
+    signal,
+  };
+  if ("bootstrap" in credentials) {
+    const key = await request<string>("session/setup", {
+      ...post,
+      body: JSON.stringify(credentials),
+    });
+    if (typeof key !== "string" || !/^[0-9a-f]{64}$/.test(key))
+      throw new Error("Invalid setup response");
+    return key;
+  }
+  const options = await request<AssertionRequest>("webauthn/options", {
+    ...post,
+    body: "{}",
+  });
+  if (typeof options?.required !== "boolean") throw new AuthenticatorError();
+  const assertion = options.required
     ? await assertKey(options.options, signal)
     : undefined;
-  return request<boolean>(
-    "session/" + ("bootstrap" in credentials ? "setup" : "unlock"),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-CSRF": csrf },
-      body: JSON.stringify({ ...credentials, assertion }),
-      signal,
-    },
-  );
+  await request<boolean>("session/unlock", {
+    ...post,
+    body: JSON.stringify({ ...credentials, assertion }),
+  });
 };
 export function client(session: Session, onDenied: () => void) {
   const lifetime = new AbortController();

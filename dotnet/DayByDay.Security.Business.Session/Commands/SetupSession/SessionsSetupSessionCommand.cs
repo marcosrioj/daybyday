@@ -9,4 +9,8 @@ public sealed class SessionsSetupSessionCommand : IRequest<string>
     {
         get; init;
     }
+    public required string InitialMcpKeyHash
+    {
+        get; init;
+    }
 }
