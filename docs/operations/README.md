@@ -1,8 +1,8 @@
 # Local installation and operation
 
-By default DayByDay runs three long-lived containers. One hosts both the web interface and the API. PostgreSQL and the backup service have no published ports. Only TCP port `127.0.0.1:7443` on the host forwards to Kestrel's HTTPS listener on port 8443.
+By default DayByDay runs three long-lived containers. The web interface and API share Kestrel's HTTPS listener on port 8443, published on `127.0.0.1:7443`. [PostgreSQL](#connect-to-postgresql-with-dbeaver) listens on the same computer through `127.0.0.1:5432` and `127.0.0.1:15432`. The backup worker publishes no ports.
 
-All three services share the internal network. The app also joins the `web` bridge to publish on the IPv4 loopback interface. This accounts for the gateway used by the [Docker network driver](https://github.com/moby/moby/blob/master/daemon/libnetwork/drivers/bridge/bridge_linux.go). The bridge disables outbound IP masquerading. **There is no general outbound firewall.** Addresses on the network itself or reachable through host routes may still be accessible. The web host excludes the provider module and external HTTP clients. Provider tools run separately on demand.
+All three services share the internal `local` network. During normal operation the app and PostgreSQL also use separate [Docker bridges](https://github.com/moby/moby/blob/master/daemon/libnetwork/drivers/bridge/bridge_linux.go), `web` and `db` respectively, to publish on IPv4 loopback. Both bridges disable outbound IP masquerading. **There is no general outbound firewall.** Addresses on the network itself or reachable through host routes may still be accessible. The web host excludes the provider module and external HTTP clients. Provider tools run separately on demand.
 
 The optional [Cloudflare Tunnel](../integrations/cloudflare-tunnel.md) adds a fourth container for remote MCP clients. Its [Compose overlay](../../devops/local/docker/compose.tunnel.yml) gives the connector an outbound network and an internal network shared with the app. It publishes no additional host port. Keep the web interface and administration on local HTTPS. Before enabling the connector, review the data visible to Cloudflare and the trust placed in account administrators.
 
@@ -132,11 +132,12 @@ For a read-only check, `./daybyday check-key --kit "$HOME/DayByDay/kit"` compare
 ## Prepare the machine
 
 1. Use a local Docker context over a Unix socket. The CLI blocks TCP and SSH contexts. Use a dedicated local account with a private session, screen lock and encryption on the workstation's system disk. Restrict Docker access to trusted administrators. Anyone who controls the daemon can read mounted secrets.
-2. Use Linux or macOS on amd64 or arm64, a POSIX shell, Python 3.10 or later with `cryptography`, OpenSSL 3 and Docker Engine 28 or later with a recent Compose v2 or v5 and BuildKit. The Engine version requirement addresses an [earlier loopback publishing issue](https://docs.docker.com/engine/network/port-publishing/). The first build downloads images, packages, Rubik and tools. Daily local use requires no external login.
+2. Use Linux or macOS on amd64 or arm64, a POSIX shell, Python 3.10 or later with `cryptography`, OpenSSL 3, Docker Engine 28 or later, Compose v2.24.4+ or v5 and BuildKit. The Engine version requirement addresses an [earlier loopback publishing issue](https://docs.docker.com/engine/network/port-publishing/). The [isolation overlay](../../devops/local/docker/compose.isolated.yml) needs Compose support for [`!reset` and `!override`](https://docs.docker.com/reference/compose-file/merge/#replace-value). The first build downloads images, packages, Rubik and tools. Daily local use requires no external login.
 3. On Linux, use a non-root account with access to the local daemon. Bind mounts depend on matching UIDs and GIDs. The diagnostic check rejects [rootless Docker](https://docs.docker.com/engine/security/rootless/) with UID remapping until ACL support has been validated. Keep permissions private when troubleshooting.
 4. On macOS, start Docker Desktop. In **Settings → Resources → File Sharing**, check that Docker can access the configuration and backup folders. The kit drive needs no Docker sharing. Use a current version of Python and put OpenSSL 3 ahead of LibreSSL on `PATH`. Check with `openssl version`. Operation on a Mac still needs validation.
 5. Use canonical absolute paths outside the repository, without symbolic links. The CLI rejects common sync folder names such as OneDrive and Dropbox. Keep configuration (default `$HOME/.local/share/daybyday`, configurable through `DAY_HOME`), backups and the [recovery kit](#encrypted-recovery-kits) in three separate folders. None can contain another.
 6. Choose new or empty destinations. Setup creates missing folders and secures empty configuration and backup folders owned by your account. Keep those two folders on a filesystem that supports private Unix permissions.
+7. Reserve the three loopback ports for DayByDay. The web app uses `7443` and [PostgreSQL](#connect-to-postgresql-with-dbeaver) uses both `5432` and `15432`.
 
 ## Set up and start DayByDay
 
@@ -187,7 +188,7 @@ The `app` container starts [DayByDay.Operations.Worker.Business.Watchdog](../../
 
 | Command | Expected result |
 | --- | --- |
-| `./daybyday doctor` | Checks local conditions without reading business records. An occupied port is normal while the app runs. |
+| `./daybyday doctor` | Checks all three loopback ports and local conditions without reading business records. Occupied ports are expected while DayByDay runs. |
 | `./daybyday status` | Lists services and the last local restore drill. When the app runs, it shows the browser URL, identifies the hosted workers and checks local MCP. When PostgreSQL runs, it lists up to five recent backup requests. |
 | `./daybyday check-key --kit "$HOME/DayByDay/kit"` | Checks the recovery key against this installation offline. |
 | `./daybyday setup-code` | [Choose whether to generate a setup code or a complete new kit](#setup-code-and-recovery-key) before registration. |
@@ -196,6 +197,28 @@ The `app` container starts [DayByDay.Operations.Worker.Business.Watchdog](../../
 | `./daybyday down` | Removes the project's containers and networks while preserving its volume and backups. |
 
 Closing the browser leaves the services and lock timers running. Compose uses `unless-stopped`. Docker Desktop can start when you sign in if you enable that setting. The CLI leaves system startup settings unchanged. After sleep, the backup worker checks the last successful backup and catches up on a missed interval. Nothing runs while Docker or the machine is off.
+
+### Connect to PostgreSQL with DBeaver
+
+Starting DayByDay with `./setup.sh` or `./daybyday up` automatically publishes the live database on this computer. Run `./daybyday status` to check that the PostgreSQL container has both loopback bindings before entering credentials. In [DBeaver](https://dbeaver.com/docs/dbeaver/Database-driver-PostgreSQL/), create a **PostgreSQL** connection by host.
+
+| Setting | Value |
+|---|---|
+| Host | `127.0.0.1` |
+| Port | `5432` by default. Existing clients can keep `15432`. Both reach the same database. |
+| Database | `daybyday` |
+| Authentication | Username and password |
+| Username | `dayapp` |
+| Password | Contents of `${DAY_HOME:-$HOME/.local/share/daybyday}/app/database` |
+| SSL | Disabled for this local connection only. Set the [JDBC driver property](https://jdbc.postgresql.org/documentation/ssl/) `sslmode` to `disable`. |
+
+The default password file is `~/.local/share/daybyday/app/database`. If you set `DAY_HOME`, use that installation's `app/database` file. Enter its value only in the password field. Keep credentials out of URLs, screenshots, command arguments and logs. Select **Test Connection**. PostgreSQL uses [SCRAM](https://www.postgresql.org/docs/current/auth-password.html) for authentication. The database connection has no transport encryption. Keep both ports on loopback and use HTTPS for the web app.
+
+The [`dayapp` role](../../devops/local/docker/permissions.sql) can write data. Use the connection for inspection and make changes through DayByDay. The database password cannot unlock the vault. Protected content stays encrypted in the tables, and [some metadata](../security/README.md#what-remains-visible) remains visible.
+
+Disconnect all database clients before upgrades, migration or [key rotation](recovery.md#rotate-the-data-key-offline). The standalone `migrate` and `rotate-key` commands keep PostgreSQL on the internal network. Run `./daybyday up` after maintenance to resume normal access. A restore uses a separate database with no published ports.
+
+**Port already in use.** Run `./daybyday doctor` and check `./daybyday status` for an existing installation. Check `docker ps` for another container. On Linux, `ss -ltnp` lists listening TCP sockets. On macOS, use `lsof -nP -iTCP -sTCP:LISTEN`. If an unrelated service occupies either database port, move or stop it only if you manage it, then retry startup. Both ports must be available even when DBeaver uses just one. Keep the database volume and credentials intact.
 
 ### Optional remote MCP
 

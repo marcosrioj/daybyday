@@ -627,6 +627,16 @@ class InfrastructureTests(unittest.TestCase):
             up.assert_called_once_with(conf)
             create.assert_not_called()
 
+    def test_database_port_conflict_before_setup_identifies_the_busy_port(self):
+        for port in (5432, 15432):
+            with (self.subTest(port=port), patch.object(cli, "HOME", self.base / "empty"),
+                  patch.object(cli, "port_free", side_effect=lambda number=7443: number != port),
+                  patch.object(cli, "prepare_docker"), patch.object(cli, "build") as build,
+                  patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
+                  self.assertRaisesRegex(SystemExit, f"127.0.0.1:{port}")):
+                cli.guided_start()
+            build.assert_not_called()
+
     def test_guided_setup_does_not_replace_missing_database(self):
         (self.base / "config.json").touch()
         conf = {"project": "daybyday-fixture", "backups": str(self.base)}
@@ -772,13 +782,16 @@ class InfrastructureTests(unittest.TestCase):
         options = graph["networks"]["web"]["driver_opts"]
         self.assertEqual(options["com.docker.network.bridge.host_binding_ipv4"], "127.0.0.1")
         self.assertEqual(options["com.docker.network.bridge.enable_ip_masquerade"], "false")
+        self.assertEqual(graph["networks"]["db"]["driver_opts"], options)
+        bridges = {"app": {"web"}, "postgres": {"db"}}
+        expected = {"app": {(8443, "127.0.0.1", "7443", "tcp")},
+                    "postgres": {(5432, "127.0.0.1", "5432", "tcp"), (5432, "127.0.0.1", "15432", "tcp")}}
         for name, service in services.items():
             self.assertNotIn("privileged", service)
-            self.assertEqual(set(service["networks"]), {"local", "web"} if name == "app" else {"local"})
-            if name != "app":
-                self.assertFalse(service.get("ports"))
-            else:
-                self.assertEqual(service["ports"][0]["host_ip"], "127.0.0.1")
+            self.assertEqual(set(service["networks"]), {"local"} | bridges.get(name, set()))
+            bindings = {(p["target"], p["host_ip"], p["published"], p["protocol"]) for p in service.get("ports", [])}
+            self.assertEqual(bindings, expected.get(name, set()))
+            if name == "app":
                 self.assertTrue(all(volume["read_only"] for volume in service["volumes"]))
             for volume in service["volumes"]:
                 self.assertNotIn("docker.sock", volume["source"])
@@ -792,6 +805,24 @@ class InfrastructureTests(unittest.TestCase):
         self.assertEqual(credential["target"], "/run/day/database")
         self.assertTrue(credential["read_only"])
         self.assertFalse(credential["bind"]["create_host_path"])
+
+    def test_maintenance_and_restore_database_has_no_host_ports(self):
+        cli.settings(self.base, dict(project="daybyday-tests", hours=6,
+                                     backups=str(self.base / "backup path"), recipient="test"))
+        graph = json.loads(cli.compose("--profile", "tools", "config", "--format", "json",
+                                       isolated=True, capture=True))
+        for name in ("postgres", "recovery", "migrate", "permissions"):
+            service = graph["services"][name]
+            self.assertFalse(service.get("ports"))
+            self.assertEqual(set(service["networks"]), {"local"})
+        self.assertTrue(graph["networks"]["local"]["internal"])
+        for publish in (False, True):
+            with patch.object(cli, "compose", return_value=b"") as compose:
+                if publish:
+                    cli.migrate(publish_database=True)
+                else:
+                    cli.migrate()
+                compose.assert_any_call("up", "-d", "--wait", "--no-build", "postgres", isolated=not publish)
 
     def test_connector_has_only_its_token_and_isolated_networks(self):
         cli.settings(self.base, dict(project="daybyday-tests", hours=6,

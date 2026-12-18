@@ -2,9 +2,30 @@
 
 DayByDay is a local personal organizer for Linux and macOS. Tasks, events, notes and routines work without an external account.
 
-[First installation](#first-installation) · [Create my vault](#create-my-vault) · [Setup code and recovery key](#setup-code-and-recovery-key) · [Individual commands](#individual-commands)
+[Create my vault](#create-my-vault) · [First installation](#first-installation) · [Setup code and recovery key](#setup-code-and-recovery-key) · [Individual commands](#individual-commands)
 
 **Already running?** Open **[https://localhost:7443/](https://localhost:7443/)**. Use HTTPS and the hostname `localhost`. Docker's IP address will fail the local access checks.
+
+**[Connect with DBeaver](docs/operations/README.md#connect-to-postgresql-with-dbeaver)** on `127.0.0.1:5432` using database `daybyday` and user `dayapp`. Existing connections on `127.0.0.1:15432` reach the same database. Both ports start automatically with DayByDay.
+
+## Create my vault
+
+**Need both the setup code and the recovery key?** With the app running and **Create my vault** on screen, run this command from the project root in a private terminal. Replace the default path with your [kit folder](docs/operations/README.md#encrypted-recovery-kits) if you chose another location.
+
+```sh
+./daybyday setup-code --kit "$HOME/DayByDay/kit" --show-key
+```
+
+Enter the **kit passphrase** once at the hidden prompt and confirm. The terminal displays both values. **The previous setup code stops working.** Your recovery key stays the same.
+
+| Field | What to enter |
+|---|---|
+| **Setup code** | The new 64-character code displayed in the terminal. |
+| **Vault recovery key** | The recovery key displayed in the terminal. |
+| **Passphrase** | Choose a unique vault passphrase of 16–256 characters with at least six distinct characters. Keep it separate from your kit passphrase and computer password. |
+| **Repeat passphrase** | Enter the same phrase again. |
+
+Select **Create and open**. The browser shows the MCP key once. It reads today's counts until replaced or revoked under **Settings → MCP access**. The vault must be unlocked for MCP access. [Remote access through Cloudflare Tunnel](docs/integrations/cloudflare-tunnel.md) is optional and exposes only MCP.
 
 ## First installation
 
@@ -19,27 +40,6 @@ From the repository root, run the [guided installer](docs/operations/README.md#g
 3. Wait for the HTTPS check, then open [https://localhost:7443/](https://localhost:7443/). Setup has already started the services.
 
 Setup restores dependencies, publishes .NET in Release, packages the production frontend and applies EF Core migrations. Docker runs PostgreSQL, the app and the encrypted backup worker. The app hosts the Watchdog, routine scheduler and [local MCP](docs/integrations/mcp.md). You do not need a host .NET SDK or Node.js.
-
-## Create my vault
-
-**Need both the setup code and the recovery key?** With the app running and **Create my vault** on screen, run this command in a private terminal. Replace the default path with your [kit folder](docs/operations/README.md#encrypted-recovery-kits) if you chose another location.
-
-```sh
-./daybyday setup-code --kit "$HOME/DayByDay/kit" --show-key
-```
-
-Enter the **kit passphrase** once at the hidden prompt and confirm. The terminal displays both values. **The previous setup code stops working.** Your recovery key stays the same.
-
-**Already have the setup code?** Use `./daybyday show-key --kit "$HOME/DayByDay/kit"` to display just the key and keep your code.
-
-| Field | What to enter |
-|---|---|
-| **Setup code** | The 64-character code printed by the installer or [generated before registration](#setup-code-and-recovery-key). |
-| **Vault recovery key** | The recovery key displayed in the terminal. |
-| **Passphrase** | Choose a unique vault passphrase of 16–256 characters with at least six distinct characters. Keep it separate from your kit passphrase and computer password. |
-| **Repeat passphrase** | Enter the same phrase again. |
-
-Select **Create and open**. The browser shows the MCP key once. It reads today's counts until replaced or revoked under **Settings → MCP access**. The vault must be unlocked for MCP access. [Remote access through Cloudflare Tunnel](docs/integrations/cloudflare-tunnel.md) is optional and exposes only MCP.
 
 ## Setup code and recovery key
 
@@ -57,7 +57,7 @@ To generate a new key directly, choose a new or empty folder and confirm when pr
 ./daybyday setup-code --new-kit "$HOME/DayByDay/kit"
 ```
 
-Generating a [new kit](docs/operations/README.md#setup-code-and-recovery-key) briefly restarts the app. The old code and key stop working for registration. By default, `setup-code` displays only the new code. Add `--show-key` to either replacement command or use `./daybyday setup-code --show-key` for the interactive menu. Once a vault exists, these setup options are unavailable.
+Generating a [new kit](docs/operations/README.md#setup-code-and-recovery-key) briefly restarts the app. The old code and key stop working for registration. Once a vault exists, these setup options are unavailable.
 
 **Already have an older plaintext kit?** [Make an encrypted copy](docs/operations/README.md#encrypt-an-existing-kit) with `encrypt-kit`. This preserves your keys and works after vault creation. The original files stay unchanged and readable.
 
@@ -75,8 +75,7 @@ Run only the command you need. The examples use the default folders. See [what e
 | Apply EF migrations and grants with the app and backup worker stopped | `./daybyday migrate` |
 | Start the installed release, including migrations | `./daybyday up` |
 | Find the web address and check services and MCP | `./daybyday status` |
-| Display a new setup code and the existing recovery key together | `./daybyday setup-code --kit "$HOME/DayByDay/kit" --show-key` |
-| Show the recovery key for the browser | `./daybyday show-key --kit "$HOME/DayByDay/kit"` |
+| Display a new setup code and the existing recovery key together | [Create my vault](#create-my-vault) |
 | Verify the vault recovery key offline without displaying it | `./daybyday check-key --kit "$HOME/DayByDay/kit"` |
 | Encrypt a copy of an existing kit | `./daybyday encrypt-kit --kit "$HOME/DayByDay/kit" --new-kit "$HOME/DayByDay/encrypted-kit"` |
 | Export only the public [backup verification files](docs/integrations/onedrive.md#recover-without-the-old-installation) | `./daybyday export-verification --kit "$HOME/DayByDay/kit" --out "$HOME/DayByDay/verification"` |

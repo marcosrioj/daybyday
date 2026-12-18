@@ -34,6 +34,7 @@ REPO = HERE.parents[2]
 HOME = Path(os.getenv("DAY_HOME", Path.home() / ".local/share/daybyday"))
 DEFAULT_BACKUPS = Path.home() / "DayByDay/backups"
 IMAGE = "daybyday-backup:local"
+DATABASE_PORTS = (5432, 15432)
 
 
 def check(condition, message):
@@ -234,11 +235,12 @@ def settings(home, conf):
     os.environ.pop("DAY_MIGRATOR", None)
 
 
-def compose(*args, include_tunnel=False, **options):
+def compose(*args, include_tunnel=False, isolated=False, **options):
+    isolation = ("-f", HERE / "compose.isolated.yml") if isolated else ()
     overlay = ("-f", HERE / "compose.tunnel.yml", "--profile", "tunnel") if include_tunnel else ()
     return call("docker", "compose", "--env-file", "/dev/null",
                 "--project-name", os.environ["DAY_PROJECT"],
-                "-f", HERE / "compose.yml", *overlay, *args, **options)
+                "-f", HERE / "compose.yml", *isolation, *overlay, *args, **options)
 
 
 def compose_tempdir(prefix):
@@ -424,16 +426,22 @@ def build():
     compose("build", "postgres", "app", "backup")
 
 
-def port_free():
+def port_free(port=7443):
     try:
         with socket.socket() as sock:
-            # A recently stopped HTTPS connection can still be in TIME_WAIT.
+            # A recently stopped connection can still be in TIME_WAIT.
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            sock.bind(("127.0.0.1", 7443))
+            sock.bind(("127.0.0.1", port))
             sock.listen(1)
             return True
     except OSError:
         return False
+
+
+def check_database_ports():
+    for port in DATABASE_PORTS:
+        check(port_free(port), f"Port 127.0.0.1:{port} is unavailable for PostgreSQL. "
+              "Check for another database or a temporary port forward, then retry.")
 
 
 def mcp_challenge(client):
@@ -588,8 +596,9 @@ def tunnel(args):
 def doctor():
     print(platform.system(), platform.machine(), "Python", platform.python_version(), flush=True)
     call("openssl", "version")
-    print("Loopback port 7443", "available" if port_free() else "in use or restricted. This is normal while the app runs.",
-          flush=True)
+    for port in (7443, *DATABASE_PORTS):
+        print(f"Loopback port {port}", "available" if port_free(port) else
+              "in use or restricted. This is normal while the app runs.", flush=True)
     configured = (HOME / "config.json").exists()
     if configured:
         conf = load()
@@ -609,6 +618,7 @@ def doctor():
     docker_ready()
     if configured:
         compose("--profile", "tools", "config", "-q")
+        compose("--profile", "tools", "config", "-q", isolated=True)
         check_mount()
         print("Verified the private mount and read-only access for the app.")
 
@@ -637,10 +647,15 @@ def request_backup():
                          "with ./daybyday status before retrying.") from None
 
 
-def migrate():
+def migrate(*, publish_database=False):
     check(not compose("ps", "--services", "app", "backup", capture=True).strip(),
           "Stop the app and backup worker with ./daybyday down before running migrations.")
-    compose("up", "-d", "--wait", "--no-build", "postgres")
+    try:
+        compose("up", "-d", "--wait", "--no-build", "postgres", isolated=not publish_database)
+    except sp.CalledProcessError:
+        if publish_database:
+            check_database_ports()
+        raise
     compose("run", "--rm", "--no-deps", "-T", "migrate")
     compose("run", "--rm", "--no-deps", "-T", "permissions")
 
@@ -771,7 +786,7 @@ def rotate(kit):
     database_was_running = bool(running("postgres"))
     try:
         print("Creating and testing a fresh backup before asking for your current vault passphrase.", flush=True)
-        compose("up", "-d", "--wait", "--no-build", "postgres")
+        compose("up", "-d", "--wait", "--no-build", "postgres", isolated=True)
         result = compose("run", "--rm", "--no-deps", "-T", "backup", "fresh", capture=True)
         identifier = uuid.UUID(result.decode().strip())
         print("Pre-rotation backup", identifier)
@@ -794,10 +809,11 @@ def up(conf):
     hostname = configured_tunnel(HOME)
     validate(Path(conf["backups"]))
     check_mount()
-    migrate()
+    migrate(publish_database=True)
     os.environ["DAY_MCP_HOSTNAME"] = hostname
     compose("up", "-d", "--no-build", "app", "backup", include_tunnel=bool(hostname))
     initialized = wait_for_tls(HOME)
+    print("PostgreSQL is available on 127.0.0.1 at ports 5432 and 15432. Database daybyday, user dayapp.")
     if hostname:
         try:
             compose("up", "-d", "--no-build", "--no-deps", "--wait", "--wait-timeout", "75",
@@ -1092,6 +1108,8 @@ def guided_start():
     running = running_services() if existing else set()
     if "app" not in running:
         check(port_free(), "Port 7443 is in use. Free it before running ./setup.sh.")
+    if "postgres" not in running:
+        check_database_ports()
     print("Configuration folder", HOME)
     print("For [y/N] questions, type y to approve or press Return for no.")
     if existing:
@@ -1149,7 +1167,7 @@ def command_parser():
     def command(name, summary, *, group=commands, details=None):
         return group.add_parser(name, help=summary, description=summary, epilog=details)
 
-    command("doctor", "Check host tools, Docker and port 7443. Check certificates and storage after setup.")
+    command("doctor", "Check host tools, Docker and local HTTPS and PostgreSQL ports. Check certificates and storage after setup.")
     command("start", "Run guided production setup and launch. Use ./setup.sh to check host tools first.")
     command("build", "Build Release images without starting or restarting services.")
     command("migrate", "Apply EF migrations and grants. Stop the app and backup worker first.")

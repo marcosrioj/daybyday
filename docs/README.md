@@ -6,6 +6,7 @@ This is the canonical index. Before starting work, read [AGENTS.md](../AGENTS.md
 |---|---|
 | Understand what works | [Verification](verification.md), [implementation status](implementation-status.md), [remaining work](future/README.md) |
 | Install and operate DayByDay | [Guided production installation](operations/README.md#guided-production-installation), [terminal inputs](operations/README.md#terminal-inputs), [browser address and HTTPS trust](operations/README.md#trust-https), [services and background workers](operations/README.md#daily-operation) |
+| Connect to the local database | [PostgreSQL settings for DBeaver and port conflicts](operations/README.md#connect-to-postgresql-with-dbeaver) |
 | Create a vault or generate a new recovery key | [Show both setup values in one command](../README.md#create-my-vault), [setup code and recovery key options](operations/README.md#setup-code-and-recovery-key), [individual commands](../README.md#individual-commands) |
 | Store a recovery kit on this computer or a USB drive | [Encrypted recovery kits](operations/README.md#encrypted-recovery-kits), [encrypt an existing kit without changing keys](operations/README.md#encrypt-an-existing-kit) |
 | Use the web interface | [Daily workflow and routines](business/README.md), [Web interface guide](frontend/README.md), [visual review](frontend/visual.md) |

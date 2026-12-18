@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import secrets
 import select
+import socket
 import ssl
 import subprocess
 import time
@@ -153,6 +154,29 @@ class Browser:
             raise AssertionError("The running host accepted obsolete setup credentials.")
 
 
+def check_database_ports(*, published=True):
+    container = cli.compose("ps", "--quiet", "postgres", capture=True).decode().strip()
+    cli.check(container, "PostgreSQL is not running.")
+    ports = json.loads(cli.call("docker", "inspect", "--format", "{{json .NetworkSettings.Ports}}",
+                                container, capture=True))
+    actual = {(target, binding["HostIp"], int(binding["HostPort"]))
+              for target, bindings in ports.items() for binding in bindings or []}
+    expected = {("5432/tcp", "127.0.0.1", port) for port in cli.DATABASE_PORTS} if published else set()
+    cli.check(actual == expected, "Unexpected PostgreSQL port bindings.")
+    if published:
+        # Send only a PostgreSQL v3 startup message. Require a SCRAM challenge before any credentials.
+        startup = b"\x00\x03\x00\x00user\x00dayapp\x00database\x00daybyday\x00\x00"
+        for port in cli.DATABASE_PORTS:
+            with socket.create_connection(("127.0.0.1", port), timeout=5) as client, client.makefile("rb") as stream:
+                client.sendall((len(startup) + 4).to_bytes(4, "big") + startup)
+                header = stream.read(9)
+                length = int.from_bytes(header[1:5], "big")
+                cli.check(header[:1] == b"R" and header[5:] == b"\x00\x00\x00\x0a" and 8 < length <= 512
+                          and b"SCRAM-SHA-256" in stream.read(length - 8).split(b"\x00"),
+                          f"Missing PostgreSQL SCRAM challenge on port {port}.")
+    return container
+
+
 def check_mcp_network(home, owner, phrase, key):
     # Bind the actual connector listener, but never start cloudflared or contact a public host.
     os.environ["DAY_MCP_HOSTNAME"] = "mcp.example.com"
@@ -221,6 +245,8 @@ def check_promotion(home, identifier, kit, kit_phrase, recovery, title, hidden):
 def main():
     os.umask(0o077)
     cli.check(cli.port_free(), "The test requires port 7443 to be free.")
+    for port in cli.DATABASE_PORTS:
+        cli.check(cli.port_free(port), f"The test requires port {port} to be free.")
     cli.docker_ready()
     with cli.compose_tempdir("day host ") as directory:
         root = Path(directory).resolve()
@@ -247,6 +273,7 @@ def main():
                                           (REPEAT_PHRASE, kit_phrase), (b"Press Return to start", "")], hidden=hidden)
             cli.check(proof, "Missing setup code.")
             original = cli.load(home)
+            check_database_ports()
             ca = home / "app/ca.crt"
             owner = Browser(ca)
             with owner.client.open(ORIGIN + "/", timeout=10) as response:
@@ -280,8 +307,11 @@ def main():
             run("doctor")
             expect_backup_blocked(b"./daybyday up")
             run("migrate")
+            check_database_ports(published=False)
             expect_backup_blocked(b"backup worker")
             run("up")
+            check_database_ports()
+            print("PostgreSQL loopback ports and SCRAM challenge OK")
             for command in ("migrate", "up"):
                 try:
                     cli.call(cli.REPO / "daybyday", command, stderr=subprocess.PIPE)
@@ -377,9 +407,12 @@ def main():
             cli.check(b"Local MCP stopped" in run("status", capture=True), "Unexpected MCP state with app stopped.")
             run("verify", identifier)
             kit = kit.rename(root / "moved kit")
+            live_database = check_database_ports()
             restored = terminal(home, [cli.REPO / "daybyday", "restore", "--dry-run", identifier, "--kit", kit],
                                 [(OPEN_KIT, kit_phrase)], hidden=hidden, timeout=600)
             cli.check(b"Restore and vault unlock verified." in restored, "Restore verification did not complete.")
+            cli.check(check_database_ports() == live_database, "Restore replaced the live PostgreSQL container.")
+            print("Isolated restore alongside published PostgreSQL OK")
             run("retention")
             check_mcp_network(home, owner, phrase, key)
             logs = cli.compose("logs", capture=True, include_tunnel=True)

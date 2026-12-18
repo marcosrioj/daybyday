@@ -89,6 +89,7 @@
     <File Path="devops/local/docker/cli.py" />
     <File Path="devops/local/docker/recovery_kit.py" />
     <File Path="devops/local/docker/compose.yml" />
+    <File Path="devops/local/docker/compose.isolated.yml" />
     <File Path="devops/local/docker/compose.tunnel.yml" />
     <File Path="devops/local/docker/App.Dockerfile" />
     <File Path="devops/local/docker/Backup.Dockerfile" />

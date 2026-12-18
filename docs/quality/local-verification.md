@@ -8,6 +8,7 @@ Run builds, tests and scans on your development machine. Work from the repositor
 - For application changes, follow the [local build and test commands](../execution-guide.md#local-checks). They cover .NET, all four EF Core models, the web app, browser tests and Docker configuration.
 - For database, security and integration changes, run the [native Linux drill](../execution-guide.md#disposable-native-integration) with a disposable database and HTTPS certificate.
 - For deployment and recovery changes, run `python3 -B devops/local/docker/test_ops.py` and `python3 -B devops/local/docker/test_setup.py`. The launcher tests use simulated host tools. Run the [Compose drill](../execution-guide.md#disposable-compose-drill) for real local production startup, backup, restore and the private MCP network. The drill leaves the public tunnel disabled.
+- For database networking changes, check that both [local PostgreSQL ports](../operations/README.md#connect-to-postgresql-with-dbeaver) bind only to IPv4 loopback and reach the same disposable database. Check authentication failure, occupied ports and the absence of published database ports during offline migration, key rotation and recovery.
 - To verify macOS support, run the applicable local checks on a Mac and record the hardware and software versions.
 
 Record completed checks and any gaps in the [verification record](../verification.md). Keep results from simulated clients separate from live provider checks.

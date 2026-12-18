@@ -14,6 +14,7 @@ flowchart LR
   Cloudflare -->|Encrypted tunnel| Connector[cloudflared]
   Connector -->|Private HTTP MCP POST only| Host
   Host -->|SCRAM dayapp| DB
+  LocalClient[Local database client] -->|loopback and SCRAM| DB
   DB -->|dump by daybackup| Backup
   Backup -->|age and signature| Folder
   Folder -->|read-only| RestoreDrill
@@ -33,6 +34,7 @@ flowchart LR
 | Another person views a tab or reuses a cookie | Medium / high | High. Check server-side lock, deadlines, request cancellation, CSP and cleanup of browser state. An open screen exposes content. |
 | An attacker steals a disk or backup and guesses the vault passphrase | Medium / high | High. Verify Argon2id, authenticated envelope encryption and age. The vault passphrase alone cannot decrypt a backup. |
 | Someone copies or alters a kit on a local or USB drive | Medium / high | High. Check [scrypt and authenticated encryption](README.md#keys-and-sessions) and reject tampered files. Copying the encrypted file allows offline guesses. An unlocked kit or a legacy plaintext kit and the matching backup allow recovery without the original vault passphrase. |
+| A local process uses a stolen database password or a user edits records directly | Medium / high | High. Check both [PostgreSQL ports](../operations/README.md#connect-to-postgresql-with-dbeaver) bind only to `127.0.0.1`. Require SCRAM and protect the credential file. The `dayapp` role can read metadata and change records even when the vault is locked. |
 | A compromised database swaps fields, authorization or a cron expression, or the backup folder supplies a hostile dump | Medium / high | High. Authenticate context and revision, sign manifests and run isolated drills without external effects. Detecting a full rollback requires an independent, current reference. |
 | An extension, hostile prompt or client with a stolen MCP key reads private notes or changes a schedule | Medium / high | High. Require an unlocked vault, validate the active grant and scope on each call, filter discovery and audit requests. The initial counts-only key has no automatic expiry. Revoke it if unused. Use short expiries for additional permissions, separate read and write scopes, and require client approval before changes. Keep proposal decisions in the web interface. |
 | A public request targets a session route, another hostname or the web interface through the connector | Medium when enabled / high | High. Keep the listener unpublished. Restrict the private listener to the exact MCP POST and configured hostname, reject cookies and cross-site requests, and check the forwarded protocol and client IP. Reject forwarded requests on the local HTTPS listener. |
@@ -41,6 +43,8 @@ flowchart LR
 | A dependency or build tool has been tampered with | Low / high | High. Review lockfiles, hashes, privileges and images before release. |
 
 ## Limits and review
+
+The live installation maps both `127.0.0.1:5432` and `127.0.0.1:15432` to the same database. Other processes on this computer can attempt authentication. The local PostgreSQL connection has no TLS. Keep database access off the tunnel and avoid forwarding these ports. Offline maintenance and recovery must preserve database isolation.
 
 Control of the Docker daemon or root access can expose keys in use and allow program replacement. Malware in the user session and extensions with page access can capture input and visible data. Use a dedicated system account, screen locking, updates and FileVault or LUKS on the workstation's system disk. The kit drive requires no volume encryption. Rootless Docker is appropriate only where compatible. The current [installation profile](../operations/README.md#prepare-the-machine) rejects rootless UID remapping.
 

@@ -43,6 +43,10 @@ x-utility: &utility
 services:
   postgres:
     <<: *common
+    networks: [local, db]
+    ports:
+      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:15432:5432"
     image: daybyday-postgres:local
     pull_policy: never
     build:
@@ -166,10 +170,11 @@ services:
 networks:
   local:
     internal: true
-  web:
+  web: &loopback
     driver: bridge
     driver_opts:
       com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"
       com.docker.network.bridge.enable_ip_masquerade: "false"
+  db: *loopback
 volumes:
   pgdata:

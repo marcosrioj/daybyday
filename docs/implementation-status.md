@@ -65,4 +65,4 @@ export PLAYWRIGHT_BROWSERS_PATH=/tmp/day-web-browsers
 ASPNETCORE_WEBROOT="$PWD/apps/web/dist" DAY_BROWSER_TEST="$PWD/apps/web/live.sh" tests/native.sh
 ```
 
-To repeat the local kit recovery drill, run `python3 -B devops/local/docker/test-compose.py` with Docker running and port 7443 free. The test creates a disposable installation. Never repeat a provider action to confirm a previous outcome. At the time of the initial handoff, no uploads or personal migrations were in progress and no push had been made.
+To repeat the local kit recovery drill, follow the [disposable Compose instructions](execution-guide.md#disposable-compose-drill). The test creates a disposable installation. Never repeat a provider action to confirm a previous outcome. At the time of the initial handoff, no uploads or personal migrations were in progress and no push had been made.
