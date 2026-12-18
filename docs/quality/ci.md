@@ -5,7 +5,7 @@ O [workflow](../../.github/workflows/verify.yml) usa `contents: read`, checkout 
 | Gatilho | Verificações |
 |---|---|
 | Pull request, push em main ou manual | Linux com restore bloqueado e auditoria NuGet, build Release, xUnit, formatação, testes de infraestrutura, npm ci, lint, traduções, tipos, componentes, build, auditoria npm e Trivy para segredos no checkout |
-| Push em main ou manual | PostgreSQL 19.0 compilado no runner, age 1.4.0, Playwright nas três engines com fixtures, ensaio HTTPS nativo com Firefox, restauração isolada e construção das três imagens para análise de vulnerabilidades |
+| Push em main ou manual | PostgreSQL 19.0 compilado no runner, age 1.4.0, Playwright nas três engines com fixtures, ensaio HTTPS nativo com Firefox e Chromium, restauração isolada e construção das três imagens para análise de vulnerabilidades |
 | Manual | Ensaio Docker Compose e validação .NET e Portal em runner macOS 15 |
 
 No GitHub, após publicar o workflow de forma autorizada, abra **Actions → DayByDay → Run workflow** sobre uma revisão confiável. Confira os jobs individualmente. O job macOS não executa Docker Desktop. O ensaio Docker cria apenas dados sintéticos e usa a porta 7443 do runner. Uma falha ao baixar dependências ou dados de vulnerabilidade torna o teste inconclusivo e bloqueia o job.

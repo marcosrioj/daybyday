@@ -1,0 +1,13 @@
+# Rotina diária
+
+No início, adicione uma tarefa em Hoje e outra sem data na Caixa de entrada. Pressione Enter para salvar. Uma data sem hora é DateOnly. Abra a tarefa, indique lista, notas, prioridade e etiquetas. Arquivar a retira da visão ativa e preserva o histórico. A primeira conclusão de uma tarefa recorrente com prazo cria a próxima com novo ID. Reabrir e concluir novamente a anterior não cria outra. A recorrência mensal usa o último dia válido do mês de destino. Horários de tarefas recorrentes avançam em dias UTC e podem mudar na passagem do horário de verão. Eventos no Portal são projetados pela série.
+
+## Ensaiar uma rotina
+
+1. Em Rotinas, abra **Planejar meu dia**, clique em **Simular** e confira o ID e resultado em **Execuções**. As simulações usam tarefas fictícias, não alteram a agenda e ficam registradas. Os três modelos começam pausados. Nenhum envia dados a provedores.
+2. Crie uma tarefa sem hora com prazo ontem. Escolha **Revisar pendências → Executar agora**. Confira em Execuções as datas propostas. A aprovação vale uma hora, exige a versão da rotina e das tarefas e move no máximo 20 tarefas sem horário para a data da execução. Uma divergência desfaz o conjunto. Rejeite a proposta antiga e execute novamente após revisar.
+3. **Revisão semanal → Executar agora** cria uma nota com as contagens por vencimento nos últimos sete dias e falhas recentes. A contagem usa o prazo, não a data de conclusão. Confira em Notas. Cada execução usa um ID próprio.
+4. Ao editar, confira o fuso e os cinco horários. Exemplo de dias úteis às 8h em Vancouver, `0 8 * * 1-5`. A ordem é minuto, hora, dia, mês, dia da semana. Cronos combina os dois campos de dia por E. Um horário fixo inexistente avança até o primeiro minuto válido. Um horário fixo repetido ocorre uma vez. Intervalos seguem as regras do Cronos. Salvar novo fuso recalcula horários futuros e torna propostas anteriores obsoletas.
+5. Ative para agendar. Desligamento e suspensão interrompem o processo. Na volta, o serviço registra o primeiro horário perdido, sinaliza atraso acima de um minuto e calcula o próximo após o presente. Os demais horários perdidos são agrupados. Não há recuperação de cada intervalo. Durante o bloqueio, os vencimentos aguardam. A retomada é serial. Cancelamento alcança itens ainda na fila. Um efeito já confirmado não é desfeito pelo bloqueio.
+
+Os cálculos consideram os 200 itens mais recentes. O planejamento conta eventos com interseção, sem expansão de ocorrências virtuais da agenda. Os resultados textuais gerados pelo servidor ficam em português. Consulte os [limites](../future/README.md) antes de ativar rotinas.

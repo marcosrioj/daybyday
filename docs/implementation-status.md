@@ -9,3 +9,41 @@ Base em 17/12/2026, main limpa em 429ce62. Um proprietário local, instalação 
 5. Reinstalar por lock, revisar acessibilidade, ameaças e documentação, registrar resultados por ambiente.
 
 A disponibilidade de um contrato ou uma interface não comprova ativação. [Evidências](verification.md).
+
+## Estado ao fim do ensaio
+
+| Etapa | Estado local | Continuação |
+|---|---|---|
+| 1 | [Referências](architecture/reference-map.md), [ameaças](security/daybyday-threat-model.md), solução, CI e Compose entregues | Executar CI se o proprietário publicar o código |
+| 2 | Primeiro fluxo vertical comprovado no Linux com PostgreSQL 19 nativo e TLS. Backup verificado, rotação com rollback e sessão recuperada em banco novo | Repetir nos contêineres, em mídia offline e no Mac |
+| 3 | Portal cotidiano, agenda e notas, três modelos, execução persistente, proposta e aprovação verificadas | Ampliar regras e cronograma nos pontos do [backlog](future/README.md) |
+| 4 | Parcial. Adaptadores na CLI com contratos sintéticos e MCP de leitura local. Nenhum provedor externo ativado | Priorizar o vínculo do Portal, consentimentos e testes em contas de ensaio autorizadas |
+| 5 | Build, testes locais, validação visual e [matriz](verification.md) | Validar o percurso do Compose em estação de testes antes de inserir conteúdo pessoal |
+
+## Comandos e retomada
+
+Os diretórios abaixo foram temporários e não fazem parte da instalação. Comandos da raiz, em shell de desenvolvimento Linux. Verifique o SDK e adapte o PATH em outra máquina.
+
+```sh
+export PATH="/tmp/dd-sdk:/tmp/dd-pg19/bin:/tmp/dayops/age:$PATH"
+export DOTNET_ROOT=/tmp/dd-sdk DOTNET_CLI_HOME=/tmp/dd-home NUGET_PACKAGES=/tmp/dd-nuget
+dotnet restore --locked-mode -m:1
+dotnet build -c Release --no-restore -m:1 -p:UseSharedCompilation=false --disable-build-servers
+dotnet test -c Release --no-build -m:1
+dotnet format DayByDay.slnx --verify-no-changes --no-restore
+python3 -B devops/local/docker/test_ops.py
+python3 tests/docs.py
+(cd apps/portal && npm ci --strict-peer-deps && npm run lint && npm run typecheck && npm run locales:check && npm test && npm run build)
+```
+
+O ensaio com interface usou as dependências temporárias do NSS e Playwright. O fluxo padrão em máquina limpa consta no [guia](execution-guide.md).
+
+```sh
+export PATH="/tmp/day-portal-libs/usr/bin:$PATH"
+export LD_LIBRARY_PATH="/tmp/day-portal-libs/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+export PLAYWRIGHT_BROWSERS_PATH=/tmp/day-portal-browsers
+(cd apps/portal && npm run e2e)
+ASPNETCORE_WEBROOT="$PWD/apps/portal/dist" DAY_BROWSER_TEST="$PWD/apps/portal/live.sh" tests/native.sh
+```
+
+A próxima ação independente de conta é disponibilizar um daemon Docker local descartável e executar `python3 -B devops/local/docker/test-compose.py`. O teste gera uma instalação nova. Não repetir uma ação de provedor para confirmar o resultado de outra. Não há pedidos de envio ou migração pessoal em andamento. Nenhum push realizado nesta entrega.

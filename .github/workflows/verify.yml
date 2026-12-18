@@ -45,6 +45,7 @@ jobs:
           npm run build
       - run: dotnet format whitespace DayByDay.slnx --no-restore --verify-no-changes
       - run: python3 -B devops/local/docker/test_ops.py
+      - run: python3 tests/docs.py
       - run: npm audit --audit-level=high
         working-directory: apps/portal
   secrets:
