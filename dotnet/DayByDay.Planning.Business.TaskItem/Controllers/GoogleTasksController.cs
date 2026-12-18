@@ -1,0 +1,40 @@
+using DayByDay.Models.Planning.Dtos.GoogleTask;
+using DayByDay.Planning.Business.TaskItem.Abstractions;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+
+namespace DayByDay.Planning.Business.TaskItem.Controllers;
+
+[ApiController]
+[Route("api/planning/google-tasks")]
+public sealed class GoogleTasksController(IGoogleTasksService service) : ControllerBase
+{
+    [HttpGet]
+    public Task<GoogleTaskPageDto> List(CancellationToken ct) => service.List(ct);
+
+    [HttpPost]
+    [Produces("application/json")]
+    [ProducesResponseType<string>(StatusCodes.Status200OK)]
+    public async Task<JsonResult> Create(
+        [FromBody] GoogleTaskCreateRequestDto request,
+        CancellationToken ct
+    ) => new(await service.Create(request, ct));
+
+    [HttpPut("{id}")]
+    [Produces("application/json")]
+    [ProducesResponseType<string>(StatusCodes.Status200OK)]
+    public async Task<JsonResult> Update(
+        string id,
+        [FromBody] GoogleTaskUpdateRequestDto request,
+        CancellationToken ct
+    ) => new(await service.Update(id, request, ct));
+
+    [HttpDelete("{id}")]
+    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
+    public Task<bool> Delete(
+        string id,
+        [FromQuery] string listId,
+        [FromHeader(Name = "If-Match")] string etag,
+        CancellationToken ct
+    ) => service.Delete(id, listId, etag, ct);
+}

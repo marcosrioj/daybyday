@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Security.Constants;
+using DayByDay.Planning.Business.TaskItem;
 using DayByDay.Security.Common.Persistence.Models;
 using Microsoft.AspNetCore.Http;
 
@@ -28,7 +29,10 @@ public static class McpAccess
     };
 
     internal static bool Allows(Grant grant, string? name) =>
-        name != null && Tools.TryGetValue(name, out var tool) && grant.Scopes.Contains(tool.Scope);
+        name != null
+        && Tools.TryGetValue(name, out var tool)
+        && (LocalTaskFixture.Enabled || tool.Scope is not (McpScopes.PlanningRead or McpScopes.PlanningWrite))
+        && grant.Scopes.Contains(tool.Scope);
 
     internal static bool CanRead(Grant grant, string? uri) =>
         uri == PlanningTools.TodayUri && grant.Scopes.Contains(McpScopes.TodayRead);

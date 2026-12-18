@@ -8,6 +8,9 @@ import type {
   McpGrant,
   McpGrantRequest,
   BackupReport,
+  CalendarPage,
+  CalendarWrite,
+  TaskPage,
 } from "../shared/types/contracts";
 export class ApiFailure extends Error {
   constructor(
@@ -21,6 +24,41 @@ export function message(error: unknown) {
   if (error instanceof AuthenticatorError)
     return "Authenticator verification cancelled or unavailable. Check the device and browser WebAuthn support.";
   const status = error instanceof ApiFailure ? error.status : 0;
+  if (error instanceof ApiFailure) {
+    switch (error.code) {
+      case "google_reconnect":
+      case "google_tasks_disconnected":
+        return "Reconnect Google in Settings → Integrations.";
+      case "google_setup_invalid":
+        return "Check the OAuth client ID, client secret and redirect URI.";
+      case "google_consent_invalid":
+        return "Authorization expired or was declined. Connect to Google again.";
+      case "google_tasks_busy":
+      case "google_tasks_unavailable":
+        return "Google Tasks is unavailable. Refresh your tasks before trying again.";
+      case "google_task_read_only":
+      case "google_tasks_denied":
+        return "Google Tasks does not allow this change.";
+      case "invalid_google_task":
+        return "Check the task fields and list.";
+      case "google_tasks_limit":
+        return "This account has more tasks than DayByDay can display.";
+      case "google_task_missing":
+        return "This task no longer exists in Google Tasks.";
+      case "google_calendar_busy":
+      case "google_calendar_unavailable":
+        return "Google Calendar is unavailable. Refresh the calendar before trying again.";
+      case "google_calendar_forbidden":
+        return "Google Calendar does not allow this change.";
+      case "google_calendar_limit":
+        return "Too many events. Choose a shorter calendar view.";
+      case "invalid_calendar_event":
+      case "invalid_calendar_range":
+        return "Check the event dates, times and time zone.";
+      case "calendar_event_missing":
+        return "This event no longer exists in Google Calendar.";
+    }
+  }
   if (status === 404) return "The record was not found. Refresh the list.";
   if (status === 422 && error instanceof ApiFailure) {
     if (error.code === "bad_schedule") return "Check the schedule expression and time zone.";
@@ -89,12 +127,21 @@ export function client(session: Session, onDenied: () => void) {
     "Content-Type": "application/json",
     "X-CSRF": session.csrf,
   };
-  async function send<T>(path: string, body?: unknown, method = "POST", signal?: AbortSignal) {
+  async function send<T>(
+    path: string,
+    body?: unknown,
+    method = "POST",
+    signal?: AbortSignal,
+    etag?: string,
+  ) {
     const joined = AbortSignal.any([lifetime.signal, signal ?? AbortSignal.timeout(30000)]);
     try {
       const result = await request<T>(path, {
         signal: joined,
         ...(body === undefined ? {} : { headers, method, body: JSON.stringify(body) }),
+        ...(method === "DELETE"
+          ? { method, headers: etag ? { ...headers, "If-Match": etag } : headers }
+          : {}),
       });
       joined.throwIfAborted();
       return result;
@@ -156,22 +203,65 @@ export function client(session: Session, onDenied: () => void) {
       }),
     activity: () => send("session/activity", {}),
     change: (data: Schema["SessionChangeRequestDto"]) => send("session/change", data),
-    items: (offset: number, signal: AbortSignal) =>
-      send<Item[]>("planning/tasks?offset=" + offset + "&limit=200", undefined, undefined, signal),
-    saveItem: (item: Item) => {
-      const { version, ...draft } = item;
-      return version > 0
-        ? send<string>(
-            "planning/tasks/" + item.id,
-            item satisfies Schema["TaskItemUpdateRequestDto"],
-            "PUT",
-          )
-        : send<string>(
-            "planning/tasks",
-            draft satisfies Omit<Schema["TaskItemCreateRequestDto"], "version">,
-          );
+    authorizeGoogle: (clientId: string, clientSecret: string) =>
+      send<string>("planning/google/authorize", {
+        clientId,
+        clientSecret,
+      } satisfies Schema["GoogleAuthorizeRequestDto"]),
+    connectGoogle: (code: string, state: string) =>
+      send<boolean>("planning/google/connect", {
+        code,
+        state,
+      } satisfies Schema["GoogleConnectRequestDto"]),
+    disconnectGoogle: () => send<boolean>("planning/google/connection", undefined, "DELETE"),
+    tasks: (signal: AbortSignal) =>
+      send<TaskPage>(
+        "planning/google-tasks",
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+      ),
+    saveItem: ({ id, listId, title, description, dueDate, completed, etag }: Item) => {
+      const draft = {
+        listId,
+        title,
+        description,
+        dueDate,
+        completed,
+      } satisfies Schema["GoogleTaskCreateRequestDto"];
+      return id
+        ? send<string>("planning/google-tasks/" + encodeURIComponent(id), { ...draft, etag }, "PUT")
+        : send<string>("planning/google-tasks", draft);
     },
-    history: (id: string) => send<Item[]>("planning/tasks/" + id + "/history"),
+    deleteTask: ({ id, listId, etag }: Item) =>
+      send<boolean>(
+        "planning/google-tasks/" + encodeURIComponent(id) + "?" + new URLSearchParams({ listId }),
+        undefined,
+        "DELETE",
+        undefined,
+        etag,
+      ),
+    calendar: (from: string, to: string, zone: string, signal: AbortSignal) => {
+      const range = new URLSearchParams({ from, to, zone });
+      return send<CalendarPage>(
+        "planning/calendar?" + range,
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+      );
+    },
+    saveEvent: (draft: CalendarWrite) =>
+      draft.etag
+        ? send<string>("planning/calendar/" + encodeURIComponent(draft.id), draft, "PUT")
+        : send<string>("planning/calendar", draft),
+    deleteEvent: (id: string, etag: string) =>
+      send<boolean>(
+        "planning/calendar/" + encodeURIComponent(id),
+        undefined,
+        "DELETE",
+        undefined,
+        etag,
+      ),
     backups: () => send<BackupReport>("operations/backups"),
     backup: () => send<string>("operations/backups", {}),
     routines: () => send<Routine[]>("automation/routines"),
@@ -194,7 +284,7 @@ export function client(session: Session, onDenied: () => void) {
         simulate,
       } satisfies Schema["RunRequestDto"]),
     runs: () => send<Run[]>("automation/runs"),
-    decide: (run: Run, decision: "approve" | "reject" | "cancel") =>
+    decide: (run: Run, decision: "reject" | "cancel") =>
       send("automation/runs/" + run.id + "/" + decision, {}),
     mcpAccess: () => send<McpGrant>("mcp-access"),
     configureMcpAccess: (request: McpGrantRequest) => send<string>("mcp-access", request),

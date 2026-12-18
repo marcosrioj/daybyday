@@ -45,6 +45,7 @@ public sealed class TaskItemsUpdateTaskItemCommandHandler(
             throw new ApiErrorException("invalid_item");
         }
 
+        LocalTaskFixture.RequireEnabled();
         var item = await dbContext.Items.FirstOrDefaultAsync(row => row.Id == command.Id, ct)
             ?? throw new ApiErrorException("not_found", (int)HttpStatusCode.NotFound);
         var original = vault.Decrypt<TaskItemContent>($"item/{item.Id}/{item.Version}", item.Payload);

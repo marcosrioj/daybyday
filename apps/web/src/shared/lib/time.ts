@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import type { Item } from "../types/contracts";
+import type { CalendarRecord } from "../types/contracts";
 export function local(iso: string, zone: string) {
   return Temporal.Instant.from(iso).toZonedDateTimeISO(zone);
 }
@@ -15,10 +15,11 @@ export function asInstant(day: string, time: string, zone: string) {
 export function shift(day: string, n: number) {
   return Temporal.PlainDate.from(day).add({ days: n }).toString();
 }
-export function when(item: Item, zone: string) {
+export function when(item: CalendarRecord, zone: string) {
   return item.startUtc ? dayOf(item.startUtc, zone) : item.dueDate;
 }
-export function overlaps(a: Item, b: Item) {
+type Interval = Pick<CalendarRecord, "id" | "startUtc" | "endUtc">;
+export function overlaps(a: Interval, b: Interval) {
   return !!(
     a.id !== b.id &&
     a.startUtc &&

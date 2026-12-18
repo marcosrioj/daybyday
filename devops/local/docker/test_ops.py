@@ -843,6 +843,54 @@ class InfrastructureTests(unittest.TestCase):
             up.assert_called_once_with(conf)
             create.assert_not_called()
 
+    def test_guided_cloudflare_uses_one_compose_connector_and_keeps_access_on_update(self):
+        (self.base / "config.json").touch()
+        (self.base / "app").mkdir()
+        policy = self.base / "app" / "web-access.json"
+        conf = {"project": "daybyday-fixture", "backups": str(self.base)}
+        token = synthetic_tunnel_token()
+        with (
+            patch.object(cli, "HOME", self.base),
+            patch.object(cli, "prepare_docker"),
+            patch.object(cli, "load", return_value=conf),
+            patch.object(cli, "database_volume_exists", return_value=True),
+            patch.object(cli, "running_services", return_value={"app", "postgres", "backup"}),
+            patch.object(cli, "show_certificate"),
+            patch.object(cli, "build") as build,
+            patch.object(cli, "migrate"),
+            patch.object(cli, "check_mount"),
+            patch.object(cli, "wait_for_tls", return_value=True),
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stdout, "isatty", return_value=True),
+            patch.object(cli, "confirm", return_value=True),
+            patch("builtins.input", return_value="planner.example.com"),
+            patch.object(cli, "read_hidden", side_effect=["invalid", token]) as prompt,
+            patch("builtins.print") as output,
+            patch.object(cli, "call") as execute,
+            patch.object(cli, "compose") as compose,
+        ):
+            with self.assertRaisesRegex(SystemExit, "Invalid Cloudflare"):
+                cli.guided_start(cloudflare=True)
+            build.assert_not_called()
+            compose.assert_not_called()
+            cli.guided_start(cloudflare=True)
+            self.assertEqual(cli.configured_tunnel(self.base), "planner.example.com")
+            cli.write(policy, "{}")
+            for add_connector in (True, False):
+                compose.reset_mock()
+                cli.guided_start(cloudflare=add_connector)
+                self.assertTrue(policy.is_file())
+                self.assertEqual(prompt.call_count, 2)
+                starts = [c for c in compose.call_args_list if c.args[-1] == "tunnel"]
+                self.assertEqual(len(starts), 1)
+                self.assertTrue(starts[0].kwargs["include_tunnel"])
+                self.assertEqual(starts[0].args[0], "up")
+            execute.assert_not_called()
+            self.assertIn("http://app:8082", str(output.call_args_list))
+            self.assertNotIn(token, str(output.call_args_list))
+            self.assertNotIn(token, str(compose.call_args_list))
+            self.assertNotIn(token, os.environ.values())
+
     def test_database_port_conflict_before_setup_identifies_the_busy_port(self):
         for port in (5432, 15432):
             with (
@@ -1045,6 +1093,29 @@ class InfrastructureTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             cli.prepare(*dirs, 6)
 
+    def test_access_policy_binds_the_configured_hostname_and_fails_closed(self):
+        folder = self.base / "app"
+        folder.mkdir()
+        policy = folder / "web-access.json"
+        cli.write(self.base / "tunnel-hostname", "planner.example.com")
+        cli.write(self.base / "tunnel-token", synthetic_tunnel_token())
+        args = argparse.Namespace(action="web", team="example", audience="a" * 64)
+        with patch.object(cli, "HOME", self.base), patch("builtins.print"):
+            cli.tunnel(args)
+            self.assertEqual(
+                json.loads(cli.read(policy)),
+                dict(Hostname="planner.example.com", Team="example", Audience="a" * 64),
+            )
+            args.team = "invalid.example.org"
+            with self.assertRaises(SystemExit):
+                cli.tunnel(args)
+            args.team = "example"
+            args.audience = "invalid"
+            with self.assertRaises(SystemExit):
+                cli.tunnel(args)
+            cli.tunnel(argparse.Namespace(action="web-disable"))
+            self.assertFalse(policy.exists())
+
     def test_compose_no_service_leaks(self):
         os.environ.update(DAY_MCP_HOSTNAME="untrusted.example.com", COMPOSE_PROFILES="tunnel")
         cli.settings(
@@ -1071,8 +1142,10 @@ class InfrastructureTests(unittest.TestCase):
         self.assertTrue(graph["networks"]["local"]["internal"])
         options = graph["networks"]["web"]["driver_opts"]
         self.assertEqual(options["com.docker.network.bridge.host_binding_ipv4"], "127.0.0.1")
-        self.assertEqual(options["com.docker.network.bridge.enable_ip_masquerade"], "false")
-        self.assertEqual(graph["networks"]["db"]["driver_opts"], options)
+        self.assertEqual(options["com.docker.network.bridge.enable_ip_masquerade"], "true")
+        database = graph["networks"]["db"]["driver_opts"]
+        self.assertEqual(database["com.docker.network.bridge.enable_ip_masquerade"], "false")
+        self.assertEqual(database["com.docker.network.bridge.host_binding_ipv4"], "127.0.0.1")
         bridges = {"app": {"web"}, "postgres": {"db"}}
         expected = {
             "app": {(8443, "127.0.0.1", "7443", "tcp")},
@@ -1087,7 +1160,10 @@ class InfrastructureTests(unittest.TestCase):
             }
             self.assertEqual(bindings, expected.get(name, set()))
             if name == "app":
-                self.assertTrue(all(volume["read_only"] for volume in service["volumes"]))
+                writable = [volume for volume in service["volumes"] if not volume.get("read_only")]
+                self.assertEqual([v["target"] for v in writable], ["/run/google"])
+                self.assertEqual(writable[0]["source"], str(self.base / "google"))
+                self.assertEqual(service["environment"]["DAY_GOOGLE_DIR"], "/run/google")
             for volume in service["volumes"]:
                 self.assertNotIn("docker.sock", volume["source"])
                 self.assertFalse(volume["target"].startswith("/kit"))

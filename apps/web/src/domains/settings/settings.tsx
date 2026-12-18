@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { localInterface } from "../../shared/constants/app";
 import { useLocale } from "../../providers/preferences";
 import { SettingsLayout } from "../../shared/layout/page-layouts";
 import { ZonePicker } from "../../shared/ui/controls";
@@ -13,10 +14,10 @@ const sections = [
   { name: "Backups", component: Backups },
   { name: "Integrations", component: Connections },
   { name: "MCP access", component: McpAccess },
-];
+].filter(({ name }) => localInterface || ["Preferences", "Integrations"].includes(name));
 
-export function Settings({ backup = false }: { backup?: boolean }) {
-  const [current, setCurrent] = useState(backup ? "Backups" : "Preferences");
+export function Settings({ initial }: { initial: string }) {
+  const [current, setCurrent] = useState(initial);
 
   return (
     <SettingsLayout

@@ -14,6 +14,34 @@ public sealed class McpAccessTests
 {
     private const string Host = "mcp.example.com";
 
+    [Theory]
+    [InlineData("items_list")]
+    [InlineData("item_history")]
+    [InlineData("item_create")]
+    [InlineData("item_update")]
+    public async Task ExistingPlanningGrantsCannotReadOrWriteGoogleTasks(string tool)
+    {
+        var grant = new Grant(
+            Guid.NewGuid(),
+            "fixture",
+            [McpScopes.PlanningRead, McpScopes.PlanningWrite],
+            DateTimeOffset.UnixEpoch,
+            null
+        );
+        var request = new DefaultHttpContext().Request;
+        request.Method = "POST";
+        request.ContentType = "application/json";
+        request.Body = new MemoryStream(
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+                new { method = "tools/call", @params = new { name = tool } }
+            )
+        );
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            McpAccess.Validate(request, grant, default)
+        );
+        Assert.Equal(403, error.Status);
+    }
+
     [Fact]
     public void GrantLifetimeIncludesCreationAndExcludesExpiry()
     {

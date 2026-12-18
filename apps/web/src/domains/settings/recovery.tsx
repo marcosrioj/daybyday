@@ -3,7 +3,7 @@ import { RotateCcw } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { ContextHint, Dialog } from "../../shared/ui/controls";
 import type { BackupReport } from "../../shared/types/contracts";
-import { CopyRow } from "./copy-row";
+import { CopyRow } from "../../shared/ui/copy-row";
 
 export function Recovery({ data }: { data: BackupReport }) {
   const { stamp, intl } = useLocale();

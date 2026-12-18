@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, Plus, CalendarDays } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, CalendarDays, RefreshCw } from "lucide-react";
 import { Temporal } from "@js-temporal/polyfill";
 import { useLocale } from "../../providers/preferences";
 import { ContextHint, IconButton, SearchField } from "../../shared/ui/controls";
 import { ListLayout } from "../../shared/layout/page-layouts";
 import { shift } from "../../shared/lib/time";
 
-import { byDate, createItem, occurrences, search } from "./items";
+import { byDate, createItem, search } from "./items";
+import { eventsOnDay, newEvent } from "./calendar";
+import { CalendarContent, useCalendar } from "./google-calendar";
 import { Results } from "./results";
 import { Capture, EventRows, type PlanningProps } from "./rows";
 
@@ -16,17 +18,19 @@ const calendarViews = [
   { key: "week", title: "Week", days: 7 },
 ];
 
-export function CalendarView({ items, today, open }: PlanningProps) {
+export function CalendarView({ today, open, connect }: Omit<PlanningProps, "items">) {
   const { date, zone } = useLocale();
   const [view, setView] = useState(calendarViews[0]);
   const [cursor, setCursor] = useState(today);
   const { days } = view;
   const first =
     view.key === "week" ? shift(cursor, 1 - Temporal.PlainDate.from(cursor).dayOfWeek) : cursor;
-  const events = occurrences(items, first, days, zone);
-  const rows = Array.from({ length: days }, (_, i) => shift(first, i)).filter(
-    (day) => view.key !== "list" || events.some((i) => i.dueDate === day),
-  );
+  const calendar = useCalendar(first, days);
+  const events = calendar.data?.events ?? [];
+  const rows = Array.from({ length: days }, (_, i) => {
+    const day = shift(first, i);
+    return { day, entries: eventsOnDay(events, day, zone) };
+  }).filter(({ entries }) => view.key !== "list" || entries.length);
   return (
     <>
       <nav className="tabs" aria-label="Calendar view">
@@ -60,41 +64,49 @@ export function CalendarView({ items, today, open }: PlanningProps) {
                 }}
               />
             </div>
-            <button className="primary" onClick={() => open(createItem("event", cursor))}>
+            <IconButton
+              label="Refresh Google Calendar"
+              disabled={calendar.isFetching}
+              onClick={() => void calendar.refetch()}
+            >
+              <RefreshCw />
+            </IconButton>
+            <button
+              className="primary"
+              disabled={!calendar.data?.connected || calendar.isError}
+              onClick={() => open(newEvent(cursor))}
+            >
               <Plus />
               Event
             </button>
           </>
         }
       >
-        <ContextHint>
-          {zone} · Local calendar. Opening a recurring event edits the entire series.
-        </ContextHint>
-        {rows.map((day) => (
-          <section className="panel" key={day}>
-            <div className="bar">
-              <h2>{date(day, true)}</h2>
-              <IconButton label="New event" onClick={() => open(createItem("event", day))}>
-                <Plus />
-              </IconButton>
-            </div>
-            <EventRows
-              events={events.filter((i) => i.dueDate === day)}
-              items={items}
-              today={today}
-              open={open}
-            />
-          </section>
-        ))}
-        {!rows.length && (
-          <section className="panel empty">
-            <span className="icon-block">
-              <CalendarDays />
-            </span>
-            <h2>No events in this period</h2>
-            <p>Choose another date or add an event to your calendar.</p>
-          </section>
-        )}
+        <CalendarContent calendar={calendar} connect={connect}>
+          <ContextHint>
+            {zone} · Google Calendar · Changes to recurring events apply to one occurrence.
+          </ContextHint>
+          {rows.map(({ day, entries }) => (
+            <section className="panel" key={day}>
+              <div className="bar">
+                <h2>{date(day, true)}</h2>
+                <IconButton label="New event" onClick={() => open(newEvent(day))}>
+                  <Plus />
+                </IconButton>
+              </div>
+              <EventRows events={entries} today={today} open={open} />
+            </section>
+          ))}
+          {!rows.length && (
+            <section className="panel empty">
+              <span className="icon-block">
+                <CalendarDays />
+              </span>
+              <h2>No events in this period</h2>
+              <p>Choose another date or add an event to your calendar.</p>
+            </section>
+          )}
+        </CalendarContent>
       </ListLayout>
     </>
   );
@@ -105,33 +117,26 @@ export function Catalog({
   today,
   open,
   page,
-}: { page: "tasks" | "inbox" | "notes" } & PlanningProps) {
-  const { zone } = useLocale();
+  lists,
+}: { page: "tasks" | "inbox" } & PlanningProps) {
   const [query, setQuery] = useState("");
   const [list, setList] = useState("");
   const [state, setState] = useState("open");
-  const kind = page === "notes" ? "note" : "task";
-  const candidates = items.filter((i) => i.kind === kind && (page !== "inbox" || !i.listName));
-  const lists = [...new Set(candidates.map((i) => i.listName).filter(Boolean))];
+  const selected = lists.find((entry) => entry.id === list) ?? lists[0];
+  const candidates = items.filter((i) => page !== "inbox" || i.listId === lists[0].id);
   const visible = search(candidates, query)
-    .filter(
-      (i) =>
-        (!list || i.listName === list) &&
-        (state === "archived"
-          ? i.archived
-          : !i.archived && (state === "done" ? i.completed : !i.completed)),
-    )
-    .sort(byDate(zone));
+    .filter((i) => (!list || i.listId === list) && i.completed === (state === "done"))
+    .sort(byDate);
   const count = [query, list, state !== "open"].filter(Boolean).length;
   return (
     <div className="stack">
-      {kind === "task" && <Capture day={null} />}
+      <Capture day={null} list={selected} />
       <ListLayout
         filters={
           <>
             <SearchField
               label="Filter"
-              placeholder={kind === "task" ? "Filter tasks…" : "Filter notes…"}
+              placeholder="Filter tasks…"
               value={query}
               onChange={setQuery}
             />
@@ -139,14 +144,15 @@ export function Catalog({
               <select value={list} aria-label="List" onChange={(e) => setList(e.target.value)}>
                 <option value="">All lists</option>
                 {lists.map((l) => (
-                  <option key={l}>{l}</option>
+                  <option key={l.id} value={l.id}>
+                    {l.title}
+                  </option>
                 ))}
               </select>
             )}
             <select value={state} aria-label="Status" onChange={(e) => setState(e.target.value)}>
               <option value="open">Active</option>
-              {kind === "task" && <option value="done">Completed</option>}
-              <option value="archived">Archived</option>
+              <option value="done">Completed</option>
             </select>
             {count > 0 && (
               <button
@@ -159,16 +165,16 @@ export function Catalog({
                 Clear ({count})
               </button>
             )}
-            <button className="primary" onClick={() => open(createItem(kind, null))}>
+            <button className="primary" onClick={() => open(createItem(selected, null))}>
               <Plus />
-              {kind === "task" ? "Task" : "Note"}
+              Task
             </button>
           </>
         }
       >
         <section className="panel">
           <h2>
-            {kind === "task" ? "Tasks" : "Notes"} <span className="badge">{visible.length}</span>
+            Tasks <span className="badge">{visible.length}</span>
           </h2>
           {visible.length > 0 && (
             <Results
@@ -191,17 +197,25 @@ export function Catalog({
 
 export function SearchPanel({ items, today, open }: PlanningProps) {
   const [query, setQuery] = useState("");
-  const results = query.trim() ? search(items, query) : [];
+  const calendar = useCalendar(today, 30);
+  const events = (calendar.data?.connected && !calendar.isError ? calendar.data.events : []).map(
+    (entry) => ({ ...entry, kind: "event" as const }),
+  );
+  const results = query.trim() ? search([...items, ...events], query) : [];
   return (
     <div className="stack">
       <SearchField
-        label="Search tasks, notes and calendar"
-        placeholder="Search tasks, notes and calendar…"
+        label="Search tasks and calendar"
+        placeholder="Search tasks and calendar…"
         value={query}
         onChange={setQuery}
         focus
       />
+      <CalendarContent calendar={calendar}>
+        <ContextHint>Google Tasks and the next 30 days in Google Calendar.</ContextHint>
+      </CalendarContent>
       {query.trim() &&
+        !calendar.isPending &&
         (results.length ? (
           <Results key={query} items={results} today={today} open={open} />
         ) : (

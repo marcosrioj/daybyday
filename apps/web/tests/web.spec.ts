@@ -1,6 +1,10 @@
 import { test, expect, type BrowserContext } from "@playwright/test";
-import type { Item, McpGrant, McpGrantRequest } from "../src/shared/types/contracts";
+import type { TaskRecord, McpGrant, McpGrantRequest } from "../src/shared/types/contracts";
 
+const lists = [
+  { id: "demo", title: "Workshop" },
+  { id: "books", title: "Reading" },
+];
 const sentinel = "Prepare review <script>oops()</script>";
 const backupId = "59666225-0a32-41ad-abc0-f02cf9ab1a79";
 const disabledGrant: McpGrant = {
@@ -14,7 +18,7 @@ const disabledGrant: McpGrant = {
 async function fixtures(context: BrowserContext, initialKey?: string) {
   let unlocked = false;
   let initialized = !initialKey;
-  const items: Item[] = [];
+  const items: TaskRecord[] = [];
   const csrf = "unit-test";
   await context.route("**/api/**", async (route) => {
     const req = route.request(),
@@ -51,17 +55,30 @@ async function fixtures(context: BrowserContext, initialKey?: string) {
             }
           : disabledGrant,
       );
-    if (path.startsWith("/api/planning/tasks")) {
-      if (req.method() === "GET") return ok(items);
-      const body = req.postDataJSON() as Item;
-      if (!body.version) items.push({ ...body, version: 1 });
-      else
-        items.splice(
-          items.findIndex((i) => i.id === body.id),
-          1,
-          { ...body, version: body.version + 1 },
-        );
-      return ok(body.id);
+    if (path === "/api/planning/calendar") return ok({ connected: true, events: [] });
+    if (path.startsWith("/api/planning/google-tasks")) {
+      if (req.method() === "GET") return ok({ connected: true, lists, tasks: items });
+      if (req.method() === "POST") {
+        const id = "task-" + items.length;
+        items.push({ ...req.postDataJSON(), id, etag: '"1"', readOnly: false });
+        return ok(id);
+      }
+      const index = items.findIndex((task) => task.id === path.split("/").at(-1));
+      const item = items[index];
+      if (req.method() === "DELETE") {
+        expect(req.headers()["if-match"]).toBe(item.etag);
+        expect(new URL(req.url()).searchParams.get("listId")).toBe(item.listId);
+        items.splice(index, 1);
+        return ok(true);
+      }
+      const body = req.postDataJSON();
+      expect(body.etag).toBe(item.etag);
+      items[index] = {
+        ...item,
+        ...body,
+        etag: JSON.stringify(String(Number(JSON.parse(item.etag)) + 1)),
+      };
+      return ok(item.id);
     }
     if (path === "/api/operations/backups")
       return ok({
@@ -285,7 +302,7 @@ test("task completion, undo, details and private local search", async ({ context
   await expect(page.getByText("Appointment", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await page.getByText("Appointment", { exact: true }).click();
-  await page.getByLabel("Content").fill("DBD-SYNTHETIC journal");
+  await page.getByLabel("Description").fill("DBD-SYNTHETIC journal");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.keyboard.press("Control+k");
@@ -293,6 +310,42 @@ test("task completion, undo, details and private local search", async ({ context
   await expect(page.getByRole("dialog").getByText("Appointment", { exact: true })).toBeVisible();
   expect(page.url()).not.toContain("journal");
 });
+test("Google Tasks preserves the selected list and deletes with the latest revision", async ({
+  context,
+  page,
+}) => {
+  await fixtures(context);
+  await page.goto("/");
+  await page.getByLabel("Passphrase").fill("DBD-SYNTHETIC lists");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  await page.getByLabel("List", { exact: true }).selectOption("books");
+  const capture = page.getByLabel("New task", { exact: true });
+  await capture.fill("Select a chapter");
+  const created = page.waitForRequest(
+    (r) => r.url().endsWith("/api/planning/google-tasks") && r.method() === "POST",
+  );
+  await capture.press("Enter");
+  expect((await created).postDataJSON()).toEqual({
+    listId: "books",
+    title: "Select a chapter",
+    description: "",
+    dueDate: null,
+    completed: false,
+  });
+  await page.getByText("Select a chapter").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("combobox", { name: "List", exact: true })).toBeDisabled();
+  await dialog.getByLabel("Title").fill("Read chapter one");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByText("Read chapter one").click();
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Google Tasks");
+  await dialog.getByRole("button", { name: "Confirm deletion" }).click();
+  await expect(page.getByText("Read chapter one")).toHaveCount(0);
+  await expect(page.getByText("Change filters to see other results.")).toBeVisible();
+});
+
 test("session lock wins over an in-flight mutation", async ({ context, page }) => {
   await fixtures(context);
   await page.goto("/");
@@ -302,14 +355,15 @@ test("session lock wins over an in-flight mutation", async ({ context, page }) =
   const hold = new Promise<void>((resolve) => {
     done = resolve;
   });
-  await page.route("**/api/planning/tasks", async (route) => {
+  await page.route("**/api/planning/google-tasks", async (route) => {
+    if (route.request().method() === "GET") return route.fallback();
     await hold;
     await route.fulfill({ json: "mock" });
   });
   const input = page.getByRole("textbox", { name: "New task", exact: true });
   await input.fill("DBD-SYNTHETIC");
   const started = page.waitForRequest(
-    (r) => r.url().endsWith("/api/planning/tasks") && r.method() === "POST",
+    (r) => r.url().endsWith("/api/planning/google-tasks") && r.method() === "POST",
   );
   await input.press("Enter");
   await started;
@@ -324,56 +378,31 @@ test("synthetic day with conflicts and 200% text size", async ({ context, page }
   await fixtures(context);
   await page.clock.setFixedTime(new Date("2026-12-17T16:00:00Z"));
   await page.setViewportSize({ width: 1440, height: 900 });
-  const common = {
-    version: 1,
+  const tasks = [
+    { id: "a", title: "Choose books for the book club", listId: "books", dueDate: "2026-12-16" },
+    { id: "b", title: "Draft the workshop agenda", listId: "demo", dueDate: "2026-12-17" },
+    { id: "c", title: "Gather drawing supplies", listId: "demo", dueDate: "2026-12-17" },
+    { id: "d", title: "Return library books", listId: "books", dueDate: "2026-12-17" },
+  ].map((task) => ({ ...task, description: "", completed: false, readOnly: false, etag: '"v1"' }));
+  await page.route("**/api/planning/google-tasks", (route) =>
+    route.fulfill({ json: { connected: true, lists, tasks } }),
+  );
+  const events = [
+    { id: "e", title: "Workshop planning", startUtc: "2026-12-17T18:00:00Z" },
+    { id: "f", title: "Agenda review", startUtc: "2026-12-17T18:30:00Z" },
+  ].map((event) => ({
+    ...event,
+    endUtc: "2026-12-17T19:00:00Z",
     description: "",
-    listName: "",
-    tags: "",
-    priority: 0,
-    dueDate: "2026-12-17",
-    startUtc: null,
-    endUtc: null,
-    kind: "task",
-    recurrence: "none",
-    completed: false,
-    archived: false,
-  };
-  const data = [
-    {
-      id: "a",
-      title: "Choose books for the book club",
-      listName: "Reading",
-      dueDate: "2026-12-16",
-    },
-    {
-      id: "b",
-      title: "Draft the workshop agenda",
-      listName: "Workshop",
-      priority: 3,
-    },
-    { id: "c", title: "Gather drawing supplies", listName: "Workshop" },
-    {
-      id: "d",
-      title: "Return library books",
-      listName: "Reading",
-      startUtc: "2026-12-17T23:00:00Z",
-    },
-    {
-      id: "e",
-      title: "Workshop planning",
-      kind: "event",
-      startUtc: "2026-12-17T18:00:00Z",
-      endUtc: "2026-12-17T19:00:00Z",
-    },
-    {
-      id: "f",
-      title: "Agenda review",
-      kind: "event",
-      startUtc: "2026-12-17T18:30:00Z",
-      endUtc: "2026-12-17T19:00:00Z",
-    },
-  ].map((row) => ({ ...common, ...row }));
-  await page.route("**/api/planning/tasks?*", (route) => route.fulfill({ json: data }));
+    dueDate: null,
+    endDate: null,
+    etag: '"1"',
+    recurring: false,
+    readOnly: false,
+  }));
+  await page.route("**/api/planning/calendar?*", (route) =>
+    route.fulfill({ json: { connected: true, events } }),
+  );
   await page.goto("/");
   await page.getByLabel("Passphrase").fill("DBD-SYNTHETIC temporary value");
   await page.keyboard.press("Enter");
@@ -414,7 +443,7 @@ for (const action of ["dismiss", "pagehide", "lock"]) {
     const secret = dialog.getByLabel("New MCP key");
     await expect(secret).toHaveAttribute("type", "password");
     await expect(secret).toHaveValue(key);
-    await expect(dialog).toContainText("today’s counts");
+    await expect(dialog).toContainText("cannot access Google Tasks or Calendar");
     await expect(dialog).toContainText("no automatic expiry");
     await expect(dialog).toContainText("Settings → MCP access");
     await dialog.getByRole("button", { name: "Show key" }).click();
@@ -493,11 +522,11 @@ test("MCP access confirms key changes and refuses stale replacements", async ({
   await button("MCP access").click();
   await expect(page.getByText(new URL("/api/mcp", page.url()).href)).toBeVisible();
   await expect(page.getByText(remoteEndpoint)).toBeVisible();
-  await expect(page.getByText(/The web interface stays local/)).toBeVisible();
+  await expect(page.getByText(/Cloudflare forwards MCP requests/)).toBeVisible();
   await expect(page.getByText(/tunnel configure/)).toHaveCount(0);
   await expect(page.getByText("Authorization: Bearer <your key>")).toBeVisible();
   await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(1);
-  const counts = page.getByRole("checkbox", { name: /Today’s counts/ });
+  const counts = page.getByRole("checkbox", { name: /Daily status/ });
   await counts.uncheck();
   await expect(button("Generate key")).toBeDisabled();
   await counts.check();
@@ -529,14 +558,13 @@ test("MCP access confirms key changes and refuses stale replacements", async ({
     ...grant,
     keyId: "other-tab",
     enabled: false,
-    scopes: ["planning:read"],
+    scopes: ["automation:read"],
   };
   await confirm("Replace key");
   await expect(page.getByText("Key expired")).toBeVisible();
-  await expect(page.getByText("planning:read", { exact: true })).toBeVisible();
+  await expect(page.getByText("automation:read", { exact: true })).toBeVisible();
   expect(requests[1].expectedKeyId).toBe("key-1");
   await expect(secret).toHaveCount(0);
-  await page.getByRole("checkbox", { name: /Edit planning/ }).check();
   await page.getByRole("checkbox", { name: /Read automation/ }).check();
   await page.getByRole("checkbox", { name: /Edit automation/ }).check();
   await page.getByLabel("Key expiry").selectOption("0");
@@ -544,7 +572,7 @@ test("MCP access confirms key changes and refuses stale replacements", async ({
   await expect(secret).toHaveValue("test-secret-3");
   expect(requests[2]).toMatchObject({
     expectedKeyId: "other-tab",
-    scopes: ["planning:read", "planning:write", "automation:read", "automation:write"],
+    scopes: ["automation:read", "automation:write"],
     expiresInDays: 0,
   });
   await button("Dismiss").click();
@@ -679,32 +707,28 @@ test("copying an endpoint is explicit and a blocked clipboard offers a fallback"
   await expect(page.getByRole("alert")).toContainText("Clipboard unavailable");
 });
 
-test("notes paginate locally and filtering returns to the first page", async ({
+test("tasks paginate locally and filtering returns to the first page", async ({
   context,
   page,
 }) => {
   await fixtures(context);
-  const notes = Array.from({ length: 27 }, (_, index) => ({
+  const tasks = Array.from({ length: 27 }, (_, index) => ({
     id: String(index).padStart(2, "0"),
-    kind: "note",
-    title: "Reading log " + index,
+    title: "Reading log " + String(index).padStart(2, "0"),
     description: "",
-    tags: "",
-    listName: "Reading",
-    version: 1,
-    priority: 0,
-    recurrence: "none",
+    etag: '"1"',
+    listId: "books",
+    readOnly: false,
     completed: false,
-    archived: false,
     dueDate: null,
-    startUtc: null,
-    endUtc: null,
   }));
-  await page.route("**/api/planning/tasks?*", (route) => route.fulfill({ json: notes }));
+  await page.route("**/api/planning/google-tasks", (route) =>
+    route.fulfill({ json: { connected: true, lists, tasks } }),
+  );
   await page.goto("/");
   await page.getByLabel("Passphrase").fill("DBD-SYNTHETIC paging");
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.getByRole("button", { name: "Tasks", exact: true }).click();
   const pager = page.getByRole("navigation", { name: "Pagination" });
   await expect(pager).toContainText("Page 1 of 2");
   await pager.getByRole("button", { name: "Next" }).click();
@@ -716,4 +740,146 @@ test("notes paginate locally and filtering returns to the first page", async ({
   await page.getByRole("button", { name: "Clear (1)" }).click();
   await expect(pager).toContainText("Page 1 of 2");
   expect(page.url()).not.toContain("Reading");
+});
+
+test("Google Calendar owns event creation, search, edits and confirmed deletion", async ({
+  context,
+  page,
+}) => {
+  await fixtures(context);
+  await page.clock.setFixedTime(new Date("2026-12-17T16:00:00Z"));
+  const writes: string[] = [];
+  const ranges: string[] = [];
+  let event: { id: string; etag: string; title: string } | null = null;
+  let taskWrites = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/api/planning/google-tasks") && request.method() !== "GET")
+      taskWrites++;
+  });
+  await page.route("**/api/planning/calendar**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === "GET") {
+      expect(url.searchParams.get("zone")).toBe("America/Vancouver");
+      ranges.push(url.searchParams.get("from") + "/" + url.searchParams.get("to"));
+      return route.fulfill({ json: { connected: true, events: event ? [event] : [] } });
+    }
+    writes.push(req.method());
+    expect(req.headers()["x-csrf"]).toBe("unit-test");
+    if (req.method() === "DELETE") {
+      expect(req.headers()["if-match"]).toBe('"v2"');
+      expect(url.pathname).toBe("/api/planning/calendar/" + event?.id);
+      event = null;
+      return route.fulfill({ json: true });
+    }
+    const draft = req.postDataJSON();
+    expect(draft.id).toMatch(/^[a-f0-9]{32}$/);
+    if (req.method() === "POST") {
+      expect(draft).toMatchObject({
+        title: "Concert",
+        dueDate: "2026-12-17",
+        endDate: "2026-12-18",
+        zone: "America/Vancouver",
+        recurrence: "none",
+      });
+      expect(draft.etag).toBeUndefined();
+    } else {
+      expect(url.pathname).toBe("/api/planning/calendar/" + event?.id);
+      expect(draft).toMatchObject({ title: "Concert rehearsal", etag: '"v1"' });
+    }
+    event = { ...draft, etag: event ? '"v2"' : '"v1"', recurring: false, readOnly: false };
+    return route.fulfill({ json: draft.id });
+  });
+  await page.goto("/");
+  await page.getByLabel("Passphrase").fill("DBD-SYNTHETIC calendar");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "New event", exact: true }).click();
+  const editor = page.getByRole("dialog");
+  await editor.getByLabel("Title").fill("Concert");
+  await editor.getByRole("button", { name: "Save to Google Calendar" }).click();
+  await expect(page.getByText("Concert", { exact: true })).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await editor.getByRole("textbox").fill("concert");
+  await editor.getByText("Concert", { exact: true }).click();
+  await editor.getByLabel("Title").fill("Concert rehearsal");
+  await editor.getByRole("button", { name: "Save to Google Calendar" }).click();
+  await expect(page.getByText("Concert rehearsal", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Calendar", exact: true }).click();
+  await page.getByText("Concert rehearsal", { exact: true }).click();
+  await editor.getByRole("button", { name: "Delete", exact: true }).click();
+  expect(writes).toEqual(["POST", "PUT"]);
+  await editor.getByRole("button", { name: "Confirm deletion" }).click();
+  await expect(page.getByText("No events in this period")).toBeVisible();
+  expect(writes).toEqual(["POST", "PUT", "DELETE"]);
+  expect(taskWrites).toBe(0);
+  expect(ranges).toContain("2026-12-17/2026-12-18");
+  expect(ranges).toContain("2026-12-17/2027-01-16");
+  expect(
+    await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)),
+  ).not.toContain("Concert");
+});
+
+test("disconnected Google account offers setup and never displays legacy events", async ({
+  context,
+  page,
+}) => {
+  await fixtures(context);
+  await page.route("**/api/planning/calendar?*", (route) =>
+    route.fulfill({ json: { connected: false, events: [] } }),
+  );
+  await page.route("**/api/planning/google-tasks", (route) =>
+    route.fulfill({ json: { connected: false, lists: [], tasks: [] } }),
+  );
+  await page.goto("/");
+  await page.getByLabel("Passphrase").fill("DBD-SYNTHETIC disconnected");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByText("Connect your Google account to see your tasks and calendar."),
+  ).toBeVisible();
+  await expect(page.getByLabel("New task", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New event", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Calendar", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Event", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Google settings", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Google Tasks and Calendar" })).toBeVisible();
+  await expect(page.getByLabel("Client secret")).toHaveCount(0);
+});
+
+test("public access loads planning without requesting local-only management", async ({
+  context,
+  page,
+  request,
+}) => {
+  await fixtures(context);
+  const management: string[] = [];
+  // Serve the compiled files under a synthetic public origin. Only the local preview supplies assets.
+  await page.routeWebSocket("wss://workspace.invalid/hub**", (socket) => socket.close());
+  await page.route("https://workspace.invalid/**", async (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname.startsWith("/api/")) {
+      if (
+        /^\/api\/(operations|mcp-access|planning\/google\/|session\/setup|webauthn\/status)/.test(
+          pathname,
+        )
+      ) {
+        management.push(pathname);
+      }
+      return route.fallback();
+    }
+    const response = await request.get(pathname);
+    return route.fulfill({ response });
+  });
+  await page.goto("https://workspace.invalid/?code=ignored&state=ignored");
+  await page.getByLabel("Passphrase").fill("DBD-SYNTHETIC public access");
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("New task", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New event", exact: true })).toBeEnabled();
+  expect(page.url()).toBe("https://workspace.invalid/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const tabs = page.getByRole("navigation", { name: "Settings" });
+  await expect(tabs.getByRole("button")).toHaveCount(2);
+  await tabs.getByRole("button", { name: "Integrations" }).click();
+  await expect(page.getByText(/Manage this connection on the host/)).toBeVisible();
+  await expect(page.getByLabel("Client secret")).toHaveCount(0);
+  expect(management).toEqual([]);
 });

@@ -475,7 +475,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/planning/tasks": {
+  "/api/planning/calendar": {
     parameters: {
       query?: never;
       header?: never;
@@ -485,8 +485,9 @@ export interface paths {
     get: {
       parameters: {
         query?: {
-          offset?: number | string;
-          limit?: number | string;
+          from?: string;
+          to?: string;
+          zone?: string;
         };
         header?: never;
         path?: never;
@@ -500,9 +501,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "application/json": components["schemas"]["TaskItemDto"][];
-            "text/json": components["schemas"]["TaskItemDto"][];
-            "text/plain": components["schemas"]["TaskItemDto"][];
+            "application/json": components["schemas"]["CalendarPageDto"];
+            "text/json": components["schemas"]["CalendarPageDto"];
+            "text/plain": components["schemas"]["CalendarPageDto"];
           };
         };
       };
@@ -517,21 +518,19 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["TaskItemCreateRequestDto"];
-          "application/json": components["schemas"]["TaskItemCreateRequestDto"];
-          "text/json": components["schemas"]["TaskItemCreateRequestDto"];
+          "application/*+json": components["schemas"]["CalendarCreateRequestDto"];
+          "application/json": components["schemas"]["CalendarCreateRequestDto"];
+          "text/json": components["schemas"]["CalendarCreateRequestDto"];
         };
       };
       responses: {
-        /** @description Created */
-        201: {
+        /** @description OK */
+        200: {
           headers: {
             [name: string]: unknown;
           };
           content: {
             "application/json": string;
-            "text/json": string;
-            "text/plain": string;
           };
         };
       };
@@ -542,7 +541,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/planning/tasks/{id}": {
+  "/api/planning/calendar/{id}": {
     parameters: {
       query?: never;
       header?: never;
@@ -561,9 +560,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/*+json": components["schemas"]["TaskItemUpdateRequestDto"];
-          "application/json": components["schemas"]["TaskItemUpdateRequestDto"];
-          "text/json": components["schemas"]["TaskItemUpdateRequestDto"];
+          "application/*+json": components["schemas"]["CalendarUpdateRequestDto"];
+          "application/json": components["schemas"]["CalendarUpdateRequestDto"];
+          "text/json": components["schemas"]["CalendarUpdateRequestDto"];
         };
       };
       responses: {
@@ -574,30 +573,17 @@ export interface paths {
           };
           content: {
             "application/json": string;
-            "text/json": string;
-            "text/plain": string;
           };
         };
       };
     };
     post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/planning/tasks/{id}/history": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
+    delete: {
       parameters: {
         query?: never;
-        header?: never;
+        header?: {
+          "If-Match"?: string;
+        };
         path: {
           id: string;
         };
@@ -611,22 +597,19 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "application/json": components["schemas"]["TaskItemDto"][];
-            "text/json": components["schemas"]["TaskItemDto"][];
-            "text/plain": components["schemas"]["TaskItemDto"][];
+            "application/json": boolean;
+            "text/json": boolean;
+            "text/plain": boolean;
           };
         };
       };
     };
-    put?: never;
-    post?: never;
-    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  "/api/planning/today": {
+  "/api/planning/google-tasks": {
     parameters: {
       query?: never;
       header?: never;
@@ -648,16 +631,232 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "application/json": components["schemas"]["TodayDto"];
-            "text/json": components["schemas"]["TodayDto"];
-            "text/plain": components["schemas"]["TodayDto"];
+            "application/json": components["schemas"]["GoogleTaskPageDto"];
+            "text/json": components["schemas"]["GoogleTaskPageDto"];
+            "text/plain": components["schemas"]["GoogleTaskPageDto"];
           };
         };
       };
     };
     put?: never;
-    post?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/*+json": components["schemas"]["GoogleTaskCreateRequestDto"];
+          "application/json": components["schemas"]["GoogleTaskCreateRequestDto"];
+          "text/json": components["schemas"]["GoogleTaskCreateRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": string;
+          };
+        };
+      };
+    };
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/planning/google-tasks/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/*+json": components["schemas"]["GoogleTaskUpdateRequestDto"];
+          "application/json": components["schemas"]["GoogleTaskUpdateRequestDto"];
+          "text/json": components["schemas"]["GoogleTaskUpdateRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": string;
+          };
+        };
+      };
+    };
+    post?: never;
+    delete: {
+      parameters: {
+        query?: {
+          listId?: string;
+        };
+        header?: {
+          "If-Match"?: string;
+        };
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": boolean;
+            "text/json": boolean;
+            "text/plain": boolean;
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/planning/google/authorize": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/*+json": components["schemas"]["GoogleAuthorizeRequestDto"];
+          "application/json": components["schemas"]["GoogleAuthorizeRequestDto"];
+          "text/json": components["schemas"]["GoogleAuthorizeRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": string;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/planning/google/connect": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/*+json": components["schemas"]["GoogleConnectRequestDto"];
+          "application/json": components["schemas"]["GoogleConnectRequestDto"];
+          "text/json": components["schemas"]["GoogleConnectRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": boolean;
+            "text/json": boolean;
+            "text/plain": boolean;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/planning/google/connection": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": boolean;
+            "text/json": boolean;
+            "text/plain": boolean;
+          };
+        };
+      };
+    };
     options?: never;
     head?: never;
     patch?: never;
@@ -1083,6 +1282,104 @@ export interface components {
       items: components["schemas"]["BackupEntryDto"][];
       path: string;
     };
+    CalendarCreateRequestDto: {
+      description: string;
+      /** Format: date */
+      dueDate?: null | string;
+      /** Format: date */
+      endDate?: null | string;
+      /** Format: date-time */
+      endUtc?: null | string;
+      id: string;
+      /** @default none */
+      recurrence: string;
+      /** Format: date-time */
+      startUtc?: null | string;
+      title: string;
+      zone: string;
+    };
+    CalendarEventDto: {
+      description: string;
+      /** Format: date */
+      dueDate: null | string;
+      /** Format: date */
+      endDate: null | string;
+      /** Format: date-time */
+      endUtc: null | string;
+      etag: string;
+      id: string;
+      readOnly: boolean;
+      recurring: boolean;
+      /** Format: date-time */
+      startUtc: null | string;
+      title: string;
+    };
+    CalendarPageDto: {
+      connected: boolean;
+      events: components["schemas"]["CalendarEventDto"][];
+    };
+    CalendarUpdateRequestDto: {
+      description: string;
+      /** Format: date */
+      dueDate?: null | string;
+      /** Format: date */
+      endDate?: null | string;
+      /** Format: date-time */
+      endUtc?: null | string;
+      etag: string;
+      id: string;
+      /** @default none */
+      recurrence: string;
+      /** Format: date-time */
+      startUtc?: null | string;
+      title: string;
+      zone: string;
+    };
+    GoogleAuthorizeRequestDto: {
+      clientId: string;
+      clientSecret: string;
+    };
+    GoogleConnectRequestDto: {
+      code: string;
+      state: string;
+    };
+    GoogleTaskCreateRequestDto: {
+      completed: boolean;
+      description: string;
+      /** Format: date */
+      dueDate: null | string;
+      listId: string;
+      title: string;
+    };
+    GoogleTaskDto: {
+      completed: boolean;
+      description: string;
+      /** Format: date */
+      dueDate: null | string;
+      etag: string;
+      id: string;
+      listId: string;
+      readOnly: boolean;
+      title: string;
+    };
+    GoogleTaskListDto: {
+      id: string;
+      title: string;
+    };
+    GoogleTaskPageDto: {
+      connected: boolean;
+      lists: components["schemas"]["GoogleTaskListDto"][];
+      tasks: components["schemas"]["GoogleTaskDto"][];
+    };
+    GoogleTaskUpdateRequestDto: {
+      completed: boolean;
+      description: string;
+      /** Format: date */
+      dueDate: null | string;
+      etag: string;
+      listId: string;
+      title: string;
+    };
     JsonElement: unknown;
     McpGrantConfigureRequestDto: {
       enabled: boolean;
@@ -1182,122 +1479,6 @@ export interface components {
     SessionUnlockRequestDto: {
       assertion?: null | components["schemas"]["JsonElement"];
       passphrase: string;
-    };
-    TaskItemCreateRequestDto: {
-      /** @default false */
-      archived: boolean;
-      /** @default false */
-      completed: boolean;
-      /** @default  */
-      description: string;
-      /** Format: date */
-      dueDate?: null | string;
-      /** Format: date-time */
-      endUtc?: null | string;
-      /** Format: uuid */
-      id: string;
-      /** @default task */
-      kind: string;
-      /** @default  */
-      listName: string;
-      /**
-       * Format: int32
-       * @default 0
-       */
-      priority: number | string;
-      /** @default none */
-      recurrence: string;
-      /** Format: date-time */
-      startUtc?: null | string;
-      /** @default  */
-      tags: string;
-      title: string;
-      /**
-       * Format: int32
-       * @default 0
-       */
-      version: number | string;
-    };
-    TaskItemDto: {
-      /** @default false */
-      archived: boolean;
-      /** @default false */
-      completed: boolean;
-      /** @default  */
-      description: string;
-      /** Format: date */
-      dueDate?: null | string;
-      /** Format: date-time */
-      endUtc?: null | string;
-      /** Format: uuid */
-      id: string;
-      /** @default task */
-      kind: string;
-      /** @default  */
-      listName: string;
-      /**
-       * Format: int32
-       * @default 0
-       */
-      priority: number | string;
-      /** @default none */
-      recurrence: string;
-      /** Format: date-time */
-      startUtc?: null | string;
-      /** @default  */
-      tags: string;
-      title: string;
-      /**
-       * Format: int32
-       * @default 0
-       */
-      version: number | string;
-    };
-    TaskItemUpdateRequestDto: {
-      /** @default false */
-      archived: boolean;
-      /** @default false */
-      completed: boolean;
-      /** @default  */
-      description: string;
-      /** Format: date */
-      dueDate?: null | string;
-      /** Format: date-time */
-      endUtc?: null | string;
-      /** Format: uuid */
-      id: string;
-      /** @default task */
-      kind: string;
-      /** @default  */
-      listName: string;
-      /**
-       * Format: int32
-       * @default 0
-       */
-      priority: number | string;
-      /** @default none */
-      recurrence: string;
-      /** Format: date-time */
-      startUtc?: null | string;
-      /** @default  */
-      tags: string;
-      title: string;
-      /**
-       * Format: int32
-       * @default 0
-       */
-      version: number | string;
-    };
-    TodayDto: {
-      /** Format: int32 */
-      appointments: number | string;
-      /** Format: date */
-      date: string;
-      /** Format: int32 */
-      overdue: number | string;
-      /** Format: int32 */
-      pending: number | string;
-      truncated: boolean;
     };
     WebAuthnConfigureRequestDto: {
       credential: components["schemas"]["JsonElement"];

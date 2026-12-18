@@ -1,11 +1,11 @@
 using DayByDay.Automation.Business.Run.Models;
 using DayByDay.Models.Planning.Dtos.TaskItem;
+using DayByDay.Planning.Business.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
-using DayByDay.Planning.Common.Domain.BusinessRules.TaskItem;
 
 namespace DayByDay.Automation.Business.Run.Commands.ProcessDueRuns;
 
-internal sealed class RunEvaluation(ITaskItemService planning, TimeProvider clock)
+internal sealed class RunEvaluation(ITaskItemService planning, IGoogleTasksService google, TimeProvider clock)
 {
     private const int ItemLimit = 200;
     private const int ReviewLimit = 20;
@@ -14,27 +14,47 @@ internal sealed class RunEvaluation(ITaskItemService planning, TimeProvider cloc
     {
         var zone = TimeZoneInfo.FindSystemTimeZoneById(ticket.Zone);
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone).DateTime);
-        var items = ticket.Simulate ? SampleTasks(today) : await planning.List(0, ItemLimit, ct);
-        var active = items.Where(item => !item.Archived).ToArray();
-        var tasks = active.Where(item => item.Kind == "task").ToArray();
-        var pending = tasks.Where(task => !task.Completed).ToArray();
-
         var summary = ticket switch
         {
             { Simulate: true } => "Simulation · ",
             { Late: true } => "Delayed run · ",
             _ => "",
         };
-        if (items.Length == ItemLimit)
+        TaskItemDto[] tasks;
+        if (ticket.Simulate)
         {
-            summary += $"Based on the {ItemLimit} most recent items. ";
+            tasks = SampleTasks(today);
+        }
+        else if (LocalTaskFixture.Enabled)
+        {
+            var items = await planning.List(0, ItemLimit, ct);
+            tasks = items.Where(item => !item.Archived).ToArray();
+        }
+        else
+        {
+            var page = await google.List(ct);
+            if (!page.Connected)
+            {
+                throw new InvalidOperationException("Google Tasks is disconnected.");
+            }
+            // Project only the two fields used for counts. Never store provider content in a run.
+            tasks = page
+                .Tasks.Select(task => new TaskItemDto(
+                    Guid.Empty,
+                    "",
+                    DueDate: task.DueDate,
+                    Completed: task.Completed
+                ))
+                .ToArray();
         }
 
+        var pending = tasks.Where(task => !task.Completed).ToArray();
         TaskItemUpdateRequestDto[] changes = [];
         summary += ticket.Kind switch
         {
-            "plan" => Plan(active, pending, zone, today),
-            "review" => Review(pending, today, out changes),
+            "plan" => Plan(pending, today),
+            "review" when LocalTaskFixture.Enabled && !ticket.Simulate => Review(pending, today, out changes),
+            "review" => $"{pending.Count(task => task.DueDate < today)} overdue tasks.",
             "weekly" => Weekly(tasks, today, failures),
             _ => throw new InvalidOperationException(),
         };
@@ -47,21 +67,12 @@ internal sealed class RunEvaluation(ITaskItemService planning, TimeProvider cloc
             new(Guid.NewGuid(), "Example B", DueDate: today, Completed: true),
         ];
 
-    private static string Plan(TaskItemDto[] active, TaskItemDto[] pending, TimeZoneInfo zone, DateOnly today)
+    private static string Plan(TaskItemDto[] pending, DateOnly today)
     {
-        var events = active
-            .Where(item =>
-                item.Kind == "event" && TaskRules.LocalDate(item.StartUtc, item.DueDate, zone) == today
-            )
-            .ToArray();
-        var conflicts = events.Count(item => events.Any(other => Overlap(item, other)));
-        var due = pending.Count(task => task.DueDate <= today);
-        return $"{today:MM-dd} · {events.Length} appointments ({conflicts} overlapping), "
-            + $"{due} tasks due by today.";
+        var due = pending.Count(task => task.DueDate == today);
+        var overdue = pending.Count(task => task.DueDate < today);
+        return $"{today:MM-dd} · {due} due today, {overdue} overdue.";
     }
-
-    private static bool Overlap(TaskItemDto item, TaskItemDto other) =>
-        item.Id != other.Id && item.StartUtc < other.EndUtc && item.EndUtc > other.StartUtc;
 
     private static string Review(
         TaskItemDto[] pending,

@@ -15,6 +15,7 @@ TASKS = "planning/tasks"
 
 root = Path(os.environ["tmp"])
 origin = "https://localhost:7443"
+debug_mode = sys.argv[1:] == ["debug"]
 tls = ssl.create_default_context(cafile=root / "ca.crt")
 phrase = "DBD-SYNTHETIC 12 Zebra ! temporary"
 cookies = {}
@@ -23,6 +24,9 @@ csrf = ""
 
 def call(path, body=None, status=200, *, method=None, anon=False, extra=None, bearer=None):
     headers = {"Origin": origin, "Content-Type": "application/json", "X-CSRF": csrf}
+    if debug_mode:
+        # Keep the canonical HTTPS authority while using the isolated Debug listener.
+        headers["Host"] = "localhost:7443"
     if not anon:
         headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in cookies.items())
     if bearer:
@@ -31,7 +35,9 @@ def call(path, body=None, status=200, *, method=None, anon=False, extra=None, be
         )
         headers["MCP-Protocol-Version"] = "2025-11-25"
     headers.update(extra or {})
-    connection = http.client.HTTPSConnection("localhost", 7443, context=tls, timeout=15)
+    connection = http.client.HTTPSConnection(
+        "localhost", 17443 if debug_mode else 7443, context=tls, timeout=600 if debug_mode else 15
+    )
     connection.request(
         method or ("GET" if body is None else "POST"),
         "/api/" + path,
@@ -108,6 +114,7 @@ def connector(token, status, *, path="/api/mcp", method="POST", override=None):
 def check_locked_session():
     assert not session()["unlocked"]
     call(TASKS, status=401)
+    call("planning/calendar?from=2026-12-01&to=2026-12-03&zone=UTC", status=401)
     call("session", extra={"Host": "evil.example"}, status=403)
     call("session", extra={"Origin": "https://evil.example"}, status=403)
     call("session/unlock", {}, 403, extra={"X-CSRF": "wrong"})
@@ -145,28 +152,60 @@ def check_planning():
         id=str(uuid.uuid4()), title="DBD-SYNTHETIC <script>bad()</script>", dueDate="2020-01-01"
     )
     call(TASKS, {**item, "unknown": True}, 400)
+    for retired in ("note", "event"):
+        call(TASKS, {**item, "kind": retired}, 422)
     call(TASKS, {**item, "version": 1}, 422)
     call(TASKS + "?limit=201", status=422)
     call(TASKS + "/" + item["id"], {**item, "version": 1}, 404, method="PUT")
     assert call(TASKS, item, 201) == call(TASKS, item, 201)
     assert len(call(TASKS)) == 1
     row = call(TASKS)[0]
+    assert row["kind"] == "task"
+    for retired in ("note", "event"):
+        call(TASKS + "/" + row["id"], {**row, "kind": retired}, 422, method="PUT")
     row.update(priority=2)
     url = TASKS + "/" + row["id"]
     call(url, row, method="PUT")
     call(url, row, 409, method="PUT")
     assert call(url + "/history")[0]["priority"] == 0
-    assert call("planning/today")["overdue"] == 1
+    today = call("planning/today")
+    assert today["overdue"] == 1 and "appointments" not in today
     assert call("operations/backups", {}, 202)
     assert call("operations/backups")["items"][0]["status"] == "queued"
 
 
-def check_first_unlock():
-    registration = dict(
+def registration_request():
+    return dict(
         bootstrap=(root / "bootstrap").read_text(),
         passphrase=phrase,
         recoveryKey=(root / "kit/key").read_text().strip(),
     )
+
+
+def debug_tasks():
+    while True:
+        try:
+            action = input("Press Enter to create and read a sample task, or q to stop: ")
+        except EOFError:
+            return
+        if action.strip().lower() == "q":
+            return
+        state = session()
+        if not state["initialized"]:
+            call("session/setup", registration_request())
+        elif not state["unlocked"]:
+            call("session/unlock", dict(passphrase=phrase))
+        assert session()["unlocked"]
+        if os.environ.get("DAY_EXPORT_SCHEMA"):
+            check_openapi()
+        task = dict(id=str(uuid.uuid4()), title="DBD-SYNTHETIC debug task")
+        call(TASKS, task, 201)
+        assert any(row["id"] == task["id"] for row in call(TASKS + "?limit=200"))
+        print("Sample task created and read through the Debug host.")
+
+
+def check_first_unlock():
+    registration = registration_request()
     initial_key = call("session/setup", registration)
     assert (
         isinstance(initial_key, str)
@@ -175,6 +214,7 @@ def check_first_unlock():
     )
     assert session()["unlocked"]
     call(TASKS, status=401, anon=True)
+    check_disconnected_calendar()
     check_planning()
 
     profile = call("mcp-access")
@@ -201,16 +241,42 @@ def check_first_unlock():
     rpc("tools/list", {}, initial_key, 401)
     call("session/setup", registration, 401)
     assert not call("mcp-access")["enabled"]
-    print("Initial MCP key, counts-only permissions, lock, revocation and setup replay OK")
+    print("Initial MCP key, daily status permissions, lock, revocation and setup replay OK")
     print("HTTPS, CSRF, isolation, idempotency, history, optimistic concurrency OK")
+
+
+def check_disconnected_calendar():
+    tasks = "planning/google-tasks"
+    assert call(tasks) == {"connected": False, "lists": [], "tasks": []}
+    call(
+        tasks,
+        dict(listId="@default", title="DBD-SYNTHETIC", description="", completed=False),
+        status=422,
+    )
+    path = "planning/calendar"
+    page = call(path + "?from=2026-12-01&to=2026-12-03&zone=UTC")
+    assert page == {"connected": False, "events": []}
+    call(path + "?from=2026-01-01&to=2026-12-03&zone=UTC", status=422)
+    event = dict(
+        id=uuid.uuid4().hex,
+        title="DBD-SYNTHETIC",
+        description="",
+        zone="UTC",
+        dueDate="2026-12-18",
+        endDate="2026-12-19",
+    )
+    call(path, event, status=503)
+    assert not call(TASKS)
 
 
 def check_openapi():
     schema = call("openapi/v1.json")
     paths = schema["paths"]
     for uri, verb, contract in [
-        ("/api/planning/tasks", "post", "TaskItemCreateRequestDto"),
-        ("/api/planning/tasks/{id}", "put", "TaskItemUpdateRequestDto"),
+        ("/api/planning/calendar", "post", "CalendarCreateRequestDto"),
+        ("/api/planning/calendar/{id}", "put", "CalendarUpdateRequestDto"),
+        ("/api/planning/google-tasks", "post", "GoogleTaskCreateRequestDto"),
+        ("/api/planning/google-tasks/{id}", "put", "GoogleTaskUpdateRequestDto"),
         ("/api/automation/routines", "post", "RoutineCreateRequestDto"),
         ("/api/automation/routines/{id}", "put", "RoutineUpdateRequestDto"),
     ]:
@@ -363,9 +429,11 @@ def check_routines():
     call(approve, {})
     call(approve, {}, 409)
     assert call(TASKS)[0]["dueDate"] != "2020-01-01"
-    assert run("weekly", simulate=False)["status"] == "completed"
-    assert [r["title"] for r in call(TASKS) if r["kind"] == "note"] == ["Weekly review"]
-    print("Simulation, review, approval, replay, one weekly note OK")
+    tasks = call(TASKS)
+    weekly = run("weekly", simulate=False)
+    assert weekly["status"] == "completed" and "Due in the past 7 days" in weekly["summary"]
+    assert call(TASKS) == tasks
+    print("Simulation, review, approval, replay and weekly summary in run history OK")
     return next(r for r in routines if r["kind"] == "plan")
 
 
@@ -486,11 +554,13 @@ def check_restart():
 
 if __name__ == "__main__":
     scenarios = {
+        "debug": debug_tasks,
         "first": check_first_unlock,
         "restart": check_restart,
         "rotation": prepare_rotation,
         "recovered": check_recovered_session,
     }
     scenario = scenarios[sys.argv[1]]
-    check_locked_session()
+    if not debug_mode:
+        check_locked_session()
     scenario()

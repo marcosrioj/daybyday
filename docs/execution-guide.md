@@ -57,9 +57,36 @@ cd ../..
 git diff --check
 ```
 
+## Debug the .NET projects
+
+Open [DayByDay.slnx](../DayByDay.slnx) in Rider or open the repository root in VS Code with C# Dev Kit. Use the exact SDK in [global.json](../global.json). The web entry point is [DayByDay.Api.Host](../dotnet/DayByDay.Api.Host/Program.cs). It hosts the API, SignalR, scheduler, Watchdog and MCP. Feature libraries run inside that process. [DayByDay.Tools.Integrations](../dotnet/DayByDay.Tools.Integrations/Program.cs) is a separate CLI.
+
+```sh
+dotnet restore DayByDay.slnx --locked-mode
+dotnet build DayByDay.slnx -c Debug --no-restore
+dotnet test DayByDay.slnx -c Debug --no-build
+```
+
+To debug without a database, set a breakpoint inside `TaskRules.Next` in [TaskRules.cs](../dotnet/DayByDay.Planning.Common.Domain/BusinessRules/TaskItem/TaskRules.cs). Debug `UntimedRecurringTasksDoNotAcquireMidnight` in [TaskRulesTests.cs](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/TaskItem/TaskRulesTests.cs) from the editor's test runner.
+
+### Trace a request in the host
+
+On Linux, run as a non-root user with PostgreSQL 19 (`initdb`, `pg_ctl`, `createdb`, `psql`), OpenSSL 3, Python 3 and curl on PATH. Debug mode also accepts a local PostgreSQL distribution with `bin`, `lib` and `share` in `.tools/postgres`. It uses free loopback ports 17443 for HTTPS and 55439 for a disposable SCRAM cluster. It does not need Docker or use an installed vault. The script enables the legacy local task handler only for its disposable database. The installed web app uses the [Google Tasks adapter](../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleTasks.cs). Test that adapter without personal credentials using the [Google tests](integrations/google-calendar.md#verify-without-a-google-account).
+
+```sh
+tests/native.sh --debug
+```
+
+1. Set a breakpoint on `var request = command.Request` in [TaskItemsCreateTaskItemCommandHandler.cs](../dotnet/DayByDay.Planning.Business.TaskItem/Commands/CreateTaskItem/TaskItemsCreateTaskItemCommandHandler.cs).
+2. Attach to the **PID printed by the script**. In [VS Code](https://code.visualstudio.com/docs/csharp/debugging), use the command palette and search for **Attach to a .NET**. In [Rider](https://www.jetbrains.com/help/rider/attach-to-process.html), select **Run → Attach to Process**.
+3. Press Enter in the terminal. The [test client](../tests/http_checks.py) creates a temporary vault on first use, submits a task and reads it back. Continue in the debugger. Press Enter for another task. The client allows up to ten minutes per request.
+4. Detach or resume the debugger before typing `q` and pressing Enter. Normal exit stops both processes and removes the temporary credentials, certificate and database. If startup fails, check the required binaries and ports. Keep the personal installation running.
+
+This is an API exercise. The test client connects to the temporary TLS listener with its own CA and preserves the application's canonical HTTPS authority. The connector stays disabled. The [Vite demo](frontend/README.md#debug-the-frontend) runs independently. Running the host directly requires its own database roles, migrations, grants, TLS and machine files.
+
 ## Disposable native integration
 
-On Linux, use a non-root account. Put PostgreSQL 19.0 tools (initdb, pg_ctl, psql, createdb, pg_dump and pg_restore), age and age-keygen 1.4.0, OpenSSL 3, curl, Python 3 and NSS certutil on PATH. See the [local tool checksums](quality/local-verification.md#linux-tool-checksums). Use free ports 7443, 8081 and 55439. Stop only known test instances.
+On Linux, use a non-root account. Put PostgreSQL 19.0 tools (initdb, pg_ctl, psql, createdb, pg_dump and pg_restore), age and age-keygen 1.4.0, OpenSSL 3, curl, Python 3 and NSS certutil on PATH. See the [local tool checksums](quality/local-verification.md#linux-tool-checksums). Use free ports 7443, 8081, 8082 and 55439. Stop only known test instances.
 
 ```sh
 ASPNETCORE_WEBROOT="$PWD/apps/web/dist" DAY_BROWSER_TEST="$PWD/apps/web/live.sh" tests/native.sh

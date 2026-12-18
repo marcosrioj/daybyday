@@ -72,10 +72,9 @@ public sealed class TaskRulesTests
     }
 
     [Fact]
-    public void EventsRequireADateOrTimeAndAnOptionalEndAfterTheStart()
+    public void ATaskEndRequiresAnEarlierStart()
     {
-        var item = new TaskItemContent(Guid.NewGuid(), "event", Kind: "event");
-        Assert.False(TaskRules.Valid(item));
+        var item = new TaskItemContent(Guid.NewGuid(), "Schedule a workshop");
         var now = DateTimeOffset.UnixEpoch;
         Assert.False(TaskRules.Valid(item with { StartUtc = now, EndUtc = now }));
         Assert.False(TaskRules.Valid(item with { EndUtc = now, DueDate = new DateOnly(2026, 1, 12) }));
@@ -89,7 +88,9 @@ public sealed class TaskRulesTests
         var item = new TaskItemContent(Guid.NewGuid(), "Read");
 
         Assert.True(TaskRules.Valid(item));
-        Assert.True(TaskRules.Valid(item with { Kind = "note", Priority = 3 }));
+        Assert.True(TaskRules.Valid(item with { Priority = 3 }));
+        Assert.False(TaskRules.Valid(item with { Kind = "note" }));
+        Assert.False(TaskRules.Valid(item with { Kind = "event", DueDate = new DateOnly(2026, 1, 12) }));
         Assert.False(TaskRules.Valid(item with { Kind = "shell" }));
         Assert.False(TaskRules.Valid(item with { Priority = 4 }));
         Assert.False(TaskRules.Valid(item with { Priority = -1 }));

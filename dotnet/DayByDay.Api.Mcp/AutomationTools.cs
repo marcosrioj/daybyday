@@ -44,8 +44,12 @@ internal sealed class AutomationTools
         OpenWorld = false,
         Idempotent = true
     )]
-    [Description("Read recent run statuses and summaries.")]
-    public static Task<RunDto[]> Runs(IRunService service, CancellationToken ct) => service.GetAll(ct);
+    [Description("Read recent run statuses without private summaries.")]
+    public static async Task<RunDto[]> Runs(IRunService service, CancellationToken ct)
+    {
+        var rows = await service.GetAll(ct);
+        return rows.Select(row => row with { Summary = "" }).ToArray();
+    }
 
     [McpServerTool(Name = "routine_create", ReadOnly = false, Destructive = false, OpenWorld = false)]
     [Description(
@@ -75,7 +79,7 @@ internal sealed class AutomationTools
         Idempotent = true
     )]
     [Description(
-        "Request a run for a routine. Use a new run UUID and reuse it on retries. The owner handles approvals locally."
+        "Request a run for a routine. Use a new run UUID and reuse it on retries. Only the owner can change tasks in Google."
     )]
     public static Task<Guid> Request(
         IRunService service,

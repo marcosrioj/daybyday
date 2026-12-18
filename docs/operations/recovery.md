@@ -1,5 +1,7 @@
 # Local backups and recovery
 
+Google Tasks and Calendar records stay at Google. Database backups cannot roll back provider changes or restore a Google authorization. [Reconnect Google](../integrations/google-calendar.md) after moving or restoring the installation. Pre-upgrade local planning records remain encrypted in the database and its backups.
+
 A restore drill proves you can open encrypted records in a separate installation without the original database. **You need the encrypted backup, its manifest and the matching recovery kit.** Have the kit passphrase available to unlock `recovery.dby`. Run the first drill before storing personal data and repeat it after upgrades.
 
 ## Create and verify a backup

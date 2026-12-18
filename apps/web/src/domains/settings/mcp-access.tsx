@@ -5,7 +5,7 @@ import { useVault } from "../../providers/vault";
 import type { McpGrant } from "../../shared/types/contracts";
 import { ContextHint, State } from "../../shared/ui/controls";
 import { NewMcpKey } from "../security/mcp-dialogs";
-import { CopyRow } from "./copy-row";
+import { CopyRow } from "../../shared/ui/copy-row";
 import { GrantEditor } from "./grant-editor";
 
 function GrantStatus({ grant }: { grant: McpGrant }) {
@@ -63,8 +63,8 @@ function ClientSetup({ grant }: { grant?: McpGrant }) {
               <h3>Remote endpoint · Cloudflare Tunnel</h3>
               <CopyRow label="remote endpoint" value={grant.remoteEndpoint} />
               <ContextHint>
-                Cloudflare forwards MCP requests to this computer. The web interface stays local.
-                Locking the vault blocks remote access.
+                Cloudflare forwards MCP requests to this computer. Locking the vault blocks remote
+                access.
               </ContextHint>
             </>
           ) : (

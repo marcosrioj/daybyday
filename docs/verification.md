@@ -2,6 +2,25 @@
 
 ## December 18, 2026
 
+### Google planning and remote browser access
+
+- A locked Release restore, build and all 131 xUnit tests passed (92 application tests and 39 integration tool tests). The build had no warnings. Synthetic requests covered [Google Tasks and Calendar](integrations/google-calendar.md), consent and token handling, unavailable local planning routes and the [Cloudflare Access listener](integrations/cloudflare-tunnel.md#protect-the-web-interface). No personal Google account was connected.
+- The web app passed lint, type checking, locale validation, the production build, 19 unit tests and 63 Playwright cases across Chromium, Firefox and WebKit. The public interface test used simulated responses. A separate offline Chromium check simulated a cross-site OAuth return with strict cookies and confirmed same-origin session and CSRF checks. npm audit reported no known vulnerabilities at the time of the check.
+- The native drill ran against disposable PostgreSQL 19 with the server, browser fixture and local redirect in the test copy mapped to HTTPS port 17443. Firefox exercised disconnected Google settings, session isolation and two-tab locking. Chromium exercised virtual WebAuthn. Migrations, the scheduler, encrypted backup recovery, synthetic Graph transport and key replacement passed. No personal backup was restored.
+- All 57 Python operations and 16 setup tests passed. The launcher tests simulated Linux and macOS tools, checked Docker-only connector setup and preserved a saved policy on repeat launches. The local Trivy secret scan passed. The full disposable Compose installation and vulnerability scans of each image were outside this run.
+- The guided update rebuilt and restarted an existing Docker installation. Local HTTPS and connector health passed. Public requests alternated between a 502 and a 403. The Linux host connector reported a DNS failure for the Compose service at the reported error time, and the published route targeted the MCP port. See [duplicate connectors](integrations/cloudflare-tunnel.md#resolve-intermittent-502-errors-with-two-connectors) and the [browser route](integrations/cloudflare-tunnel.md#point-the-tunnel-at-the-web-interface). After stopping the duplicate host connector and disabling its automatic startup, all eight unauthenticated public requests reached the application and returned 403. An isolated probe on the Compose bridge confirmed that the private web port rejected a request without an Access token and the MCP port rejected a browser request. The external Access application, updated dashboard route, identity policy and end-to-end remote sign-in remain unverified.
+
+- Repeating `./setup.sh` with the saved tunnel reused one healthy Compose connector. The Linux service stayed inactive and disabled. The app and backup worker started and PostgreSQL was healthy. Four subsequent public requests returned `403 invalid_origin` while the dashboard still targeted the MCP listener. This checked connectivity only.
+
+The remaining December 18 entries describe earlier revisions.
+
+### Local debugging
+
+- The [frontend demo](frontend/README.md#debug-the-frontend) started on loopback with `npm run dev`. Chromium, Firefox and WebKit created a sample task, locked and reset the page without contacting the API or SignalR. Chromium paused in the original `rows.tsx` submit handler through a source map. Lint, type checking, locale verification, all 13 Vitest tests, the production build and 51 production-preview browser cases passed. The production output contained no demo banner, entry script or sample title.
+- The [Debug solution](execution-guide.md#debug-the-net-projects) restored in locked mode and built with SDK 11.0.101 without warnings or errors. Both xUnit projects passed all 92 tests. On Linux, `tests/native.sh --debug` migrated a temporary PostgreSQL 19 cluster, started the actual host on loopback, handled two interactive task creation and read requests over HTTPS and exited on `q`. The editor attach steps in Rider and VS Code were not exercised.
+
+### Workspace and formatting
+
 The workspace and formatting checks ran locally on Linux with synthetic records. See the [visual review](frontend/visual.md) for captures and the [formatting guide](quality/local-verification.md#formatting) for the tools.
 
 - `./format --check` passed with Prettier, Ruff, the .NET SDK formatter and CSharpier. The documentation check verified the onboarding path, all 27 guides and relative links. `git diff --check` passed.

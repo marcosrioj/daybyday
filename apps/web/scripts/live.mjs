@@ -20,13 +20,13 @@ try {
   await page.goto(url);
   await page.getByLabel("Passphrase").fill("DBD-SYNTHETIC 12 Zebra ! temporary");
   await page.getByRole("button", { name: "Open vault" }).click();
-  await expect(
-    page.getByText("DBD-SYNTHETIC <script>bad()</script>", { exact: true }),
-  ).toBeVisible();
-  const title = "DBD-SYNTHETIC Firefox";
-  await page.getByLabel("New task", { exact: true }).fill(title);
-  await page.getByLabel("New task", { exact: true }).press("Enter");
+  const title = "Connect your Google account to see your tasks and calendar.";
   await expect(page.getByText(title, { exact: true })).toBeVisible();
+  await expect(page.getByLabel("New task", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Google settings" }).click();
+  await expect(page.getByLabel("Client ID", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Client secret")).toHaveAttribute("type", "password");
+  await expect(page.getByRole("button", { name: "Connect Google" })).toBeVisible();
   await page.getByRole("navigation").getByRole("button", { name: "Routines", exact: true }).click();
   const dispatched = page.waitForResponse(
     (r) => r.request().method() === "POST" && r.url().endsWith("/run"),
@@ -48,7 +48,9 @@ try {
     await other.goto(url);
     await expect(other.getByLabel("Passphrase")).toBeVisible();
     await expect(other.getByText(title)).toHaveCount(0);
-    expect(await other.evaluate(async () => (await fetch("/api/planning/tasks")).status)).toBe(401);
+    expect(
+      await other.evaluate(async () => (await fetch("/api/planning/google-tasks")).status),
+    ).toBe(401);
   } finally {
     await outsider.close();
   }
@@ -62,7 +64,9 @@ try {
     await expect(tab.getByText(title)).toHaveCount(0);
     await expect(tab.getByLabel("Passphrase")).toBeVisible();
   }
-  console.log("Firefox HTTPS, capture, simulation, session isolation and two-tab lock OK");
+  console.log(
+    "Firefox HTTPS, disconnected Google account, simulation, session isolation and two-tab lock OK",
+  );
 } finally {
   await owner.close();
 }

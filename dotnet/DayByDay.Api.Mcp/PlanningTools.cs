@@ -18,9 +18,7 @@ internal sealed class PlanningTools
         Idempotent = true,
         UseStructuredContent = true
     )]
-    [Description(
-        "Return today's date and summary counts without item text. The summary covers the 200 newest items."
-    )]
+    [Description("Return today's date and availability. Google account data is excluded from MCP access.")]
     public static Task<TodayDto> Today(ITaskItemService service, CancellationToken ct) => service.Today(ct);
 
     [McpServerResource(UriTemplate = TodayUri, MimeType = "application/json", Name = "today")]
@@ -34,7 +32,7 @@ internal sealed class PlanningTools
         OpenWorld = false,
         Idempotent = true
     )]
-    [Description("Read a page of planning items, newest first. Limit is 1 to 200.")]
+    [Description("Read a page of local tasks, newest first. Limit is 1 to 200.")]
     public static Task<TaskItemDto[]> List(
         ITaskItemService service,
         CancellationToken ct,
@@ -49,7 +47,7 @@ internal sealed class PlanningTools
         OpenWorld = false,
         Idempotent = true
     )]
-    [Description("Read previous revisions of a planning item by ID.")]
+    [Description("Read previous revisions of a local task by ID.")]
     public static Task<TaskItemDto[]> History(ITaskItemService service, Guid id, CancellationToken ct) =>
         service.History(id, ct);
 
@@ -60,7 +58,7 @@ internal sealed class PlanningTools
         OpenWorld = false,
         Idempotent = true
     )]
-    [Description("Create a planning item with a new UUID and version 0. Reuse the same UUID for a retry.")]
+    [Description("Create a local task with a new UUID and version 0. Reuse the same UUID for a retry.")]
     public static Task<Guid> Create(
         ITaskItemService service,
         TaskItemCreateRequestDto item,
@@ -69,7 +67,7 @@ internal sealed class PlanningTools
 
     [McpServerTool(Name = "item_update", ReadOnly = false, Destructive = true, OpenWorld = false)]
     [Description(
-        "Replace a planning item using its current ID, version and full contents. Preserve fields outside the requested change."
+        "Replace a local task using its current ID, version and full contents. Preserve fields outside the requested change."
     )]
     public static Task<Guid> Update(
         ITaskItemService service,

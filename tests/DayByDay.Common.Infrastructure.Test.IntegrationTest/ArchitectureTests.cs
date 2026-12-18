@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Xml.Linq;
 using DayByDay.Api.Host.Extensions;
 using DayByDay.Api.Host.Middleware;
+using DayByDay.Planning.Business.TaskItem.Queries;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
@@ -351,6 +352,7 @@ public sealed class ArchitectureTests
         var handlers = Features
             .SelectMany(a => a.GetTypes())
             .Where(t => t.Name.EndsWith("QueryHandler", StringComparison.Ordinal))
+            .Append(typeof(TaskPageReader))
             .ToArray();
         Assert.NotEmpty(handlers);
         foreach (var handler in handlers)

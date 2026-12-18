@@ -5,7 +5,6 @@ using DayByDay.Automation.Common.Domain.Models;
 using DayByDay.Automation.Common.Persistence.Abstractions;
 using DayByDay.Automation.Common.Persistence.DbContext;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Common.Persistence.Abstractions;
 using DayByDay.Security.Common.Domain;
 using MediatR;
@@ -19,7 +18,6 @@ internal sealed class RunsProcessDueRunsCommandHandler(
     IRoutineRepository routines,
     IRunStore runs,
     IPlanningTransaction planningTransaction,
-    ITaskItemService planning,
     AutomationDbContext db,
     Vault vault,
     TimeProvider clock,
@@ -132,11 +130,6 @@ internal sealed class RunsProcessDueRunsCommandHandler(
         var failures = ticket.Simulate ? 0 : await CountRecentFailures(ct);
         var output = await evaluation.Calculate(ticket, failures, ct);
         var status = !ticket.Simulate && output.Changes.Length > 0 ? "waiting_for_approval" : "completed";
-        if (ticket.Kind == "weekly" && !ticket.Simulate)
-        {
-            await planning.Create(new(id, "Weekly review", output.Summary, Kind: "note"), ct);
-        }
-
         await runs.SetStatus(run, status, output, ct);
     }
 

@@ -6,44 +6,58 @@ Use the [backend patterns guide](patterns.md) to find a feature in the solution 
 
 ## How a task is created
 
-1. With the vault unlocked, the web client sends `POST /api/planning/tasks`. The minimum payload contains the draft's `id` and `title`. The web client generates a version 4 UUID. This synthetic example also sets a date without a time.
+1. Unlock the vault and [connect Google Tasks and Google Calendar](../integrations/google-calendar.md). The web client calls `GET /api/planning/google-tasks` to load Google lists and tasks. Without a connection, the response contains `connected: false` and empty arrays. The app does not save offline edits.
+2. Send `POST /api/planning/google-tasks` with a selected list ID or Google's `@default` alias. This synthetic request creates a task in the connected account. Use a disposable account when testing.
 
    ```json
    {
-     "id": "260f8dbd-48ce-4f67-bb51-acd13aa1cc8e",
+     "listId": "@default",
      "title": "Read the guide",
-     "dueDate": "2026-12-18"
+     "description": "",
+     "dueDate": "2026-12-18",
+     "completed": false
    }
    ```
 
-   The [OpenAPI document](openapi.json) describes field formats, optional values and the other operations. Reading the live document at `/api/openapi/v1.json` requires an unlocked vault.
+   The [OpenAPI document](openapi.json) describes field formats and operations. Reading the live document at `/api/openapi/v1.json` requires an unlocked vault.
 
-2. [LocalAccessMiddleware](../../dotnet/DayByDay.Api.Host/Middleware/LocalAccessMiddleware.cs) checks TLS, Host, Origin, the session cookie and the CSRF token for this request. `GET /api/session` supplies `csrf` and the session state. Preserve cookies and send the token as `X-CSRF` on REST writes. Refresh the session state after authentication. Keep real token and cookie values out of client examples.
-3. [TaskItemController](../../dotnet/DayByDay.Planning.Business.TaskItem/Controllers/TaskItemController.cs) calls [TaskItemService](../../dotnet/DayByDay.Planning.Business.TaskItem/Service/TaskItemService.cs), which dispatches the [create command](../../dotnet/DayByDay.Planning.Business.TaskItem/Commands/CreateTaskItem/TaskItemsCreateTaskItemCommandHandler.cs). [TaskRules](../../dotnet/DayByDay.Planning.Common.Domain/BusinessRules/TaskItem/TaskRules.cs) checks dates, kind, limits and recurrence. The handler normalizes instants to UTC and encrypts `TaskItemContent` with the UUID and revision bound to the encryption context. [PlanningDbContext](../../dotnet/DayByDay.Planning.Common.Persistence/DbContext/PlanningDbContext.cs) checks invariants and saves the item and outbox entry in one EF transaction.
-4. HTTP 201 returns the UUID. Retrying the identical draft while the first revision is still current returns the same ID. If the version or contents differ, read the current record and review the 409 conflict. `PUT /api/planning/tasks/{id}` requires the matching ID and current version. The [update handler](../../dotnet/DayByDay.Planning.Business.TaskItem/Commands/UpdateTaskItem/TaskItemsUpdateTaskItemCommandHandler.cs) encrypts the previous revision under a separate history context and returns the ID with HTTP 200.
-5. The Watchdog sends an invalidation through the authenticated `/hub` connection without sending task content. `GET /api/planning/tasks?offset=0&limit=200` uses a minimal projection ordered by creation time and ID with tracking disabled. Each page requires authorization and is decrypted in memory. `GET /api/planning/tasks/{id}/history` returns up to 100 earlier revisions. The [HTTP checks](../../tests/http_checks.py) exercise this flow end to end.
+3. [LocalAccessMiddleware](../../dotnet/DayByDay.Api.Host/Middleware/LocalAccessMiddleware.cs) checks TLS, Host, Origin, the session cookie and the CSRF token for this request. `GET /api/session` supplies `csrf` and the session state. Preserve cookies and send the token as `X-CSRF` on REST writes. Refresh the session state after authentication. Keep real token and cookie values out of client examples.
+4. [GoogleTasksController](../../dotnet/DayByDay.Planning.Business.TaskItem/Controllers/GoogleTasksController.cs) calls [GoogleTasksService](../../dotnet/DayByDay.Planning.Business.TaskItem/Service/GoogleTasksService.cs), which dispatches the [create command](../../dotnet/DayByDay.Planning.Business.TaskItem/Commands/CreateGoogleTask/CreateGoogleTaskCommandHandler.cs). The [Google Tasks adapter](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleTasks.cs) accepts a nonblank title up to 1,024 characters and a description up to 8,192 characters. It maps a [Google task](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks) due date to `DateOnly`. A title edit or completion toggle omits the unchanged date from the Google PATCH, preserving any time set in Google Tasks. Send `null` to clear an existing date.
+5. HTTP 200 returns the Google-assigned ID as a JSON string. Refresh the list after a write. If the response is lost, check Google before retrying. A second creation request can create a duplicate.
+
+### Edit or delete a task
+
+Send `PUT /api/planning/google-tasks/{id}` with the original list ID, the editable fields and the current `etag`. For `DELETE /api/planning/google-tasks/{id}?listId=...`, send the tag in the `If-Match` header. The adapter checks the current record, rejects assigned tasks and forwards `If-Match` to Google on updates and deletes. On HTTP 409, refresh and reconcile the record. The API does not move tasks between lists or change their parent.
+
+The adapter follows Google's [list pages](https://developers.google.com/workspace/tasks/reference/rest/v1/tasklists/list) and [task pages](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/list), including completed, hidden and assigned tasks. Reads fail if they exceed 100 lists, 5,000 tasks or 50 pages per collection. A failed read cannot supply partial totals to the routines.
+
+### Calendar and older installations
+
+The [Calendar adapter](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleCalendar.cs) handles `/api/planning/calendar` independently of Google Tasks. It reads the primary calendar for a bounded date range and time zone. Google expands recurrences. Updates and deletions target the selected occurrence.
+
+The installed app has no local `/api/planning/tasks` or `/api/planning/today` routes. Legacy encrypted records and their history stay in the existing database and backups. The switch to Google neither uploads nor deletes them. The [native harness](../../tests/native.sh) can exercise encrypted task persistence and approvals with synthetic records. Its [fixture guard](../../dotnet/DayByDay.Planning.Business.TaskItem/LocalTaskFixture.cs) requires the dedicated temporary PostgreSQL cluster and configuration outside Docker. Setting `DAY_TEST_LOCAL_TASKS=1` alone is insufficient. The fixture never appears in OpenAPI and rejects retired item kinds.
 
 ## Response contracts
 
 - **Errors.** The [error middleware](../../dotnet/DayByDay.Api.Host/Middleware/ApiErrorHandlingMiddleware.cs) returns stable codes in `errorCode` and `messageError`, with a UUID in `data.correlation`. The [English-language frontend](../../apps/web/src/platform/api.ts) selects its own message by known code and HTTP status. Structural validation uses 400, session rejection 401, origin or CSRF rejection 403, missing records 404, conflicts 409, business rules 422 and rate limiting 429. Unexpected failures return a generic code and correlation ID. Kestrel, SignalR and MCP may return protocol-specific responses.
-- **Queued work.** `POST /api/automation/routines/{id}/run` takes a request ID and `simulate`. `POST /api/operations/backups` queues a backup. Both return HTTP 202 with a correlation UUID. `GET /api/automation/runs` returns up to 100 runs. Approve, reject and cancel are separate actions on the run resource.
+- **Queued work.** `POST /api/automation/routines/{id}/run` takes a request ID and `simulate`. `POST /api/operations/backups` queues a backup. Both return HTTP 202 with a correlation UUID. `GET /api/automation/runs` returns up to 100 runs. Real runs read Google Tasks and save counts in the run summary. They never reschedule tasks. Approving an older local proposal returns HTTP 409.
 - **Vault creation.** `POST /api/session/setup` sets the session cookie and returns the [initial MCP key](../integrations/mcp.md#first-vault-key) once as a JSON string. The setup handler saves the owner envelope and protected grant in one EF Core transaction. Only the cookie carries the session token. `POST /api/session/unlock` still returns a boolean. [WebAuthn](../security/webauthn.md) proof uses its own contract.
 - **Key management.** [DayByDay.Security.Business.McpGrant](../../dotnet/DayByDay.Security.Business.McpGrant) exposes `GET /api/mcp-access` for the current grant and `POST /api/mcp-access` to issue, replace or revoke a key. The write returns a JSON string containing the new key once, or `""` on revocation.
-- **MCP calls.** [DayByDay.Api.Mcp](../../dotnet/DayByDay.Api.Mcp) handles JSON-RPC on `POST /api/mcp`. It requires the Bearer key and an unlocked vault. The adapter calls Planning and Automation services through the same command and query paths as the REST controllers. See the [MCP guide](../integrations/mcp.md) for scopes, arguments and effects.
-- **Optional remote endpoint.** [McpIngress](../../dotnet/DayByDay.Api.Host/Configuration/McpIngress.cs) enables the private HTTP listener only with a configured hostname. It checks the raw target, method, hostname, forwarded protocol, client IP, origin and absence of cookies before dispatch. Only the MCP POST is allowed. The local HTTPS listener rejects forwarded requests. The [tunnel guide](../integrations/cloudflare-tunnel.md) covers routing and trust assumptions.
+- **MCP calls.** [DayByDay.Api.Mcp](../../dotnet/DayByDay.Api.Mcp) handles JSON-RPC on `POST /api/mcp`. It requires the Bearer key and an unlocked vault. The adapter exposes the Vancouver date and scoped automation tools. A Bearer key grants no access to Google records or private run summaries. See the [MCP guide](../integrations/mcp.md) for scopes, arguments and effects.
+- **Optional remote endpoint.** [McpIngress](../../dotnet/DayByDay.Api.Host/Configuration/McpIngress.cs) enables the private HTTP listener only with a configured hostname. It checks the raw target, method, hostname, forwarded protocol, client IP, origin and absence of cookies before dispatch. Only the MCP POST is allowed on the MCP listener. The separate [browser listener](../../dotnet/DayByDay.Api.Host/Configuration/AccessIngress.cs) also requires a configured Cloudflare Access policy and validates the signed application token before handling permitted web routes. The local HTTPS listener rejects forwarded requests. The [tunnel guide](../integrations/cloudflare-tunnel.md) covers routing and trust assumptions.
 
 ## Persistence and installation
 
 All REST controllers, including session and WebAuthn controllers, call services that dispatch commands and queries through MediatR. The features run in one web process. All .NET database access uses EF Core with the Npgsql provider. Each module owns its model, migrations and snapshot in its persistence project.
 
-| EF Core context                                                                                             | Data owned by the module                             | Migration history          |
-| ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | -------------------------- |
-| [PlanningDbContext](../../dotnet/DayByDay.Planning.Common.Persistence/DbContext/PlanningDbContext.cs)       | Tasks, earlier revisions and the notification outbox | `planning.ef_migrations`   |
-| [AutomationDbContext](../../dotnet/DayByDay.Automation.Common.Persistence/DbContext/AutomationDbContext.cs) | Routines and runs                                    | `automation.ef_migrations` |
-| [SecurityDbContext](../../dotnet/DayByDay.Security.Common.Persistence/DbContext/SecurityDbContext.cs)       | Owner envelope, MCP grant and security audit events  | `security.ef_migrations`   |
-| [OperationsDbContext](../../dotnet/DayByDay.Operations.Common.Persistence/DbContext/OperationsDbContext.cs) | Vault lock requests and backup jobs                  | `operations.ef_migrations` |
+| EF Core context                                                                                             | Data owned by the module                                      | Migration history          |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | -------------------------- |
+| [PlanningDbContext](../../dotnet/DayByDay.Planning.Common.Persistence/DbContext/PlanningDbContext.cs)       | Legacy encrypted items, revisions and the notification outbox | `planning.ef_migrations`   |
+| [AutomationDbContext](../../dotnet/DayByDay.Automation.Common.Persistence/DbContext/AutomationDbContext.cs) | Routines and runs                                             | `automation.ef_migrations` |
+| [SecurityDbContext](../../dotnet/DayByDay.Security.Common.Persistence/DbContext/SecurityDbContext.cs)       | Owner envelope, MCP grant and security audit events           | `security.ef_migrations`   |
+| [OperationsDbContext](../../dotnet/DayByDay.Operations.Common.Persistence/DbContext/OperationsDbContext.cs) | Vault lock requests and backup jobs                           | `operations.ef_migrations` |
 
-When a run changes tasks, Planning and Automation share one connection and transaction. Task changes, their outbox entries and the run status commit together. The [scheduler design](../architecture/README.md#scheduling) explains retries and failure handling.
+Google owns current task and calendar records. Automation stores the run status and summary locally. A simulation uses synthetic data. The [scheduler design](../architecture/README.md#scheduling) explains retries and failure handling.
 
 During `./daybyday up`, the installer runs `DatabaseMigrationRunner` from [DayByDay.Tools.Migration](../../dotnet/DayByDay.Tools.Migration) as `migrator`. A PostgreSQL advisory lock and one transaction cover adoption of existing version 1 databases and pending EF migrations across all four schemas. Each schema retains its own `migrations` row with `version = 1` for backup and restore compatibility. After the transaction commits, the separate `permissions` service applies [database grants and the offline rotation function](../../devops/local/docker/permissions.sql) before the web host and backup worker start.
 

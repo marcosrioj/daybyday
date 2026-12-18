@@ -4,14 +4,14 @@ The local Model Context Protocol (MCP) endpoint starts whenever DayByDay runs. U
 
 ## First vault key
 
-When you create a new vault, **Save your MCP key** shows a random key once. Store it in your client's private credential store. It has no automatic expiry and grants only `today:read`, which covers the date and summary counts. It cannot read item text, change records, unlock the vault or approve a proposal.
+When you create a new vault, **Save your MCP key** shows a random key once. Store it in your client's private credential store. It has no automatic expiry and grants only `today:read`, which returns the Vancouver date and marks task counts unavailable. It cannot read Google records, change data or unlock the vault.
 
 DayByDay supports **one active key**. The same key works after restarts and across both endpoints if you configure remote access. Replacing or revoking it invalidates the old key. Restarting, unlocking and upgrading never issue a new key. If you missed the dialog or use an existing vault, open **Settings → MCP access** to replace or generate a key. A revoked key stays revoked.
 
 ## Choose an endpoint
 
 - **Local client.** Use `https://localhost:7443/api/mcp` and [trust the local CA](../operations/README.md#trust-https). No external account or connector is required.
-- **Remote client.** A remote client resolves `localhost` on its own machine. If you choose to enable remote access, follow the [Cloudflare Tunnel guide](cloudflare-tunnel.md) and use the public HTTPS endpoint shown in **Settings → MCP access**. The endpoint is limited to `POST /api/mcp`. Cloudflare can see the key and MCP traffic. The web interface and key management remain local.
+- **Remote client.** A remote client resolves `localhost` on its own machine. If you choose to enable remote access, follow the [Cloudflare Tunnel guide](cloudflare-tunnel.md) and use the public HTTPS endpoint shown in **Settings → MCP access**. The endpoint is limited to `POST /api/mcp`. Cloudflare can see the key and MCP traffic. Key management remains local. The separate browser listener requires its own Cloudflare Access configuration. A Bearer key cannot sign in to the web app.
 
 ## Configure a client
 
@@ -19,7 +19,7 @@ DayByDay supports **one active key**. The same key works after restarts and acro
 2. Unlock the local app and open **Settings → MCP access**. If the initial key or another valid key already covers the required permissions, skip to step 4. For a manual key, select the permissions you need and choose **After 24 hours** (the manual form default), 30, 90 or 365 days, or **No automatic expiry**.
 3. Choose **Generate key** or **Replace key**, review the selected permissions and re-enter the vault passphrase. The **Save your MCP key** dialog shows the key once. Save it directly in the client's private credential store before dismissing the dialog. If the response is lost, replace the key. Keep the secret out of URLs, command arguments, tool arguments, project files, logs and screenshots.
 4. Configure the client using the connection properties below. Keep the browser session cookie, vault passphrase, recovery kit and provider credentials out of the MCP client.
-5. Initialize the client, complete the handshake and call `tools/list`. With `today:read`, call `today_get` with empty arguments, then check `resources/list` and `resources/read` for `daybyday://planning/today`. Compare the date and counts with your sample records. Lock the vault and verify that access stops.
+5. Initialize the client, complete the handshake and call `tools/list`. With `today:read`, call `today_get` with empty arguments, then check `resources/list` and `resources/read` for `daybyday://planning/today`. Check the Vancouver date and confirm that `available` is false. Lock the vault and verify that access stops.
 
 | Connection property | Value                                                                                                                                 |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -34,24 +34,23 @@ The [C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) handles protoco
 
 ## Permission scopes
 
-The [registry](../../dotnet/DayByDay.Api.Mcp/McpAccess.cs) maps 11 tools and one resource to five scopes. Discovery lists only the tools and resources available to the current key. The server checks the scope again on each call. Read and write scopes are independent. If a client must inspect records before editing them, select both scopes for that module. Read access can expose personal notes and history to the client and its configured services. Review the client's data handling before granting access.
+The [registry](../../dotnet/DayByDay.Api.Mcp/McpAccess.cs) exposes seven tools and one resource across three effective scopes in the installed app. Discovery lists only the tools and resources available to the current key. The server checks the scope again on each call. Read and write scopes are independent.
 
-| Scope              | Tool and arguments                                         | Effect                                                                                                                                     |
-| ------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `today:read`       | `today_get()` and the resource `daybyday://planning/today` | Return the Vancouver date, counts of pending and overdue tasks and appointments, and a flag indicating whether the scan reached 200 items. |
-| `planning:read`    | `items_list(offset = 0, limit = 50)`                       | Read tasks, events and notes, including their content. Use a nonnegative offset and a limit of 1 to 200.                                   |
-| `planning:read`    | `item_history(id)`                                         | Read up to 100 earlier revisions of the item.                                                                                              |
-| `planning:write`   | `item_create(item)`, `item_update(item)`                   | Create or update an item using its UUID and the applicable version. Completing a recurring task can create its next occurrence.            |
-| `automation:read`  | `routines_list()`, `routine_preview(cron, zone)`           | Read routine definitions or preview the next five scheduled instants.                                                                      |
-| `automation:read`  | `runs_list()`                                              | Read up to 100 recent runs, including status and available summaries.                                                                      |
-| `automation:write` | `routine_create(routine)`, `routine_update(routine)`       | Create or change a schedule. An enabled routine can run automatically.                                                                     |
-| `automation:write` | `run_request(routineId, id, simulate)`                     | Queue a simulation or a real run. The returned ID identifies the request. Check the run status separately.                                 |
+| Scope              | Tool and arguments                                         | Effect                                                                                                              |
+| ------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `today:read`       | `today_get()` and the resource `daybyday://planning/today` | Return the Vancouver date, `available: false`, null pending and overdue counts and `truncated: false`.              |
+| `automation:read`  | `routines_list()`, `routine_preview(cron, zone)`           | Read routine definitions or preview the next five scheduled instants.                                               |
+| `automation:read`  | `runs_list()`                                              | Read up to 100 recent run statuses. The server returns an empty string in `summary` to protect private information. |
+| `automation:write` | `routine_create(routine)`, `routine_update(routine)`       | Create or change a schedule. An enabled routine can run automatically.                                              |
+| `automation:write` | `run_request(routineId, id, simulate)`                     | Queue a simulation or a real run. The returned ID identifies the request. Check the run status separately.          |
 
-The [MCP adapter](../../dotnet/DayByDay.Api.Mcp) calls the same Planning and Automation services as the REST controllers. Those services dispatch commands and queries through MediatR. The nested `item` and `routine` arguments follow the corresponding create or update request in the [REST contract](../backend/openapi.json). Inspect the client discovery schema for each tool before use.
+The MCP key cannot read or edit Google records. Existing grants may contain `planning:read` or `planning:write`. The server hides and denies `items_list`, `item_history`, `item_create` and `item_update` even with these grants. The [disposable native fixture](../backend/README.md#calendar-and-older-installations) tests these tools only against synthetic local tasks.
+
+The [MCP adapter](../../dotnet/DayByDay.Api.Mcp) dispatches commands and queries through feature services. The nested `routine` argument follows the corresponding create or update request in the [REST contract](../backend/openapi.json). Inspect the client discovery schema for each tool before use.
 
 ## Review a change
 
-A write scope allows the client to make changes without a separate confirmation field. Configure the client's approval policy before granting a write scope. Keep approval and rejection of routine proposals in the [local app](../business/README.md#try-the-three-routines). A real weekly review can create a note directly.
+A write scope allows the client to make changes without a separate confirmation field. Configure the client's approval policy before granting a write scope. Real [routine runs](../business/README.md#try-the-three-routines) read Google Tasks through the owner’s connection and save aggregate counts in the local run history. They leave Google records unchanged. Simulations use sample tasks.
 
 For a read-only scheduling check, grant `automation:read` and call `routine_preview` with these arguments.
 
@@ -62,20 +61,9 @@ For a read-only scheduling check, grant `automation:read` and call `routine_prev
 }
 ```
 
-For an intended write test in a disposable installation, use `planning:write` and call `item_create` with a new UUID. This synthetic example creates an undated task. Check **Inbox** in the web interface.
-
-```json
-{
-  "item": {
-    "id": "20f6b4d7-8cfb-4776-8e20-3a2012076d10",
-    "title": "Review the sample schedule"
-  }
-}
-```
-
 For a new routine, use a fresh UUID, `version: 0`, `nextUtc: []` and `paused: true` while testing. The server calculates future occurrences. For a run, start with `simulate: true`. Keep the same request ID when retrying the same intent. A new ID can queue another run.
 
-Updates replace the full item or routine. Send the current ID and version and preserve the fields you want to keep. After a conflict, refresh and reconcile the record. If a write response is lost, check the web interface or read the current state before retrying.
+Updates replace the full routine. Send the current ID and version and preserve the fields you want to keep. After a conflict, refresh and reconcile the record. If a write response is lost, check the web interface or read the current state before retrying.
 
 ## Replace or revoke a key
 
@@ -93,5 +81,5 @@ The [Security migrations](../../dotnet/DayByDay.Security.Common.Persistence/Migr
 
 - **Access denied.** For HTTP 401, check the vault, header, expiry and most recent key change. For HTTP 403, check the request origin and granted permissions. Refresh discovery after replacing a key. For a remote request, check the [tunnel route and headers](cloudflare-tunnel.md#create-the-named-tunnel-and-route). Keep TLS verification enabled.
 - **Invalid requests.** The server rejects query strings, encoded request bodies, batches, duplicate JSON properties and unknown tool arguments. The body limit is 64 KiB with a maximum JSON depth of 12. The MCP rate limit is 60 requests per minute. Wait for the next window after HTTP 429.
-- **Uncertain outcome.** An HTTP response alone cannot confirm a JSON-RPC operation succeeded. Check the tool result, then verify the current item, routine or run. Keep key material, private content and raw tool results out of diagnostics.
+- **Uncertain outcome.** An HTTP response alone cannot confirm a JSON-RPC operation succeeded. Check the tool result, then verify the current routine or run. Keep key material, private content and raw tool results out of diagnostics.
 - **Audit scope.** The [middleware](../../dotnet/DayByDay.Api.Host/Middleware/LocalAccessMiddleware.cs) records the action and a correlation ID before dispatch and the HTTP status on return. Early denials and individual JSON-RPC errors may have no distinct audit outcome. An interrupted request can leave only a start event.

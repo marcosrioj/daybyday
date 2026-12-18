@@ -6,9 +6,7 @@ import { ContextHint } from "../../shared/ui/controls";
 import { McpDialog } from "../security/mcp-dialogs";
 
 const permissions = [
-  ["today:read", "Today’s counts", "Read the daily summary without item details."],
-  ["planning:read", "Read planning", "View tasks, events, notes and their history."],
-  ["planning:write", "Edit planning", "Create or update tasks, events and notes."],
+  ["today:read", "Daily status", "Reports Google planning data as unavailable."],
   ["automation:read", "Read automation", "View routines, schedule previews and runs."],
   ["automation:write", "Edit automation", "Create or update routines and request runs."],
 ] as const;
@@ -60,7 +58,7 @@ export function GrantEditor({
           <strong>Permissions for the new key</strong>
         </legend>
         <ContextHint>
-          Choose read and write access separately. Only you can approve proposals in the local app.
+          Choose read and write access separately. Google Tasks and Calendar remain private.
         </ContextHint>
         <div className="mcp-permissions">
           {permissions.map(([scope, label, detail]) => (

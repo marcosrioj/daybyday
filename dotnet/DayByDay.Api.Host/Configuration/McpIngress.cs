@@ -9,6 +9,7 @@ namespace DayByDay.Api.Host.Configuration;
 public sealed class McpIngress(string? hostname)
 {
     private const int Port = 8081;
+    public string? Hostname => hostname;
 
     public static McpIngress Configure(WebApplicationBuilder builder)
     {
@@ -31,7 +32,7 @@ public sealed class McpIngress(string? hostname)
             "https://127.0.0.1:7443" => "127.0.0.1",
             _ => throw new InvalidOperationException("Unexpected local HTTPS binding for MCP."),
         };
-        builder.WebHost.UseUrls(local, $"http://{address}:{Port}");
+        builder.WebHost.UseUrls(local, $"http://{address}:{Port}", $"http://{address}:{AccessIngress.Port}");
         return new McpIngress(host);
     }
 

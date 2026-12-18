@@ -11,6 +11,7 @@ public sealed class TaskItemsGetTaskItemHistoryQueryHandler(PlanningDbContext db
 {
     public async Task<TaskItemDto[]> Handle(TaskItemsGetTaskItemHistoryQuery query, CancellationToken ct)
     {
+        LocalTaskFixture.RequireEnabled();
         var rows = await dbContext
             .History.AsNoTracking()
             .Where(item => item.Id == query.Id)
@@ -22,6 +23,7 @@ public sealed class TaskItemsGetTaskItemHistoryQueryHandler(PlanningDbContext db
         return rows.Select(row =>
                 vault.Decrypt<TaskItemDto>($"history/{query.Id}/{row.Version}", row.Payload)
             )
+            .Where(item => item.Kind == "task")
             .ToArray();
     }
 }

@@ -2,9 +2,9 @@
 
 By default DayByDay runs three long-lived containers. The web interface and API share Kestrel's HTTPS listener on port 8443, published on `127.0.0.1:7443`. [PostgreSQL](#connect-to-postgresql-with-dbeaver) listens on the same computer through `127.0.0.1:5432` and `127.0.0.1:15432`. The backup worker publishes no ports.
 
-All three services share the internal `local` network. During normal operation the app and PostgreSQL also use separate [Docker bridges](https://github.com/moby/moby/blob/master/daemon/libnetwork/drivers/bridge/bridge_linux.go), `web` and `db` respectively, to publish on IPv4 loopback. Both bridges disable outbound IP masquerading. **There is no general outbound firewall.** Addresses on the network itself or reachable through host routes may still be accessible. The web host excludes the provider module and external HTTP clients. Provider tools run separately on demand.
+All three services share the internal `local` network. The app also uses a `web` bridge with outbound access for Google and Cloudflare signing keys. PostgreSQL uses a separate `db` bridge without outbound masquerading. Both publish only on IPv4 loopback. The app has a dedicated writable bind at `/run/google` for encrypted OAuth credentials. Its machine files and backups remain read-only. The installer creates the private `google` directory under the installation folder on first start or upgrade.
 
-The optional [Cloudflare Tunnel](../integrations/cloudflare-tunnel.md) adds a fourth container for remote MCP clients. Its [Compose overlay](../../devops/local/docker/compose.tunnel.yml) gives the connector an outbound network and an internal network shared with the app. It publishes no additional host port. Keep the web interface and administration on local HTTPS. Before enabling the connector, review the data visible to Cloudflare and the trust placed in account administrators.
+The optional [Cloudflare Tunnel](../integrations/cloudflare-tunnel.md) adds a connector with its own outbound network. It reaches the private MCP listener on port 8081 and the separately authorized web listener on port 8082. Neither port is published to the host.
 
 The [automated drill](../../devops/local/docker/test-compose.py) on Docker Desktop for Linux included a restore after moving the local kit. Review the [test results and limits](../verification.md) before adding personal data.
 
@@ -54,6 +54,7 @@ Use a private terminal. At an interactive folder prompt, type an absolute path o
 | [Setup code and recovery key](#setup-code-and-recovery-key) | `0` or Return to keep both, `1` for a new code, `2` for a new kit and code                                        | Both replacements require confirmation before vault creation.                                         |
 | Recovery kit folder (existing)                              | The folder containing `recovery.dby` or an [older kit](#encrypt-an-existing-kit)                                  | DayByDay asks for the kit passphrase when it reads an encrypted kit.                                  |
 | `show-key`                                                  | Unlock the kit at the hidden prompt                                                                               | Verifies the key against the installation and displays it for the **Vault recovery key** field.       |
+| `setup.sh --cloudflare` on first configuration              | Public hostname and hidden tunnel token                                                                           | Creates one Compose connector after local HTTPS is ready.                                             |
 | `tunnel configure`                                          | The [Cloudflare Tunnel token](../integrations/cloudflare-tunnel.md#connect-the-installation) at the hidden prompt | Saves the local connector settings. Keep your MCP client key separate.                                |
 | `restore --promote`                                         | Unlock the original kit, confirm the full backup ID and choose separate passphrases for the new vault and kit     | [Promotes a backup](recovery.md#move-to-another-machine-or-promote-a-backup) into a new installation. |
 | `rotate-key`                                                | Unlock the kit for the restore drill and enter your current vault passphrase when asked                           | [Rotates the data key](recovery.md#rotate-the-data-key-offline) and revokes the MCP key.              |
@@ -220,11 +221,15 @@ Disconnect all database clients before upgrades, migration or [key rotation](rec
 
 **Port already in use.** Run `./daybyday doctor` and check `./daybyday status` for an existing installation. Check `docker ps` for another container. On Linux, `ss -ltnp` lists listening TCP sockets. On macOS, use `lsof -nP -iTCP -sTCP:LISTEN`. If an unrelated service occupies either database port, move or stop it only if you manage it, then retry startup. Both ports must be available even when DBeaver uses just one. Keep the database volume and credentials intact.
 
+### Docker connector for remote access
+
+For a new named tunnel, run `./setup.sh --cloudflare` and enter the hostname and hidden token when asked. For an existing connector, use `./setup.sh`. Both paths use the same Compose service. The launcher leaves host Cloudflare services alone. [Resolve a duplicate Linux service](../integrations/cloudflare-tunnel.md#resolve-intermittent-502-errors-with-two-connectors) before testing the [web route](../integrations/cloudflare-tunnel.md#point-the-tunnel-at-the-web-interface). The installer does not create a Cloudflare account, DNS record, tunnel in the dashboard or Access application.
+
 ### Optional remote MCP
 
 Local MCP always starts with the app. Startup and `./daybyday status` check the local authentication challenge without sending a key. An endpoint can be running even when the vault is locked or the owner has revoked the key.
 
-The local application needs no tunnel. A remote client can use a persistent [named Cloudflare Tunnel](../integrations/cloudflare-tunnel.md) for `POST /api/mcp` only. Configure the route and token from a private terminal, then run `./daybyday tunnel status` to check the endpoint and connector health. A configured connector restarts with `./daybyday up`. After a restart, unlock the vault locally to resume MCP access.
+The local application needs no tunnel. Use the [MCP route](../integrations/cloudflare-tunnel.md#connect-the-installation) for a remote MCP client or the [Access-protected site](../integrations/cloudflare-tunnel.md#protect-the-web-interface) for a browser. These services use different private ports.
 
 Run `./daybyday tunnel disable` to stop the connector and remove its saved token and hostname. Then run `./daybyday down` and `./daybyday up` to remove the private listener and network. The [shutdown and revocation guide](../integrations/cloudflare-tunnel.md#disable-replace-or-recover-access) explains how to remove the Cloudflare route and separately revoke the MCP key.
 
@@ -242,7 +247,17 @@ openssl x509 -in "${DAY_HOME:-$HOME/.local/share/daybyday}/app/ca.crt" -fingerpr
 
 Make a backup and complete a restore drill before changing versions. Keep the previous revision, images and configuration. The [Dockerfiles](../../devops/local/docker/) pin multi-architecture image indexes by digest. Recheck the indexes, target architectures and age hashes on upgrade. The base image supplies the Python and OpenSSL helper packages through apt without a frozen snapshot.
 
-After updating the code, run `./daybyday down`, `./daybyday build`, then `./daybyday up`. Run the diagnostics and check the sample task. Upgrading from the original single-purpose MCP integration revokes its old key. To reconnect a client, review the [MCP scopes](../integrations/mcp.md#permission-scopes) and issue a new key under **Settings → MCP access**.
+After updating the checkout, keep the existing installation user and configuration folder. Run the guided update from the repository root.
+
+```sh
+./setup.sh
+./daybyday status
+./daybyday tunnel status
+```
+
+Confirm **Publish this release and restart the running services?** when ready for a brief interruption. The installer builds the release before stopping the running services. It reuses the existing installation, data volume and configured tunnel. If the installer unexpectedly offers to initialize a new database, stop and verify the configuration folder and Docker context. Open [local HTTPS](https://localhost:7443/) and unlock again. For a remote browser, check the [Access application and route](../integrations/cloudflare-tunnel.md#protect-the-web-interface).
+
+The manual update sequence is `./daybyday down`, `./daybyday build`, then `./daybyday up`. Use one update method per release. Run the diagnostics and check a sample routine. [Connect Google](../integrations/google-calendar.md) in the local interface. Earlier encrypted planning records remain available for recovery of the previous release. DayByDay does not automatically export them to Google. Upgrading from the original single-purpose MCP integration revokes its old key. To reconnect a client, review the [MCP scopes](../integrations/mcp.md#permission-scopes) and issue a new key under **Settings → MCP access**.
 
 The `up` command applies EF migrations to all four schemas in one transaction. The separate `permissions` service then applies [grants and the offline key rotation function](../../devops/local/docker/permissions.sql). Both steps must succeed before the app and backup worker start. Both `up` and `migrate` require those services to be stopped. Use `./daybyday status` to check an already running installation. To run the two upgrade steps separately from startup, use `./daybyday migrate` after the build. See the [migration tool guide](../backend/tools/migration-tool.md) for the EF workflow and schema ownership.
 

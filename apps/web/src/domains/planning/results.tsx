@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Rows, type PlanningProps } from "./rows";
+import { Rows, type ResultsProps } from "./rows";
 
 const pageSize = 25;
 
 // Page through the filtered results in memory. Search text stays out of URLs.
-export function Results({ items, open, today }: PlanningProps) {
+export function Results({ items, open, today }: ResultsProps) {
   const [page, setPage] = useState(1);
   const container = useRef<HTMLDivElement>(null);
   const pages = Math.ceil(items.length / pageSize);

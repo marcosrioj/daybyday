@@ -9,9 +9,9 @@ import { ScheduleEditor } from "./schedule-editor";
 export { Runs } from "./runs";
 
 const purposes: Record<Routine["kind"], string> = {
-  plan: "Counts tasks due by today and checks for overlapping events.",
-  review: "Proposes new deadlines. Applying the changes requires approval.",
-  weekly: "Creates a note with the weekly summary.",
+  plan: "Counts tasks due by today, including overdue tasks.",
+  review: "Counts overdue Google Tasks without changing due dates.",
+  weekly: "Saves a weekly task summary in Runs.",
 };
 
 function Template({

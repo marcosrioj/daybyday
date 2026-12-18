@@ -4,7 +4,7 @@ import { useLocale } from "../../providers/preferences";
 import { useVault, useWrite } from "../../providers/vault";
 import { ListLayout } from "../../shared/layout/page-layouts";
 import type { Routine, Run } from "../../shared/types/contracts";
-import { ConfirmAction, ContextHint, SearchField, State, Status } from "../../shared/ui/controls";
+import { ContextHint, SearchField, State, Status } from "../../shared/ui/controls";
 
 function Execution({ run, name }: { run: Run; name?: string }) {
   const { stamp } = useLocale();
@@ -30,16 +30,8 @@ function Execution({ run, name }: { run: Run; name?: string }) {
         </small>
         {run.status === "waiting_for_approval" && (
           <>
-            <ContextHint>
-              Review deadlines before authorizing. The proposal expires after one hour.
-            </ContextHint>
+            <ContextHint>This older proposal cannot be applied to Google Tasks.</ContextHint>
             <div className="actions mt-3">
-              <ConfirmAction
-                title="Approve"
-                description={<div className="summary">{run.summary}</div>}
-                busy={busy}
-                commit={() => void write(() => api.decide(run, "approve"))}
-              />
               <button disabled={busy} onClick={() => void write(() => api.decide(run, "reject"))}>
                 Reject
               </button>

@@ -39,6 +39,7 @@ public sealed class TaskItemsCreateTaskItemCommandHandler(
             throw new ApiErrorException("invalid_item");
         }
 
+        LocalTaskFixture.RequireEnabled();
         var first = content with { Version = 1 };
         var existing = await dbContext
             .Items.AsNoTracking()

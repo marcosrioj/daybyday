@@ -16,6 +16,8 @@
     <ProjectReference Include="../DayByDay.Tools.Migration/DayByDay.Tools.Migration.csproj" />
     <ProjectReference Include="../DayByDay.Tools.Maintenance/DayByDay.Tools.Maintenance.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <ProjectReference Include="../DayByDay.Api.Mcp/DayByDay.Api.Mcp.csproj" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Npgsql" />

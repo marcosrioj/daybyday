@@ -2,6 +2,7 @@ using DayByDay.Automation.Business.Run.Abstractions;
 using DayByDay.Automation.Common.Domain.BusinessRules.Run;
 using DayByDay.Automation.Common.Persistence.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Planning.Business.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Common.Persistence.Abstractions;
 using MediatR;
@@ -19,6 +20,11 @@ internal sealed class RunsApproveRunCommandHandler(
 {
     public async Task<bool> Handle(RunsApproveRunCommand command, CancellationToken ct)
     {
+        if (!LocalTaskFixture.Enabled)
+        {
+            // A proposal signed for a retired local task never authorizes a Google write.
+            throw ApiErrorException.Conflict;
+        }
         await using var tx = await transactions.Begin(ct);
         await planningTransaction.Join(tx, ct);
         var run = await runs.Get(command.Id, ct);

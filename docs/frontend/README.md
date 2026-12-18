@@ -1,32 +1,32 @@
 # DayByDay web interface
 
-The HTTPS host serves the [frontend build](../../apps/web/), REST endpoints and SignalR from the same origin. The frontend uses local assets and has no external sign-in, analytics, CDN or service worker. Daily planning works without an internet connection while the local services and PostgreSQL are running.
+The HTTPS host serves the [frontend build](../../apps/web/), REST endpoints and SignalR from the same origin. The host reads and writes Google Tasks and Google Calendar with an owner-authorized Google connection. It keeps provider tokens out of the browser. The interface uses local fonts and scripts.
 
 ## First use
 
-1. Follow the [installation guide](../operations/README.md) and open the trusted local HTTPS address. Under **Create my vault**, enter the setup code and the recovery key from [`show-key`](../../README.md#create-my-vault). Enter the kit passphrase only in the terminal. Before registration, you can [generate a new code or recovery kit](../operations/README.md#setup-code-and-recovery-key). Choose a unique vault passphrase of 16 to 256 characters with at least six distinct characters. Repeat it and select **Create and open**. **Save your MCP key** shows the new [counts-only key](../integrations/mcp.md#first-vault-key) once. It has no automatic expiry. Replace or revoke it under **Settings → MCP access**.
-2. On **Today**, select **Check backup folder**. Verify the host path, choose **Back up now** and wait for completion. Select **Rehearse recovery**, choose the backup and follow the [recovery procedure](../operations/recovery.md) to check the signature and test a restore in the terminal. The browser never receives the age identity. The backup status tracks creation separately from verification and restoration.
-3. Return to **Today**, enter a title in **Add a task…** and press Enter. This creates a task for the displayed day. **Inbox** creates an undated task. Select the title to edit details, add an optional time or inspect **Version history**. Under **Tasks**, filter by list or state. The circle completes or reopens a task. After changing completion or deferring a non-recurring task, you have ten seconds to select **Undo**.
-4. Open **Calendar** to create local events. Leave the time empty for an all-day event. From a task, **Block time** copies its title into a new event for you to review and save. Subsequent changes are independent. Editing a recurring event affects the entire series. The server advances a recurring task on its first completion. Archive the active task to stop the recurrence.
-5. In **Routines**, choose **Simulate** and review the result in **Runs**. Edit a routine to set the frequency, time and time zone or enter a cron expression. Use **Preview next five times** before enabling the routine. **Run now** asks for confirmation. Review proposed deadlines under **Runs → Awaiting approval** before approving them.
-6. In **Settings**, choose **System**, **Light** or **Dark** above the tabs. Set the display time zone under **Preferences** and the idle timeout under **Security**. The lock button closes the vault in every tab. Host processes keep running. **Integrations** describes optional terminal checks and leaves provider accounts disconnected.
-7. For an optional MCP client, open **Settings → MCP access**. Choose just the [permissions](../integrations/mcp.md#permission-scopes) the client needs and an expiry. Re-enter the vault passphrase to generate, replace or revoke the single active key. Save a new key in the client's private credential store when it appears. You cannot display it again. Keep routine approval and rejection in the web interface.
-8. Under **Connect an MCP client**, use **Local endpoint** for this computer. For remote access, review the [Cloudflare Tunnel guide](../integrations/cloudflare-tunnel.md) before following the setup hint. Once configured, the panel shows the public MCP URL. Check connector health in the terminal. Unlock the vault and manage keys only in the local app.
+1. Follow the [installation guide](../operations/README.md) and open the trusted local HTTPS address. Under **Create my vault**, enter the setup code and the recovery key from [`show-key`](../../README.md#create-my-vault). Enter the kit passphrase only in the terminal. Before registration, you can [generate a new code or recovery kit](../operations/README.md#setup-code-and-recovery-key). Choose a unique vault passphrase of 16 to 256 characters with at least six distinct characters. Repeat it and select **Create and open**. **Save your MCP key** shows the new [daily status key](../integrations/mcp.md#first-vault-key) once. It has no automatic expiry. Replace or revoke it under **Settings → MCP access**.
+2. In **Settings → Backups**, check the backup folder and follow the [recovery procedure](../operations/recovery.md). DayByDay backups contain local vault state. They cannot restore a deleted Google event or task.
+3. From [localhost](https://localhost:7443/), open **Settings → Integrations** and [connect Google Tasks and Calendar](../integrations/google-calendar.md). Choose a task list and add a task. Use the circle to complete or reopen it. Google Tasks stores the due date without a time.
+4. Open **Calendar** to browse your primary Google calendar. Add a timed or all-day event. When you edit an expanded recurring event, only that occurrence changes. Confirm deletions carefully. Google is the system of record.
+5. In **Routines**, choose **Simulate** and review the result in **Runs**. Live runs summarize Google Tasks. Review the [daily workflow](../business/README.md) before enabling schedules.
+6. In **Settings**, choose **System**, **Light** or **Dark** above the tabs. Set the display time zone under **Preferences** and the idle timeout under **Security**. The lock button closes the vault in every tab.
+7. On localhost, **Settings → MCP access** manages [client permissions](../integrations/mcp.md#permission-scopes). A client key does not grant access to your Google records.
+8. To open the planning interface remotely, follow [Cloudflare Access](../integrations/cloudflare-tunnel.md#protect-the-web-interface). Account linking, credentials and backup controls require localhost.
 
 ## Workspace and themes
 
 The vault screen pairs the form with a [calendar illustration](../../apps/web/src/shared/ui/planner-blueprint.tsx) on wide screens. After unlock, the sidebar keeps the current page, search, notifications and lock controls together. At 860 px and below, **Menu** opens the page list. Search, notifications and lock remain in the top bar. Escape closes the menu and returns focus to its button.
 
-- **Today** shows due, overdue and high-priority tasks alongside today's calendar and routines. Text labels identify conflicts, deadlines and priority. Open **Calendar** to switch between a 30-day list, a single day and a week.
-- Press Ctrl + K or Command + K to search. Search text stays out of the URL. **Inbox**, **Tasks**, **Notes** and search show up to 25 results at a time. Changing the filter returns to the first page. **Load more for search and calendar** fetches another batch of records.
+- **Today** shows Google Tasks due today or overdue alongside Google Calendar events and routines. **Calendar** offers a 30-day list, a single day and a week.
+- Press Ctrl + K or Command + K to search the records loaded into the browser. Search text stays out of the URL.
 - **Runs** combines a local text filter with approval status. Check a routine's next five occurrences again after changing its schedule. In **Settings**, copy an endpoint or command with its copy button. If clipboard access fails, select the displayed text and copy it manually.
 - **System** follows the browser colour scheme. **Light** and **Dark** override it for this browser, including on the locked screen. The [local startup script](../../apps/web/public/theme.js) applies a saved choice before the interface renders. With storage disabled, a selection lasts for the current page.
 
 ## Implementation and maintenance
 
 - [src/app](../../apps/web/src/app/) binds navigation to the session. [src/domains](../../apps/web/src/domains/) contains security, planning, automation and settings. [src/providers](../../apps/web/src/providers/) manages preferences, queries and session lifecycle. [src/shared](../../apps/web/src/shared/) contains layouts, controls, constants, types, date helpers and real-time invalidation.
-- Follow task creation from `Capture` in [rows.tsx](../../apps/web/src/domains/planning/rows.tsx) through `createItem` in [items.ts](../../apps/web/src/domains/planning/items.ts) and `saveItem` in the [HTTP client](../../apps/web/src/platform/api.ts). Retries reuse the draft UUID until the title changes. POST creates the first version. PUT requires the version read by the client. The write returns an ID. TanStack Query refreshes the record through a separate read. On HTTP 409, refresh and review the conflict.
-- SignalR notifications invalidate queries without sending titles or note text. The HTTP read supplies the current state. Search runs locally over loaded pages of 200 items, including notes and descriptions. Select **Load more for search and calendar** before looking for older records. The calendar and task list also depend on loaded pages.
+- Follow task creation from `Capture` in [rows.tsx](../../apps/web/src/domains/planning/rows.tsx) to `saveItem` in the [HTTP client](../../apps/web/src/platform/api.ts). Verify the result in Google before retrying an interrupted create operation.
+- The application keeps provider results in the unlocked query cache and refreshes them from Google. SignalR invalidates local service data. The app has no offline queue or local fallback for Google writes.
 - Write visible text, accessible names, errors and test fixtures in English. Map stable API error codes to safe messages in the HTTP client. Keep server diagnostics out of the UI. Render private content as text and preserve it in the language entered by its owner.
 - The [preferences provider](../../apps/web/src/providers/preferences.tsx) uses `react-intl` with Canadian English (`en-CA`) for dates, times and numbers. The default time zone is `America/Vancouver`. Each routine has its own time zone. The browser stores `dbd.zone` and an explicit `dbd.theme` override. Choosing **System** removes the override. The provider ignores and removes the obsolete `dbd.locale` preference.
 - Locking clears the query cache, unmounts forms, closes connections and aborts requests. A hidden tab shields private content until it can recheck the session. Browsers and garbage collectors cannot guarantee physical memory erasure. If the web interface cannot confirm a server lock, check the host and run `./daybyday lock` locally.
@@ -36,6 +36,27 @@ The vault screen pairs the form with a [calendar illustration](../../apps/web/sr
 - MrPresetsBuilder2 `82ee55de1e1a12f3c081005c8fcc979818953eb3` supplied the layout and control patterns. The review covered `apps/web/app/globals.css`, `page.tsx`, `shared.tsx`, `Settings.tsx`, `theme.ts` and `Pedal.tsx`. The [navigation](../../apps/web/src/app/navigation.tsx), [controls](../../apps/web/src/css/controls.css), filters, tabs and compact status labels use those patterns for planning and vault actions.
 - DayByDay keeps its golden sunrise and [Rubik](../../apps/web/public/Rubik-OFL.txt) wordmark. The [design tokens](../../apps/web/src/css/app.css) combine dark green text, blue actions, [Sora](../../apps/web/public/Sora-OFL.txt) headings and [Manrope](../../apps/web/public/Manrope-OFL.txt) body text. The application bundles the fonts and Lucide icons locally.
 - Querify `c4b753f77641529bdbc0c8c40de36fb7c1dbaabd` informed [page layouts](../../apps/web/src/shared/layout/page-layouts.tsx), first-use guidance and display preferences. Marcos Lima `fc17d2300182d43e825e6263256b075e0c3d27fd` informed the original typography, gold accents and mobile navigation.
+
+## Debug the frontend
+
+Use Node 24.15.0 and npm 11.12.1. From the repository root, install dependencies once and again after a lockfile change. Start the local demo with the last command.
+
+```sh
+cd apps/web
+npm ci --strict-peer-deps
+npm run dev
+```
+
+From the root you can also start it with `npm --prefix apps/web run dev`. Open [the local demo](http://127.0.0.1:5173/) and look for the **Local UI demo** banner. Port 5173 must be free. Stop Vite with Ctrl + C.
+
+Use only sample content. Each page starts unlocked with a sample task. You can edit sample tasks and events without a Google account. Reloading resets the records and reopens the demo after a lock. Display preferences can persist in the browser. The [demo transport](../../apps/web/dev/demo.ts) keeps records in memory and rejects unsupported actions. Authentication, backup jobs, scheduled runs, SignalR and external integrations need a real host. The [development configuration](../../apps/web/dev/vite.config.ts) runs separately from the production build.
+
+For a breakpoint, open `apps/web` in your editor and find `const draft` in the `Capture` form's `submit` function in [rows.tsx](../../apps/web/src/domains/planning/rows.tsx). Start the browser debugger and add a task on **Today**.
+
+- In [VS Code](https://code.visualstudio.com/docs/nodejs/browser-debugging), run **Debug: Open Link** and enter the demo URL.
+- In [Rider](https://www.jetbrains.com/help/rider/Debugging_JavaScript_in_Chrome.html), create a **JavaScript Debug** configuration for the same URL in a Chromium browser.
+
+The demo cannot trigger C# breakpoints. Use the [isolated .NET host](../execution-guide.md#debug-the-net-projects) to trace a real task creation request.
 
 ## Local verification
 

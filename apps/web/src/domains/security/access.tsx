@@ -1,3 +1,4 @@
+import { localInterface } from "../../shared/constants/app";
 import { useState, useEffect, useRef, type FormEvent } from "react";
 import { ArrowRight, LockKeyhole, Monitor } from "lucide-react";
 import type { Session } from "../../shared/types/contracts";
@@ -70,6 +71,12 @@ export function Access({
       setBusy(false);
     }
   }
+  if (setup && !localInterface)
+    return (
+      <main className="entry">
+        <p>Create your vault on the host computer first.</p>
+      </main>
+    );
   return (
     <main className={setup ? "access setup" : "access"}>
       <div className="access-content">
@@ -82,7 +89,7 @@ export function Access({
           <p>
             {setup
               ? "Enter the setup code from your terminal."
-              : "Enter your passphrase to open your calendar, tasks and notes."}
+              : "Enter your passphrase to open your tasks, calendar and routines."}
           </p>
           <form id="access" className="stack" onSubmit={submit} autoComplete="off">
             {setup && (
@@ -132,8 +139,8 @@ export function Access({
                   <input type="password" name="confirm" autoComplete="new-password" required />
                 </label>
                 <ContextHint>
-                  Creating your vault also issues a read-only MCP key for today’s counts. It stays
-                  valid until you replace or revoke it.
+                  Creating your vault also issues a read-only MCP key. It stays valid until you
+                  replace or revoke it.
                 </ContextHint>
               </>
             )}

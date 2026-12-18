@@ -1,4 +1,4 @@
-# The CLI adds this overlay only for the optional, remotely managed MCP tunnel.
+# The optional connector can reach the private MCP and Access-protected web listeners.
 services:
   app:
     networks: [mcp]

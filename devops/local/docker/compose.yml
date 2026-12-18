@@ -111,6 +111,7 @@ services:
       <<: *pg
       PGUSER: dayapp
       DAY_MCP_HOSTNAME: ""
+      DAY_GOOGLE_DIR: /run/google
       ASPNETCORE_URLS: https://+:8443
       ASPNETCORE_Kestrel__Certificates__Default__Path: /run/day/tls.crt
       ASPNETCORE_Kestrel__Certificates__Default__KeyPath: /run/day/tls.key
@@ -121,6 +122,10 @@ services:
         source: "${DAY_HOME}/app"
         target: /run/day
         read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: "${DAY_HOME}/google"
+        target: /run/google
         bind: { create_host_path: false }
       - type: bind
         source: "${DAY_BACKUPS}"
@@ -170,11 +175,15 @@ services:
 networks:
   local:
     internal: true
-  web: &loopback
+  web:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"
+      com.docker.network.bridge.enable_ip_masquerade: "true"
+  db:
     driver: bridge
     driver_opts:
       com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"
       com.docker.network.bridge.enable_ip_masquerade: "false"
-  db: *loopback
 volumes:
   pgdata:

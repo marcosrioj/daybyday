@@ -8,7 +8,7 @@ public static class TaskRules
         item.Id != Guid.Empty
         && HasValidText(item)
         && item.Priority is >= 0 and <= 3
-        && item.Kind is "task" or "event" or "note"
+        && item.Kind == "task"
         && HasValidSchedule(item);
 
     private static bool HasValidText(TaskItemContent item) =>
@@ -20,7 +20,6 @@ public static class TaskRules
 
     private static bool HasValidSchedule(TaskItemContent item) =>
         item.Recurrence is "none" or "daily" or "weekly" or "monthly"
-        && (item.Kind != "event" || item.StartUtc != null || item.DueDate != null)
         && (item.EndUtc == null || item.StartUtc < item.EndUtc);
 
     public static TaskItemContent? Next(TaskItemContent original, TaskItemContent item)
@@ -53,9 +52,4 @@ public static class TaskRules
             Version = 1,
         };
     }
-
-    public static DateOnly? LocalDate(DateTimeOffset? startUtc, DateOnly? dueDate, TimeZoneInfo zone) =>
-        startUtc is { } instant
-            ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, zone).DateTime)
-            : dueDate;
 }

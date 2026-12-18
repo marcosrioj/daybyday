@@ -39,7 +39,7 @@ try {
     await page.getByRole("button", { name: "Open vault" }).click();
     const body = (await submitted).postDataJSON();
     expect(Boolean(body.assertion)).toBe(factor);
-    await expect(page.getByLabel("New task", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
   };
   const configure = async (enabled) => {
     await page.getByRole("navigation").getByRole("button", { name: "Settings" }).click();

@@ -1,244 +1,139 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { Archive, ArchiveRestore, CalendarPlus, Save } from "lucide-react";
-import { asInstant, local, when, dayOf } from "../../shared/lib/time";
-import { Dialog, ContextHint, State } from "../../shared/ui/controls";
+import { useState, type FormEvent } from "react";
+import { CalendarPlus, Save, Trash2 } from "lucide-react";
+import { Dialog, ContextHint } from "../../shared/ui/controls";
 import { useWrite } from "../../providers/vault";
-import { useLocale } from "../../providers/preferences";
-import type { Item } from "../../shared/types/contracts";
-import { label, createItem } from "./items";
+import type { Entry, Item, TaskList } from "../../shared/types/contracts";
+import { newEvent } from "./calendar";
+import { EventEditor } from "./event-editor";
+import { useCalendar } from "./google-calendar";
 
-const fields = z.object({
-  title: z.string().trim().min(1).max(240),
-  description: z.string().max(10000),
-  listName: z.string().max(80),
-  tags: z.string().max(256),
-  priority: z.number().int().min(0).max(3),
-  date: z.string(),
-  start: z.string(),
-  end: z.string(),
-  endDate: z.string(),
-  recurrence: z.enum(["none", "daily", "weekly", "monthly"]),
-});
-type Fields = z.infer<typeof fields>;
-export function Editor({
-  item,
-  open,
-  today,
-  lists,
-}: {
-  item: Item;
-  open: (item: Item | null) => void;
+type EditorProps = {
+  open: (item: Entry | null) => void;
   today: string;
-  lists: string[];
-}) {
+  lists: TaskList[];
+};
+
+export function Editor({ item, ...props }: EditorProps & { item: Entry }) {
+  if (item.kind === "event") return <EventEditor item={item} close={() => props.open(null)} />;
+  return <TaskEditor item={item} {...props} />;
+}
+
+function TaskEditor({ item, open, today, lists }: EditorProps & { item: Item }) {
   const { api, busy, error, write } = useWrite();
-  const { zone } = useLocale();
-  const [history, setHistory] = useState(false);
-  const versions = useQuery({
-    queryKey: ["history", item.id],
-    queryFn: () => api.history(item.id),
-    enabled: history,
-  });
+  const calendar = useCalendar(today, 1);
+  const [deleting, setDeleting] = useState(false);
+  const [title, setTitle] = useState(item.title);
   const close = () => open(null);
-  const time = (iso: string | null) =>
-    iso ? local(iso, zone).toPlainTime().toString({ smallestUnit: "minute" }) : "";
-  const event = item.kind === "event";
-  const task = item.kind === "task";
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-    setError,
-    watch,
-  } = useForm<Fields>({
-    resolver: zodResolver(fields),
-    defaultValues: {
-      title: item.title,
-      description: item.description,
-      listName: item.listName,
-      tags: item.tags,
-      priority: item.priority,
-      recurrence: item.recurrence,
-      date: when(item, zone) ?? "",
-      start: time(item.startUtc),
-      end: time(item.endUtc),
-      endDate: item.endUtc ? dayOf(item.endUtc, zone) : "",
-    },
-  });
-  const timed = Boolean(watch("start"));
-  function save(data: Fields) {
-    const { date, start, end, endDate, ...rest } = data;
-    let startUtc = null,
-      endUtc = null;
-    if (start) {
-      try {
-        startUtc = asInstant(date, start, zone);
-        if (event) {
-          endUtc = asInstant(endDate || date, end, zone);
-          if (Date.parse(endUtc) <= Date.parse(startUtc)) throw new RangeError();
-        }
-      } catch {
-        setError("start", {
-          message: "Check the duration and avoid repeated or missing times in this zone.",
-        });
-        return;
-      }
-    }
-    void write(
-      () =>
-        api.saveItem({
-          ...item,
-          ...rest,
-          dueDate: date || null,
-          startUtc,
-          endUtc,
-        }),
-      close,
-    );
-  }
-  function toggleArchive() {
-    void write(() => api.saveItem({ ...item, archived: !item.archived }), close);
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (deleting || busy || item.readOnly || !title.trim()) return;
+    const data = new FormData(event.currentTarget);
+    const draft = {
+      ...item,
+      title: title.trim(),
+      description: String(data.get("description")),
+      listId: item.id ? item.listId : String(data.get("listId")),
+      dueDate: String(data.get("date")) || null,
+    };
+    void write(() => api.saveItem(draft), close);
   }
   return (
-    <Dialog title={label(item.kind)} close={close}>
-      <form className="stack" onSubmit={handleSubmit(save)} autoComplete="off">
+    <Dialog title="Google task" close={close}>
+      <form className="stack" onSubmit={save} autoComplete="off">
         <label>
           Title
-          <input data-focus {...register("title")} maxLength={240} required />
+          <input
+            data-focus
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            maxLength={1024}
+            required
+            readOnly={item.readOnly}
+          />
         </label>
         <label>
-          Content
-          <textarea {...register("description")} rows={4} maxLength={10000} />
+          Description
+          <textarea
+            name="description"
+            defaultValue={item.description}
+            rows={4}
+            maxLength={8192}
+            readOnly={item.readOnly}
+          />
         </label>
         <div className="pair">
           <label>
             List
-            <input {...register("listName")} maxLength={80} list="lists" placeholder="Inbox" />
+            <select name="listId" defaultValue={item.listId} disabled={!!item.id} required>
+              {lists.map((list) => (
+                <option key={list.id} value={list.id}>
+                  {list.title}
+                </option>
+              ))}
+            </select>
           </label>
-          <datalist id="lists">
-            {lists.map((value) => (
-              <option key={value} value={value} />
-            ))}
-          </datalist>
           <label>
-            Tags
-            <input {...register("tags")} maxLength={256} placeholder="Separate with commas" />
+            Due date
+            <input
+              type="date"
+              name="date"
+              defaultValue={item.dueDate ?? ""}
+              readOnly={item.readOnly}
+            />
           </label>
         </div>
-        {item.kind !== "note" && (
-          <>
-            <div className="pair">
-              <label>
-                {event ? "Date" : "Due date"}
-                <input
-                  type="date"
-                  {...register("date")}
-                  required={event || timed || watch("recurrence") !== "none"}
-                />
-              </label>
-              <label>
-                Optional time
-                <input type="time" {...register("start")} />
-              </label>
-              {event && timed && (
-                <>
-                  <label>
-                    End date
-                    <input type="date" {...register("endDate")} />
-                  </label>
-                  <label>
-                    End
-                    <input type="time" {...register("end")} required />
-                  </label>
-                </>
-              )}
-              <label>
-                Repeat
-                <select {...register("recurrence")}>
-                  <option value="none">Never</option>
-                  <option value="daily">Daily</option>
-                  <option value="weekly">Weekly</option>
-                  <option value="monthly">Monthly</option>
-                </select>
-              </label>
-              {task && (
-                <label>
-                  Priority
-                  <select {...register("priority", { valueAsNumber: true })}>
-                    <option value={0}>None</option>
-                    <option value={1}>Low</option>
-                    <option value={2}>Medium</option>
-                    <option value={3}>High</option>
-                  </select>
-                </label>
-              )}
-            </div>
-            <ContextHint>{zone} · Leave the time empty for an all-day entry.</ContextHint>
-          </>
-        )}
-        {Object.keys(errors).length > 0 && (
-          <p role="alert">{errors.start?.message || "Review the fields."}</p>
-        )}
+        <ContextHint>
+          {item.readOnly
+            ? "This task is read-only in DayByDay."
+            : "Google Tasks stores a due date without a time."}
+        </ContextHint>
         {error && <p role="alert">{error}</p>}
-        <div className="bar flex-wrap">
-          <button className="primary" disabled={busy}>
-            <Save />
-            Save
-          </button>
-          {item.version > 0 && (
-            <>
-              {task && (
+        {!deleting && !item.readOnly && (
+          <div className="actions">
+            <button className="primary" disabled={busy || !title.trim()}>
+              <Save />
+              Save
+            </button>
+            {item.id && (
+              <>
                 <button
                   type="button"
-                  onClick={() => open(createItem("event", when(item, zone) ?? today, item.title))}
+                  disabled={busy || !calendar.data?.connected || calendar.isError}
+                  onClick={() => open(newEvent(item.dueDate ?? today, item.title.slice(0, 240)))}
                 >
-                  <CalendarPlus />
-                  Block time
+                  <CalendarPlus /> Block time
                 </button>
-              )}
-              <button type="button" onClick={toggleArchive} disabled={busy}>
-                {item.archived ? (
-                  <>
-                    <ArchiveRestore />
-                    Restore
-                  </>
-                ) : (
-                  <>
-                    <Archive />
-                    Archive
-                  </>
-                )}
+                <button
+                  className="danger"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setDeleting(true)}
+                >
+                  <Trash2 /> Delete
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {deleting && (
+          <div className="stack">
+            <p role="alert">Delete this task from Google Tasks?</p>
+            <div className="actions">
+              <button type="button" onClick={() => setDeleting(false)} disabled={busy}>
+                Cancel
               </button>
-            </>
-          )}
-        </div>
+              <button
+                type="button"
+                className="danger"
+                disabled={busy}
+                onClick={() => void write(() => api.deleteTask(item), close, false)}
+              >
+                Confirm deletion
+              </button>
+            </div>
+          </div>
+        )}
       </form>
-      {item.version > 0 && (
-        <details onToggle={(e) => setHistory(e.currentTarget.open)}>
-          <summary>Version history</summary>
-          {history && (
-            <State pending={versions.isPending} error={versions.isError} retry={versions.refetch}>
-              {versions.data?.map((v) => (
-                <div key={v.version} className="row">
-                  <div>
-                    <strong>
-                      v{v.version} · {v.title}
-                    </strong>
-                    <p>{v.description}</p>
-                    <small>
-                      {v.listName} {v.tags} {v.dueDate}
-                    </small>
-                  </div>
-                </div>
-              ))}
-            </State>
-          )}
-        </details>
-      )}
     </Dialog>
   );
 }

@@ -5,7 +5,10 @@ import { dayOf } from "../../shared/lib/time";
 import type { Routine, Run } from "../../shared/types/contracts";
 import { PlannerBlueprint } from "../../shared/ui/planner-blueprint";
 import { Status } from "../../shared/ui/controls";
-import { createItem, occurrences, tasksForToday } from "./items";
+import { createItem, tasksForToday } from "./items";
+import { TaskContent } from "./google-tasks";
+import { newEvent } from "./calendar";
+import { CalendarContent, useCalendar } from "./google-calendar";
 import { Capture, EventRows, Rows, type PlanningProps } from "./rows";
 
 type TodayProps = PlanningProps & {
@@ -58,9 +61,10 @@ function RoutineSummary({
   );
 }
 
-function Agenda({ items, today, open, go }: Pick<TodayProps, "items" | "today" | "open" | "go">) {
-  const { zone, time } = useLocale();
-  const events = occurrences(items, today, 1, zone);
+function Agenda({ today, open, go }: Pick<TodayProps, "today" | "open" | "go">) {
+  const { time } = useLocale();
+  const calendar = useCalendar(today, 1);
+  const events = calendar.data?.events ?? [];
   const now = Date.now();
   const next = events.find((event) => event.startUtc && Date.parse(event.startUtc) > now);
 
@@ -68,18 +72,20 @@ function Agenda({ items, today, open, go }: Pick<TodayProps, "items" | "today" |
     <section className="panel">
       <h2>
         <CalendarDays />
-        Calendar
+        Google Calendar
       </h2>
-      {next?.startUtc && (
-        <p className="next-event">
-          Next at {time(next.startUtc)} · {next.title}
-        </p>
-      )}
-      {events.length ? (
-        <EventRows events={events} items={items} open={open} today={today} />
-      ) : (
-        <p>No events today.</p>
-      )}
+      <CalendarContent calendar={calendar}>
+        {next?.startUtc && (
+          <p className="next-event">
+            Next at {time(next.startUtc)} · {next.title}
+          </p>
+        )}
+        {events.length ? (
+          <EventRows events={events} open={open} today={today} />
+        ) : (
+          <p>No events today.</p>
+        )}
+      </CalendarContent>
       <button className="inline-link" onClick={() => go("calendar")}>
         View calendar <ArrowRight />
       </button>
@@ -87,14 +93,26 @@ function Agenda({ items, today, open, go }: Pick<TodayProps, "items" | "today" |
   );
 }
 
-export function TodayActions({ open, today }: Pick<PlanningProps, "open" | "today">) {
+export function TodayActions({
+  open,
+  today,
+  lists,
+}: Pick<PlanningProps, "open" | "today" | "lists">) {
+  const calendar = useCalendar(today, 1);
   return (
     <>
-      <button onClick={() => open(createItem("event", today))}>
+      <button
+        disabled={!calendar.data?.connected || calendar.isError}
+        onClick={() => open(newEvent(today))}
+      >
         <CalendarPlus />
         New event
       </button>
-      <button className="primary" onClick={() => open(createItem("task", today))}>
+      <button
+        className="primary"
+        disabled={!lists.length}
+        onClick={() => open(createItem(lists[0], today))}
+      >
         <Plus />
         New task
       </button>
@@ -104,9 +122,8 @@ export function TodayActions({ open, today }: Pick<PlanningProps, "open" | "toda
 
 export function Today(props: TodayProps) {
   const { items, today, open, go, backupAvailable } = props;
-  const { zone } = useLocale();
-  const tasks = tasksForToday(items, today, zone);
-  const firstUse = items.length === 0;
+  const tasks = tasksForToday(items, today);
+  const firstUse = items.length === 0 && !!props.lists.length;
 
   return (
     <DetailLayout
@@ -118,44 +135,51 @@ export function Today(props: TodayProps) {
       }
     >
       <section className={firstUse ? "welcome" : "panel"}>
-        <div>
+        <TaskContent connect={props.connect}>
+          <div>
+            {firstUse ? (
+              <>
+                <div className="eyebrow">Getting started</div>
+                <h2>Plan your first day</h2>
+                <p>
+                  Add a task in Google Tasks for today. Open the task to change the due date or
+                  block time on your calendar.
+                </p>
+              </>
+            ) : (
+              <>
+                <h2>
+                  <ListChecks /> Today’s tasks <span className="badge">{tasks.length}</span>
+                </h2>
+                <p>Google Tasks due today or overdue.</p>
+              </>
+            )}
+            {props.lists.length > 0 && <Capture day={today} list={props.lists[0]} />}
+            {firstUse && backupAvailable && (
+              <button className="inline-link" onClick={() => go("settings", true)}>
+                Check backup folder <ArrowRight />
+              </button>
+            )}
+          </div>
           {firstUse ? (
-            <>
-              <div className="eyebrow">Getting started</div>
-              <h2>Plan your first day</h2>
-              <p>
-                Add a task for today. Open the task to set a time, choose a priority or make it
-                repeat.
-              </p>
-            </>
+            <PlannerBlueprint />
           ) : (
             <>
-              <h2>
-                <ListChecks /> Today’s tasks <span className="badge">{tasks.length}</span>
-              </h2>
-              <p>Includes overdue and high-priority tasks.</p>
+              {tasks.length ? (
+                <Rows items={tasks} today={today} open={open} />
+              ) : (
+                <p>No tasks left for today.</p>
+              )}
+              <button className="inline-link" onClick={() => go("tasks")}>
+                All tasks <ArrowRight />
+              </button>
             </>
           )}
-          <Capture day={today} />
-          {firstUse && backupAvailable && (
-            <button className="inline-link" onClick={() => go("settings", true)}>
-              Check backup folder <ArrowRight />
-            </button>
-          )}
-        </div>
-        {firstUse ? (
-          <PlannerBlueprint />
-        ) : (
-          <>
-            {tasks.length ? (
-              <Rows items={tasks} today={today} open={open} />
-            ) : (
-              <p>No tasks left for today.</p>
-            )}
-            <button className="inline-link" onClick={() => go("tasks")}>
-              All tasks <ArrowRight />
-            </button>
-          </>
+        </TaskContent>
+        {!firstUse && backupAvailable && !props.lists.length && (
+          <button className="inline-link" onClick={() => go("settings", true)}>
+            Check backup folder <ArrowRight />
+          </button>
         )}
       </section>
     </DetailLayout>

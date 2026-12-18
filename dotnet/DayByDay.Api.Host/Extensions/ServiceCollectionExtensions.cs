@@ -13,6 +13,7 @@ using DayByDay.Operations.Business.Backup.Controllers;
 using DayByDay.Operations.Business.Backup.Extensions;
 using DayByDay.Operations.Worker.Business.Watchdog.Abstractions;
 using DayByDay.Operations.Worker.Business.Watchdog.Extensions;
+using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Controllers;
 using DayByDay.Planning.Business.TaskItem.Extensions;
 using DayByDay.Security.Business.McpGrant.Controllers;
@@ -30,10 +31,44 @@ namespace DayByDay.Api.Host.Extensions;
 
 public static class ServiceCollectionExtensions
 {
+    private static HttpClient ProviderClient() =>
+        new(
+            new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                UseProxy = false,
+                ActivityHeadersPropagator = null,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            }
+        )
+        {
+            Timeout = TimeSpan.FromSeconds(12),
+            MaxResponseContentBufferSize = 64 * 1024,
+        };
+
     public static IServiceCollection AddFeatures(this IServiceCollection services)
     {
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<Vault>();
+        services.AddSingleton(provider => new AccessIngress(
+            provider.GetRequiredService<Machine>(),
+            provider.GetRequiredService<McpIngress>(),
+            ProviderClient(),
+            provider.GetRequiredService<TimeProvider>()
+        ));
+        services.AddSingleton<IGoogleCalendarCredentials>(provider => new GoogleCalendarCredentials(
+            provider.GetRequiredService<Machine>(),
+            provider.GetRequiredService<TimeProvider>(),
+            ProviderClient()
+        ));
+        services.AddHttpContextAccessor();
+        services.AddSingleton<IGoogleConnection>(provider => new GoogleConnection(
+            provider.GetRequiredService<Machine>(),
+            provider.GetRequiredService<TimeProvider>(),
+            ProviderClient(),
+            provider.GetRequiredService<IHttpContextAccessor>()
+        ));
         services.AddSecurityPersistence();
         services.AddScoped<IPlanningChangePublisher, PlanningChangePublisher>();
         services.AddRoutineBusiness();

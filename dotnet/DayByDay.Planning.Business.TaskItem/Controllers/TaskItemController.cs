@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace DayByDay.Planning.Business.TaskItem.Controllers;
 
 [ApiController]
+[ApiExplorerSettings(IgnoreApi = true)]
 [Route("api/planning")]
 public sealed class TaskItemController(ITaskItemService service) : ControllerBase
 {

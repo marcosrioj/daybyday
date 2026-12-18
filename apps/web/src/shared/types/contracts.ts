@@ -9,14 +9,16 @@ export type McpGrantRequest = Required<Schema["McpGrantConfigureRequestDto"]> & 
   expiresInDays: number;
 };
 
-// The server accepts quoted numeric inputs but emits JSON numbers.
-// Date fields with defaults are present as null in the read projection.
-export type Item = Required<Schema["TaskItemDto"]> & {
-  version: number;
-  priority: number;
-  kind: "task" | "note" | "event";
-  recurrence: "none" | "daily" | "weekly" | "monthly";
-};
+export type TaskList = Schema["GoogleTaskListDto"];
+export type TaskRecord = Schema["GoogleTaskDto"];
+export type TaskPage = Schema["GoogleTaskPageDto"];
+export type Item = TaskRecord & { kind: "task"; listName: string };
+export type CalendarRecord = Schema["CalendarEventDto"];
+export type CalendarPage = Schema["CalendarPageDto"];
+export type CalendarWrite = Required<Schema["CalendarCreateRequestDto"]> & { etag?: string };
+export type CalendarEvent = CalendarRecord & { kind: "event" };
+export type Entry = Item | CalendarEvent;
+
 export type Routine = Schema["RoutineDto"] & {
   version: number;
   kind: "plan" | "weekly" | "review";

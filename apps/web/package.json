@@ -43,8 +43,9 @@
     "vitest": "5.1.2"
   },
   "scripts": {
+    "dev": "vite --config dev/vite.config.ts",
     "build": "tsc --noEmit && vite build",
-    "lint": "eslint src tests",
+    "lint": "eslint src tests dev",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "locales:check": "node scripts/locales.mjs",

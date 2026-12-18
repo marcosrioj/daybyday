@@ -464,6 +464,12 @@ def enough(path):
 
 
 def check_mount():
+    # Older installations have no Google grant directory. Keep it out of backups and the app's key mount.
+    google = Path(os.environ["DAY_HOME"]) / "google"
+    if google.exists():
+        validate(google)
+    else:
+        make_dir(google)
     # Only the backup service creates a probe. The application must see
     # precisely its bytes on a read-only bind under the configured uid.
     marker = ".probe-" + secrets.token_hex(8)
@@ -792,27 +798,86 @@ def read_hidden(prompt):
         raise SystemExit("Cancelled. Use a private terminal that can hide your input.") from None
 
 
+def read_tunnel_token():
+    print("DayByDay runs cloudflared only in Docker Compose. Use one connector for this tunnel.")
+    print("Cloudflare can see application traffic. Keep passwords and MCP keys out of this prompt.")
+    token = read_hidden("Paste only the Tunnel token from your Cloudflare tunnel's Overview")
+    validate_tunnel_token(token)
+    return token
+
+
+def save_tunnel(hostname, token):
+    marker, credential = HOME / "tunnel-hostname", HOME / "tunnel-token"
+    with tempfile.TemporaryDirectory(dir=HOME) as stage:
+        stage = Path(stage)
+        write(stage / credential.name, token)
+        write(stage / marker.name, hostname)
+        # Publish the enablement marker last. An interruption leaves the tunnel off.
+        (HOME / "app" / "web-access.json").unlink(missing_ok=True)
+        marker.unlink(missing_ok=True)
+        (stage / credential.name).replace(credential)
+        (stage / marker.name).replace(marker)
+
+
+def show_tunnel_routes(hostname):
+    print(f"Docker tunnel hostname: {hostname}")
+    print(f"Web interface: https://{hostname}/ via Cloudflare Access and http://app:8082")
+    if (HOME / "app" / "web-access.json").is_file():
+        print("Web Access policy saved.")
+    else:
+        print("Web Access policy missing. See ./daybyday tunnel web --help.")
+    print(f"Optional MCP client only: https://{hostname}/api/mcp via http://app:8081")
+
+
 def tunnel(args):
     marker, credential = HOME / "tunnel-hostname", HOME / "tunnel-token"
+    web_policy = HOME / "app" / "web-access.json"
+    if args.action == "web":
+        hostname = configured_tunnel(HOME)
+        check(hostname, "Configure the named tunnel first.")
+        validate(HOME / "app")
+        team = args.team.lower()
+        check(
+            re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", team),
+            "Enter only the team name before .cloudflareaccess.com.",
+        )
+        check(
+            re.fullmatch(r"[a-fA-F0-9]{64}", args.audience),
+            "Use the 64-character Application Audience (AUD) tag from Access.",
+        )
+        policy = dict(Hostname=hostname, Team=team, Audience=args.audience)
+        with tempfile.TemporaryDirectory(dir=HOME) as staging:
+            temporary = Path(staging) / web_policy.name
+            write(temporary, json.dumps(policy))
+            temporary.replace(web_policy)
+        print(
+            f"Access validation enabled for {hostname}. Route the protected site to http://app:8082."
+        )
+        return
+    if args.action == "web-disable":
+        web_policy.unlink(missing_ok=True)
+        print(
+            "New web requests through the tunnel are disabled. Lock the vault to end active sessions."
+        )
+        return
     if args.action == "check":
         return check_tunnel(configured_tunnel(HOME))
     if args.action == "status":
         hostname = configured_tunnel(HOME)
-        print(
-            f"Configured MCP endpoint https://{hostname}/api/mcp"
-            if hostname
-            else "MCP tunnel disabled.",
-            flush=True,
-        )
+        if hostname:
+            show_tunnel_routes(hostname)
+        else:
+            print("Docker tunnel disabled.")
         compose("ps", "--all", "tunnel", include_tunnel=True)
         return
     if args.action == "disable":
         compose("rm", "--stop", "--force", "tunnel", include_tunnel=True)
+        web_policy.unlink(missing_ok=True)
         marker.unlink(missing_ok=True)
         credential.unlink(missing_ok=True)
         print(
-            "MCP tunnel disabled and local token removed. Run ./daybyday down and ./daybyday up "
-            "to close the private listener if the app is running."
+            "Docker tunnel disabled and local token removed. Run ./daybyday down and ./daybyday up "
+            "to close the private listeners if the app is running."
         )
         print("The MCP key and the route in Cloudflare remain unchanged.")
         return
@@ -833,27 +898,13 @@ def tunnel(args):
             include_tunnel=True,
             capture=True,
         ).strip(),
-        "Run ./daybyday down before configuring or replacing the MCP tunnel.",
+        "Run ./daybyday down before configuring or replacing the Docker tunnel.",
     )
-    print(f"Route {hostname} to http://app:8081 in your named Cloudflare tunnel.")
     if marker.exists() or credential.exists():
         print("Saving a valid token replaces the previous local tunnel settings.")
-    print(
-        "Cloudflare can see the MCP key and traffic. Keep the MCP key and installation command out of this prompt."
-    )
-    token = read_hidden("Paste only the Tunnel token from your Cloudflare tunnel's Overview")
-    validate_tunnel_token(token)
-    with tempfile.TemporaryDirectory(dir=HOME) as stage:
-        stage = Path(stage)
-        write(stage / credential.name, token)
-        write(stage / marker.name, hostname)
-        # Publish the enablement marker last. An interruption leaves the tunnel off.
-        marker.unlink(missing_ok=True)
-        (stage / credential.name).replace(credential)
-        (stage / marker.name).replace(marker)
-    print(
-        "MCP tunnel configured. Run ./daybyday up to start it, then ./daybyday tunnel check to test the route."
-    )
+    save_tunnel(hostname, read_tunnel_token())
+    show_tunnel_routes(hostname)
+    print("Run ./daybyday up to start the Docker connector.")
 
 
 def doctor():
@@ -1234,9 +1285,8 @@ def up(conf):
                 "The local app is running. Check the connector with ./daybyday tunnel status "
                 "and the route in Cloudflare."
             ) from None
-        print(
-            f"Cloudflare connector ready. Verify https://{hostname}/api/mcp with your MCP client."
-        )
+        print("Cloudflare connector ready in Docker Compose.")
+        show_tunnel_routes(hostname)
     return initialized
 
 
@@ -1572,19 +1622,20 @@ def show_launch_result(initialized, *, existing):
             "Create your vault with your saved setup code, the recovery key from ./daybyday show-key and a new vault passphrase."
         )
         print(
-            "Save the MCP key when the app shows it. It reads only today's counts and has no automatic expiry."
+            "Save the MCP key when the app shows it. It grants daily status only and has no automatic expiry."
         )
     else:
         print("Your vault already exists. Use your passphrase to unlock it in the browser.")
     print("Use ./daybyday status to check services and ./daybyday down to stop them.")
 
 
-def guided_start():
+def guided_start(*, cloudflare=False):
     check(
         sys.stdin.isatty() and sys.stdout.isatty(), "Use a private interactive terminal for setup."
     )
     existing = (HOME / "config.json").exists()
     conf = load() if existing else None
+    hostname = configured_tunnel(HOME) if existing else ""
     prepare_docker()
     running = running_services() if existing else set()
     if "app" not in running:
@@ -1595,7 +1646,6 @@ def guided_start():
     print("For [y/N] questions, type y to approve or press Return for no.")
     if existing:
         validate(Path(conf["backups"]))
-        hostname = configured_tunnel(HOME)
         volume_exists = database_volume_exists(conf["project"])
         if not volume_exists:
             print(
@@ -1613,7 +1663,7 @@ def guided_start():
             )
         print("Using the existing installation.")
         if hostname:
-            print(f"Starting this release will reconnect the configured MCP tunnel at {hostname}.")
+            print(f"Docker Compose will reconnect the saved Cloudflare tunnel at {hostname}.")
         print(
             "A release can apply migrations. Verify a recent backup before upgrading an existing vault."
         )
@@ -1631,6 +1681,11 @@ def guided_start():
             )
     else:
         options = installation_options()
+
+    new_tunnel = None
+    if cloudflare and not hostname:
+        name = tunnel_hostname(input("Public hostname for the Docker tunnel > ").strip())
+        new_tunnel = (name, read_tunnel_token())
 
     print(
         "Downloading dependencies, publishing .NET in Release and preparing the production web app...",
@@ -1659,6 +1714,8 @@ def guided_start():
         create_installation(*options)
         input("Press Return to start DayByDay. ")
         conf = load()
+    if new_tunnel:
+        save_tunnel(*new_tunnel)
     print(
         "Checking mounts, applying EF Core migrations and starting the production services...",
         flush=True,
@@ -1690,11 +1747,15 @@ def command_parser():
     )
     command(
         "start", "Run guided production setup and launch. Use ./setup.sh to check host tools first."
+    ).add_argument(
+        "--cloudflare",
+        action="store_true",
+        help="Configure a named tunnel in Docker Compose if missing.",
     )
     command("build", "Build Release images without starting or restarting services.")
     command("migrate", "Apply EF migrations and grants. Stop the app and backup worker first.")
     command(
-        "up", "Start the installed release, including migrations and any configured MCP tunnel."
+        "up", "Start the installed release, including migrations and any configured Docker tunnel."
     )
     command(
         "down", "Stop services and remove containers. Keep the database, configuration and backups."
@@ -1728,14 +1789,26 @@ def command_parser():
 
 
 def add_tunnel_commands(command):
-    actions = command("tunnel", "Manage the optional Cloudflare MCP tunnel.").add_subparsers(
+    actions = command("tunnel", "Manage the optional Cloudflare tunnel.").add_subparsers(
         dest="action", required=True
     )
     command(
         "configure", "Save a named tunnel. Enter its token at the hidden prompt.", group=actions
     ).add_argument("--hostname", required=True, help="Public DNS name only, e.g. mcp.example.com")
-    command("status", "Show the configured MCP address and connector state.", group=actions)
-    command("check", "Check the public HTTPS route without sending an MCP key.", group=actions)
+    command("status", "Show the web route, MCP address and Docker connector state.", group=actions)
+    command("check", "Check the public MCP route without sending an MCP key.", group=actions)
+    web = command(
+        "web",
+        "Require a Cloudflare Access application token on the private web listener.",
+        group=actions,
+    )
+    web.add_argument("--team", required=True, help="Team name without .cloudflareaccess.com")
+    web.add_argument(
+        "--audience", required=True, help="Access application AUD tag, never a tunnel token."
+    )
+    command(
+        "web-disable", "Disable access to the web interface through the connector.", group=actions
+    )
     command(
         "disable",
         "Stop the local connector and remove its saved token and hostname.",
@@ -1833,7 +1906,7 @@ def main():
     args = command_parser().parse_args()
     cmd = args.command
     if cmd == "start":
-        return guided_start()
+        return guided_start(cloudflare=args.cloudflare)
     if cmd == "build":
         docker_ready()
         return build()

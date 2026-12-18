@@ -33,11 +33,14 @@ wait_for_tool() {
 }
 
 prerequisites_only=false
+cloudflare=false
 retry='./setup.sh'
 case "${1-}" in
     -h|--help)
-        printf '%s\n' 'Usage: ./setup.sh [--prerequisites-only]' \
+        printf '%s\n' 'Usage: ./setup.sh [--prerequisites-only | --cloudflare]' \
             'By default, prepare and start the local production release on Linux or macOS.' \
+            'Use --cloudflare to add the Docker connector for an existing named tunnel.' \
+            'Saved connectors start automatically. Cloudflare runs only in Docker Compose.' \
             'Before vault creation, choose a new recovery kit and setup code or replace the code only.' \
             'Choose a new or empty folder on a local or USB drive. The drive can remain unencrypted.' \
             'Enter a separate kit passphrase at the hidden prompts to encrypt recovery.dby.' \
@@ -49,6 +52,7 @@ case "${1-}" in
             'Missing system packages and service restarts require confirmation.'
         exit 0 ;;
     --prerequisites-only) prerequisites_only=true; retry='./setup.sh --prerequisites-only'; shift ;;
+    --cloudflare) cloudflare=true; retry='./setup.sh --cloudflare'; shift ;;
 esac
 [ "$#" = 0 ] || stop_setup 'Run ./setup.sh --help for usage.'
 [ -t 0 ] && [ -t 1 ] || stop_setup 'Run ./setup.sh in a private interactive terminal.'
@@ -180,4 +184,6 @@ if [ "$prerequisites_only" = true ]; then
     exit 0
 fi
 printf '%s\n' 'Host tools are ready. The installer will now check Docker Engine 28+ and your local installation.'
-exec "$root/daybyday" start
+set -- start
+if [ "$cloudflare" = true ]; then set -- "$@" --cloudflare; fi
+exec "$root/daybyday" "$@"

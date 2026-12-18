@@ -1,0 +1,234 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Models.Planning.Dtos.Calendar;
+using DayByDay.Planning.Business.TaskItem.Abstractions;
+using Microsoft.AspNetCore.WebUtilities;
+
+namespace DayByDay.Planning.Business.TaskItem.Google;
+
+internal sealed class GoogleCalendar(HttpClient client, IGoogleCalendarCredentials credentials)
+{
+    private const string Events = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+    private const string Fields =
+        "id,etag,status,summary,description,start,end,recurringEventId,recurrence,locked,eventType,organizer/self";
+    private const int MaxPages = 20;
+    private const int MaxEvents = 2500;
+
+    public async Task<CalendarPageDto> List(DateOnly from, DateOnly to, string zone, CancellationToken ct)
+    {
+        var query = ListUrl(from, to, zone);
+        var token = await credentials.GetAccessToken(ct);
+        if (token == null)
+        {
+            return new(false, []);
+        }
+
+        var events = new List<CalendarEventDto>();
+        var url = query;
+        for (var i = 0; i < MaxPages; i++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            using var response = await Send(request, token, ct);
+            var page = await Read<GoogleEvent.Page>(response, ct);
+            var writable = page.AccessRole is "owner" or "writer";
+            foreach (var item in page.Items ?? [])
+            {
+                if (item.Status == "cancelled")
+                {
+                    continue;
+                }
+                if (events.Count == MaxEvents)
+                {
+                    throw Limit();
+                }
+                events.Add(item.ToEvent(writable));
+            }
+            if (string.IsNullOrEmpty(page.NextPageToken))
+            {
+                return new(true, events.ToArray());
+            }
+            url = QueryHelpers.AddQueryString(query, "pageToken", page.NextPageToken);
+        }
+
+        // Do not present a partial calendar as a complete result.
+        throw Limit();
+    }
+
+    private static string ListUrl(DateOnly from, DateOnly to, string zone)
+    {
+        if (
+            from == default
+            || to.DayNumber - from.DayNumber is < 1 or > 62
+            || !GoogleEventBody.TryZone(zone, out var timeZone)
+        )
+        {
+            throw new ApiErrorException("invalid_calendar_range");
+        }
+        return QueryHelpers.AddQueryString(
+            Events,
+            new Dictionary<string, string?>
+            {
+                ["timeMin"] = Midnight(from, timeZone!),
+                ["timeMax"] = Midnight(to, timeZone!),
+                ["timeZone"] = zone,
+                ["singleEvents"] = "true",
+                ["orderBy"] = "startTime",
+                ["showDeleted"] = "false",
+                ["maxResults"] = "250",
+                ["fields"] = $"nextPageToken,accessRole,items({Fields})",
+            }
+        );
+    }
+
+    private static string Midnight(DateOnly date, TimeZoneInfo zone)
+    {
+        var start = date.ToDateTime(TimeOnly.MinValue);
+        // Some zones skip midnight or repeat it when the offset changes.
+        while (zone.IsInvalidTime(start))
+        {
+            start = start.AddMinutes(1);
+        }
+        var offset = zone.IsAmbiguousTime(start)
+            ? zone.GetAmbiguousTimeOffsets(start).Max()
+            : zone.GetUtcOffset(start);
+        return new DateTimeOffset(start, offset).ToString("O");
+    }
+
+    public async Task<string> Create(CalendarCreateRequestDto draft, CancellationToken ct)
+    {
+        var body = GoogleEventBody.Create(draft);
+        var token = await RequireAccess(ct);
+        using var request = new HttpRequestMessage(HttpMethod.Post, Events + "?fields=id")
+        {
+            Content = JsonContent.Create(body),
+        };
+        return await Save(request, token, draft.Id, ct);
+    }
+
+    public async Task<string> Update(string id, CalendarUpdateRequestDto draft, CancellationToken ct)
+    {
+        var body = GoogleEventBody.Update(id, draft);
+        var tag = CheckTarget(id, draft.Etag);
+        var token = await RequireAccess(ct);
+        await EnsureEditable(id, tag, token, ct);
+        using var request = new HttpRequestMessage(HttpMethod.Patch, $"{Events}/{id}?fields=id")
+        {
+            Content = JsonContent.Create(body),
+        };
+        request.Headers.IfMatch.Add(tag);
+        return await Save(request, token, id, ct);
+    }
+
+    public async Task<bool> Delete(string id, string etag, CancellationToken ct)
+    {
+        var tag = CheckTarget(id, etag);
+        var token = await RequireAccess(ct);
+        await EnsureEditable(id, tag, token, ct);
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"{Events}/{id}");
+        request.Headers.IfMatch.Add(tag);
+        using var response = await Send(request, token, ct);
+        return true;
+    }
+
+    private static EntityTagHeaderValue CheckTarget(string id, string etag)
+    {
+        if (
+            id is not { Length: > 0 and <= 1200 }
+            || id.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-'))
+            || etag is not { Length: > 2 and <= 512 }
+            || !EntityTagHeaderValue.TryParse(etag, out var tag)
+            || tag.IsWeak
+            || tag.Tag == "*"
+        )
+        {
+            throw new ApiErrorException("invalid_calendar_event");
+        }
+        return tag;
+    }
+
+    private async Task EnsureEditable(string id, EntityTagHeaderValue tag, string token, CancellationToken ct)
+    {
+        // A series ID or protected event may have been submitted outside the editor.
+        var url = $"{Events}/{id}?fields=id,etag,status,recurrence,locked,eventType,organizer/self";
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        using var response = await Send(request, token, ct);
+        var current = await Read<GoogleEvent>(response, ct);
+        if (current.Id != id || current.Etag != tag.Tag || current.Status == "cancelled")
+        {
+            throw ApiErrorException.Conflict;
+        }
+        if (current.ReadOnly)
+        {
+            throw new ApiErrorException("google_calendar_forbidden");
+        }
+    }
+
+    private async Task<string> Save(HttpRequestMessage request, string token, string id, CancellationToken ct)
+    {
+        using var response = await Send(request, token, ct);
+        var result = await Read<GoogleEvent>(response, ct);
+        return result.Id == id ? id : throw Unavailable();
+    }
+
+    private async Task<string> RequireAccess(CancellationToken ct) =>
+        await credentials.GetAccessToken(ct) ?? throw new ApiErrorException("google_reconnect", 503);
+
+    private async Task<HttpResponseMessage> Send(
+        HttpRequestMessage request,
+        string token,
+        CancellationToken ct
+    )
+    {
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        try
+        {
+            var response = await client.SendAsync(request, ct);
+            if (response.IsSuccessStatusCode)
+            {
+                return response;
+            }
+            response.Dispose();
+            throw response.StatusCode switch
+            {
+                HttpStatusCode.Unauthorized => new ApiErrorException("google_reconnect", 503),
+                HttpStatusCode.Forbidden => new ApiErrorException("google_calendar_forbidden"),
+                HttpStatusCode.TooManyRequests => new ApiErrorException("google_calendar_busy", 503),
+                HttpStatusCode.BadRequest => new ApiErrorException("invalid_calendar_event"),
+                HttpStatusCode.NotFound or HttpStatusCode.Gone => new ApiErrorException(
+                    "calendar_event_missing",
+                    404
+                ),
+                HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict => ApiErrorException.Conflict,
+                _ => Unavailable(),
+            };
+        }
+        catch (HttpRequestException)
+        {
+            throw Unavailable();
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw Unavailable();
+        }
+    }
+
+    private static async Task<T> Read<T>(HttpResponseMessage response, CancellationToken ct)
+        where T : class
+    {
+        try
+        {
+            return await response.Content.ReadFromJsonAsync<T>(ct) ?? throw Unavailable();
+        }
+        catch (JsonException)
+        {
+            throw Unavailable();
+        }
+    }
+
+    private static ApiErrorException Limit() => new("google_calendar_limit");
+
+    private static ApiErrorException Unavailable() => new("google_calendar_unavailable", 502);
+}

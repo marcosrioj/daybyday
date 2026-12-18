@@ -7,7 +7,6 @@ import {
   ListChecks,
   LockKeyhole,
   Menu,
-  Notebook,
   Search,
   Settings2,
   Sun,
@@ -23,18 +22,17 @@ export const screens = {
   inbox: {
     title: "Inbox",
     icon: Inbox,
-    detail: "Tasks without a list. New tasks here have no due date.",
+    detail: "Your default Google Tasks list. New tasks here have no due date.",
   },
   tasks: {
     title: "Tasks",
     icon: ListChecks,
-    detail: "Review your lists, deadlines and completed work.",
+    detail: "Review your Google Tasks lists, due dates and completed work.",
   },
-  notes: { title: "Notes", icon: Notebook, detail: "Keep notes and weekly reviews in your vault." },
   calendar: {
     title: "Calendar",
     icon: CalendarDays,
-    detail: "Plan local events and check for overlaps.",
+    detail: "Plan events in your primary Google Calendar.",
   },
   routines: {
     title: "Routines",
@@ -44,7 +42,7 @@ export const screens = {
   runs: {
     title: "Runs",
     icon: History,
-    detail: "Review routine results and approve proposed changes.",
+    detail: "Review scheduled runs and simulation results.",
   },
   settings: {
     title: "Settings",

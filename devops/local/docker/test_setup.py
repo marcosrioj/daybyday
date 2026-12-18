@@ -78,6 +78,7 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("setup.sh", result.stdout)
         self.assertIn("--prerequisites-only", result.stdout)
+        self.assertIn("--cloudflare", result.stdout)
         self.assertIn("local or USB drive", result.stdout)
         self.assertIn("kit passphrase at the hidden prompts to encrypt recovery.dby", result.stdout)
         self.assertIn("./daybyday show-key --kit FOLDER", result.stdout)
@@ -119,6 +120,22 @@ class LauncherTests(unittest.TestCase):
         self.assertNotEqual(status, 0, output)
         self.assertIn("--help", output)
         self.assertFalse((self.home / "probes").exists())
+
+    def test_cloudflare_only_delegates_to_docker_setup(self):
+        for tool in ("cloudflared", "systemctl", "launchctl"):
+            executable(self.bin / tool, 'echo "$0" >> "$HOME/changes"; exit 1')
+        for system in ("Linux", "Darwin"):
+            with self.subTest(system=system):
+                self.env["SYSTEM"] = system
+                status, output = self.launch("--cloudflare")
+                self.assertEqual(status, 0, output)
+                self.assertIn("daybyday start --cloudflare", output)
+                status, output = self.launch()
+                self.assertEqual(status, 0, output)
+                self.assertNotIn("--cloudflare", output)
+        status, output = self.launch("--cloudflare", "--prerequisites-only")
+        self.assertNotEqual(status, 0, output)
+        self.assertNotIn("daybyday start", output)
 
     def test_linux_starts_from_another_directory(self):
         status, output = self.launch()

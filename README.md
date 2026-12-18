@@ -1,10 +1,12 @@
 # DayByDay
 
-DayByDay is a local personal organizer for Linux and macOS. Tasks, events, notes and routines work without an external account.
+DayByDay is a personal organizer for Linux and macOS. After unlocking the local vault, [connect Google Tasks and Google Calendar](docs/integrations/google-calendar.md) in **Settings → Integrations**. Google stores your tasks and events. Routines, execution history and vault settings stay local.
 
 [Create my vault](#create-my-vault) · [First installation](#first-installation) · [Setup code and recovery key](#setup-code-and-recovery-key) · [Individual commands](#individual-commands)
 
 **Already running?** Open **[https://localhost:7443/](https://localhost:7443/)**. Use HTTPS and the hostname `localhost`. Docker's IP address will fail the local access checks.
+
+**Opening DayByDay from another device?** [Configure Cloudflare Access and the browser route](docs/integrations/cloudflare-tunnel.md#protect-the-web-interface). Run `./setup.sh --cloudflare` to add a named tunnel on first configuration. Regular `./setup.sh` updates reuse the saved Docker connector. The private web service is `http://app:8082`. [Diagnose a 502 or 403](docs/integrations/cloudflare-tunnel.md#verify-sign-in-and-troubleshoot).
 
 **[Connect with DBeaver](docs/operations/README.md#connect-to-postgresql-with-dbeaver)** on `127.0.0.1:5432` using database `daybyday` and user `dayapp`. Existing connections on `127.0.0.1:15432` reach the same database. Both ports start automatically with DayByDay.
 
@@ -25,7 +27,7 @@ Enter the **kit passphrase** once at the hidden prompt and confirm. The terminal
 | **Passphrase**         | Choose a unique vault passphrase of 16–256 characters with at least six distinct characters. Keep it separate from your kit passphrase and computer password. |
 | **Repeat passphrase**  | Enter the same phrase again.                                                                                                                                  |
 
-Select **Create and open**. The browser shows the MCP key once. It reads today's counts until replaced or revoked under **Settings → MCP access**. The vault must be unlocked for MCP access. [Remote access through Cloudflare Tunnel](docs/integrations/cloudflare-tunnel.md) is optional and exposes only MCP.
+Select **Create and open**. Save the one-time MCP key privately if you use [MCP](docs/integrations/mcp.md). The optional [Cloudflare Tunnel](docs/integrations/cloudflare-tunnel.md) has separate listeners for MCP and the [Access-protected web interface](docs/integrations/cloudflare-tunnel.md#protect-the-web-interface).
 
 ## First installation
 

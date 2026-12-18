@@ -14,6 +14,7 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
         Vault vault,
         IMcpGrantStore grants,
         ISecurityAuditStore audit,
+        AccessIngress access,
         RequestCorrelation correlation
     )
     {
@@ -22,7 +23,14 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
         var path = request.Path.Value!;
         var mcp = path.Equals(McpAccess.Path, StringComparison.Ordinal);
         var mutate = request.Method is not ("GET" or "HEAD");
-        if (!ingress.Validate(context))
+        if (context.Connection.LocalPort == AccessIngress.Port)
+        {
+            var host = await access.Authorize(context);
+            request.Scheme = "https";
+            SetSecurityHeaders(context.Response, host);
+            ValidateOrigin(context, false, mutate, host);
+        }
+        else if (!ingress.Validate(context))
         {
             ValidateOrigin(context, mcp, mutate);
         }
@@ -71,16 +79,23 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
         }
     }
 
-    private static void ValidateOrigin(HttpContext context, bool mcp, bool mutate)
+    private static void ValidateOrigin(HttpContext context, bool mcp, bool mutate, string? publicHost = null)
     {
         var request = context.Request;
         var origin = request.Headers.Origin.ToString();
         var requireOrigin = origin != "" || ((mutate || context.WebSockets.IsWebSocketRequest) && !mcp);
+        var authority = publicHost ?? "localhost:7443";
+        var externalNavigation =
+            publicHost != null
+                ? HttpMethods.IsGet(request.Method)
+                    && request.Path == "/"
+                    && request.Headers["Sec-Fetch-Mode"] == "navigate"
+                : IsGoogleReturn(request);
         if (
             !request.IsHttps
-            || request.Host.Value != "localhost:7443"
-            || (requireOrigin && origin != "https://localhost:7443")
-            || request.Headers["Sec-Fetch-Site"] == "cross-site"
+            || request.Host.Value != authority
+            || (requireOrigin && origin != $"https://{authority}")
+            || (request.Headers["Sec-Fetch-Site"] == "cross-site" && !externalNavigation)
         )
         {
             throw new ApiErrorException("invalid_origin", StatusCodes.Status403Forbidden);
@@ -99,12 +114,23 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
         }
     }
 
-    private static void SetSecurityHeaders(HttpResponse response)
+    // This exception serves a static document only. The code exchange still requires
+    // the original unlocked session, anti-forgery token, PKCE verifier and one-use state.
+    private static bool IsGoogleReturn(HttpRequest request) =>
+        HttpMethods.IsGet(request.Method)
+        && request.Path == "/"
+        && !request.Headers.ContainsKey("Origin")
+        && request.Headers["Sec-Fetch-Mode"] == "navigate"
+        && request.Headers["Sec-Fetch-Dest"] == "document"
+        && request.Query["state"].Count == 1
+        && (request.Query["code"].Count == 1 ^ request.Query["error"].Count == 1);
+
+    private static void SetSecurityHeaders(HttpResponse response, string authority = "localhost:7443")
     {
         response.Headers.CacheControl = "no-store";
         response.Headers.ContentSecurityPolicy =
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-            + "connect-src 'self' wss://localhost:7443; "
+            + $"connect-src 'self' wss://{authority}; "
             + "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
         response.Headers["Referrer-Policy"] = "no-referrer";
         response.Headers.XContentTypeOptions = "nosniff";

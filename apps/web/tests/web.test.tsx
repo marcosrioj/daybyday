@@ -2,8 +2,9 @@ import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { PreferencesProvider } from "../src/providers/preferences";
 import { Access } from "../src/domains/security/access";
-import { asInstant, when, overlaps } from "../src/shared/lib/time";
-import { createItem, occurrences, search, tasksForToday } from "../src/domains/planning/items";
+import { asInstant, overlaps } from "../src/shared/lib/time";
+import { createItem, search, tasksForToday } from "../src/domains/planning/items";
+import { eventDraft, eventFields, eventsOnDay, newEvent } from "../src/domains/planning/calendar";
 import { readFileSync } from "node:fs";
 afterEach(() => {
   cleanup();
@@ -40,42 +41,65 @@ describe("vault", () => {
 });
 describe("calendar", () => {
   const zone = "America/Vancouver";
-  it("keeps undated tasks untimed and searches locally without accents", () => {
-    const item = createItem("task", null, "Résumé draft");
-    expect(when(item, zone)).toBeNull();
+  const list = { id: "demo", title: "Reading" };
+  it("keeps Google task dates optional and searches locally without accents", () => {
+    const item = createItem(list, null, "Résumé draft");
+    expect(item.dueDate).toBeNull();
     expect(search([item], "resume")).toHaveLength(1);
   });
-  it("shows due and high priority tasks while excluding inactive items and notes", () => {
+  it("shows open Google tasks due today or overdue", () => {
     const today = "2026-12-18";
-    const due = createItem("task", today, "Workshop");
-    const overdue = { ...createItem("task", null), startUtc: "2026-12-18T04:00:00Z" };
-    const urgent = { ...createItem("task", null), priority: 3 };
+    const due = createItem(list, today, "Workshop");
+    const overdue = createItem(list, "2026-12-17", "Read");
     const items = [
-      urgent,
       due,
       overdue,
-      createItem("note", today),
-      createItem("event", today),
-      createItem("task", null),
-      createItem("task", "2026-12-19"),
-      { ...urgent, archived: true },
-      { ...urgent, completed: true },
+      createItem(list, null),
+      createItem(list, "2026-12-19"),
+      { ...due, completed: true },
     ];
-    expect(tasksForToday(items, today, zone)).toEqual([overdue, due, urgent]);
+    expect(tasksForToday(items, today)).toEqual([overdue, due]);
+  });
+
+  it("keeps all-day end dates exclusive and covers each visible day", () => {
+    const event = { ...newEvent("2026-12-18", "Workshop"), endDate: "2026-12-21" };
+    const fields = eventFields(event, zone);
+    expect(fields.endDate).toBe("2026-12-20");
+    expect(eventDraft(event, fields, zone).endDate).toBe("2026-12-21");
+    expect(eventsOnDay([event], "2026-12-20", zone)).toHaveLength(1);
+    expect(eventsOnDay([event], "2026-12-21", zone)).toHaveLength(0);
+  });
+
+  it("preserves ambiguous instants when only the title changes and excludes midnight boundaries", () => {
+    const event = {
+      ...newEvent("2024-11-03"),
+      startUtc: "2024-11-03T08:30:42Z",
+      endUtc: "2024-11-04T08:00:00Z",
+    };
+    const fields = { ...eventFields(event, zone), title: "Updated" };
+    expect(eventDraft(event, fields, zone)).toMatchObject({
+      title: "Updated",
+      startUtc: event.startUtc,
+      endUtc: event.endUtc,
+      dueDate: null,
+      endDate: null,
+    });
+    expect(eventsOnDay([event], "2024-11-03", zone)).toHaveLength(1);
+    expect(eventsOnDay([event], "2024-11-04", zone)).toHaveLength(0);
   });
 
   it("rejects ambiguous and missing wall times", () => {
     expect(() => asInstant("2024-11-03", "01:30", zone)).toThrow();
     expect(() => asInstant("2024-03-10", "02:30", zone)).toThrow();
   });
-  it("projects calendar dates across daylight saving and excludes touching intervals", () => {
+  it("groups only returned instances and excludes touching intervals", () => {
     const event = {
-      ...createItem("event", "2024-03-09"),
+      ...newEvent("2024-03-09"),
       startUtc: "2024-03-09T17:00:00Z",
       endUtc: "2024-03-09T18:00:00Z",
-      recurrence: "daily" as const,
+      recurring: true,
     };
-    expect(occurrences([event], "2024-03-10", 1, zone)[0].startUtc).toBe("2024-03-10T16:00:00Z");
+    expect(eventsOnDay([event], "2024-03-10", zone)).toHaveLength(0);
     expect(
       overlaps(event, {
         ...event,

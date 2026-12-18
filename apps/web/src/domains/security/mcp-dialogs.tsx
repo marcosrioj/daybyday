@@ -48,8 +48,8 @@ export function NewMcpKey({
         </p>
         {initial && (
           <p>
-            This read-only key shows today’s counts while your vault is unlocked. It has no
-            automatic expiry. Replace or revoke it in <strong>Settings → MCP access</strong>.
+            This read-only key cannot access Google Tasks or Calendar. It has no automatic expiry.
+            Replace or revoke it in <strong>Settings → MCP access</strong>.
           </p>
         )}
         <label>

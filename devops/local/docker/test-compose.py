@@ -368,7 +368,8 @@ def check_promotion(home, identifier, kit, kit_phrase, recovery, title, hidden):
         restored = Browser(target / "app/ca.crt")
         restored.request("session/unlock", dict(passphrase=password))
         cli.check(
-            restored.request("planning/tasks")[0]["title"] == title, "Missing task after promotion."
+            any(row["name"] == title for row in restored.request("automation/routines")),
+            "Missing routine after promotion.",
         )
         print("Encrypted kit promotion OK")
     finally:
@@ -614,9 +615,26 @@ def main():
                 and grant["expiresUtc"] is None,
                 "Unexpected default MCP permissions or expiry.",
             )
-            owner.request("planning/tasks", dict(id=str(uuid.uuid4()), title=title))
+            cli.check(
+                owner.request("planning/google-tasks")
+                == {"connected": False, "lists": [], "tasks": []},
+                "A clean installation must start without Google access.",
+            )
+            owner.request(
+                "automation/routines",
+                dict(
+                    id=str(uuid.uuid4()),
+                    name=title,
+                    kind="weekly",
+                    cron="0 8 * * *",
+                    zone="America/Vancouver",
+                    version=0,
+                    nextUtc=[],
+                    paused=True,
+                ),
+            )
             try:
-                Browser(ca).request("planning/tasks")
+                Browser(ca).request("planning/google-tasks")
             except urllib.error.HTTPError as error:
                 cli.check(error.code == 401, "Unexpected status for an anonymous request.")
             else:
@@ -646,7 +664,8 @@ def main():
                 "The initial MCP grant changed across restart.",
             )
             cli.check(
-                owner.request("planning/tasks")[0]["title"] == title, "The task did not persist."
+                any(row["name"] == title for row in owner.request("automation/routines")),
+                "The routine did not persist.",
             )
             cli.compose("stop", "app")
             identifier = str(uuid.UUID(run("backup", capture=True).decode().strip()))
@@ -696,7 +715,8 @@ def main():
             run("up")
             owner.request("session/unlock", dict(passphrase=phrase))
             cli.check(
-                owner.request("planning/tasks")[0]["title"] == title, "Missing task after rotation."
+                any(row["name"] == title for row in owner.request("automation/routines")),
+                "Missing routine after rotation.",
             )
             cli.check(not owner.request("mcp-access")["enabled"], "Rotation retained the MCP key.")
             print("Encrypted kit rotation OK")

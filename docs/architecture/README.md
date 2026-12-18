@@ -1,14 +1,18 @@
 # ADR 001 · Local processing
 
-A DayByDay installation serves one owner on one computer. The design keeps personal data local and avoids the operational cost of running distributed services.
+A DayByDay installation serves one owner on one computer. The installation stores vault settings, routines and run history locally. Google Tasks and Google Calendar own current planning records.
 
 ```mermaid
 flowchart TD
   Web[Web interface] -->|HTTPS| Host
   Client[Local MCP client] -->|HTTPS Bearer| Host
   Remote[Optional remote MCP client] -->|HTTPS| Cloudflare
-  Cloudflare -->|Named tunnel| Connector[cloudflared]
-  Connector -->|Private MCP listener| Host
+  RemoteWeb[Remote browser] -->|HTTPS and Access| Cloudflare
+  Cloudflare -->|Named tunnel| Connector[cloudflared in Compose]
+  Connector -->|Private MCP on 8081| Host
+  Connector -->|Access JWT on 8082| Host
+  Host -->|OAuth| Google[Google Calendar and Tasks]
+  Planning -->|HTTPS| Google
   Host --> MCP[DayByDay.Api.Mcp]
   MCP -->|authorize scope| Security
   MCP -->|feature services| Planning
@@ -16,10 +20,10 @@ flowchart TD
   Host --> Security
   Host --> Automation
   Security -->|VaultUnlockedNotification| Automation
-  Automation -->|ITaskItemService| Planning
+  Automation -->|IGoogleTasksService| Planning
   Host --> Planning
   Host --> Operations
-  Planning --> EF[EF Core]
+  Planning -->|Legacy records| EF[EF Core]
   Security --> EF
   Automation --> EF
   Operations --> EF
@@ -35,7 +39,7 @@ flowchart TD
 
 | Responsibility in Querify                          | DayByDay decision                                                                                                                                                                                                                                                                      |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Separate APIs and frontend                         | One host and one origin. Node is required only for builds and tests.                                                                                                                                                                                                                   |
+| Separate APIs and frontend                         | One host serves each allowed origin. The optional browser route requires a signed Access token. Node is required only for builds and tests.                                                                                                                                            |
 | Identity and sessions                              | A local vault with one active session generation at a time. Signing in to a provider cannot unlock the vault.                                                                                                                                                                          |
 | Broker, distributed cache and workers              | PostgreSQL outbox containing IDs, SignalR and BackgroundService. Clients tolerate duplicate notifications when they refresh queries.                                                                                                                                                   |
 | Hangfire and dashboard                             | Cronos and short PostgreSQL transactions. The backup utility has an independent schedule.                                                                                                                                                                                              |
@@ -67,11 +71,11 @@ Use the [migration tool guide](../backend/tools/migration-tool.md) for offline w
 
 `Querify.Common.Infrastructure.Hangfire` references Hangfire.Core 1.8.23 and Hangfire.PostgreSql 1.21.1. The review checked local licence metadata (LGPL v3 as an option for Core and LGPL v3 for storage) and the storage package's declared Npgsql 6.0.11 dependency. This combination remains untested on .NET 11. [Argument serialization](https://docs.hangfire.io/en/latest/background-methods/passing-arguments.html), separate job storage and the risk of two schedulers would require additional data protection rules. DayByDay uses one table for occurrences and short PostgreSQL transactions for local effects. [Cronos](https://github.com/HangfireIO/Cronos) only calculates scheduled instants. Tests cover time zone transitions.
 
-The [Automation transaction](../../dotnet/DayByDay.Automation.Common.Persistence/Transactions/AutomationTransaction.cs) acquires a PostgreSQL advisory lock through EF Core. The scheduler processes one run at a time. A unique constraint on the routine and scheduled instant prevents duplicate occurrences. Version and status checks guard routine updates and run transitions. `PlanningDbContext` joins the same transaction so that task changes and run completion commit together.
+The [Automation transaction](../../dotnet/DayByDay.Automation.Common.Persistence/Transactions/AutomationTransaction.cs) acquires a PostgreSQL advisory lock through EF Core. The scheduler processes one run at a time. A unique constraint on the routine and scheduled instant prevents duplicate occurrences. Version and status checks guard routine updates and run transitions. Production routines read Google Tasks and store aggregate summaries in Automation. They do not edit tasks. Only the disposable fixture uses local task changes.
 
 The [processor](../../dotnet/DayByDay.Automation.Business.Run/Commands/ProcessDueRuns) creates a savepoint after queuing due occurrences. If execution fails, it rolls back the attempted effects and records the failure, or returns the run to `waiting_for_unlock` if the vault has locked. A crash or connection loss before commit rolls back the entire transaction and releases the lock.
 
-This mechanism provides no distributed lease or guarantees for external calls. No provider participates in the transaction. External work would require a renewable reservation, a generation identifier, a limit, a receipt and reconciliation.
+This mechanism provides no distributed lease or guarantees for external calls. No provider participates in the transaction. Automated external writes would require a renewable reservation, a generation identifier, a limit, a receipt and reconciliation.
 
 ```mermaid
 stateDiagram-v2
@@ -83,10 +87,7 @@ stateDiagram-v2
     [*] --> Pending
     Pending --> cancelled
     Pending --> failed
-    Pending --> completed : local effect
-    Pending --> waiting_for_approval : encrypted proposal
-    waiting_for_approval --> rejected
-    waiting_for_approval --> completed : revisions verified
+    Pending --> completed : summary recorded
 ```
 
 After unlock, the scheduler can select either pending status directly. It does not need to rewrite a waiting run to `queued` first.
