@@ -1,6 +1,8 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Knowledge.Business.Question.Commands.CreateQuestion;
 using DayByDay.Knowledge.Business.Question.Persistence;
+using DayByDay.Knowledge.Business.Question.Projections;
 using DayByDay.Knowledge.Business.Question.Queries.ListQuestions;
 using DayByDay.Knowledge.Business.Question.Queries.ListTags;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
@@ -52,6 +54,31 @@ public sealed class QuestionPersistenceTests
         Assert.Same(tag, links[1].Tag);
         Assert.Equal(tag.Id, links[1].TagId);
         Assert.All(links, link => Assert.Equal(row.Id, link.QuestionId));
+    }
+
+    [Fact]
+    public void ChangesPreserveSavedTagOrderAndTheOriginalValuesAfterLinksAreRemoved()
+    {
+        var row = CreateQuestionCommandHandler.NewEntry(
+            new(new(" Where? ", " Studio ", []), "web"),
+            DateTimeOffset.UtcNow
+        );
+        QuestionTags.Link(row, ["work", "city"], new Dictionary<string, Tag>());
+        var first = row.QuestionTags.First();
+        row.QuestionTags.Remove(first);
+        row.QuestionTags.Add(first);
+        var before = QuestionFields.Capture(row);
+        row.QuestionTags.Clear();
+        row.Question = "When?";
+        row.Answer = null;
+
+        var changes = before.ChangesTo(QuestionFields.Capture(row));
+        Assert.Equal(new FieldChange("Question", "Where?", "When?"), changes[0]);
+        Assert.Equal(new FieldChange("Answer", "Studio", null), changes[1]);
+        Assert.Equal(new FieldChange("Tags", "work, city", null), changes[2]);
+        var deletion = before.ChangesTo(null);
+        Assert.All(deletion, change => Assert.Null(change.After));
+        Assert.Equal(changes.Select(change => change.Before), deletion.Select(change => change.Before));
     }
 
     [Fact]

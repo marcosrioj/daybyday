@@ -129,7 +129,8 @@ Use the following arguments with `activity_append`, replacing the sample UUID wi
 
 The [activity API](../../dotnet/DayByDay.Security.Business.Session/Activity/Controllers/ActivityController.cs) is available from the local [Activity view](../frontend/README.md#activity) and to scripts on the same computer.
 
-- `GET /api/activity` and `activity_list` accept the same optional filters. Use `source` (`web`, `api` or `mcp`), exact `action`, `status` or `interactionId`. The last filter includes the original row and its direct details. Results are newest first. Use a nonnegative `offset` and `limit` from 1 to 100, default 50.
+- `GET /api/activity` and `activity_list` share several filters. Use `source` (`web`, `api` or `mcp`), exact `action`, `status` or `interactionId`. The last filter includes the original row and its direct details. Results are newest first. Use a nonnegative `offset` and `limit` from 1 to 100, default 50.
+- HTTP also accepts `changesOnly=true`. A successful MCP edit or deletion carries its own `hasChanges` flag. Field values are available only in the [local interaction view](../frontend/README.md#review-edits-and-deletions). Neither a Bearer request nor `activity_list` returns these values, even with the interaction ID.
 - `POST /api/activity` accepts the same JSON as `activity_append` above and returns the new UUID. For browser writes, supply the anti-forgery cookie, matching origin and `X-CSRF` token from `GET /api/session`. Details must refer to the original interaction.
 - The local database stores source, action, status, target identifiers, caller detail, outcome and UTC timestamps. The server keeps the MCP key, full request bodies and raw provider responses out of these records. Details and identifiers remain visible to clients with activity read permission and to administrators of the local database.
 

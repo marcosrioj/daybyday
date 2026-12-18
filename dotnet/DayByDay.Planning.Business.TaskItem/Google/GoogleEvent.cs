@@ -62,6 +62,10 @@ internal sealed record GoogleEvent(
     internal bool ReadOnly =>
         Locked || Organizer is not { Self: true } || EventType is not (null or "default") || !HasSingleTarget;
 
+    // A copied or inherited marker must never complete another occurrence.
+    internal bool Completed =>
+        HasSingleTarget && ExtendedProperties?.Private?.GetValueOrDefault(CompletionKey) == Id;
+
     internal CalendarEventDto ToEvent(bool writable)
     {
         if (
@@ -99,8 +103,7 @@ internal sealed record GoogleEvent(
             GoogleLink.ToGoogle(HtmlLink),
             GoogleLink.ToGoogle(HangoutLink),
             Attendees?.Length ?? 0,
-            // A copied or inherited marker must never complete another occurrence.
-            HasSingleTarget && ExtendedProperties?.Private?.GetValueOrDefault(CompletionKey) == Id
+            Completed
         );
     }
 }

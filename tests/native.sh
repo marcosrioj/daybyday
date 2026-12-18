@@ -58,10 +58,20 @@ migrate_database() {
  PGUSER=migrator psql -Xqw -f devops/local/docker/permissions.sql >/dev/null
 }
 check_tag_upgrade() (
- # Add the released InitialQuestions layout to a disposable copy of the two-schema dump.
+ # Reconstruct the released GoogleOwnerActivity and InitialQuestions layouts in an isolated copy.
  createdb --owner=migrator array_tags
  pg_restore --exit-on-error --dbname=array_tags "$tmp/before.dump"
  export PGDATABASE=array_tags
+ PGUSER=migrator psql -XqwAt -v ON_ERROR_STOP=1 > "$tmp/activity-before" <<'SQL'
+DELETE FROM security.activity WHERE interaction_id IN (
+ SELECT id FROM security.activity WHERE changes_json IS NOT NULL
+);
+DELETE FROM security.activity WHERE changes_json IS NOT NULL;
+ALTER TABLE security.activity DROP COLUMN changes_json;
+DELETE FROM security.ef_migrations WHERE "MigrationId" = '20261218204741_ActivityChanges';
+SELECT to_jsonb(a) FROM security.activity a ORDER BY id;
+SQL
+ test -s "$tmp/activity-before"
  PGUSER=migrator psql -XqwAt -v ON_ERROR_STOP=1 > "$tmp/original" <<'SQL'
 CREATE SCHEMA knowledge;
 CREATE TABLE knowledge.migrations (LIKE security.migrations INCLUDING ALL);
@@ -88,6 +98,11 @@ SELECT to_jsonb(q) FROM knowledge.questions q ORDER BY q.id;
 SQL
  migrate_database
  migrate_database
+ PGUSER=dayapp psql -XqwAt -v ON_ERROR_STOP=1 > "$tmp/activity-after" <<'SQL'
+SELECT to_jsonb(a) - 'changes_json' FROM security.activity a WHERE changes_json IS NULL ORDER BY id;
+SQL
+ cmp "$tmp/activity-before" "$tmp/activity-after"
+ echo "Existing activity survived the upgrade with no invented changes."
  # Reconstruct the old projection from the links using only the runtime grants.
  PGUSER=dayapp psql -XqwAt -v ON_ERROR_STOP=1 > "$tmp/converted" <<'SQL'
 SELECT to_jsonb(q) || jsonb_build_object('tags', ARRAY(
@@ -114,7 +129,9 @@ grants=$(PGUSER=dayapp psql -XqwAt -v ON_ERROR_STOP=1 <<'SQL'
 SELECT bool_and(
     has_table_privilege(relation, 'DELETE') = editable
     AND NOT has_table_privilege(relation, 'TRUNCATE')
-) FROM (VALUES
+) AND has_column_privilege('security.activity', 'changes_json', 'UPDATE')
+  AND NOT has_column_privilege('security.activity', 'detail', 'UPDATE')
+FROM (VALUES
     ('automation.routines', true), ('automation.runs', true),
     ('knowledge.questions', true), ('knowledge.tags', true), ('knowledge.question_tags', true),
     ('security.activity', true),

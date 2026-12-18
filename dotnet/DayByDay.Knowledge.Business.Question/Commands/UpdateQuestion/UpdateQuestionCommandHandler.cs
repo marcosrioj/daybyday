@@ -1,12 +1,17 @@
+using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Knowledge.Business.Question.BusinessRules;
 using DayByDay.Knowledge.Business.Question.Persistence;
+using DayByDay.Knowledge.Business.Question.Projections;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using MediatR;
 
 namespace DayByDay.Knowledge.Business.Question.Commands.UpdateQuestion;
 
-internal sealed class UpdateQuestionCommandHandler(KnowledgeDbContext db, TimeProvider clock)
-    : IRequestHandler<UpdateQuestionCommand, bool>
+internal sealed class UpdateQuestionCommandHandler(
+    KnowledgeDbContext db,
+    TimeProvider clock,
+    IChangeLog? log = null
+) : IRequestHandler<UpdateQuestionCommand, bool>
 {
     public async Task<bool> Handle(UpdateQuestionCommand command, CancellationToken ct)
     {
@@ -18,13 +23,13 @@ internal sealed class UpdateQuestionCommandHandler(KnowledgeDbContext db, TimePr
 
         await using var transaction = await QuestionWrites.Begin(db, ct);
         var entry = await QuestionWrites.Load(db, command.Id, request.Version, ct);
+        var before = QuestionFields.Capture(entry);
         entry.Question = question;
         entry.Answer = answer;
         entry.Source = source;
         entry.Version++;
         entry.UpdatedUtc = clock.GetUtcNow();
-        var current = entry.QuestionTags.OrderBy(link => link.Position).Select(link => link.Tag.Name);
-        if (!current.SequenceEqual(tags))
+        if (!before.Tags.SequenceEqual(tags))
         {
             // Release old positions before reordering. Both saves are in the same transaction.
             var previous = entry.QuestionTags.Select(link => link.TagId).ToArray();
@@ -39,6 +44,14 @@ internal sealed class UpdateQuestionCommandHandler(KnowledgeDbContext db, TimePr
             await QuestionWrites.Save(db, ct);
         }
         await transaction.CommitAsync(ct);
+        if (log != null)
+        {
+            await log.Record(
+                "question_update",
+                $"question={command.Id}",
+                before.ChangesTo(new(question, answer, tags))
+            );
+        }
         return true;
     }
 }

@@ -43,6 +43,69 @@
 .activity-summary .meta {
   margin-top: 2px;
 }
+.activity-action,
+.activity-changes-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.activity-changes-filter {
+  min-height: var(--portal-control-height);
+  cursor: pointer;
+}
+.activity-diff {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-block: 6px;
+}
+.activity-field {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.activity-field h4 {
+  background: var(--soft);
+  padding: 6px 12px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+}
+.activity-field p {
+  padding: 6px 12px;
+}
+.activity-field :is(del, ins) {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  text-decoration: none;
+  background: light-dark(#ffebe9, #401d25);
+  color: light-dark(#921e2c, #ffbac0);
+}
+.activity-field ins {
+  background: var(--selected);
+  color: var(--selected-ink);
+}
+.diff-gutter {
+  font:
+    600 0.78rem/1.7 ui-monospace,
+    monospace;
+  padding: 5px;
+  text-align: end;
+  white-space: nowrap;
+  user-select: none;
+  background: color-mix(in oklab, currentColor 8%, transparent);
+}
+.activity-field code {
+  padding: 5px 10px;
+  white-space: pre-wrap;
+  tab-size: 4;
+  unicode-bidi: plaintext;
+}
+.activity-field button.inline-link {
+  padding-inline: 12px;
+  font-size: 0.84rem;
+}
 .activity-preview {
   padding-left: 58px;
   overflow: hidden;

@@ -72,9 +72,13 @@ Use the [normal update](../../operations/README.md#daily-operation) after a priv
 
 **Use the deployment runner for upgrades.** The review script shows schema changes only. Running it directly would drop the array without copying the data. To roll back, restore the pre-upgrade export with its matching checkout following the [recovery guide](../../operations/recovery.md#return-to-the-previous-release). The [native drill](../../../tests/native.sh) reconstructs the previous projection from the new links and compares it with synthetic originals.
 
+## Activity changes
+
+The [Security migration](../../../dotnet/DayByDay.Security.Common.Persistence/Migrations/20261218204741_ActivityChanges.cs) adds nullable `changes_json` to `security.activity`. Existing entries keep their original values and have no comparison. Follow the [normal update](../../operations/README.md#daily-operation) so the permissions service also grants the runtime role column-level update access when finishing an MCP call. The [native drill](../../../tests/native.sh) checks the previous schema, existing rows and grants. Take an export before updating. Rolling back the column alone discards the comparisons.
+
 ## Settings backup privileges
 
-The [Settings restore](../../operations/recovery.md#restore-from-settings) uses the existing three EF models. The [permission step](../../../devops/local/docker/permissions.sql) adds `DELETE` on `automation.runs`, `automation.routines` and `security.activity` to the runtime role. Knowledge already permits deletion on its three tables. The runtime role cannot truncate tables or delete migration records. No new schema version or migration is required. A browser restore leaves EF histories and the format markers intact.
+The [Settings restore](../../operations/recovery.md#restore-from-settings) uses the existing three EF models. The [permission step](../../../devops/local/docker/permissions.sql) adds `DELETE` on `automation.runs`, `automation.routines` and `security.activity` to the runtime role. Knowledge already permits deletion on its three tables. The runtime role cannot truncate tables or delete migration records. A browser restore leaves EF histories and the format markers intact.
 
 ## Upgrade and recovery guarantees
 

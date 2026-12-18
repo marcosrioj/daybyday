@@ -153,7 +153,11 @@ async function readBackup(response: Response) {
 }
 export const getSession = () =>
   request("session", { signal: AbortSignal.timeout(8000) }).then(readJson<Session>);
-export function client(session: Pick<Session, "csrf">, onDenied: () => void) {
+export function client(
+  session: Pick<Session, "csrf">,
+  onDenied: () => void,
+  onActivityWarning?: () => void,
+) {
   const lifetime = new AbortController();
   const headers = {
     "Content-Type": "application/json",
@@ -167,6 +171,7 @@ export function client(session: Pick<Session, "csrf">, onDenied: () => void) {
     const joined = AbortSignal.any([lifetime.signal, options.signal ?? AbortSignal.timeout(30000)]);
     try {
       const response = await request(path, { ...options, signal: joined });
+      if (response.headers.get("DayByDay-Activity") === "unconfirmed") onActivityWarning?.();
       const result = await read(response);
       joined.throwIfAborted();
       return result;
@@ -205,6 +210,7 @@ export function client(session: Pick<Session, "csrf">, onDenied: () => void) {
   ) {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(filters)) {
+      if (key === "changesOnly" && !value) continue;
       if (value !== undefined && value !== "") params.set(key, String(value));
     }
     return send<T>(

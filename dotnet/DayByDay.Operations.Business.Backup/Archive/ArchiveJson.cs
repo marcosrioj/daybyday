@@ -63,6 +63,7 @@ internal static class ArchiveJson
                 "outcome",
                 "startedUtc",
                 "finishedUtc",
+                "changesJson",
             ],
             var t when t == typeof(QuestionEntry) =>
             [
@@ -87,8 +88,16 @@ internal static class ArchiveJson
             int order = Array.IndexOf(columns, property.Name);
             if (order >= 0)
             {
-                property.IsRequired = true;
                 property.Order = order;
+                // Earlier v1 archives omitted changesJson. Keep their normalized checksum unchanged.
+                if (type.Type == typeof(ActivityEntry) && property.Name == "changesJson")
+                {
+                    property.ShouldSerialize = (_, value) => value != null;
+                }
+                else
+                {
+                    property.IsRequired = true;
+                }
             }
             else
             {

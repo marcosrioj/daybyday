@@ -459,7 +459,9 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             string? action,
             string? source,
             Guid? interactionId,
-            CancellationToken ct
+            CancellationToken ct,
+            bool changesOnly = false,
+            bool includeChanges = false
         ) => Task.FromResult(Entries.ToArray());
     }
 

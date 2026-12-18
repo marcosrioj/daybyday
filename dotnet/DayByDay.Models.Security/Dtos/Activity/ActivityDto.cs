@@ -10,5 +10,7 @@ public sealed record ActivityDto(
     string Detail,
     string Outcome,
     DateTimeOffset StartedUtc,
-    DateTimeOffset? FinishedUtc
+    DateTimeOffset? FinishedUtc,
+    bool HasChanges = false,
+    ActivityChangeDto[]? Changes = null
 );

@@ -76,8 +76,8 @@ export function BackupSettings() {
       <div>
         <h2 id="backups-title">Database backups</h2>
         <p>
-          Save questions, answers, tags, routines, runs and activity on this computer. Google data
-          and credentials stay separate.
+          Save questions, answers, tags, routines, runs and activity on this computer. Activity can
+          include edited or deleted task and event details. Credentials stay separate.
         </p>
       </div>
       {import.meta.env.DEV ? (

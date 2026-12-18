@@ -26,6 +26,7 @@ internal sealed class FinishActivityCommandHandler(
                         .SetProperty(row => row.Status, command.Status)
                         .SetProperty(row => row.Target, command.Target)
                         .SetProperty(row => row.Outcome, command.Outcome)
+                        .SetProperty(row => row.ChangesJson, command.ChangesJson)
                         .SetProperty(row => row.FinishedUtc, now),
                 ct
             );

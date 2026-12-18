@@ -34,4 +34,6 @@ Under **Questions** record one preference per entry, such as a scheduling constr
 
 Use [Settings → MCP access](../frontend/README.md#mcp-access) to grant an assistant the permissions it needs. Write permissions allow a client to change or delete records. Start with read access when you only need a summary.
 
+To see just the edits and deletions made through DayByDay, open [Activity → Filters → Changes only](../frontend/README.md#review-edits-and-deletions). Open a result to compare changed lines.
+
 Open [Activity](../frontend/README.md#activity) and choose **Filters → Source → MCP**. Filter by action or status and open an interaction to see its result. If a request has started without a final outcome, check Google before retrying. **Add details** records context for future review without changing the task, event or original entry. Only include details you are willing to share with authorized clients.

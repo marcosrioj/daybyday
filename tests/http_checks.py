@@ -22,7 +22,9 @@ tls = ssl.create_default_context(cafile=str(root / "app/ca.crt"))
 key = None
 
 
-def request(path, status=200, data=None, *, method=None, download=False, **extra):
+def request(
+    path, status=200, data=None, *, method=None, download=False, log_warning=False, **extra
+):
     payload = data if data is None or isinstance(data, bytes) else json.dumps(data)
     headers = {
         "Host": "localhost:7443",
@@ -47,6 +49,7 @@ def request(path, status=200, data=None, *, method=None, download=False, **extra
         raw = response.read()
         assert response.status == status, (path, response.status, status)
         assert not key or key.encode() not in raw
+        assert response.getheader("DayByDay-Activity") == ("unconfirmed" if log_warning else None)
         if download:
             assert response.getheader("Cache-Control") == "no-store"
             assert response.getheader("Content-Type") == "application/octet-stream"

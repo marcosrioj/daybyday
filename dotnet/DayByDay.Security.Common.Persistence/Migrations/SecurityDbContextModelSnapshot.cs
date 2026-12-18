@@ -16,7 +16,7 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218171319_GoogleOwnerActivity";
+    public override string LastMigrationId => "20261218204741_ActivityChanges";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -85,6 +85,10 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(64)
                     .HasColumnType("character varying(64)")
                     .HasColumnName("action");
+
+                b.Property<string>("ChangesJson")
+                    .HasColumnType("text")
+                    .HasColumnName("changes_json");
 
                 b.Property<string>("Detail")
                     .IsRequired()

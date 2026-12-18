@@ -4,20 +4,24 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using Microsoft.AspNetCore.WebUtilities;
 
 namespace DayByDay.Planning.Business.TaskItem.Google;
 
-internal sealed class GoogleCalendar(HttpClient client, IGoogleCalendarCredentials credentials)
+internal sealed class GoogleCalendar(
+    HttpClient client,
+    IGoogleCalendarCredentials credentials,
+    IChangeLog? log = null
+)
 {
     private const string Events = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
     private const string TargetFields =
-        "id,etag,status,start,end,recurrence,recurringEventId,originalStartTime,visibility,locked,eventType,organizer/self";
-    private const string Fields =
-        TargetFields
-        + ",summary,description,location,transparency,colorId,reminders,htmlLink,hangoutLink,attendees(responseStatus),extendedProperties/private";
+        "id,etag,status,start,end,recurrence,recurringEventId,originalStartTime,visibility,locked,eventType,organizer/self"
+        + ",summary,description,location,transparency,colorId,reminders,extendedProperties/private";
+    private const string Fields = TargetFields + ",htmlLink,hangoutLink,attendees(responseStatus)";
     private const int MaxPages = 20;
     private const int MaxEvents = 2500;
 
@@ -117,7 +121,16 @@ internal sealed class GoogleCalendar(HttpClient client, IGoogleCalendarCredentia
         var body = GoogleEventBody.Update(id, draft);
         var (current, tag, token) = await EnsureEditable(id, draft.Etag, ct);
         GoogleEventBody.ProtectExistingSettings(body, draft, current);
-        return await Patch(id, tag, token, body, ct);
+        var saved = await Patch(id, tag, token, body, ct);
+        if (log != null)
+        {
+            await log.Record(
+                "event_update",
+                $"primary event={id}",
+                GoogleChanges.Event(current, draft, body.ContainsKey("start"))
+            );
+        }
+        return saved;
     }
 
     public async Task<string> SetCompletion(
@@ -131,7 +144,7 @@ internal sealed class GoogleCalendar(HttpClient client, IGoogleCalendarCredentia
         {
             throw new ApiErrorException("invalid_calendar_event");
         }
-        var (_, tag, token) = await EnsureEditable(id, draft.Etag, ct);
+        var (current, tag, token) = await EnsureEditable(id, draft.Etag, ct);
         var body = new JsonObject
         {
             ["extendedProperties"] = new JsonObject
@@ -139,7 +152,20 @@ internal sealed class GoogleCalendar(HttpClient client, IGoogleCalendarCredentia
                 ["private"] = new JsonObject { [GoogleEvent.CompletionKey] = draft.Completed ? id : null },
             },
         };
-        return await Patch(id, tag, token, body, ct);
+        var saved = await Patch(id, tag, token, body, ct);
+        if (log != null)
+        {
+            await log.Record(
+                "event_completion",
+                $"primary event={id}",
+                new FieldChange(
+                    "Status",
+                    GoogleChanges.Status(current.Completed),
+                    GoogleChanges.Status(draft.Completed)
+                )
+            );
+        }
+        return saved;
     }
 
     private async Task<string> Patch(
@@ -160,10 +186,14 @@ internal sealed class GoogleCalendar(HttpClient client, IGoogleCalendarCredentia
 
     public async Task<bool> Delete(string id, string etag, CancellationToken ct)
     {
-        var (_, tag, token) = await EnsureEditable(id, etag, ct);
+        var (current, tag, token) = await EnsureEditable(id, etag, ct);
         using var request = new HttpRequestMessage(HttpMethod.Delete, $"{Events}/{id}");
         request.Headers.IfMatch.Add(tag);
         using var response = await Send(request, token, ct);
+        if (log != null)
+        {
+            await log.Record("event_delete", $"primary event={id}", GoogleChanges.Event(current));
+        }
         return true;
     }
 

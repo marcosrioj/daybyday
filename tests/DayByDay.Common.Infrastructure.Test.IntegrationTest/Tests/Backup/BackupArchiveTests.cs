@@ -6,6 +6,7 @@ using DayByDay.Automation.Common.Persistence.Entities;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Knowledge.Common.Persistence.Entities;
 using DayByDay.Operations.Business.Backup.Archive;
+using DayByDay.Security.Common.Persistence.Activity;
 using DayByDay.Security.Common.Persistence.Entities;
 using Xunit;
 
@@ -14,6 +15,73 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Backup;
 public sealed class BackupArchiveTests
 {
     private static readonly DateTimeOffset NowUtc = DateTimeOffset.UnixEpoch.AddYears(55);
+
+    [Fact]
+    public void PreviousActivityArchiveKeepsItsOriginalBytesAndChecksum()
+    {
+        var data = """
+            {"createdUtc":"2025-01-01T00:00:00+00:00","routines":[],"runs":[],"activity":[
+            {"id":"12345678-1234-1234-1234-123456789abc","interactionId":null,"source":"mcp",
+            "action":"task_update","status":"started","target":"","detail":"","outcome":"",
+            "startedUtc":"2025-01-01T00:00:00+00:00","finishedUtc":null}],
+            "questions":[],"tags":[],"questionTags":[]}
+            """.ReplaceLineEndings("");
+        var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(data)));
+        var file = Encoding.UTF8.GetBytes(
+            $$$"""{"format":"daybyday","version":1,"sha256":"{{{digest}}}","data":{{{data}}}}"""
+        );
+        var copy = BackupArchive.Decode(file);
+        Assert.Null(Assert.Single(copy.Activity).ChangesJson);
+        Assert.Equal(file, BackupArchive.Encode(copy));
+    }
+
+    [Theory]
+    [InlineData("api", "question_update")]
+    [InlineData("web", "routine_update")]
+    [InlineData("mcp", "task_completion")]
+    public void ChangesSurviveRestoreAlongsideLinkedDetails(string source, string action)
+    {
+        var data = Sample();
+        var row = data.Activity[1];
+        row.Source = source;
+        row.Action = action;
+        row.Status = "succeeded";
+        row.FinishedUtc = NowUtc;
+        row.ChangesJson = ActivityChanges.Encode([
+            new("Title", "Example", "Updated"),
+            new("Note", null, "Second line\nCafé"),
+        ]);
+        var bytes = BackupArchive.Encode(data);
+        var copy = BackupArchive.Decode(bytes);
+        Assert.Equal(row.Id, copy.Activity[0].InteractionId);
+        Assert.Null(copy.Activity[0].ChangesJson);
+        Assert.Equal(row.ChangesJson, copy.Activity[1].ChangesJson);
+        Assert.Equal(bytes, BackupArchive.Encode(copy));
+    }
+
+    [Fact]
+    public void RejectsMisplacedOrMalformedChangesEvenWithRecomputedDigest()
+    {
+        var data = Sample();
+        var row = data.Activity[1];
+        row.Action = "question_delete";
+        row.Source = "web";
+        row.Status = "succeeded";
+        row.FinishedUtc = NowUtc;
+        Reject(WithDigest(data));
+        row.ChangesJson = """[{"field":"Answer","before":"old"}]""";
+        Reject(WithDigest(data));
+        row.ChangesJson = ActivityChanges.Encode([new("Answer", "old", null)]);
+        data.Activity[0].ChangesJson = row.ChangesJson;
+        Reject(WithDigest(data));
+        data.Activity[0].ChangesJson = null;
+        row.Source = "mcp";
+        row.Status = "failed";
+        Reject(WithDigest(data));
+        row.Status = "succeeded";
+        row.Action = "questions_list";
+        Reject(WithDigest(data));
+    }
 
     [Fact]
     public void RestoresFlatRecordsAndOrderedLinksWithoutSerializingNavigationGraphs()

@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using DayByDay.Automation.Common.Domain.BusinessRules.Routine;
 using DayByDay.Automation.Common.Domain.Models;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Security.Common.Persistence.Activity;
 
 namespace DayByDay.Operations.Business.Backup.Archive;
 
@@ -113,9 +114,28 @@ internal static class SnapshotRules
                     : entry.Status == "started"
             );
             Require(Text(entry.Target, 2048) && Text(entry.Detail, 2000) && Text(entry.Outcome, 256));
+            if (entry.ChangesJson != null)
+            {
+                Require(entry.Status == "succeeded");
+                Require(
+                    entry.Action
+                        is "task_update"
+                            or "task_delete"
+                            or "task_completion"
+                            or "task_complete_day"
+                            or "event_update"
+                            or "event_delete"
+                            or "event_completion"
+                            or "question_update"
+                            or "question_delete"
+                            or "routine_update"
+                            or "run_cancel"
+                );
+                ActivityChanges.Decode(entry.ChangesJson);
+            }
             if (entry.Action != "activity_append")
             {
-                Require(entry.Source == "mcp" && entry.InteractionId == null);
+                Require(entry.InteractionId == null && (entry.Source == "mcp" || entry.ChangesJson != null));
                 interactions.Add(entry.Id);
             }
             else if (entry.Source != "mcp" || entry.Status == "succeeded")

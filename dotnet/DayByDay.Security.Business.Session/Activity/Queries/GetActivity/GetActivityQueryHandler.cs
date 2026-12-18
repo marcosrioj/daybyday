@@ -1,5 +1,6 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Security.Dtos.Activity;
+using DayByDay.Security.Common.Persistence.Activity;
 using DayByDay.Security.Common.Persistence.DbContext;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -40,6 +41,11 @@ internal sealed class GetActivityQueryHandler(SecurityDbContext db)
         {
             rows = rows.Where(row => row.Id == id || row.InteractionId == id);
         }
+        if (query.ChangesOnly)
+        {
+            rows = rows.Where(row => row.ChangesJson != null);
+        }
+        var expand = query.IncludeChanges && query.InteractionId.HasValue;
         return await rows.OrderByDescending(row => row.StartedUtc)
             .ThenByDescending(row => row.Id)
             .Skip(query.Offset)
@@ -54,8 +60,18 @@ internal sealed class GetActivityQueryHandler(SecurityDbContext db)
                 row.Detail,
                 row.Outcome,
                 row.StartedUtc,
-                row.FinishedUtc
+                row.FinishedUtc,
+                row.ChangesJson != null,
+                ReadChanges(expand && row.Id == query.InteractionId ? row.ChangesJson : null)
             ))
             .ToArrayAsync(ct);
     }
+
+    private static ActivityChangeDto[]? ReadChanges(string? json) =>
+        json == null
+            ? null
+            : ActivityChanges
+                .Decode(json)
+                .Select(field => new ActivityChangeDto(field.Field, field.Before, field.After))
+                .ToArray();
 }

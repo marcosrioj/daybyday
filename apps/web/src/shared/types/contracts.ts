@@ -16,6 +16,7 @@ export type ActivityFilters = {
   source?: string;
   status?: string;
   interactionId?: string;
+  changesOnly?: boolean;
 };
 
 export type QuestionDraft = Schema["QuestionCreateRequestDto"];

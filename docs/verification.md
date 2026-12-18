@@ -1,5 +1,13 @@
 # Verification record
 
+## Activity comparisons for updates and deletions
+
+Linux x86-64, 18 December 2026. Tests used disposable records and synthetic Google responses. The [viewer examples](frontend/visual.md) show an edited event and a deleted task. No installed data or live provider account was used.
+
+- Release build passed with 313 application and 33 CLI tests. All three EF models matched. The [HTTPS drill](../tests/question_checks.py) verified web, API and MCP changes, suppression of unchanged fields, credential masking and the restriction on reading changed values. [Backup checks](../tests/backup_checks.py) exercised a failed activity insert after a successful delete, archived comparisons, restore and rollback. PostgreSQL 19 ran on a private disposable loopback port with SCRAM because Unix sockets were blocked. A copy of the drill adapted only its database connection and isolation checks. New and upgraded databases passed. Existing activity survived the migration.
+- TypeScript, lint, Canadian English, 59 web unit tests and the production build passed. All 168 Playwright cases passed in Chromium, Firefox and WebKit. Following the log warning and backup notice changes, the rebuilt app passed 18 focused browser cases. Vite still reported a main chunk over 500 kB.
+- CSharpier, Ruff, Prettier, documentation checks, the source secret scan, 18 operations and 13 setup tests passed. Compose configuration passed for the base app and both connector ports. The environment blocked access to the Docker socket and the SDK formatter build host. Container startup and image scans remain unverified.
+
 ## Completing a day after verifying the next task
 
 Linux x86-64, 18 December 2026, following `e409ec8`. The [provider tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/GoogleTask/GoogleTaskDayTests.cs) used synthetic Google responses. They checked creation, readback, conditional completion, simultaneous requests, retry after a stale revision, cancellation, count limits and failed verification. No live account was used.

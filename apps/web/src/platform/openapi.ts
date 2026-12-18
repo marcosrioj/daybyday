@@ -1282,6 +1282,7 @@ export interface paths {
           action?: string;
           source?: string;
           interactionId?: string;
+          changesOnly?: boolean;
         };
         header?: never;
         path?: never;
@@ -1431,6 +1432,11 @@ export interface components {
       interactionId: string;
       detail: string;
     };
+    ActivityChangeDto: {
+      field: string;
+      before: null | string;
+      after: null | string;
+    };
     ActivityDto: {
       /** Format: uuid */
       id: string;
@@ -1446,6 +1452,9 @@ export interface components {
       startedUtc: string;
       /** Format: date-time */
       finishedUtc: null | string;
+      /** @default false */
+      hasChanges: boolean;
+      changes?: null | components["schemas"]["ActivityChangeDto"][];
     };
     ApiErrorData: {
       /** Format: uuid */

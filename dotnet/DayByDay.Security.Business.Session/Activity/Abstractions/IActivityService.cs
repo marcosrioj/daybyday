@@ -11,7 +11,9 @@ public interface IActivityService
         string? action,
         string? source,
         Guid? interactionId,
-        CancellationToken ct
+        CancellationToken ct,
+        bool changesOnly = false,
+        bool includeChanges = false
     );
     Task<Guid> Append(ActivityAppendRequestDto request, Guid? mcpEntryId, bool viaApi, CancellationToken ct);
     Task<Guid> Start(string action, string target, string detail, CancellationToken ct);

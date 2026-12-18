@@ -145,6 +145,10 @@ public sealed class McpAccessTests
     [InlineData("access_token=sample")]
     [InlineData("client_secret: example")]
     [InlineData("ya29.example")]
+    [InlineData("GOCSPX-example")]
+    [InlineData("sk-proj-example")]
+    [InlineData("github_pat_example")]
+    [InlineData("apiKey: example")]
     public void RejectsEmptyDetailsAndRecognizableCredentials(string value)
     {
         Assert.False(ActivityDetail.Valid(value));

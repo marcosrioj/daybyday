@@ -1,6 +1,7 @@
 using DayByDay.Automation.Common.Domain.BusinessRules.Routine;
 using DayByDay.Automation.Common.Persistence.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Telemetry;
 using MediatR;
 
 namespace DayByDay.Automation.Business.Routine.Commands.UpdateRoutine;
@@ -8,7 +9,8 @@ namespace DayByDay.Automation.Business.Routine.Commands.UpdateRoutine;
 public sealed class RoutinesUpdateRoutineCommandHandler(
     IAutomationTransaction transactions,
     IRoutineRepository routines,
-    TimeProvider clock
+    TimeProvider clock,
+    IChangeLog? log = null
 ) : IRequestHandler<RoutinesUpdateRoutineCommand, Guid>
 {
     public async Task<Guid> Handle(RoutinesUpdateRoutineCommand command, CancellationToken ct)
@@ -40,6 +42,17 @@ public sealed class RoutinesUpdateRoutineCommandHandler(
 
         await routines.Update(definition, ct);
         await tx.CommitAsync(ct);
+        if (log != null)
+        {
+            await log.Record(
+                "routine_update",
+                $"routine={command.Id}",
+                new("Name", current.Name, definition.Name),
+                new("Schedule", current.Cron, definition.Cron),
+                new("Time zone", current.Zone, definition.Zone),
+                new("Paused", current.Paused ? "Yes" : "No", definition.Paused ? "Yes" : "No")
+            );
+        }
         return command.Id;
     }
 }

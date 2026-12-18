@@ -1701,6 +1701,14 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "changesOnly",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {
@@ -1907,6 +1915,31 @@
           }
         }
       },
+      "ActivityChangeDto": {
+        "required": [
+          "field",
+          "before",
+          "after"
+        ],
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "before": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "after": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ActivityDto": {
         "required": [
           "id",
@@ -1961,6 +1994,19 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "hasChanges": {
+            "type": "boolean",
+            "default": false
+          },
+          "changes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ActivityChangeDto"
+            }
           }
         }
       },

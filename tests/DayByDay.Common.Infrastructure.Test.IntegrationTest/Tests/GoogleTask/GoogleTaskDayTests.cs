@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Extensions;
@@ -47,6 +48,7 @@ public sealed class GoogleTaskDayTests
             .AddTaskItemBusiness()
             .AddSingleton<IGoogleCalendarCredentials>(new Credentials("tasks"))
             .AddSingleton<IGoogleOccurrenceCredentials>(new Credentials(scheduleToken))
+            .AddSingleton<IChangeLog>(http.Log)
             .AddSingleton<IHttpClientFactory>(http)
             .BuildServiceProvider();
 
@@ -62,6 +64,8 @@ public sealed class GoogleTaskDayTests
         public bool ShowNextDate { get; init; }
         public Action? AfterVerify { get; set; }
         public Func<Task>? BeforeCreate { get; init; }
+
+        public PlanningChangeLog Log { get; } = new();
 
         public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
 
@@ -186,6 +190,10 @@ public sealed class GoogleTaskDayTests
         var tasks = services.GetRequiredService<IGoogleTasksService>();
         Assert.Equal("current", await tasks.CompleteDay("current", Draft, default));
         Assert.Equal(Copy, Assert.Single(http.Following));
+        var entry = Assert.Single(http.Log.Entries);
+        Assert.Equal("task_complete_day", entry.Action);
+        Assert.Equal("list=personal task=current", entry.Target);
+        Assert.Equal(new FieldChange("Status", "Open", "Completed"), Assert.Single(entry.Changes));
         Assert.Equal(
             exists ? new[] { "verify", "recheck", "complete" } : ["create", "verify", "recheck", "complete"],
             http.Steps
@@ -329,6 +337,7 @@ public sealed class GoogleTaskDayTests
             tasks.CompleteDay("current", Draft, default)
         );
         Assert.Equal("google_task_next_unconfirmed", error.Message);
+        Assert.Empty(http.Log.Entries);
         Assert.Equal(http.RejectCreate ? new[] { "create" } : ["create", "verify"], http.Steps);
         Assert.Equal(Original, http.Current);
     }
@@ -344,6 +353,7 @@ public sealed class GoogleTaskDayTests
             tasks.CompleteDay("current", Draft, default)
         );
         Assert.Equal("google_task_day_unconfirmed", error.Message);
+        Assert.Empty(http.Log.Entries);
         Assert.Equal(["create", "verify", "recheck"], http.Steps);
         http.AfterVerify = null;
         await tasks.CompleteDay("current", Draft with { Etag = http.Current.Etag }, default);

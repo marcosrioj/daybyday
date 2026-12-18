@@ -27,6 +27,8 @@ The [Google callback](../integrations/google-calendar.md) accepts a top-level na
 
 PostgreSQL uses a private Unix socket with [peer authentication](https://www.postgresql.org/docs/current/auth-peer.html). The [database entry point](../../devops/local/docker/postgres.sh) maps operating system identities to the `dayapp` runtime and `migrator` deployment roles. Keep the [access rules](../../devops/local/docker/pg_hba.conf) and [runtime grants](../../devops/local/docker/permissions.sql) restricted. Treat Docker daemon access as administrative access to all volumes, mounts and processes. See [database export and recovery](../operations/recovery.md).
 
+[Activity comparisons](../frontend/README.md#review-edits-and-deletions) retain changed and deleted values in plaintext, including question answers and task or event details. The app masks some common credential patterns and values over 16,384 characters. Free text can still contain secrets. Reading comparisons requires access to the local interface or storage. The local interface has no login. Keep the computer, database, downloads and safety copies private.
+
 ## Settings backups
 
 Only use [Settings backup files](../operations/recovery.md#restore-from-settings) from a trusted source. The file checksum detects accidental damage. Anyone who can edit the file can also recalculate the checksum. An imported answer or activity entry cannot prove its author. Review restored content before allowing assistants to rely on it. A restore can roll back activity history and reintroduce old preferences.

@@ -21,6 +21,11 @@ def check_rollback(request, restore, confirmation, local, interaction, history, 
     permissions("REVOKE INSERT ON security.activity FROM dayapp")
     try:
         request(restore, 500, confirmation, **local)
+        # A failed log insert must not invite a repeat of a committed change.
+        note = {"question": "Synthetic record", "answer": None, "tags": []}
+        path = "questions/" + request("questions", 201, note, **local)
+        assert request(path + "?version=1", method="DELETE", log_warning=True, **local)
+        request(path, 404)
     finally:
         permissions("GRANT INSERT ON security.activity TO dayapp")
     assert request("questions")["items"] == []
@@ -45,6 +50,10 @@ def check_backups(request, local, bearer, interaction, root):
     routine = request("automation/routines")[0]
     schedule = "automation/routines/" + routine["id"]
     request(schedule, 200, {**routine, "paused": False}, method="PUT", **local)
+    change = request("activity?source=web&action=routine_update&changesOnly=true")[0]
+    change_path = "activity?interactionId=" + change["id"]
+    fields = request(change_path)[0]["changes"]
+    assert fields and change["hasChanges"]
 
     request("backups", 401, **bearer)
     request("backups", 401, method="POST", **bearer)
@@ -54,8 +63,12 @@ def check_backups(request, local, bearer, interaction, root):
     request(download, 401, **bearer)
     request(download, 403, **{"Sec-Fetch-Site": "cross-site"})
     archive = request(download, download=True)
-    assert json.loads(archive)["format"] == "daybyday"
+    payload = json.loads(archive)
+    assert payload["format"] == "daybyday"
+    entry = next(row for row in payload["data"]["activity"] if row["id"] == change["id"])
+    assert json.loads(entry["changesJson"]) == fields
     assert b"Friday afternoon" in archive
+    assert b"password=old-fixture" not in archive and b"password=new-fixture" not in archive
     page = request("backups?limit=1")
     saved = page["items"][0]
     assert saved["id"] == original and saved["source"] == "manual"
@@ -98,6 +111,7 @@ def check_backups(request, local, bearer, interaction, root):
     assert [request(first), request(second)] == expected
     assert request("questions/tags") == links
     assert request(interaction) == history
+    assert request(change_path)[0]["changes"] == fields
     assert all(item["paused"] for item in request("automation/routines"))
 
     # Roll back from the safety copy and confirm machine credentials were left alone.

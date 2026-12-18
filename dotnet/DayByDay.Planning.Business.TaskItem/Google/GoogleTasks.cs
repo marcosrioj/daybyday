@@ -4,13 +4,18 @@ using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using Microsoft.AspNetCore.WebUtilities;
 
 namespace DayByDay.Planning.Business.TaskItem.Google;
 
-internal sealed class GoogleTasks(HttpClient client, IGoogleCalendarCredentials credentials)
+internal sealed class GoogleTasks(
+    HttpClient client,
+    IGoogleCalendarCredentials credentials,
+    IChangeLog? log = null
+)
 {
     private const string Root = "https://tasks.googleapis.com/tasks/v1";
     private const string Fields =
@@ -58,6 +63,33 @@ internal sealed class GoogleTasks(HttpClient client, IGoogleCalendarCredentials 
     {
         public bool ReadOnly => AssignmentInfo is not null;
         public DateOnly? DueDate => Due is { } due ? DateOnly.FromDateTime(due.Date) : null;
+
+        public FieldChange CompletionChange(bool? completed) =>
+            new(
+                "Status",
+                Status switch
+                {
+                    "completed" => "Completed",
+                    "needsAction" => "Open",
+                    _ => null,
+                },
+                GoogleChanges.Status(completed)
+            );
+
+        public FieldChange[] Changes(GoogleTaskUpdateRequestDto? edit)
+        {
+            var deadline = Deadline?.Date?.CompleteDate();
+            var after = edit == null || edit.ClearDeadline ? null : edit.Deadline ?? deadline;
+            return
+            [
+                new("Title", GoogleChanges.Text(Title), GoogleChanges.Text(edit?.Title)),
+                new("Description", GoogleChanges.Text(Notes), GoogleChanges.Text(edit?.Description)),
+                new("Scheduled date", GoogleChanges.Date(DueDate), GoogleChanges.Date(edit?.DueDate)),
+                new("Deadline", GoogleChanges.Date(deadline), GoogleChanges.Date(after)),
+                new("Parent task", Parent, edit == null ? null : Parent),
+                CompletionChange(edit?.Completed),
+            ];
+        }
 
         public GoogleTaskDto ToTask(string listId)
         {
@@ -257,13 +289,26 @@ internal sealed class GoogleTasks(HttpClient client, IGoogleCalendarCredentials 
         var token = await RequireToken(ct);
         var current = await RequireEditable(resource, id, tag, token, ct);
         body.OmitUnchanged(current.Title, current.Notes, current.Status);
-        return await Patch(resource, id, tag, token, body.WithDueDate(draft.DueDate, current.DueDate), ct);
+        var saved = await Patch(
+            resource,
+            id,
+            tag,
+            token,
+            body.WithDueDate(draft.DueDate, current.DueDate),
+            ct
+        );
+        if (log != null)
+        {
+            await log.Record("task_update", $"list={draft.ListId} task={id}", current.Changes(draft));
+        }
+        return saved;
     }
 
     public async Task<string> SetCompletion(
         string id,
         GoogleTaskCompletionRequestDto draft,
-        CancellationToken ct
+        CancellationToken ct,
+        bool completeDay = false
     )
     {
         var resource = Resource(draft.ListId, id);
@@ -275,7 +320,16 @@ internal sealed class GoogleTasks(HttpClient client, IGoogleCalendarCredentials 
             throw ApiErrorException.Conflict;
         }
         var body = JsonContent.Create(new { status = draft.Completed ? "completed" : "needsAction" });
-        return await Patch(resource, id, tag, token, body, ct);
+        var saved = await Patch(resource, id, tag, token, body, ct);
+        if (log != null)
+        {
+            await log.Record(
+                completeDay ? "task_complete_day" : "task_completion",
+                $"list={draft.ListId} task={id}",
+                current.CompletionChange(draft.Completed)
+            );
+        }
+        return saved;
     }
 
     private async Task<string> Patch(
@@ -302,10 +356,14 @@ internal sealed class GoogleTasks(HttpClient client, IGoogleCalendarCredentials 
         var resource = Resource(listId, id);
         var tag = StrongTag(etag);
         var token = await RequireToken(ct);
-        await RequireEditable(resource, id, tag, token, ct);
+        var current = await RequireEditable(resource, id, tag, token, ct);
         using var request = new HttpRequestMessage(HttpMethod.Delete, resource);
         request.Headers.IfMatch.Add(tag);
         using var response = await Send(request, token, ct);
+        if (log != null)
+        {
+            await log.Record("task_delete", $"list={listId} task={id}", current.Changes(null));
+        }
         return true;
     }
 
@@ -319,7 +377,7 @@ internal sealed class GoogleTasks(HttpClient client, IGoogleCalendarCredentials 
     {
         using var request = new HttpRequestMessage(
             HttpMethod.Get,
-            resource + "?fields=id,etag,due,title,notes,status,deleted,assignmentInfo"
+            resource + "?fields=id,etag,due,title,notes,status,deleted,assignmentInfo,parent,deadline/date"
         );
         using var response = await Send(request, token, ct);
         var current = await Read<Entry>(response, ct);

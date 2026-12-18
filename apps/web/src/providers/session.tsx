@@ -58,7 +58,11 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const api = useMemo(
     () =>
       csrf
-        ? client({ csrf }, () => void queries.invalidateQueries({ queryKey: ["session"] }))
+        ? client(
+            { csrf },
+            () => void queries.invalidateQueries({ queryKey: ["session"] }),
+            () => toast.warning("Change saved. DayByDay could not confirm the activity log entry."),
+          )
         : null,
     [csrf, queries],
   );

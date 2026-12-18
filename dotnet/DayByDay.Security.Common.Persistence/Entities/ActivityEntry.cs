@@ -10,6 +10,7 @@ public sealed class ActivityEntry
     public required string Target { get; set; }
     public required string Detail { get; set; }
     public required string Outcome { get; set; }
+    public string? ChangesJson { get; set; }
     public DateTimeOffset StartedUtc { get; set; }
     public DateTimeOffset? FinishedUtc { get; set; }
 }

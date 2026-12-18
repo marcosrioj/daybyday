@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Extensions;
@@ -32,6 +33,8 @@ public sealed class GoogleTasksTests
     {
         public int Calls { get; private set; }
 
+        public PlanningChangeLog Log { get; } = new();
+
         public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
 
         protected override Task<HttpResponseMessage> SendAsync(
@@ -51,6 +54,7 @@ public sealed class GoogleTasksTests
         new ServiceCollection()
             .AddTaskItemBusiness()
             .AddSingleton<IGoogleCalendarCredentials>(new Credentials(token))
+            .AddSingleton<IChangeLog>(http.Log)
             .AddSingleton<IHttpClientFactory>(http)
             .BuildServiceProvider();
 
@@ -74,6 +78,7 @@ public sealed class GoogleTasksTests
                         id = "today",
                         etag = "v1",
                         due = "2026-12-18T20:30:00Z",
+                        status = completed ? "needsAction" : "completed",
                     }
                 );
             },
@@ -97,6 +102,13 @@ public sealed class GoogleTasksTests
             await service.SetCompletion("today", new("v1", Draft.ListId, Draft.DueDate, completed), default)
         );
         Assert.Equal(2, http.Calls);
+        var entry = Assert.Single(http.Log.Entries);
+        Assert.Equal("task_completion", entry.Action);
+        Assert.Equal("list=personal task=today", entry.Target);
+        Assert.Equal(
+            new FieldChange("Status", completed ? "Open" : "Completed", completed ? "Completed" : "Open"),
+            Assert.Single(entry.Changes)
+        );
     }
 
     [Theory]
@@ -129,6 +141,7 @@ public sealed class GoogleTasksTests
             service.SetCompletion("today", draft, default)
         );
         Assert.Equal(ApiErrorException.Conflict.Message, error.Message);
+        Assert.Empty(http.Log.Entries);
         Assert.Equal(1, http.Calls);
     }
 
@@ -371,15 +384,30 @@ public sealed class GoogleTasksTests
     public async Task EditingCompletionPreservesDeadlineUnlessExplicitlySetOrCleared(bool clear, int? day)
     {
         using var http = new Transport(
-            _ =>
-                Reply(
+            request =>
+            {
+                Assert.Contains("deadline/date", request.RequestUri!.Query);
+                return Reply(
                     new
                     {
                         id = "a",
                         etag = "v1",
                         due = "2026-12-18T00:00:00Z",
+                        title = Draft.Title,
+                        notes = Draft.Description,
+                        status = "needsAction",
+                        deadline = new
+                        {
+                            date = new
+                            {
+                                year = 2026,
+                                month = 12,
+                                day = 20,
+                            },
+                        },
                     }
-                ),
+                );
+            },
             request =>
             {
                 Assert.Equal(HttpMethod.Patch, request.Method);
@@ -415,6 +443,15 @@ public sealed class GoogleTasksTests
             clear
         );
         Assert.Equal("a", await tasks.Update("a", edit, default));
+        var entry = Assert.Single(http.Log.Entries);
+        Assert.Equal("task_update", entry.Action);
+        var expected = new List<FieldChange>();
+        if (clear || day != null)
+        {
+            expected.Add(new("Deadline", "2026-12-20", clear ? null : "2026-12-23"));
+        }
+        expected.Add(new("Status", "Open", "Completed"));
+        Assert.Equal(expected, entry.Changes);
     }
 
     [Fact]
@@ -429,6 +466,10 @@ public sealed class GoogleTasksTests
                     id = "a",
                     etag = "v1",
                     due = "2026-12-18T00:00:00Z",
+                    title = Draft.Title,
+                    notes = Draft.Description,
+                    parent = "parent",
+                    status = "needsAction",
                 }
             );
         }
@@ -471,6 +512,43 @@ public sealed class GoogleTasksTests
         Assert.Equal("a", await tasks.Update("a", new("v1", "personal", "Packed", "", null, true), default));
         Assert.True(await tasks.Delete("a", "personal", "\"v1\"", default));
         Assert.Equal(5, http.Calls);
+        Assert.Equal(["task_update", "task_delete"], http.Log.Entries.Select(e => e.Action));
+        var changes = http.Log.Entries[0].Changes;
+        Assert.Contains(new FieldChange("Title", Draft.Title, "Packed"), changes);
+        Assert.Contains(new FieldChange("Description", Draft.Description, null), changes);
+        Assert.Contains(new FieldChange("Scheduled date", "2026-12-18", null), changes);
+        var removed = http.Log.Entries[1];
+        Assert.Equal("list=personal task=a", removed.Target);
+        Assert.Contains(new FieldChange("Title", Draft.Title, null), removed.Changes);
+        Assert.Contains(new FieldChange("Parent task", "parent", null), removed.Changes);
+        Assert.All(removed.Changes, change => Assert.Null(change.After));
+    }
+
+    [Fact]
+    public async Task AnUnconfirmedPatchOrDeleteDoesNotRecordAChange()
+    {
+        HttpResponseMessage Current(HttpRequestMessage _) =>
+            Reply(
+                new
+                {
+                    id = "a",
+                    etag = "v1",
+                    title = "Previous",
+                }
+            );
+        using var http = new Transport(
+            Current,
+            _ => Reply(new { id = "wrong" }),
+            Current,
+            _ => new(HttpStatusCode.PreconditionFailed)
+        );
+        await using var services = Services(http);
+        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
+            tasks.Update("a", new("v1", "personal", "New", "", null, false), default)
+        );
+        await Assert.ThrowsAsync<ApiErrorException>(() => tasks.Delete("a", "personal", "v1", default));
+        Assert.Empty(http.Log.Entries);
     }
 
     [Theory]

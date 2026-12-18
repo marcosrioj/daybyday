@@ -12,7 +12,7 @@ The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production b
 | Keyboard          | Enter saves a task. Escape dismisses suggestions before closing an editor. Ctrl + K opens workspace search. Choosing a tag opens Questions and keeps the preceding words as a text filter. Mobile navigation and calendar views work by keyboard. |
 | Planning          | Selecting a list, completing and undoing tasks, paginating and filtering records, creating, editing and deleting events, conflicts and disconnected provider handling.                                                                            |
 | Questions         | Tag suggestions and counts in search, browsing and editing, pasted lists, keyboard selection, phone layouts, unavailable suggestions, concurrent MCP changes and opt-in permissions with Google disconnected.                                     |
-| Activity          | Combined filters, pagination, opening an interaction, appending details, preserving a rejected draft and displaying markup as plain text.                                                                                                         |
+| Activity          | Combined filters, changed lines, deletion on a narrow screen, keyboard return, pagination, linked details, preserving a rejected draft and displaying markup as plain text.                                                                       |
 | Appearance        | System, Light and Dark choices. An explicit choice survives reload. System removes the override. The [component tests](../../apps/web/tests/web.test.tsx) check 12 text and background combinations in both themes.                               |
 
 The [dashboard tests](../../apps/web/tests/outlook.spec.ts) check future tasks across years, completed matches, date and series navigation, agenda copying, locked rows and partial failures. The [editor tests](../../apps/web/tests/planning-editors.spec.ts) cover weekly rules and subtasks. The [admin scenarios](../../apps/web/tests/admin-operations.spec.ts) exercise tag changes, schedule selection and restricted cancellation. [Settings links](../../apps/web/tests/settings-routes.spec.ts) reopen fresh reviews without replaying a write.
@@ -49,7 +49,13 @@ The [Querify comparison](querify.md) explains how the shell and shared controls 
 
 ![Routine status, schedule, simulation and run actions](routines.png)
 
-![MCP activity by action, outcome and time](activity.png)
+![Activity with a changes badge, action, outcome and time](activity.png)
+
+[Activity comparison tests](../../apps/web/tests/activity-diff.spec.ts) use a rescheduled workshop and a deleted task.
+
+![Changed fields on a workshop with original and new lines](activity-diff.png)
+
+![Deleted task fields at 360 px in dark mode](activity-deletion-mobile.png)
 
 ![MCP endpoint and permission selection](mcp.png)
 

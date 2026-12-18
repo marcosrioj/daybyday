@@ -97,7 +97,7 @@ To let an [MCP client](../integrations/mcp.md) consult the answers, grant `knowl
 
 ## Backups
 
-Open **Settings → Backups** in the [installed app](https://localhost:7443/). You can back up questions, answers, tags, routines, runs and activity even when Google is disconnected. Google Tasks, calendar events, credentials and browser preferences stay outside these files.
+Open **Settings → Backups** in the [installed app](https://localhost:7443/). You can back up questions, answers, tags, routines, runs and activity even when Google is disconnected. Activity can retain changed or deleted task and event fields. Live Google records, credentials and browser preferences stay outside these files.
 
 1. Choose **Create backup**. Check the new **Manual** entry under **Saved backups**. The list shows ten copies per page, most recently saved first. Each row shows the time the data was captured in your selected time zone.
 2. Choose **Download** on that row. Store the `.daybyday.json` file in a private location. It contains unencrypted data and may include sensitive answers and interaction details.
@@ -116,6 +116,14 @@ Open **Activity** to see interactions in reverse chronological order. Each row s
 3. The new entry appears under **Web**. Use **API** for details added by an authorized local REST client and **MCP** for interactions from tools. Select it to reopen the same history. Authorized [MCP clients](../integrations/mcp.md) may read details. Keep sensitive content out of the log.
 
 Each page displays up to 25 entries. While the page is open, the browser checks for updates every 15 seconds. Use **Refresh activity** to check immediately. The [interaction log](../../apps/web/src/domains/activity/activity.tsx) uses the server's filters and keeps text submitted through the form out of URLs.
+
+### Review edits and deletions
+
+Open **Activity → Filters → Changes only**. Combine it with a source or action to see, for example, tasks deleted by an assistant. Open a row marked **Changes**. The [comparison](../../apps/web/src/domains/activity/activity-diff.tsx) groups changes by field. Red lines with a minus sign show the old value and its line number. Green lines with a plus sign show the new value and its line number. A deletion has only removed lines. Unchanged lines are hidden. Select **Show more** on a long field to continue reading.
+
+DayByDay records confirmed edits and deletions made through this installation, including task and event status changes, questions and their tags, routine edits and manual run cancellations. An MCP change appears within the original interaction. Earlier entries, automatic background work and changes made directly at Google have no comparison. A status update shows the status alone. The comparison cannot restore an item.
+
+Values are visible through the local interface and remain in the database and [private backups](../operations/recovery.md#choose-a-backup) after deletion. Keep credentials out of free text. Some values appear as `[redacted]` or `[value too long]`. If the app reports an unconfirmed log entry after saving, refresh the item before taking any further action.
 
 ## Workspace and themes
 

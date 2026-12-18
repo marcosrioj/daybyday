@@ -35,6 +35,44 @@ def check_shared_tags(request, bearer):
     assert request(first + "?version=3", method="DELETE", **bearer)
 
 
+def check_changes(request, invoke, bearer, source, action, item_id, expected):
+    query = f"activity?source={source}&action={action}&changesOnly=true"
+    rows = [row for row in request(query) if row["target"] == "question=" + item_id]
+    assert len(rows) == 1 and rows[0]["hasChanges"] and not rows[0].get("changes")
+    assert rows[0]["status"] == "succeeded"
+    endpoint = "activity?interactionId=" + rows[0]["id"]
+    assert request(endpoint, **bearer) == rows
+    assert request(endpoint) == [{**rows[0], "changes": expected}]
+    result = invoke("activity_list", {"interactionId": rows[0]["id"]})
+    assert not result.get("isError")
+    assert all(
+        text not in json.dumps(result, ensure_ascii=False)
+        for field in expected
+        for text in (field["before"], field["after"])
+        if text and len(text) > 12
+    )
+
+
+def check_private_changes(request, invoke, browser, bearer):
+    draft = {"question": "Temporary note", "answer": "password=old-fixture", "tags": []}
+    item_id = request("questions", 201, draft, **browser)
+    path = "questions/" + item_id
+    # Version and timestamp changes alone must not appear as content edits.
+    assert request(path, 200, {**draft, "version": 1}, method="PUT", **browser)
+    updated = {**draft, "answer": "password=new-fixture", "version": 2}
+    assert request(path, 200, updated, method="PUT", **browser)
+    check_changes(
+        request,
+        invoke,
+        bearer,
+        "web",
+        "question_update",
+        item_id,
+        [{"field": "Answer", "before": "[redacted]", "after": "[redacted]"}],
+    )
+    assert request(path + "?version=3", method="DELETE", **browser)
+
+
 def check_questions(request, invoke, browser, bearer):
     draft = {
         "question": "When do we review the résumé?",
@@ -114,5 +152,54 @@ def check_questions(request, invoke, browser, bearer):
     logged = request("activity?source=mcp&action=question_create", **bearer)
     assert logged[0]["status"] == "succeeded" and second_id in logged[0]["target"]
     assert title not in json.dumps(logged)
+    check_changes(
+        request,
+        invoke,
+        bearer,
+        "api",
+        "question_update",
+        id,
+        [
+            {"field": "Answer", "before": None, "after": change["answer"]},
+        ],
+    )
+    check_changes(
+        request,
+        invoke,
+        bearer,
+        "mcp",
+        "question_update",
+        second_id,
+        [
+            {"field": "Answer", "before": None, "after": "Scheduled reminders first."},
+        ],
+    )
+    check_changes(
+        request,
+        invoke,
+        bearer,
+        "mcp",
+        "question_delete",
+        second_id,
+        [
+            {"field": "Question", "before": title, "after": None},
+            {"field": "Answer", "before": "Scheduled reminders first.", "after": None},
+            {"field": "Tags", "before": "review", "after": None},
+        ],
+    )
+    check_changes(
+        request,
+        invoke,
+        bearer,
+        "web",
+        "question_delete",
+        id,
+        [
+            {"field": "Question", "before": draft["question"], "after": None},
+            {"field": "Answer", "before": change["answer"], "after": None},
+            {"field": "Tags", "before": "review, résumé", "after": None},
+        ],
+    )
+    check_private_changes(request, invoke, browser, bearer)
     check_shared_tags(request, bearer)
     print("Question filters, tags, provenance, version conflicts, scoped MCP and REST passed.")

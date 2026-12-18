@@ -9,6 +9,23 @@ const session = {
   csrf: "unit-test",
 };
 describe("API contracts", () => {
+  it("keeps a successful receipt when activity could not be confirmed", async () => {
+    const warn = vi.fn();
+    const response = Response.json("ok", { headers: { "DayByDay-Activity": "unconfirmed" } });
+    const fetch = vi.fn().mockResolvedValueOnce(response);
+    vi.stubGlobal("fetch", fetch);
+    await expect(
+      client(session, () => {}, warn).completeTaskDay("ok", {
+        etag: "revision",
+        listId: "list",
+        dueDate: "2026-12-18",
+        nextDate: "2026-12-25",
+      }),
+    ).resolves.toBe("ok");
+    expect(warn).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it("never retries a lost or mismatched task day receipt", async () => {
     const fetch = vi
       .fn()

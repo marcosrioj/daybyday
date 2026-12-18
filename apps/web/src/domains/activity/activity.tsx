@@ -13,6 +13,7 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  Diff,
   ListChecks,
   MessageSquareText,
   MessagesSquare,
@@ -33,6 +34,7 @@ import {
   State,
   Status,
 } from "../../shared/ui/controls";
+import { ActivityDiff } from "./activity-diff";
 
 const actions = new Map([
   ["tasks_list", "List tasks"],
@@ -40,6 +42,7 @@ const actions = new Map([
   ["task_create", "Create task"],
   ["task_update", "Update task"],
   ["task_completion", "Complete or reopen task"],
+  ["task_complete_day", "Complete task for one day"],
   ["task_delete", "Delete task"],
   ["events_list", "List events"],
   ["event_create", "Create event"],
@@ -60,6 +63,7 @@ const actions = new Map([
   ["routine_preview", "Preview schedule"],
   ["runs_list", "List runs"],
   ["run_request", "Request run"],
+  ["run_cancel", "Cancel run"],
 ]);
 const sources = new Map([
   ["mcp", "MCP"],
@@ -214,6 +218,7 @@ function Interaction({ interactionId }: { interactionId: string }) {
                 <Summary entry={entry} />
                 {entry.detail && <p className="summary">{entry.detail}</p>}
                 {entry.outcome && <p>{entry.outcome}</p>}
+                {entry.changes && <ActivityDiff changes={entry.changes} />}
                 {entry.target && entry.target !== interactionId && (
                   <small>Target · {entry.target}</small>
                 )}
@@ -236,7 +241,7 @@ function Interaction({ interactionId }: { interactionId: string }) {
   );
 }
 
-const initialFilters = { action: "", status: "", source: "" };
+const initialFilters = { action: "", status: "", source: "", changesOnly: false };
 export function ActivityPage() {
   const [filters, setFilters] = useState(initialFilters);
   const [search, setSearch] = useState("");
@@ -330,6 +335,14 @@ export function ActivityPage() {
               ))}
             </select>
           </ListFilterField>
+          <label className="activity-changes-filter">
+            <input
+              type="checkbox"
+              checked={filters.changesOnly}
+              onChange={(event) => change({ changesOnly: event.target.checked })}
+            />
+            Changes only
+          </label>
         </ListFilters>
       }
     >
@@ -358,7 +371,7 @@ export function ActivityPage() {
             <p role="status">
               {count || term || page
                 ? "No activity matches these filters."
-                : "MCP interactions will appear here when a client uses DayByDay."}
+                : "Interactions and changes will appear here as you use DayByDay."}
             </p>
           ) : !visible.length ? (
             <p role="status">
@@ -378,7 +391,14 @@ export function ActivityPage() {
                   key={entry.id}
                   open={() => navigate(["view", entry.interactionId ?? entry.id])}
                   cells={[
-                    <strong>{actions.get(entry.action) ?? entry.action}</strong>,
+                    <span className="activity-action">
+                      <strong>{actions.get(entry.action) ?? entry.action}</strong>
+                      {entry.hasChanges && (
+                        <span className="badge blue">
+                          <Diff aria-hidden /> Changes
+                        </span>
+                      )}
+                    </span>,
                     <span>{sources.get(entry.source) ?? entry.source}</span>,
                     <time dateTime={entry.startedUtc}>{stamp(entry.startedUtc)}</time>,
                     <Status status={entry.status} />,

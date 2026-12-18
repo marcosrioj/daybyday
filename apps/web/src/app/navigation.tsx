@@ -68,7 +68,7 @@ export const screens = {
     title: "Activity",
     icon: Activity,
     group: "Administration",
-    detail: "Review MCP interactions and add details to the log.",
+    detail: "Review changes, inspect interactions and add details to the log.",
   },
   settings: {
     title: "Settings",

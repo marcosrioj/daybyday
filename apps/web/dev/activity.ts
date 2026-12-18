@@ -7,6 +7,7 @@ export function demoActivity(today: string) {
     detail: string,
     outcome: string,
     status = "succeeded",
+    changes: Activity["changes"] = null,
   ): Activity {
     const timestamp = today + "T" + time + ":00Z";
     return {
@@ -18,12 +19,29 @@ export function demoActivity(today: string) {
       detail,
       outcome,
       status,
+      hasChanges: !!changes?.length,
+      changes,
       startedUtc: timestamp,
       finishedUtc: status === "started" ? null : timestamp,
     };
   }
   const entries: Activity[] = [
-    sample("event_update", "19:45", "Move the workshop to Friday morning.", "Event updated."),
+    sample(
+      "event_update",
+      "19:45",
+      "Move the workshop to Friday morning.",
+      "Event updated.",
+      "succeeded",
+      [
+        { field: "Start", before: "Thursday at 2 p.m.", after: "Friday at 10 a.m." },
+        { field: "Location", before: "Studio 2", after: "Studio 4" },
+        {
+          field: "Description",
+          before: "Workshop agenda\nSketch in pencil\nReview the results",
+          after: "Workshop agenda\nSketch in charcoal\nReview the results",
+        },
+      ],
+    ),
     sample("task_create", "19:38", "Prepare the workshop materials.", "Task created."),
     sample(
       "event_create",
@@ -33,8 +51,18 @@ export function demoActivity(today: string) {
       "failed",
     ),
     sample("tasks_list", "17:05", "", "Read 8 tasks."),
-    sample("task_update", "16:35", "Mark the reading list as complete.", "Task updated."),
-    sample("events_list", "16:00", "", "Read 3 events."),
+    sample(
+      "task_completion",
+      "16:35",
+      "Mark the reading list as complete.",
+      "Task completed.",
+      "succeeded",
+      [{ field: "Status", before: "Open", after: "Completed" }],
+    ),
+    sample("task_delete", "16:00", "Remove the duplicate reminder.", "Task deleted.", "succeeded", [
+      { field: "Title", before: "Pick up the library books", after: null },
+      { field: "Scheduled date", before: today, after: null },
+    ]),
   ];
   return async (request: Request) => {
     if (request.method === "POST") {
@@ -51,6 +79,7 @@ export function demoActivity(today: string) {
         action: "activity_append",
         source: "web",
         status: "succeeded",
+        hasChanges: false,
         target: interactionId,
         detail: detail.trim(),
         outcome: "Detail added.",
@@ -65,10 +94,12 @@ export function demoActivity(today: string) {
     const root = params.get("interactionId");
     const filtered = entries.filter((entry) => {
       if (root && entry.id !== root && entry.interactionId !== root) return false;
+      if (params.get("changesOnly") === "true" && !entry.hasChanges) return false;
       return (["source", "action", "status"] as const).every(
         (key) => !params.has(key) || params.get(key) === entry[key],
       );
     });
-    return Response.json(filtered.slice(offset, offset + limit));
+    const page = filtered.slice(offset, offset + limit);
+    return Response.json(root ? page : page.map((entry) => ({ ...entry, changes: null })));
   };
 }

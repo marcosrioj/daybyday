@@ -28,7 +28,8 @@ internal sealed class CompleteGoogleTaskDayCommandHandler(GoogleTasks tasks, Goo
                 return await tasks.SetCompletion(
                     current.Id,
                     new(draft.Etag, draft.ListId, draft.DueDate, true),
-                    ct
+                    ct,
+                    completeDay: true
                 );
             }
             catch (Exception error) when (error is ApiErrorException or IOException)

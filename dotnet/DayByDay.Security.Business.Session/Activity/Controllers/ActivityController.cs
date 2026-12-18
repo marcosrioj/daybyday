@@ -17,8 +17,20 @@ public sealed class ActivityController(IActivityService service) : ControllerBas
         [FromQuery] string? status = null,
         [FromQuery] string? action = null,
         [FromQuery] string? source = null,
-        [FromQuery] Guid? interactionId = null
-    ) => service.List(offset, limit, status, action, source, interactionId, ct);
+        [FromQuery] Guid? interactionId = null,
+        [FromQuery] bool changesOnly = false
+    ) =>
+        service.List(
+            offset,
+            limit,
+            status,
+            action,
+            source,
+            interactionId,
+            ct,
+            changesOnly,
+            includeChanges: interactionId.HasValue && !Request.Headers.ContainsKey("Authorization")
+        );
 
     [HttpPost]
     [ProducesResponseType<Guid>(StatusCodes.Status200OK)]

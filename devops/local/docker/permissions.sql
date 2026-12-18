@@ -6,7 +6,7 @@ GRANT SELECT, INSERT, DELETE, UPDATE (question, answer, version, updated_utc, so
     ON knowledge.questions TO dayapp;
 GRANT SELECT, INSERT, DELETE ON knowledge.tags, knowledge.question_tags TO dayapp;
 GRANT SELECT, INSERT, UPDATE ON automation.routines, automation.runs TO dayapp;
-GRANT SELECT, INSERT, UPDATE (status, outcome, finished_utc, target, interaction_id)
+GRANT SELECT, INSERT, UPDATE (status, outcome, finished_utc, target, interaction_id, changes_json)
     ON security.activity TO dayapp;
 -- A confirmed Settings restore replaces local records in one transaction.
 GRANT DELETE ON automation.runs, automation.routines, security.activity TO dayapp;

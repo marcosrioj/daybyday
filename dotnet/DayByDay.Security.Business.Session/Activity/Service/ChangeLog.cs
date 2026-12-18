@@ -1,0 +1,81 @@
+using System.Data.Common;
+using DayByDay.Common.Infrastructure.Telemetry;
+using DayByDay.Security.Business.Session.Activity.Commands.RecordChanges;
+using DayByDay.Security.Common.Persistence.Activity;
+using MediatR;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+
+namespace DayByDay.Security.Business.Session.Activity.Service;
+
+internal sealed class ChangeLog(ISender sender, IHttpContextAccessor http) : IChangeLog
+{
+    public async Task Record(string action, string target, params FieldChange[] changes)
+    {
+        using var activity = FeatureTelemetry.Start("Activity.RecordChanges");
+        var fields = changes
+            .Where(change => change.Before != change.After)
+            .Select(change => new ActivityField(change.Field, Protect(change.Before), Protect(change.After)))
+            .ToArray();
+        if (fields.Length == 0)
+        {
+            return;
+        }
+
+        var json = ActivityChanges.Encode(fields);
+        var context = http.HttpContext;
+        if (context?.Items[typeof(PendingChanges)] is PendingChanges pending)
+        {
+            // Finish the MCP interaction and save its diff in the same database update.
+            if (pending.Action == action)
+            {
+                pending.Json = json;
+            }
+            return;
+        }
+
+        // The command has committed. A disconnected client must not cancel the log write.
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var viaApi = context?.Request.Headers.ContainsKey("Authorization") == true;
+        try
+        {
+            await sender.Send(
+                new RecordChangesCommand(
+                    action,
+                    target.Length <= 2048
+                    && !target.Any(char.IsControl)
+                    && !ActivityDetail.ContainsCredential(target)
+                        ? target
+                        : "",
+                    viaApi,
+                    fields.Length,
+                    json
+                ),
+                deadline.Token
+            );
+        }
+        catch (Exception error)
+            when (context != null
+                && !context.Response.HasStarted
+                && error
+                    is DbException
+                        or DbUpdateException
+                        or TimeoutException
+                        or OperationCanceledException
+                        or IOException
+            )
+        {
+            // The item already changed. Preserve the receipt so clients do not retry the mutation.
+            context.Response.Headers["DayByDay-Activity"] = "unconfirmed";
+        }
+    }
+
+    private static string? Protect(string? value) =>
+        value switch
+        {
+            null => null,
+            { Length: > 16_384 } => "[value too long]",
+            _ when value.Contains('\0') || ActivityDetail.ContainsCredential(value) => "[redacted]",
+            _ => value,
+        };
+}

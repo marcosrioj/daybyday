@@ -9,5 +9,7 @@ internal sealed record GetActivityQuery(
     string? Status,
     string? Action,
     string? Source,
-    Guid? InteractionId
+    Guid? InteractionId,
+    bool ChangesOnly,
+    bool IncludeChanges
 ) : IRequest<ActivityDto[]>;

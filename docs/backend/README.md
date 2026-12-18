@@ -22,6 +22,12 @@ Use the exact local HTTPS authority. The [public MCP URL](../integrations/cloudf
 
 Caller errors use stable codes. On conflict, refresh the record or key state before trying again. After an uncertain remote write check the original record at Google. Keep provider errors, keys and raw requests out of diagnostics. See [conventions](patterns.md) for additions.
 
+## Activity changes
+
+Use `GET /api/activity?changesOnly=true` to filter before pagination. Summaries expose `hasChanges`. A local browser request such as `GET /api/activity?interactionId=20f6b4d7-8cfb-4776-8e20-3a2012076d10` can also return `changes` on the original entry. Each field supplies `field`, `before` and `after`. Null identifies an absent value. [Bearer clients and MCP](../integrations/mcp.md#activity-history) receive summaries and submitted details only.
+
+If a web or REST change commits but its log insert cannot be confirmed, the successful receipt carries `DayByDay-Activity: unconfirmed`. The browser warns the owner. Do not retry a committed edit to replace its history.
+
 ## Planning writes
 
 Use the [Google task and event field guide](../integrations/google-calendar.md#use-and-limits) with the [OpenAPI schemas](openapi.json). The [MCP planning tools](../integrations/mcp.md) share the ordinary task and event commands. Read fresh records before writing, preserve their etags and keep the original task list ID. A task's scheduled date and deadline are independent. Recurring calendar edits target an expanded occurrence. The server rejects visibility changes on a recurring occurrence.

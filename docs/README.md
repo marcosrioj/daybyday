@@ -10,6 +10,7 @@ Start with the [project overview](../README.md) and [agent instructions](../AGEN
 - [Installation, HTTPS and updates](operations/README.md) and [exports, recreation and rollback](operations/recovery.md)
 - [Backups in Settings](frontend/README.md#backups), [file formats and recovery](operations/recovery.md#choose-a-backup) and [local backup API](backend/README.md#database-backups)
 - [Google Cloud, Calendar and Tasks](integrations/google-calendar.md), [task schedules](integrations/google-calendar.md#check-task-schedules), [verifying the next task before completion](integrations/google-calendar.md#verify-the-next-task-before-completing-this-day), [single event completion](integrations/google-calendar.md#complete-one-event), [separate deadlines](integrations/google-calendar.md#schedule-a-task-and-set-a-deadline) and [recurring events](integrations/google-calendar.md#plan-recurring-events)
+- [Read changes in Activity](frontend/README.md#review-edits-and-deletions) and [update the activity table](backend/tools/migration-tool.md#activity-changes)
 - [MCP tools, permissions and activity history](integrations/mcp.md) and [Docker tunnel with an empty Path](integrations/cloudflare-tunnel.md#deliver-the-root-to-mcp) and [DNS checks](integrations/cloudflare-tunnel.md#check-dns-separately)
 - [Optional ChatGPT CLI experiment](integrations/chatgpt.md)
 - [Local access and secrets](security/README.md) and [threat model](security/daybyday-threat-model.md)

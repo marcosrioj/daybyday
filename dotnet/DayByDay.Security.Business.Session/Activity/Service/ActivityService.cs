@@ -6,10 +6,11 @@ using DayByDay.Security.Business.Session.Activity.Commands.FinishActivity;
 using DayByDay.Security.Business.Session.Activity.Commands.StartActivity;
 using DayByDay.Security.Business.Session.Activity.Queries.GetActivity;
 using MediatR;
+using Microsoft.AspNetCore.Http;
 
 namespace DayByDay.Security.Business.Session.Activity.Service;
 
-internal sealed class ActivityService(ISender sender) : IActivityService
+internal sealed class ActivityService(ISender sender, IHttpContextAccessor http) : IActivityService
 {
     public async Task<ActivityDto[]> List(
         int offset,
@@ -18,12 +19,23 @@ internal sealed class ActivityService(ISender sender) : IActivityService
         string? action,
         string? source,
         Guid? interactionId,
-        CancellationToken ct
+        CancellationToken ct,
+        bool changesOnly = false,
+        bool includeChanges = false
     )
     {
         using var activity = FeatureTelemetry.Start("Activity.List");
         return await sender.Send(
-            new GetActivityQuery(offset, limit, status, action, source, interactionId),
+            new GetActivityQuery(
+                offset,
+                limit,
+                status,
+                action,
+                source,
+                interactionId,
+                changesOnly,
+                includeChanges
+            ),
             ct
         );
     }
@@ -42,7 +54,12 @@ internal sealed class ActivityService(ISender sender) : IActivityService
     public async Task<Guid> Start(string action, string target, string detail, CancellationToken ct)
     {
         using var activity = FeatureTelemetry.Start("Activity.Start");
-        return await sender.Send(new StartActivityCommand(action, target, detail), ct);
+        var id = await sender.Send(new StartActivityCommand(action, target, detail), ct);
+        if (http.HttpContext is { } context)
+        {
+            context.Items[typeof(PendingChanges)] = new PendingChanges(id, action);
+        }
+        return id;
     }
 
     public async Task<bool> Finish(
@@ -54,6 +71,8 @@ internal sealed class ActivityService(ISender sender) : IActivityService
     )
     {
         using var activity = FeatureTelemetry.Start("Activity.Finish");
-        return await sender.Send(new FinishActivityCommand(id, status, target, outcome), ct);
+        var pending = http.HttpContext?.Items[typeof(PendingChanges)] as PendingChanges;
+        var changes = status == "succeeded" && pending?.Id == id ? pending.Json : null;
+        return await sender.Send(new FinishActivityCommand(id, status, target, outcome, changes), ct);
     }
 }
