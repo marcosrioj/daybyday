@@ -14,6 +14,17 @@
           "Microsoft.Extensions.Logging": "11.0.1"
         }
       },
+      "Microsoft.EntityFrameworkCore.Relational": {
+        "type": "Direct",
+        "requested": "[11.0.1, )",
+        "resolved": "11.0.1",
+        "contentHash": "C8UJpziGSgsmIhHGO1LcxTTgB8vhangZhvTwD3oA083qNuBOtaSTexnvGsnjZlpgpmcF+ziSuaRQlUBNiW6tlw==",
+        "dependencies": {
+          "Microsoft.EntityFrameworkCore": "[11.0.1, 12.0.0-a)",
+          "Microsoft.Extensions.Caching.Memory": "11.0.1",
+          "Microsoft.Extensions.Logging": "11.0.1"
+        }
+      },
       "Npgsql.EntityFrameworkCore.PostgreSQL": {
         "type": "Direct",
         "requested": "[11.0.0, )",
@@ -35,16 +46,6 @@
         "resolved": "11.0.1",
         "contentHash": "JffDZoavcwcIl5y4iCO48wCiko8ZHwSITVL5R5iWHgxB0ltO5udC73zDOur7Cz7f8sWg951FUqqC1lR6PrTOyA=="
       },
-      "Microsoft.EntityFrameworkCore.Relational": {
-        "type": "Transitive",
-        "resolved": "11.0.0",
-        "contentHash": "yGS+J269mYUl8V17rHWaeFDySoUnGdiugIzszlNZr0F2+JirFatQyw2s2He92wyYIuy/Y3Yv3QLdq/HdTSj7cA==",
-        "dependencies": {
-          "Microsoft.EntityFrameworkCore": "[11.0.0, 12.0.0-a)",
-          "Microsoft.Extensions.Caching.Memory": "11.0.0",
-          "Microsoft.Extensions.Logging": "11.0.0"
-        }
-      },
       "Microsoft.Extensions.Caching.Memory": {
         "type": "Transitive",
         "resolved": "11.0.1",
@@ -61,6 +62,14 @@
         "contentHash": "nhyQtnOfPUumnAzPRRHLUFh9IbKMdjpFnJNVxwTA3k8Z8jgMMb7eUGPNyQgwDwMop+UQUPyuo1D7au4hZYqrPQ==",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection": "11.0.1"
+        }
+      },
+      "daybyday.common.entityframework.core": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }
       },
       "Npgsql": {

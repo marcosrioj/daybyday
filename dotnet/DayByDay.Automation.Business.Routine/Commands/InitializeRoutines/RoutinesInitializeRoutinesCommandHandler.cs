@@ -10,9 +10,9 @@ public sealed class RoutinesInitializeRoutinesCommandHandler(
 {
     private static readonly (string Kind, string Name, string Cron)[] Templates =
     [
-        ("plan", "Planejar meu dia", "0 8 * * *"),
-        ("review", "Revisar pendências", "0 17 * * 1-5"),
-        ("weekly", "Revisão semanal", "0 16 * * 5")
+        ("plan", "Plan my day", "0 8 * * *"),
+        ("review", "Review overdue tasks", "0 17 * * 1-5"),
+        ("weekly", "Weekly review", "0 16 * * 5")
     ];
 
     public async Task<bool> Handle(RoutinesInitializeRoutinesCommand request, CancellationToken ct)

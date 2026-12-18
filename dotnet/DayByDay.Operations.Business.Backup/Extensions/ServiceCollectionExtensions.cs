@@ -1,6 +1,7 @@
 using DayByDay.Operations.Business.Backup.Abstractions;
 using DayByDay.Operations.Business.Backup.Options;
 using DayByDay.Operations.Business.Backup.Service;
+using DayByDay.Operations.Common.Persistence.Extensions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,6 +11,7 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddBackupBusiness(this IServiceCollection services)
     {
+        services.AddOperationsPersistence();
         services.AddOptions<BackupOptions>()
             .Configure<IConfiguration>((options, configuration) =>
             {

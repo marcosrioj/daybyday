@@ -1,27 +1,109 @@
 <Solution>
-  <Project Path="dotnet/DayByDay.Automation.Business.Routine/DayByDay.Automation.Business.Routine.csproj" />
-  <Project Path="dotnet/DayByDay.Automation.Business.Run/DayByDay.Automation.Business.Run.csproj" />
-  <Project Path="dotnet/DayByDay.Automation.Common.Domain/DayByDay.Automation.Common.Domain.csproj" />
-  <Project Path="dotnet/DayByDay.Automation.Common.Persistence/DayByDay.Automation.Common.Persistence.csproj" />
-  <Project Path="dotnet/DayByDay.Common.Infrastructure.ApiErrorHandling/DayByDay.Common.Infrastructure.ApiErrorHandling.csproj" />
-  <Project Path="dotnet/DayByDay.Common.Infrastructure.Telemetry/DayByDay.Common.Infrastructure.Telemetry.csproj" />
-  <Project Path="dotnet/DayByDay.Host/DayByDay.Host.csproj" />
-  <Project Path="dotnet/DayByDay.Integrations/DayByDay.Integrations.csproj" />
-  <Project Path="dotnet/DayByDay.Models.Automation/DayByDay.Models.Automation.csproj" />
-  <Project Path="dotnet/DayByDay.Models.Operations/DayByDay.Models.Operations.csproj" />
-  <Project Path="dotnet/DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />
-  <Project Path="dotnet/DayByDay.Models.Security/DayByDay.Models.Security.csproj" />
-  <Project Path="dotnet/DayByDay.Operations.Business.Backup/DayByDay.Operations.Business.Backup.csproj" />
-  <Project Path="dotnet/DayByDay.Operations.Worker.Business.Watchdog/DayByDay.Operations.Worker.Business.Watchdog.csproj" />
-  <Project Path="dotnet/DayByDay.Planning.Common.Domain/DayByDay.Planning.Common.Domain.csproj" />
-  <Project Path="dotnet/DayByDay.Planning.Common.Persistence/DayByDay.Planning.Common.Persistence.csproj" />
-  <Project Path="dotnet/DayByDay.Planning.Portal.Business.TaskItem/DayByDay.Planning.Portal.Business.TaskItem.csproj" />
-  <Project Path="dotnet/DayByDay.Security/DayByDay.Security.csproj" />
-  <Project Path="dotnet/DayByDay.Security.Common.Persistence/DayByDay.Security.Common.Persistence.csproj" />
-  <Project Path="dotnet/DayByDay.Security.Portal.Business.MuseGrant/DayByDay.Security.Portal.Business.MuseGrant.csproj" />
-  <Project Path="dotnet/DayByDay.Security.Portal.Business.Session/DayByDay.Security.Portal.Business.Session.csproj" />
-  <Project Path="dotnet/DayByDay.Security.Portal.Business.WebAuthn/DayByDay.Security.Portal.Business.WebAuthn.csproj" />
-  <Project Path="dotnet/DayByDay.Tools.Maintenance/DayByDay.Tools.Maintenance.csproj" />
-  <Project Path="tests/DayByDay.Integrations.Tests/DayByDay.Integrations.Tests.csproj" />
-  <Project Path="tests/DayByDay.Tests/DayByDay.Tests.csproj" />
+  <Folder Name="/Api/">
+    <Project Path="dotnet/DayByDay.Api.Mcp/DayByDay.Api.Mcp.csproj" />
+    <Project Path="dotnet/DayByDay.Api.Host/DayByDay.Api.Host.csproj" />
+  </Folder>
+  <Folder Name="/Automation/" />
+  <Folder Name="/Automation/Business/">
+    <Project Path="dotnet/DayByDay.Automation.Business.Routine/DayByDay.Automation.Business.Routine.csproj" />
+    <Project Path="dotnet/DayByDay.Automation.Business.Run/DayByDay.Automation.Business.Run.csproj" />
+  </Folder>
+  <Folder Name="/Automation/Common/" />
+  <Folder Name="/Automation/Common/Domain/">
+    <Project Path="dotnet/DayByDay.Automation.Common.Domain/DayByDay.Automation.Common.Domain.csproj" />
+  </Folder>
+  <Folder Name="/Automation/Common/Persistence/">
+    <Project Path="dotnet/DayByDay.Automation.Common.Persistence/DayByDay.Automation.Common.Persistence.csproj" />
+  </Folder>
+  <Folder Name="/Common/" />
+  <Folder Name="/Common/EntityFramework/" />
+  <Folder Name="/Common/EntityFramework/Core/">
+    <Project Path="dotnet/DayByDay.Common.EntityFramework.Core/DayByDay.Common.EntityFramework.Core.csproj" />
+  </Folder>
+  <Folder Name="/Common/Infrastructure/" />
+  <Folder Name="/Common/Infrastructure/ApiErrorHandling/">
+    <Project Path="dotnet/DayByDay.Common.Infrastructure.ApiErrorHandling/DayByDay.Common.Infrastructure.ApiErrorHandling.csproj" />
+  </Folder>
+  <Folder Name="/Common/Infrastructure/Telemetry/">
+    <Project Path="dotnet/DayByDay.Common.Infrastructure.Telemetry/DayByDay.Common.Infrastructure.Telemetry.csproj" />
+  </Folder>
+  <Folder Name="/Common/Infrastructure/Test/" />
+  <Folder Name="/Common/Infrastructure/Test/IntegrationTest/">
+    <Project Path="tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/DayByDay.Common.Infrastructure.Test.IntegrationTest.csproj" />
+  </Folder>
+  <Folder Name="/Models/">
+    <Project Path="dotnet/DayByDay.Models.Automation/DayByDay.Models.Automation.csproj" />
+    <Project Path="dotnet/DayByDay.Models.Operations/DayByDay.Models.Operations.csproj" />
+    <Project Path="dotnet/DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />
+    <Project Path="dotnet/DayByDay.Models.Security/DayByDay.Models.Security.csproj" />
+  </Folder>
+  <Folder Name="/Operations/" />
+  <Folder Name="/Operations/Business/">
+    <Project Path="dotnet/DayByDay.Operations.Business.Backup/DayByDay.Operations.Business.Backup.csproj" />
+  </Folder>
+  <Folder Name="/Operations/Common/" />
+  <Folder Name="/Operations/Common/Persistence/">
+    <Project Path="dotnet/DayByDay.Operations.Common.Persistence/DayByDay.Operations.Common.Persistence.csproj" />
+  </Folder>
+  <Folder Name="/Operations/Worker/" />
+  <Folder Name="/Operations/Worker/Business/">
+    <Project Path="dotnet/DayByDay.Operations.Worker.Business.Watchdog/DayByDay.Operations.Worker.Business.Watchdog.csproj" />
+  </Folder>
+  <Folder Name="/Planning/" />
+  <Folder Name="/Planning/Business/">
+    <Project Path="dotnet/DayByDay.Planning.Business.TaskItem/DayByDay.Planning.Business.TaskItem.csproj" />
+  </Folder>
+  <Folder Name="/Planning/Common/" />
+  <Folder Name="/Planning/Common/Domain/">
+    <Project Path="dotnet/DayByDay.Planning.Common.Domain/DayByDay.Planning.Common.Domain.csproj" />
+  </Folder>
+  <Folder Name="/Planning/Common/Persistence/">
+    <Project Path="dotnet/DayByDay.Planning.Common.Persistence/DayByDay.Planning.Common.Persistence.csproj" />
+  </Folder>
+  <Folder Name="/Security/" />
+  <Folder Name="/Security/Business/">
+    <Project Path="dotnet/DayByDay.Security.Business.McpGrant/DayByDay.Security.Business.McpGrant.csproj" />
+    <Project Path="dotnet/DayByDay.Security.Business.Session/DayByDay.Security.Business.Session.csproj" />
+    <Project Path="dotnet/DayByDay.Security.Business.WebAuthn/DayByDay.Security.Business.WebAuthn.csproj" />
+  </Folder>
+  <Folder Name="/Security/Common/" />
+  <Folder Name="/Security/Common/Domain/">
+    <Project Path="dotnet/DayByDay.Security.Common.Domain/DayByDay.Security.Common.Domain.csproj" />
+  </Folder>
+  <Folder Name="/Security/Common/Persistence/">
+    <Project Path="dotnet/DayByDay.Security.Common.Persistence/DayByDay.Security.Common.Persistence.csproj" />
+  </Folder>
+  <Folder Name="/Solution Items/">
+    <File Path="AGENTS.md" />
+    <File Path="README.md" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+    <File Path="dotnet-tools.json" />
+    <File Path="ef" />
+  </Folder>
+  <Folder Name="/Solution Items/Docker/">
+    <File Path="devops/local/docker/compose.yml" />
+    <File Path="devops/local/docker/compose.tunnel.yml" />
+    <File Path="devops/local/docker/App.Dockerfile" />
+    <File Path="devops/local/docker/Backup.Dockerfile" />
+    <File Path="devops/local/docker/Postgres.Dockerfile" />
+    <File Path="devops/local/docker/roles.sql" />
+    <File Path="devops/local/docker/permissions.sql" />
+  </Folder>
+  <Folder Name="/Solution Items/Documentation/">
+    <File Path="docs/README.md" />
+    <File Path="docs/execution-guide.md" />
+    <File Path="docs/behavior-change-playbook.md" />
+    <File Path="docs/backend/patterns.md" />
+    <File Path="docs/backend/tools/migration-tool.md" />
+  </Folder>
+  <Folder Name="/Tools/">
+    <Project Path="dotnet/DayByDay.Tools.Integrations/DayByDay.Tools.Integrations.csproj" />
+    <Project Path="dotnet/DayByDay.Tools.Maintenance/DayByDay.Tools.Maintenance.csproj" />
+    <Project Path="dotnet/DayByDay.Tools.Migration/DayByDay.Tools.Migration.csproj" />
+  </Folder>
+  <Folder Name="/Tools/Test/">
+    <Project Path="tests/DayByDay.Tools.Test.Integrations/DayByDay.Tools.Test.Integrations.csproj" />
+  </Folder>
 </Solution>

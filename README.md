@@ -1,27 +1,32 @@
 # DayByDay
 
-Organizador pessoal local para Linux e macOS. Tarefas, eventos, notas e rotinas funcionam sem conta externa. O Portal e a API compartilham o host .NET. PostgreSQL e um serviço de backup cifrado completam o Compose.
+DayByDay is a local personal organizer for Linux and macOS. Tasks, events, notes and routines work without an external account. The web interface and API share a .NET host. Docker Compose also runs PostgreSQL and an encrypted backup service.
 
-**Em validação.** O fluxo local foi exercitado no Linux com PostgreSQL nativo e Docker Desktop. Antes de usar dados reais, confira a [matriz de testes e limitações](docs/verification.md) e ensaie a recuperação. As integrações externas são ferramentas opcionais em terminal.
+**Validation is ongoing.** Native PostgreSQL and Docker Desktop have been tested on Linux. Check the [verification record](docs/verification.md) and rehearse recovery before entering personal data. External provider integrations are optional command-line tools.
 
-## Início rápido
+[MCP access](docs/integrations/mcp.md) starts disabled. For a remote client, an optional [Cloudflare Tunnel](docs/integrations/cloudflare-tunnel.md) can publish only `POST /api/mcp` on your own domain. Cloudflare can see the MCP key and content in transit. The web interface, key management and vault unlock stay local.
 
-Use uma conta sem root, Docker Engine 28+ ou Desktop com Compose, Python 3.10+ e OpenSSL 3. Para proteger a instalação, prefira um disco cifrado. A primeira compilação precisa de rede.
+## Quick start
 
-Em `--kit`, informe o caminho absoluto de uma pasta privada, nova ou vazia, para as chaves de recuperação. Ela pode ficar no mesmo disco da instalação, separada da configuração e dos backups. Você escolhe onde guardar o kit e como protegê-lo.
+Use a non-root account, Docker Engine 28+ or Docker Desktop with Compose, Python 3.10+ and OpenSSL 3. The first build needs network access.
+
+Set `--kit` to the absolute path of a private, new or empty folder. You can keep the recovery keys anywhere on the machine, including the same disk as the installation. Keep the folder separate from configuration and backups. You manage its location, protection and availability.
 
 ```sh
 ./daybyday doctor
 ./daybyday setup --kit "$HOME/DayByDay/kit" --backups "$HOME/DayByDay/backups"
 ```
 
-Guarde a prova temporária e confira a impressão digital. [Instale a CA local](docs/operations/README.md#confiar-no-https) e execute `./daybyday up`. Abra [localhost](https://localhost:7443), crie o cofre e registre uma tarefa fictícia. Em Rotinas, escolha Simular. Acompanhe em Execuções.
+Save the one-time setup code and verify the fingerprint. [Trust the local CA](docs/operations/README.md#trust-https), run `./daybyday up` and open [localhost](https://localhost:7443). Create the vault and enter a sample task. In **Routines**, choose **Simulate** and check **Runs**.
 
 ```sh
 ./daybyday status
 ./daybyday backup
 ./daybyday lock
-./daybyday down
 ```
 
-Aguarde a conclusão da cópia e faça o [ensaio de recuperação](docs/operations/recovery.md) antes de parar os serviços. O comando down preserva o volume. Consulte o [índice](docs/README.md) para operação e desenvolvimento.
+Wait for the backup to finish and complete a [recovery drill](docs/operations/recovery.md). Stop the services with `./daybyday down` to keep the volume for the next start.
+
+## Working on DayByDay
+
+Start with the [agent instructions](AGENTS.md) and [documentation index](docs/README.md). The [execution guide](docs/execution-guide.md) covers builds and tests. Follow the [project naming rules](docs/backend/patterns.md#find-the-owning-project) and the [migration guide](docs/backend/tools/migration-tool.md). All .NET database operations use EF Core. Each of the four modules owns its migrations and the installer upgrades them together.

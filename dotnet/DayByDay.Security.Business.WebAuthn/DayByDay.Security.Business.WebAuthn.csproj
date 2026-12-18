@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../DayByDay.Common.Infrastructure.Telemetry/DayByDay.Common.Infrastructure.Telemetry.csproj" />
+    <ProjectReference Include="../DayByDay.Security.Common.Persistence/DayByDay.Security.Common.Persistence.csproj" />
+    <ProjectReference Include="../DayByDay.Security.Common.Domain/DayByDay.Security.Common.Domain.csproj" />
+    <ProjectReference Include="../DayByDay.Models.Security/DayByDay.Models.Security.csproj" />
+    <PackageReference Include="Fido2" />
+    <PackageReference Include="MediatR" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>

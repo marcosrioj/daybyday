@@ -11,9 +11,9 @@ internal sealed class RunsCancelRunCommandHandler(IAutomationTransaction transac
     public async Task<bool> Handle(RunsCancelRunCommand command, CancellationToken ct)
     {
         await using var tx = await transactions.Begin(ct);
-        var run = await runs.GetForUpdate(command.Id, ct);
+        var run = await runs.Get(command.Id, ct);
         RunRules.RequirePending(run.Status);
-        await runs.SetStatus(command.Id, "cancelled", run.Result, ct);
+        await runs.SetStatus(run, "cancelled", run.Result, ct);
         await tx.CommitAsync(ct);
         return true;
     }

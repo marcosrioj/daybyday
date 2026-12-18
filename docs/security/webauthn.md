@@ -1,35 +1,37 @@
-# Segundo fator local com WebAuthn
+# Local second factor with WebAuthn
 
-O segundo fator começa desligado. Depois de ativado, cada desbloqueio exige a frase secreta e a confirmação em um autenticador. O autenticador não conhece a frase nem decifra a chave de dados. O servidor exige assinatura válida e verificação do usuário, como biometria local ou PIN do dispositivo.
+The second factor starts disabled. Once enabled, every unlock requires the passphrase and confirmation on an authenticator. The authenticator never receives the passphrase or decrypts the data key. The server requires a valid signature and user verification, such as local biometrics or the device PIN.
 
-## Preparar e ativar
+## Prepare and enable
 
-1. Antes de ativar, confirme que tem acesso ao kit de recuperação, gere uma cópia recente e ensaie a restauração. Se perder o autenticador, precisará do kit e de uma cópia válida para criar uma nova instalação. Alterações posteriores à última cópia podem se perder.
-2. No Linux ou macOS, abra **https://localhost:7443** com o certificado local confiável, em um navegador atualizado que ofereça [WebAuthn com suporte a JSON](https://developer.mozilla.org/en-US/docs/Web/API/PublicKeyCredential/toJSON). Não troque o domínio por um endereço IP. Use um autenticador com suporte a credencial detectável e verificação do usuário. Se a política do seu gerenciador permitir sincronização de chaves, essa credencial poderá ser sincronizada. Para manter tudo fora da nuvem, use um autenticador físico compatível ou um gerenciador configurado exclusivamente no dispositivo.
-3. Desbloqueie o cofre. Nas **Configurações**, encontre **Segundo fator · WebAuthn**, digite a frase e pressione **Ativar segundo fator**. Selecione o autenticador e confirme com PIN ou biometria. A instalação aceita uma credencial de cada vez.
-4. Aguarde o bloqueio do cofre após a mudança. Para testar, informe a frase e confirme o pedido do navegador. Verifique em **Configurações** que o segundo fator aparece ativado. Bloqueie de novo e cancele a próxima solicitação no autenticador. A tela deve continuar bloqueada.
-5. Para remover ou trocar, use **Desativar segundo fator** com frase e confirmação no autenticador atual. A sessão é encerrada. Verifique o desbloqueio com frase antes de excluir a chave antiga no gerenciador. Cadastre outra, se necessário. A desativação local não apaga a chave do dispositivo.
+1. Confirm you can access the recovery kit, create a recent backup and [rehearse a restore](../operations/recovery.md#isolated-restore-drill). If you lose the authenticator, you will need the kit and a valid backup to create a new installation. Changes since the last backup may be lost.
+2. On Linux or macOS, open [https://localhost:7443](https://localhost:7443) with the local certificate trusted in an up-to-date browser that supports [WebAuthn JSON handling](https://developer.mozilla.org/en-US/docs/Web/API/PublicKeyCredential/toJSON). Keep the hostname `localhost` in the URL. Use an authenticator that supports discoverable credentials and user verification. If your credential manager allows key synchronization, this credential may sync too. For local-only storage, choose a compatible hardware authenticator or a manager configured to keep credentials on the device.
+3. Unlock the vault. In **Settings → Security**, find **Second factor · WebAuthn**, enter the passphrase and select **Enable second factor**. Choose the authenticator and confirm with a PIN or biometrics. Each installation accepts one credential at a time.
+4. Wait for the vault to lock after the change. Enter your passphrase and approve the browser prompt. Confirm in **Settings** that the second factor is enabled. Lock again and cancel the next authenticator prompt. The screen should stay locked.
+5. To remove or replace the factor, select **Disable second factor** and confirm with your passphrase and current authenticator. The session ends. Test passphrase-only unlock before deleting the old key in your credential manager. Register a new one if needed. Disabling the factor locally leaves the key on the device.
 
-## Quando não funciona
+## Troubleshooting
 
-- Se o navegador não oferecer WebAuthn, confira HTTPS, localhost, a porta, a confiança na CA e as opções de verificação no autenticador. Prefira um perfil dedicado onde outros sites locais não usem credenciais com o mesmo nome.
-- Uma nova tentativa na mesma aba ou outra aba do mesmo navegador substitui o desafio anterior daquela finalidade. Cada desafio expira em 90 segundos. Após erro ou cancelamento, volte à tela e comece outra tentativa. Se o navegador criou uma credencial mas o servidor recusou a frase, ela pode ter ficado no dispositivo sem vínculo com o DayByDay. Verifique o estado do cadastro antes de apagá-la.
-- Em caso de perda, recupere a partir do kit em uma instalação nova e encerre a antiga. A recuperação invalida o segundo fator anterior. Refaça o cadastro. Remover arquivos de configuração ou apagar o registro da chave no dispositivo não desativa o fator exigido pelo servidor.
+- If WebAuthn is unavailable, check HTTPS, the localhost name, port, CA trust and authenticator verification settings. Prefer a dedicated browser profile so other local sites do not present credentials with the same name.
+- A new attempt in the same tab or another tab of the same browser replaces the previous challenge for that operation. Each challenge expires in 90 seconds. After an error or cancellation, return to the screen and start again. If the browser created a credential but the server rejected the passphrase, the credential may remain on the device without a DayByDay registration. Check registration status before deleting it.
+- If you lose the authenticator, recover to a new installation with the kit and retire the old installation. Recovery invalidates the previous second factor. Register again. Deleting configuration files or removing the key from the device cannot disable the factor required by the server.
 
-## Contrato e proteção
+## Protocol and protection
 
-O código usa [Fido2NetLib 4.3.3](https://www.nuget.org/packages/Fido2/4.3.3) com RP ID `localhost`, origem exata `https://localhost:7443`, attestation `none`, ES256 ou RS256 e `userVerification: required`. As cerimônias seguem [WebAuthn](https://www.w3.org/TR/webauthn-3/). A chave privada permanece no autenticador. Nenhuma biometria é recebida. O servidor verifica usuário opaco, origem, identificação do autenticador, desafio, assinatura e contador quando suportado. Um contador sempre zero não detecta clonagem.
+The [server implementation](../../dotnet/DayByDay.Security.Business.WebAuthn/Protocol/WebAuthnCeremony.cs) uses [Fido2NetLib 4.3.3](https://www.nuget.org/packages/Fido2/4.3.3) with RP ID `localhost`, exact origin `https://localhost:7443`, attestation `none`, ES256 or RS256 and `userVerification: required`. The ceremonies follow [WebAuthn](https://www.w3.org/TR/webauthn-3/). The private key stays with the authenticator. DayByDay receives no biometric data. The server checks the opaque user handle, origin, credential ID, challenge, signature and counter when supported. A counter that always returns zero cannot detect cloning.
 
-| Rota | Acesso e finalidade |
+| Route | Access and purpose |
 |---|---|
-| GET `/api/webauthn/status` | Sessão aberta. Informa se o fator está ativo |
-| POST `/api/webauthn/options` | CSRF e origem válida. Informa se o fator é necessário e gera desafio para desbloqueio. Com `disable: true` exige também sessão aberta e gera um desafio exclusivo de remoção |
-| POST `/api/webauthn/register-options` | Sessão aberta e CSRF. Gera opções de cadastro somente se não houver outro fator |
-| POST `/api/webauthn/configure` | Sessão, CSRF, frase e prova de cadastro ou remoção. Confirma alteração por atualização condicional do envelope e bloqueia o cofre |
-| POST `/api/session/unlock` | CSRF e frase. Com fator ativo exige `assertion` e persiste o contador antes de abrir a sessão |
+| GET `/api/webauthn/status` | Requires an unlocked session. Reports whether the factor is enabled. |
+| POST `/api/webauthn/options` | Requires CSRF and a valid origin. Reports whether a factor is required and generates an unlock challenge when needed. With `disable: true`, it also requires an unlocked session and generates a removal-only challenge. |
+| POST `/api/webauthn/register-options` | Requires an unlocked session and CSRF. Creates registration options only when no factor is enrolled. |
+| POST `/api/webauthn/configure` | Requires a session, CSRF, passphrase and registration or removal proof. The handler conditionally replaces the envelope and locks the vault. |
+| POST `/api/session/unlock` | Requires CSRF and the passphrase. If a factor is active, the handler also requires `assertion` and persists the counter before opening the session. |
 
-Os desafios aleatórios de 32 bytes permanecem somente em memória. Cada finalidade tem uma tentativa pendente por cookie antiforgery. O cadastro e a remoção vinculam também o cookie de sessão. Os desafios são consumidos antes da verificação da resposta e perdem validade no reinício. O estado público de ativação é observável localmente. A resposta de desbloqueio não enumera IDs de chave. O identificador, usuário opaco, chave pública, elegibilidade para backup e contador são cifrados com a chave de máquina, dentro do envelope autenticado. Como o restante do banco local, esse estado depende de uma referência independente para detectar a substituição completa por uma versão antiga.
+Random 32-byte challenges live in memory only. Each antiforgery cookie has one pending attempt per operation. Registration and removal also bind the challenge to the session cookie. The server consumes each challenge before verifying the response. Restarting drops pending challenges.
 
-## Evidência
+Local observers can see whether the factor is enabled. Unlock options omit credential IDs. The machine key encrypts the identifier, opaque user handle, public key, backup eligibility and counter inside the authenticated envelope. As with other local database state, detecting full replacement with an older version requires an independent reference.
 
-Execute `dotnet test tests/DayByDay.Tests -c Release --filter FullyQualifiedName~WebAuthnTests`. Os testes usam chaves ES256 sintéticas geradas em memória e o verificador real. Exercitam cadastro, assinatura, repetição, contador regressivo, ausência da verificação do usuário, troca de navegador, troca de finalidade, expiração, corrupção e origem incorreta. A compatibilidade com o seu hardware e com os gerenciadores do sistema requer ensaio presencial.
+## Test evidence
+
+Run `dotnet test tests/DayByDay.Common.Infrastructure.Test.IntegrationTest -c Release --filter FullyQualifiedName~WebAuthnTests`. Tests use synthetic ES256 keys generated in memory and the real verifier. They cover registration, signatures, replay, counter regression, missing user verification, browser and operation changes, expiry, corruption and an incorrect origin. Test compatibility with your own hardware and system credential managers on the target machine.

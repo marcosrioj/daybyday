@@ -1,17 +1,17 @@
-# Leitura de Calendário do iCloud
+# Read iCloud Calendar
 
-O adaptador CalDAV roda somente na ferramenta .NET no host. O Portal continua desconectado. Os testes automatizados utilizam XML e iCalendar sintéticos.
+The CalDAV adapter runs only in the .NET CLI on the host. The local app stays disconnected. Automated tests use synthetic XML and iCalendar data.
 
-## Conectar para um teste
+## Connect for a test
 
-1. Com o SDK de [global.json](../../global.json) instalado, abra a raiz do projeto em terminal interativo no Linux ou no macOS. Confirme que o Calendário do iCloud já está ativo na sua conta.
-2. Entre diretamente em [account.apple.com](https://account.apple.com/). Para uma conta com autenticação de dois fatores, em **Início de Sessão e Segurança → Senhas específicas de apps**, escolha gerar uma senha. Identifique-a como DayByDay. Consulte as [instruções da Apple](https://support.apple.com/en-ca/102654). Esta credencial pode permitir outras operações no iCloud. O cliente limita o uso a consultas CalDAV.
-3. Execute `dotnet run --project dotnet/DayByDay.Integrations -- icloud check`. Informe o e-mail e a senha **específica** com hífens nos campos ocultos do terminal. Nunca use a senha principal. O processo só envia Basic sobre TLS para `caldav.icloud.com` e hosts de partição `pNN-caldav.icloud.com`. Não há client ID, callback, OAuth ou permissão de escrita na CLI.
-4. Aguarde a contagem das agendas. Se quiser ler uma delas, execute `dotnet run --project dotnet/DayByDay.Integrations -- icloud read` e escolha pelo número. A CLI imprime apenas a contagem de registros. A saída do processo descarta as credenciais. Nenhuma conta fica conectada.
-5. Para desconectar na Apple, remova a senha DayByDay em **Senhas específicas de apps**. Trocar a senha principal também revoga essas credenciais. Gere outra somente se quiser voltar a testar.
+1. Install the SDK specified in [global.json](../../global.json). Open an interactive terminal at the repository root on Linux or macOS. Confirm that iCloud Calendar is already active on your account.
+2. Sign in directly at [account.apple.com](https://account.apple.com/). With two-factor authentication enabled, open **Sign-In and Security → App-Specific Passwords** and generate a password labelled DayByDay. See [Apple's instructions](https://support.apple.com/en-ca/102654). The credential may authorize other iCloud operations. The client limits its use to CalDAV queries.
+3. Run `dotnet run --project dotnet/DayByDay.Tools.Integrations -- icloud check`. Enter your email and the **app-specific password**, including hyphens, at the hidden prompts. Never enter your main password. The process sends Basic authentication over TLS only to `caldav.icloud.com` and partition hosts such as `p01-caldav.icloud.com` with one to four digits after the `p`. The CLI has no client ID, callback, OAuth or write operation.
+4. Wait for the calendar count. To read one calendar, run `dotnet run --project dotnet/DayByDay.Tools.Integrations -- icloud read` and choose by number. The CLI reports only the record count. Exiting discards the credentials and leaves no connected account.
+5. To revoke access at Apple, remove the DayByDay password under **App-Specific Passwords**. Changing the main password also revokes these credentials. Generate another one only if you want to test again.
 
-## O que conferir
+## What to verify
 
-O cliente solicita principal, coleção de calendários e calendários com `PROPFIND`. Um `REPORT` traz os recursos com ETag e conteúdo conforme [CalDAV](https://www.rfc-editor.org/info/rfc4791/). A leitura exige TLS, resposta 207 XML, até 4 MiB e hosts permitidos. DTD, entidades externas, redirecionamento HTTP automático e URLs embutidas nos eventos ficam bloqueados. As chaves distinguem calendário, UID e RECURRENCE-ID. A série permanece em formato original. Não há expansão geral de recorrência, cache persistente, gravação com If-Match ou revisão de convites. Nenhum token universal de sincronização é presumido.
+The client requests the principal, calendar collection and calendars with `PROPFIND`. A `REPORT` returns resource ETags and content according to [CalDAV](https://www.rfc-editor.org/info/rfc4791/). Reads require TLS, an allowed host and an HTTP 207 XML response of at most 4 MiB. The client blocks DTDs, external entities and automatic HTTP redirects. It does not follow URLs embedded in events. Keys distinguish the calendar, UID and RECURRENCE-ID. Series stay in their original format. General recurrence expansion, persistent caching, writes with If-Match and invitation review are unavailable. The adapter assumes no universal sync token.
 
-Para `authorization_required`, confira o e-mail e a validade da senha específica. Para `untrusted_destination` ou `invalid_caldav`, pare e valide o host/contrato com o provedor. Não desative TLS. A conectividade com partições reais e o comportamento de redirecionamento da sua conta ainda precisam de teste humano. Rode `dotnet test tests/DayByDay.Integrations.Tests -c Release` para conferir rejeição de origem maliciosa, XXE e distinção de exceções.
+For `authorization_required`, check the email address and app-specific password. For `untrusted_destination` or `invalid_caldav`, stop and verify the host and protocol with the provider. Keep TLS enabled. Real partition connectivity and account-specific redirect behaviour still need a manual test. Run `dotnet test tests/DayByDay.Tools.Test.Integrations -c Release` to verify rejection of malicious origins and XML external entities, and the handling of individual recurrence exceptions.

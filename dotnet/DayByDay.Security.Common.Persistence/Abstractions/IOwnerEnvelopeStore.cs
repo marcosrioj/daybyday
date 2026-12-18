@@ -1,3 +1,5 @@
+using DayByDay.Security.Common.Domain;
+
 namespace DayByDay.Security.Common.Persistence.Abstractions;
 
 public interface IOwnerEnvelopeStore

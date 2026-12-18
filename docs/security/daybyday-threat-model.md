@@ -1,30 +1,44 @@
-# Modelo de ameaças do DayByDay
+# DayByDay threat model
 
-## Resumo e escopo
-Premissas explícitas do proprietário no pedido de implementação. Um usuário em Linux ou macOS, estação privada, Docker local, serviço sem ingresso externo. Ativos críticos são conteúdo, kit de recuperação, controle de sessão, integridade da agenda e capacidade de recuperar. Um navegador, um cliente MCP, um backup e o banco são fronteiras distintas. CI só usa material sintético. A avaliação abaixo orienta a implementação. Conferir a cobertura em [verificação](../verification.md).
+## Scope and assumptions
 
-## Componentes e fronteiras
+One person uses a private Linux or macOS workstation with local Docker. The default installation has no external ingress. The optional [Cloudflare Tunnel](../integrations/cloudflare-tunnel.md) exposes the MCP endpoint on a public hostname while the web interface and key management stay local. Critical assets include personal content, the recovery kit, control of the session, MCP and tunnel credentials, schedule integrity and the ability to recover. CI uses synthetic material only. Check the [verification record](../verification.md) for actual test coverage.
+
+## Components and boundaries
+
 ```mermaid
 flowchart LR
-  Browser -->|HTTPS cookie e CSRF| Host
-  Muse -->|HTTPS Bearer| Host
+  Browser -->|HTTPS cookie and CSRF| Host
+  Client[Local MCP client] -->|HTTPS Bearer| Host
+  Remote[Optional remote MCP client] -->|HTTPS Bearer| Cloudflare
+  Cloudflare -->|Encrypted tunnel| Connector[cloudflared]
+  Connector -->|Private HTTP MCP POST only| Host
   Host -->|SCRAM dayapp| DB
-  DB -->|dump por daybackup| Backup
-  Backup -->|age e assinatura| Pasta
-  Pasta -->|somente leitura| Ensaio
-  Kit -->|caminho local| Ensaio
-  Ensaio --> Isolado
+  DB -->|dump by daybackup| Backup
+  Backup -->|age and signature| Folder
+  Folder -->|read-only| RestoreDrill
+  Kit -->|local path| RestoreDrill
+  RestoreDrill --> IsolatedDatabase
 ```
-## Agressores e caminhos prioritários
-|Entrada e abuso|Probabilidade / impacto|Prioridade e defesa a verificar|
-|---|---|---|
-|Página hostil tenta criar dono, capturar sessão ou alterar uma tarefa|alta, navegador compartilhado / alto|Crítica. Vincular loopback, exigir Host, Origin, antiforgery, segredo local e unicidade no banco em DayByDay.Host.|
-|Outra pessoa vê aba ou reutiliza cookie|média / alto|Alta. Bloqueio no servidor, prazos, cancelar requisições, CSP e limpeza no Portal. A tela aberta expõe o conteúdo.|
-|Disco ou cópia roubados, tentativa de adivinhar frase|média / alto|Alta. Argon2id, envelope AEAD e age. Quem obtiver o kit e o par cifrado pode restaurar os dados sem a frase original. Restrinja o acesso ao kit e proteja o disco.|
-|Banco substitui campos, autorização ou cron, pasta entrega dump hostil|média / alto|Alta. Autenticar contexto e revisão, manifesto assinado, ensaio isolado sem efeitos. Rollback integral requer âncora independente atualizada.|
-|Extensão, prompt ou cliente com chave roubada tenta ampliar escopo|média / alto|Alta. Somente catálogo mínimo, tempo limitado e auditoria. Nunca interpretar instruções como ferramentas.|
-|Queda após efeito, esgotamento de espaço ou negação local|alta / médio|Alta. Unicidade, transações, limites, conservar cópia anterior e reconciliar efeito externo incerto.|
-|Dependência ou runner adulterado|baixa / alto|Alta. Revisar locks, hashes, privilégios e imagens antes da publicação.|
 
-## Limites e revisão
-Controle do daemon, root, malware da sessão e extensão com acesso à página permitem observar chaves em uso, trocar o programa e capturar teclado. Adote conta de sistema exclusiva, bloqueio de tela, atualizações, FileVault ou LUKS e Docker rootless onde compatível. Não há defesa contra destruição simultânea de todas as cópias ou perda de todas as chaves. Revisar especialmente middleware, criptografia, desserialização, SQL de migração, bootstrap e scripts de recuperação em cada alteração.
+## Priority threats
+
+| Entry point and abuse | Likelihood / impact | Priority and controls to check |
+|---|---|---|
+| A hostile page tries to register the owner, capture a session or edit a task | High on a shared browser / high | Critical. Bind to loopback. Enforce Host, Origin, CSRF and local setup code checks in DayByDay.Api.Host and the session feature. Enforce owner uniqueness in the database. |
+| Another person views a tab or reuses a cookie | Medium / high | High. Check server-side lock, deadlines, request cancellation, CSP and cleanup of browser state. An open screen exposes content. |
+| An attacker steals a disk or backup and guesses the passphrase | Medium / high | High. Verify Argon2id, authenticated envelope encryption and age. Anyone with the kit and matching encrypted pair can recover without the original passphrase. Restrict kit access and protect the disk. |
+| A compromised database swaps fields, authorization or a cron expression, or the backup folder supplies a hostile dump | Medium / high | High. Authenticate context and revision, sign manifests and run isolated drills without external effects. Detecting a full rollback requires an independent, current reference. |
+| An extension, hostile prompt or client with a stolen MCP key reads private notes or changes a schedule | Medium / high | High. Require an unlocked vault, validate the active grant and scope on each call, filter discovery and audit requests. Use short expiries, separate read and write scopes, and require client approval before changes. Keep proposal decisions in the web interface. |
+| A public request targets a session route, another hostname or the web interface through the connector | Medium when enabled / high | High. Keep the listener unpublished. Restrict the private listener to the exact MCP POST and configured hostname, reject cookies and cross-site requests, and check the forwarded protocol and client IP. Reject forwarded requests on the local HTTPS listener. |
+| A compromised Cloudflare account or stolen tunnel token redirects traffic or connects a rogue replica | Low when enabled / high | High. Restrict account administrators, protect the token file, use a dedicated route and disable unused tunnels. On suspected exposure, rotate the token, disconnect replicas and revoke the MCP key. |
+| A crash follows an effect, the disk fills or a local actor denies service | High / medium | High. Enforce uniqueness, transactions and limits. Preserve the previous backup and reconcile uncertain external effects. |
+| A dependency or runner has been tampered with | Low / high | High. Review lockfiles, hashes, privileges and images before release. |
+
+## Limits and review
+
+Control of the Docker daemon or root access can expose keys in use and allow program replacement. Malware in the user session and extensions with page access can capture input and visible data. Use a dedicated system account, screen locking, updates and FileVault or LUKS. Rootless Docker is appropriate only where compatible. The current [installation profile](../operations/README.md#prepare-the-machine) rejects rootless UID remapping.
+
+Remote MCP requires trust in Cloudflare, the Cloudflare account administrators and the client. Cloudflare [terminates client TLS](https://developers.cloudflare.com/ssl/get-started/) and can inspect the Bearer credential and content. The connector shares a Docker network with the app and can reach its HTTPS port internally. The [ingress checks](../../dotnet/DayByDay.Api.Host/Configuration/McpIngress.cs) reject forwarded traffic on that listener even if a route overrides the Host header. Header checks protect against misrouting. They cannot establish the identity of a compromised connector or local administrator. Forwarding headers never replace the MCP key and unlocked vault checks.
+
+The system cannot recover from simultaneous destruction of all copies or loss of every key. Recheck middleware, cryptography, deserialization, EF migration operations, generated SQL, [deployment permissions](../../devops/local/docker/permissions.sql), bootstrap and recovery scripts whenever they change.

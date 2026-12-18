@@ -1,14 +1,17 @@
-# Guia do DayByDay
+# DayByDay documentation
 
-| Quero | Onde começar |
+This is the canonical index. Before starting work, read [AGENTS.md](../AGENTS.md) and follow the [execution guide](execution-guide.md) and [behaviour change playbook](behavior-change-playbook.md). Keep durable documentation under `docs/` and link new guides here.
+
+| I want to | Start here |
 |---|---|
-| Saber o que foi testado | [Verificação](verification.md), [estado e comandos](implementation-status.md), [pendências](future/README.md) |
-| Instalar localmente | [Docker, configuração e HTTPS](operations/README.md) |
-| Usar o Portal | [Primeiro uso e telas](frontend/README.md), [rotinas e regras](business/README.md), [avaliação visual](frontend/visual.md) |
-| Proteger o cofre | [Ameaças](security/daybyday-threat-model.md), [dados e chaves](security/README.md), [WebAuthn](security/webauthn.md) |
-| Migrar para outra máquina | [Backup, ensaio e recuperação](operations/recovery.md) |
-| Testar um provedor | [OneDrive](integrations/onedrive.md), [Google Calendar](integrations/google-calendar.md), [iCloud](integrations/icloud-calendar.md), [ChatGPT](integrations/chatgpt.md) |
-| Configurar um cliente local | [MCP](integrations/mcp.md), [Muse](integrations/muse.md) |
-| Entender as decisões | [Referências](architecture/reference-map.md), [arquitetura](architecture/README.md), [backend](backend/README.md), [ECC](quality/ecc.md) |
-| Implementar uma operação no backend | [Padrões do Querify](backend/patterns.md), [contratos OpenAPI](backend/openapi.json) |
-| Alterar e validar | [Execução](execution-guide.md), [mudança de comportamento](behavior-change-playbook.md), [CI](quality/ci.md) |
+| Understand what works | [Verification](verification.md), [implementation status](implementation-status.md), [remaining work](future/README.md) |
+| Install and operate DayByDay | [Docker, configuration and HTTPS](operations/README.md) |
+| Use the web interface | [Daily workflow and routines](business/README.md), [Web interface guide](frontend/README.md), [visual review](frontend/visual.md) |
+| Protect the vault | [Threat model](security/daybyday-threat-model.md), [data and keys](security/README.md), [WebAuthn](security/webauthn.md) |
+| Restore or move an installation | [Backup, recovery drills and promotion](operations/recovery.md) |
+| Test an external provider | [OneDrive](integrations/onedrive.md), [Google Calendar](integrations/google-calendar.md), [iCloud](integrations/icloud-calendar.md), [ChatGPT](integrations/chatgpt.md) |
+| Configure an MCP client | [MCP access, scopes, tools and key rotation](integrations/mcp.md), [optional remote access through Cloudflare Tunnel](integrations/cloudflare-tunnel.md) |
+| Understand a design decision | [Architecture](architecture/README.md), [source references](architecture/reference-map.md), [engineering practices](quality/ecc.md) |
+| Implement a backend feature | [Backend and HTTP contracts](backend/README.md), [Querify conventions](backend/patterns.md), [OpenAPI](backend/openapi.json) |
+| Organize projects or change a schema | [Project and namespace conventions](backend/patterns.md#find-the-owning-project), [EF Core migrations and deployment permissions](backend/tools/migration-tool.md) |
+| Change behaviour and verify it | [Execution guide](execution-guide.md), [change playbook](behavior-change-playbook.md), [continuous integration](quality/ci.md) |

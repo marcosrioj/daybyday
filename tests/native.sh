@@ -5,9 +5,9 @@ umask 077
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d "/tmp/day test.XXXXXXXX")
 export tmp PGHOST=127.0.0.1 PGPORT=55439 PGUSER=postgres PGDATABASE=daybyday PGPASSFILE="$tmp/pgpass"
-unset PGPASSWORD PGSERVICE PGOPTIONS
+unset PGPASSWORD PGSERVICE PGOPTIONS DAY_MCP_HOSTNAME
 export ASPNETCORE_URLS=https://127.0.0.1:7443 ASPNETCORE_Kestrel__Certificates__Default__Path="$tmp/app/tls.crt" ASPNETCORE_Kestrel__Certificates__Default__KeyPath="$tmp/app/tls.key" BACKUP_ROOT="$tmp/backups"
-dll=dotnet/DayByDay.Host/bin/Release/net11.0/DayByDay.Host.dll
+dll=dotnet/DayByDay.Api.Host/bin/Release/net11.0/DayByDay.Api.Host.dll
 test -f "$dll"
 stop_peer(){
  if [ -n "${peer:-}" ]; then kill "$peer" 2>/dev/null || true; wait "$peer" || true; peer=; fi
@@ -25,7 +25,7 @@ trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 python3 - <<'PY'
 import socket
-for port in [7443,55439]:
+for port in [7443,8081,55439]:
  with socket.socket() as sock:
   sock.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
   sock.bind(('127.0.0.1',port))
@@ -33,6 +33,7 @@ PY
 for path in migrator app backup kit; do mkdir "$tmp/$path"; openssl rand -hex 32 > "$tmp/$path/database"; done
 openssl rand -hex 32 > "$tmp/admin"
 printf '*:*:*:postgres:%s\n' "$(cat "$tmp/admin")" > "$PGPASSFILE"
+printf '*:*:*:migrator:%s\n' "$(cat "$tmp/migrator/database")" >> "$PGPASSFILE"
 initdb -D "$tmp/data" --auth=scram-sha-256 --pwfile="$tmp/admin" -U postgres -E UTF8 --locale=C >/dev/null
 pg_ctl -D "$tmp/data" -l "$tmp/server.log" -o "-p $PGPORT -h $PGHOST -k ''" -w start
 createdb daybyday
@@ -51,19 +52,22 @@ openssl req -newkey rsa:2048 -x509 -nodes -days 1 -subj "/CN=Disposable test CA"
 openssl req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout "$tmp/app/tls.key" -out "$tmp/req" 2>/dev/null
 printf '%s\n' 'subjectAltName=DNS:localhost' 'basicConstraints=CA:FALSE' 'extendedKeyUsage=serverAuth' > "$tmp/extensions"
 openssl x509 -req -in "$tmp/req" -CA "$tmp/ca.crt" -CAkey "$tmp/ca.key" -CAcreateserial -days 1 -extfile "$tmp/extensions" -out "$tmp/app/tls.crt"
-migrate(){ PGUSER=migrator DAY_CONFIG="$tmp/migrator" dotnet "$dll" --migrate; }
+migrate(){ PGUSER=migrator DAY_CONFIG="$tmp/migrator" dotnet "$dll" --migrate && PGUSER=migrator psql -Xqw -v ON_ERROR_STOP=1 -f devops/local/docker/permissions.sql; }
 migrate
 migrate
+tests/migrations.sh
 # Assert the actual grants, not just the migration text.
 test "$(psql -XAtqw -v ON_ERROR_STOP=1 -c "
  select not has_database_privilege('dayapp',current_database(),'CREATE,TEMP') and
  not has_schema_privilege('dayapp','planning','CREATE') and
  not has_table_privilege('daybackup','planning.items','UPDATE,INSERT,DELETE') and
+ not has_function_privilege('dayapp','security.lock_for_rotation()','EXECUTE') and
+ not has_function_privilege('daybackup','security.lock_for_rotation()','EXECUTE') and
  not pg_has_role('dayapp','pg_read_server_files','MEMBER') and
  not pg_has_role('dayapp','migrator','MEMBER') and
  not exists(select from pg_roles where rolname in ('dayapp','daybackup','migrator') and rolsuper)")" = t
 start_host(){
- PGUSER=dayapp DAY_CONFIG="$tmp/app" dotnet "$dll" >> "$tmp/app.log" 2>&1 &
+ DAY_MCP_HOSTNAME=mcp.example.com PGUSER=dayapp DAY_CONFIG="$tmp/app" dotnet "$dll" >> "$tmp/app.log" 2>&1 &
  pid=$!
  for i in $(seq 1 80); do
   if curl --noproxy '*' -fs --cacert "$tmp/ca.crt" https://localhost:7443/api/session >/dev/null; then return; fi
@@ -85,8 +89,9 @@ peer=$!
 python3 tests/http_checks.py restart
 kill -0 "$peer"
 stop_peer
-test "$(psql -XAtqw -v ON_ERROR_STOP=1 -c 'select count(*) from automation.runs')" = 5
+test "$(psql -XAtqw -v ON_ERROR_STOP=1 -c 'select count(*) from automation.runs')" = 6
 if [ -n "${DAY_BROWSER_TEST:-}" ]; then "$DAY_BROWSER_TEST" "$tmp"; fi
+python3 tests/http_checks.py rotation
 stop_host
 python3 - <<'PY'
 import subprocess

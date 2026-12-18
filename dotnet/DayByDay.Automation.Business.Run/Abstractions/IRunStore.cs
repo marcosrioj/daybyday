@@ -7,6 +7,6 @@ internal interface IRunStore
 {
     Task<bool> Enqueue(Schedule schedule, Guid id, DateTimeOffset atUtc, bool simulate, CancellationToken ct);
     Task<Ticket?> GetTicket(Guid id, CancellationToken ct);
-    Task<RunState> GetForUpdate(Guid id, CancellationToken ct);
-    Task SetStatus(Guid id, string status, Outcome? result, CancellationToken ct);
+    Task<RunState> Get(Guid id, CancellationToken ct);
+    Task SetStatus(RunState run, string status, Outcome? result, CancellationToken ct);
 }

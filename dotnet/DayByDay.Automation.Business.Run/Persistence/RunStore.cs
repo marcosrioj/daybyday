@@ -1,70 +1,73 @@
 using DayByDay.Automation.Business.Run.Abstractions;
 using DayByDay.Automation.Business.Run.Models;
 using DayByDay.Automation.Common.Domain.Models;
+using DayByDay.Automation.Common.Persistence.DbContext;
+using DayByDay.Automation.Common.Persistence.Entities;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Security;
-using Npgsql;
-using NpgsqlTypes;
+using DayByDay.Security.Common.Domain;
+using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Automation.Business.Run.Persistence;
 
-internal sealed class RunStore(NpgsqlConnection connection, Machine machine, Vault vault, TimeProvider clock) : IRunStore
+internal sealed class RunStore(AutomationDbContext db, Machine machine, Vault vault, TimeProvider clock) : IRunStore
 {
     public async Task<bool> Enqueue(Schedule schedule, Guid id, DateTimeOffset atUtc, bool simulate, CancellationToken ct)
     {
+        // Both callers hold the scheduler transaction lock. Detect a retry of an ID or a due occurrence.
+        if (await db.Runs.AnyAsync(row => row.Id == id ||
+                (row.RoutineId == schedule.Id && row.ScheduledUtc == atUtc), ct))
+            return false;
+
         var ticket = new Ticket(schedule.Id, schedule.Version, schedule.Kind, schedule.Zone, atUtc, simulate,
             clock.GetUtcNow() - atUtc > TimeSpan.FromMinutes(1));
-        await using var command = new NpgsqlCommand("""
-            insert into automation.runs(id,routine_id,scheduled_utc,status,ticket)
-            values ($1,$2,$3,$4,$5) on conflict do nothing
-            """, connection);
-        command.Parameters.AddWithValue(id);
-        command.Parameters.AddWithValue(schedule.Id);
-        command.Parameters.AddWithValue(atUtc);
-        command.Parameters.AddWithValue(vault.Active ? "queued" : "waiting_for_unlock");
-        command.Parameters.AddWithValue(machine.Protect($"run/{id}", ticket));
-        return await command.ExecuteNonQueryAsync(ct) == 1;
+        db.Runs.Add(new RunRow
+        {
+            Id = id,
+            RoutineId = schedule.Id,
+            ScheduledUtc = atUtc,
+            Status = vault.Active ? "queued" : "waiting_for_unlock",
+            Ticket = machine.Protect($"run/{id}", ticket)
+        });
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     public async Task<Ticket?> GetTicket(Guid id, CancellationToken ct)
     {
-        await using var query = new NpgsqlCommand("select ticket from automation.runs where id=$1", connection);
-        query.Parameters.AddWithValue(id);
-        return await query.ExecuteScalarAsync(ct) is byte[] { Length: > 0 } bytes
-            ? machine.Verify<Ticket>($"run/{id}", bytes)
-            : null;
+        var bytes = await db.Runs.AsNoTracking()
+            .Where(row => row.Id == id)
+            .Select(row => row.Ticket)
+            .FirstOrDefaultAsync(ct);
+        return bytes is { Length: > 0 } ? machine.Verify<Ticket>($"run/{id}", bytes) : null;
     }
 
-    public async Task<RunState> GetForUpdate(Guid id, CancellationToken ct)
+    public async Task<RunState> Get(Guid id, CancellationToken ct)
     {
-        await using var query = new NpgsqlCommand("""
-            select status,ticket,result,routine_id from automation.runs where id=$1 for update
-            """, connection);
-        query.Parameters.AddWithValue(id);
-        await using var row = await query.ExecuteReaderAsync(ct);
-        if (!await row.ReadAsync(ct))
-            throw new ApiErrorException("missing_run", 404);
+        var run = await db.Runs.AsNoTracking()
+            .Where(row => row.Id == id)
+            .Select(row => new { row.RoutineId, row.Status, row.Ticket, row.Result })
+            .FirstOrDefaultAsync(ct) ?? throw new ApiErrorException("missing_run", 404);
         // Recovery intentionally invalidates old capabilities.
-        if (row[1] is not byte[] { Length: > 0 } bytes)
+        if (run.Ticket.Length == 0)
             throw ApiErrorException.Conflict;
-        var ticket = machine.Verify<Ticket>($"run/{id}", bytes);
-        if (ticket.RoutineId != row.GetGuid(3))
+        var ticket = machine.Verify<Ticket>($"run/{id}", run.Ticket);
+        if (ticket.RoutineId != run.RoutineId)
             throw ApiErrorException.Conflict;
-        var result = row.IsDBNull(2) ? null : vault.Decrypt<Outcome>($"result/{id}", (byte[])row[2]);
-        return new(row.GetString(0), ticket, result);
+        var result = run.Result == null ? null : vault.Decrypt<Outcome>($"result/{id}", run.Result);
+        return new(id, run.Status, ticket, result);
     }
 
-    public async Task SetStatus(Guid id, string status, Outcome? result, CancellationToken ct)
+    public async Task SetStatus(RunState run, string status, Outcome? result, CancellationToken ct)
     {
-        await using var command = new NpgsqlCommand("""
-            update automation.runs set status=$2,
-            finished_utc=case when $2='waiting_for_approval' then null else $3 end, result=$4 where id=$1
-            """, connection);
-        command.Parameters.AddWithValue(id);
-        command.Parameters.AddWithValue(status);
-        command.Parameters.AddWithValue(clock.GetUtcNow());
-        command.Parameters.AddWithValue(NpgsqlDbType.Bytea, result == null ? DBNull.Value : vault.Encrypt($"result/{id}", result));
-        if (await command.ExecuteNonQueryAsync(ct) != 1)
+        var encrypted = result == null ? null : vault.Encrypt($"result/{run.Id}", result);
+        DateTimeOffset? finishedUtc = status == "waiting_for_approval" ? null : clock.GetUtcNow();
+        var updated = await db.Runs
+            .Where(row => row.Id == run.Id && row.RoutineId == run.Ticket.RoutineId && row.Status == run.Status)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(row => row.Status, status)
+                .SetProperty(row => row.FinishedUtc, finishedUtc)
+                .SetProperty(row => row.Result, encrypted), ct);
+        if (updated != 1)
             throw ApiErrorException.Conflict;
     }
 }

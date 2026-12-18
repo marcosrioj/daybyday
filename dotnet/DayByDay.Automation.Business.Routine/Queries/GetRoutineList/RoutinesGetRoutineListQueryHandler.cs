@@ -1,7 +1,7 @@
 using DayByDay.Automation.Common.Domain.BusinessRules.Routine;
 using DayByDay.Automation.Common.Persistence.Abstractions;
 using DayByDay.Models.Automation.Dtos.Routine;
-using DayByDay.Security;
+using DayByDay.Security.Common.Domain;
 using MediatR;
 
 namespace DayByDay.Automation.Business.Routine.Queries.GetRoutineList;

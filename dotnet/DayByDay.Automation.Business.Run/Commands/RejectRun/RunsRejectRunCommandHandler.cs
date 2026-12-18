@@ -11,9 +11,9 @@ internal sealed class RunsRejectRunCommandHandler(IAutomationTransaction transac
     public async Task<bool> Handle(RunsRejectRunCommand command, CancellationToken ct)
     {
         await using var tx = await transactions.Begin(ct);
-        var run = await runs.GetForUpdate(command.Id, ct);
+        var run = await runs.Get(command.Id, ct);
         RunRules.RequireApproval(run.Status);
-        await runs.SetStatus(command.Id, "rejected", run.Result, ct);
+        await runs.SetStatus(run, "rejected", run.Result, ct);
         await tx.CommitAsync(ct);
         return true;
     }

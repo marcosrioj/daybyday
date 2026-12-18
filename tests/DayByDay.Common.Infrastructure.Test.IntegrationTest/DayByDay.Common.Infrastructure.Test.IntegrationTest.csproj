@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../dotnet/DayByDay.Automation.Business.Routine/DayByDay.Automation.Business.Routine.csproj" />
+    <ProjectReference Include="../../dotnet/DayByDay.Automation.Business.Run/DayByDay.Automation.Business.Run.csproj" />
+    <ProjectReference Include="../../dotnet/DayByDay.Operations.Business.Backup/DayByDay.Operations.Business.Backup.csproj" />
+    <ProjectReference Include="../../dotnet/DayByDay.Operations.Worker.Business.Watchdog/DayByDay.Operations.Worker.Business.Watchdog.csproj" />
+    <ProjectReference Include="../../dotnet/DayByDay.Planning.Business.TaskItem/DayByDay.Planning.Business.TaskItem.csproj" />
+    <ProjectReference Include="../../dotnet/DayByDay.Security.Business.McpGrant/DayByDay.Security.Business.McpGrant.csproj" />
+    <ProjectReference Include="../../dotnet/DayByDay.Security.Business.Session/DayByDay.Security.Business.Session.csproj" />
+    <ProjectReference Include="../../dotnet/DayByDay.Security.Business.WebAuthn/DayByDay.Security.Business.WebAuthn.csproj" />
+    <ProjectReference Include="../../dotnet/DayByDay.Api.Host/DayByDay.Api.Host.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+</Project>

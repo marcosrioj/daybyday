@@ -1,21 +1,18 @@
-using System.Data;
 using DayByDay.Automation.Common.Persistence.Abstractions;
-using Npgsql;
+using DayByDay.Automation.Common.Persistence.DbContext;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace DayByDay.Automation.Common.Persistence.Transactions;
 
-internal sealed class AutomationTransaction(NpgsqlConnection connection) : IAutomationTransaction
+internal sealed class AutomationTransaction(AutomationDbContext db) : IAutomationTransaction
 {
-    public async Task<NpgsqlTransaction> Begin(CancellationToken ct)
+    public async Task<IDbContextTransaction> Begin(CancellationToken ct)
     {
-        if (connection.State == ConnectionState.Closed)
-            await connection.OpenAsync(ct);
-        var transaction = await connection.BeginTransactionAsync(ct);
+        var transaction = await db.Database.BeginTransactionAsync(ct);
         try
         {
-            // Serialize schedule changes and their effects until the enclosing transaction ends.
-            await using var command = new NpgsqlCommand("select pg_advisory_xact_lock(7443002)", connection);
-            await command.ExecuteNonQueryAsync(ct);
+            // Every schedule change, queue claim and decision holds this lock until commit or rollback.
+            await db.AcquireLock(7443002, ct);
             return transaction;
         }
         catch

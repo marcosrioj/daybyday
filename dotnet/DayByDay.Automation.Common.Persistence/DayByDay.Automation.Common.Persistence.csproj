@@ -1,8 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="../DayByDay.Common.EntityFramework.Core/DayByDay.Common.EntityFramework.Core.csproj" />
     <ProjectReference Include="../DayByDay.Automation.Common.Domain/DayByDay.Automation.Common.Domain.csproj" />
-    <ProjectReference Include="../DayByDay.Security/DayByDay.Security.csproj" />
-    <PackageReference Include="Npgsql" />
+    <ProjectReference Include="../DayByDay.Security.Common.Domain/DayByDay.Security.Common.Domain.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 </Project>

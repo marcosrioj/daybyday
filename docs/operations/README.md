@@ -1,65 +1,103 @@
-# Instalação e operação local
+# Local installation and operation
 
-O DayByDay usa três contêineres permanentes. O Portal e a API ocupam o mesmo host. O PostgreSQL e o serviço de cópias não publicam portas. Só a porta TCP 7443 de 127.0.0.1 chega ao listener HTTPS 8443 do Kestrel. Os três compartilham a rede interna. Somente o app participa também da rede bridge `portal` para publicação IPv4 em loopback. A escolha considera o uso de um gateway pelo [driver de rede do Docker](https://github.com/moby/moby/blob/master/daemon/libnetwork/drivers/bridge/bridge_linux.go). O roteamento de saída com mascaramento IP está desligado nessa bridge. Isso **não equivale a um firewall de saída**. Endereços acessíveis pela própria rede ou via rotas do host ainda podem ser alcançáveis. O host do produto não inclui o módulo de provedores nem configura clientes HTTP externos. As ferramentas que falam com provedores funcionam separadamente sob demanda.
+By default DayByDay runs three long-lived containers. One hosts both the web interface and the API. PostgreSQL and the backup service have no published ports. Only TCP port `127.0.0.1:7443` on the host forwards to Kestrel's HTTPS listener on port 8443.
 
-O [ensaio automatizado](../../devops/local/docker/test-compose.py) no Docker Desktop para Linux incluiu uma restauração após mover o kit local. Veja a [matriz de evidências](../verification.md) antes de colocar dados pessoais.
+All three services share the internal network. The app also joins the `web` bridge to publish on the IPv4 loopback interface. This accounts for the gateway used by the [Docker network driver](https://github.com/moby/moby/blob/master/daemon/libnetwork/drivers/bridge/bridge_linux.go). The bridge disables outbound IP masquerading. **There is no general outbound firewall.** Addresses on the network itself or reachable through host routes may still be accessible. The web host excludes the provider module and external HTTP clients. Provider tools run separately on demand.
 
-## Preparar a máquina
+The optional [Cloudflare Tunnel](../integrations/cloudflare-tunnel.md) adds a fourth container for remote MCP clients. Its [Compose overlay](../../devops/local/docker/compose.tunnel.yml) gives the connector an outbound network and an internal network shared with the app. It publishes no additional host port. Keep the web interface and administration on local HTTPS. Before enabling the connector, review the data visible to Cloudflare and the trust placed in account administrators.
 
-1. Use um contexto Docker local por socket Unix. A CLI bloqueia contextos TCP e SSH. Use uma conta local exclusiva, sem compartilhamento da sessão, com bloqueio de tela e disco cifrado. Restrinja o acesso ao Docker a administradores de confiança. Quem controla o daemon pode ler os segredos montados.
-2. Use Linux ou macOS em amd64 ou arm64, shell POSIX, Python 3.10 ou mais recente, OpenSSL 3 e Docker Engine 28 ou superior com Compose v2 recente ou v5 e BuildKit. O limite de versão do Engine evita [uma ressalva anterior da publicação em loopback](https://docs.docker.com/engine/network/port-publishing/). O build inicial baixa imagens, pacotes, Rubik e ferramentas. A execução diária local dispensa login externo.
-3. No Linux, use uma conta sem root com acesso ao daemon local. O perfil atual depende de UID/GID correspondentes nas montagens. O diagnóstico recusa a modalidade [rootless](https://docs.docker.com/engine/security/rootless/) com remapeamento até existir suporte validado a ACL. Não conceda acesso a todos para contornar uma falha.
-4. No macOS, inicie o Docker Desktop. Confirme em Settings → Resources → File Sharing que as pastas de dados, cópias e recuperação estão acessíveis quando necessárias. Use uma versão atual do Python e coloque o OpenSSL 3 antes do LibreSSL no PATH. Confirme com `openssl version`. A execução em Mac ainda precisa de validação.
-5. Escolha a pasta do kit de recuperação com `--kit`. Ela pode ficar no mesmo disco da instalação. A CLI não exige mídia externa nem verifica se o disco está cifrado. Os arquivos contêm chaves legíveis. Restrinja o acesso à pasta e confira se há sincronização automática. Se o disco falhar, você pode perder a instalação e o kit juntos. Considere manter outra cópia protegida do kit em local independente.
-6. Use caminhos absolutos canônicos, fora do repositório e sem links simbólicos. A CLI recusa caminhos com nomes comuns de pastas sincronizadas, como OneDrive e Dropbox. A configuração (`$HOME/.local/share/daybyday`, ajustável por `DAY_HOME`), as cópias e o kit devem ocupar pastas separadas, sem que uma contenha outra. Na primeira instalação, a CLI cria as pastas que faltam. As que já existirem devem estar vazias e pertencer ao seu usuário, com modo 0700. Os arquivos são criados com modo 0600.
+The [automated drill](../../devops/local/docker/test-compose.py) on Docker Desktop for Linux included a restore after moving the local kit. Review the [test results and limits](../verification.md) before adding personal data.
 
-## Configurar e abrir
+## Prepare the machine
 
-Execute na raiz do projeto em um terminal privado sem registro da sessão. Ajuste os caminhos conforme sua preferência.
+1. Use a local Docker context over a Unix socket. The CLI blocks TCP and SSH contexts. Use a dedicated local account with a private session, screen lock and disk encryption. Restrict Docker access to trusted administrators. Anyone who controls the daemon can read mounted secrets.
+2. Use Linux or macOS on amd64 or arm64, a POSIX shell, Python 3.10 or later, OpenSSL 3 and Docker Engine 28 or later with a recent Compose v2 or v5 and BuildKit. The Engine version requirement addresses an [earlier loopback publishing issue](https://docs.docker.com/engine/network/port-publishing/). The first build downloads images, packages, Rubik and tools. Daily local use requires no external login.
+3. On Linux, use a non-root account with access to the local daemon. Bind mounts depend on matching UIDs and GIDs. The diagnostic check rejects [rootless Docker](https://docs.docker.com/engine/security/rootless/) with UID remapping until ACL support has been validated. Keep permissions private when troubleshooting.
+4. On macOS, start Docker Desktop. In **Settings → Resources → File Sharing**, check that Docker can access the configuration, backups and recovery kit folders when needed. Use a current version of Python and put OpenSSL 3 ahead of LibreSSL on `PATH`. Check with `openssl version`. Operation on a Mac still needs validation.
+5. Choose a recovery kit folder with `--kit`. It can be on the same disk as the installation. The CLI requires no external media and does not check disk encryption. The kit contains readable keys. Restrict access and check for automatic syncing. **A single disk failure could destroy both the installation and the kit.** Consider keeping another protected copy of the kit in an independent location.
+6. Use canonical absolute paths outside the repository, without symbolic links. The CLI rejects common sync folder names such as OneDrive and Dropbox. Keep configuration (default `$HOME/.local/share/daybyday`, configurable through `DAY_HOME`), backups and the recovery kit in three separate folders. None can contain another. Setup creates any missing folders. Existing folders must be empty, owned by you and set to mode `0700`. Files are created with mode `0600`.
+
+## Set up and start DayByDay
+
+Run these commands from the project root in a private terminal with session recording disabled. Choose paths that suit your installation.
 
 ```sh
 ./daybyday doctor
 ./daybyday setup --kit "$HOME/DayByDay/kit" --backups "$HOME/DayByDay/backups" --hours 6
 ```
 
-O diagnóstico mostra a arquitetura, porta, versões, certificado e, após configuração, o espaço e a prova de montagem da pasta de cópias. O setup cria uma instalação com identificador aleatório. Usa apenas arquivos protegidos, sem segredos nos argumentos ou em arquivos .env. O serviço de cópias grava um marcador temporário e o app precisa conseguir lê-lo sem permissão de escrita. Repetir o setup preserva a configuração e não apresenta a prova novamente. Se a primeira execução falhar antes de emitir a prova, preserve a pasta e use uma nova instalação vazia em outro caminho.
+The diagnostic command reports architecture, port availability and versions. After setup, it also checks the certificate, free space and backup folder mount. Setup generates a random installation ID and uses protected files to keep secrets out of arguments and `.env` files. The backup service writes a temporary marker. The app must be able to read it through a read-only mount.
 
-**Guarde a prova de posse exibida uma vez.** Abra o arquivo `key` da pasta do kit em um leitor local confiável e sem histórico. Use esse valor apenas ao criar o cofre. O arquivo `identity` pertence exclusivamente à recuperação.
+Running setup again preserves the configuration and does not display the setup code again. If the first run fails before displaying the code, preserve the folder and use fresh paths for a new installation.
 
-**Se já tem um kit**, você pode mover a pasta completa preservando as permissões. O caminho do kit não fica salvo na configuração. Informe o novo caminho em `--kit` na restauração ou na rotação da chave de dados. Não é preciso repetir o setup.
+**Save the one-time setup code temporarily in your password manager.** Open the kit's `key` file in a trusted local viewer that keeps no history. Enter its contents in the web interface only when creating the vault. Reserve the `identity` file for recovery. Store the SHA-256 fingerprint of the backup verification key separately from the kit.
 
-### Confiar no HTTPS
+**If you already have a kit**, you can move the entire folder while preserving permissions. The configuration does not store its path. Supply the new path to `--kit` during restore or data key rotation. There is no need to repeat setup.
 
-O setup cria uma autoridade local única, emite um certificado para localhost válido por 180 dias e descarta a chave privada da autoridade. Compare a impressão digital SHA-256 da CA com a exibida no terminal antes de confiar nela. Importe somente `app/ca.crt` da configuração. Não aceite a tela de exceção de certificado.
+### Trust HTTPS
 
-- Em Linux com Firefox, entre em Configurações → Privacidade e Segurança → Certificados → Ver certificados → Autoridades → Importar. Selecione a CA, confira o nome DayByDay Local e a impressão digital, marque confiança para identificar sites e reinicie o navegador. Para desfazer, remova só essa CA no mesmo painel. Em máquinas administradas, confira a [documentação da distribuição](https://ubuntu.com/server/docs/how-to/security/install-a-root-ca-certificate-in-the-trust-store/) antes de optar por confiança para todo o sistema.
-- Em macOS, importe o certificado no chaveiro de início de sessão em Acesso às Chaves. Abra a CA importada, confira a impressão digital e [ajuste a confiança](https://support.apple.com/guide/keychain-access/change-the-trust-settings-of-a-certificate-kyca11871/mac) para SSL. Feche e confirme localmente. Exclua essa CA do chaveiro para desfazer. O Firefox pode exigir a importação em seu próprio perfil.
+Setup creates a unique local certificate authority (CA), issues a localhost certificate valid for 180 days and discards the CA's private key. Compare the CA's SHA-256 fingerprint with the value shown in the terminal before trusting it. Import only `app/ca.crt` from the configuration folder. Do not bypass certificate warnings.
+
+- **Firefox on Linux.** Go to **Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import**. Select the CA, verify the DayByDay Local name and fingerprint, trust the CA to identify websites and restart Firefox. To undo, remove only this CA in the same panel. On managed machines, review the [distribution's instructions](https://ubuntu.com/server/docs/how-to/security/install-a-root-ca-certificate-in-the-trust-store/) before considering system-wide trust.
+- **macOS.** Use Keychain Access to import the certificate into the login keychain. Open the imported CA, compare the fingerprint and [adjust trust](https://support.apple.com/guide/keychain-access/change-the-trust-settings-of-a-certificate-kyca11871/mac) for SSL. Close and confirm locally. To undo, delete this CA from the keychain. Firefox may require a separate import into the browser profile.
 
 ```sh
 ./daybyday up
 ./daybyday status
 ```
 
-O comando `up` confere o HTTPS com a CA local e exige que a API de sessão responda antes de imprimir a URL. Se houver falha, verifique pelo `status` se o Docker publicou a porta apenas em 127.0.0.1. A publicação ainda precisa de ensaio no macOS. Não amplie a interface de escuta no host para contornar a falha.
+The `up` command checks HTTPS against the local CA and waits for a valid response from the session API before printing the URL. If it fails, use `status` to check that Docker published the port only on `127.0.0.1`. Port publishing still needs testing on macOS. Keep the host bound to loopback while troubleshooting.
 
-Abra [https://localhost:7443](https://localhost:7443). Na primeira tela, informe a prova, uma frase exclusiva com pelo menos 16 caracteres e o valor de `key`. O servidor confere o material de recuperação abrindo uma sentinela. Descarte a prova e adicione uma tarefa fictícia. Reinicie com `./daybyday down` e `./daybyday up`. A primeira tela deve voltar bloqueada e a tarefa deve persistir depois do desbloqueio. Faça já um [ensaio de restauração](recovery.md).
+Open [https://localhost:7443](https://localhost:7443). On the initial screen, enter the **Setup code**, a unique **Passphrase** of at least 16 characters and the contents of `key` as the **Vault recovery key**. The server tests recovery by opening an encrypted sentinel. Discard the setup code and add a sample task. Restart with `./daybyday down` followed by `./daybyday up`. The vault should start locked. Unlock it and check that the task is still there. Run a [restore drill](recovery.md#isolated-restore-drill) now.
 
-### Operação diária
+### Daily operation
 
-| Comando | Resultado esperado |
+| Command | Expected result |
 | --- | --- |
-| `./daybyday doctor` | Exibe condições locais sem ler registros de negócio. A porta ocupada é normal durante o uso. |
-| `./daybyday status` | Mostra os serviços e até cinco pedidos recentes quando o banco está funcionando. |
-| `./daybyday lock` | Enfileira bloqueio para o host processar na próxima verificação. Use também o controle da tela. |
-| `./daybyday backup` | Enfileira um ID. Se só o app tiver parado, o utilitário continua processando o pedido. |
-| `./daybyday down` | Remove os contêineres e a rede do projeto, preservando o volume e as cópias. |
+| `./daybyday doctor` | Checks local conditions without reading business records. An occupied port is normal while the app runs. |
+| `./daybyday status` | Shows the services and last local restore drill. When the database is running, it lists up to five recent backup requests. |
+| `./daybyday lock` | Queues a lock for the host to process at its next check. You can also use the lock button in the web interface. |
+| `./daybyday backup` | Queues a request and returns its ID. If only the app has stopped, the backup worker continues processing. |
+| `./daybyday down` | Removes the project's containers and networks while preserving its volume and backups. |
 
-Fechar o navegador conserva os serviços e os prazos de bloqueio. O Compose usa `unless-stopped`. Pode-se habilitar a abertura do Docker ao iniciar a sessão nas opções do Desktop. Nenhum ajuste de inicialização do sistema é feito pela ferramenta. Após suspensão, o utilitário consulta o último sucesso e recupera uma janela perdida. Se o computador ou Docker estiver desligado não haverá execução.
+Closing the browser leaves the services and lock timers running. Compose uses `unless-stopped`. Docker Desktop can start when you sign in if you enable that setting. The CLI leaves system startup settings unchanged. After sleep, the backup worker checks the last successful backup and catches up on a missed interval. Nothing runs while Docker or the machine is off.
 
-## Manutenção, incidentes e retirada
+### Optional remote MCP
 
-- **Renovação de TLS.** Execute `./daybyday down`, remova a confiança anterior e use `./daybyday renew`. Confirme no terminal, confira a nova impressão digital com `openssl x509 -in "$HOME/.local/share/daybyday/app/ca.crt" -fingerprint -sha256 -noout`, importe a nova CA e execute `./daybyday up`. Ajuste o caminho se escolheu outro DAY_HOME.
-- **Atualização.** Faça uma cópia e valide um ensaio antes de mudar versão. Preserve a revisão antiga, imagens e configuração. Os Dockerfiles em [devops/local/docker](../../devops/local/docker/) fixam os índices multiarch por digest. Revalide os índices, arquiteturas e hashes do age ao atualizar. Os pacotes auxiliares Python e OpenSSL da imagem são instalados pelo apt da base, sem snapshot congelado. Após atualizar o código, execute `./daybyday down`, `./daybyday build`, `./daybyday up` e confira diagnóstico e tarefa sentinela. Em caso de falha sem migração incompatível, volte à revisão anterior e refaça o build. Para migração incompatível, ensaie a recuperação em instalação separada.
-- **PostgreSQL.** Na [imagem oficial](https://hub.docker.com/_/postgres), o volume 19 fica em `/var/lib/postgresql`, com dados em `19/docker`. Não troque o major sobre esse volume. Teste uma migração isolada com ferramentas compatíveis e validação da aplicação antes de planejar o corte. A recuperação atual exige o mesmo major e as quatro versões de schema reconhecidas. O script de inicialização instala as regras [SCRAM e HBA](../../devops/local/docker/pg_hba.conf) e os [papéis](../../devops/local/docker/roles.sql). Trocar arquivos de senha não muda senhas no banco já iniciado.
-- **Incidente.** Bloqueie e pare os serviços, preserve o par cifrado e investigue em máquina íntegra. Se a chave de assinatura foi exposta, não confie em pares posteriores. Se o kit foi exposto, a troca da frase não protege cópias antigas. Revogue acessos externos diretamente no provedor. Não conceda permissões extras para contornar corrupção, falha de montagem ou disco cheio.
-- **Remoção.** Após ensaio em outra máquina, use `down`, remova a CA e confirme o identificador do projeto no arquivo local config.json. Apague o volume desse projeto apenas quando decidir descartar sua instalação. Descarte a configuração, o kit e cada cópia separadamente conforme a política desejada. Exclusões locais não atingem arquivos remotos ou cópias antigas.
+The local application needs no tunnel. A remote client can use a persistent [named Cloudflare Tunnel](../integrations/cloudflare-tunnel.md) for `POST /api/mcp` only. Configure the route and token from a private terminal, then run `./daybyday tunnel status` to check the endpoint and connector health. A configured connector restarts with `./daybyday up`. After a restart, unlock the vault locally to resume MCP access.
+
+Run `./daybyday tunnel disable` to stop the connector and remove its saved token and hostname. Then run `./daybyday down` and `./daybyday up` to remove the private listener and network. The [shutdown and revocation guide](../integrations/cloudflare-tunnel.md#disable-replace-or-recover-access) explains how to remove the Cloudflare route and separately revoke the MCP key.
+
+## Maintenance, incidents and removal
+
+### Renew TLS
+
+Run `./daybyday down`, remove trust for the previous CA and run `./daybyday renew`. Type `RENEW` to confirm. Check the new fingerprint with the following command, then [import the new CA](#trust-https) and run `./daybyday up`.
+
+```sh
+openssl x509 -in "${DAY_HOME:-$HOME/.local/share/daybyday}/app/ca.crt" -fingerprint -sha256 -noout
+```
+
+### Upgrade the application
+
+Make a backup and complete a restore drill before changing versions. Keep the previous revision, images and configuration. The [Dockerfiles](../../devops/local/docker/) pin multi-architecture image indexes by digest. Recheck the indexes, target architectures and age hashes on upgrade. The base image supplies the Python and OpenSSL helper packages through apt without a frozen snapshot.
+
+After updating the code, run `./daybyday down`, `./daybyday build`, then `./daybyday up`. Run the diagnostics and check the sample task. Upgrading from the original single-purpose MCP integration revokes its old key. To reconnect a client, review the [MCP scopes](../integrations/mcp.md#permission-scopes) and issue a new key under **Settings → MCP access**.
+
+The `up` command applies EF migrations to all four schemas in one transaction. The separate `permissions` service then applies [grants and the offline key rotation function](../../devops/local/docker/permissions.sql). Both steps must succeed before the app and backup worker start. Both `up` and `migrate` require those services to be stopped. Use `./daybyday status` to check an already running installation. To run the two upgrade steps separately from startup, use `./daybyday migrate` after the build. See the [migration tool guide](../backend/tools/migration-tool.md) for the EF workflow and schema ownership.
+
+If the EF transaction fails, it rolls back across all four schemas. A permissions failure can leave schema changes committed. Keep the app and backup worker stopped, correct the cause and rerun `./daybyday migrate`. To roll back across the introduction of EF histories, use the previous release with a verified pre-upgrade backup in a fresh destination. Keep the previous backup worker off the upgraded volume even if the app failed to start. That worker could include EF history in its data-only dumps and make them unrestorable.
+
+### Maintain PostgreSQL
+
+The [official PostgreSQL 19 image](https://hub.docker.com/_/postgres) mounts the volume at `/var/lib/postgresql` and stores data in `19/docker`. Never switch major versions on this volume in place. Test a migration separately with compatible tools and verify the application before planning the cutover. Recovery currently requires the same major version and recognized versions for all four schemas.
+
+The initialization script installs [SCRAM and HBA rules](../../devops/local/docker/pg_hba.conf) and [database roles](../../devops/local/docker/roles.sql). Changing password files leaves passwords in an initialized database unchanged.
+
+### Respond to an incident
+
+Lock and stop the services, preserve the encrypted backup and manifest, and investigate on a trusted machine. If the signing key was exposed, treat subsequent backups as untrusted. If the kit was exposed, changing the passphrase cannot protect earlier backups. Revoke external access directly with each provider. For a [suspected tunnel compromise](../integrations/cloudflare-tunnel.md#disable-replace-or-recover-access), disable the connector, rotate its token, disconnect replicas and revoke the MCP key. Do not widen permissions to work around corruption, a mount failure or a full disk.
+
+### Remove an installation
+
+After a successful drill on another machine, disable any configured tunnel and retire its public route and credentials in Cloudflare. Use `down`, remove the CA and confirm the project ID in the local `config.json`. Delete that project's volume only when ready to discard the installation. Handle the configuration, kit and each backup separately according to your retention policy. Local deletion leaves remote files and older copies intact.

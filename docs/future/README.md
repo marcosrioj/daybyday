@@ -1,17 +1,17 @@
-# Trabalho pendente
+# Remaining work
 
-## Antes de uso com dados pessoais
+## Before using personal data
 
-1. Repetir o ensaio do Docker Desktop para Linux no Docker Engine nativo e no macOS. Confirmar permissões privadas, UID/GID, loopback de fora da máquina, bloqueio de saída e volume após recriação. O perfil atual recusa o remapeamento rootless. Falta validar hardware arm64. Não há firewall geral de saída do app.
-2. Testar a recuperação entre Linux e Mac após mover a pasta do kit, sem a instalação original. Medir com volume representativo e simular exaustão real de disco e desligamento abrupto. Retenção é somente simulação. A promoção é exclusiva de destino novo e não há substituição no lugar.
-3. Calibrar Argon2id no equipamento, revisar as chaves da máquina e a proteção contra rollback. Falta expurgo seletivo e política de retenção de histórico e auditoria. Nenhuma rotina com segredos deve executar bloqueada.
-4. Exercitar a acessibilidade com leitor de tela e zoom real, suspensão do sistema, teclas do hardware e expiração de abas em navegadores reais. O autenticador virtual não é prova do equipamento do proprietário.
+1. Repeat the Docker Desktop for Linux rehearsal on native Docker Engine and macOS. Check private permissions, UID and GID mapping, loopback isolation from another machine, outbound access restrictions and volume persistence after recreation. The current profile rejects rootless remapping. ARM64 hardware still needs validation. The application has no general outbound firewall.
+2. Test recovery between Linux and macOS after moving the kit folder, without access to the original installation. Measure with a representative data volume and simulate an actual full disk and abrupt shutdown. Retention supports simulation only. Promotion requires a fresh destination and cannot replace an installation in place.
+3. Calibrate Argon2id on the target machine and review machine keys and rollback protection. Define selective deletion and retention policies for history and audit records. Keep routines that use secrets from running while the vault is locked.
+4. Test accessibility with a screen reader and browser zoom, system sleep, physical security keys and tab expiry in real browsers. The virtual authenticator covers the protocol. The owner's hardware still needs a hands-on test.
 
-## Produto e integrações
+## Product and integrations
 
-- Ações do agendador são três modelos, sem editor de etapas arbitrárias, concessões autônomas, renovação distribuída ou reprocessamento automático de efeitos externos. Falta uma linha de tempo por etapa com esforço e tentativas. O histórico mostra um resumo por execução. Ampliar a projeção de séries com exceções e revisar os limites das páginas.
-- As conexões externas ficam na ferramenta transitória. Faltam vínculo contínuo no Portal, sincronização persistente, consentimento de escrita em calendários, conflitos de convite e edição, cache incremental completo e revisão de eventos em segundo plano.
-- OneDrive precisa de validação com usuário real, pasta confirmada de forma durável, fila persistente, envio a partir do Portal e capacidade para cópias acima de 128 MiB. Não há operação automática na nuvem.
-- ChatGPT ainda exige testes em conta elegível, renovação de sessão, catálogo por tarefa, orçamento, retenção e escolha na interface. O comando de sugestão só trabalha com exemplo sintético. Sem chamadas de IA a partir de eventos, notas, MCP ou tarefas.
-- MCP fica no resumo reduzido. Ampliar por escopo exige concessões verificáveis por objeto, auditoria por ação e aprovação de propostas vinculadas às revisões. OAuth MCP e acesso remoto pelo Muse estão indisponíveis. Não criar túnel para teste.
-- Os testes de arquitetura verificam dependências, contratos, registro de handlers, consultas EF, uso de UTC e posição da telemetria. Complementar a revisão de SQL e de efeitos indiretos em consultas e documentar a primeira migração incremental quando houver outra versão.
+- **Scheduling.** The scheduler offers three templates. It has no arbitrary step editor, autonomous grants, distributed renewal or automatic retries of external effects. History shows a summary per run. Add a timeline with effort and attempts per step, support recurrence exceptions in series projections and review page limits.
+- **Calendars.** External connections last for one CLI session. Persistent connections in the app, durable synchronization, calendar write consent, invitation and editing conflict handling, a complete incremental cache and background event review remain pending.
+- **OneDrive.** Validate with an authorized account, persist the confirmed folder and queue, support uploads from the web interface and handle backups larger than 128 MiB. There is no automatic cloud operation.
+- **ChatGPT.** Test an eligible account, session renewal, per-task model catalogues, budgets, retention and model selection in the UI. The suggestion command uses only a synthetic example. Events, notes, MCP and tasks trigger no AI calls.
+- **MCP.** Verify [client compatibility](../integrations/mcp.md) with synthetic records. Review handling of denied requests, interrupted writes and JSON-RPC errors in audit records. MCP OAuth is unavailable. Live routing, reconnection and remote client compatibility through the [optional Cloudflare Tunnel](../integrations/cloudflare-tunnel.md) remain unverified. Keep public activation separate from automated tests.
+- **Architecture.** Tests check dependencies, contracts, handler registration, EF queries, UTC usage and telemetry placement. Extend reviews of generated SQL and indirect query side effects. Rehearse an upgrade from an earlier backup format when the first change to a compatibility marker is proposed.

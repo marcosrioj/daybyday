@@ -1,29 +1,25 @@
 using DayByDay.Automation.Business.Run.Models;
+using DayByDay.Automation.Common.Persistence.DbContext;
 using DayByDay.Models.Automation.Dtos.Run;
-using DayByDay.Security;
+using DayByDay.Security.Common.Domain;
 using MediatR;
-using Npgsql;
+using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Automation.Business.Run.Queries.GetRunList;
 
-public sealed class RunsGetRunListQueryHandler(NpgsqlDataSource db, Vault vault)
+public sealed class RunsGetRunListQueryHandler(AutomationDbContext db, Vault vault)
     : IRequestHandler<RunsGetRunListQuery, RunDto[]>
 {
     public async Task<RunDto[]> Handle(RunsGetRunListQuery query, CancellationToken ct)
     {
-        await using var command = db.CreateCommand("""
-            select id, routine_id, scheduled_utc, finished_utc, status, result
-            from automation.runs order by scheduled_utc desc, id limit 100
-            """);
-        await using var reader = await command.ExecuteReaderAsync(ct);
-        List<RunDto> runs = [];
-        while (await reader.ReadAsync(ct))
-        {
-            var id = reader.GetGuid(0);
-            var summary = reader.IsDBNull(5) ? "" : vault.Decrypt<Outcome>($"result/{id}", (byte[])reader[5]).Summary;
-            runs.Add(new(id, reader.GetGuid(1), reader.GetDateTime(2), reader.IsDBNull(3) ? null : reader.GetDateTime(3),
-                reader.GetString(4), summary));
-        }
-        return runs.ToArray();
+        var runs = await db.Runs.AsNoTracking()
+            .OrderByDescending(row => row.ScheduledUtc)
+            .ThenBy(row => row.Id)
+            .Take(100)
+            .Select(row => new { row.Id, row.RoutineId, row.ScheduledUtc, row.FinishedUtc, row.Status, row.Result })
+            .ToArrayAsync(ct);
+
+        return runs.Select(run => new RunDto(run.Id, run.RoutineId, run.ScheduledUtc, run.FinishedUtc, run.Status,
+            run.Result == null ? "" : vault.Decrypt<Outcome>($"result/{run.Id}", run.Result).Summary)).ToArray();
     }
 }

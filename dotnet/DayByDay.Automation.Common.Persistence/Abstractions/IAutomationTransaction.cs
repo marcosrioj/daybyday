@@ -1,8 +1,8 @@
-using Npgsql;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace DayByDay.Automation.Common.Persistence.Abstractions;
 
 public interface IAutomationTransaction
 {
-    Task<NpgsqlTransaction> Begin(CancellationToken ct);
+    Task<IDbContextTransaction> Begin(CancellationToken ct);
 }

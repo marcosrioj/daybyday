@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import secrets
 import ssl
+import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -40,9 +41,48 @@ class Browser:
         raise AssertionError("Host did not start")
 
 
+def check_mcp_network(home, owner, phrase, key):
+    # Bind the actual connector listener, but never start cloudflared or contact a public host.
+    os.environ["DAY_MCP_HOSTNAME"] = "mcp.example.com"
+    cli.compose("up", "-d", "--no-deps", "--no-build", "app", include_tunnel=True)
+    cli.wait_for_tls(home)
+    cli.check(not owner.wait()["unlocked"], "The app must lock on restart.")
+    owner.request("session/unlock", dict(passphrase=phrase))
+    profile = owner.request("mcp-access")
+    cli.check(profile["remoteEndpoint"] == "https://mcp.example.com/api/mcp", "MCP route mismatch.")
+    cli.check(profile["enabled"], "The MCP key did not survive the restart.")
+    # Send the synthetic key only on stdin to a container on the isolated MCP bridge.
+    probe = """
+import http.client
+import sys
+key = sys.stdin.read()
+for route, credential, status in [('/api/mcp', '', 401), ('/api/mcp', key, 200),
+                                   ('/api/session', key, 403), ('/api/mcp-access', key, 403)]:
+    headers = {'Host':'mcp.example.com', 'X-Forwarded-Proto':'https', 'CF-Connecting-IP':'192.0.2.10',
+               'Content-Type':'application/json', 'Accept':'application/json, text/event-stream',
+               'MCP-Protocol-Version':'2025-11-25'}
+    if credential:
+        headers['Authorization'] = 'Bearer ' + credential
+    client = http.client.HTTPConnection('app', 8081, timeout=10)
+    client.request('POST', route, b'{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}', headers)
+    response = client.getresponse()
+    assert response.status == status, (route, response.status)
+    if status == 401:
+        assert response.getheader('WWW-Authenticate') == 'Bearer realm="DayByDay"'
+    if status == 200:
+        payload = response.read()
+        assert b'today_get' in payload and b'items_list' not in payload
+    client.close()
+"""
+    cli.call("docker", "run", "--rm", "-i", "--read-only", "--cap-drop=ALL",
+             "--network", os.environ["DAY_PROJECT"] + "_mcp", "--entrypoint", "python3",
+             cli.IMAGE, "-IB", "-c", probe, data=key.encode())
+    print("MCP-only bridge, public route challenge and credential reuse across restart OK")
+
+
 def main():
     os.umask(0o077)
-    cli.check(cli.port_free(), "O ensaio exige porta 7443 livre.")
+    cli.check(cli.port_free(), "The test requires port 7443 to be free.")
     cli.docker_ready()
     cli.build()
     with cli.compose_tempdir("day host ") as directory:
@@ -61,19 +101,29 @@ def main():
         try:
             run("setup")
             run("doctor")
+            run("migrate")
             run("up")
+            for command in ("migrate", "up"):
+                try:
+                    cli.call(cli.REPO / "daybyday", command, stderr=subprocess.PIPE)
+                except subprocess.CalledProcessError as error:
+                    cli.check(b"./daybyday down" in error.stderr, "Unexpected migration failure.")
+                else:
+                    raise AssertionError("Migration allowed while services were running.")
             binding = cli.compose("port", "app", "8443", capture=True).decode().strip()
-            cli.check(binding == "127.0.0.1:7443", "Publicação em interface inesperada.")
-            cli.check(not owner.wait()["initialized"], "Instalação inesperada.")
+            cli.check(binding == "127.0.0.1:7443", "The port was published on an unexpected interface.")
+            cli.check(not owner.wait()["initialized"], "The installation was already initialized.")
             owner.request("session/setup", dict(bootstrap=proof, passphrase=phrase,
                                                 recoveryKey=cli.read(kit / "key").decode()))
             owner.request("planning/tasks", dict(id=str(uuid.uuid4()), title=title))
             try:
                 Browser(ca).request("planning/tasks")
             except urllib.error.HTTPError as error:
-                cli.check(error.code == 401, "Falha na recusa anônima.")
+                cli.check(error.code == 401, "Unexpected status for an anonymous request.")
             else:
                 raise AssertionError("Anonymous access")
+            key = owner.request("mcp-access", dict(passphrase=phrase, enabled=True, scopes=["today:read"],
+                                                   expectedKeyId=None, expiresInDays=30))
             run("lock")
             for _ in range(10):
                 if not owner.request("session")["unlocked"]:
@@ -83,9 +133,9 @@ def main():
                 raise AssertionError("Manual lock did not revoke session")
             run("down")
             run("up")
-            cli.check(not owner.wait()["unlocked"], "Sessão sobreviveu ao reinício.")
+            cli.check(not owner.wait()["unlocked"], "The session survived a restart.")
             owner.request("session/unlock", dict(passphrase=phrase))
-            cli.check(owner.request("planning/tasks")[0]["title"] == title, "Tarefa não persistiu.")
+            cli.check(owner.request("planning/tasks")[0]["title"] == title, "The task did not persist.")
             cli.compose("stop", "app")
             identifier = str(uuid.UUID(run("backup", capture=True).decode().strip()))
             for _ in range(90):
@@ -97,11 +147,13 @@ def main():
             kit = kit.rename(root / "moved kit")
             run("restore", "--dry-run", identifier, "--kit", kit)
             run("retention")
-            cli.check(title.encode() not in cli.compose("logs", capture=True), "Conteúdo em logs.")
+            check_mcp_network(home, owner, phrase, key)
+            logs = cli.compose("logs", capture=True, include_tunnel=True)
+            cli.check(title.encode() not in logs and key.encode() not in logs, "Private data found in logs.")
             print("Docker acceptance OK")
         finally:
             cli.load(home)
-            cli.compose("down", "--volumes")
+            cli.compose("down", "--volumes", include_tunnel=True)
 
 
 if __name__ == "__main__":

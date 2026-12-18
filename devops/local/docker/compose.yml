@@ -81,10 +81,24 @@ services:
         read_only: true
         bind: {create_host_path: false}
 
+  permissions:
+    <<: *utility
+    profiles: [tools]
+    environment:
+      <<: *pg
+      PGUSER: migrator
+    command: ["permissions"]
+    volumes:
+      - type: bind
+        source: "${DAY_HOME}/migrator/database"
+        target: /run/day/database
+        read_only: true
+        bind: {create_host_path: false}
+
   app:
     <<: *host
     # The engine needs a gateway endpoint to publish an IPv4 loopback port.
-    networks: [local, portal]
+    networks: [local, web]
     restart: unless-stopped
     depends_on:
       postgres: {condition: service_healthy}
@@ -92,6 +106,7 @@ services:
     environment:
       <<: *pg
       PGUSER: dayapp
+      DAY_MCP_HOSTNAME: ""
       ASPNETCORE_URLS: https://+:8443
       ASPNETCORE_Kestrel__Certificates__Default__Path: /run/day/tls.crt
       ASPNETCORE_Kestrel__Certificates__Default__KeyPath: /run/day/tls.key
@@ -161,7 +176,7 @@ services:
 networks:
   local:
     internal: true
-  portal:
+  web:
     driver: bridge
     driver_opts:
       com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"

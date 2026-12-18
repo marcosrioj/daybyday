@@ -15,7 +15,7 @@ public static class ServiceCollectionExtensions
         // Automation joins this connection to commit the run and its task changes together.
         services.TryAddScoped(provider => provider.GetRequiredService<NpgsqlDataSource>().CreateConnection());
         services.AddDbContext<PlanningDbContext>((provider, options) =>
-            options.UseNpgsql(provider.GetRequiredService<NpgsqlConnection>()));
+            options.UseNpgsql(provider.GetRequiredService<NpgsqlConnection>(), PlanningDbContext.ConfigurePostgres));
         return services.AddScoped<IPlanningTransaction, PlanningTransaction>();
     }
 }

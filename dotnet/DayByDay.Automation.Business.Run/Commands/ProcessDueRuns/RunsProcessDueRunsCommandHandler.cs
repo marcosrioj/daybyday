@@ -3,18 +3,21 @@ using DayByDay.Automation.Common.Domain.BusinessRules.Routine;
 using DayByDay.Automation.Common.Domain.BusinessRules.Run;
 using DayByDay.Automation.Common.Domain.Models;
 using DayByDay.Automation.Common.Persistence.Abstractions;
+using DayByDay.Automation.Common.Persistence.DbContext;
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Planning.Common.Persistence.Abstractions;
-using DayByDay.Planning.Portal.Business.TaskItem.Abstractions;
-using DayByDay.Security;
+using DayByDay.Planning.Business.TaskItem.Abstractions;
+using DayByDay.Security.Common.Domain;
 using MediatR;
-using Npgsql;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace DayByDay.Automation.Business.Run.Commands.ProcessDueRuns;
 
 internal sealed class RunsProcessDueRunsCommandHandler(
     IAutomationTransaction transactions, IRoutineRepository routines, IRunStore runs,
     IPlanningTransaction planningTransaction, ITaskItemService planning,
-    NpgsqlConnection connection, Vault vault, TimeProvider clock, RunEvaluation evaluation)
+    AutomationDbContext db, Vault vault, TimeProvider clock, RunEvaluation evaluation)
     : IRequestHandler<RunsProcessDueRunsCommand, bool>
 {
     public async Task<bool> Handle(RunsProcessDueRunsCommand command, CancellationToken ct)
@@ -45,50 +48,59 @@ internal sealed class RunsProcessDueRunsCommandHandler(
         }
     }
 
-    private async Task WaitForUnlock(CancellationToken ct)
-    {
-        await using var waiting = new NpgsqlCommand(
-            "update automation.runs set status='waiting_for_unlock' where status='queued'", connection);
-        await waiting.ExecuteNonQueryAsync(ct);
-    }
+    private Task WaitForUnlock(CancellationToken ct) =>
+        db.Runs.Where(row => row.Status == "queued")
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.Status, "waiting_for_unlock"), ct);
 
-    private async Task ProcessNext(NpgsqlTransaction tx, IReadOnlyList<Schedule> schedules, CancellationToken ct)
+    private async Task ProcessNext(IDbContextTransaction tx, IReadOnlyList<Schedule> schedules, CancellationToken ct)
     {
         using var work = CancellationTokenSource.CreateLinkedTokenSource(ct, vault.Authorize(null, true));
         work.CancelAfter(TimeSpan.FromSeconds(15));
-        await using var next = new NpgsqlCommand("""
-            select id from automation.runs where status in ('queued','waiting_for_unlock')
-            order by scheduled_utc,id limit 1 for update skip locked
-            """, connection);
-        if (await next.ExecuteScalarAsync(ct) is not Guid id)
+        var next = await db.Runs.AsNoTracking()
+            .Where(row => row.Status == "queued" || row.Status == "waiting_for_unlock")
+            .OrderBy(row => row.ScheduledUtc)
+            .ThenBy(row => row.Id)
+            .Select(row => new { row.Id, row.Status })
+            .FirstOrDefaultAsync(ct);
+        if (next == null)
             return;
 
-        await tx.SaveAsync("execute_run", ct);
+        await tx.CreateSavepointAsync("execute_run", ct);
         try
         {
-            await Process(id, schedules, work.Token);
+            await Process(next.Id, schedules, work.Token);
             work.Token.ThrowIfCancellationRequested();
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {
-            // Roll back only the attempted effect. A bad ticket must not block the next run.
-            await tx.RollbackAsync("execute_run", ct);
-            await using var failed = new NpgsqlCommand(vault.Active ?
-                "update automation.runs set status='failed',finished_utc=now() where id=$1" :
-                "update automation.runs set status='waiting_for_unlock' where id=$1", connection);
-            failed.Parameters.AddWithValue(id);
-            await failed.ExecuteNonQueryAsync(ct);
+            // Preserve queued occurrences, but undo any effects of this attempt in both contexts.
+            await tx.RollbackToSavepointAsync("execute_run", ct);
+            await RecordInterruption(next.Id, next.Status, ct);
         }
+    }
+
+    private async Task RecordInterruption(Guid id, string previousStatus, CancellationToken ct)
+    {
+        var failed = vault.Active;
+        var status = failed ? "failed" : "waiting_for_unlock";
+        DateTimeOffset? finishedUtc = failed ? clock.GetUtcNow() : null;
+        var updated = await db.Runs
+            .Where(row => row.Id == id && row.Status == previousStatus)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(row => row.Status, status)
+                .SetProperty(row => row.FinishedUtc, finishedUtc), ct);
+        if (updated != 1)
+            throw ApiErrorException.Conflict;
     }
 
     private async Task Process(Guid id, IReadOnlyList<Schedule> schedules, CancellationToken ct)
     {
-        var run = await runs.GetForUpdate(id, ct);
+        var run = await runs.Get(id, ct);
         RunRules.RequirePending(run.Status);
         var ticket = run.Ticket;
         if (run.Result != null || !schedules.Any(s => s.Id == ticket.RoutineId && s.Version == ticket.Version))
         {
-            await runs.SetStatus(id, "cancelled", run.Result, ct);
+            await runs.SetStatus(run, "cancelled", run.Result, ct);
             return;
         }
 
@@ -96,15 +108,13 @@ internal sealed class RunsProcessDueRunsCommandHandler(
         var output = await evaluation.Calculate(ticket, failures, ct);
         var status = !ticket.Simulate && output.Changes.Length > 0 ? "waiting_for_approval" : "completed";
         if (ticket.Kind == "weekly" && !ticket.Simulate)
-            await planning.Create(new(id, "Revisão semanal", output.Summary, Kind: "note"), ct);
-        await runs.SetStatus(id, status, output, ct);
+            await planning.Create(new(id, "Weekly review", output.Summary, Kind: "note"), ct);
+        await runs.SetStatus(run, status, output, ct);
     }
 
-    private async Task<int> CountRecentFailures(CancellationToken ct)
+    private Task<int> CountRecentFailures(CancellationToken ct)
     {
-        await using var query = new NpgsqlCommand(
-            "select count(*) from automation.runs where status='failed' and scheduled_utc >= $1", connection);
-        query.Parameters.AddWithValue(clock.GetUtcNow().AddDays(-7));
-        return Convert.ToInt32(await query.ExecuteScalarAsync(ct));
+        var since = clock.GetUtcNow().AddDays(-7);
+        return db.Runs.CountAsync(row => row.Status == "failed" && row.ScheduledUtc >= since, ct);
     }
 }

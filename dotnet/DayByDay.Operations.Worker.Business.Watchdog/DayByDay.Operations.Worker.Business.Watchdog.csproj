@@ -1,9 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <ProjectReference Include="../DayByDay.Security/DayByDay.Security.csproj" />
+    <ProjectReference Include="../DayByDay.Security.Common.Domain/DayByDay.Security.Common.Domain.csproj" />
+    <ProjectReference Include="../DayByDay.Operations.Common.Persistence/DayByDay.Operations.Common.Persistence.csproj" />
+    <ProjectReference Include="../DayByDay.Planning.Common.Persistence/DayByDay.Planning.Common.Persistence.csproj" />
     <ProjectReference Include="../DayByDay.Common.Infrastructure.Telemetry/DayByDay.Common.Infrastructure.Telemetry.csproj" />
     <PackageReference Include="MediatR" />
-    <PackageReference Include="Npgsql" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 </Project>

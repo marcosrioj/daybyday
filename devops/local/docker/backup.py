@@ -1,4 +1,4 @@
-"""Local backup worker and disposable restore helper. Contains no provider code."""
+"""Local backup, restore and database permission utilities."""
 import base64
 import contextlib
 import datetime as dt
@@ -19,8 +19,9 @@ ROOT = Path(os.getenv("DAY_BACKUPS", "/backups"))
 CONFIG = Path(os.getenv("DAY_CONFIG", "/run/day"))
 KIT = Path(os.getenv("DAY_KIT", "/kit"))
 SCHEMAS = ("security", "planning", "automation", "operations")
-EXCLUDE = ("planning.outbox", "security.muse", "operations.locks", "operations.backups",
-           *(f"{name}.migrations" for name in SCHEMAS))
+TRANSIENT = ("planning.outbox", "security.mcp_grants", "operations.locks", "operations.backups")
+EXCLUDE = (*TRANSIENT, *(f"{schema}.{table}" for schema in SCHEMAS
+                         for table in ("migrations", "ef_migrations")))
 MIGRATIONS = {name: 1 for name in SCHEMAS}
 
 
@@ -206,7 +207,7 @@ def checked(identifier, restore=False):
                 require(versions() == data["postgres"])
                 require(sql("select count(*) from pg_constraint where not convalidated") == "0")
                 require(sql("select count(*) from security.owner") == "1")
-                for table in EXCLUDE[:4]:
+                for table in TRANSIENT:
                     require(sql(f"select count(*) from {table}") == "0")
                 print("planning.items", sql("select count(*) from planning.items"))
         else:
@@ -295,7 +296,10 @@ def main(argv):
         print("SIMULATION", sorted(key for _, key in entries if key not in keep))
         return
     with database():
-        if cmd == "worker":
+        if cmd == "permissions":
+            require(len(argv) == 1 and os.environ["PGUSER"] == "migrator")
+            run("psql", "-Xqw", "-v", "ON_ERROR_STOP=1", "-f", "/opt/day/permissions.sql")
+        elif cmd == "worker":
             while True:
                 try:
                     tick()

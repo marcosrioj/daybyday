@@ -1,30 +1,26 @@
 using DayByDay.Models.Operations.Dtos.Backup;
 using DayByDay.Operations.Business.Backup.Options;
+using DayByDay.Operations.Common.Persistence.DbContext;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace DayByDay.Operations.Business.Backup.Queries.GetBackupReport;
 
-public sealed class BackupsGetBackupReportQueryHandler(NpgsqlDataSource db, IOptions<BackupOptions> settings)
+public sealed class BackupsGetBackupReportQueryHandler(OperationsDbContext db, IOptions<BackupOptions> settings)
     : IRequestHandler<BackupsGetBackupReportQuery, BackupReportDto>
 {
     public async Task<BackupReportDto> Handle(BackupsGetBackupReportQuery request, CancellationToken ct)
     {
-        await using var command = db.CreateCommand("""
-            select id,requested_utc,status,completed_utc,size_bytes
-            from operations.backups order by requested_utc desc,id limit 50
-            """);
-        await using var reader = await command.ExecuteReaderAsync(ct);
-        List<BackupEntryDto> items = [];
-        while (await reader.ReadAsync(ct))
-        {
-            var status = reader.GetString(2);
-            items.Add(new BackupEntryDto(reader.GetGuid(0), reader.GetDateTime(1), status,
-                reader.IsDBNull(3) ? null : reader.GetDateTime(3),
-                reader.IsDBNull(4) ? null : reader.GetInt64(4),
-                status == "failed" ? "backup_failed" : null));
-        }
+        var records = await db.Backups.AsNoTracking()
+            .OrderByDescending(backup => backup.RequestedUtc)
+            .ThenBy(backup => backup.Id)
+            .Take(50)
+            .Select(backup => new { backup.Id, backup.RequestedUtc, backup.Status, backup.CompletedUtc, backup.SizeBytes })
+            .ToArrayAsync(ct);
+        var items = records.Select(backup => new BackupEntryDto(
+            backup.Id, backup.RequestedUtc.UtcDateTime, backup.Status, backup.CompletedUtc?.UtcDateTime,
+            backup.SizeBytes, backup.Status == "failed" ? "backup_failed" : null)).ToArray();
         return new BackupReportDto(settings.Value.Path, settings.Value.Hours, items);
     }
 }

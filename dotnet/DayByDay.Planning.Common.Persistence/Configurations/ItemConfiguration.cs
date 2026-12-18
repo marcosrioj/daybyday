@@ -8,8 +8,8 @@ internal sealed class ItemConfiguration : IEntityTypeConfiguration<Item>
 {
     public void Configure(EntityTypeBuilder<Item> builder)
     {
-        builder.ToTable("items", "planning");
-        builder.HasKey(item => item.Id);
+        builder.ToTable("items", "planning", table => table.HasCheckConstraint("items_version_check", "version > 0"));
+        builder.HasKey(item => item.Id).HasName("items_pkey");
         builder.Property(item => item.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(item => item.Version).HasColumnName("version").IsConcurrencyToken();
         builder.Property(item => item.CreatedUtc).HasColumnName("created_utc");

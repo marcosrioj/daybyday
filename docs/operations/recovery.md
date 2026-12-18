@@ -1,12 +1,12 @@
-# Cópias locais e recuperação
+# Local backups and recovery
 
-O objetivo do ensaio é abrir registros cifrados em uma instalação separada, sem depender do banco original. **A restauração requer o arquivo cifrado, seu manifesto e o kit de recuperação correspondente.** Faça o primeiro ensaio antes de confiar dados pessoais à instalação e repita-o após atualizações.
+A restore drill proves you can open encrypted records in a separate installation without the original database. **You need the encrypted backup, its manifest and the matching recovery kit.** Run the first drill before storing personal data and repeat it after upgrades.
 
-## Criar e conferir
+## Create and verify a backup
 
-1. Após cadastrar o proprietário, use a ação de backup no Portal ou `./daybyday backup`. Guarde o UUID retornado. O ID confirma a fila, não a existência de um arquivo.
-2. Execute `./daybyday status` e aguarde `completed`. O worker procura pedidos a cada dez segundos e consulta o último sucesso. Cópias automáticas são de seis em seis horas, ajustáveis no setup entre 1 e 168 horas. Após inatividade, uma cópia recupera o intervalo perdido. Em falha, a próxima tentativa automática aguarda cerca de dez minutos. O controle fica no PostgreSQL. Uma trava exclusiva no diretório serializa os ciclos. Após interrupção com estado `running`, somente um par publicado e válido pode ser marcado como sucesso.
-3. Confira a presença de `UUID.age` e `UUID.json` na pasta configurada. Use o ID real nos exemplos. O UUID é público e pode aparecer no histórico. Segredos nunca devem ser digitados como argumentos.
+1. Once you have registered the owner, request a backup in the web interface or run `./daybyday backup`. Keep the UUID. It confirms that the request entered the queue. The file may still be pending.
+2. Run `./daybyday status` and wait for `completed`. The worker checks requests every ten seconds and looks up the last successful backup. Automatic backups run every six hours by default. Setup accepts intervals from 1 to 168 hours. After downtime, one backup covers a missed interval. A failed automatic backup normally delays the next attempt by about ten minutes. PostgreSQL holds the queue state. An exclusive directory lock serializes backup cycles. After an interruption in `running` state, the worker can count the request as successful only if a valid pair has already been published.
+3. Look for `UUID.age` and `UUID.json` in the configured backup folder. Replace the sample UUID below with your own. This ID is public and can appear in shell history. Never put secrets in command arguments.
 
 ```sh
 ID='00000000-0000-4000-8000-000000000001'
@@ -14,101 +14,113 @@ ID='00000000-0000-4000-8000-000000000001'
 ./daybyday retention --days 7 --weeks 4 --months 6
 ```
 
-`verify` valida o par sem decifrá-lo. Espere `OK` e o tamanho em bytes. `retention` apenas simula, mostrando candidatos após preservar a união dos últimos 7 dias, 4 semanas, 6 meses e cópias ensaiadas registradas localmente. Um manifesto inválido interrompe a simulação. **Nenhum processo automático exclui arquivos**. Programe espaço para crescimento. Em `backup_failed`, confira `doctor`, espaço, acesso à pasta e integridade da chave pública. Não edite o manifesto, não troque destinatário durante uma execução e preserve os últimos pares válidos.
+The `verify` command validates the pair without decrypting it. Expect `OK` followed by the size in bytes. The `retention` command simulates a policy and lists deletion candidates. This example keeps every backup from the last seven days, the most recent backup in each of the four latest weeks and six latest months with backups, and every backup with a locally recorded successful drill. An invalid manifest stops the simulation. **No automatic process deletes backup files.** Allow for continued growth.
 
-### Formato e limites
+If you see `backup_failed`, run `./daybyday doctor` and check free space, folder access and the integrity of the public key. Keep the last valid pairs. Never edit the manifest or switch recipients during a backup.
 
-O utilitário e o servidor usam a mesma base PostgreSQL 19.0. O [pg_dump](https://www.postgresql.org/docs/19/app-pgdump.html) transmite um arquivo lógico customizado, consistente, com dados dos quatro schemas. O conjunto dispensa DDL vindo do backup. As migrações, chaves e permissões são recriadas pelo código versionado. O utilitário exige versões conhecidas das migrações e major igual para servidor, pg_dump e pg_restore.
+### Format and limits
 
-| Componente | Incluído ou necessário |
+The utility and the server use the same PostgreSQL 19.0 base. [pg_dump](https://www.postgresql.org/docs/19/app-pgdump.html) streams a consistent, custom-format logical archive of data from the four schemas. The target release runs [EF migrations and the deployment permissions step](../backend/tools/migration-tool.md#upgrade-and-recovery-guarantees) before loading the data. Recovery does not use DDL from the backup. The utility requires recognized backup compatibility markers and matching PostgreSQL major versions for the server, `pg_dump` and `pg_restore`.
+
+| Component | Contents or requirements |
 | --- | --- |
-| Dados da cópia | Envelope protegido do proprietário, tarefas, histórico, agenda, registros de auditoria, rotinas e suas execuções. |
-| Excluídos | Sessões em memória, credencial do Muse, outbox, pedidos de backup e bloqueio, tabelas de migração, papéis e senhas do cluster. |
-| Diretório privado da máquina | Credenciais de infraestrutura, TLS, segredo da máquina, assinatura privada, chaves públicas e configuração. Não transferir como método de recuperação. |
-| Kit de recuperação | `key` abre o envelope de recuperação. `identity` decifra o arquivo age. `verify.pem` autentica o manifesto e `verify.sha256` identifica a chave. Confira a impressão guardada separadamente. |
+| Backup data | Protected owner envelope, tasks, history, calendar, audit records, routines and their runs. |
+| Excluded data | In-memory sessions, MCP access grants, outbox, backup and lock requests, the `migrations` and `ef_migrations` tables in all four schemas, cluster roles and passwords. |
+| Private machine folder | Infrastructure credentials, TLS material, machine secret, private signing key, public keys, configuration and any optional tunnel token and hostname. Do not transfer this folder as a recovery method. |
+| Recovery kit | `key` opens the recovery envelope. `identity` decrypts the age file. `verify.pem` authenticates the manifest. `verify.sha256` identifies the verification key. Check its fingerprint against your separately stored copy. |
 
-A saída do dump passa diretamente ao [age 1.4.0](https://github.com/FiloSottile/age/releases/tag/v1.4.0). O utilitário conhece apenas o destinatário público, cujo hash é fixado fora do banco e da pasta compartilhada. Verifica os dois processos, grava somente bytes cifrados nessa pasta e sincroniza arquivos e diretório antes de confirmar. O payload do manifesto contém formato, UUID, data UTC, major, migrações, ID da chave, tamanho e SHA-256. Uma assinatura ECDSA P-256 com SHA-256 autentica os bytes originais desse payload. O JSON contém payload e assinatura codificados em Base64. O manifesto é publicado por último. Partes interrompidas, cópias sem manifesto e links simbólicos não são pares válidos.
+The dump streams directly to [age 1.4.0](https://github.com/FiloSottile/age/releases/tag/v1.4.0). The backup worker knows only the public age recipient. Its pinned hash lives outside the database and the shared folder. The worker checks both process exit codes and writes only encrypted dump bytes to that folder. It syncs the files and the directory before reporting success.
 
-## Ensaio isolado
+The manifest payload contains the format version, UUID, UTC timestamp, PostgreSQL major version, schema versions, key ID, size and SHA-256 digest. An ECDSA P-256 signature with SHA-256 authenticates the original payload bytes. Both the payload and signature use Base64 in the JSON manifest. The worker publishes the manifest last. An interrupted partial file, a backup without its manifest or a symbolic link cannot form a valid pair.
 
-Ajuste `KIT` para o caminho atual da pasta do kit. Ela pode ficar no mesmo disco da instalação, separada da pasta de cópias e da configuração. Se não houver a máquina antiga, recupere a mesma revisão do projeto, instale os [pré-requisitos](README.md) e reúna o kit e o par cifrado. Para um par copiado do OneDrive, use o [guia de recuperação pelo Graph](../integrations/onedrive.md) ou baixe ambos os arquivos por um canal autorizado, sem renomeá-los. A restauração local dispensa a conta externa. Não há autorização Graph automática por esse comando.
+## Isolated restore drill
+
+Set `KIT` to the current recovery kit folder. It can share a disk with the installation as long as the kit, backup and configuration folders stay separate. If the original machine is unavailable, obtain the same project revision, install the [prerequisites](README.md#prepare-the-machine) and gather the kit and encrypted backup pair.
+
+For a pair copied from OneDrive, follow the [Graph recovery guide](../integrations/onedrive.md) or download both files through an authorized channel and keep their names unchanged. Once both files are local, restore requires no external account and does not authorize Graph.
 
 ```sh
 KIT="$HOME/DayByDay/kit"
 openssl dgst -sha256 "$KIT/verify.pem"
 ```
 
-Compare a impressão digital exibida pelo OpenSSL com a registrada em separado. Se coincidirem, ensaie a restauração a partir da pasta de cópias configurada.
+Compare the fingerprint printed by OpenSSL with the one stored separately. If they match, start the drill from the configured backup folder.
 
 ```sh
 ./daybyday restore --dry-run "$ID" --kit "$KIT"
 ```
 
-Para ensaiar sem configuração anterior ou usar outra pasta de cópias, indique a origem com `--from`.
+To run the drill without a previous configuration or from a different backup folder, provide `--from`.
 
 ```sh
-ORIGEM="$HOME/DayByDay/backups"
-./daybyday restore --dry-run "$ID" --kit "$KIT" --from "$ORIGEM"
+SOURCE="$HOME/DayByDay/backups"
+./daybyday restore --dry-run "$ID" --kit "$KIT" --from "$SOURCE"
 ```
 
-O diretório de origem deve ser local, privado, de sua propriedade e sem links simbólicos. O utilitário aceita apenas UUID. O ensaio usa projeto Compose aleatório, rede interna, credenciais descartáveis e nenhuma porta. Sobe apenas o banco e processos temporários. O servidor web, o scheduler de rotinas e o backup periódico não são iniciados. O material age fica em montagem de leitura exclusiva da ferramenta temporária. A chave de recuperação de dados passa por stdin ao verificador.
+You must own the local, private source folder. Its path must contain no symbolic links. The tool accepts only a UUID as the backup identifier. The drill uses a random Compose project, an internal network, disposable credentials and no published ports. It starts only the database and temporary processes. The web server, routine scheduler and periodic backup worker stay off. The temporary recovery tool mounts the age identity read-only. The data recovery key goes to the isolated verifier through standard input.
 
-O ensaio cria uma pasta temporária privada em `$TMPDIR` ou, se essa variável estiver vazia, em `$HOME`. No Docker Desktop, confirme que o Docker tem acesso a esse local, à pasta de cópias e à pasta do kit. A CLI remove a pasta temporária ao concluir.
+The CLI creates a private temporary folder under `$TMPDIR`, falling back to `$HOME` when the variable is empty or unset. With Docker Desktop, check that Docker can access that location, the backup folder and the kit folder. The CLI removes the temporary folder when the drill finishes.
 
 ```mermaid
 flowchart LR
-    Pair[Par cifrado] --> Signature[Assinatura e identidade age]
-    Kit[Kit de recuperação] --> Signature
-    Signature --> Hash[Hash de cópia privada imutável]
-    Hash --> Stream[age em fluxo]
-    Schema[Migração limpa] --> Restore[pg_restore transacional]
+    Pair[Encrypted backup pair] --> Signature[Signature and age identity]
+    Kit[Recovery kit] --> Signature
+    Signature --> Hash[Hash private frozen copy]
+    Hash --> Stream[Decrypt age stream]
+    Schema[EF migrations and permissions] --> Restore[Transactional pg_restore]
     Stream --> Restore
-    Restore --> Verify[Constraints e contagens]
-    Verify --> AEAD[Sentinela e registros de planejamento]
+    Restore --> Verify[Constraints and row counts]
+    Verify --> AEAD[Sentinel and encrypted records]
     Kit --> AEAD
-    AEAD -->|Ensaio| Drop[Remover volume temporário]
-    AEAD -->|Instalação nova confirmada| New[Reproteger e manter desligada]
+    AEAD -->|Drill| Drop[Remove temporary volume]
+    AEAD -->|Confirmed new installation| New[Rewrap keys and keep services stopped]
 ```
 
-A ferramenta preserva uma cópia cifrada no tmpfs do utilitário antes da decifragem. O limite atual de 512 MiB desse tmpfs também cobre temporários, portanto deixe folga. O [pg_restore](https://www.postgresql.org/docs/19/app-pgrestore.html) opera em transação única, com `--exit-on-error`, somente dados, sem proprietários e permissões, como migrator sem superusuário. As validações exigem uma linha de proprietário, zero registros de controle excluídos, constraints validadas, abertura da sentinela e autenticação dos registros atuais e históricos de planejamento, das definições de rotina e dos resultados de execução. Compare as contagens exibidas com o esperado para a data da cópia. `Restauração e abertura do cofre verificadas` confirma o ensaio. Quando a origem é a pasta configurada, o comando registra o ID e horário em arquivo privado `verified-*`. A tela não mostra esse resultado separado ainda.
+The temporary recovery tool makes a private copy of the ciphertext in tmpfs before decryption. Its current 512 MiB limit also covers other temporary files, so leave headroom. [pg_restore](https://www.postgresql.org/docs/19/app-pgrestore.html) runs as the non-superuser `migrator` in one data-only transaction with `--exit-on-error` and skips owners and privileges.
 
-Em falha, confira se o par pertence ao mesmo kit, as versões, permissões e espaço. Tente um par anterior de confiança. Nenhuma falha autoriza ignorar a assinatura. Em interrupção brusca, confira projetos descartáveis remanescentes antes de liberar espaço. Não descarte o volume ativo.
+Verification requires exactly one owner row, empty excluded control tables, validated constraints and a successful sentinel check. It authenticates current and historical planning records, routine definitions and run results. Compare the displayed counts with what you expect for the backup date. The CLI prints `Restore and vault unlock verified.` on success. When you use the configured backup folder without `--from`, the command stores the ID and UTC time in a private `verified-*` file. The web interface does not yet display this separate result.
 
-## Trocar de máquina ou promover
+If the drill fails, check the kit and pair match, then check versions, permissions and available space. Try a trusted earlier backup pair. Never bypass signature verification. If a sudden interruption leaves disposable projects behind, identify them before freeing space. Preserve the active volume.
 
-Faça primeiro o ensaio acima, inclusive ao migrar entre Mac e Linux. Conserve o banco atual, uma cópia recente verificada e um plano de retorno. Desative o DayByDay antigo com `./daybyday down` antes de iniciar uma nova instalação. A CLI recusa promoção sobre banco existente.
+## Move to another machine or promote a backup
 
-Defina `ORIGEM` como a pasta do par cifrado e `KIT` como a pasta do kit original. Escolha três novas pastas separadas para a configuração, o novo kit (`--new-kit`) e as cópias. O comando exige o ID de confirmação e uma nova frase no terminal. Ele não usa sessão do navegador.
+Run the drill above first, including when moving between macOS and Linux. Keep the current database, a recent verified backup and a rollback plan. Stop the old DayByDay installation with `./daybyday down` before starting a new one. The CLI refuses to promote over an existing database.
+
+Set `SOURCE` to the folder containing the encrypted pair and `KIT` to the original kit folder. Choose three new, separate folders for configuration, the new kit and backups. Confirm the backup ID and enter a new passphrase at the terminal. Promotion uses no browser session.
 
 ```sh
-NOVA="$HOME/.local/share/daybyday-recuperado"
-./daybyday restore --promote "$ID" --kit "$KIT" --from "$ORIGEM" \
-  --new-home "$NOVA" --new-kit "$HOME/DayByDay/kit-recuperado" \
-  --backups "$HOME/DayByDay/recuperado"
-export DAY_HOME="$NOVA"
+NEW_HOME="$HOME/.local/share/daybyday-recovered"
+./daybyday restore --promote "$ID" --kit "$KIT" --from "$SOURCE" \
+  --new-home "$NEW_HOME" --new-kit "$HOME/DayByDay/recovered-kit" \
+  --backups "$HOME/DayByDay/recovered-backups"
+export DAY_HOME="$NEW_HOME"
 ./daybyday doctor
 ```
 
-A promoção repete a validação em volume novo, conserva a chave de dados e a chave de recuperação do envelope, troca o segredo da máquina, gera novo destinatário age e nova identidade de assinatura. A frase nova reprotege a chave de dados. O acesso via Muse é invalidado. Registre novamente o segundo fator se estiver em uso. A ferramenta recria as definições personalizadas de rotina em estado pausado e mantém o histórico dos resultados. Execuções incompletas passam a canceladas e os comprovantes de autorização antigos perdem validade. Preserve a cópia original para auditoria. Reative cada rotina somente após reconciliar ações externas.
+Promotion repeats verification in a new volume, retains the data key and envelope recovery key, replaces the machine secret and generates a new age recipient and signing identity. The new passphrase rewraps the data key. [MCP access](../integrations/mcp.md) and the [optional tunnel](../integrations/cloudflare-tunnel.md) start disabled in the recovered installation. Register the second factor again if you used one.
 
-Instale a nova CA de `$NOVA/app/ca.crt` como no [guia de instalação](README.md). Use `./daybyday up`, desbloqueie com a frase nova, confira tarefas e agenda, gere um novo par e ensaie com o novo kit. Para os próximos comandos, ajuste `KIT` para o caminho informado em `--new-kit`. Preserve o kit original para as cópias antigas. Se precisar reverter, pare a instalação recuperada e selecione a configuração anterior por DAY_HOME. Mudanças posteriores à troca não são mescladas. Nunca mantenha ambas ativas.
+Recovery recreates custom routine definitions in a paused state and keeps historical results. It cancels incomplete runs and invalidates previous authorization tickets. Preserve the original backup for auditing. Re-enable each routine only after reconciling any external effects.
 
-Falha de promoção deixa o marcador `restoring` em uma instalação bloqueada. Não o apague para iniciar o sistema. Preserve a origem e tente em outros caminhos limpos. Perder o kit e a máquina impede recuperar dados. A troca da frase e a mudança de máquina não revogam cópias antigas. O procedimento atual não substitui a rotação da chave de recuperação.
+Install the new CA from `$NEW_HOME/app/ca.crt` as described in the [installation guide](README.md#trust-https). Run `./daybyday up`, unlock with the new passphrase, check the tasks and calendar, create a new backup pair and run a drill with the new kit. For subsequent commands, set `KIT` to the path you supplied to `--new-kit`. **Keep the original kit for older backups.**
 
-## Rotação offline da chave de dados
+To roll back, stop the recovered installation and select the previous configuration through `DAY_HOME`. Changes made after the switch will not merge. Never run both installations at once.
 
-A operação troca a chave que cifra o conteúdo. Conserve a frase atual e o mesmo kit. Se o kit de recuperação foi exposto, essa troca é insuficiente. A chave de recuperação ainda pode abrir o novo envelope e as cópias antigas continuam legíveis com o material correspondente.
+A failed promotion leaves a `restoring` marker in a blocked installation. Never delete the marker to start that installation. Keep the source intact and retry using other clean paths. Losing both the kit and the machine prevents recovery. Changing the passphrase or switching machines does not revoke earlier backups. Promotion keeps the same envelope recovery key.
 
-1. Reserve espaço para uma cópia nova, um volume temporário e a regravação de todos os registros protegidos. Use um terminal privado e não inicie o aplicativo em outra janela durante a operação.
-2. Confira se `DAY_HOME` e `KIT` correspondem à instalação atual. Pare a instalação antes de rotacionar a chave.
+## Rotate the data key offline
 
-```sh
-./daybyday down
-./daybyday rotate-key --kit "$KIT"
-```
+Rotation changes the key that encrypts content. Keep the current passphrase and the same kit. **If the kit was exposed, rotating the data key alone is insufficient.** The recovery key can still open the new envelope, and old backups remain readable with the corresponding kit.
 
-3. Aguarde a verificação da cópia prévia. A CLI exige o app parado, gera e autentica um novo par, realiza um ensaio de restauração isolado e só então solicita a frase atual sem eco no terminal. A operação recusa um ID de cópia com mais de 30 minutos, já consumido por uma rotação ou sem sucesso confirmado. O operador verifica a chave da máquina original, a frase e o kit, com exclusão mútua no banco.
-4. A transação reprotege os itens de planejamento, o histórico, os nomes e as definições das rotinas e os resultados de execução. O envelope recebe nova revisão, com a mesma frase e a mesma chave de recuperação. A credencial do Muse é invalidada e a auditoria registra a conclusão. Em caso de interrupção antes do commit, o PostgreSQL desfaz todas as alterações. Se houve perda da resposta depois do commit, confirme o resultado antes de repetir. Cada chamada independente da CLI cria uma cópia própria.
-5. Depois do sucesso, execute `./daybyday up`, desbloqueie com a frase atual, confira tarefas, histórico e rotinas. Enfileire nova cópia e faça outro ensaio com o mesmo kit. Reconecte o Muse somente se desejar.
+1. Reserve enough space for a fresh backup, a temporary volume and a rewrite of all protected records. Use a private terminal. Keep the app stopped in all other windows during rotation.
+2. Check that `DAY_HOME` and `KIT` refer to the current installation. Stop the installation and start rotation.
 
-O ensaio nativo introduz um registro de rotina corrompido depois do backup. Verifica o rollback dos itens, histórico e envelope, corrige a falha no ambiente descartável, faz a rotação e recusa repetição com a mesma cópia.
+   ```sh
+   ./daybyday down
+   ./daybyday rotate-key --kit "$KIT"
+   ```
+
+3. Wait for verification of the pre-rotation backup. The CLI requires a stopped app. It creates and authenticates a new pair, completes an isolated restore drill, then prompts for the current passphrase without echoing it. It rejects a backup ID older than 30 minutes, already used for rotation or lacking a confirmed success. The tool checks the original machine key, passphrase and kit while holding an exclusive database lock.
+4. The transaction re-encrypts planning items, history, routine names and definitions, and run results. The envelope receives a new revision with the same passphrase and recovery key. Rotation invalidates the MCP key and records completion in the audit log. PostgreSQL rolls back all changes if interrupted before commit. If the response was lost after commit, confirm the outcome before retrying. Each independent CLI invocation creates its own backup.
+5. After success, run `./daybyday up`, unlock with the current passphrase and check tasks, history and routines. Queue a fresh backup and run another drill with the same kit. A configured tunnel reconnects at startup, but the previous MCP key remains invalid. Issue a new MCP key only if a client still needs access.
+
+The [native drill](../../devops/local/docker/test-native.sh) inserts a corrupt routine record after the backup. It verifies rollback of items, history and the envelope, corrects the fault in the disposable environment, rotates the key and rejects a replay using the same backup.

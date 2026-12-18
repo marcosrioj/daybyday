@@ -1,4 +1,4 @@
-"""Local-only DayByDay operator. Paths/config contain no user account tokens."""
+"""DayByDay operator for a local installation and its optional MCP tunnel."""
 import argparse
 import base64
 import getpass
@@ -17,6 +17,7 @@ import sys
 import tempfile
 import time
 import uuid
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -42,18 +43,18 @@ def call(*args, data=None, capture=False, **options):
 def validate(path, *, private=True, exists=True, empty=False):
     check(path.is_absolute() and path == path.resolve() and not path.is_relative_to(REPO)
           and not REPO.is_relative_to(path) and not any(ord(c) < 32 for c in str(path)),
-          "Indique caminho absoluto canônico fora do repositório e sem links simbólicos.")
+          "Use a canonical absolute path outside the repository with no symbolic links.")
     for part in path.parts:
         check(not part.lower().startswith(("onedrive", "dropbox", "google drive",
                                            "googledrive", "icloud", "mobile documents")),
-              "Use um diretório sem sincronização externa.")
+              "Choose a folder that does not sync with an external service.")
     if exists or path.exists():
-        check(path.is_dir(), "Pasta ausente ou inválida.")
+        check(path.is_dir(), "Missing or invalid folder.")
         if private:
             check(path.stat().st_uid == os.getuid() and path.stat().st_mode & 0o777 == 0o700,
-                  "A pasta privada deve ser do usuário e ter modo 0700.")
+                  "You must own the private folder and set its permissions to 0700.")
         if empty:
-            check(not any(path.iterdir()), "Use uma pasta nova ou vazia.")
+            check(not any(path.iterdir()), "Choose a new or empty folder.")
 
 
 def make_dir(path):
@@ -66,7 +67,7 @@ def separate(*paths):
     for index, path in enumerate(paths):
         for other in paths[index + 1:]:
             check(not path.is_relative_to(other) and not other.is_relative_to(path),
-                  "Configuração, cópias e kit precisam de pastas separadas.")
+                  "Use separate, non-nested folders for the configuration, backups and recovery kit.")
 
 
 def write(path, data):
@@ -79,7 +80,7 @@ def write(path, data):
 def read(path):
     check(path.is_file() and not path.is_symlink() and path.stat().st_uid == os.getuid()
           and path.stat().st_mode & 0o777 == 0o600,
-          f"Arquivo privado inválido ou ausente ({path.name}).")
+          f"Missing or invalid private file ({path.name}).")
     return path.read_bytes()
 
 
@@ -125,17 +126,19 @@ def generate_identity():
 def settings(home, conf):
     os.environ.update(DAY_HOME=str(home), DAY_BACKUPS=conf["backups"], DAY_HOURS=str(conf["hours"]),
                       DAY_PROJECT=conf["project"], DAY_UID=str(os.getuid()),
-                      DAY_GID=str(os.getgid()), DAY_RECIPIENT_ID=conf["recipient"])
+                      DAY_GID=str(os.getgid()), DAY_RECIPIENT_ID=conf["recipient"], DAY_MCP_HOSTNAME="")
+    os.environ.pop("COMPOSE_PROFILES", None)
     os.environ.pop("DAY_SOURCE", None)
     os.environ.pop("DAY_IDENTITY", None)
     os.environ.pop("DAY_PUBLIC", None)
     os.environ.pop("DAY_MIGRATOR", None)
 
 
-def compose(*args, **options):
+def compose(*args, include_tunnel=False, **options):
+    overlay = ("-f", HERE / "compose.tunnel.yml", "--profile", "tunnel") if include_tunnel else ()
     return call("docker", "compose", "--env-file", "/dev/null",
                 "--project-name", os.environ["DAY_PROJECT"],
-                "-f", HERE / "compose.yml", *args, **options)
+                "-f", HERE / "compose.yml", *overlay, *args, **options)
 
 
 def compose_tempdir(prefix):
@@ -146,10 +149,10 @@ def compose_tempdir(prefix):
 def load(home=HOME, *, incomplete=False):
     validate(home)
     conf = json.loads(read(home / "config.json"))
-    check(re.fullmatch("daybyday-[a-f0-9]{16}", conf["project"]), "Projeto local inválido.")
-    check(1 <= conf["hours"] <= 168, "Intervalo inválido.")
+    check(re.fullmatch("daybyday-[a-f0-9]{16}", conf["project"]), "Invalid local project.")
+    check(1 <= conf["hours"] <= 168, "Invalid backup interval.")
     if not incomplete:
-        check(not (home / "restoring").exists(), "Recuperação incompleta. Não inicie esta instalação.")
+        check(not (home / "restoring").exists(), "Recovery is incomplete. Do not start this installation.")
     settings(home, conf)
     return conf
 
@@ -162,7 +165,7 @@ def local_docker():
         endpoint = call("docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}",
                         capture=True).decode().strip()
     check(endpoint.startswith("unix:///") and not any(ord(c) < 32 for c in endpoint),
-          "Use Docker local por socket Unix. Contextos remotos estão bloqueados.")
+          "Use a local Docker daemon over a Unix socket. Remote contexts are blocked.")
     os.environ.pop("DOCKER_CONTEXT", None)
     os.environ["DOCKER_HOST"] = endpoint
     os.environ.pop("BUILDX_BUILDER", None)
@@ -170,23 +173,23 @@ def local_docker():
 
 def docker_ready():
     local_docker()
-    check(os.getuid() != 0, "Execute como usuário local sem privilégios.")
+    check(os.getuid() != 0, "Run as a local, non-root user.")
     check(platform.machine().lower() in ("arm64", "aarch64", "amd64", "x86_64"),
-          "Arquitetura não suportada.")
+          "Unsupported architecture.")
     call("docker", "compose", "version")
     info = json.loads(call("docker", "info", "--format", "{{json .SecurityOptions}}", capture=True))
     check(not any("rootless" in item for item in info),
-          "Mapeamento UID rootless não validado. Não amplie permissões. Use Docker Desktop "
-          "ou Engine com UID correspondente.")
+          "Rootless UID mapping has not been validated. Keep permissions private. Use Docker Desktop "
+          "or Docker Engine with a matching UID.")
     version = call("docker", "version", "--format", "{{.Server.Version}} {{.Server.Arch}}", capture=True)
     print(version.decode().strip())
-    check(int(version.split(b".")[0]) >= 28, "Use Docker Engine 28 ou superior.")
+    check(int(version.split(b".")[0]) >= 28, "Use Docker Engine 28 or later.")
 
 
 def enough(path):
     free = shutil.disk_usage(path).free
-    print(f"Espaço livre na pasta de cópias: {free // (1024**2)} MiB")
-    check(free > 64 * 1024**2, "Espaço insuficiente.")
+    print(f"Free space in the backup folder is {free // (1024**2)} MiB")
+    check(free > 64 * 1024**2, "Insufficient disk space.")
 
 
 def check_mount():
@@ -209,7 +212,7 @@ def prepare(home, backups, kit, hours, *, recover=None, dry=False):
     separate(home, backups, kit)
     for directory in (home, backups, kit):
         validate(directory, exists=False, empty=True)
-    check(1 <= hours <= 168, "Escolha um intervalo de 1 a 168 horas.")
+    check(1 <= hours <= 168, "Choose a backup interval between 1 and 168 hours.")
     for directory in (home, backups, kit):
         make_dir(directory)
     enough(backups)
@@ -255,24 +258,24 @@ def setup(args):
     if (HOME / "config.json").exists():
         conf = load()
         check(args.backups is None or str(args.backups) == conf["backups"],
-              "A pasta já está fixada. Nenhuma alteração.")
+              "The backup folder is already set. No changes were made.")
         validate(Path(conf["backups"]))
-        print("Instalação existente preservada.")
+        print("Existing installation preserved.")
         if args.kit:
-            print("Para mudar o kit de lugar, mova a pasta inteira e use o novo caminho em --kit.")
+            print("To relocate the kit, move the entire folder and pass the new path to --kit.")
         return
     check(args.kit and sys.stdin.isatty() and sys.stdout.isatty(),
-          "Use um terminal interativo e indique --kit /caminho/do/kit.")
+          "Use an interactive terminal and specify --kit /path/to/kit.")
     validate(args.kit, exists=False, empty=True)
     docker_ready()
     build()
     secret = prepare(HOME, args.backups or DEFAULT_BACKUPS, args.kit, args.hours)
-    print("Prova de posse de uso único. Guarde temporariamente em seu gerenciador de senhas.")
+    print("Save this one-time setup code temporarily in your password manager.")
     print(secret)
-    print("Ao criar o cofre, use o conteúdo de", args.kit / "key")
-    print("Impressão SHA-256 da chave de verificação do backup. Guarde em separado.")
+    print("When creating the vault, use the contents of", args.kit / "key")
+    print("Store this SHA-256 fingerprint of the backup verification key separately.")
     print(sha(read(args.kit / "verify.pem")))
-    print("Confirme a impressão digital e confie na CA local conforme o guia de operação.")
+    print("Verify the fingerprint and trust the local CA as described in the operations guide.")
     print(HOME / "app/ca.crt")
     print(openssl("x509", "-in", HOME / "app/ca.crt", "-fingerprint", "-sha256", "-noout").decode())
     check_mount()
@@ -305,19 +308,106 @@ def wait_for_tls(home):
             if response.status == 200 and type(json.loads(response.read(4096)).get("initialized")) is bool:
                 return
         except ssl.SSLCertVerificationError:
-            raise SystemExit("Certificado inesperado. Confira a instalação e a porta 7443.")
+            raise SystemExit("Unexpected certificate. Check the installation and port 7443.")
         except (OSError, http.client.HTTPException, ValueError, AttributeError):
             pass
         finally:
             client.close()
         time.sleep(1)
-    raise SystemExit("O Portal não respondeu em HTTPS. Confira status, certificado e publicação local da porta 7443.")
+    raise SystemExit("The local app did not respond over HTTPS. Check status, the certificate and the local binding for port 7443.")
+
+
+def tunnel_hostname(value):
+    labels = value.lower().split(".")
+    check(value.isascii() and len(value) <= 253 and len(labels) >= 2
+          and all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in labels)
+          and re.fullmatch(r"[a-z]{2,63}", labels[-1])
+          and labels[-1] not in ("localhost", "local", "internal", "test", "invalid", "example", "arpa"),
+          "Enter a public hostname such as mcp.example.com without a scheme, port, wildcard or path.")
+    return value.lower()
+
+
+def validate_tunnel_token(token):
+    # Catch pasted install commands, API keys and malformed connector credentials locally.
+    try:
+        fields = json.loads(base64.b64decode(token, validate=True)) if len(token) <= 4096 else None
+        valid = (isinstance(fields, dict) and isinstance(fields["a"], str) and fields["a"]
+                 and uuid.UUID(fields["t"]).int and base64.b64decode(fields["s"], validate=True))
+    except (ValueError, AttributeError, TypeError, KeyError, RecursionError):
+        valid = False
+    check(valid, "Invalid Cloudflare tunnel token. Paste just the token from the named tunnel.")
+
+
+def configured_tunnel(home):
+    marker = home / "tunnel-hostname"
+    if not marker.exists():
+        return ""
+    hostname = tunnel_hostname(read(marker).decode("ascii"))
+    validate_tunnel_token(read(home / "tunnel-token"))
+    return hostname
+
+
+def check_tunnel(hostname):
+    check(hostname, "Configure the MCP tunnel before checking its route.")
+    # Verify the public TLS route without sending credentials or following redirects.
+    client = http.client.HTTPSConnection(hostname, timeout=10, context=ssl.create_default_context())
+    try:
+        client.request("POST", "/api/mcp", body=b"{}", headers={"Content-Type": "application/json"})
+        response = client.getresponse()
+        check(response.status == 401 and response.getheader("WWW-Authenticate") == 'Bearer realm="DayByDay"',
+              "Unexpected response. Check the hostname, Cloudflare routing and HTTPS policy.")
+    except (OSError, http.client.HTTPException):
+        raise SystemExit("The MCP route did not respond. Check DNS, TLS and ./daybyday tunnel status.") from None
+    finally:
+        client.close()
+    print("The HTTPS route returned the expected DayByDay Bearer challenge. No key was sent.")
+
+
+def tunnel(args):
+    marker, credential = HOME / "tunnel-hostname", HOME / "tunnel-token"
+    if args.action == "check":
+        return check_tunnel(configured_tunnel(HOME))
+    if args.action == "status":
+        hostname = configured_tunnel(HOME)
+        print(f"Configured MCP endpoint https://{hostname}/api/mcp" if hostname else "MCP tunnel disabled.", flush=True)
+        compose("ps", "--all", "tunnel", include_tunnel=True)
+        return
+    if args.action == "disable":
+        compose("rm", "--stop", "--force", "tunnel", include_tunnel=True)
+        marker.unlink(missing_ok=True)
+        credential.unlink(missing_ok=True)
+        print("MCP tunnel disabled and local token removed. Run ./daybyday down and ./daybyday up "
+              "to close the private listener if the app is running.")
+        return
+
+    hostname = tunnel_hostname(args.hostname)
+    check(sys.stdin.isatty() and sys.stdout.isatty(), "Use an interactive terminal to configure the tunnel.")
+    check(not compose("ps", "--all", "--services", "app", "backup", "tunnel",
+                      include_tunnel=True, capture=True).strip(),
+          "Run ./daybyday down before configuring or replacing the MCP tunnel.")
+    print(f"Use a dedicated Cloudflare tunnel for {hostname} with service URL http://app:8081.")
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            token = getpass.getpass("Cloudflare tunnel token (hidden): ")
+    except (EOFError, getpass.GetPassWarning):
+        raise SystemExit("A private terminal prompt is required. No tunnel settings were changed.") from None
+    validate_tunnel_token(token)
+    with tempfile.TemporaryDirectory(dir=HOME) as stage:
+        stage = Path(stage)
+        write(stage / credential.name, token)
+        write(stage / marker.name, hostname)
+        # Publish the enablement marker last. An interruption leaves the tunnel off.
+        marker.unlink(missing_ok=True)
+        (stage / credential.name).replace(credential)
+        (stage / marker.name).replace(marker)
+    print("MCP tunnel configured. Run ./daybyday up to start it.")
 
 
 def doctor():
     print(platform.system(), platform.machine(), platform.python_version(), flush=True)
     call("openssl", "version")
-    print("127.0.0.1:7443", "livre" if port_free() else "ocupada ou restrita", flush=True)
+    print("127.0.0.1:7443", "available" if port_free() else "in use or restricted", flush=True)
     configured = (HOME / "config.json").exists()
     if configured:
         conf = load()
@@ -331,19 +421,22 @@ def doctor():
             for item in (HOME / sub).iterdir():
                 read(item)
         check(sha(read(HOME / "backup/recipient")) == conf["recipient"],
-              "Destinatário inconsistente.")
+              "Backup recipient mismatch.")
     else:
-        print("Instalação ainda não configurada.", flush=True)
+        print("Setup has not run yet.", flush=True)
     docker_ready()
     if configured:
         compose("--profile", "tools", "config", "-q")
         check_mount()
-        print("Montagem privada e leitura pelo aplicativo confirmadas.")
+        print("Verified the private mount and read-only access for the app.")
 
 
 def migrate():
+    check(not compose("ps", "--services", "app", "backup", capture=True).strip(),
+          "Stop the app and backup worker with ./daybyday down before running migrations.")
     compose("up", "-d", "--wait", "--no-build", "postgres")
     compose("run", "--rm", "--no-deps", "-T", "migrate")
+    compose("run", "--rm", "--no-deps", "-T", "permissions")
 
 
 def maintain(home, operation, data):
@@ -372,27 +465,27 @@ def recovery(args):
     identifier = str(args.id)
     for ext in ("age", "json"):
         file = source / f"{identifier}.{ext}"
-        check(file.is_file() and not file.is_symlink(), "Par inválido ou incompleto.")
+        check(file.is_file() and not file.is_symlink(), "Invalid or incomplete backup pair.")
     check(sha(read(args.kit / "verify.pem")) == read(args.kit / "verify.sha256").decode(),
-          "Fingerprint do kit incorreto.")
+          "Recovery kit fingerprint mismatch.")
     recovery_key = read(args.kit / "key").strip()
     raw = base64.b64decode(recovery_key, validate=True)
-    check(len(raw) == 32, "Kit inválido.")
+    check(len(raw) == 32, "Invalid recovery kit.")
     password = None
     if args.promote:
         check(args.new_home and args.new_kit and args.backups and sys.stdin.isatty(),
-              "A promoção exige --new-home, --new-kit, --backups e terminal interativo.")
+              "Promotion requires --new-home, --new-kit, --backups and an interactive terminal.")
         separate(source, args.kit, args.new_home, args.new_kit, args.backups)
         validate(args.new_kit, exists=False, empty=True)
         if (HOME / "config.json").exists():
             installed = load()
             separate(HOME, Path(installed["backups"]), args.new_home, args.new_kit, args.backups)
-        check(input("Digite o ID para confirmar a promoção em instalação nova: ") == identifier,
-              "Cancelado.")
-        password = getpass.getpass("Nova frase do proprietário: ")
+        check(input("Enter the backup ID to confirm promotion to a new installation: ") == identifier,
+              "Cancelled.")
+        password = getpass.getpass("New owner passphrase: ")
         check(16 <= len(password.strip()) <= 256 and len(set(password)) >= 6,
-              "Use 16 a 256 caracteres e pelo menos seis caracteres distintos.")
-        check(password == getpass.getpass("Repita a frase: "), "As frases não conferem.")
+              "Use 16 to 256 characters with at least six distinct characters.")
+        check(password == getpass.getpass("Repeat the passphrase: "), "The passphrases do not match.")
     docker_ready()
     try:
         call("docker", "image", "inspect", "--format", "{{.Id}}",
@@ -420,8 +513,8 @@ def recovery(args):
             if args.promote:
                 maintain(home, "--recover-kit", recovery_key + b"\n" + password.encode() + b"\n")
                 (home / "restoring").unlink()
-                print("Nova instalação pronta, serviços desligados. Selecione DAY_HOME e instale a nova CA.")
-            print("Restauração e abertura do cofre verificadas.")
+                print("New installation ready with services stopped. Set DAY_HOME and install the new CA.")
+            print("Restore and vault unlock verified.")
         finally:
             if args.promote:
                 compose("down")
@@ -434,7 +527,7 @@ def recovery(args):
 
 
 def rotate(kit):
-    check(sys.stdin.isatty(), "Use um terminal interativo.")
+    check(sys.stdin.isatty(), "Use an interactive terminal.")
     validate(kit)
     docker_ready()
 
@@ -442,7 +535,7 @@ def rotate(kit):
         return compose("ps", "--status", "running", "--services", service, capture=True).strip()
 
     def require_stopped():
-        check(not running("app"), "Pare a instalação com ./daybyday down antes de trocar a chave.")
+        check(not running("app"), "Stop the installation with ./daybyday down before rotating the key.")
 
     require_stopped()
     database_was_running = bool(running("postgres"))
@@ -450,15 +543,15 @@ def rotate(kit):
         compose("up", "-d", "--wait", "--no-build", "postgres")
         result = compose("run", "--rm", "--no-deps", "-T", "backup", "fresh", capture=True)
         identifier = uuid.UUID(result.decode().strip())
-        print("Cópia prévia", identifier)
+        print("Pre-rotation backup", identifier)
         recovery(argparse.Namespace(id=identifier, source=None, kit=kit, promote=False, dry_run=True))
         load()
         require_stopped()
-        phrase = getpass.getpass("Frase atual do proprietário para autorizar a rotação: ")
+        phrase = getpass.getpass("Enter the current owner passphrase to authorize rotation: ")
         recovery_key = read(kit / "key").strip()
         maintain(HOME, "--rotate-key",
                  str(identifier).encode() + b"\n" + phrase.encode() + b"\n" + recovery_key + b"\n")
-        print("Chave de dados renovada. Gere outra cópia depois de reiniciar.")
+        print("Data key rotated. Create another backup after restarting.")
     finally:
         load()
         if not database_was_running and not running("app"):
@@ -467,18 +560,24 @@ def rotate(kit):
 
 def main():
     os.umask(0o077)
-    check(os.getuid() != 0, "Execute como usuário local sem privilégios.")
+    check(os.getuid() != 0, "Run as a local, non-root user.")
     parser = argparse.ArgumentParser(prog="./daybyday")
     commands = parser.add_subparsers(dest="command", required=True)
-    for command in ("doctor", "up", "down", "status", "lock", "backup", "renew", "build"):
+    for command in ("doctor", "up", "down", "status", "lock", "backup", "renew", "build", "migrate"):
         commands.add_parser(command)
+    actions = commands.add_parser("tunnel", help="Manage the optional Cloudflare MCP tunnel.").add_subparsers(
+        dest="action", required=True)
+    actions.add_parser("configure").add_argument("--hostname", required=True, help="Public hostname, e.g. mcp.example.com")
+    actions.add_parser("status")
+    actions.add_parser("check", help="Check the public HTTPS route without sending a key.")
+    actions.add_parser("disable")
     retention = commands.add_parser("retention")
     for label, default in (("days", 7), ("weeks", 4), ("months", 6)):
         retention.add_argument("--" + label, type=int, default=default)
     commands.add_parser("verify").add_argument("id", type=uuid.UUID)
-    existing_kit = "Caminho absoluto da pasta privada do kit de recuperação."
-    new_kit = ("Caminho absoluto de uma pasta privada nova ou vazia para o kit de recuperação. "
-               "Pode ficar no mesmo disco da instalação.")
+    existing_kit = "Absolute path to the private recovery kit folder."
+    new_kit = ("Absolute path to a new or empty private folder for the recovery kit. "
+               "It can be on the same disk as the installation.")
     commands.add_parser("rotate-key").add_argument("--kit", type=Path, required=True, help=existing_kit)
     start = commands.add_parser("setup")
     start.add_argument("--kit", type=Path, help=new_kit)
@@ -505,21 +604,35 @@ def main():
         return setup(args)
     if cmd == "restore":
         return recovery(args)
-    conf = load(incomplete=cmd in ("status", "down"))
+    conf = load(incomplete=cmd in ("status", "down") or (cmd == "tunnel" and args.action != "configure"))
     local_docker()
+    if cmd == "tunnel":
+        return tunnel(args)
+    if cmd == "migrate":
+        return migrate()
     if cmd == "up":
+        hostname = configured_tunnel(HOME)
         validate(Path(conf["backups"]))
         check_mount()
         migrate()
-        compose("up", "-d", "--no-build", "app", "backup")
+        os.environ["DAY_MCP_HOSTNAME"] = hostname
+        compose("up", "-d", "--no-build", "app", "backup", include_tunnel=bool(hostname))
         wait_for_tls(HOME)
-        print("https://localhost:7443")
+        print("https://localhost:7443", flush=True)
+        if hostname:
+            try:
+                compose("up", "-d", "--no-build", "--no-deps", "--wait", "--wait-timeout", "75",
+                        "tunnel", include_tunnel=True)
+            except sp.CalledProcessError:
+                raise SystemExit("The local app is running. Check the connector with ./daybyday tunnel status "
+                                 "and the route in Cloudflare.") from None
+            print(f"Cloudflare connector ready. Verify https://{hostname}/api/mcp with your MCP client.")
     elif cmd == "down":
-        compose("down")
+        compose("down", include_tunnel=True)
     elif cmd == "status":
-        compose("ps", "--all")
+        compose("ps", "--all", include_tunnel=True)
         verified = [json.loads(read(path))["utc"] for path in HOME.glob("verified-*")]
-        print("Último ensaio local", max(verified, default="pendente"))
+        print("Last local restore drill", max(verified, default="pending"))
         if compose("ps", "--status", "running", "--services", "postgres", capture=True).strip():
             compose("run", "--rm", "--no-deps", "-T", "backup", "status")
     elif cmd == "lock":
@@ -527,14 +640,14 @@ def main():
     elif cmd == "rotate-key":
         rotate(args.kit)
     elif cmd == "renew":
-        check(sys.stdin.isatty() and input("Substituir a CA e o certificado local? Digite RENOVAR: ")
-              == "RENOVAR", "Cancelado.")
+        check(sys.stdin.isatty() and input("Replace the local CA and certificate? Type RENEW to confirm: ")
+              == "RENEW", "Cancelled.")
         issue(HOME / "app")
-        print("Remova a confiança anterior, instale a nova CA e reinicie o aplicativo.")
+        print("Remove trust for the previous CA, install the new CA and restart the app.")
     elif cmd == "retention":
         ids = [json.loads(read(path))["id"] for path in HOME.glob("verified-*")]
         limits = (args.days, args.weeks, args.months)
-        check(all(1 <= limit <= 3650 for limit in limits), "Use limites entre 1 e 3650.")
+        check(all(1 <= limit <= 3650 for limit in limits), "Use retention limits between 1 and 3650.")
         compose("run", "--rm", "--no-deps", "-T", "backup", "retention", *map(str, limits), *ids)
     elif cmd == "verify":
         compose("run", "--rm", "--no-deps", "-T", "backup", "verify", str(args.id))
@@ -546,6 +659,6 @@ if __name__ == "__main__":
     try:
         main()
     except sp.CalledProcessError:
-        sys.exit("Comando interrompido. Confira o Docker, os certificados e as permissões.")
+        sys.exit("Command interrupted. Check Docker, certificates and permissions.")
     except (OSError, ValueError, KeyError, TypeError):
-        sys.exit("Falha de leitura ou configuração. Confira os caminhos e as permissões.")
+        sys.exit("Read or configuration error. Check paths and permissions.")

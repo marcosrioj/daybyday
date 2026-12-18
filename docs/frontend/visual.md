@@ -1,35 +1,38 @@
-# Revisão de interface
+# Web interface visual review
 
-Verificação em Linux amd64 com dados fictícios e Playwright 1.66.1. A matriz do [teste do Portal](../../apps/portal/tests/portal.spec.ts) passou em Chromium, Firefox e WebKit. São 21 casos, sete por navegador. Os testes interceptam a API durante o preview. A validação com Kestrel e PostgreSQL é [separada](../../apps/portal/scripts/live.mjs) e usa perfis temporários do Firefox com validação TLS.
+The [browser suite](../../apps/web/tests/web.spec.ts) uses Playwright 1.66.1 with Chromium, Firefox and WebKit, an English interface and synthetic data. The preview intercepts API requests. See the [verification record](../verification.md) for the latest completed runs and environment. A [separate test](../../apps/web/scripts/live.mjs) uses Kestrel, PostgreSQL, temporary Firefox profiles and TLS verification.
 
-| Cenário | Evidência local | Limite |
+| Scenario | Local evidence | Scope |
 |---|---|---|
-| 360, 768 e 1440 px | Capturas de bloqueio, Hoje, editor, agenda, rotinas e cópias. Nenhuma rolagem horizontal no documento. Revisão visual por amostragem | 768 usa tema escuro. Os demais usam tema claro |
-| Teclado e foco | Enter captura, Esc fecha, o foco retorna ao título e Ctrl + K abre a busca com foco | Uma falha de foco após o fechamento foi corrigida com restauração antes da desmontagem |
-| Legibilidade | Testes de 11 pares de cores de texto em tema claro e escuro. Conflitos e atraso incluem texto | Verificação parcial de WCAG 2.2 AA. Não constitui certificação de acessibilidade |
-| Ampliação | Fonte raiz a 200% em 720 por 450 px, conteúdo sem transbordamento horizontal | Não substitui uma sessão manual com zoom nativo do navegador |
-| Privacidade | Texto com marcação inerte, ausência da sentinela em Web Storage, bloqueio entre abas e durante resposta pendente | A expiração é simulada no transporte de teste. O evento de retorno pelo histórico é sintético. Não comprova limpeza forense da memória |
-| Fluxo local | Conclusão, desfazer, edição, busca local sem colocar a consulta na URL, detecção de eventos sobrepostos | O teste de componente usa jsdom. Os fluxos externos não usam credenciais reais |
+| 360, 768 and 1440 px | Screenshots of the locked vault, Today, editor, calendar, routines and backups. The document fits each width without horizontal scrolling. | The 768 px scenario uses dark mode. The others use light mode. Visual review covers a sample. |
+| Keyboard and focus | Enter saves a task. Escape dismisses the editor and returns focus to the title. Ctrl + K opens the search field with focus. | Focus restoration runs before the dialog unmounts. |
+| Legibility | Eleven text and background colour pairs meet the tested contrast threshold in light and dark mode. Text identifies conflicts and overdue tasks. | This covers part of WCAG 2.2 AA. Full accessibility testing remains outstanding. |
+| Enlarged text | At 720 × 450 px, a 200% root font size stays within the viewport. | Check native browser zoom separately. |
+| Privacy | Markup stays inert. The private test string stays out of Web Storage. Locking works across tabs and during a pending write. | Session expiry and history restoration are simulated. The tests cannot establish forensic memory erasure. |
+| MCP access | The [settings scenarios](../../apps/web/tests/web.spec.ts) cover the local setup hint, a configured remote MCP URL, permission selection, the masked one-time key, replacement, stale changes and revocation. | The browser uses simulated profiles without connecting to Cloudflare. [HTTP checks](../../tests/http_checks.py) cover the server and scoped tool calls separately. |
+| Local workflow | Completion, undo, editing, search without URL exposure and overlapping events | Component tests run in jsdom. The browser scenarios use no real provider credentials. |
 
-As duas imagens abaixo saíram da matriz com dados sintéticos. O restante das capturas é temporário em `apps/portal/test-results`.
+These Chromium screenshots show the English fixtures. Other captures remain in the temporary `apps/web/test-results` directory.
 
-![Cofre bloqueado em viewport de 360 pixels](locked.png)
+![Locked vault at a viewport width of 360 pixels](locked.png)
 
-![Hoje em 1440 pixels com um prazo vencido, uma prioridade alta e dois eventos em conflito](today.png)
+![Today at 1440 pixels with an overdue task, a high-priority task and two overlapping events](today.png)
 
-## Como revisar mudanças
+## Review a change
 
-1. Rode os [comandos do Portal](README.md) e compare a pasta de resultados com os exemplos. Faça capturas apenas em instalação de teste com dados fictícios.
-2. Alterne o tema do sistema, reduza o movimento e confira o zoom real a 200%. Use apenas o teclado para alternar o idioma, abrir a navegação, editar, salvar, voltar e bloquear.
-3. Leia a sequência de títulos, botões, avisos e validações com Orca ou VoiceOver. Confira se o cadeado continua disponível em cada janela. O leitor de tela e um Mac físico não foram validados neste ambiente.
-4. Para uma verificação manual de suspensão, deixe o editor aberto em duas abas, suspenda a máquina por mais que o limite e retorne. Confirme a exigência da frase antes de qualquer nova leitura. Não use dados pessoais para esse ensaio.
+1. Run the [frontend checks](README.md). Compare the captures with these examples. Use a test installation with synthetic content for every screenshot.
+2. Switch system themes, enable reduced motion and test 200% browser zoom. Use only the keyboard to open navigation, edit, save, return and lock.
+3. Review headings, button names, notices and validation messages in Orca or VoiceOver. Verify that the lock remains accessible in dialogs. Physical screen reader and Mac testing remain outstanding.
+4. For a manual sleep test, open the editor in two tabs, suspend the machine longer than the idle timeout, then resume. Check that the web interface requires the passphrase before reading further data.
 
-## Segundo fator
+## Second factor
 
-O [ensaio opcional](../../apps/portal/live.sh) usa Chromium no Linux, além de Firefox. A CA descartável entra apenas nos bancos NSS do diretório de teste usado como HOME do processo Chromium. O [teste de WebAuthn](../../apps/portal/scripts/second-factor.mjs) usa o autenticador virtual CTAP2 com armazenamento de credencial descobrível e verificação de usuário. A sequência cobre cadastro após validar a frase, bloqueio, recusa de acesso sem a resposta do autenticador, desbloqueio com os dois fatores, remoção do segundo fator e novo desbloqueio com a frase. A verificação física com chave USB, biometria ou autenticador de plataforma em um Mac fica pendente. Os [testes do Portal](../../apps/portal/tests/portal.test.tsx) também verificam a recusa de RP diferente de localhost ou de um pedido sem verificação obrigatória do usuário.
+The [optional HTTPS test](../../apps/web/live.sh) runs Chromium in addition to Firefox on Linux. The test installs its disposable CA only in isolated NSS databases. Chromium uses a temporary home directory. The [WebAuthn test](../../apps/web/scripts/second-factor.mjs) uses a virtual CTAP2 authenticator with discoverable credentials and user verification.
 
-## Resultado do ensaio HTTPS
+The sequence covers registration after passphrase verification, locking, refusal without an authenticator response, two-factor unlock, removal and a final unlock with the passphrase. [Component tests](../../apps/web/tests/web.test.tsx) also reject an unexpected relying party or a request that lacks mandatory user verification. Verification with a physical USB key, biometrics or a Mac platform authenticator is still pending.
 
-Em 17/12/2026 no Linux amd64, o ensaio de [tests/native.sh](../../tests/native.sh) com o Portal compilado, Kestrel e PostgreSQL local passou nas duas etapas. Firefox desbloqueou, capturou uma tarefa, simulou uma rotina com recibo novo, recusou acesso em outro perfil e confirmou o bloqueio entre abas. Chromium cadastrou o autenticador virtual, confirmou HTTP 401 com a frase sem a resposta do segundo fator, abriu o cofre com os dois fatores, removeu o cadastro e voltou a abrir com a frase. A instalação de teste e a confiança da CA foram temporárias. O Docker e as contas dos provedores não participam desse ensaio nativo.
+## HTTPS test record
 
-Também passaram os oito testes Vitest, a verificação dos 269 pares pt-BR e en-CA, lint, tipos, build e a comparação do código gerado com o esquema OpenAPI. A instalação limpa pelo lockfile e a auditoria npm retornaram zero vulnerabilidades conhecidas naquela consulta.
+On December 17, 2026, both browser stages of [tests/native.sh](../../tests/native.sh) passed on Linux amd64 with the production frontend build, Kestrel and local PostgreSQL. Firefox unlocked the vault, captured a task, simulated a routine with a new receipt, refused access from another profile and confirmed locking across two tabs. Chromium registered a virtual authenticator, confirmed HTTP 401 for a passphrase without the second factor, unlocked with both factors, removed the registration and unlocked again with the passphrase. The test installation and CA trust were temporary. This native test ran independently of Docker and external providers.
+
+All eight Vitest cases, the Canadian English locale check, lint, type checking and the production build passed. The earlier lockfile installation and npm audit reported no known vulnerabilities at the time of that check.

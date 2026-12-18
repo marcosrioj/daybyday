@@ -6,7 +6,7 @@ public sealed class Change
     {
         get; init;
     }
-    public Guid ItemId
+    public Guid? ItemId
     {
         get; init;
     }

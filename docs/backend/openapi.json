@@ -75,23 +75,49 @@
         "type": "object"
       },
       "JsonElement": {},
-      "MuseGrantConfigureRequestDto": {
+      "McpGrantConfigureRequestDto": {
         "properties": {
           "enabled": {
             "type": "boolean"
           },
+          "expectedKeyId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expiresInDays": {
+            "format": "int32",
+            "type": "integer"
+          },
           "passphrase": {
             "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
           "passphrase",
-          "enabled"
+          "enabled",
+          "scopes",
+          "expiresInDays"
         ],
         "type": "object"
       },
-      "MuseGrantDto": {
+      "McpGrantDto": {
         "properties": {
+          "createdUtc": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -101,10 +127,30 @@
               "null",
               "string"
             ]
+          },
+          "keyId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "remoteEndpoint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "enabled"
+          "enabled",
+          "scopes"
         ],
         "type": "object"
       },
@@ -770,7 +816,7 @@
     }
   },
   "info": {
-    "title": "DayByDay.Host | v1",
+    "title": "DayByDay.Api.Host | v1",
     "version": "1.0.0"
   },
   "openapi": "3.2.0",
@@ -1208,24 +1254,24 @@
         ]
       }
     },
-    "/api/muse": {
+    "/api/mcp-access": {
       "get": {
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MuseGrantDto"
+                  "$ref": "#/components/schemas/McpGrantDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MuseGrantDto"
+                  "$ref": "#/components/schemas/McpGrantDto"
                 }
               },
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/MuseGrantDto"
+                  "$ref": "#/components/schemas/McpGrantDto"
                 }
               }
             },
@@ -1233,7 +1279,7 @@
           }
         },
         "tags": [
-          "MuseGrant"
+          "McpGrant"
         ]
       },
       "post": {
@@ -1241,17 +1287,17 @@
           "content": {
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/MuseGrantConfigureRequestDto"
+                "$ref": "#/components/schemas/McpGrantConfigureRequestDto"
               }
             },
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MuseGrantConfigureRequestDto"
+                "$ref": "#/components/schemas/McpGrantConfigureRequestDto"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/MuseGrantConfigureRequestDto"
+                "$ref": "#/components/schemas/McpGrantConfigureRequestDto"
               }
             }
           },
@@ -1270,7 +1316,7 @@
           }
         },
         "tags": [
-          "MuseGrant"
+          "McpGrant"
         ]
       }
     },
@@ -1991,7 +2037,7 @@
       "name": "Backup"
     },
     {
-      "name": "MuseGrant"
+      "name": "McpGrant"
     },
     {
       "name": "Routine"

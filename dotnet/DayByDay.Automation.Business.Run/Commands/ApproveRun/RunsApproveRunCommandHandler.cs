@@ -3,7 +3,7 @@ using DayByDay.Automation.Common.Domain.BusinessRules.Run;
 using DayByDay.Automation.Common.Persistence.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Planning.Common.Persistence.Abstractions;
-using DayByDay.Planning.Portal.Business.TaskItem.Abstractions;
+using DayByDay.Planning.Business.TaskItem.Abstractions;
 using MediatR;
 
 namespace DayByDay.Automation.Business.Run.Commands.ApproveRun;
@@ -17,7 +17,7 @@ internal sealed class RunsApproveRunCommandHandler(
     {
         await using var tx = await transactions.Begin(ct);
         await planningTransaction.Join(tx, ct);
-        var run = await runs.GetForUpdate(command.Id, ct);
+        var run = await runs.Get(command.Id, ct);
         RunRules.RequireApproval(run.Status);
         var ticket = run.Ticket;
         var proposal = run.Result ?? throw ApiErrorException.Conflict;
@@ -27,7 +27,7 @@ internal sealed class RunsApproveRunCommandHandler(
 
         foreach (var item in proposal.Changes)
             await planning.Update(item.Id, item, ct);
-        await runs.SetStatus(command.Id, "completed", proposal, ct);
+        await runs.SetStatus(run, "completed", proposal, ct);
         await tx.CommitAsync(ct);
         return true;
     }

@@ -1,0 +1,46 @@
+#!/bin/sh
+# Design commands use the local .NET tool manifest. Deployment uses the Compose migrator.
+set -eu
+cd "$(dirname "$0")"
+usage() {
+    cat <<'HELP'
+Usage: ./ef <command> [Module] [Name]
+  migrations-add [Module] Name   Scaffold a migration and refresh its snapshot
+  migrations-list [Module]       List source migrations without connecting
+  migrations-check [Module]      Fail on a model change without a migration
+  migrations-script [Module]     Print the idempotent SQL for review
+  database-update                Apply all four schemas with the Compose migrator
+Choose Planning (default), Security, Automation or Operations.
+Before the first design-time command, run dotnet tool restore and
+dotnet restore DayByDay.slnx --locked-mode.
+HELP
+}
+command=${1:---help}
+case "$command" in
+    -h|--help|help) usage; exit 0 ;;
+    database-update) [ "$#" = 1 ] || { usage >&2; exit 2; }; exec ./daybyday migrate ;;
+esac
+shift
+module=Planning
+case "${1:-}" in
+    Planning|Security|Automation|Operations) module=$1; shift ;;
+esac
+case "$command" in
+    migrations-add)
+        [ "$#" = 1 ] || { usage >&2; exit 2; }
+        case "$1" in
+            ''|[!A-Za-z]*|*[!A-Za-z0-9_]*) echo 'Use a simple migration name starting with a letter.' >&2; exit 2 ;;
+        esac
+        set -- migrations add "$1" --output-dir Migrations ;;
+    *)
+        [ "$#" = 0 ] || { usage >&2; exit 2; }
+        case "$command" in
+            migrations-list) set -- migrations list --no-connect ;;
+            migrations-check) set -- migrations has-pending-model-changes ;;
+            migrations-script) set -- migrations script --idempotent ;;
+            *) usage >&2; exit 2 ;;
+        esac ;;
+esac
+exec dotnet tool run dotnet-ef -- "$@" --context "${module}DbContext" \
+    --project "dotnet/DayByDay.$module.Common.Persistence" \
+    --startup-project dotnet/DayByDay.Tools.Migration --configuration Release

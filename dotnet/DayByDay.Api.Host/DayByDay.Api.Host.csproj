@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../DayByDay.Security.Common.Persistence/DayByDay.Security.Common.Persistence.csproj" />
+    <ProjectReference Include="../DayByDay.Models.Security/DayByDay.Models.Security.csproj" />
+    <ProjectReference Include="../DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />
+    <ProjectReference Include="../DayByDay.Automation.Business.Routine/DayByDay.Automation.Business.Routine.csproj" />
+    <ProjectReference Include="../DayByDay.Automation.Business.Run/DayByDay.Automation.Business.Run.csproj" />
+    <ProjectReference Include="../DayByDay.Common.Infrastructure.ApiErrorHandling/DayByDay.Common.Infrastructure.ApiErrorHandling.csproj" />
+    <ProjectReference Include="../DayByDay.Operations.Business.Backup/DayByDay.Operations.Business.Backup.csproj" />
+    <ProjectReference Include="../DayByDay.Operations.Worker.Business.Watchdog/DayByDay.Operations.Worker.Business.Watchdog.csproj" />
+    <ProjectReference Include="../DayByDay.Planning.Business.TaskItem/DayByDay.Planning.Business.TaskItem.csproj" />
+    <ProjectReference Include="../DayByDay.Security.Common.Domain/DayByDay.Security.Common.Domain.csproj" />
+    <ProjectReference Include="../DayByDay.Security.Business.McpGrant/DayByDay.Security.Business.McpGrant.csproj" />
+    <ProjectReference Include="../DayByDay.Security.Business.Session/DayByDay.Security.Business.Session.csproj" />
+    <ProjectReference Include="../DayByDay.Security.Business.WebAuthn/DayByDay.Security.Business.WebAuthn.csproj" />
+    <ProjectReference Include="../DayByDay.Tools.Migration/DayByDay.Tools.Migration.csproj" />
+    <ProjectReference Include="../DayByDay.Tools.Maintenance/DayByDay.Tools.Maintenance.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <ProjectReference Include="../DayByDay.Api.Mcp/DayByDay.Api.Mcp.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+</Project>

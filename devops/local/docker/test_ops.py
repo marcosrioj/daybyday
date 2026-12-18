@@ -1,5 +1,6 @@
 """Synthetic checks. No real accounts, home directory, Docker daemon or PostgreSQL."""
 import argparse
+import base64
 import datetime as dt
 import json
 import os
@@ -12,6 +13,11 @@ from unittest.mock import patch
 
 import backup
 import cli
+
+
+def synthetic_tunnel_token():
+    fields = {"a": "synthetic", "t": str(uuid.uuid4()), "s": base64.b64encode(b"synthetic").decode()}
+    return base64.b64encode(json.dumps(fields).encode()).decode()
 
 
 class InfrastructureTests(unittest.TestCase):
@@ -85,6 +91,27 @@ class InfrastructureTests(unittest.TestCase):
         self.assertEqual(cli.read(kit / "key"), b"existing")
         self.assertEqual(list(self.base.iterdir()), [kit])
 
+    def test_renew_requires_the_exact_confirmation_in_an_interactive_terminal(self):
+        with (patch.object(sys, "argv", ["./daybyday", "renew"]),
+              patch.object(cli.os, "getuid", return_value=1000),
+              patch.object(cli, "HOME", self.base),
+              patch.object(cli, "load"),
+              patch.object(cli, "local_docker"),
+              patch.object(cli, "issue") as issue,
+              patch.object(sys.stdin, "isatty", return_value=False) as tty,
+              patch("builtins.print"),
+              patch("builtins.input", side_effect=["yes", "RENEW"]) as prompt):
+            with self.assertRaisesRegex(SystemExit, "Cancelled"):
+                cli.main()
+            prompt.assert_not_called()
+            tty.return_value = True
+            with self.assertRaisesRegex(SystemExit, "Cancelled"):
+                cli.main()
+            issue.assert_not_called()
+            self.assertIn("RENEW", prompt.call_args.args[0])
+            cli.main()
+            issue.assert_called_once_with(self.base / "app")
+
     def test_readiness_requires_trusted_tls_and_session(self):
         with (patch.object(cli.ssl, "create_default_context") as context,
               patch.object(cli.http.client, "HTTPSConnection") as connection,
@@ -119,19 +146,24 @@ class InfrastructureTests(unittest.TestCase):
             cli.prepare(*dirs, 6)
 
     def test_compose_no_service_leaks(self):
+        os.environ.update(DAY_MCP_HOSTNAME="untrusted.example.com", COMPOSE_PROFILES="tunnel")
         cli.settings(self.base, dict(project="daybyday-tests", hours=6,
                                      backups=str(self.base / "backup path"), recipient="test"))
         graph = json.loads(cli.compose("--profile", "tools", "config", "--format", "json", capture=True))
         services = graph["services"]
+        self.assertNotIn("tunnel", services)
+        self.assertEqual(services["app"]["environment"]["DAY_MCP_HOSTNAME"], "")
+        self.assertEqual(os.environ["DAY_MCP_HOSTNAME"], "")
+        self.assertNotIn("COMPOSE_PROFILES", os.environ)
         self.assertEqual(set(name for name, service in services.items() if "profiles" not in service),
                          {"app", "backup", "postgres"})
         self.assertTrue(graph["networks"]["local"]["internal"])
-        options = graph["networks"]["portal"]["driver_opts"]
+        options = graph["networks"]["web"]["driver_opts"]
         self.assertEqual(options["com.docker.network.bridge.host_binding_ipv4"], "127.0.0.1")
         self.assertEqual(options["com.docker.network.bridge.enable_ip_masquerade"], "false")
         for name, service in services.items():
             self.assertNotIn("privileged", service)
-            self.assertEqual(set(service["networks"]), {"local", "portal"} if name == "app" else {"local"})
+            self.assertEqual(set(service["networks"]), {"local", "web"} if name == "app" else {"local"})
             if name != "app":
                 self.assertFalse(service.get("ports"))
             else:
@@ -141,6 +173,214 @@ class InfrastructureTests(unittest.TestCase):
                 self.assertNotIn("docker.sock", volume["source"])
                 self.assertFalse(volume["target"].startswith("/kit") and name != "recovery")
         self.assertIn("/var/lib/postgresql", [v["target"] for v in services["postgres"]["volumes"]])
+        permissions = services["permissions"]
+        self.assertEqual(permissions["command"], ["permissions"])
+        self.assertEqual(permissions["environment"]["PGUSER"], "migrator")
+        credential, = permissions["volumes"]
+        self.assertEqual(credential["source"], str(self.base / "migrator/database"))
+        self.assertEqual(credential["target"], "/run/day/database")
+        self.assertTrue(credential["read_only"])
+        self.assertFalse(credential["bind"]["create_host_path"])
+
+    def test_connector_has_only_its_token_and_isolated_networks(self):
+        cli.settings(self.base, dict(project="daybyday-tests", hours=6,
+                                     backups=str(self.base / "backup path"), recipient="test"))
+        os.environ["DAY_MCP_HOSTNAME"] = "mcp.example.com"
+        graph = json.loads(cli.compose("config", "--format", "json", include_tunnel=True, capture=True))
+        app, connector = graph["services"]["app"], graph["services"]["tunnel"]
+        self.assertEqual(app["environment"]["DAY_MCP_HOSTNAME"], "mcp.example.com")
+        self.assertEqual(app["environment"]["ASPNETCORE_URLS"], "https://+:8443")
+        port, = app["ports"]
+        self.assertEqual((port["target"], port["host_ip"], port["published"]), (8443, "127.0.0.1", "7443"))
+        self.assertEqual(set(app["networks"]), {"local", "web", "mcp"})
+        self.assertTrue(graph["networks"]["mcp"]["internal"])
+        self.assertEqual(set(connector["networks"]), {"mcp", "egress"})
+        self.assertFalse(connector.get("ports"))
+        self.assertTrue(connector["read_only"])
+        self.assertEqual(connector["cap_drop"], ["ALL"])
+        self.assertEqual(connector["restart"], "unless-stopped")
+        self.assertEqual(connector["logging"]["driver"], "none")
+        self.assertRegex(connector["image"], r"^cloudflare/cloudflared:[0-9.]+@sha256:[0-9a-f]{64}$")
+        self.assertEqual(connector["environment"], {"HOME": "/tmp"})
+        token, = connector["volumes"]
+        self.assertEqual(token["source"], str(self.base / "tunnel-token"))
+        self.assertTrue(token["read_only"])
+        self.assertFalse(token["bind"]["create_host_path"])
+        self.assertEqual(connector["command"][-3:], ["run", "--token-file", token["target"]])
+        self.assertEqual(connector["healthcheck"]["test"][-2:], ["127.0.0.1:20241", "ready"])
+        for name in ("backup", "postgres"):
+            self.assertTrue(set(connector["networks"]).isdisjoint(graph["services"][name]["networks"]))
+
+    def test_tunnel_rejects_non_public_hostnames_and_invalid_credentials(self):
+        for name in ("", "https://mcp.example.com", "localhost", "mcp.local", "mcp.localhost", "127.0.0.1",
+                     "::1", "mcp.example.com:8443", "mcp.example.com/path", "*.example.com", "a..example.com",
+                     "-mcp.example.com", "mcp-.example.com", "a." * 127 + "com", "a" * 64 + ".example.com",
+                     "user@mcp.example.com", "mcp.example.com\n", "mcp.example.com.", "mcp.éxample.com"):
+            with self.subTest(name=name), self.assertRaises(SystemExit):
+                cli.tunnel_hostname(name)
+        for token in ("", "a" * 64, "{}", "e30=", "A" * 4097, "cloudflared tunnel run --token synthetic"):
+            with self.assertRaisesRegex(SystemExit, "Invalid Cloudflare tunnel token"):
+                cli.validate_tunnel_token(token)
+
+    def test_tunnel_configuration_replacement_and_disable(self):
+        first, second = synthetic_tunnel_token(), synthetic_tunnel_token()
+        configure = argparse.Namespace(action="configure", hostname="MCP.example.com")
+        token, host = self.base / "tunnel-token", self.base / "tunnel-hostname"
+        with (patch.object(cli, "HOME", self.base), patch.object(cli, "compose", return_value=b"") as compose,
+              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
+              patch.object(cli.getpass, "getpass", side_effect=[first, "invalid", second]),
+              patch("builtins.print") as output):
+            cli.tunnel(configure)
+            self.assertEqual(cli.read(token).decode(), first)
+            self.assertEqual(cli.read(host), b"mcp.example.com")
+            cli.tunnel(argparse.Namespace(action="status"))
+            self.assertIn("https://mcp.example.com/api/mcp", str(output.call_args_list))
+            configure.hostname = "new.example.com"
+            with self.assertRaises(SystemExit):
+                cli.tunnel(configure)
+            self.assertEqual(cli.configured_tunnel(self.base), "mcp.example.com")
+            self.assertEqual(cli.read(token).decode(), first)
+            cli.tunnel(configure)
+            self.assertEqual(cli.configured_tunnel(self.base), "new.example.com")
+            self.assertEqual(cli.read(token).decode(), second)
+            for secret in (first, second):
+                self.assertNotIn(secret, str(output.call_args_list))
+                self.assertNotIn(secret, str(compose.call_args_list))
+                self.assertNotIn(secret, os.environ.values())
+            token.chmod(0o644)
+            with self.assertRaises(SystemExit):
+                cli.configured_tunnel(self.base)
+            token.unlink()
+            token.symlink_to(host)
+            with self.assertRaises(SystemExit):
+                cli.configured_tunnel(self.base)
+            cli.tunnel(argparse.Namespace(action="disable"))
+            compose.assert_called_with("rm", "--stop", "--force", "tunnel", include_tunnel=True)
+            self.assertEqual(cli.configured_tunnel(self.base), "")
+            self.assertFalse(token.is_symlink() or host.exists())
+
+    def test_public_route_check_uses_no_credentials_or_redirects(self):
+        with (patch.object(cli.http.client, "HTTPSConnection") as connect, patch("builtins.print")):
+            response = connect.return_value.getresponse.return_value
+            response.status = 401
+            response.getheader.return_value = 'Bearer realm="DayByDay"'
+            cli.check_tunnel("mcp.example.com")
+            connect.return_value.request.assert_called_once_with(
+                "POST", "/api/mcp", body=b"{}", headers={"Content-Type":"application/json"})
+            self.assertEqual(connect.call_args.args, ("mcp.example.com",))
+            self.assertTrue(connect.call_args.kwargs["context"].check_hostname)
+            for status in (200, 302, 401, 502):
+                response.status = status
+                response.getheader.return_value = "Basic"
+                with self.assertRaises(SystemExit):
+                    cli.check_tunnel("mcp.example.com")
+            self.assertEqual(connect.return_value.request.call_count, 5)
+            self.assertEqual(connect.return_value.close.call_count, 5)
+
+    def test_tunnel_requires_stopped_installation_and_hidden_prompt(self):
+        configure = argparse.Namespace(action="configure", hostname="mcp.example.com")
+        with (patch.object(cli, "HOME", self.base), patch.object(cli, "compose", return_value=b"app") as compose,
+              patch.object(sys.stdin, "isatty", return_value=True) as tty,
+              patch.object(sys.stdout, "isatty", return_value=True), patch("builtins.print"),
+              patch.object(cli.getpass, "getpass", side_effect=cli.getpass.GetPassWarning) as prompt):
+            with self.assertRaisesRegex(SystemExit, "daybyday down"):
+                cli.tunnel(configure)
+            compose.return_value = b""
+            tty.return_value = False
+            with self.assertRaisesRegex(SystemExit, "interactive"):
+                cli.tunnel(configure)
+            prompt.assert_not_called()
+            tty.return_value = True
+            with self.assertRaisesRegex(SystemExit, "private terminal"):
+                cli.tunnel(configure)
+            self.assertEqual(list(self.base.iterdir()), [])
+
+    def test_recovery_does_not_inherit_or_enable_a_tunnel(self):
+        os.environ.update(DAY_MCP_HOSTNAME="mcp.example.com", COMPOSE_PROFILES="tunnel")
+        home = self.base / "restore"
+        cli.prepare(home, self.base / "copies", self.base / "kit", 6, dry=True)
+        cli.write(home / "restoring", "fixture")
+        self.assertEqual(os.environ["DAY_MCP_HOSTNAME"], "")
+        self.assertEqual(cli.configured_tunnel(home), "")
+        with self.assertRaisesRegex(SystemExit, "Recovery is incomplete"):
+            cli.load(home)
+        with (patch.object(cli, "load", side_effect=SystemExit("Blocked")) as load,
+              patch.object(os, "getuid", return_value=1000), patch.object(cli, "tunnel") as action):
+            for args in (["up"], ["tunnel", "configure", "--hostname", "mcp.example.com"]):
+                with patch.object(sys, "argv", ["daybyday", *args]), self.assertRaises(SystemExit):
+                    cli.main()
+                load.assert_called_with(incomplete=False)
+            action.assert_not_called()
+
+    def test_tunnel_starts_only_after_local_tls_and_survives_down(self):
+        cli.write(self.base / "tunnel-hostname", "mcp.example.com")
+        cli.write(self.base / "tunnel-token", synthetic_tunnel_token())
+        order = []
+        hostname = cli.configured_tunnel(self.base)
+        with (patch.object(cli, "HOME", self.base), patch.object(os, "getuid", return_value=1000),
+              patch.object(cli, "configured_tunnel", return_value=hostname) as configured,
+              patch.object(cli, "load", return_value={"backups": str(self.base)}), patch.object(cli, "local_docker"),
+              patch.object(cli, "validate"), patch.object(cli, "check_mount"), patch.object(cli, "migrate"),
+              patch.object(cli, "compose", side_effect=lambda *args, **kw: order.append(args[-1])) as compose,
+              patch.object(cli, "wait_for_tls", side_effect=lambda home: order.append("tls")) as tls,
+              patch("builtins.print"), patch.object(sys, "argv", ["daybyday", "up"])):
+            cli.main()
+            self.assertEqual(order, ["backup", "tls", "tunnel"])
+            self.assertIn("--wait", compose.call_args.args)
+            self.assertEqual(os.environ["DAY_MCP_HOSTNAME"], "mcp.example.com")
+            sys.argv[1] = "down"
+            cli.main()
+            compose.assert_called_with("down", include_tunnel=True)
+            sys.argv[1] = "up"
+            tls.side_effect = SystemExit("TLS failed")
+            with self.assertRaisesRegex(SystemExit, "TLS failed"):
+                cli.main()
+            configured.return_value = ""
+            tls.side_effect = None
+            cli.main()
+            self.assertEqual(order.count("tunnel"), 1)
+            self.assertEqual(os.environ["DAY_MCP_HOSTNAME"], "")
+            self.assertFalse(compose.call_args.kwargs["include_tunnel"])
+        self.assertEqual(cli.configured_tunnel(self.base), hostname)
+
+    def test_up_requires_successful_migrations_then_permissions(self):
+        for step, expected in (("migrate", ["migrate"]), ("permissions", ["migrate", "permissions"])):
+            def compose(*args, **options):
+                if args[-1] == step:
+                    raise cli.sp.CalledProcessError(1, args)
+                return b""
+
+            with (self.subTest(step=step), patch.object(sys, "argv", ["daybyday", "up"]),
+                  patch.object(cli, "HOME", self.base),
+                  patch.object(os, "getuid", return_value=1000), patch.object(cli, "validate"),
+                  patch.object(cli, "load", return_value={"backups": str(self.base)}),
+                  patch.object(cli, "local_docker"), patch.object(cli, "check_mount"),
+                  patch.object(cli, "wait_for_tls") as wait,
+                  patch.object(cli, "compose", side_effect=compose) as calls):
+                with self.assertRaises(cli.sp.CalledProcessError):
+                    cli.main()
+                self.assertEqual([call.args[-1] for call in calls.call_args_list if call.args[0] == "run"], expected)
+                self.assertFalse(any(call.args[0] == "up" and "app" in call.args for call in calls.call_args_list))
+                wait.assert_not_called()
+
+    def test_permissions_only_run_the_bundled_script_as_migrator(self):
+        (self.base / "database").write_text("synthetic")
+        with patch.object(backup, "CONFIG", self.base), patch.object(backup, "run") as run:
+            for role in ("dayapp", "daybackup"):
+                os.environ["PGUSER"] = role
+                with self.assertRaises(ValueError):
+                    backup.main(["permissions"])
+            os.environ["PGUSER"] = "migrator"
+            with self.assertRaises(ValueError):
+                backup.main(["permissions", "/tmp/other.sql"])
+            run.assert_not_called()
+            backup.main(["permissions"])
+            run.assert_called_once_with("psql", "-Xqw", "-v", "ON_ERROR_STOP=1", "-f", "/opt/day/permissions.sql")
+
+    def test_backup_excludes_all_schema_markers_and_ef_histories(self):
+        for schema in ("security", "planning", "automation", "operations"):
+            self.assertIn(f"{schema}.migrations", backup.EXCLUDE)
+            self.assertIn(f"{schema}.ef_migrations", backup.EXCLUDE)
 
     def test_block_links_cloud_and_overlapping_directories(self):
         path = self.base / "link"

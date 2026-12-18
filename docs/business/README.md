@@ -1,13 +1,23 @@
-# Rotina diária
+# Daily planning
 
-No início, adicione uma tarefa em Hoje e outra sem data na Caixa de entrada. Pressione Enter para salvar. Uma data sem hora é DateOnly. Abra a tarefa, indique lista, notas, prioridade e etiquetas. Arquivar a retira da visão ativa e preserva o histórico. A primeira conclusão de uma tarefa recorrente com prazo cria a próxima com novo ID. Reabrir e concluir novamente a anterior não cria outra. A recorrência mensal usa o último dia válido do mês de destino. Horários de tarefas recorrentes avançam em dias UTC e podem mudar na passagem do horário de verão. Eventos no Portal são projetados pela série.
+Start in [Today](../frontend/README.md) and press Enter to add a task for the displayed day. In **Inbox**, the same action creates an undated task. Open a title to edit the list, content, priority and tags. A date without a time remains a `DateOnly` value. **Archive** removes an item from active views and preserves its version history.
 
-## Ensaiar uma rotina
+Completing a recurring task with a due date for the first time creates the next task with a new ID. Reopening and completing the previous task again leaves the next occurrence unchanged. Monthly recurrence uses the last valid day when the target month is shorter. Timed tasks advance by whole UTC days, so their local time can shift across daylight saving changes. The calendar view projects recurring calendar events from the original series. Editing an occurrence changes the series.
 
-1. Em Rotinas, abra **Planejar meu dia**, clique em **Simular** e confira o ID e resultado em **Execuções**. As simulações usam tarefas fictícias, não alteram a agenda e ficam registradas. Os três modelos começam pausados. Nenhum envia dados a provedores.
-2. Crie uma tarefa sem hora com prazo ontem. Escolha **Revisar pendências → Executar agora**. Confira em Execuções as datas propostas. A aprovação vale uma hora, exige a versão da rotina e das tarefas e move no máximo 20 tarefas sem horário para a data da execução. Uma divergência desfaz o conjunto. Rejeite a proposta antiga e execute novamente após revisar.
-3. **Revisão semanal → Executar agora** cria uma nota com as contagens por vencimento nos últimos sete dias e falhas recentes. A contagem usa o prazo, não a data de conclusão. Confira em Notas. Cada execução usa um ID próprio.
-4. Ao editar, confira o fuso e os cinco horários. Exemplo de dias úteis às 8h em Vancouver, `0 8 * * 1-5`. A ordem é minuto, hora, dia, mês, dia da semana. Cronos combina os dois campos de dia por E. Um horário fixo inexistente avança até o primeiro minuto válido. Um horário fixo repetido ocorre uma vez. Intervalos seguem as regras do Cronos. Salvar novo fuso recalcula horários futuros e torna propostas anteriores obsoletas.
-5. Ative para agendar. Desligamento e suspensão interrompem o processo. Na volta, o serviço registra o primeiro horário perdido, sinaliza atraso acima de um minuto e calcula o próximo após o presente. Os demais horários perdidos são agrupados. Não há recuperação de cada intervalo. Durante o bloqueio, os vencimentos aguardam. A retomada é serial. Cancelamento alcança itens ainda na fila. Um efeito já confirmado não é desfeito pelo bloqueio.
+## Try the three routines
 
-Os cálculos consideram os 200 itens mais recentes. O planejamento conta eventos com interseção, sem expansão de ocorrências virtuais da agenda. Os resultados textuais gerados pelo servidor ficam em português. Consulte os [limites](../future/README.md) antes de ativar rotinas.
+The first unlock initializes three paused routines in an empty installation. They run locally without sending data to providers. Each run has its own ID.
+
+1. Under **Routines**, select **Simulate** on **Plan my day**. In **Runs**, check the run ID and the summary beginning with **Simulation**. Simulations use sample tasks, leave your calendar unchanged and stay in the run history.
+2. Create an untimed task due yesterday. Select **Review overdue tasks → Run now** and confirm. In **Runs → Awaiting approval**, review the proposed dates. **Approve** moves up to 20 overdue, untimed tasks to the run date. The proposal expires after one hour. The routine and task versions must still match. If any version differs, the entire update rolls back. Reject the stale proposal, review the current data and run the routine again.
+3. Select **Weekly review → Run now** and confirm. In **Notes**, open the new summary. It counts completed and pending tasks by due date over the seven days ending on the run date and includes recent run failures. The completion date does not determine which tasks appear in the totals.
+
+Calculations use the 200 most recent items. **Plan my day** counts overlapping events in the stored records. It does not expand the additional occurrences projected by the calendar view. Review the [known limits](../future/README.md) before enabling routines.
+
+## Schedule a routine
+
+Choose **Edit**, confirm the time zone and select **Preview next five times**. For weekdays at 8 a.m. in Vancouver, select `America/Vancouver` and enter `0 8 * * 1-5` under **Advanced cron**. The fields specify minute, hour, day of month, month and day of week. Cronos requires both day fields to match. A fixed time skipped by the spring clock change moves to the first valid minute. A fixed time repeated in autumn runs once. Interval schedules follow Cronos interval rules. Saving a new time zone recalculates future runs and invalidates earlier proposals.
+
+Select **Enable** to start the schedule. Shutdown and sleep interrupt processing. On return, the scheduler records the first missed occurrence, marks a delay greater than one minute and finds the next future time. It combines any additional missed occurrences into that single catch-up run.
+
+While the vault is locked, due runs wait for unlock. Processing resumes one run at a time. **Cancel** is available for queued runs and runs waiting for unlock. Locking leaves previously committed changes intact.

@@ -1,25 +1,29 @@
-# Leitura do Google Calendar
+# Read Google Calendar
 
-A ferramenta .NET transitória funciona no host Linux ou macOS. O Portal continua desconectado. Nenhuma conta foi usada nos testes de contrato.
+The .NET CLI runs on your Linux or macOS host for one session. The local app remains disconnected. Contract tests use synthetic responses without a Google account.
 
-## Cadastrar uma aplicação de computador
+## Register a desktop app
 
-1. Instale o SDK indicado em [global.json](../../global.json) e abra um terminal na raiz. O navegador padrão deve estar na mesma máquina. No Linux, confira a presença de `/usr/bin/xdg-open`. No Mac, use `/usr/bin/open`.
-2. No [Google Cloud Console](https://console.cloud.google.com/), selecione um projeto pessoal dedicado. Em **APIs e serviços → Biblioteca**, habilite **Google Calendar API**. Em **Google Auth Platform → Branding**, informe o nome DayByDay e um endereço de suporte.
-3. Em **Audience**, use **External** para uma conta pessoal, mantenha **Testing** e adicione apenas sua conta a **Test users**. Em **Data Access**, selecione os dois [escopos somente leitura](https://developers.google.com/workspace/calendar/api/auth) abaixo. O acesso do Google cobre a conta. A ferramenta restringe a leitura dos eventos à agenda escolhida.
-4. Em **Clients → Create client**, escolha **Desktop app**. Anote o ID e guarde o segredo do registro, se emitido, em um gerenciador de senhas. O [fluxo OAuth para desktop](https://developers.google.com/identity/protocols/oauth2/native-app) usa `http://127.0.0.1:1461/` em ambos os sistemas. O tipo desktop não pede uma origem JavaScript. Nenhuma porta deve ser publicada no Docker.
-5. No terminal, execute `dotnet run --project dotnet/DayByDay.Integrations -- google check`. Informe o ID, depois o segredo do cliente apenas no prompt oculto se o cadastro exigir. No navegador, confirme a conta e as permissões. A senha Google fica no site do Google. O servidor efêmero valida state e troca o código com PKCE. Espere uma contagem de calendários.
-6. Para ler eventos, execute `dotnet run --project dotnet/DayByDay.Integrations -- google read`. Autorize novamente e selecione pelo número. O resultado é uma contagem de registros. Nomes vindos do provedor são apresentados como texto escapado no terminal. Nenhuma nota, descrição ou participante é exibido. Fechar o processo descarta a sessão e o conteúdo.
+1. Install the SDK specified in [global.json](../../global.json) and open a terminal at the repository root. The default browser must run on the same computer. Check for `/usr/bin/xdg-open` on Linux or `/usr/bin/open` on macOS.
+2. In the [Google Cloud Console](https://console.cloud.google.com/), choose a dedicated personal project. Enable **Google Calendar API** under **APIs & Services → Library**. In **Google Auth Platform → Branding**, enter DayByDay and a support email address.
+3. For a personal account, set **Audience** to **External**, keep the app in **Testing** and add only your account to **Test users**. Under **Data Access**, select both [read-only scopes](https://developers.google.com/workspace/calendar/api/auth) in the table. Google grants access at the account level. The CLI limits event reads to the calendar you select.
+4. Under **Clients → Create client**, choose **Desktop app**. Record the client ID and save the client secret in a password manager if issued. The [desktop OAuth flow](https://developers.google.com/identity/protocols/oauth2/native-app) uses `http://127.0.0.1:1461/` on both operating systems. A desktop client requires no JavaScript origin. Keep the callback port unpublished in Docker.
 
-| Escopo | Uso |
+| Scope | Purpose |
 |---|---|
-| `https://www.googleapis.com/auth/calendar.calendarlist.readonly` | Listar agendas disponíveis |
-| `https://www.googleapis.com/auth/calendar.events.readonly` | Ler eventos da agenda selecionada |
+| `https://www.googleapis.com/auth/calendar.calendarlist.readonly` | List available calendars |
+| `https://www.googleapis.com/auth/calendar.events.readonly` | Read events from the selected calendar |
 
-## Limites, falhas e revogação
+## Check access and read events
 
-O adaptador reúne as páginas antes de devolver uma nova fotografia da origem. Conserva a série e o início original da exceção. Na [sincronização incremental](https://developers.google.com/workspace/calendar/api/guides/sync), o último cursor só muda após a última página. Com HTTP 410, descarta a camada remota daquela agenda e reinicia uma vez. Edições locais ficam fora dessa camada. O teste `GoogleReplacesOnlyRemoteSnapshotAfterGoneAndPaginates` cobre o contrato. A CLI usa a leitura inicial. Ainda faltam persistência cifrada do cursor, polling contínuo, comparação visual e escrita com aprovação.
+Run `dotnet run --project dotnet/DayByDay.Tools.Integrations -- google check`. Enter the client ID and supply the client secret at the hidden prompt only if the registration requires it. Confirm the account and permissions in the browser. Enter your Google password only on Google's site. The temporary listener validates the state and exchanges the code using PKCE. Expect a calendar count in the terminal.
 
-- `callback_unavailable` indica que o listener não abriu. Confira a porta 1461 e feche apenas processos reconhecidos. Em `consent_denied` ou `scope_missing`, confira o usuário de teste e os dois escopos. Se a resposta indicar cliente inválido, revise o tipo desktop e o segredo no próximo teste.
-- Para revogar, encontre DayByDay em [Conexões da Conta Google](https://myaccount.google.com/connections), abra os detalhes e remova o acesso. Exclua o cliente no Console se quiser encerrar o cadastro.
-- Testes sem rede de provedor usam `dotnet test tests/DayByDay.Integrations.Tests -c Release`. Faltam login real, consentimento e leitura em uma conta de teste autorizada.
+Run `dotnet run --project dotnet/DayByDay.Tools.Integrations -- google read` to read events. Authorize again and choose a calendar by number. The terminal displays provider names as escaped text and reports the number of records. Notes, descriptions and attendees stay hidden. Closing the process discards the session and the data.
+
+## Limits, troubleshooting and revocation
+
+The adapter collects all pages before returning a new source snapshot. It preserves the series and each exception's original start. During [incremental synchronization](https://developers.google.com/workspace/calendar/api/guides/sync), the cursor advances only after the final page. HTTP 410 causes the adapter to discard the remote snapshot for that calendar and restart once. Local edits stay separate. The test `GoogleReplacesOnlyRemoteSnapshotAfterGoneAndPaginates` covers this contract. The CLI performs an initial read. Encrypted cursor storage, continuous polling, visual comparison and approved writes are pending.
+
+- For `callback_unavailable`, check port 1461 and stop only recognized processes. For `consent_denied` or `scope_missing`, check the test user and both scopes. For an invalid client, check the desktop client type and secret before retrying.
+- To revoke access, find DayByDay in [Google Account connections](https://myaccount.google.com/connections), open its details and remove access. Delete the client in the console to end the registration.
+- Run `dotnet test tests/DayByDay.Tools.Test.Integrations -c Release` for tests without provider network access. Live sign-in, consent and event reads still require an authorized test account.

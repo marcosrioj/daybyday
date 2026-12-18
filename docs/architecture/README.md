@@ -1,57 +1,92 @@
-# ADR 001 · processamento local
+# ADR 001 · Local processing
 
-A unidade de operação é uma estação com um proprietário. O custo de serviços distribuídos e o risco de transmitir informações privadas orientam as decisões abaixo.
+A DayByDay installation serves one owner on one computer. The design keeps personal data local and avoids the operational cost of running distributed services.
 
 ```mermaid
 flowchart TD
-  Portal -->|HTTPS| Host
-  MCP --> Host
+  Web[Web interface] -->|HTTPS| Host
+  Client[Local MCP client] -->|HTTPS Bearer| Host
+  Remote[Optional remote MCP client] -->|HTTPS| Cloudflare
+  Cloudflare -->|Named tunnel| Connector[cloudflared]
+  Connector -->|Private MCP listener| Host
+  Host --> MCP[DayByDay.Api.Mcp]
+  MCP -->|authorize scope| Security
+  MCP -->|feature services| Planning
+  MCP -->|feature services| Automation
   Host --> Security
   Host --> Automation
   Security -->|VaultUnlockedNotification| Automation
   Automation -->|ITaskItemService| Planning
   Host --> Planning
   Host --> Operations
-  Planning --> PostgreSQL
-  Security --> PostgreSQL
-  Automation --> PostgreSQL
-  Operations --> PostgreSQL
-  Maintenance -->|migração e recuperação| PostgreSQL
+  Planning --> EF[EF Core]
+  Security --> EF
+  Automation --> EF
+  Operations --> EF
+  Host -->|--migrate| Migration
+  Migration --> EF
+  Maintenance -->|recovery and key rotation| EF
+  EF -->|Npgsql| PostgreSQL
+  Permissions -->|grants and rotation function after migration| PostgreSQL
   PostgreSQL -->|dump| Backup
-  Backup -->|age| Arquivos
-  CLI -->|autorização transitória| Provedores
+  Backup -->|age| Files
+  CLI -->|temporary authorization| Providers
 ```
 
-| Responsabilidade no Querify | Decisão local |
+| Responsibility in Querify | DayByDay decision |
 |---|---|
-| APIs e frontend separados | Host único, mesma origem. Node serve só para compilar e testar. |
-| Identidade e sessão | Cofre local, uma geração de sessão por vez. Login externo não abre o cofre. |
-| Broker, cache distribuído, workers | Outbox de IDs no PostgreSQL, SignalR e BackgroundService. O recarregamento de consultas tolera repetição de avisos. |
-| Hangfire e dashboard | Cronos e transações curtas no PostgreSQL. O utilitário de backup tem agenda independente. |
-| Banco por serviço | Um banco, schemas distintos e quatro históricos SQL. As permissões isolam funções de infraestrutura. O mesmo dayapp acessa os módulos no processo. |
-| Armazenamento e logs externos | Pares cifrados no bind, diagnóstico local mínimo, nenhum envio automático. |
-| Identidade de tenant, cobrança e administração pública | Dispensadas por ser uma instalação de uso individual. |
-| Servidor MCP independente | SDK no host, autorização sem cookie, sem endereço público. |
+| Separate APIs and frontend | One host and one origin. Node is required only for builds and tests. |
+| Identity and sessions | A local vault with one active session generation at a time. Signing in to a provider cannot unlock the vault. |
+| Broker, distributed cache and workers | PostgreSQL outbox containing IDs, SignalR and BackgroundService. Clients tolerate duplicate notifications when they refresh queries. |
+| Hangfire and dashboard | Cronos and short PostgreSQL transactions. The backup utility has an independent schedule. |
+| Database per service | One database with four schemas. Grants isolate infrastructure roles. The application process uses the same `dayapp` role across modules. |
+| External storage and logs | Encrypted backups and signed manifests on a bind mount, minimal local diagnostics and no automatic uploads. |
+| Tenant identity, billing and public administration | A single-owner installation requires none of these services. |
+| Standalone MCP server | The host serves an [MCP adapter](../../dotnet/DayByDay.Api.Mcp) locally and optionally through a dedicated [Cloudflare Tunnel](../integrations/cloudflare-tunnel.md). Both paths check a scoped Bearer key while the vault is unlocked and dispatch through existing feature services. |
 
-## Organização do backend
+## Backend organization
 
-O [guia de padrões](../backend/patterns.md) mostra a fronteira entre host, funcionalidades, contratos e persistência. O [mapa de referências](reference-map.md) associa as decisões aos documentos e testes que as motivaram.
+The [solution](../../DayByDay.slnx) adapts Querify's nested folders to one local application. The single web host lives under `Api`. Each module groups features under `Business` and its domain and persistence projects under `Common`. The Watchdog lives under `Operations/Worker/Business`. Shared contracts live under `Models`, EF Core support under `Common/EntityFramework/Core` and shared infrastructure under `Common/Infrastructure`. The `Tools` folder groups migration, maintenance and provider integrations.
 
-## Agendamento
+Project directories under `dotnet/` and `tests/`, project filenames, assemblies and root namespaces follow the solution folder order. For example, `Api` contains `DayByDay.Api.Host` and `DayByDay.Api.Mcp`. The folder `Security/Common/Domain` contains `DayByDay.Security.Common.Domain`. Feature names follow the module and `Business` segments directly.
 
-Querify.Common.Infrastructure.Hangfire referencia Hangfire.Core 1.8.23 e Hangfire.PostgreSql 1.21.1. Conferimos metadados locais de licença (opção LGPL v3 no Core, LGPL v3 no storage) e dependência declarada de Npgsql 6.0.11 no storage. Não validamos esse par em execução no .NET 11. A [serialização de argumentos](https://docs.hangfire.io/en/latest/background-methods/passing-arguments.html), o armazenamento próprio de jobs e o risco de duas agendas exigiriam outra política de proteção. Optamos por uma única tabela de ocorrências e transações PostgreSQL curtas para os efeitos exclusivamente locais. O [Cronos](https://github.com/HangfireIO/Cronos) só calcula instantes. Os testes próprios exercitam transições de fuso.
+The [backend patterns guide](../backend/patterns.md) covers responsibilities across the host, features, contracts and persistence. The [reference map](reference-map.md) connects each decision to its sources and tests.
 
-A transação usa pg_advisory_xact_lock global, FOR UPDATE e unicidade por rotina/instante. O limite é uma execução local de cada vez. O mesmo commit aplica efeitos em Planning e conclui a execução. Queda antes do commit desfaz tudo e libera a trava. Falha de uma execução reverte o savepoint e conserva o registro. Falha da conexão desfaz a transação inteira. Não há lease distribuído ou garantias desse mecanismo para chamadas externas. Nenhum provedor participa da transação. Para adicionar trabalho externo serão necessários reserva renovável, geração, limite, recibo e reconciliação.
+## Schema migrations
+
+All .NET database access uses EF Core with Npgsql as the PostgreSQL provider. Planning, Security, Automation and Operations each own a context, model configurations, migrations and a snapshot in their `Common/Persistence` project. The shared [ModuleDbContext](../../dotnet/DayByDay.Common.EntityFramework.Core/DbContext/ModuleDbContext.cs) maps transaction locks and two tables with distinct purposes in each schema.
+
+- `ef_migrations` records the EF migration IDs applied to that context.
+- `migrations` retains the integer marker `version = 1` for backup and restore compatibility. Adding an index, for example, can advance EF history without changing the backup format.
+
+The host's `--migrate` entry point calls `DatabaseMigrationRunner` in [DayByDay.Tools.Migration](../../dotnet/DayByDay.Tools.Migration) with the restricted `migrator` role. The runner coordinates all four contexts in one transaction under a PostgreSQL advisory lock. For an original version 1 installation, it checks the catalogue against the initial EF migrations and records their IDs. Pending migrations preserve planning data and replace the original single-purpose grant with a disabled [MCP access profile](../integrations/mcp.md). Incomplete version markers, unknown histories or a failure in any module prevent the transaction from committing.
+
+Use the [migration tool guide](../backend/tools/migration-tool.md) for offline work on one context and installation updates across all four. PostgreSQL [roles](../../devops/local/docker/roles.sql) are created during database initialization. After the EF transaction commits, the installer runs the separate `permissions` service to apply [grants and the exclusive lock function](../../devops/local/docker/permissions.sql) for offline key rotation. `DayByDay.Tools.Maintenance` handles recovery and key rotation.
+
+## Scheduling
+
+`Querify.Common.Infrastructure.Hangfire` references Hangfire.Core 1.8.23 and Hangfire.PostgreSql 1.21.1. The review checked local licence metadata (LGPL v3 as an option for Core and LGPL v3 for storage) and the storage package's declared Npgsql 6.0.11 dependency. This combination remains untested on .NET 11. [Argument serialization](https://docs.hangfire.io/en/latest/background-methods/passing-arguments.html), separate job storage and the risk of two schedulers would require additional data protection rules. DayByDay uses one table for occurrences and short PostgreSQL transactions for local effects. [Cronos](https://github.com/HangfireIO/Cronos) only calculates scheduled instants. Tests cover time zone transitions.
+
+The [Automation transaction](../../dotnet/DayByDay.Automation.Common.Persistence/Transactions/AutomationTransaction.cs) acquires a PostgreSQL advisory lock through EF Core. The scheduler processes one run at a time. A unique constraint on the routine and scheduled instant prevents duplicate occurrences. Version and status checks guard routine updates and run transitions. `PlanningDbContext` joins the same transaction so that task changes and run completion commit together.
+
+The [processor](../../dotnet/DayByDay.Automation.Business.Run/Commands/ProcessDueRuns) creates a savepoint after queuing due occurrences. If execution fails, it rolls back the attempted effects and records the failure, or returns the run to `waiting_for_unlock` if the vault has locked. A crash or connection loss before commit rolls back the entire transaction and releases the lock.
+
+This mechanism provides no distributed lease or guarantees for external calls. No provider participates in the transaction. External work would require a renewable reservation, a generation identifier, a limit, a receipt and reconciliation.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> queued
-    queued --> waiting_for_unlock : bloqueou
-    waiting_for_unlock --> queued : desbloqueou
-    queued --> cancelled
-    queued --> failed
-    queued --> completed : efeito local
-    queued --> waiting_for_approval : proposta cifrada
+    state Pending {
+        [*] --> queued : vault unlocked
+        [*] --> waiting_for_unlock : vault locked
+        queued --> waiting_for_unlock : vault locks
+    }
+    [*] --> Pending
+    Pending --> cancelled
+    Pending --> failed
+    Pending --> completed : local effect
+    Pending --> waiting_for_approval : encrypted proposal
     waiting_for_approval --> rejected
-    waiting_for_approval --> completed : revisões válidas
+    waiting_for_approval --> completed : revisions verified
 ```
+
+After unlock, the scheduler can select either pending status directly. It does not need to rewrite a waiting run to `queued` first.

@@ -1,0 +1,170 @@
+import { useState, useEffect, useRef, type FormEvent } from "react";
+import { ArrowRight, LockKeyhole, ShieldCheck } from "lucide-react";
+import type { Session } from "../../shared/types/contracts";
+import { authenticate, getSession, message } from "../../platform/api";
+import { ContextHint, Mark } from "../../shared/ui/controls";
+
+export function Access({
+  session,
+  open,
+  failed,
+}: {
+  session: Session;
+  open: (value: Session) => void;
+  failed: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const attempt = useRef<AbortController | null>(null);
+  const setup = !session.initialized;
+  useEffect(() => {
+    const clear = () => {
+      attempt.current?.abort();
+      document.querySelector<HTMLFormElement>("#access")?.reset();
+    };
+    window.addEventListener("pagehide", clear);
+    return () => window.removeEventListener("pagehide", clear);
+  }, []);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    const form = e.currentTarget;
+    const fields = new FormData(form);
+    const passphrase = String(fields.get("passphrase"));
+    if (setup && passphrase !== fields.get("confirm")) {
+      setError("The passphrases must match.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      attempt.current = new AbortController();
+      const signal = AbortSignal.any([
+        attempt.current.signal,
+        AbortSignal.timeout(120000),
+      ]);
+      const current = await getSession();
+      if (current.initialized !== session.initialized) {
+        open({ ...current, unlocked: false });
+        return;
+      }
+      await authenticate(
+        current.csrf,
+        {
+          passphrase,
+          ...(setup
+            ? {
+                bootstrap: String(fields.get("bootstrap")).trim(),
+                recoveryKey: String(fields.get("recoveryKey")).trim(),
+              }
+            : {}),
+        },
+        signal,
+      );
+      const next = await getSession();
+      if (!next.unlocked) throw new Error();
+      open(next);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      form.reset();
+      setBusy(false);
+    }
+  }
+  return (
+    <main className="entry">
+      <section className="access-panel">
+        <div className="landscape">
+          <Mark />
+        </div>
+        <div className="access-content">
+          <div className="bar">
+            <span className="eyebrow">
+              <LockKeyhole />
+              Local vault
+            </span>
+          </div>
+          <h1>{setup ? "Create my vault" : "Unlock"}</h1>
+          <p>
+            {setup
+              ? "Use the terminal code and the contents of the “key” file in the folder you chose with --kit. Never share the contents of “identity”."
+              : "Enter your passphrase to open your calendar, tasks and notes."}
+          </p>
+          <form
+            id="access"
+            className="stack"
+            onSubmit={submit}
+            autoComplete="off"
+          >
+            {setup && (
+              <>
+                <label>
+                  Setup code
+                  <input
+                    name="bootstrap"
+                    required
+                    autoComplete="one-time-code"
+                    type="password"
+                  />
+                </label>
+                <label>
+                  Vault recovery key
+                  <input
+                    name="recoveryKey"
+                    required
+                    type="password"
+                    autoComplete="off"
+                  />
+                </label>
+              </>
+            )}
+            <label>
+              Passphrase
+              <input
+                type="password"
+                name="passphrase"
+                autoComplete={setup ? "new-password" : "current-password"}
+                minLength={16}
+                maxLength={256}
+                required
+              />
+            </label>
+            {setup && (
+              <>
+                <ContextHint>
+                  Choose 16 to 256 characters with at least 6 distinct
+                  characters. Use a phrase different from your computer
+                  password.
+                </ContextHint>
+                <label>
+                  Repeat passphrase
+                  <input
+                    type="password"
+                    name="confirm"
+                    autoComplete="new-password"
+                    required
+                  />
+                </label>
+              </>
+            )}
+            {failed && (
+              <p role="alert">
+                Screen protected. Could not confirm server lock. Check the
+                service.
+              </p>
+            )}
+            {error && <p role="alert">{error}</p>}
+            <button className="primary" disabled={busy}>
+              {busy ? "Checking…" : setup ? "Create and open" : "Open vault"}
+              <ArrowRight />
+            </button>
+          </form>
+          <p className="privacy">
+            <ShieldCheck />
+            Data stays encrypted on this computer.
+          </p>
+        </div>
+      </section>
+    </main>
+  );
+}

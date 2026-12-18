@@ -1,0 +1,20 @@
+# DayByDay agent instructions
+
+## Before starting any task
+
+Read these guides in order before planning changes, editing files or running project commands. This applies to every agent, including delegated work. Use the repository copy at the current revision.
+
+1. Read the [root README](README.md) for scope and installation boundaries.
+2. Read the [documentation index](docs/README.md), [execution guide](docs/execution-guide.md) and [behaviour change playbook](docs/behavior-change-playbook.md) to learn how the team works and documents changes.
+3. Read the [daily workflow](docs/business/README.md), [architecture decision](docs/architecture/README.md), [backend conventions](docs/backend/patterns.md) and [frontend conventions](docs/frontend/README.md). Identify the feature that owns the behaviour, its data and its callers.
+4. Read the guides for each affected area in the [work routing table](docs/execution-guide.md#choose-the-workstream). For persistence, solution layout or tooling, include the [migration guide](docs/backend/tools/migration-tool.md). Check the [verification record](docs/verification.md) and [remaining work](docs/future/README.md) before making claims about support.
+5. Inspect `git status -sb`, the closest implementation and its tests. Identify existing user changes and preserve them. If documentation and code disagree, verify the behaviour with a focused test and correct the owning guide.
+
+## Repository rules
+
+- Write in English throughout the repository, including documentation, code, comments, UI copy, sample data, prompts, test fixtures, screenshots, commit messages and handoffs. The web interface uses Canadian English. Preserve user content and external protocol values.
+- This is a local application for one owner. Keep tenant discovery, tenant IDs and multi-database routing out of the design. Treat credentials, vault contents, kit material, logs and backups as private. Use disposable data for tests.
+- Keep HTTP, workers and notifications thin. Use one service dispatch per action, simple write results, bounded read projections, UTC instants and feature-owned contracts. Derive each project name from DayByDay, the ordered solution folders and the project name. Match the project directory, .csproj filename, assembly and root namespace. Append subdirectories to source namespaces. Keep package versions central and update locks with dependency changes.
+- Use EF Core for every .NET database operation, including migrations and maintenance. Use the repository EF tool and the restricted migration process. Avoid application startup schema changes, ad hoc production SQL and editing released migrations. Keep backup compatibility and grants explicit.
+- Maintain the owning guide and its index entry alongside a change. Use relative links, runnable examples and synthetic values. Separate observed results from assumptions and pending checks. Follow the [documentation standard](docs/execution-guide.md#documentation-standard).
+- Run the checks for every affected boundary and report what ran, what changed and any remaining gaps. Keep credentials, private paths, raw provider responses and private screenshots out of test evidence.

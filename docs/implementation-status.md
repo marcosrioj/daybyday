@@ -1,53 +1,68 @@
-# Entrega incremental
+# Implementation status
 
-Base em 17/12/2026, main limpa em 429ce62. Um proprietário local, instalação nova, sem dados pessoais ou contas de teste reais.
+Work began on December 17, 2026 from a clean `main` at `429ce62`. The test setup used one local owner and a fresh installation, with no personal data or live test accounts.
 
-1. Confirmar referências e riscos. Fixar ferramentas e criar solução, instalação, migrações e CI.
-2. Exercitar criação, bloqueio, captura, reinício, leitura e recuperação isolada com uma sentinela sintética.
-3. Ligar tarefas, agenda, histórico, rotinas, aprovação, cancelamento e aviso de mudança.
-4. Isolar provedores atrás de consentimento. Validar protocolos por contratos e MCP por HTTP.
-5. Reinstalar por lock, revisar acessibilidade, ameaças e documentação, registrar resultados por ambiente.
+1. Review references and risks. Pin tools and establish the solution, installation, migrations and CI.
+2. Use a synthetic sentinel to test creation, locking, capture, restart, reading and isolated recovery.
+3. Connect tasks, the calendar, history, routines, approval, cancellation and change notifications.
+4. Keep provider access behind explicit consent. Test provider contracts and exercise MCP over HTTP.
+5. Reinstall from lockfiles, review accessibility, threats and documentation, then record the results by environment.
 
-A disponibilidade de um contrato ou uma interface não comprova ativação. [Evidências](verification.md).
+Check the [verification record](verification.md) for actual activation and test coverage. A contract or screen alone cannot confirm that an integration is active.
 
-## Estado ao fim do ensaio
+## State after the drills
 
-| Etapa | Estado local | Continuação |
+| Stage | Local result | Follow-up |
 |---|---|---|
-| 1 | [Referências](architecture/reference-map.md), [ameaças](security/daybyday-threat-model.md), solução, CI e Compose entregues | Executar CI se o proprietário publicar o código |
-| 2 | PostgreSQL 19 nativo e TLS no Linux. Backup verificado, rotação com rollback e sessão recuperada em banco novo. Restauração no Docker Desktop para Linux após mover a pasta do kit | Repetir no Mac e testar a rotação nos contêineres |
-| 3 | Portal cotidiano, agenda e notas, três modelos, execução persistente, proposta e aprovação verificadas | Ampliar regras e cronograma nos pontos do [backlog](future/README.md) |
-| 4 | Parcial. Adaptadores na CLI com contratos sintéticos e MCP de leitura local. Nenhum provedor externo ativado | Priorizar o vínculo do Portal, consentimentos e testes em contas de ensaio autorizadas |
-| 5 | Build, testes locais, validação visual e [matriz](verification.md) | Validar o percurso do Compose em estação de testes antes de inserir conteúdo pessoal |
+| 1 | [References](architecture/reference-map.md), [threat model](security/daybyday-threat-model.md), solution, CI and Compose in place | Run CI when the owner publishes the code. |
+| 2 | Native PostgreSQL 19 and TLS on Linux. Verified backup, rotation with rollback and a recovered session in a new database. Restore on Docker Desktop for Linux after relocating the kit folder. | Repeat on Mac and test rotation inside containers. |
+| 3 | Verified the daily planning workflow, calendar and notes, three templates, persistent execution, proposals and approval. | Extend rules and scheduling according to the [backlog](future/README.md). |
+| 4 | CLI adapters with synthetic contracts, [scoped MCP access](integrations/mcp.md) and optional [Cloudflare Tunnel configuration](integrations/cloudflare-tunnel.md). No external provider or public route enabled. | Check client compatibility, account linking from the web interface and consent with authorized test accounts. |
+| 5 | Build, local tests, visual validation and [evidence matrix](verification.md). | Validate the Compose workflow on a test workstation before entering personal content. |
 
-## Compatibilidade do backend
+## English interface and content
 
-A reorganização seguiu os [padrões do Querify](backend/patterns.md) e manteve as 28 operações HTTP, os códigos de sucesso e o SQL da migração inicial. O Portal foi atualizado junto com a API. Clientes gerados pelo OpenAPI devem atualizar os nomes dos modelos e ler o resultado de `POST /api/muse` como [string JSON](integrations/mcp.md). Para voltar à versão anterior, use o Portal e o host da mesma revisão. A reorganização não exige conversão da base.
+The web interface uses Canadian English and keeps the selected time zone. New routine templates, generated summaries, prompts and CLI examples are in English. An upgrade preserves user content, saved routine names and historical summaries in their original language. The CLI now requires `RENEW` for TLS renewal and `YES` for the OneDrive and ChatGPT confirmations that request it.
 
-## Comandos e retomada
+## Backend compatibility
 
-Os diretórios abaixo foram temporários e não fazem parte da instalação. Comandos da raiz, em shell de desenvolvimento Linux. Verifique o SDK e adapte o PATH em outra máquina.
+The [solution](../DayByDay.slnx) groups projects by module and responsibility. Project directories, project filenames, assembly names and namespaces follow the [solution folder order](backend/patterns.md#find-the-owning-project). Update external build paths to use `DayByDay.Api.Host` for the app and `DayByDay.Tools.Integrations` for provider commands.
+
+Keep the frontend and host on the same revision and [regenerate API clients](frontend/README.md#update-the-api-contract). The web interface manages a single scoped key through `GET` and `POST /api/mcp-access`. [MCP clients](integrations/mcp.md) connect to `POST /api/mcp` while the vault is unlocked. Upgrading revokes the previous single-purpose key. Configure any new key under **Settings → MCP access**.
+
+All .NET database operations use EF Core. Planning, Security, Automation and Operations each own a context, migrations, a snapshot and an `ef_migrations` history table. The original version 1 schema remains an [upgrade test fixture](../tests/fixtures/legacy/001.sql). The [migration tool](backend/tools/migration-tool.md) adopts version 1 installations and advances all four schemas in one transaction. All four backup compatibility markers remain at version 1.
+
+After a verified backup and a new build, use `./ef database-update` to invoke `./daybyday migrate` with the app and backup worker stopped. Normal startup through `./daybyday up` also runs migrations and applies deployment permissions. For rollback, follow the [upgrade instructions](operations/README.md#upgrade-the-application).
+
+## Reproduce the development checks
+
+The paths below are examples for a temporary environment separate from the installation. Use a Linux development shell at the project root. Verify the SDK and adjust `PATH` for your machine.
 
 ```sh
 export PATH="/tmp/dd-sdk:/tmp/dd-pg19/bin:/tmp/dayops/age:$PATH"
 export DOTNET_ROOT=/tmp/dd-sdk DOTNET_CLI_HOME=/tmp/dd-home NUGET_PACKAGES=/tmp/dd-nuget
+dotnet tool restore
 dotnet restore --locked-mode -m:1
 dotnet build -c Release --no-restore -m:1 -p:UseSharedCompilation=false --disable-build-servers
 dotnet test -c Release --no-build -m:1
 dotnet format DayByDay.slnx --verify-no-changes --no-restore
+./ef migrations-check Planning
+./ef migrations-check Security
+./ef migrations-check Automation
+./ef migrations-check Operations
 python3 -B devops/local/docker/test_ops.py
 python3 tests/docs.py
-(cd apps/portal && npm ci --strict-peer-deps && npm run lint && npm run typecheck && npm run locales:check && npm test && npm run build)
+(cd apps/web && npm ci --strict-peer-deps && npm run lint && npm run typecheck && npm run locales:check && npm test && npm run build)
 ```
 
-O ensaio com interface usou as dependências temporárias do NSS e Playwright. O fluxo padrão em máquina limpa consta no [guia](execution-guide.md).
+The browser drill used temporary NSS and Playwright dependencies. The [execution guide](execution-guide.md) covers a clean development machine.
 
 ```sh
-export PATH="/tmp/day-portal-libs/usr/bin:$PATH"
-export LD_LIBRARY_PATH="/tmp/day-portal-libs/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
-export PLAYWRIGHT_BROWSERS_PATH=/tmp/day-portal-browsers
-(cd apps/portal && npm run e2e)
-ASPNETCORE_WEBROOT="$PWD/apps/portal/dist" DAY_BROWSER_TEST="$PWD/apps/portal/live.sh" tests/native.sh
+export PATH="/tmp/day-web-libs/usr/bin:$PATH"
+export LD_LIBRARY_PATH="/tmp/day-web-libs/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+export PLAYWRIGHT_BROWSERS_PATH=/tmp/day-web-browsers
+(cd apps/web && npm run e2e)
+ASPNETCORE_WEBROOT="$PWD/apps/web/dist" DAY_BROWSER_TEST="$PWD/apps/web/live.sh" tests/native.sh
 ```
 
-Para repetir o ensaio de recuperação com o kit local, execute `python3 -B devops/local/docker/test-compose.py` com Docker e a porta 7443 livre. O teste gera uma instalação descartável. Não repetir uma ação de provedor para confirmar o resultado de outra. Não há pedidos de envio ou migração pessoal em andamento. Nenhum push realizado nesta entrega.
+To repeat the local kit recovery drill, run `python3 -B devops/local/docker/test-compose.py` with Docker running and port 7443 free. The test creates a disposable installation. Never repeat a provider action to confirm a previous outcome. At the time of the initial handoff, no uploads or personal migrations were in progress and no push had been made.

@@ -1,0 +1,44 @@
+# The CLI adds this overlay only for the optional, remotely managed MCP tunnel.
+services:
+  app:
+    networks: [mcp]
+    environment:
+      DAY_MCP_HOSTNAME: "${DAY_MCP_HOSTNAME:-}"
+
+  tunnel:
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    pull_policy: missing
+    restart: unless-stopped
+    depends_on: [app]
+    networks: [mcp, egress]
+    user: "${DAY_UID}:${DAY_GID}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: none}
+    tmpfs: ["/tmp:size=16m,nosuid,nodev,noexec,mode=1777"]
+    environment:
+      HOME: /tmp
+    mem_limit: 256m
+    cpus: 1
+    pids_limit: 128
+    command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20241", "run", "--token-file", "/run/secrets/tunnel-token"]
+    volumes:
+      - type: bind
+        source: "${DAY_HOME}/tunnel-token"
+        target: /run/secrets/tunnel-token
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"]
+      interval: 10s
+      timeout: 4s
+      retries: 3
+      start_period: 30s
+
+networks:
+  mcp:
+    internal: true
+  egress:
+    driver: bridge
