@@ -24,6 +24,12 @@ In [Calendar](https://localhost:7443/#/calendar), use **Upcoming** to skip finis
 - To copy an agenda, choose **Select events**, check individual events or all matches and choose **Preview agenda**. Review the time zone, dates, times and titles before selecting **Copy**. Locations, guests, descriptions and meeting links stay out of this text.
 - In [Tasks](https://localhost:7443/#/tasks), filter by list, status and date. Sort by earliest date, deadline, title or last update. **Inbox** uses the default list. The date groups use the earlier date, while **Has deadline** includes every task with a deadline. **Detailed** lets you set a [deadline](../integrations/google-calendar.md#schedule-a-task-and-set-a-deadline), change completion or create a subtask. Use **Open Google Tasks** to check repetition. Google does not report a task's repeat rule or scheduled time to DayByDay.
 
+## Find a future task
+
+On **Today**, **Future tasks** counts open tasks across all lists and previews the next three in date order. Choose **View all** or open [Tasks → All future](https://localhost:7443/#/tasks/future) to see every available task from tomorrow onwards. **Next 7 days** covers only the first week. A task with both a scheduled date and a deadline appears under the earlier date. For a future deadline with no scheduled date, open the task to choose when to work on it.
+
+For example, search **Tasks** for “club dues”. If the active view is empty, **Show completed matches across all dates** keeps your search and list selection and shows any matching history. It leaves the tasks completed. Use **Check repeats in Google Tasks** to verify the next date of a [repeating task](../integrations/google-calendar.md#find-a-missing-repeat). **Calendar** and its **Upcoming** list show events separately.
+
 ## Review several records
 
 Use the checkboxes beside records. The selection bar shows how many eligible rows you chose. New filters and page changes clear the selection. A refreshed revision drops out. Expand **Review changes** before confirming. Closing a review without submitting makes no changes.
@@ -47,7 +53,7 @@ The examples below use placeholders for IDs. Copy the URL while the screen is op
 | Screen          | Example fragments                                                                                                                                                               |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Dashboard       | `#/today`, `#/today/agenda/upcoming`, `#/today/agenda/2026-12-18`, `#/today/task/new`, `#/today/event/new`                                                                      |
-| Tasks and Inbox | `#/tasks/overdue`, `#/tasks/next`, `#/inbox/undated`, `#/tasks/new`, `#/tasks/edit/{listId}/{taskId}`                                                                           |
+| Tasks and Inbox | `#/tasks/overdue`, `#/tasks/next`, `#/tasks/future`, `#/inbox/undated`, `#/tasks/new`, `#/tasks/edit/{listId}/{taskId}`                                                         |
 | Calendar        | `#/calendar/day/2026-12-18`, `#/calendar/week/2026-12-18`, `#/calendar/upcoming/series/{seriesId}`, `#/calendar/new/2026-12-18`, `#/calendar/edit/2026-12-18/{eventId}`         |
 | Questions       | `#/questions/new`, `#/questions/view/{id}`, `#/questions/edit/{id}`, `#/questions/delete/{id}`                                                                                  |
 | Automation      | `#/routines/edit/{id}`, `#/routines/duplicate/{id}`, `#/routines/simulate/{id}`, `#/routines/run/{id}`, `#/routines/pause/{id}`, `#/routines/enable/{id}`, `#/runs/cancel/{id}` |

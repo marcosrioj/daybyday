@@ -9,8 +9,8 @@ import { Status } from "../../shared/ui/controls";
 import { createItem, tasksForToday } from "./items";
 import { TaskContent } from "./google-tasks";
 import { newEvent } from "./calendar";
-import { Agenda, Overview } from "./dashboard";
-import type { PlanningTarget } from "./outlook";
+import { Agenda, FutureTasks, Overview } from "./dashboard";
+import { taskPeriods, type PlanningTarget } from "./outlook";
 import { useCalendar } from "./google-calendar";
 import { Capture, Rows, type PlanningProps } from "./rows";
 
@@ -100,6 +100,10 @@ export function Today(props: TodayProps) {
   const { session } = useSession();
   const calendar = useCalendar(today, 30);
   const tasks = tasksForToday(items, today);
+  const periods = taskPeriods(
+    items.filter((item) => !item.completed),
+    today,
+  );
   const firstUse = items.length === 0 && !!props.lists.length;
   if (!session.connected) {
     return (
@@ -129,7 +133,7 @@ export function Today(props: TodayProps) {
 
   return (
     <div className="stack dashboard">
-      <Overview {...props} calendar={calendar} />
+      <Overview {...props} calendar={calendar} periods={periods} />
       <DetailLayout
         sidebar={
           <>
@@ -176,6 +180,9 @@ export function Today(props: TodayProps) {
             )}
           </TaskContent>
         </section>
+        {props.lists.length > 0 && !firstUse && (
+          <FutureTasks {...props} items={periods.find((p) => p.key === "future")!.items} />
+        )}
         {!firstUse && <RoutineSummary {...props} />}
       </DetailLayout>
     </div>

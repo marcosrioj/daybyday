@@ -2,6 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useSession } from "../../providers/session";
 import { message } from "../../platform/api";
+import { ProviderLink } from "./editor-controls";
+
+export function TaskRepeatHint() {
+  return (
+    <div>
+      <p>Google Tasks may show future repeats before it shares them with DayByDay.</p>
+      <ProviderLink href="https://tasks.google.com/">Check repeats in Google Tasks</ProviderLink>
+    </div>
+  );
+}
 
 export function useTasks(enabled = true) {
   const { api } = useSession();

@@ -5,7 +5,7 @@ Start with the [project overview](../README.md) and [agent instructions](../AGEN
 ## Use and operate
 
 - [Questions, answers, tag suggestions and REST API](business/questions.md) and [how assistants use answers](integrations/mcp.md#use-answers-to-make-decisions)
-- [Today and upcoming events](frontend/README.md#today-and-upcoming-events), [bulk changes](frontend/README.md#review-several-records) and [frontend routes](frontend/README.md#local-routes)
+- [Today and upcoming events](frontend/README.md#today-and-upcoming-events), [future and repeating tasks](frontend/README.md#find-a-future-task), [bulk changes](frontend/README.md#review-several-records) and [frontend routes](frontend/README.md#local-routes)
 - [Daily workflow](business/README.md) and [implemented features](implementation-status.md)
 - [Installation, HTTPS and updates](operations/README.md) and [exports, recreation and rollback](operations/recovery.md)
 - [Backups in Settings](frontend/README.md#backups), [file formats and recovery](operations/recovery.md#choose-a-backup) and [local backup API](backend/README.md#database-backups)

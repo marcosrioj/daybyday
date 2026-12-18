@@ -4,7 +4,7 @@ import type { Entry } from "../../shared/types/contracts";
 import { when } from "../../shared/lib/time";
 import type { TaskPeriod } from "./outlook";
 
-const periods: TaskPeriod[] = ["today", "overdue", "next", "undated", "deadline"];
+const periods: TaskPeriod[] = ["today", "overdue", "next", "future", "undated", "deadline"];
 export function taskPeriod(path: string[]): TaskPeriod {
   return periods.find((period) => period === path[0]) ?? "any";
 }

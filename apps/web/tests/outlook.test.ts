@@ -13,7 +13,40 @@ it("treats deadlines as independent dates without counting a task twice", () => 
   const current = { ...draft, dueDate: null, deadline: today };
   const periods = taskPeriods([draft, urgent, current, { ...draft, dueDate: null }], today);
   expect(actionDate(urgent)).toBe(urgent.deadline);
-  expect(periods.map((filter) => filter.items.length)).toEqual([4, 1, 1, 1, 1, 2]);
+  expect(Object.fromEntries(periods.map(({ key, items }) => [key, items.length]))).toEqual({
+    any: 4,
+    overdue: 1,
+    today: 1,
+    next: 1,
+    future: 1,
+    undated: 1,
+    deadline: 2,
+  });
+});
+
+it("includes future tasks beyond a week without projecting completed occurrences", () => {
+  const list = { id: "one", title: "Home" };
+  const tomorrow = createItem(list, "2026-12-18", "Return books");
+  const nextWeek = createItem(list, "2026-12-24", "Collect supplies");
+  const later = createItem(list, "2027-02-08", "Renew membership");
+  const deadlineOnly = { ...createItem(list, null), deadline: "2027-01-18" };
+  const tasks = [
+    tomorrow,
+    nextWeek,
+    later,
+    deadlineOnly,
+    { ...later, deadline: today },
+    { ...later, dueDate: "2026-12-08", completed: true },
+    createItem(list, null),
+  ];
+  const periods = taskPeriods(tasks, today);
+  expect(periods.find((p) => p.key === "next")?.items).toEqual([tomorrow, nextWeek]);
+  expect(periods.find((p) => p.key === "future")?.items).toEqual([
+    tomorrow,
+    nextWeek,
+    later,
+    deadlineOnly,
+  ]);
 });
 
 it("excludes free and touching events from conflicts, even with overlapping time zones", () => {

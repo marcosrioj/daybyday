@@ -1,5 +1,14 @@
 # Verification record
 
+## Future tasks and completed matches
+
+Linux x86-64, 18 December 2026, following `65def54`. The [task filters](../apps/web/tests/outlook.test.ts) and [browser scenarios](../apps/web/tests/outlook.spec.ts) used synthetic records. They covered the seven-day boundary, dates in another year, deadlines without scheduled dates, opening a task and returning to the future list, and finding a completed match without a write.
+
+- Lint, Canadian English, TypeScript, 41 web unit tests and the production build passed. The existing main bundle size warning remains. The full browser suite passed 129 cases in Chromium, Firefox and WebKit. All 18 dashboard cases passed again after the deadline action and empty search adjustments. The [screenshots](frontend/visual.md) use intercepted responses.
+- All 14 Google Tasks adapter tests passed using the existing Release build. The npm audit, source secret scan, changed-file formatting and documentation checks passed.
+
+The browser tests do not establish when Google will return another occurrence of a repeating task. See [provider limits](integrations/google-calendar.md#find-a-missing-repeat).
+
 ## Planning dashboard, action links and bulk changes
 
 Linux x86-64, 18 December 2026, following `87318c9`. The automated checks used synthetic data.

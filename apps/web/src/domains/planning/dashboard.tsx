@@ -11,14 +11,15 @@ import {
 import { useLocale } from "../../providers/preferences";
 import { shift, when } from "../../shared/lib/time";
 import type { TodayProps } from "./today";
-import { actionDate } from "./items";
-import { EventRows } from "./rows";
+import { actionDate, byDate } from "./items";
+import { EventRows, Rows } from "./rows";
+import { TaskRepeatHint } from "./google-tasks";
 import { DayStrip } from "./day-strip";
 import { CalendarContent, type useCalendar } from "./google-calendar";
 import {
   conflictingIds,
   daysWithEvents,
-  taskPeriods,
+  type taskPeriods,
   upcomingEvents,
   type TaskPeriod,
 } from "./outlook";
@@ -31,9 +32,14 @@ const metrics = [
   { key: "next", name: "Next 7 days", icon: CalendarRange },
 ] as const;
 
-export function Overview({ items, today, calendar, go, lists }: Props) {
-  const active = items.filter((item) => !item.completed);
-  const periods = taskPeriods(active, today);
+export function Overview({
+  items,
+  today,
+  calendar,
+  go,
+  lists,
+  periods,
+}: Props & { periods: ReturnType<typeof taskPeriods> }) {
   const count = (period: TaskPeriod) =>
     lists.length ? periods.find((filter) => filter.key === period)!.items.length : null;
   const total = items.filter((item) => actionDate(item) === today).length;
@@ -78,6 +84,32 @@ export function Overview({ items, today, calendar, go, lists }: Props) {
         </small>
         <ArrowUpRight className="metric-link" />
       </button>
+    </section>
+  );
+}
+
+export function FutureTasks({
+  items,
+  today,
+  open,
+  go,
+}: Pick<TodayProps, "items" | "today" | "open" | "go">) {
+  return (
+    <section className="panel" aria-label="Future tasks">
+      <div className="between">
+        <h2>
+          <CalendarRange /> Future tasks <span className="badge">{items.length}</span>
+        </h2>
+        <button className="inline-link" onClick={() => go("tasks", { period: "future" })}>
+          View all <ArrowRight />
+        </button>
+      </div>
+      {items.length ? (
+        <Rows items={items.toSorted(byDate).slice(0, 3)} today={today} open={open} />
+      ) : (
+        <p>No open tasks with a next action after today.</p>
+      )}
+      <TaskRepeatHint />
     </section>
   );
 }

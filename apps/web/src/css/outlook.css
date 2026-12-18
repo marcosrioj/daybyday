@@ -176,7 +176,8 @@
 }
 .periods button {
   background: transparent;
-  padding-inline: 12px;
+  padding-inline: 9px;
+  gap: 6px;
   border-color: transparent;
 }
 .periods [aria-pressed="true"] {

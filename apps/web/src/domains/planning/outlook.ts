@@ -3,7 +3,7 @@ import type { CalendarRecord, Item } from "../../shared/types/contracts";
 import { eventsOnDay } from "./calendar";
 import { actionDate } from "./items";
 
-export type TaskPeriod = "any" | "overdue" | "today" | "next" | "undated" | "deadline";
+export type TaskPeriod = "any" | "overdue" | "today" | "next" | "future" | "undated" | "deadline";
 export type PlanningTarget = { period?: TaskPeriod; calendarDay?: string; upcoming?: boolean };
 
 export function taskPeriods(items: Item[], today: string) {
@@ -23,6 +23,11 @@ export function taskPeriods(items: Item[], today: string) {
         const day = actionDate(item);
         return !!day && day > today && day <= through;
       },
+    },
+    {
+      key: "future",
+      label: "All future",
+      matches: (item) => (actionDate(item) ?? "") > today,
     },
     { key: "undated", label: "No date", matches: (item) => !actionDate(item) },
     { key: "deadline", label: "Has deadline", matches: (item) => !!item.deadline },

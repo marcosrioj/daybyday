@@ -73,6 +73,88 @@ test("Today previews the future, with upcoming, date and single-series navigatio
   await expect(page.getByLabel("Date", { exact: true })).toHaveValue("2027-01-16");
 });
 
+test("future tasks span all lists and dates and keep the filter after closing the editor", async ({
+  page,
+}) => {
+  const tasks = [
+    { ...createItem(lists[1], "2027-03-09", "Renew membership"), id: "renew" },
+    { ...createItem(lists[0], "2027-01-05", "Check supplies"), id: "check" },
+    { ...createItem(lists[1], null, "Reserve a seat"), deadline: "2027-02-01", id: "seat" },
+    { ...createItem(lists[0], "2026-12-18", "Return books"), id: "books" },
+    { ...createItem(lists[0], "2027-02-15", "Old booking"), completed: true, id: "old" },
+  ].map((task) => ({ ...task, etag: '"v1"' }));
+  await page.route("**/api/planning/google-tasks", (route) =>
+    route.fulfill({ json: { connected: true, lists, tasks } }),
+  );
+  await page.goto("/");
+  const future = page.getByRole("region", { name: "Future tasks" });
+  await expect(future.getByRole("heading")).toHaveText("Future tasks 4");
+  await expect(future.locator(".title strong")).toHaveText([
+    "Return books",
+    "Check supplies",
+    "Reserve a seat",
+  ]);
+  await expect(future.getByRole("button", { name: /Check supplies.*2027/ })).toBeVisible();
+  await expect(
+    future.getByRole("button", { name: /Reserve a seat.*Deadline.*2027/ }),
+  ).toBeVisible();
+  await expect(future.getByRole("button", { name: "Defer one day" })).toHaveCount(2);
+  await future.getByRole("button", { name: "View all" }).click();
+  await expect(page).toHaveURL(/#\/tasks\/future$/);
+  await expect(page.getByRole("button", { name: /All future 4/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByText("Renew membership", { exact: true }).click();
+  await expect(page).toHaveURL(/#\/tasks\/future\/edit\/books\/renew$/);
+  await page.reload();
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Renew membership");
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/#\/tasks\/future$/);
+  await page.getByRole("button", { name: /Next 7 days/ }).click();
+  await expect(page.getByText("Renew membership")).toHaveCount(0);
+  await expect(page.getByText("Return books", { exact: true })).toBeVisible();
+});
+
+test("a completed occurrence stays out of future tasks and is findable without reopening it", async ({
+  page,
+}) => {
+  const tasks = [lists[0], lists[1]].map((list) => ({
+    ...createItem(list, "2026-11-05", "Pay club dues"),
+    id: "dues",
+    completed: true,
+    etag: '"v1"',
+  }));
+  const writes: string[] = [];
+  await page.route("**/api/planning/google-tasks**", (route) => {
+    if (route.request().method() !== "GET") writes.push(route.request().method());
+    return route.fulfill({ json: { connected: true, lists, tasks } });
+  });
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto("/");
+  const future = page.getByRole("region", { name: "Future tasks" });
+  await expect(future).toContainText("No open tasks with a next action after today.");
+  await expect(future.getByRole("link", { name: "Check repeats in Google Tasks" })).toHaveAttribute(
+    "href",
+    "https://tasks.google.com/",
+  );
+  await expect(page.getByText("Pay club dues")).toHaveCount(0);
+  await future.getByRole("button", { name: "View all" }).click();
+  await page.getByLabel("List", { exact: true }).selectOption("books");
+  await page.getByRole("button", { name: /All dates/ }).click();
+  await page.getByLabel("Filter", { exact: true }).fill("missing");
+  await expect(page.getByRole("link", { name: "Check repeats in Google Tasks" })).toBeVisible();
+  await page.getByRole("button", { name: /All future/ }).click();
+  await page.getByLabel("Filter", { exact: true }).fill("dues");
+  await page.getByRole("button", { name: "Show completed matches across all dates (1)" }).click();
+  await expect(page.getByLabel("Status", { exact: true })).toHaveValue("done");
+  await expect(page.getByText("Pay club dues", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("List", { exact: true })).toHaveValue("books");
+  expect(page.url()).not.toContain("dues");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  expect(writes).toEqual([]);
+});
+
 test("bulk rescheduling respects filters, locks, revisions, partial failures and deadlines", async ({
   page,
 }, info) => {

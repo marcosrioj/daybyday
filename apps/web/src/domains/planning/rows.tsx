@@ -76,6 +76,12 @@ export function TaskRow({
   const remember = useUndo();
   const day = item.dueDate;
   const overdue = !!day && day < today && !item.completed;
+  const futureDeadlineOnly = !day && !!item.deadline && item.deadline > today;
+  const taskDate = (value: string) => {
+    if (value === today) return "Today";
+    const year = value.slice(0, 4);
+    return year === today.slice(0, 4) ? date(value) : date(value) + ", " + year;
+  };
   const edit = () => open(item);
   function update(changes: Partial<Item>) {
     const next = { ...item, ...changes };
@@ -105,12 +111,12 @@ export function TaskRow({
           {day && (
             <span className={overdue ? "danger" : ""}>
               {overdue && "Overdue · "}
-              {day === today ? "Today" : date(day)}
+              {taskDate(day)}
             </span>
           )}
           {item.deadline && (
             <span className={!item.completed && item.deadline < today ? "danger" : ""}>
-              Deadline · {item.deadline === today ? "Today" : date(item.deadline)}
+              Deadline · {taskDate(item.deadline)}
             </span>
           )}
           {item.parentId && (
@@ -122,7 +128,7 @@ export function TaskRow({
           {item.readOnly && <span>Read-only</span>}
         </span>
       </button>
-      {!item.completed && !item.readOnly ? (
+      {!item.completed && !item.readOnly && !futureDeadlineOnly ? (
         <IconButton label="Defer one day" onClick={defer} disabled={busy}>
           <TimerReset />
         </IconButton>

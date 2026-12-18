@@ -10,6 +10,7 @@ import { taskPeriods, type TaskPeriod } from "./outlook";
 import { Capture, type PlanningProps } from "./rows";
 import { Paged } from "./results";
 import { TaskPageRows } from "./task-batch";
+import { TaskRepeatHint } from "./google-tasks";
 
 const orders: Record<string, (a: Item, b: Item) => number> = {
   date: byDate,
@@ -30,13 +31,17 @@ export function Catalog({ items, today, open, page, lists }: Props) {
   const setPeriod = (key: TaskPeriod) => navigate(key === "any" ? [] : [key]);
   const selected = lists.find((entry) => entry.id === list) ?? lists[0];
   const candidates = items.filter(
-    (item) =>
-      (page !== "inbox" || item.listId === lists[0].id) &&
-      (!list || item.listId === list) &&
-      (state === "all" || item.completed === (state === "done")),
+    (item) => (page !== "inbox" || item.listId === lists[0].id) && (!list || item.listId === list),
   );
-  const periods = taskPeriods(search(candidates, query), today);
+  const matches = search(candidates, query);
+  const periods = taskPeriods(
+    matches.filter((item) => state === "all" || item.completed === (state === "done")),
+    today,
+  );
   const visible = periods.find((option) => option.key === period)!.items.sort(orders[order]);
+  const emptySearch = !visible.length && !!query.trim();
+  const completedMatches =
+    emptySearch && state === "open" ? matches.filter((item) => item.completed).length : 0;
   const count = [query, list, state !== "open", period !== "any", order !== "date"].filter(
     Boolean,
   ).length;
@@ -122,11 +127,27 @@ export function Catalog({ items, today, open, page, lists }: Props) {
               <TaskPageRows items={slice} page={index} open={open} today={today} />
             )}
           </Paged>
-          {!visible.length && (
+          {!visible.length && !completedMatches && (
             <p className="empty">
-              {count ? "Change filters to see other results." : "Add your first entry above."}
+              {count
+                ? "Change filters to see other results."
+                : items.length
+                  ? "No active tasks."
+                  : "Add your first entry above."}
             </p>
           )}
+          {completedMatches > 0 && (
+            <button
+              className="inline-link"
+              onClick={() => {
+                setPeriod("any");
+                setState("done");
+              }}
+            >
+              Show completed matches across all dates ({completedMatches})
+            </button>
+          )}
+          {(period === "future" || period === "next" || emptySearch) && <TaskRepeatHint />}
         </section>
       </ListLayout>
     </div>
