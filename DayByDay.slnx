@@ -1,0 +1,13 @@
+<Solution>
+  <Project Path="dotnet/DayByDay.Automation.Business.Routine/DayByDay.Automation.Business.Routine.csproj" />
+  <Project Path="dotnet/DayByDay.Host/DayByDay.Host.csproj" />
+  <Project Path="dotnet/DayByDay.Integrations/DayByDay.Integrations.csproj" />
+  <Project Path="dotnet/DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />
+  <Project Path="dotnet/DayByDay.Operations.Business.Backup/DayByDay.Operations.Business.Backup.csproj" />
+  <Project Path="dotnet/DayByDay.Planning.Common.Domain/DayByDay.Planning.Common.Domain.csproj" />
+  <Project Path="dotnet/DayByDay.Planning.Common.Persistence/DayByDay.Planning.Common.Persistence.csproj" />
+  <Project Path="dotnet/DayByDay.Planning.Portal.Business.TaskItem/DayByDay.Planning.Portal.Business.TaskItem.csproj" />
+  <Project Path="dotnet/DayByDay.Security/DayByDay.Security.csproj" />
+  <Project Path="tests/DayByDay.Integrations.Tests/DayByDay.Integrations.Tests.csproj" />
+  <Project Path="tests/DayByDay.Tests/DayByDay.Tests.csproj" />
+</Solution>
