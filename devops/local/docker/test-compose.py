@@ -17,9 +17,10 @@ import uuid
 import cli
 
 ORIGIN = "https://localhost:7443"
+REPLACE_CODE = b"Generate a replacement setup code?"
 
 
-def launch_release(home, answers):
+def launch_release(home, answers, *, hidden=()):
     # Keep the one-time setup code in a private pseudo-terminal, never in test logs.
     master, slave = os.openpty()
     prompts = iter(answers)
@@ -42,6 +43,8 @@ def launch_release(home, answers):
                     if not block:
                         break
                     output.extend(block)
+                    cli.check(REPLACE_CODE not in output or any(prompt == REPLACE_CODE for prompt, _ in answers),
+                              "Unexpected setup code replacement prompt.")
                     if expected and expected[0] in output:
                         os.write(master, (str(expected[1]) + "\n").encode())
                         expected = next(prompts, None)
@@ -61,6 +64,8 @@ def launch_release(home, answers):
         os.close(master)
     cli.check(b"Open https://localhost:7443" in output, "Missing startup confirmation.")
     cli.check(b"Local MCP running at https://localhost:7443/api/mcp" in output, "Missing MCP readiness check.")
+    cli.check(all(secret not in output for secret in hidden) and b"AGE-SECRET-KEY-" not in output,
+              "Setup disclosed a previous credential or recovery secret.")
     code = re.search(rb"password manager\.\r?\n([0-9a-f]{64})\r?\n", output)
     return code[1].decode() if code else None
 
@@ -168,9 +173,17 @@ def main():
                 test -z "$(find /app -name '*.pdb' -o -name '*.map' -o -name node_modules)"
                 test -z "$(dotnet --list-sdks)"
             """)
-            cli.check(not launch_release(home, [(b"restart the running services?", "n")]), "Repeated setup code.")
+            keep_running = (b"restart the running services?", "n")
+            digest = home / "app/bootstrap.sha256"
+            recovery = cli.read(kit / "key")
+            hidden = (proof.encode(), recovery)
+            cli.check(not launch_release(home, [keep_running, (REPLACE_CODE, "")], hidden=hidden)
+                      and cli.read(digest).decode() == cli.sha(proof.encode()), "Setup code changed without consent.")
             run("down")
             run("setup")
+            checked = run("check-key", "--kit", kit, capture=True)
+            cli.check(b"Verified the vault recovery key" in checked and recovery not in checked,
+                      "Offline recovery key check failed.")
             run("doctor")
             expect_backup_blocked(b"./daybyday up")
             run("migrate")
@@ -189,9 +202,24 @@ def main():
             expect_backup_blocked(b"create your vault")
             cli.check(not cli.compose("run", "--rm", "--no-deps", "-T", "backup", "status",
                                       capture=True).strip(), "Backup queued without an owner.")
-            key = owner.request("session/setup", dict(bootstrap=proof, passphrase=phrase,
-                                                      recoveryKey=cli.read(kit / "key").decode()))
+            replacement = launch_release(home, [keep_running, (REPLACE_CODE, "y"), (b"Recovery kit folder", kit)],
+                                         hidden=hidden)
+            cli.check(replacement and replacement != proof
+                      and cli.read(digest).decode() == cli.sha(replacement.encode()),
+                      "The replacement setup code was not installed.")
+            registration = dict(passphrase=phrase, recoveryKey=recovery.decode())
+            try:
+                owner.request("session/setup", dict(bootstrap=proof, **registration))
+            except urllib.error.HTTPError as error:
+                cli.check(error.code == 401, "Unexpected status for the previous setup code.")
+                time.sleep(1)  # Initial credential failure backoff.
+            else:
+                raise AssertionError("The running host accepted the previous setup code.")
+            key = owner.request("session/setup", dict(bootstrap=replacement, **registration))
             cli.check(isinstance(key, str) and re.fullmatch("[a-f0-9]{64}", key), "Missing initial MCP key.")
+            hidden += (replacement.encode(), key.encode(), phrase.encode())
+            logs = cli.compose("logs", capture=True)
+            cli.check(all(value not in logs for value in hidden), "Private data found in setup logs.")
             grant = owner.request("mcp-access")
             cli.check(grant["enabled"] and grant["scopes"] == ["today:read"] and grant["expiresUtc"] is None,
                       "Unexpected default MCP permissions or expiry.")
@@ -212,7 +240,8 @@ def main():
             cli.check(b"Local MCP running at" in run("status", capture=True), "MCP should stay online while locked.")
             run("down")
             expect_backup_blocked(b"./daybyday up")
-            cli.check(not launch_release(home, [(b"Publish and start this release?", "y")]), "Repeated setup code.")
+            cli.check(not launch_release(home, [(b"Publish and start this release?", "y")], hidden=hidden)
+                      and cli.read(digest).decode() == cli.sha(replacement.encode()), "Initialized setup changed.")
             cli.check(not owner.wait()["unlocked"], "The session survived a restart.")
             owner.request("session/unlock", dict(passphrase=phrase))
             cli.check(owner.request("mcp-access") == grant, "The initial MCP grant changed across restart.")
@@ -230,7 +259,7 @@ def main():
             run("retention")
             check_mcp_network(home, owner, phrase, key)
             logs = cli.compose("logs", capture=True, include_tunnel=True)
-            cli.check(title.encode() not in logs and key.encode() not in logs, "Private data found in logs.")
+            cli.check(all(value not in logs for value in (*hidden, title.encode())), "Private data found in logs.")
             print("Docker acceptance OK")
         finally:
             if (home / "config.json").is_file():

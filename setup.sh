@@ -13,13 +13,17 @@ confirm_install() {
     case "$answer" in y|Y|yes|Yes|YES) ;; *) stop_setup "Setup cancelled." ;; esac
 }
 
+prerequisites_only=false
 case "${1-}" in
     -h|--help)
-        printf '%s\n' 'Usage: ./setup.sh' \
-            'Prepare and start the local production release on Linux or macOS.' \
+        printf '%s\n' 'Usage: ./setup.sh [--prerequisites-only]' \
+            'By default, prepare and start the local production release on Linux or macOS.' \
+            'Before vault creation, rerun setup to replace a lost setup code with your original recovery kit.' \
+            'Use --prerequisites-only to check and install host tools without building or starting DayByDay.' \
             'Run in a private terminal. Set DAY_HOME to select an installation.' \
             'Missing system packages and service restarts require confirmation.'
         exit 0 ;;
+    --prerequisites-only) prerequisites_only=true; shift ;;
 esac
 [ "$#" = 0 ] || stop_setup 'Run ./setup.sh --help for usage.'
 [ -t 0 ] && [ -t 1 ] || stop_setup 'Run ./setup.sh in a private interactive terminal.'
@@ -121,4 +125,8 @@ if [ "$system" = Darwin ] && ! (docker compose version && docker buildx version)
 fi
 docker compose version >/dev/null 2>&1 || stop_setup 'Install the Docker Compose plugin and rerun ./setup.sh.'
 docker buildx version >/dev/null 2>&1 || stop_setup 'Install the Docker Buildx plugin and rerun ./setup.sh.'
+if [ "$prerequisites_only" = true ]; then
+    printf '%s\n' 'Host tools are ready. Run ./daybyday doctor to check Docker Engine access.'
+    exit 0
+fi
 exec "$root/daybyday" start

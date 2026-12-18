@@ -1,6 +1,7 @@
 """DayByDay operator for a local installation and its optional MCP tunnel."""
 import argparse
 import base64
+import fcntl
 import getpass
 import hashlib
 import http.client
@@ -284,12 +285,17 @@ def setup(args):
 
 def create_installation(kit, backups, hours):
     secret = prepare(HOME, backups, kit, hours)
-    print("Save this one-time setup code temporarily in your password manager.")
-    print(secret)
-    print("When creating the vault, use the contents of", kit / "key")
+    show_setup_code(secret, kit)
     print("Store this SHA-256 fingerprint of the backup verification key separately.")
     print(sha(read(kit / "verify.pem")))
     show_certificate()
+
+
+def show_setup_code(secret, kit):
+    print("Save this one-time setup code temporarily in your password manager.")
+    print(secret)
+    print("When creating the vault, use the contents of", kit / "key")
+    print("Open the 'key' file in a private local viewer. Never enter 'identity' in the browser.")
 
 
 def show_certificate():
@@ -348,26 +354,33 @@ def report_local_mcp(home, *, required=False):
         print(message, flush=True)
 
 
+def session_initialized(context):
+    client = http.client.HTTPSConnection("localhost", 7443, timeout=2, context=context)
+    try:
+        client.request("GET", "/api/session")
+        response = client.getresponse()
+        if response.status == 200:
+            initialized = json.loads(response.read(4096)).get("initialized")
+            if type(initialized) is bool:
+                return initialized
+        raise ValueError("Missing vault status.")
+    finally:
+        client.close()
+
+
 def wait_for_tls(home):
     context = ssl.create_default_context(cafile=str(home / "app/ca.crt"))
     for _ in range(30):
-        client = http.client.HTTPSConnection("localhost", 7443, timeout=2, context=context)
         try:
-            client.request("GET", "/api/session")
-            response = client.getresponse()
-            if response.status == 200:
-                initialized = json.loads(response.read(4096)).get("initialized")
-                if type(initialized) is bool:
-                    report_local_mcp(home, required=True)
-                    show_app_access()
-                    return initialized
+            initialized = session_initialized(context)
         except ssl.SSLCertVerificationError:
             raise SystemExit("Unexpected certificate. Check the installation and port 7443.")
         except (OSError, http.client.HTTPException, ValueError, AttributeError):
-            pass
-        finally:
-            client.close()
-        time.sleep(1)
+            time.sleep(1)
+            continue
+        report_local_mcp(home, required=True)
+        show_app_access()
+        return initialized
     raise SystemExit("The local app did not respond over HTTPS. Check status, the certificate and the local binding for port 7443.")
 
 
@@ -697,12 +710,17 @@ def ask_folder(label, default, *others):
             print("Enter a valid absolute path or a path starting with ~/.")
 
 
-def installation_options():
-    validate(HOME, exists=False, empty=True)
-    print("Choose separate, new or empty private folders. Press Return to accept each default.")
+def default_data_folder():
     base = DEFAULT_BACKUPS.parent
     if base.exists() and base.samefile(REPO):
         base = Path.home() / "DayByDay Data"
+    return base
+
+
+def installation_options():
+    validate(HOME, exists=False, empty=True)
+    print("Choose separate, new or empty private folders. Press Return to accept each default.")
+    base = default_data_folder()
     kit = ask_folder("Recovery kit folder", base / "kit", HOME)
     backups = ask_folder("Encrypted backup folder", base / "backups", HOME, kit)
     while True:
@@ -723,10 +741,63 @@ def database_volume_exists(project):
     return f"{project}_pgdata" in names.decode().splitlines()
 
 
-def show_launch_result(initialized):
+def check_recovery_key(kit):
+    validate(HOME / "app")
+    check((kit / "key").is_file(), "Recovery key missing. Restore the original kit folder, including key, "
+          "or select the folder where you moved it. See docs/operations/README.md.")
+    validate(kit)
+    separate(HOME, kit)
+    check((kit / "key").stat().st_size <= 256, "Invalid recovery key. Check the original kit folder.")
+    try:
+        raw = base64.b64decode(read(kit / "key").strip(), validate=True)
+    except ValueError:
+        raise SystemExit("Invalid recovery key. Check the original kit folder.") from None
+    check(len(raw) == 32 and secrets.compare_digest(sha(raw).encode(), read(HOME / "app/recovery.sha256")),
+          "The recovery key does not match this installation. Check the original kit folder.")
+    print("Verified the vault recovery key in", kit / "key")
+
+
+def require_uninitialized():
+    try:
+        context = ssl.create_default_context(cafile=str(HOME / "app/ca.crt"))
+        initialized = session_initialized(context)
+    except (OSError, http.client.HTTPException, ValueError, AttributeError):
+        raise SystemExit("Could not verify the vault over local HTTPS. Check ./daybyday status "
+                         "and the certificate.") from None
+    check(initialized is False, "A vault already exists. Unlock it with your passphrase. No setup code was changed.")
+
+
+def offer_setup_code(kit=None):
+    check(sys.stdin.isatty() and sys.stdout.isatty(), "Use a private interactive terminal for setup codes.")
+    print("No vault exists yet. A replacement setup code invalidates the previous code.")
+    if not confirm("Generate a replacement setup code?"):
+        print("Keeping the original setup code.")
+        return
+    if kit is None:
+        default = default_data_folder() / "kit"
+        entry = input(f"Recovery kit folder [{default}] ").strip()
+        try:
+            kit = Path(entry).expanduser() if entry else default
+        except RuntimeError:
+            raise SystemExit("Use an absolute kit folder path or a path starting with ~/.") from None
+    check_recovery_key(kit)
+    # Serialize local replacements. The app reads this digest on each registration attempt.
+    with (HOME / "config.json").open("rb") as guard, tempfile.TemporaryDirectory(dir=HOME) as tmp:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        secret = secrets.token_hex(32)
+        staged = Path(tmp) / "bootstrap.sha256"
+        write(staged, sha(secret.encode()))
+        require_uninitialized()
+        staged.replace(HOME / "app/bootstrap.sha256")
+    show_setup_code(secret, kit)
+
+
+def show_launch_result(initialized, *, existing):
     missing = {"postgres", "app", "backup"} - running_services()
     check(not missing, "Some services stopped during startup. Run ./daybyday status and ./daybyday doctor.")
-    if not initialized:
+    if initialized is False:
+        if existing:
+            offer_setup_code()
         print("Create your vault with your saved setup code, a new passphrase and the contents of the kit's key file.")
         print("Save the MCP key when the app shows it. It reads only today's counts and has no automatic expiry.")
     print("Use ./daybyday status to check services and ./daybyday down to stop them.")
@@ -754,10 +825,12 @@ def guided_start():
         if hostname:
             print(f"Starting this release will reconnect the configured MCP tunnel at {hostname}.")
         print("A release can apply migrations. Verify a recent backup before upgrading an existing vault.")
+        if "app" in running:
+            print("If you lost your setup code, answer no to the restart to check the running app.")
         if running and not confirm("Publish this release and restart the running services?"):
             check("app" in running, "Services left unchanged. Run ./daybyday status to inspect them.")
             print("Keeping the running version.")
-            return show_launch_result(wait_for_tls(HOME))
+            return show_launch_result(wait_for_tls(HOME), existing=True)
         if not running:
             check(confirm("Publish and start this release?"), "Setup cancelled. No services started.")
     else:
@@ -782,7 +855,7 @@ def guided_start():
         input("Save the one-time setup code and fingerprints now. Press Return to start DayByDay. ")
         conf = load()
     print("Checking mounts, applying EF Core migrations and starting the production services...", flush=True)
-    show_launch_result(up(conf))
+    show_launch_result(up(conf), existing=existing)
 
 
 def main():
@@ -804,6 +877,10 @@ def main():
         retention.add_argument("--" + label, type=int, default=default)
     commands.add_parser("verify").add_argument("id", type=uuid.UUID)
     existing_kit = "Absolute path to the private recovery kit folder."
+    commands.add_parser("check-key", help="Verify the vault recovery key without displaying it.").add_argument(
+        "--kit", type=Path, required=True, help=existing_kit)
+    commands.add_parser("setup-code", help="Replace a lost setup code before creating your vault.").add_argument(
+        "--kit", type=Path, required=True, help=existing_kit)
     new_kit = ("Absolute path to a new or empty private folder for the recovery kit. "
                "It can be on the same disk as the installation.")
     commands.add_parser("rotate-key").add_argument("--kit", type=Path, required=True, help=existing_kit)
@@ -835,6 +912,11 @@ def main():
     if cmd == "restore":
         return recovery(args)
     conf = load(incomplete=cmd in ("status", "down") or (cmd == "tunnel" and args.action != "configure"))
+    if cmd == "check-key":
+        return check_recovery_key(args.kit)
+    if cmd == "setup-code":
+        require_uninitialized()
+        return offer_setup_code(args.kit)
     local_docker()
     if cmd == "tunnel":
         return tunnel(args)

@@ -24,6 +24,8 @@ From the checked-out repository, open a private terminal with recording disabled
 
 ### Host packages and Docker access
 
+Run `./setup.sh --prerequisites-only` to check and install host tools without preparing images or starting DayByDay. Use `./daybyday doctor` to check Docker Engine access and `./daybyday start` to run the guided installation with those tools. The [individual commands](../../README.md#individual-commands) let you run each operation separately.
+
 - On [Ubuntu](https://docs.docker.com/engine/install/ubuntu/) and [Debian](https://docs.docker.com/engine/install/debian/), the installer offers to install missing packages using APT. If Docker Engine is missing and Docker's package repository is unavailable, a separate prompt asks to add it. The installer checks the downloaded signing key against a pinned SHA-256 digest. If verification fails, check the official installation instructions before retrying. On Fedora the installer offers distribution packages through DNF.
 - On macOS, the installer can use [Homebrew](https://docs.brew.sh/Installation) to install Python, [OpenSSL 3](https://formulae.brew.sh/formula/openssl@3) and [Docker Desktop](https://formulae.brew.sh/cask/docker-desktop). If Homebrew is needed, install it when prompted. Complete Docker Desktop's first launch in the app. Both launchers look for Homebrew's OpenSSL without changing your shell profile.
 - If your package manager is unsupported, a plugin is missing or a tool is too old, follow [Prepare the machine](#prepare-the-machine) and rerun the installer. On Linux, if `docker info` fails with a permission error, review [Docker's post-installation instructions](https://docs.docker.com/engine/install/linux-postinstall/). Docker group membership grants root-level privileges. The installer leaves group membership unchanged. Never run DayByDay with sudo.
@@ -34,7 +36,25 @@ Use `./daybyday up` for ordinary startup after `./daybyday down`. Run `./setup.s
 
 If the installer finds configuration without its PostgreSQL volume, check `docker context show`. Docker Desktop and Docker Engine can use different local storage. Enter `INITIALIZE` only to finish a first installation that stopped before creating its database. If a vault already exists, switch back to the original local Docker context or [recover from a verified backup](recovery.md#move-to-another-machine-or-promote-a-backup).
 
-If the installer stops, check the reported step and run `./daybyday status` for a configured installation. See [upgrade and recovery](#upgrade-the-application) for migration failures. Preserve the original folders and volume. The setup code is shown only once.
+If the installer stops, check the reported step and run `./daybyday status` for a configured installation. See [upgrade and recovery](#upgrade-the-application) for migration failures. Preserve the original folders and volume.
+
+### Replace a lost setup code
+
+Each code is shown once. The app keeps only its SHA-256 digest. You can replace the code while the browser still shows **Create my vault**. Once the vault exists, use **Unlock** with your passphrase. A locked vault already has an owner.
+
+1. Locate the recovery kit you chose at installation. If you moved it, use its current location. If you accidentally deleted it, restore `key`, `identity`, `verify.pem` and `verify.sha256` together from Trash or a protected copy. Keep the folder private (`0700`) and each file private (`0600`). The installer never searches Trash or saves the kit path.
+2. In a private interactive terminal, run `./setup.sh`. When the app is running, answer **n** to **Publish this release and restart the running services?** to keep it running. If stopped, approve startup or run `./daybyday up` first to use the installed release.
+3. When setup confirms that the vault has no owner, answer **y** to **Generate a replacement setup code?** and enter the existing kit folder. Press Return to use the suggested path. Declining keeps the previous code.
+4. Save the replacement immediately. Enter it on [the setup page](https://localhost:7443/) along with the contents of `key` and a new passphrase. The previous code stops working as soon as the replacement succeeds.
+
+Both checks are also available independently. Substitute the current kit path if needed.
+
+```sh
+./daybyday check-key --kit "$HOME/DayByDay/kit"
+./daybyday setup-code --kit "$HOME/DayByDay/kit"
+```
+
+`check-key` works offline. It compares the decoded vault recovery key with this installation's digest without printing the key. It does not check the backup identity or replace a [restore drill](recovery.md#isolated-restore-drill). `setup-code` includes that key check and requires the running app over trusted local HTTPS. It confirms the vault is still uninitialized immediately before replacing the setup code digest. A missing or mismatched key, failed HTTPS check or existing owner stops replacement. The recovery key, backup files and database stay unchanged. If the new code is lost before registration, repeat this procedure.
 
 ## Prepare the machine
 
@@ -56,7 +76,7 @@ Run these commands from the project root in a private terminal with session reco
 
 The diagnostic command reports architecture, port availability and versions. After setup, it also checks the certificate, free space and backup folder mount. Setup generates a random installation ID and uses protected files to keep secrets out of arguments and `.env` files. Short-lived containers check that the backup worker can write a temporary marker and the app can read it through a read-only mount. **The services stay stopped until you run `./daybyday up`.**
 
-Running setup again preserves the configuration and does not display the setup code again. If the first run fails before displaying the code, preserve the folder and use fresh paths for a new installation.
+Running `./daybyday setup` again preserves the configuration. If the initial run created the configuration and kit but you missed the code, [replace the setup code](#replace-a-lost-setup-code).
 
 **Save the one-time setup code temporarily in your password manager.** Open the kit's `key` file in a trusted local viewer that keeps no history. Enter its contents in the web interface only when creating the vault. Reserve the `identity` file for recovery. Store the SHA-256 fingerprint of the backup verification key separately from the kit.
 
@@ -98,6 +118,8 @@ The `app` container starts [DayByDay.Operations.Worker.Business.Watchdog](../../
 | --- | --- |
 | `./daybyday doctor` | Checks local conditions without reading business records. An occupied port is normal while the app runs. |
 | `./daybyday status` | Lists services and the last local restore drill. When the app runs, it shows the browser URL, identifies the hosted workers and checks local MCP. When PostgreSQL runs, it lists up to five recent backup requests. |
+| `./daybyday check-key --kit "$HOME/DayByDay/kit"` | Checks the recovery key against this installation offline. |
+| `./daybyday setup-code --kit "$HOME/DayByDay/kit"` | [Replaces the one-time code](#replace-a-lost-setup-code) after confirmation, only before registration. |
 | `./daybyday lock` | Queues a lock for the host to process at its next check. You can also use the lock button in the web interface. |
 | `./daybyday backup` | [Queues a backup](recovery.md#create-and-verify-a-backup) and returns its ID. Requires an existing vault, PostgreSQL and the backup worker. The app can be stopped. |
 | `./daybyday down` | Removes the project's containers and networks while preserving its volume and backups. |

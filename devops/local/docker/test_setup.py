@@ -41,11 +41,11 @@ class LauncherTests(unittest.TestCase):
         executable(self.bin / "sudo", blocked)
         executable(self.bin / "brew", 'if [ "$1" = --prefix ]; then echo "$HOME/brew"; exit 0; fi\n' + blocked)
 
-    def launch(self, answer=b"n\n"):
+    def launch(self, *args, answer=b"n\n"):
         master, slave = os.openpty()
         try:
             os.write(master, answer)
-            result = subprocess.run([self.launcher], cwd=self.home, env=self.env, timeout=5,
+            result = subprocess.run([self.launcher, *args], cwd=self.home, env=self.env, timeout=5,
                                     stdin=slave, stdout=slave, stderr=slave)
             os.set_blocking(master, False)
             output = os.read(master, 8192).decode()
@@ -60,8 +60,32 @@ class LauncherTests(unittest.TestCase):
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("setup.sh", result.stdout)
+        self.assertIn("--prerequisites-only", result.stdout)
         for name in ("probes", "changes"):
             self.assertFalse((self.home / name).exists())
+
+    def test_prerequisites_only_checks_plugins_without_launching_daybyday(self):
+        status, output = self.launch("--prerequisites-only")
+        self.assertEqual(status, 0, output)
+        self.assertIn("Host tools are ready", output)
+        self.assertNotIn("daybyday start", output)
+        self.assertEqual((self.home / "probes").read_text().splitlines(),
+                         ["docker compose version", "docker buildx version"])
+
+    def test_prerequisites_only_stops_when_a_package_is_declined(self):
+        self.env.update(SYSTEM="Darwin", CPU="arm64")
+        executable(self.bin / "openssl", "echo LibreSSL 3.3.6")
+        status, output = self.launch("--prerequisites-only", answer=b"n\n")
+        self.assertNotEqual(status, 0, output)
+        self.assertIn("Install openssl@3 with Homebrew?", output)
+        self.assertIn("Setup cancelled", output)
+        self.assertNotIn("daybyday start", output)
+
+    def test_prerequisites_only_rejects_extra_arguments_before_tool_checks(self):
+        status, output = self.launch("--prerequisites-only", "start")
+        self.assertNotEqual(status, 0, output)
+        self.assertIn("--help", output)
+        self.assertFalse((self.home / "probes").exists())
 
     def test_linux_starts_from_another_directory(self):
         status, output = self.launch()
@@ -100,7 +124,7 @@ class LauncherTests(unittest.TestCase):
                 *) exit 1 ;;
             esac
         """)
-        status, output = self.launch(b"y\n")
+        status, output = self.launch(answer=b"y\n")
         self.assertEqual(status, 0, output)
         self.assertIn("daybyday start", output)
         self.assertEqual((self.home / "packages").read_text().splitlines(),
@@ -118,7 +142,7 @@ class LauncherTests(unittest.TestCase):
                 *) exit 1 ;;
             esac
         """)
-        status, output = self.launch(b"y\n")
+        status, output = self.launch(answer=b"y\n")
         self.assertEqual(status, 0, output)
         self.assertIn("OpenSSL 3.5.0", output)
 

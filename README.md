@@ -1,34 +1,69 @@
 # DayByDay
 
-DayByDay is a local personal organizer for Linux and macOS. Tasks, events, notes and routines work without an external account. The web interface and API share a .NET host. Docker Compose also runs PostgreSQL and an encrypted backup service.
+DayByDay is a local personal organizer for Linux and macOS. Tasks, events, notes and routines work without an external account.
 
-**Validation is ongoing.** Native PostgreSQL and Docker Desktop have been tested on Linux. Check the [verification record](docs/verification.md) and rehearse recovery before entering personal data. External provider integrations are optional command-line tools.
+[First installation](#first-installation) · [Create my vault](#create-my-vault) · [Lost setup code](#lost-setup-code) · [Individual commands](#individual-commands)
 
-[Local MCP](docs/integrations/mcp.md) starts automatically with the app at `https://localhost:7443/api/mcp`. Clients need a valid key and an unlocked vault. An optional [Cloudflare Tunnel](docs/integrations/cloudflare-tunnel.md) can publish only `POST /api/mcp` on your own domain. Cloudflare can see the MCP key and content in transit. The web interface, key management and vault unlock stay local.
+**Already running?** Open **[https://localhost:7443/](https://localhost:7443/)**. Use HTTPS and the hostname `localhost`. Docker's IP address will fail the local access checks.
 
-## Quick start
+## First installation
 
-From the checkout root on Linux or macOS, run the [production installer](docs/operations/README.md#guided-production-installation) as your own user in a private terminal. The first run needs internet access.
+From the repository root, run the [guided installer](docs/operations/README.md#guided-production-installation) as your own user in a private terminal. The first run needs internet access.
 
 ```sh
 ./setup.sh
 ```
 
-The installer checks host tools, restores dependencies, publishes the .NET backend in Release and packages the production frontend. Docker runs PostgreSQL, the app and the encrypted backup worker. The app starts the Watchdog and routine scheduler automatically. No host .NET SDK or Node.js installation is required.
+1. Approve any missing host tools. Choose separate private folders for your recovery kit and encrypted backups. Both can be on this computer.
+2. Save the **setup code** and fingerprints before pressing Return. [Configure browser trust](docs/operations/README.md#trust-https) using the certificate fingerprint.
+3. Wait for the HTTPS check, then open [https://localhost:7443/](https://localhost:7443/). Setup has already started the services.
 
-Choose separate private folders for the recovery kit and backups. Both can be on this computer. Save the one-time setup code and fingerprints. [Configure browser trust](docs/operations/README.md#trust-https) and open [https://localhost:7443/](https://localhost:7443/) to **create your vault before requesting a backup**. The web app requires HTTPS and the hostname `localhost`.
+Setup restores dependencies, publishes .NET in Release, packages the production frontend and applies EF Core migrations. Docker runs PostgreSQL, the app and the encrypted backup worker. The app hosts the Watchdog, routine scheduler and [local MCP](docs/integrations/mcp.md). You do not need a host .NET SDK or Node.js.
 
-Creating a vault automatically issues a read-only MCP key for today's counts. **Save it when shown.** It has no automatic expiry. Replace or revoke it in **Settings → MCP access**.
+## Create my vault
 
-Enter a sample task. In **Routines**, choose **Simulate** and check **Runs**.
+| Field | What to enter |
+|---|---|
+| **Setup code** | The 64 characters printed immediately below “Save this one-time setup code temporarily in your password manager.” [Lost it?](#lost-setup-code) |
+| **Vault recovery key** | The full line inside the file named `key` in your recovery kit. The default path is `~/DayByDay/kit/key`. Open it in a private local viewer. Never enter `identity` in the browser. |
+| **Passphrase** | Choose a unique phrase of 16–256 characters with at least six distinct characters. Use a different phrase from your computer password. |
+| **Repeat passphrase** | Enter the same phrase again. |
+
+Select **Create and open**. Discard the setup code. **Save the MCP key when shown.** It reads today's counts until replaced or revoked under **Settings → MCP access**. The vault must be unlocked for MCP access. [Remote access through Cloudflare Tunnel](docs/integrations/cloudflare-tunnel.md) is optional and exposes only MCP.
+
+## Lost setup code
+
+**Before creating the vault**, run `./setup.sh` again. If the app is running, answer **n** to restarting, then **y** to generating a replacement code. Select the original kit folder. The installer checks the recovery key and displays a new code once. The previous code stops working.
+
+For the same operation on a running app without the installer, use the following command. Substitute your kit folder if you moved it.
 
 ```sh
-./daybyday status
-./daybyday backup
-./daybyday lock
+./daybyday setup-code --kit "$HOME/DayByDay/kit"
 ```
 
-Wait for the backup to finish and complete a [recovery drill](docs/operations/recovery.md). Use `./daybyday down` to stop the services and `./daybyday up` to start the installed release again.
+**Missing `key`?** [Restore the original kit](docs/operations/README.md#replace-a-lost-setup-code) first. Replacing a setup code cannot recreate a recovery key. **Already created the vault?** Unlock it with your passphrase.
+
+## Individual commands
+
+These are independent operations. Run only the one you need. The examples use the default folders.
+
+| Goal | Command |
+|---|---|
+| Check or install host tools only | `./setup.sh --prerequisites-only` |
+| Check Docker, storage, port and certificates | `./daybyday doctor` |
+| Run guided setup with the host tools already installed | `./daybyday start` |
+| Prepare a new installation and leave it stopped | `./daybyday setup --kit "$HOME/DayByDay/kit" --backups "$HOME/DayByDay/backups"` |
+| Build Release images without starting services | `./daybyday build` |
+| Apply EF migrations and grants with the app and backup worker stopped | `./daybyday migrate` |
+| Start the installed release, including migrations | `./daybyday up` |
+| Find the web address and check services and MCP | `./daybyday status` |
+| Verify the vault recovery key offline without displaying it | `./daybyday check-key --kit "$HOME/DayByDay/kit"` |
+| Replace a lost setup code before vault creation | `./daybyday setup-code --kit "$HOME/DayByDay/kit"` |
+| Lock the vault | `./daybyday lock` |
+| Queue a backup after vault creation | `./daybyday backup` |
+| Stop services while preserving the installation | `./daybyday down` |
+
+See [updates and TLS renewal](docs/operations/README.md#maintenance-incidents-and-removal), [backup verification and recovery](docs/operations/recovery.md) and [tunnel commands](docs/integrations/cloudflare-tunnel.md). Review [tested environments](docs/verification.md) and rehearse recovery before entering personal data.
 
 ## Working on DayByDay
 

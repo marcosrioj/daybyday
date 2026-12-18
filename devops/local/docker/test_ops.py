@@ -91,6 +91,124 @@ class InfrastructureTests(unittest.TestCase):
         self.assertEqual(cli.read(kit / "key"), b"existing")
         self.assertEqual(list(self.base.iterdir()), [kit])
 
+    def setup_code_fixture(self):
+        home = self.base / "installation"
+        kit = self.base / "moved kit"
+        (home / "app").mkdir(parents=True)
+        kit.mkdir()
+        cli.write(home / "config.json", "{}")
+        cli.write(kit / "key", base64.b64encode(b"k" * 32))
+        cli.write(home / "app/recovery.sha256", cli.sha(b"k" * 32))
+        digest = home / "app/bootstrap.sha256"
+        cli.write(digest, cli.sha(b"previous"))
+        return home, kit, digest
+
+    def test_guided_setup_reissues_only_for_an_unfinished_repeat_installation(self):
+        home, kit, digest = self.setup_code_fixture()
+        running = {"app", "postgres", "backup"}
+        with (patch.object(cli, "HOME", home), patch.object(cli, "running_services", return_value=running),
+              patch.object(cli, "require_uninitialized") as recheck, patch("builtins.print") as output,
+              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
+              patch("builtins.input", side_effect=["", "y", str(kit)]) as prompt):
+            cli.show_launch_result(True, existing=True)
+            cli.show_launch_result(False, existing=False)
+            prompt.assert_not_called()
+            cli.show_launch_result(False, existing=True)
+            self.assertEqual(cli.read(digest).decode(), cli.sha(b"previous"))
+            recheck.assert_not_called()
+            cli.show_launch_result(False, existing=True)
+            recheck.assert_called_once()
+            self.assertEqual(prompt.call_count, 3)
+            codes = [str(item.args[0]) for item in output.call_args_list if len(str(item.args[0])) == 64]
+            self.assertEqual(len(codes), 1)
+            self.assertRegex(codes[0], r"^[0-9a-f]{64}$")
+            self.assertEqual(cli.read(digest).decode(), cli.sha(codes[0].encode()))
+            self.assertNotIn(cli.read(kit / "key").decode(), str(output.call_args_list))
+            self.assertFalse(any(codes[0].encode() in p.read_bytes() for p in home.rglob("*") if p.is_file()))
+
+    def test_check_key_is_offline_and_rejects_missing_mismatched_and_unsafe_files(self):
+        home, kit, digest = self.setup_code_fixture()
+        key = kit / "key"
+        with (patch.object(cli, "HOME", home), patch.object(cli, "load"), patch("builtins.print") as output,
+              patch.object(sys, "argv", ["daybyday", "check-key", "--kit", str(kit)]),
+              patch.object(cli, "local_docker") as docker, patch.object(cli, "session_initialized") as session):
+            cli.main()
+            self.assertIn("Verified", str(output.call_args_list))
+            self.assertNotIn(cli.read(key).decode(), str(output.call_args_list))
+            key.write_bytes(base64.b64encode(b"x" * 32))
+            with self.assertRaisesRegex(SystemExit, "does not match"):
+                cli.main()
+            key.write_bytes(b"invalid!")
+            with self.assertRaisesRegex(SystemExit, "Invalid recovery key"):
+                cli.main()
+            key.chmod(0o644)
+            with self.assertRaisesRegex(SystemExit, "private file"):
+                cli.main()
+            key.rename(kit / "other")
+            with self.assertRaisesRegex(SystemExit, "Restore the original"):
+                cli.main()
+            key.symlink_to(kit / "other")
+            with self.assertRaisesRegex(SystemExit, "private file"):
+                cli.main()
+            docker.assert_not_called()
+            session.assert_not_called()
+            self.assertEqual(cli.read(digest).decode(), cli.sha(b"previous"))
+
+    def test_setup_code_requires_trusted_uninitialized_host_before_and_after_confirmation(self):
+        home, kit, digest = self.setup_code_fixture()
+        original = cli.read(digest)
+        with (patch.object(cli, "HOME", home), patch.object(cli, "load"), patch("builtins.print") as output,
+              patch.object(sys, "argv", ["daybyday", "setup-code", "--kit", str(kit)]),
+              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
+              patch("builtins.input", return_value="y") as prompt,
+              patch.object(cli.ssl, "create_default_context") as tls, patch.object(cli, "session_initialized") as state):
+            for result in (True, None, cli.ssl.SSLCertVerificationError(), ValueError()):
+                state.side_effect = [result]
+                with self.subTest(result=result), self.assertRaises(SystemExit):
+                    cli.main()
+            prompt.assert_not_called()
+            for result in (True, OSError()):
+                state.side_effect = [False, result]
+                with self.subTest(result=result), self.assertRaises(SystemExit):
+                    cli.main()
+            self.assertEqual(cli.read(digest), original)
+            self.assertNotIn("password manager", str(output.call_args_list))
+            state.side_effect = [False, False]
+            cli.main()
+            tls.assert_called_with(cafile=str(home / "app/ca.crt"))
+            self.assertNotEqual(cli.read(digest), original)
+            self.assertIn("password manager", str(output.call_args_list))
+
+    def test_setup_code_refuses_redirects_and_preserves_original_on_failure(self):
+        home, kit, digest = self.setup_code_fixture()
+        original = cli.read(digest)
+        with (patch.object(cli, "HOME", home), patch.object(sys.stdin, "isatty", return_value=True),
+              patch.object(sys.stdout, "isatty", return_value=False) as tty, patch("builtins.print") as output,
+              patch.object(cli, "require_uninitialized"), patch("builtins.input", return_value="y") as prompt):
+            with self.assertRaisesRegex(SystemExit, "interactive"):
+                cli.offer_setup_code(kit)
+            prompt.assert_not_called()
+            tty.return_value = True
+            with patch.object(Path, "replace", side_effect=OSError()), self.assertRaises(OSError):
+                cli.offer_setup_code(kit)
+            with self.assertRaisesRegex(SystemExit, "Recovery key missing"):
+                cli.offer_setup_code(self.base / "missing")
+            self.assertEqual(cli.read(digest), original)
+            self.assertNotIn("password manager", str(output.call_args_list))
+            self.assertEqual(set(home.iterdir()), {home / "config.json", home / "app"})
+
+    def test_setup_code_does_not_treat_an_invalid_session_as_an_empty_vault(self):
+        with (patch.object(cli, "HOME", self.base), patch.object(cli.ssl, "create_default_context"),
+              patch.object(cli.http.client, "HTTPSConnection") as connection):
+            for status, body in ((302, b'{"initialized":false}'), (200, b'{}'), (200, b'{"initialized":0}'),
+                                 (200, b'{"initialized":"false"}'), (200, b'null'), (200, b'invalid')):
+                response = Mock(status=status)
+                response.read.return_value = body
+                connection.return_value.getresponse.return_value = response
+                with self.subTest(status=status, body=body), self.assertRaisesRegex(SystemExit, "Could not verify"):
+                    cli.require_uninitialized()
+                connection.return_value.close.assert_called()
+
     def test_guided_setup_retries_invalid_paths_and_intervals(self):
         kit = self.base / "local kit"
         backups = self.base / "daily copies"
