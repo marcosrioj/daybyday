@@ -4,7 +4,13 @@ A restore drill proves you can open encrypted records in a separate installation
 
 ## Create and verify a backup
 
-1. Once you have registered the owner, request a backup in the web interface or run `./daybyday backup`. Keep the UUID. It confirms that the request entered the queue. The file may still be pending.
+Run `./daybyday status` first. The CLI requires PostgreSQL and the backup worker to be running. It leaves service startup under your control.
+
+- After `setup` or `down`, run `./daybyday up`. On first use, [trust the local CA and create your vault](README.md#trust-https) at [https://localhost:7443](https://localhost:7443). The queue stays empty until the vault exists.
+- If a required service is missing while the app or worker is running, check for active work before restarting with `./daybyday down` followed by `./daybyday up`. If only the app is stopped, you can still request a backup of an existing vault.
+- If the CLI cannot confirm a request, check `./daybyday status` for a recent request before retrying to avoid duplicates.
+
+1. Request a backup in the web interface or run `./daybyday backup`. Keep the UUID. It confirms that the request entered the queue. The file may still be pending.
 2. Run `./daybyday status` and wait for `completed`. The worker checks requests every ten seconds and looks up the last successful backup. Automatic backups run every six hours by default. Setup accepts intervals from 1 to 168 hours. After downtime, one backup covers a missed interval. A failed automatic backup normally delays the next attempt by about ten minutes. PostgreSQL holds the queue state. An exclusive directory lock serializes backup cycles. After an interruption in `running` state, the worker can count the request as successful only if a valid pair has already been published.
 3. Look for `UUID.age` and `UUID.json` in the configured backup folder. Replace the sample UUID below with your own. This ID is public and can appear in shell history. Never put secrets in command arguments.
 

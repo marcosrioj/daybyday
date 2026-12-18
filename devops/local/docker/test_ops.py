@@ -377,6 +377,45 @@ class InfrastructureTests(unittest.TestCase):
             backup.main(["permissions"])
             run.assert_called_once_with("psql", "-Xqw", "-v", "ON_ERROR_STOP=1", "-f", "/opt/day/permissions.sql")
 
+    def test_backup_requires_database_and_worker_before_requesting(self):
+        for running, missing, hint in (
+            (b"", "PostgreSQL and the backup worker", "./daybyday up"),
+            (b"postgres\n", "backup worker", "./daybyday up"),
+            (b"app\npostgres\n", "backup worker", "./daybyday down"),
+            (b"backup\n", "PostgreSQL", "./daybyday down"),
+        ):
+            with self.subTest(running=running), patch.object(cli, "compose", return_value=running) as compose:
+                with self.assertRaises(SystemExit) as error:
+                    cli.request_backup()
+                self.assertIn(missing, str(error.exception))
+                self.assertIn(hint, str(error.exception))
+                self.assertEqual([call.args[0] for call in compose.call_args_list], ["ps"])
+
+    def test_backup_returns_only_the_id_with_app_stopped(self):
+        identifier = str(uuid.uuid4())
+        with (patch.object(cli, "compose", side_effect=[b"backup\npostgres\n", identifier.encode() + b"\n"]) as compose,
+              patch("builtins.print") as output):
+            cli.request_backup()
+        self.assertEqual(compose.call_args.args[-2:], ("backup", "request"))
+        output.assert_called_once_with(identifier)
+
+    def test_backup_distinguishes_missing_vault_from_unconfirmed_request(self):
+        running = b"postgres\napp\nbackup\n"
+        failure = cli.sp.CalledProcessError(1, ["docker"], stderr=b"private details")
+        for responses, hint in (
+            ([failure], "Docker"),
+            ([running, b"\n"], "create your vault"),
+            ([running, failure], "./daybyday status"),
+            ([running, b"private details"], "./daybyday status"),
+        ):
+            with (self.subTest(hint=hint), patch.object(cli, "compose", side_effect=responses),
+                  patch("builtins.print") as output):
+                with self.assertRaises(SystemExit) as error:
+                    cli.request_backup()
+                self.assertIn(hint, str(error.exception))
+                self.assertNotIn("private details", str(error.exception))
+                output.assert_not_called()
+
     def test_backup_excludes_all_schema_markers_and_ef_histories(self):
         for schema in ("security", "planning", "automation", "operations"):
             self.assertIn(f"{schema}.migrations", backup.EXCLUDE)

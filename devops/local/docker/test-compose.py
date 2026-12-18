@@ -98,10 +98,21 @@ def main():
         def run(*args, capture=False):
             return cli.call(cli.REPO / "daybyday", *args, capture=capture)
 
+        def expect_backup_blocked(hint):
+            try:
+                cli.call(cli.REPO / "daybyday", "backup", capture=True, stderr=subprocess.PIPE)
+            except subprocess.CalledProcessError as error:
+                cli.check(not error.stdout and hint in error.stderr and b"operation_failed" not in error.stderr,
+                          "Expected an actionable backup message without a request ID.")
+            else:
+                raise AssertionError("Backup accepted before the installation was ready.")
+
         try:
             run("setup")
             run("doctor")
+            expect_backup_blocked(b"./daybyday up")
             run("migrate")
+            expect_backup_blocked(b"backup worker")
             run("up")
             for command in ("migrate", "up"):
                 try:
@@ -113,6 +124,9 @@ def main():
             binding = cli.compose("port", "app", "8443", capture=True).decode().strip()
             cli.check(binding == "127.0.0.1:7443", "The port was published on an unexpected interface.")
             cli.check(not owner.wait()["initialized"], "The installation was already initialized.")
+            expect_backup_blocked(b"create your vault")
+            cli.check(not cli.compose("run", "--rm", "--no-deps", "-T", "backup", "status",
+                                      capture=True).strip(), "Backup queued without an owner.")
             owner.request("session/setup", dict(bootstrap=proof, passphrase=phrase,
                                                 recoveryKey=cli.read(kit / "key").decode()))
             owner.request("planning/tasks", dict(id=str(uuid.uuid4()), title=title))
@@ -132,6 +146,7 @@ def main():
             else:
                 raise AssertionError("Manual lock did not revoke session")
             run("down")
+            expect_backup_blocked(b"./daybyday up")
             run("up")
             cli.check(not owner.wait()["unlocked"], "The session survived a restart.")
             owner.request("session/unlock", dict(passphrase=phrase))

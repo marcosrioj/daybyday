@@ -26,7 +26,7 @@ Run these commands from the project root in a private terminal with session reco
 ./daybyday setup --kit "$HOME/DayByDay/kit" --backups "$HOME/DayByDay/backups" --hours 6
 ```
 
-The diagnostic command reports architecture, port availability and versions. After setup, it also checks the certificate, free space and backup folder mount. Setup generates a random installation ID and uses protected files to keep secrets out of arguments and `.env` files. The backup service writes a temporary marker. The app must be able to read it through a read-only mount.
+The diagnostic command reports architecture, port availability and versions. After setup, it also checks the certificate, free space and backup folder mount. Setup generates a random installation ID and uses protected files to keep secrets out of arguments and `.env` files. Short-lived containers check that the backup worker can write a temporary marker and the app can read it through a read-only mount. **The services stay stopped until you run `./daybyday up`.**
 
 Running setup again preserves the configuration and does not display the setup code again. If the first run fails before displaying the code, preserve the folder and use fresh paths for a new installation.
 
@@ -57,7 +57,7 @@ Open [https://localhost:7443](https://localhost:7443). On the initial screen, en
 | `./daybyday doctor` | Checks local conditions without reading business records. An occupied port is normal while the app runs. |
 | `./daybyday status` | Shows the services and last local restore drill. When the database is running, it lists up to five recent backup requests. |
 | `./daybyday lock` | Queues a lock for the host to process at its next check. You can also use the lock button in the web interface. |
-| `./daybyday backup` | Queues a request and returns its ID. If only the app has stopped, the backup worker continues processing. |
+| `./daybyday backup` | [Queues a backup](recovery.md#create-and-verify-a-backup) and returns its ID. Requires an existing vault, PostgreSQL and the backup worker. The app can be stopped. |
 | `./daybyday down` | Removes the project's containers and networks while preserving its volume and backups. |
 
 Closing the browser leaves the services and lock timers running. Compose uses `unless-stopped`. Docker Desktop can start when you sign in if you enable that setting. The CLI leaves system startup settings unchanged. After sleep, the backup worker checks the last successful backup and catches up on a missed interval. Nothing runs while Docker or the machine is off.

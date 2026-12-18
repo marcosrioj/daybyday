@@ -17,7 +17,13 @@ Set `--kit` to the absolute path of a private, new or empty folder. You can keep
 ./daybyday setup --kit "$HOME/DayByDay/kit" --backups "$HOME/DayByDay/backups"
 ```
 
-Save the one-time setup code and verify the fingerprint. [Trust the local CA](docs/operations/README.md#trust-https), run `./daybyday up` and open [localhost](https://localhost:7443). Create the vault and enter a sample task. In **Routines**, choose **Simulate** and check **Runs**.
+Save the one-time setup code and verify the fingerprint. [Trust the local CA](docs/operations/README.md#trust-https), then start the services.
+
+```sh
+./daybyday up
+```
+
+Open [localhost](https://localhost:7443) and **create your vault before requesting a backup**. Enter a sample task. In **Routines**, choose **Simulate** and check **Runs**.
 
 ```sh
 ./daybyday status

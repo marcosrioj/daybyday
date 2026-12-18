@@ -279,6 +279,7 @@ def setup(args):
     print(HOME / "app/ca.crt")
     print(openssl("x509", "-in", HOME / "app/ca.crt", "-fingerprint", "-sha256", "-noout").decode())
     check_mount()
+    print("After trusting the local CA, run ./daybyday up and create your vault at https://localhost:7443.")
 
 
 def build():
@@ -429,6 +430,30 @@ def doctor():
         compose("--profile", "tools", "config", "-q")
         check_mount()
         print("Verified the private mount and read-only access for the app.")
+
+
+def request_backup():
+    try:
+        running = set(compose("ps", "--status", "running", "--services", "postgres", "backup", "app",
+                              capture=True, stderr=sp.DEVNULL).split())
+    except sp.CalledProcessError:
+        raise SystemExit("Could not check backup services. Check Docker and run ./daybyday status.") from None
+
+    missing = [name for service, name in ((b"postgres", "PostgreSQL"), (b"backup", "the backup worker"))
+               if service not in running]
+    if missing:
+        start = "./daybyday down then ./daybyday up" if running & {b"app", b"backup"} else "./daybyday up"
+        raise SystemExit(f"Backup requires {' and '.join(missing)} to be running. Run {start}. "
+                         "On first use, create your vault at https://localhost:7443 before retrying.")
+
+    try:
+        result = compose("run", "--rm", "--no-deps", "-T", "backup", "request",
+                         capture=True, stderr=sp.DEVNULL).strip()
+        check(result, "Open https://localhost:7443 and create your vault before requesting a backup.")
+        print(str(uuid.UUID(result.decode("ascii"))))
+    except (sp.CalledProcessError, ValueError):
+        raise SystemExit("Could not confirm the backup request. Check PostgreSQL and recent requests "
+                         "with ./daybyday status before retrying.") from None
 
 
 def migrate():
@@ -652,7 +677,7 @@ def main():
     elif cmd == "verify":
         compose("run", "--rm", "--no-deps", "-T", "backup", "verify", str(args.id))
     elif cmd == "backup":
-        compose("run", "--rm", "--no-deps", "-T", "backup", "request")
+        request_backup()
 
 
 if __name__ == "__main__":

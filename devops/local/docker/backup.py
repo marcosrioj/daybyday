@@ -319,7 +319,9 @@ def main(argv):
                 process(identifier, True)
                 print(identifier)
         elif cmd == "request":
-            print(sql("insert into operations.backups(id) values(gen_random_uuid()) returning id"))
+            # An empty result tells the CLI that the owner has not created the vault yet.
+            print(sql("""insert into operations.backups(id) select gen_random_uuid()
+                         where exists(select from security.owner) returning id"""))
         elif cmd == "lock":
             sql("insert into operations.locks default values")
         elif cmd == "tick":
