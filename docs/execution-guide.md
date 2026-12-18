@@ -13,7 +13,7 @@ Use every row that applies. Read the linked guides before editing that part of t
 | Solution layout, data model, migrations or tooling | [Migration tool](backend/tools/migration-tool.md), [recovery](operations/recovery.md), [keys](security/README.md) | Project and namespace alignment, model drift in all four contexts, generated SQL, deployment grants, fresh install, upgrade, repeat run and restore |
 | Frontend | [Frontend conventions](frontend/README.md), [visual review](frontend/visual.md), [API contracts](backend/README.md) | Lint, types, English locale, Vitest, build, Playwright and affected live flows |
 | Authentication or data protection | [Threat model](security/daybyday-threat-model.md), [security](security/README.md), [WebAuthn](security/webauthn.md) | Rejection paths, session isolation, secret handling and recovery |
-| Docker, installation or backup | [Operations](operations/README.md), [recovery](operations/recovery.md), [CI](quality/ci.md) | Python tests, disposable native and Compose drills |
+| Docker, installation or backup | [Operations](operations/README.md), [recovery](operations/recovery.md), [local verification](quality/local-verification.md) | Python tests, disposable native and Compose drills |
 | Providers or MCP | [Integration guides in the index](README.md), [MCP](integrations/mcp.md), [optional Cloudflare Tunnel](integrations/cloudflare-tunnel.md), [security](security/README.md) | Provider-specific synthetic tests, consent, scoped discovery and calls, concurrent key changes, route isolation, vault locking and revocation |
 | Documentation or review | [References](architecture/reference-map.md), [status](implementation-status.md), [verification](verification.md), [remaining work](future/README.md) | Commands, file and heading links, English, claims and limitations |
 
@@ -27,7 +27,7 @@ Use every row that applies. Read the linked guides before editing that part of t
 
 ## Local checks
 
-Use the SDK pinned by `global.json`, Node 24.15.0, Python 3.10+ and the checked-in locks. The first restore needs network access.
+Run all checks on a local development machine. Use the SDK pinned by `global.json`, Node 24.15.0, Python 3.10+ and the checked-in locks. The first restore needs network access.
 
 ```sh
 git status -sb
@@ -58,7 +58,7 @@ git diff --check
 
 ## Disposable native integration
 
-On Linux, use a non-root account. Put PostgreSQL 19.0 tools (initdb, pg_ctl, psql, createdb, pg_dump and pg_restore), age and age-keygen 1.4.0, OpenSSL 3, curl, Python 3 and NSS certutil on PATH. The [workflow](../.github/workflows/verify.yml) includes the build steps and checksums. Use free ports 7443, 8081 and 55439. Stop only known test instances.
+On Linux, use a non-root account. Put PostgreSQL 19.0 tools (initdb, pg_ctl, psql, createdb, pg_dump and pg_restore), age and age-keygen 1.4.0, OpenSSL 3, curl, Python 3 and NSS certutil on PATH. See the [local tool checksums](quality/local-verification.md#linux-tool-checksums). Use free ports 7443, 8081 and 55439. Stop only known test instances.
 
 ```sh
 ASPNETCORE_WEBROOT="$PWD/apps/web/dist" DAY_BROWSER_TEST="$PWD/apps/web/live.sh" tests/native.sh
@@ -70,6 +70,6 @@ Run `tests/native.sh` without the two variables for REST, MCP, migration and rec
 
 ## Disposable Compose drill
 
-With Docker running and port 7443 free, run `python3 -B devops/local/docker/test-compose.py` on a test machine. The script creates and removes its own random project and temporary volume. See [CI](quality/ci.md) for pull request checks, longer drills and scanning. Never publish artifacts containing private data, production diagnostics or keys.
+With Docker running and port 7443 free, run `python3 -B devops/local/docker/test-compose.py` on a test machine. The script creates and removes its own random project and temporary volume. See [local verification](quality/local-verification.md) for additional checks and scanning. Never publish artifacts containing private data, production diagnostics or keys.
 
 For tunnel changes, run the [CLI and Compose configuration tests](../devops/local/docker/test_ops.py) and the native checks. Verify that only the exact MCP POST succeeds with a valid key. Exercise the disabled configuration, rejected routes, host and protocol checks, lock and revocation. Keep real Cloudflare tokens and public routes out of automated tests. Record connector readiness, local tests and any separately authorized public check as distinct results.

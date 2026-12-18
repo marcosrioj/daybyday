@@ -47,7 +47,7 @@ npx --no-install playwright install chromium firefox webkit
 npm run e2e
 ```
 
-The locale check verifies the initial HTML language, the formatter locale and the absence of the old language selection code. Review new copy manually. The browser tests start a loopback preview and intercept API requests with synthetic data. Use the HTTPS installation for daily work. Browser binaries require compatible system libraries. The Linux workflow installs these dependencies on a disposable runner.
+The locale check verifies the initial HTML language, the formatter locale and the absence of the old language selection code. Review new copy manually. The browser tests start a loopback preview and intercept API requests with synthetic data. Use the HTTPS installation for daily work. Browser binaries require compatible system libraries. On Linux, review missing system libraries locally with `npx --no-install playwright install-deps --dry-run chromium firefox webkit` from `apps/web`.
 
 For the real host test, follow the [native test prerequisites](../execution-guide.md). Build the backend in Release and the frontend in production mode. Run the following command from the repository root.
 

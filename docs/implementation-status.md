@@ -2,7 +2,7 @@
 
 Work began on December 17, 2026 from a clean `main` at `429ce62`. The test setup used one local owner and a fresh installation, with no personal data or live test accounts.
 
-1. Review references and risks. Pin tools and establish the solution, installation, migrations and CI.
+1. Review references and risks. Pin tools and establish the solution, installation, migrations and local checks.
 2. Use a synthetic sentinel to test creation, locking, capture, restart, reading and isolated recovery.
 3. Connect tasks, the calendar, history, routines, approval, cancellation and change notifications.
 4. Keep provider access behind explicit consent. Test provider contracts and exercise MCP over HTTP.
@@ -14,7 +14,7 @@ Check the [verification record](verification.md) for actual activation and test 
 
 | Stage | Local result | Follow-up |
 |---|---|---|
-| 1 | [References](architecture/reference-map.md), [threat model](security/daybyday-threat-model.md), solution, CI and Compose in place | Run CI when the owner publishes the code. |
+| 1 | [References](architecture/reference-map.md), [threat model](security/daybyday-threat-model.md), solution and Compose in place | Run the relevant [local checks](quality/local-verification.md) before publishing changes. |
 | 2 | Native PostgreSQL 19 and TLS on Linux. Verified backup, rotation with rollback and a recovered session in a new database. Restore on Docker Desktop for Linux after relocating the kit folder. | Repeat on Mac and test rotation inside containers. |
 | 3 | Verified the daily planning workflow, calendar and notes, three templates, persistent execution, proposals and approval. | Extend rules and scheduling according to the [backlog](future/README.md). |
 | 4 | CLI adapters with synthetic contracts, [scoped MCP access](integrations/mcp.md) and optional [Cloudflare Tunnel configuration](integrations/cloudflare-tunnel.md). No external provider or public route enabled. | Check client compatibility, account linking from the web interface and consent with authorized test accounts. |

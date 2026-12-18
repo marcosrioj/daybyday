@@ -12,6 +12,7 @@ Read these guides in order before planning changes, editing files or running pro
 
 ## Repository rules
 
+- Run builds, tests and security checks locally. Do not create, trigger or use GitHub Actions workflows. Follow the [local verification guide](docs/quality/local-verification.md).
 - Write in English throughout the repository, including documentation, code, comments, UI copy, sample data, prompts, test fixtures, screenshots, commit messages and handoffs. The web interface uses Canadian English. Preserve user content and external protocol values.
 - This is a local application for one owner. Keep tenant discovery, tenant IDs and multi-database routing out of the design. Treat credentials, vault contents, kit material, logs and backups as private. Use disposable data for tests.
 - Keep HTTP, workers and notifications thin. Use one service dispatch per action, simple write results, bounded read projections, UTC instants and feature-owned contracts. Derive each project name from DayByDay, the ordered solution folders and the project name. Match the project directory, .csproj filename, assembly and root namespace. Append subdirectories to source namespaces. Keep package versions central and update locks with dependency changes.

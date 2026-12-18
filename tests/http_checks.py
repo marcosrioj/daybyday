@@ -283,7 +283,7 @@ else:
     call('session/unlock',dict(passphrase=phrase))
     session()
     routine=next(r for r in routines if r['kind']=='plan')
-    # Leave time to lock before the next minute on slower CI hosts.
+    # Leave time to lock before the next minute on slower machines.
     remaining = 60 - time.time() % 60
     if remaining < 5:
         time.sleep(remaining + .1)

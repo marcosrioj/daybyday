@@ -2,7 +2,7 @@
 
 ## Scope and assumptions
 
-One person uses a private Linux or macOS workstation with local Docker. The default installation has no external ingress. The optional [Cloudflare Tunnel](../integrations/cloudflare-tunnel.md) exposes the MCP endpoint on a public hostname while the web interface and key management stay local. Critical assets include personal content, the recovery kit, control of the session, MCP and tunnel credentials, schedule integrity and the ability to recover. CI uses synthetic material only. Check the [verification record](../verification.md) for actual test coverage.
+One person uses a private Linux or macOS workstation with local Docker. The default installation has no external ingress. The optional [Cloudflare Tunnel](../integrations/cloudflare-tunnel.md) exposes the MCP endpoint on a public hostname while the web interface and key management stay local. Critical assets include personal content, the recovery kit, control of the session, MCP and tunnel credentials, schedule integrity and the ability to recover. Local tests use synthetic material only. Check the [verification record](../verification.md) for actual test coverage.
 
 ## Components and boundaries
 
@@ -33,7 +33,7 @@ flowchart LR
 | A public request targets a session route, another hostname or the web interface through the connector | Medium when enabled / high | High. Keep the listener unpublished. Restrict the private listener to the exact MCP POST and configured hostname, reject cookies and cross-site requests, and check the forwarded protocol and client IP. Reject forwarded requests on the local HTTPS listener. |
 | A compromised Cloudflare account or stolen tunnel token redirects traffic or connects a rogue replica | Low when enabled / high | High. Restrict account administrators, protect the token file, use a dedicated route and disable unused tunnels. On suspected exposure, rotate the token, disconnect replicas and revoke the MCP key. |
 | A crash follows an effect, the disk fills or a local actor denies service | High / medium | High. Enforce uniqueness, transactions and limits. Preserve the previous backup and reconcile uncertain external effects. |
-| A dependency or runner has been tampered with | Low / high | High. Review lockfiles, hashes, privileges and images before release. |
+| A dependency or build tool has been tampered with | Low / high | High. Review lockfiles, hashes, privileges and images before release. |
 
 ## Limits and review
 

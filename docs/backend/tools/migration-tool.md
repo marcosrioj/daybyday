@@ -32,7 +32,7 @@ dotnet restore DayByDay.slnx --locked-mode
 ./ef migrations-script Security
 ```
 
-Each [design-time factory](../../../dotnet/DayByDay.Tools.Migration/Factories) configures the provider without a connection string. Once tools and dependencies are restored, these commands need no database, Docker installation, vault key or application credentials. The example inspects Security. Choose `Planning`, `Security`, `Automation` or `Operations` with that capitalization. The inspection commands default to Planning when the module is omitted. The [local checks](../../execution-guide.md#local-checks) and CI check all four snapshots.
+Each [design-time factory](../../../dotnet/DayByDay.Tools.Migration/Factories) configures the provider without a connection string. Once tools and dependencies are restored, these commands need no database, Docker installation, vault key or application credentials. The example inspects Security. Choose `Planning`, `Security`, `Automation` or `Operations` with that capitalization. The inspection commands default to Planning when the module is omitted. Run the [local checks](../../execution-guide.md#local-checks) to verify all four snapshots.
 
 | Command | Expected result |
 |---|---|

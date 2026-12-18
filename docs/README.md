@@ -14,4 +14,4 @@ This is the canonical index. Before starting work, read [AGENTS.md](../AGENTS.md
 | Understand a design decision | [Architecture](architecture/README.md), [source references](architecture/reference-map.md), [engineering practices](quality/ecc.md) |
 | Implement a backend feature | [Backend and HTTP contracts](backend/README.md), [Querify conventions](backend/patterns.md), [OpenAPI](backend/openapi.json) |
 | Organize projects or change a schema | [Project and namespace conventions](backend/patterns.md#find-the-owning-project), [EF Core migrations and deployment permissions](backend/tools/migration-tool.md) |
-| Change behaviour and verify it | [Execution guide](execution-guide.md), [change playbook](behavior-change-playbook.md), [continuous integration](quality/ci.md) |
+| Change behaviour and verify it | [Execution guide](execution-guide.md), [change playbook](behavior-change-playbook.md), [local verification](quality/local-verification.md) |

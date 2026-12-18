@@ -29,4 +29,4 @@ Wait for the backup to finish and complete a [recovery drill](docs/operations/re
 
 ## Working on DayByDay
 
-Start with the [agent instructions](AGENTS.md) and [documentation index](docs/README.md). The [execution guide](docs/execution-guide.md) covers builds and tests. Follow the [project naming rules](docs/backend/patterns.md#find-the-owning-project) and the [migration guide](docs/backend/tools/migration-tool.md). All .NET database operations use EF Core. Each of the four modules owns its migrations and the installer upgrades them together.
+Start with the [agent instructions](AGENTS.md) and [documentation index](docs/README.md). Run all builds and tests locally using the [execution guide](docs/execution-guide.md#local-checks). Follow the [project naming rules](docs/backend/patterns.md#find-the-owning-project) and the [migration guide](docs/backend/tools/migration-tool.md). All .NET database operations use EF Core. Each of the four modules owns its migrations and the installer upgrades them together.
