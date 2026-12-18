@@ -26,7 +26,7 @@ internal sealed class ListQuestionsQueryHandler(KnowledgeDbContext db)
         if (query.Tag != null)
         {
             var tag = QuestionRules.Tag(query.Tag, "invalid_question_filter");
-            rows = rows.Where(row => row.Tags.Contains(tag));
+            rows = rows.Where(row => row.QuestionTags.Any(link => link.Tag.Name == tag));
         }
         if (search != null)
         {

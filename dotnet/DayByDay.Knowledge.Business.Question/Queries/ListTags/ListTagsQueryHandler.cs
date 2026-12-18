@@ -17,7 +17,7 @@ internal sealed class ListTagsQueryHandler(KnowledgeDbContext db)
     internal IQueryable<QuestionTagDto> Build(ListTagsQuery query)
     {
         var search = QuestionQueries.Search(query.Search, 48, query.Offset, query.Limit);
-        var tags = db.Questions.AsNoTracking().SelectMany(row => row.Tags);
+        var tags = db.QuestionTags.AsNoTracking().Select(link => link.Tag.Name);
         if (search != null)
         {
             var term = search.Normalize().ToLowerInvariant();

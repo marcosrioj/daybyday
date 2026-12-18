@@ -62,6 +62,16 @@ Use [setup](../../operations/README.md) for installation and updates. To upgrade
 
 `./ef database-update` delegates to `./daybyday migrate`. Both use the existing volume, require the browser and tunnel services stopped and leave them stopped. Startup repeats migration and grants. Never pipe a generated review script into production.
 
+## Convert existing question tags
+
+Use the [normal update](../../operations/README.md#daily-operation) after a private export. The migration runner upgrades the format 2 layout from `92c1e8b` without changing question IDs, timestamps or revisions. Existing clients continue to use names.
+
+1. `AddRelatedTags` creates `knowledge.tags` and `knowledge.question_tags` alongside the earlier array.
+2. The [offline conversion](../../../dotnet/DayByDay.Tools.Migration/Runners/QuestionTagUpgrade.cs) reads at most 200 questions at a time, reuses tag IDs across batches and saves the position of each name. It shares the deployment transaction. A failure rolls back the changes.
+3. `RemoveQuestionTagArrays` removes the old index and column. A fresh database has no rows to copy. Repeat updates skip the conversion. The [grants](../../../devops/local/docker/permissions.sql) allow the runtime to read, insert and delete tags and links without renaming shared tags.
+
+**Use the deployment runner for upgrades.** The review script shows schema changes only. Running it directly would drop the array without copying the data. To roll back, restore the pre-upgrade export with its matching checkout following the [recovery guide](../../operations/recovery.md#return-to-the-previous-release). The [native drill](../../../tests/native.sh) reconstructs the previous projection from the new links and compares it with synthetic originals.
+
 ## Upgrade and recovery guarantees
 
 1. [PostgreSQL initialization](../../../devops/local/docker/postgres.sh) creates the database and [roles](../../../devops/local/docker/roles.sql) on a private socket. Peer authentication maps the two application UIDs to `migrator` and `dayapp`. The [Compose migrator](../../../devops/local/docker/compose.yml) runs as UID 22017.

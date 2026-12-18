@@ -16,7 +16,7 @@ partial class KnowledgeDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218174852_InitialQuestions";
+    public override string LastMigrationId => "20261218180210_RemoveQuestionTagArrays";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -101,11 +101,6 @@ partial class KnowledgeDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(8)")
                     .HasColumnName("source");
 
-                b.Property<string[]>("Tags")
-                    .IsRequired()
-                    .HasColumnType("text[]")
-                    .HasColumnName("tags");
-
                 b.Property<DateTimeOffset>("UpdatedUtc")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("updated_utc");
@@ -118,15 +113,90 @@ partial class KnowledgeDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id")
                     .HasName("questions_pkey");
 
-                var index = b.HasIndex("Tags")
-                    .HasDatabaseName("questions_tags");
-
-                NpgsqlIndexBuilderExtensions.HasMethod(index, "gin");
-
                 b.HasIndex("UpdatedUtc", "Id")
                     .HasDatabaseName("questions_updated");
 
                 b.ToTable("questions", "knowledge");
+            });
+
+        modelBuilder.Entity("DayByDay.Knowledge.Common.Persistence.Entities.QuestionTag", b =>
+            {
+                b.Property<Guid>("QuestionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("question_id");
+
+                b.Property<Guid>("TagId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tag_id");
+
+                b.Property<int>("Position")
+                    .HasColumnType("integer")
+                    .HasColumnName("position");
+
+                b.HasKey("QuestionId", "TagId")
+                    .HasName("question_tags_pkey");
+
+                b.HasIndex("TagId")
+                    .HasDatabaseName("question_tags_tag");
+
+                b.HasIndex("QuestionId", "Position")
+                    .IsUnique()
+                    .HasDatabaseName("question_tags_order");
+
+                b.ToTable("question_tags", "knowledge");
+            });
+
+        modelBuilder.Entity("DayByDay.Knowledge.Common.Persistence.Entities.Tag", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(48)
+                    .HasColumnType("character varying(48)")
+                    .HasColumnName("name");
+
+                b.HasKey("Id")
+                    .HasName("tags_pkey");
+
+                b.HasIndex("Name")
+                    .IsUnique()
+                    .HasDatabaseName("tags_name");
+
+                b.ToTable("tags", "knowledge");
+            });
+
+        modelBuilder.Entity("DayByDay.Knowledge.Common.Persistence.Entities.QuestionTag", b =>
+            {
+                b.HasOne("DayByDay.Knowledge.Common.Persistence.Entities.QuestionEntry", "Question")
+                    .WithMany("QuestionTags")
+                    .HasForeignKey("QuestionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("question_tags_question_fk");
+
+                b.HasOne("DayByDay.Knowledge.Common.Persistence.Entities.Tag", "Tag")
+                    .WithMany("QuestionTags")
+                    .HasForeignKey("TagId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("question_tags_tag_fk");
+
+                b.Navigation("Question");
+
+                b.Navigation("Tag");
+            });
+
+        modelBuilder.Entity("DayByDay.Knowledge.Common.Persistence.Entities.QuestionEntry", b =>
+            {
+                b.Navigation("QuestionTags");
+            });
+
+        modelBuilder.Entity("DayByDay.Knowledge.Common.Persistence.Entities.Tag", b =>
+            {
+                b.Navigation("QuestionTags");
             });
 #pragma warning restore 612, 618
     }

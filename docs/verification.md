@@ -1,5 +1,14 @@
 # Verification record
 
+## Shared tag entities
+
+Linux x86-64, 18 December 2026. The previous Questions release is `92c1e8b`.
+
+- Locked Release build, 157 application tests and 33 integration CLI tests passed. All three EF snapshots matched their models and all three review scripts were generated.
+- The [native drill](../tests/native.sh) exercised fresh, repeat and two-schema installation. The [tag upgrade](backend/tools/migration-tool.md#convert-existing-question-tags) converted 208 synthetic questions in two batches. Reconstructing the prior representation from 209 links and three shared tags matched the originals, including order, revisions and an untagged question.
+- [HTTP tests](../tests/question_checks.py) covered two concurrent creates using the same normalized name, reordering, removing one question’s links, counting the remaining references and deleting the last reference. The REST and MCP contracts did not change.
+- Both disposable Compose port configurations, isolated export and restore, 28 launcher and operations tests and repository formatting checks passed. Trivy reported no source secrets or high or critical application image findings. The PostgreSQL findings remained unchanged from the earlier release.
+
 ## Tagged questions and answers
 
 Linux x86-64, 18 December 2026. The previous release is `0fbe8a7`. Tests used disposable records and machine credentials.

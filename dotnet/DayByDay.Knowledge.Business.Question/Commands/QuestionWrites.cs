@@ -3,11 +3,28 @@ using DayByDay.Knowledge.Business.Question.BusinessRules;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Knowledge.Common.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace DayByDay.Knowledge.Business.Question.Commands;
 
 internal static class QuestionWrites
 {
+    public static async Task<IDbContextTransaction> Begin(KnowledgeDbContext db, CancellationToken ct)
+    {
+        var transaction = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            // Coordinate concurrent first use and last removal of shared names across clients.
+            await db.AcquireLock(7443003, ct);
+            return transaction;
+        }
+        catch
+        {
+            await transaction.DisposeAsync();
+            throw;
+        }
+    }
+
     public static async Task<QuestionEntry> Load(
         KnowledgeDbContext db,
         Guid id,
@@ -15,18 +32,20 @@ internal static class QuestionWrites
         CancellationToken ct
     )
     {
-        var entry = await db.Questions.SingleOrDefaultAsync(row => row.Id == id, ct)
+        var entry = await db
+            .Questions.Include(row => row.QuestionTags)
+                .ThenInclude(link => link.Tag)
+            .SingleOrDefaultAsync(row => row.Id == id, ct)
             ?? throw new ApiErrorException("question_not_found", 404);
         QuestionRules.CheckVersion(version, entry.Version);
         return entry;
     }
 
-    public static async Task<bool> Save(KnowledgeDbContext db, CancellationToken ct)
+    public static async Task Save(KnowledgeDbContext db, CancellationToken ct)
     {
         try
         {
             await db.SaveChangesAsync(ct);
-            return true;
         }
         catch (DbUpdateConcurrencyException)
         {

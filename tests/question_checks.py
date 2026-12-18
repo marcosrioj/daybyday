@@ -2,7 +2,37 @@
 
 import json
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from urllib.parse import urlencode
+
+
+def check_shared_tags(request, bearer):
+    start = Barrier(2, timeout=10)
+
+    def create(name):
+        draft = {"question": f"How to schedule {name}?", "answer": None, "tags": [name, "team"]}
+        start.wait()
+        return "questions/" + request("questions", 201, draft, **bearer)
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        first, second = workers.map(create, ["Planning", "planning"])
+    assert request("questions/tags")["items"] == [
+        {"tag": "planning", "count": 2},
+        {"tag": "team", "count": 2},
+    ]
+    original = request(second)
+    assert original["tags"] == ["planning", "team"]
+    draft = {"question": request(first)["question"], "answer": None, "tags": ["team", "planning"]}
+    assert request(first, 200, {**draft, "version": 1}, method="PUT", **bearer)
+    assert request(first)["tags"] == draft["tags"]
+    assert request(first, 200, {**draft, "version": 2, "tags": []}, method="PUT", **bearer)
+    assert request(first)["tags"] == []
+    assert request("questions?tag=team")["items"] == [original]
+    assert request("questions/tags?search=plan")["items"] == [{"tag": "planning", "count": 1}]
+    assert request(second + "?version=1", method="DELETE", **bearer)
+    assert request("questions/tags")["items"] == []
+    assert request(first + "?version=3", method="DELETE", **bearer)
 
 
 def check_questions(request, invoke, browser, bearer):
@@ -84,4 +114,5 @@ def check_questions(request, invoke, browser, bearer):
     logged = request("activity?source=mcp&action=question_create", **bearer)
     assert logged[0]["status"] == "succeeded" and second_id in logged[0]["target"]
     assert title not in json.dumps(logged)
+    check_shared_tags(request, bearer)
     print("Question filters, tags, provenance, version conflicts, scoped MCP and REST passed.")

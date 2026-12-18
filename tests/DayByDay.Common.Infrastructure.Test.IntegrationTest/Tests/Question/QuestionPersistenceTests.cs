@@ -4,6 +4,7 @@ using DayByDay.Knowledge.Business.Question.Commands.CreateQuestion;
 using DayByDay.Knowledge.Business.Question.Queries.ListQuestions;
 using DayByDay.Knowledge.Business.Question.Queries.ListTags;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
+using DayByDay.Knowledge.Common.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Xunit;
@@ -19,20 +20,38 @@ public sealed class QuestionPersistenceTests
     public async Task CreationUsesTheCallersChannelAndStartsAtVersionOne(string source)
     {
         await using var db = OfflineDatabase();
-        var handler = new CreateQuestionCommandHandler(db, TimeProvider.System);
-        var id = await handler.Handle(new(new(" Where? ", " ", ["Work", "work"]), source), default);
-        var row = Assert.Single(db.Questions.Local);
-
-        Assert.NotEqual(Guid.Empty, id);
-        Assert.Equal(id, row.Id);
+        var row = CreateQuestionCommandHandler.NewEntry(
+            new(new(" Where? ", " ", []), source),
+            DateTimeOffset.UtcNow
+        );
+        Assert.NotEqual(Guid.Empty, row.Id);
         Assert.Equal(source, row.Source);
         Assert.Equal("Where?", row.Question);
         Assert.Null(row.Answer);
-        Assert.Equal("work", Assert.Single(row.Tags));
+        Assert.Empty(row.QuestionTags);
         Assert.Equal(1, row.Version);
         Assert.Equal(TimeSpan.Zero, row.CreatedUtc.Offset);
         Assert.Equal(row.CreatedUtc, row.UpdatedUtc);
         Assert.True(db.Entry(row).Property(q => q.Version).Metadata.IsConcurrencyToken);
+    }
+
+    [Fact]
+    public void SharedTagsUseExistingIdsAndKeepTheirPositionPerQuestion()
+    {
+        var tag = new Tag { Id = Guid.NewGuid(), Name = "work" };
+        var row = CreateQuestionCommandHandler.NewEntry(
+            new(new("Where?", null, []), "api"),
+            DateTimeOffset.UtcNow
+        );
+        QuestionTags.Link(row, ["city", "work"], new Dictionary<string, Tag> { [tag.Name] = tag });
+
+        var links = row.QuestionTags.OrderBy(link => link.Position).ToArray();
+        Assert.Equal(2, links.Length);
+        Assert.Equal("city", links[0].Tag.Name);
+        Assert.NotEqual(Guid.Empty, links[0].TagId);
+        Assert.Same(tag, links[1].Tag);
+        Assert.Equal(tag.Id, links[1].TagId);
+        Assert.All(links, link => Assert.Equal(row.Id, link.QuestionId));
     }
 
     [Fact]
@@ -53,7 +72,9 @@ public sealed class QuestionPersistenceTests
         Assert.Contains("pg_unicode_fast", sql);
         Assert.Contains("ILIKE", sql);
         Assert.Contains("ESCAPE '!'", sql);
-        Assert.Contains("@>", sql);
+        Assert.Contains("EXISTS", sql);
+        Assert.Contains("question_tags", sql);
+        Assert.Contains("position", sql);
         Assert.Contains("IS NULL", sql);
         Assert.Contains("ORDER BY", sql);
         Assert.Contains("LIMIT", sql);
@@ -66,7 +87,9 @@ public sealed class QuestionPersistenceTests
         using var db = OfflineDatabase();
         var handler = new ListTagsQueryHandler(db);
         var sql = handler.Build(new("fo_cus", 25, 25)).ToQueryString();
-        Assert.Contains("unnest(", sql);
+        Assert.Contains("question_tags", sql);
+        Assert.Contains("JOIN knowledge.tags", sql);
+        Assert.DoesNotContain("knowledge.questions", sql);
         Assert.Contains("GROUP BY", sql);
         Assert.Contains("ORDER BY", sql);
         Assert.Contains("LIMIT", sql);

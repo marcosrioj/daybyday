@@ -14,7 +14,7 @@ if [ -x .tools/postgres/bin/initdb ]; then
 fi
 dll=dotnet/DayByDay.Api.Host/bin/$configuration/net11.0/DayByDay.Api.Host.dll
 test -f "$dll" || { echo "Build the host in $configuration first." >&2; exit 1; }
-for tool in initdb pg_ctl createdb psql pg_dump pg_restore openssl python3; do
+for tool in initdb pg_ctl createdb psql pg_dump pg_restore cmp openssl python3; do
  command -v "$tool" >/dev/null || { echo "Missing $tool on PATH." >&2; exit 1; }
 done
 tmp=$(mktemp -d /tmp/day-test.XXXXXXXX)
@@ -57,6 +57,57 @@ migrate_database() {
  PGUSER=migrator dotnet "$dll" --migrate
  PGUSER=migrator psql -Xqw -f devops/local/docker/permissions.sql >/dev/null
 }
+check_tag_upgrade() (
+ # Add the released InitialQuestions layout to a disposable copy of the two-schema dump.
+ createdb --owner=migrator array_tags
+ pg_restore --exit-on-error --dbname=array_tags "$tmp/before.dump"
+ export PGDATABASE=array_tags
+ PGUSER=migrator psql -XqwAt -v ON_ERROR_STOP=1 > "$tmp/original" <<'SQL'
+CREATE SCHEMA knowledge;
+CREATE TABLE knowledge.migrations (LIKE security.migrations INCLUDING ALL);
+INSERT INTO knowledge.migrations VALUES (2);
+CREATE TABLE knowledge.ef_migrations (LIKE security.ef_migrations INCLUDING ALL);
+INSERT INTO knowledge.ef_migrations ("MigrationId", "ProductVersion")
+VALUES ('20261218174852_InitialQuestions', '11.0.1');
+CREATE TABLE knowledge.questions (
+ id uuid PRIMARY KEY, question varchar(500) NOT NULL, answer varchar(8000),
+ tags text[] NOT NULL, version integer NOT NULL, created_utc timestamptz NOT NULL,
+ updated_utc timestamptz NOT NULL, source varchar(8) NOT NULL
+);
+CREATE INDEX questions_tags ON knowledge.questions USING gin (tags);
+CREATE INDEX questions_updated ON knowledge.questions (updated_utc, id);
+INSERT INTO knowledge.questions VALUES
+ (gen_random_uuid(), 'When to meet?', 'After lunch.', '{work,meetings,résumé}', 3, '2026-01-01', '2026-01-03', 'web'),
+ (gen_random_uuid(), 'What to prepare?', NULL, '{meetings}', 1, '2026-02-01', '2026-02-01', 'mcp'),
+ (gen_random_uuid(), 'Which day?', 'Friday.', '{}', 2, '2026-03-01', '2026-03-02', 'api');
+-- Exercise shared names across multiple conversion batches.
+INSERT INTO knowledge.questions
+SELECT gen_random_uuid(), 'Follow-up ' || n, NULL, ARRAY['work'], 1, '2026-03-01', '2026-03-01', 'api'
+FROM generate_series(1, 205) n;
+SELECT to_jsonb(q) FROM knowledge.questions q ORDER BY q.id;
+SQL
+ migrate_database
+ migrate_database
+ # Reconstruct the old projection from the links using only the runtime grants.
+ PGUSER=dayapp psql -XqwAt -v ON_ERROR_STOP=1 > "$tmp/converted" <<'SQL'
+SELECT to_jsonb(q) || jsonb_build_object('tags', ARRAY(
+ SELECT t.name FROM knowledge.question_tags link
+ JOIN knowledge.tags t ON t.id = link.tag_id
+ WHERE link.question_id = q.id ORDER BY link.position
+))
+FROM knowledge.questions q ORDER BY q.id;
+SQL
+ cmp "$tmp/original" "$tmp/converted"
+ layout=$(PGUSER=dayapp psql -XqwAt -v ON_ERROR_STOP=1 <<'SQL'
+SELECT count(*), count(DISTINCT tag_id), min(position), max(position) FROM knowledge.question_tags;
+SQL
+ )
+ if [ "$layout" != "209|3|0|2" ]; then
+  echo "Expected 209 ordered links sharing three distinct tags." >&2
+  exit 1
+ fi
+ echo "Shared tags, tag order, untagged questions and original revisions survived migration."
+)
 migrate_database
 migrate_database
 PGUSER=dayapp dotnet "$dll" > "$tmp/app.log" 2>&1 &
@@ -73,6 +124,7 @@ else
  # Rehearse an upgrade using the original two schemas and actual synthetic
  # activity. Incomplete installations must still be rejected.
  pg_dump --format=custom --schema=security --schema=automation --file="$tmp/before.dump"
+ check_tag_upgrade
  createdb --owner=migrator partial
  pg_dump --format=custom --schema=security --file="$tmp/partial.dump"
  pg_restore --exit-on-error --dbname=partial "$tmp/partial.dump"

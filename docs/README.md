@@ -4,7 +4,7 @@ Start with the [project overview](../README.md) and [agent instructions](../AGEN
 
 ## Use and operate
 
-- [Questions, answers, tags and REST API](business/questions.md) and [how assistants use answers](integrations/mcp.md#use-answers-to-make-decisions)
+- [Questions, answers, shared tags and REST API](business/questions.md) and [how assistants use answers](integrations/mcp.md#use-answers-to-make-decisions)
 - [Daily workflow](business/README.md) and [implemented features](implementation-status.md)
 - [Installation, HTTPS and updates](operations/README.md) and [exports, recreation and rollback](operations/recovery.md)
 - [Google Cloud, Calendar and Tasks](integrations/google-calendar.md)

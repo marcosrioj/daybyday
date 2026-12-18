@@ -62,6 +62,10 @@ public static class DatabaseMigrationRunner
                 {
                     throw new InvalidOperationException($"Unsupported {context.Schema} migration history.");
                 }
+                if (context is KnowledgeDbContext questions)
+                {
+                    await QuestionTagUpgrade.Apply(questions, applied[^1], ct);
+                }
             }
 
             await context.Database.MigrateAsync(ct);

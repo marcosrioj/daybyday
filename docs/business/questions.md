@@ -12,6 +12,10 @@
 
 The date, revision and source help you check the last edit. The source describes the channel used to save the current version, not a verified author. Review automated changes. A client might write an incorrect preference. There is no automatic approval workflow or version history. If someone edits the same question while you work, review the newer version before replacing it.
 
+### Share a tag across questions
+
+Add `Work` to one question and `work` to another. Both refer to one shared tag, `work`, with a count of two. Each question keeps its own tag order. Removing or replacing the tag on one question leaves the other unchanged. Removing the last link deletes the unused tag. Adding the same name later creates a new tag. The [database relationship](../architecture/README.md#knowledge-and-decisions) is internal. REST and MCP clients still send tag names.
+
 ## Give an assistant context
 
 In **Settings → MCP access** enable `knowledge:read`. Generate a key, or rotate the existing one after reviewing all selected scopes. Save the new key in each authorized client. Earlier keys gain no permissions from an update. A client consulting answers for planning usually needs no permission to change the collection.

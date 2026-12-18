@@ -11,7 +11,7 @@ internal static class QuestionQueries
             row.Id,
             row.Question,
             row.Answer,
-            row.Tags,
+            row.QuestionTags.OrderBy(link => link.Position).Select(link => link.Tag.Name).ToArray(),
             row.Version,
             row.CreatedUtc,
             row.UpdatedUtc,

@@ -10,21 +10,29 @@ internal sealed class CreateQuestionCommandHandler(KnowledgeDbContext db, TimePr
 {
     public async Task<Guid> Handle(CreateQuestionCommand command, CancellationToken ct)
     {
+        var entry = NewEntry(command, clock.GetUtcNow());
+        var tags = QuestionRules.Tags(command.Request.Tags);
+
+        await using var transaction = await QuestionWrites.Begin(db, ct);
+        await QuestionTags.Assign(db, entry, tags, ct);
+        db.Questions.Add(entry);
+        await QuestionWrites.Save(db, ct);
+        await transaction.CommitAsync(ct);
+        return entry.Id;
+    }
+
+    internal static QuestionEntry NewEntry(CreateQuestionCommand command, DateTimeOffset now)
+    {
         var request = command.Request;
-        var now = clock.GetUtcNow();
-        var entry = new QuestionEntry
+        return new QuestionEntry
         {
             Id = Guid.NewGuid(),
             Question = QuestionRules.Question(request.Question),
             Answer = QuestionRules.Answer(request.Answer),
-            Tags = QuestionRules.Tags(request.Tags),
             Version = 1,
             CreatedUtc = now,
             UpdatedUtc = now,
             Source = QuestionRules.Source(command.Source),
         };
-        db.Questions.Add(entry);
-        await db.SaveChangesAsync(ct);
-        return entry.Id;
     }
 }
