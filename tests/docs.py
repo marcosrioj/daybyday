@@ -1,4 +1,5 @@
 """Verify the agent reading path, guide index, relative links and local heading anchors offline."""
+
 import re
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -33,8 +34,13 @@ for file in [root / "README.md", onboarding, *sorted(guides)]:
 unlisted = guides - {index} - links[index]
 assert not unlisted, f"Add the missing guides to docs/README.md: {unlisted}"
 assert onboarding in links[root / "README.md"]
-for guide in (index, docs / "execution-guide.md", docs / "behavior-change-playbook.md",
-              docs / "backend/patterns.md", docs / "backend/tools/migration-tool.md",
-              docs / "quality/local-verification.md"):
+for guide in (
+    index,
+    docs / "execution-guide.md",
+    docs / "behavior-change-playbook.md",
+    docs / "backend/patterns.md",
+    docs / "backend/tools/migration-tool.md",
+    docs / "quality/local-verification.md",
+):
     assert guide in links[onboarding], f"Missing from AGENTS.md: {guide}"
 print(f"Verified agent onboarding, {len(guides)} guides and {count} relative links.")

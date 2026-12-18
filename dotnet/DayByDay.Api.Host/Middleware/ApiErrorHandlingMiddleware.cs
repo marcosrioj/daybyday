@@ -1,9 +1,9 @@
+using System.Text.Json;
 using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using System.Text.Json;
 
 namespace DayByDay.Api.Host.Middleware;
 
@@ -26,22 +26,35 @@ public sealed class ApiErrorHandlingMiddleware(RequestDelegate next)
 
             var error = MapError(exception);
             if (error.Status == StatusCodes.Status500InternalServerError)
+            {
                 Console.Error.WriteLine($"diagnostic {correlation.Id} {exception.GetType().Name}");
+            }
+
             if (error.Status == StatusCodes.Status401Unauthorized && context.Request.Path == McpAccess.Path)
+            {
                 context.Response.Headers.WWWAuthenticate = "Bearer realm=\"DayByDay\"";
+            }
+
             context.Response.StatusCode = error.Status;
             await context.Response.WriteAsJsonAsync(ApiErrorResult.Create(error.Message, correlation.Id), ct);
         }
     }
 
-    private static ApiErrorException MapError(Exception exception) => exception switch
-    {
-        ApiErrorException error => error,
-        DbUpdateConcurrencyException or PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }
-            or DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } }
-            => ApiErrorException.Conflict,
-        JsonException or BadHttpRequestException => new ApiErrorException("invalid_input", StatusCodes.Status400BadRequest),
-        OperationCanceledException => ApiErrorException.Denied,
-        _ => new ApiErrorException("unexpected", StatusCodes.Status500InternalServerError)
-    };
+    private static ApiErrorException MapError(Exception exception) =>
+        exception switch
+        {
+            ApiErrorException error => error,
+            DbUpdateConcurrencyException
+            or PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }
+            or DbUpdateException
+            {
+                InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }
+            } => ApiErrorException.Conflict,
+            JsonException or BadHttpRequestException => new ApiErrorException(
+                "invalid_input",
+                StatusCodes.Status400BadRequest
+            ),
+            OperationCanceledException => ApiErrorException.Denied,
+            _ => new ApiErrorException("unexpected", StatusCodes.Status500InternalServerError),
+        };
 }

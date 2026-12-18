@@ -15,7 +15,11 @@ public sealed class ArchitectureTests
 {
     private static readonly string Root = FindRoot();
     private static readonly string Source = Path.Combine(Root, "dotnet");
-    private static readonly string[] Projects = Directory.GetFiles(Source, "*.csproj", SearchOption.AllDirectories);
+    private static readonly string[] Projects = Directory.GetFiles(
+        Source,
+        "*.csproj",
+        SearchOption.AllDirectories
+    );
     private static readonly Assembly[] Features = Assemblies(".Business.");
     private static readonly Assembly[] Models = Assemblies(".Models.");
     private static readonly Type[] Simple = [typeof(Guid), typeof(bool), typeof(string)];
@@ -23,15 +27,21 @@ public sealed class ArchitectureTests
     private static string FindRoot()
     {
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder != null; folder = folder.Parent)
+        {
             if (File.Exists(Path.Combine(folder.FullName, "DayByDay.slnx")))
+            {
                 return folder.FullName;
+            }
+        }
+
         throw new DirectoryNotFoundException("DayByDay.slnx");
     }
 
-    private static Assembly[] Assemblies(string segment) => Projects
-        .Where(file => Path.GetFileName(file).Contains(segment, StringComparison.Ordinal))
-        .Select(file => Assembly.Load(Path.GetFileNameWithoutExtension(file)))
-        .ToArray();
+    private static Assembly[] Assemblies(string segment) =>
+        Projects
+            .Where(file => Path.GetFileName(file).Contains(segment, StringComparison.Ordinal))
+            .Select(file => Assembly.Load(Path.GetFileNameWithoutExtension(file)))
+            .ToArray();
 
     private static string FileFor(Type type)
     {
@@ -46,9 +56,17 @@ public sealed class ArchitectureTests
     public void SolutionFoldersMatchModuleOwnership()
     {
         var solution = XDocument.Load(Path.Combine(Root, "DayByDay.slnx"));
-        var entries = solution.Descendants("Project").ToDictionary(node => node.Attribute("Path")!.Value,
-            node => node.Parent!.Attribute("Name")?.Value);
-        var testProjects = Directory.GetFiles(Path.Combine(Root, "tests"), "*.csproj", SearchOption.AllDirectories);
+        var entries = solution
+            .Descendants("Project")
+            .ToDictionary(
+                node => node.Attribute("Path")!.Value,
+                node => node.Parent!.Attribute("Name")?.Value
+            );
+        var testProjects = Directory.GetFiles(
+            Path.Combine(Root, "tests"),
+            "*.csproj",
+            SearchOption.AllDirectories
+        );
         var files = Projects.Concat(testProjects).ToArray();
         Assert.Equal(files.Length, entries.Count);
         foreach (var file in files)
@@ -59,36 +77,68 @@ public sealed class ArchitectureTests
             Assert.Equal(name, Path.GetFileName(directory));
             var folder = entries[path]!.Trim('/').Replace('/', '.');
             var prefix = "DayByDay." + folder;
-            Assert.True(name == prefix || (name.StartsWith(prefix + ".", StringComparison.Ordinal)
-                && !name[(prefix.Length + 1)..].Contains('.')), $"{path} does not match {folder}");
+            Assert.True(
+                name == prefix
+                    || (
+                        name.StartsWith(prefix + ".", StringComparison.Ordinal)
+                        && !name[(prefix.Length + 1)..].Contains('.')
+                    ),
+                $"{path} does not match {folder}"
+            );
             var project = XDocument.Load(file);
-            foreach (var identity in project.Descendants().Where(node => node.Name.LocalName is "AssemblyName" or "RootNamespace"))
+            foreach (
+                var identity in project
+                    .Descendants()
+                    .Where(node => node.Name.LocalName is "AssemblyName" or "RootNamespace")
+            )
+            {
                 Assert.Equal(name, identity.Value);
+            }
+
             foreach (var source in SourceFiles(directory))
             {
                 var relative = Path.GetRelativePath(directory, Path.GetDirectoryName(source)!);
-                var expected = relative == "." ? name : name + "." + relative.Replace(Path.DirectorySeparatorChar, '.');
-                var declarations = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(source),
-                    @"(?m)^\s*namespace\s+([\w.]+)\b");
-                Assert.True(declarations.Count == 1 && declarations[0].Groups[1].Value == expected,
-                    $"{source} must declare namespace {expected}");
+                var expected =
+                    relative == "." ? name : name + "." + relative.Replace(Path.DirectorySeparatorChar, '.');
+                var declarations = System.Text.RegularExpressions.Regex.Matches(
+                    File.ReadAllText(source),
+                    @"(?m)^\s*namespace\s+([\w.]+)\b"
+                );
+                Assert.True(
+                    declarations.Count == 1 && declarations[0].Groups[1].Value == expected,
+                    $"{source} must declare namespace {expected}"
+                );
             }
         }
         foreach (var entry in solution.Descendants("File"))
+        {
             Assert.True(File.Exists(Path.Combine(Root, entry.Attribute("Path")!.Value)), entry.ToString());
+        }
     }
 
     private static IEnumerable<string> SourceFiles(string directory) =>
-        Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
-            .Where(file => !Path.GetRelativePath(directory, file).Split(Path.DirectorySeparatorChar)
-                .Any(part => part is "obj" or "bin"));
+        Directory
+            .EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
+            .Where(file =>
+                !Path.GetRelativePath(directory, file)
+                    .Split(Path.DirectorySeparatorChar)
+                    .Any(part => part is "obj" or "bin")
+            );
 
     [Fact]
     public void AllDatabaseOperationsUseEntityFramework()
     {
+        const string directDatabaseCall =
+            @"\b(NpgsqlCommand|DbCommand|CreateCommand"
+            + @"|Execute(Scalar|NonQuery|Reader)(Async)?"
+            + @"|(?:FromSql|SqlQuery|ExecuteSql)(?:Raw|Interpolated)?(?:Async)?"
+            + @"|GenerateScript|Sql)\s*[<(]";
+
         Assert.Empty(Directory.EnumerateFiles(Source, "*.sql", SearchOption.AllDirectories));
         foreach (var file in SourceFiles(Source))
-            Assert.DoesNotMatch(@"\b(NpgsqlCommand|DbCommand|CreateCommand|Execute(Scalar|NonQuery|Reader)(Async)?|(?:FromSql|SqlQuery|ExecuteSql)(?:Raw|Interpolated)?(?:Async)?|GenerateScript|Sql)\s*[<(]", File.ReadAllText(file));
+        {
+            Assert.DoesNotMatch(directDatabaseCall, File.ReadAllText(file));
+        }
 
         foreach (var module in new[] { "Security", "Planning", "Automation", "Operations" })
         {
@@ -102,9 +152,18 @@ public sealed class ArchitectureTests
     public void FeatureBoundariesAndNoLinkedCode()
     {
         var solution = XDocument.Load(Path.Combine(Root, "DayByDay.slnx"));
-        var testProject = XDocument.Load(Path.Combine(Root, "tests", "DayByDay.Common.Infrastructure.Test.IntegrationTest", "DayByDay.Common.Infrastructure.Test.IntegrationTest.csproj"));
-        var references = testProject.Descendants("ProjectReference")
-            .Select(x => Path.GetFileNameWithoutExtension(x.Attribute("Include")!.Value)).ToArray();
+        var testProject = XDocument.Load(
+            Path.Combine(
+                Root,
+                "tests",
+                "DayByDay.Common.Infrastructure.Test.IntegrationTest",
+                "DayByDay.Common.Infrastructure.Test.IntegrationTest.csproj"
+            )
+        );
+        var references = testProject
+            .Descendants("ProjectReference")
+            .Select(x => Path.GetFileNameWithoutExtension(x.Attribute("Include")!.Value))
+            .ToArray();
         Assert.NotEmpty(Features);
         foreach (var feature in Features)
         {
@@ -112,23 +171,38 @@ public sealed class ArchitectureTests
             Assert.Contains(name, references);
             Assert.Matches(@"^DayByDay\.\w+(\.Worker)?\.Business\.\w+$", name);
             Assert.NotNull(feature.GetType(name + ".Extensions.ServiceCollectionExtensions"));
-            Assert.DoesNotContain(feature.GetTypes(), type => type.Name.EndsWith("Dto", StringComparison.Ordinal));
+            Assert.DoesNotContain(feature.GetTypes(), type =>
+                type.Name.EndsWith("Dto", StringComparison.Ordinal)
+            );
         }
         foreach (var file in Projects)
         {
             var name = Path.GetFileName(file);
             Assert.Contains(solution.Descendants("Project"), node =>
-                node.Attribute("Path")!.Value == Path.GetRelativePath(Root, file).Replace('\\', '/'));
+                node.Attribute("Path")!.Value == Path.GetRelativePath(Root, file).Replace('\\', '/')
+            );
             var project = XDocument.Load(file);
             Assert.Empty(project.Descendants("Compile"));
-            Assert.DoesNotContain(project.Descendants("PackageReference"), x => x.Attribute("Version") != null);
+            Assert.DoesNotContain(project.Descendants("PackageReference"), x =>
+                x.Attribute("Version") != null
+            );
             foreach (var reference in project.Descendants("ProjectReference"))
             {
                 var target = reference.Attribute("Include")!.Value;
                 if (name.Contains(".Planning."))
+                {
                     Assert.DoesNotContain(".Automation.", target);
-                if (name.Contains(".Models.") || name.Contains(".Common.Domain.") || name.Contains(".Common.Persistence."))
+                }
+
+                if (
+                    name.Contains(".Models.")
+                    || name.Contains(".Common.Domain.")
+                    || name.Contains(".Common.Persistence.")
+                )
+                {
                     Assert.DoesNotContain(".Business.", target);
+                }
+
                 Assert.DoesNotContain("DayByDay.Api.Host", target);
             }
         }
@@ -150,8 +224,10 @@ public sealed class ArchitectureTests
                 var folder = type.Namespace!.Split('.');
                 Assert.Equal(command ? "Commands" : "Queries", folder[^2]);
                 Assert.EndsWith(folder[^1] + suffix, type.Name);
-                var request = type.GetInterfaces().SingleOrDefault(i =>
-                    i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IRequest<>));
+                var request = type.GetInterfaces()
+                    .SingleOrDefault(i =>
+                        i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IRequest<>)
+                    );
                 Type handlerContract;
                 if (request == null)
                 {
@@ -162,10 +238,15 @@ public sealed class ArchitectureTests
                 {
                     var response = request.GenericTypeArguments.Single();
                     if (command)
+                    {
                         Assert.Contains(response, Simple);
+                    }
+
                     handlerContract = typeof(IRequestHandler<,>).MakeGenericType(type, response);
                 }
-                var handler = Assert.Single(services, d => d.ServiceType == handlerContract).ImplementationType!;
+                var handler = Assert
+                    .Single(services, d => d.ServiceType == handlerContract)
+                    .ImplementationType!;
                 Assert.Equal(type.FullName + "Handler", handler.FullName);
                 Assert.Equal(feature, handler.Assembly);
                 Assert.Equal(Path.GetDirectoryName(FileFor(type)), Path.GetDirectoryName(FileFor(handler)));
@@ -176,34 +257,62 @@ public sealed class ArchitectureTests
     [Fact]
     public void ControllersUseFeatureInterfacesAndDeclareWriteResults()
     {
-        Assert.DoesNotContain(typeof(LocalAccessMiddleware).Assembly.GetTypes(), t => t.IsAssignableTo(typeof(ControllerBase)));
-        var controllers = Features.SelectMany(a => a.GetTypes()).Where(t => t.IsAssignableTo(typeof(ControllerBase)));
+        Assert.DoesNotContain(typeof(LocalAccessMiddleware).Assembly.GetTypes(), t =>
+            t.IsAssignableTo(typeof(ControllerBase))
+        );
+        var controllers = Features
+            .SelectMany(a => a.GetTypes())
+            .Where(t => t.IsAssignableTo(typeof(ControllerBase)));
         Assert.NotEmpty(controllers);
         foreach (var controller in controllers)
         {
-            var service = Assert.Single(Assert.Single(controller.GetConstructors()).GetParameters()).ParameterType;
+            var service = Assert
+                .Single(Assert.Single(controller.GetConstructors()).GetParameters())
+                .ParameterType;
             Assert.True(service.IsInterface && service.Assembly == controller.Assembly);
             Assert.EndsWith(".Abstractions", service.Namespace!);
             var source = File.ReadAllText(FileFor(controller));
             Assert.DoesNotContain("Npgsql", source);
             Assert.DoesNotContain("FeatureTelemetry", source);
             Assert.DoesNotContain(".Send(", source);
-            foreach (var method in controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            foreach (
+                var method in controller.GetMethods(
+                    BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly
+                )
+            )
             {
                 var route = method.GetCustomAttribute<HttpMethodAttribute>();
                 if (route is not (HttpPostAttribute or HttpPutAttribute or HttpPatchAttribute))
+                {
                     continue;
-                var response = Assert.Single(method.GetCustomAttributes<ProducesResponseTypeAttribute>(),
-                    attribute => attribute.StatusCode is >= 200 and < 300);
+                }
+
+                var response = Assert.Single(
+                    method.GetCustomAttributes<ProducesResponseTypeAttribute>(),
+                    attribute => attribute.StatusCode is >= 200 and < 300
+                );
                 // These POSTs return a preview or authentication challenge.
-                if ((controller.Name, route.Template) is ("RoutineController", "preview") or
-                    ("WebAuthnController", "options" or "register-options"))
+                if (
+                    (controller.Name, route.Template)
+                    is
+                        ("RoutineController", "preview")
+                        or
+                        ("WebAuthnController", "options" or "register-options")
+                )
+                {
                     continue;
+                }
+
                 Assert.Contains(response.Type, Simple);
                 if (response.StatusCode is 201 or 202)
+                {
                     Assert.Equal(typeof(Guid), response.Type);
+                }
+
                 if (route is HttpPutAttribute or HttpPatchAttribute)
+                {
                     Assert.Equal(200, response.StatusCode);
+                }
             }
         }
     }
@@ -214,7 +323,10 @@ public sealed class ArchitectureTests
         Assert.NotEmpty(Models);
         foreach (var assembly in Models)
         {
-            var dtos = assembly.GetTypes().Where(t => t.Name.EndsWith("Dto", StringComparison.Ordinal)).ToArray();
+            var dtos = assembly
+                .GetTypes()
+                .Where(t => t.Name.EndsWith("Dto", StringComparison.Ordinal))
+                .ToArray();
             Assert.NotEmpty(dtos);
             foreach (var dto in dtos)
             {
@@ -225,7 +337,9 @@ public sealed class ArchitectureTests
                 {
                     var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
                     if (type == typeof(DateTimeOffset) || type == typeof(DateTime))
+                    {
                         Assert.EndsWith("Utc", property.Name);
+                    }
                 }
             }
         }
@@ -234,20 +348,31 @@ public sealed class ArchitectureTests
     [Fact]
     public void QueriesDoNotWriteAndPlanningReadsUseBoundedProjections()
     {
-        var handlers = Features.SelectMany(a => a.GetTypes())
-            .Where(t => t.Name.EndsWith("QueryHandler", StringComparison.Ordinal)).ToArray();
+        var handlers = Features
+            .SelectMany(a => a.GetTypes())
+            .Where(t => t.Name.EndsWith("QueryHandler", StringComparison.Ordinal))
+            .ToArray();
         Assert.NotEmpty(handlers);
         foreach (var handler in handlers)
         {
             var source = File.ReadAllText(FileFor(handler));
-            Assert.DoesNotMatch(@"(?i)\b(insert into|delete from|update \w+\.|SaveChanges(?:Async)?|ExecuteNonQueryAsync)\b", source);
+            Assert.DoesNotMatch(
+                @"(?i)\b(insert into|delete from|update \w+\.|SaveChanges(?:Async)?|ExecuteNonQueryAsync)\b",
+                source
+            );
             if (!source.Contains("PlanningDbContext"))
+            {
                 continue;
+            }
+
             Assert.Contains(".AsNoTracking()", source);
             Assert.Contains(".Select(", source);
             Assert.Contains(".Take(", source);
             Assert.Contains(".OrderBy", source);
-            Assert.True(source.IndexOf(".OrderBy", StringComparison.Ordinal) < source.IndexOf(".Take(", StringComparison.Ordinal));
+            Assert.True(
+                source.IndexOf(".OrderBy", StringComparison.Ordinal)
+                    < source.IndexOf(".Take(", StringComparison.Ordinal)
+            );
             Assert.DoesNotContain(".Include(", source);
         }
     }
@@ -265,7 +390,10 @@ public sealed class ArchitectureTests
                 Assert.DoesNotContain(".Send(", code);
             }
             if (type.Namespace?.EndsWith(".Service", StringComparison.Ordinal) != true)
+            {
                 continue;
+            }
+
             var service = File.ReadAllText(FileFor(type));
             Assert.Contains("FeatureTelemetry.Start(", service);
             Assert.Contains(".Send(", service);
@@ -277,12 +405,15 @@ public sealed class ArchitectureTests
     [Fact]
     public void PersistenceModelsHaveNoBehaviorAndBackendUsesUtc()
     {
-        var entities = Assemblies(".Common.Persistence").SelectMany(a => a.GetTypes())
+        var entities = Assemblies(".Common.Persistence")
+            .SelectMany(a => a.GetTypes())
             .Where(t => t.Namespace?.EndsWith(".Entities", StringComparison.Ordinal) == true);
         Assert.NotEmpty(entities);
         foreach (var entity in entities)
         {
-            var methods = entity.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+            var methods = entity.GetMethods(
+                BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly
+            );
             Assert.DoesNotContain(methods, m => !m.IsSpecialName);
             Assert.All(entity.GetProperties(), p => Assert.True(p.CanWrite, p.Name));
         }
@@ -290,11 +421,16 @@ public sealed class ArchitectureTests
         {
             var parts = Path.GetRelativePath(Source, file).Split(Path.DirectorySeparatorChar);
             if (parts.Any(p => p is "obj" or "bin"))
+            {
                 continue;
+            }
+
             var source = File.ReadAllText(file);
             Assert.DoesNotMatch(@"\b(DateTime(?:Offset)?\.(Now|Today)|ToLocalTime\s*\()", source);
             if (!parts.Contains("Service"))
+            {
                 Assert.DoesNotContain("FeatureTelemetry.Start(", source);
+            }
         }
     }
 }

@@ -14,8 +14,11 @@ public sealed class RunController(IRunService service) : ControllerBase
 
     [HttpPost("routines/{id:guid}/run")]
     [ProducesResponseType<Guid>(StatusCodes.Status202Accepted)]
-    public async Task<ActionResult<Guid>> RequestRun(Guid id, [FromBody] RunRequestDto request, CancellationToken ct) =>
-        Accepted(await service.Request(id, request, ct));
+    public async Task<ActionResult<Guid>> RequestRun(
+        Guid id,
+        [FromBody] RunRequestDto request,
+        CancellationToken ct
+    ) => Accepted(await service.Request(id, request, ct));
 
     [HttpPost("runs/{id:guid}/approve")]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]

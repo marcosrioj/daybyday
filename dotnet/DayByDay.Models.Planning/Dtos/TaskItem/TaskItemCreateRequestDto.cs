@@ -14,4 +14,5 @@ public sealed record TaskItemCreateRequestDto(
     string Recurrence = "none",
     bool Completed = false,
     bool Archived = false,
-    int Version = 0);
+    int Version = 0
+);

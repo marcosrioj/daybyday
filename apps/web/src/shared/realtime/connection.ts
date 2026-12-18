@@ -1,13 +1,5 @@
-import {
-  HttpTransportType,
-  HubConnectionBuilder,
-  LogLevel,
-} from "@microsoft/signalr";
-export function connect(
-  refresh: () => void,
-  lock: () => void,
-  check: () => void,
-) {
+import { HttpTransportType, HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
+export function connect(refresh: () => void, lock: () => void, check: () => void) {
   const hub = new HubConnectionBuilder()
     .withUrl("/hub", {
       transport: HttpTransportType.WebSockets,

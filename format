@@ -1,0 +1,38 @@
+#!/bin/sh
+# Run from any directory. Check mode never rewrites sources.
+set -eu
+cd "$(dirname "$0")"
+
+ruff=ruff
+if [ -x .tools/ruff ]; then
+  ruff=.tools/ruff
+fi
+if ! command -v "$ruff" >/dev/null 2>&1; then
+  echo "Install Ruff 0.14.10. See docs/quality/local-verification.md." >&2
+  exit 1
+fi
+
+csharpier() {
+  dotnet tool run csharpier -- "$1" dotnet tests DayByDay.slnx Directory.Build.props Directory.Packages.props
+}
+
+case "$*" in
+  --check)
+    npm --prefix apps/web run format:check
+    "$ruff" format --check .
+    "$ruff" check .
+    dotnet format DayByDay.slnx --no-restore --verify-no-changes --exclude dotnet/*/Migrations
+    csharpier check
+    ;;
+  "")
+    npm --prefix apps/web run format
+    "$ruff" check --select I --fix .
+    "$ruff" format .
+    dotnet format DayByDay.slnx --no-restore --exclude dotnet/*/Migrations
+    csharpier format
+    ;;
+  *)
+    echo "Usage: ./format [--check]" >&2
+    exit 2
+    ;;
+esac

@@ -43,14 +43,13 @@ export function NewMcpKey({
     <McpDialog title="Save your MCP key" close={close}>
       <div className="stack">
         <p>
-          This key appears only once. Save it in your client’s secure credential
-          store before closing this window.
+          This key appears only once. Save it in your client’s secure credential store before
+          closing this window.
         </p>
         {initial && (
           <p>
-            This read-only key shows today’s counts while your vault is
-            unlocked. It has no automatic expiry. Replace or revoke it in{" "}
-            <strong>Settings → MCP access</strong>.
+            This read-only key shows today’s counts while your vault is unlocked. It has no
+            automatic expiry. Replace or revoke it in <strong>Settings → MCP access</strong>.
           </p>
         )}
         <label>

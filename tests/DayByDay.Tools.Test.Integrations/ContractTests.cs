@@ -1,68 +1,79 @@
-using DayByDay.Tools.Integrations;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Xml;
+using DayByDay.Tools.Integrations;
 using Xunit;
 
 namespace DayByDay.Tools.Test.Integrations;
 
 public sealed class ContractTests
 {
-    private sealed class Scripted(Func<HttpRequestMessage, int, HttpResponseMessage> reply) : HttpMessageHandler
+    private sealed class Scripted(Func<HttpRequestMessage, int, HttpResponseMessage> reply)
+        : HttpMessageHandler
     {
-        public int Calls
-        {
-            get; private set;
-        }
+        public int Calls { get; private set; }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(reply(request, ++Calls));
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken
+        ) => Task.FromResult(reply(request, ++Calls));
     }
 
-    private static HttpResponseMessage Json(object payload) => new(HttpStatusCode.OK) { Content = JsonContent.Create(payload) };
-    private static Grant Access => new()
-    {
-        ExpiresUtc = DateTimeOffset.UtcNow.AddHours(1),
-        Client = "test",
-        Access = "example",
-        Subject = "owner",
-        Scopes = ["resource.invoke", "chatgpt.tokens.use.direct"]
-    };
+    private static HttpResponseMessage Json(object payload) =>
+        new(HttpStatusCode.OK) { Content = JsonContent.Create(payload) };
+
+    private static Grant Access =>
+        new()
+        {
+            ExpiresUtc = DateTimeOffset.UtcNow.AddHours(1),
+            Client = "test",
+            Access = "example",
+            Subject = "owner",
+            Scopes = ["resource.invoke", "chatgpt.tokens.use.direct"],
+        };
 
     [Fact]
     public async Task GoogleReplacesOnlyRemoteSnapshotAfterGoneAndPaginates()
     {
-        using var script = new Scripted((request, call) =>
-        {
-            Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
-            var query = request.RequestUri!.Query;
-            if (call == 1)
+        using var script = new Scripted(
+            (request, call) =>
             {
-                Assert.Contains("syncToken=expired", query);
-                return new(HttpStatusCode.Gone);
-            }
-            Assert.DoesNotContain("syncToken", query);
-            if (call == 2)
-                return Json(new
+                Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
+                var query = request.RequestUri!.Query;
+                if (call == 1)
                 {
-                    items = new[] { new { id = "1", etag = "a" } },
-                    nextPageToken = "p+q"
-                });
-            Assert.Contains("pageToken=p%2Bq", query);
-            return Json(new
-            {
-                items = new[] { new { id = "1", etag = "b" }, new { id = "2", etag = "c" } },
-                nextSyncToken = "fresh"
-            });
-        });
+                    Assert.Contains("syncToken=expired", query);
+                    return new(HttpStatusCode.Gone);
+                }
+                Assert.DoesNotContain("syncToken", query);
+                if (call == 2)
+                {
+                    return Json(
+                        new { items = new[] { new { id = "1", etag = "a" } }, nextPageToken = "p+q" }
+                    );
+                }
+
+                Assert.Contains("pageToken=p%2Bq", query);
+                return Json(
+                    new
+                    {
+                        items = new[] { new { id = "1", etag = "b" }, new { id = "2", etag = "c" } },
+                        nextSyncToken = "fresh",
+                    }
+                );
+            }
+        );
         using var http = new HttpClient(script);
-        var snapshot = new CalendarDelta(new Dictionary<Occurrence, RemoteEvent>
-        {
-            [new("google", "work", "prev", "")] = new("v1", "old")
-        }, "expired");
+        var snapshot = new CalendarDelta(
+            new Dictionary<Occurrence, RemoteEvent>
+            {
+                [new("google", "work", "prev", "")] = new("v1", "old"),
+            },
+            "expired"
+        );
         var google = new GoogleCalendar(http, Access);
         var fresh = await google.FetchAsync("work", snapshot, default);
         Assert.Single(snapshot.Events);
@@ -76,19 +87,24 @@ public sealed class ContractTests
     [Fact]
     public async Task DavChecksDiscoveryAndRejectsEntities()
     {
-        using var script = new Scripted((request, call) =>
-        {
-            Assert.Equal("PROPFIND", request.Method.Method);
-            var body = call == 1 ? """
-                <multistatus xmlns="DAV:"><response><propstat><prop>
-                <current-user-principal><href>https://outside.test/</href></current-user-principal>
-                </prop><status>HTTP/1.1 200 OK</status></propstat></response></multistatus>
-                """ : """<!DOCTYPE doc [<!ENTITY t SYSTEM "file:///invalid">]><doc>&t;</doc>""";
-            return new(HttpStatusCode.MultiStatus)
+        using var script = new Scripted(
+            (request, call) =>
             {
-                Content = new StringContent(body, Encoding.UTF8, "application/xml")
-            };
-        });
+                Assert.Equal("PROPFIND", request.Method.Method);
+                var body =
+                    call == 1
+                        ? """
+                            <multistatus xmlns="DAV:"><response><propstat><prop>
+                            <current-user-principal><href>https://outside.test/</href></current-user-principal>
+                            </prop><status>HTTP/1.1 200 OK</status></propstat></response></multistatus>
+                            """
+                        : """<!DOCTYPE doc [<!ENTITY t SYSTEM "file:///invalid">]><doc>&t;</doc>""";
+                return new(HttpStatusCode.MultiStatus)
+                {
+                    Content = new StringContent(body, Encoding.UTF8, "application/xml"),
+                };
+            }
+        );
         using var http = new HttpClient(script);
         var apple = new AppleCalendar(http, "fixture", "aaaa-bbbb-cccc-dddd");
         await Assert.ThrowsAsync<ProviderError>(() => apple.ListAsync(default));
@@ -99,8 +115,11 @@ public sealed class ContractTests
     [Fact]
     public void DavRecurrenceOverridesAreDistinct()
     {
-        var items = AppleCalendar.Keys("home",
-            "BEGIN:VEVENT\r\nUID:ser\r\n ies\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:series\r\nRECURRENCE-ID;VALUE=DATE:20270101\r\nEND:VEVENT").ToArray();
+        const string series = "BEGIN:VEVENT\r\nUID:ser\r\n ies\r\nEND:VEVENT";
+        const string occurrence =
+            "BEGIN:VEVENT\r\nUID:series\r\nRECURRENCE-ID;VALUE=DATE:20270101\r\nEND:VEVENT";
+        var items = AppleCalendar.Keys("home", series + "\r\n" + occurrence).ToArray();
+
         Assert.Equal(2, items.Length);
         Assert.Equal(items[0].Uid, items[1].Uid);
         Assert.NotEqual(items[0], items[1]);
@@ -113,64 +132,68 @@ public sealed class ContractTests
         var publicKey = key.ExportSubjectPublicKeyInfoPem();
         var data = "age-encryption.org/v1\nsample"u8.ToArray();
         var id = Guid.NewGuid();
-        var payload = JsonSerializer.SerializeToUtf8Bytes(new
-        {
-            id,
-            format = 1,
-            sha256 = Convert.ToHexStringLower(SHA256.HashData(data)),
-            size = data.Length,
-            keyId = "kid"
-        });
-        var signature = key.SignData(payload, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
-        var manifest = JsonSerializer.SerializeToUtf8Bytes(new
-        {
+        var payload = JsonSerializer.SerializeToUtf8Bytes(
+            new
+            {
+                id,
+                format = 1,
+                sha256 = Convert.ToHexStringLower(SHA256.HashData(data)),
+                size = data.Length,
+                keyId = "kid",
+            }
+        );
+        var signature = key.SignData(
             payload,
-            signature
-        });
+            HashAlgorithmName.SHA256,
+            DSASignatureFormat.Rfc3279DerSequence
+        );
+        var manifest = JsonSerializer.SerializeToUtf8Bytes(new { payload, signature });
         var pair = BackupPair.Verify(id, publicKey, "kid", manifest, data);
         Assert.Equal([$"{id:D}.age", $"{id:D}.json"], pair.Parts().Select(p => p.Name).ToArray());
         Assert.Throws<ProviderError>(() => BackupPair.Verify(id, publicKey, "kid", manifest, data[..^1]));
-        Assert.Throws<ProviderError>(() => BackupPair.Verify(Guid.NewGuid(), publicKey, "kid", manifest, data));
+        Assert.Throws<ProviderError>(() =>
+            BackupPair.Verify(Guid.NewGuid(), publicKey, "kid", manifest, data)
+        );
         Assert.Throws<ProviderError>(() => BackupPair.Verify(id, publicKey, "other", manifest, data));
         using var wrong = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Assert.Throws<ProviderError>(() => BackupPair.Verify(id, wrong.ExportSubjectPublicKeyInfoPem(), "kid", manifest, data));
+        Assert.Throws<ProviderError>(() =>
+            BackupPair.Verify(id, wrong.ExportSubjectPublicKeyInfoPem(), "kid", manifest, data)
+        );
     }
 
     [Fact]
     public async Task GraphRejectsFolderMovedToAnotherDriveBeforeUpload()
     {
-        using var http = new HttpClient(new Scripted((request, call) =>
-        {
-            Assert.DoesNotContain("approot", request.RequestUri!.AbsoluteUri);
-            Assert.Equal(HttpMethod.Get, request.Method);
-            return call == 1
-                ? Json(new
+        using var http = new HttpClient(
+            new Scripted(
+                (request, call) =>
                 {
-                    driveType = "personal",
-                    id = "a",
-                    owner = new
-                    {
-                        user = new
-                        {
-                            id = "me"
-                        }
-                    }
-                })
-                : Json(new
-                {
-                    id = "folder",
-                    name = "daybyday",
-                    folder = new
-                    {
-                    },
-                    parentReference = new
-                    {
-                        driveId = "b",
-                        path = "/drive/root:/Documents/Apps"
-                    }
-                });
-        }));
-        await Assert.ThrowsAsync<ProviderError>(() => new OneDrive(http, Access, TimeProvider.System).ResolveAsync(default));
+                    Assert.DoesNotContain("approot", request.RequestUri!.AbsoluteUri);
+                    Assert.Equal(HttpMethod.Get, request.Method);
+                    return call == 1
+                        ? Json(
+                            new
+                            {
+                                driveType = "personal",
+                                id = "a",
+                                owner = new { user = new { id = "me" } },
+                            }
+                        )
+                        : Json(
+                            new
+                            {
+                                id = "folder",
+                                name = "daybyday",
+                                folder = new { },
+                                parentReference = new { driveId = "b", path = "/drive/root:/Documents/Apps" },
+                            }
+                        );
+                }
+            )
+        );
+        await Assert.ThrowsAsync<ProviderError>(() =>
+            new OneDrive(http, Access, TimeProvider.System).ResolveAsync(default)
+        );
     }
 
     [Fact]
@@ -180,118 +203,137 @@ public sealed class ContractTests
         var id = Guid.NewGuid();
         var data = new byte[5242881];
         "age-encryption.org/v1\n"u8.CopyTo(data);
-        var payload = JsonSerializer.SerializeToUtf8Bytes(new
-        {
-            id,
-            format = 1,
-            sha256 = Convert.ToHexStringLower(SHA256.HashData(data)),
-            size = data.Length,
-            keyId = "kid"
-        });
-        var signature = key.SignData(payload, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
-        var manifest = JsonSerializer.SerializeToUtf8Bytes(new
-        {
+        var payload = JsonSerializer.SerializeToUtf8Bytes(
+            new
+            {
+                id,
+                format = 1,
+                sha256 = Convert.ToHexStringLower(SHA256.HashData(data)),
+                size = data.Length,
+                keyId = "kid",
+            }
+        );
+        var signature = key.SignData(
             payload,
-            signature
-        });
+            HashAlgorithmName.SHA256,
+            DSASignatureFormat.Rfc3279DerSequence
+        );
+        var manifest = JsonSerializer.SerializeToUtf8Bytes(new { payload, signature });
         var pair = BackupPair.Verify(id, key.ExportSubjectPublicKeyInfoPem(), "kid", manifest, data);
         var uploaded = new List<string>();
         var retried = false;
         int requests = 0;
-        using var script = new Scripted((request, _) =>
-        {
-            var uri = request.RequestUri!;
-            var name = uri.Segments.Last();
-            var bytes = name.EndsWith(".age", StringComparison.Ordinal) ? data : manifest;
-            if (uri.Host == "graph.microsoft.com")
+        using var script = new Scripted(
+            (request, _) =>
             {
-                Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
-                if (name == "drive")
-                    return Json(new
+                var uri = request.RequestUri!;
+                var name = uri.Segments.Last();
+                var bytes = name.EndsWith(".age", StringComparison.Ordinal) ? data : manifest;
+                if (uri.Host == "graph.microsoft.com")
+                {
+                    Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
+                    if (name == "drive")
                     {
-                        driveType = "personal",
-                        id = "drive",
-                        owner = new
-                        {
-                            user = new
+                        return Json(
+                            new
                             {
-                                id = "me"
+                                driveType = "personal",
+                                id = "drive",
+                                owner = new { user = new { id = "me" } },
                             }
-                        }
-                    });
-                if (name == "daybyday")
-                    return Json(new
+                        );
+                    }
+
+                    if (name == "daybyday")
                     {
-                        id = "folder",
-                        name,
-                        folder = new
+                        return Json(
+                            new
+                            {
+                                id = "folder",
+                                name,
+                                folder = new { },
+                                parentReference = new
+                                {
+                                    driveId = "drive",
+                                    path = "/drive/root:/Documents/Apps",
+                                },
+                            }
+                        );
+                    }
+
+                    if (name == "createUploadSession")
+                    {
+                        var part = uri.Segments[^2].TrimEnd('/', ':');
+                        return Json(
+                            new
+                            {
+                                uploadUrl = $"https://test.1drv.com/up/{part}",
+                                expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(15),
+                            }
+                        );
+                    }
+                    if (!uploaded.Contains(name))
+                    {
+                        return new(HttpStatusCode.NotFound);
+                    }
+
+                    return Json(
+                        new Dictionary<string, object>
                         {
-                        },
-                        parentReference = new
-                        {
-                            driveId = "drive",
-                            path = "/drive/root:/Documents/Apps"
+                            ["id"] = "file",
+                            ["name"] = name,
+                            ["file"] = new { },
+                            ["size"] = bytes.Length,
+                            ["parentReference"] = new { id = "folder", driveId = "drive" },
+                            ["@microsoft.graph.downloadUrl"] = $"https://test.1drv.com/get/{name}",
                         }
-                    });
-                if (name == "createUploadSession")
-                {
-                    var part = uri.Segments[^2].TrimEnd('/', ':');
-                    return Json(new
-                    {
-                        uploadUrl = $"https://test.1drv.com/up/{part}",
-                        expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(15)
-                    });
+                    );
                 }
-                if (!uploaded.Contains(name))
-                    return new(HttpStatusCode.NotFound);
-                return Json(new Dictionary<string, object>
+                Assert.Null(request.Headers.Authorization);
+                if (request.Method == HttpMethod.Put)
                 {
-                    ["id"] = "file",
-                    ["name"] = name,
-                    ["file"] = new { },
-                    ["size"] = bytes.Length,
-                    ["parentReference"] = new { id = "folder", driveId = "drive" },
-                    ["@microsoft.graph.downloadUrl"] = $"https://test.1drv.com/get/{name}"
-                });
-            }
-            Assert.Null(request.Headers.Authorization);
-            if (request.Method == HttpMethod.Put)
-            {
-                requests++;
-                if (!retried)
-                {
-                    retried = true;
-                    Assert.Equal(0, request.Content?.Headers.ContentRange?.From);
-                    return new(HttpStatusCode.TooManyRequests)
+                    requests++;
+                    if (!retried)
                     {
-                        Headers = { RetryAfter = new(TimeSpan.Zero) }
-                    };
+                        retried = true;
+                        Assert.Equal(0, request.Content?.Headers.ContentRange?.From);
+                        return new(HttpStatusCode.TooManyRequests)
+                        {
+                            Headers = { RetryAfter = new(TimeSpan.Zero) },
+                        };
+                    }
+                    Assert.Equal(
+                        uploaded.Count == 0 ? 5242880 : 0,
+                        request.Content?.Headers.ContentRange?.From
+                    );
+                    uploaded.Add(name);
+                    return Json(new { id = "file" });
                 }
-                Assert.Equal(uploaded.Count == 0 ? 5242880 : 0, request.Content?.Headers.ContentRange?.From);
-                uploaded.Add(name);
-                return Json(new
+                Assert.Equal(HttpMethod.Get, request.Method);
+                if (uri.Segments[1] == "up/")
                 {
-                    id = "file"
-                });
+                    return Json(new { nextExpectedRanges = new[] { "5242880-" } });
+                }
+
+                var body = new ByteArrayContent(bytes);
+                body.Headers.ContentType = new("application/octet-stream");
+                return new(HttpStatusCode.OK) { Content = body };
             }
-            Assert.Equal(HttpMethod.Get, request.Method);
-            if (uri.Segments[1] == "up/")
-                return Json(new
-                {
-                    nextExpectedRanges = new[] { "5242880-" }
-                });
-            var body = new ByteArrayContent(bytes);
-            body.Headers.ContentType = new("application/octet-stream");
-            return new(HttpStatusCode.OK)
-            {
-                Content = body
-            };
-        });
+        );
         using var http = new HttpClient(script);
-        var grant = new Grant { Access = "sample", Client = "client", ExpiresUtc = DateTimeOffset.UtcNow.AddHours(1), Scopes = ["Files.ReadWrite"] };
+        var grant = new Grant
+        {
+            Access = "sample",
+            Client = "client",
+            ExpiresUtc = DateTimeOffset.UtcNow.AddHours(1),
+            Scopes = ["Files.ReadWrite"],
+        };
         var drive = new OneDrive(http, grant, TimeProvider.System);
         for (int i = 0; i < 2; i++)
+        {
             await drive.UploadAsync(new("me", "drive", "folder"), pair, default);
+        }
+
         Assert.Equal([$"{id:D}.age", $"{id:D}.json"], uploaded.ToArray());
         Assert.Equal(3, requests);
     }
@@ -320,22 +362,24 @@ public sealed class ContractTests
             type = "message",
             role = "assistant",
             status = "completed",
-            content = new[] { new { type = "output_text", text } }
+            content = new[] { new { type = "output_text", text } },
         };
-        var terminal = JsonSerializer.Serialize(new
-        {
-            type = "response.completed",
-            response = new
+        var terminal = JsonSerializer.Serialize(
+            new
             {
-                status = "completed",
-                output = new[] { message }
+                type = "response.completed",
+                response = new { status = "completed", output = new[] { message } },
             }
-        });
+        );
         var events = "data: " + terminal + "\n\n";
         if (expected == "ok")
+        {
             Assert.Equal(["a", "b"], ChatPlan.ParseStream(events).Order);
+        }
         else
+        {
             Assert.Equal(expected, Assert.Throws<ProviderError>(() => ChatPlan.ParseStream(events)).Message);
+        }
     }
 
     [Theory]
@@ -352,19 +396,23 @@ public sealed class ContractTests
             receipts.Add(profile.Last!);
             return Task.CompletedTask;
         }
-        using var script = new Scripted((request, _) =>
-        {
-            Assert.Equal("outcome_unknown", receipts.Single().State);
-            var payload = JsonSerializer.Serialize(new
+        using var script = new Scripted(
+            (request, _) =>
             {
-                type,
-                code = "subscription_sharing_usage_limit_exceeded"
-            });
-            return new(HttpStatusCode.OK)
-            {
-                Content = new StringContent("data: " + payload + "\n\ndata: [DONE]\n\n", Encoding.UTF8, "text/event-stream")
-            };
-        });
+                Assert.Equal("outcome_unknown", receipts.Single().State);
+                var payload = JsonSerializer.Serialize(
+                    new { type, code = "subscription_sharing_usage_limit_exceeded" }
+                );
+                return new(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "data: " + payload + "\n\ndata: [DONE]\n\n",
+                        Encoding.UTF8,
+                        "text/event-stream"
+                    ),
+                };
+            }
+        );
         using var http = new HttpClient(script);
         var plan = new ChatPlan(http, Access, TimeProvider.System);
         Task Act() => plan.SuggestAsync(new("test", "test", "high"), profile, Save, default);

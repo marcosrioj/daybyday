@@ -18,8 +18,12 @@ public sealed class MaintenanceLockTests
 
         Assert.Same(connection, security.Database.GetDbConnection());
         Assert.Null(security.Database.CurrentTransaction);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => security.AcquireLock(7443001, CancellationToken.None));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => security.RequireOfflineRotation(CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            security.AcquireLock(7443001, CancellationToken.None)
+        );
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            security.RequireOfflineRotation(CancellationToken.None)
+        );
         Assert.Equal(ConnectionState.Closed, connection.State);
     }
 }

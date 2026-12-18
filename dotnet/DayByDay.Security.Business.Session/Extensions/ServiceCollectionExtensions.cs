@@ -12,7 +12,9 @@ public static class ServiceCollectionExtensions
     {
         services.AddScoped<VaultUnlockNotifier>();
         services.AddScoped<ISessionService, SessionService>();
-        services.AddMediatR(options => options.RegisterServicesFromAssemblyContaining<SessionsGetSessionQueryHandler>());
+        services.AddMediatR(options =>
+            options.RegisterServicesFromAssemblyContaining<SessionsGetSessionQueryHandler>()
+        );
         return services;
     }
 }

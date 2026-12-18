@@ -28,16 +28,27 @@ public sealed class RoutinePersistenceTests
             await using var provider = new ServiceCollection()
                 .AddSingleton(machine)
                 .AddSingleton(vault)
-                .AddDbContext<AutomationDbContext>(options => options
-                    .UseNpgsql(AutomationDbContext.ConfigurePostgres).AddInterceptors(new OfflineSave()))
+                .AddDbContext<AutomationDbContext>(options =>
+                    options
+                        .UseNpgsql(AutomationDbContext.ConfigurePostgres)
+                        .AddInterceptors(new OfflineSave())
+                )
                 .AddAutomationPersistence()
                 .BuildServiceProvider(validateScopes: true);
             await using var scope = provider.CreateAsyncScope();
             var repository = scope.ServiceProvider.GetRequiredService<IRoutineRepository>();
             var db = scope.ServiceProvider.GetRequiredService<AutomationDbContext>();
             var id = Guid.NewGuid();
-            var routine = RoutineRules.Prepare(id, 0, "plan", "Daily plan", "0 8 * * *", "UTC", false,
-                DateTimeOffset.UnixEpoch);
+            var routine = RoutineRules.Prepare(
+                id,
+                0,
+                "plan",
+                "Daily plan",
+                "0 8 * * *",
+                "UTC",
+                false,
+                DateTimeOffset.UnixEpoch
+            );
 
             await repository.Insert(routine, default);
 
@@ -52,7 +63,9 @@ public sealed class RoutinePersistenceTests
             Assert.Equal(routine.Name, snapshot.Name);
             Assert.True(snapshot.Paused);
             Assert.Empty(snapshot.NextUtc);
-            Assert.ThrowsAny<CryptographicException>(() => vault.Decrypt<RoutineSnapshot>($"snapshot/{id}/2", row.Snapshot));
+            Assert.ThrowsAny<CryptographicException>(() =>
+                vault.Decrypt<RoutineSnapshot>($"snapshot/{id}/2", row.Snapshot)
+            );
         }
         finally
         {
@@ -62,8 +75,10 @@ public sealed class RoutinePersistenceTests
 
     private sealed class OfflineSave : SaveChangesInterceptor
     {
-        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
-            InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(InterceptionResult<int>.SuppressWithResult(1));
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default
+        ) => ValueTask.FromResult(InterceptionResult<int>.SuppressWithResult(1));
     }
 }

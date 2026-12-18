@@ -33,16 +33,16 @@ flowchart TD
   CLI -->|temporary authorization| Providers
 ```
 
-| Responsibility in Querify | DayByDay decision |
-|---|---|
-| Separate APIs and frontend | One host and one origin. Node is required only for builds and tests. |
-| Identity and sessions | A local vault with one active session generation at a time. Signing in to a provider cannot unlock the vault. |
-| Broker, distributed cache and workers | PostgreSQL outbox containing IDs, SignalR and BackgroundService. Clients tolerate duplicate notifications when they refresh queries. |
-| Hangfire and dashboard | Cronos and short PostgreSQL transactions. The backup utility has an independent schedule. |
-| Database per service | One database with four schemas. Grants isolate infrastructure roles. The application process uses the same `dayapp` role across modules. |
-| External storage and logs | Encrypted backups and signed manifests on a bind mount, minimal local diagnostics and no automatic uploads. |
-| Tenant identity, billing and public administration | A single-owner installation requires none of these services. |
-| Standalone MCP server | The host serves an [MCP adapter](../../dotnet/DayByDay.Api.Mcp) locally and optionally through a dedicated [Cloudflare Tunnel](../integrations/cloudflare-tunnel.md). Both paths check a scoped Bearer key while the vault is unlocked and dispatch through existing feature services. |
+| Responsibility in Querify                          | DayByDay decision                                                                                                                                                                                                                                                                      |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Separate APIs and frontend                         | One host and one origin. Node is required only for builds and tests.                                                                                                                                                                                                                   |
+| Identity and sessions                              | A local vault with one active session generation at a time. Signing in to a provider cannot unlock the vault.                                                                                                                                                                          |
+| Broker, distributed cache and workers              | PostgreSQL outbox containing IDs, SignalR and BackgroundService. Clients tolerate duplicate notifications when they refresh queries.                                                                                                                                                   |
+| Hangfire and dashboard                             | Cronos and short PostgreSQL transactions. The backup utility has an independent schedule.                                                                                                                                                                                              |
+| Database per service                               | One database with four schemas. Grants isolate infrastructure roles. The application process uses the same `dayapp` role across modules.                                                                                                                                               |
+| External storage and logs                          | Encrypted backups and signed manifests on a bind mount, minimal local diagnostics and no automatic uploads.                                                                                                                                                                            |
+| Tenant identity, billing and public administration | A single-owner installation requires none of these services.                                                                                                                                                                                                                           |
+| Standalone MCP server                              | The host serves an [MCP adapter](../../dotnet/DayByDay.Api.Mcp) locally and optionally through a dedicated [Cloudflare Tunnel](../integrations/cloudflare-tunnel.md). Both paths check a scoped Bearer key while the vault is unlocked and dispatch through existing feature services. |
 
 ## Backend organization
 

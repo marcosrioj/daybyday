@@ -16,20 +16,29 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    logging: {driver: none}
+    logging: { driver: none }
     tmpfs: ["/tmp:size=16m,nosuid,nodev,noexec,mode=1777"]
     environment:
       HOME: /tmp
     mem_limit: 256m
     cpus: 1
     pids_limit: 128
-    command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20241", "run", "--token-file", "/run/secrets/tunnel-token"]
+    command:
+      [
+        "tunnel",
+        "--no-autoupdate",
+        "--metrics",
+        "127.0.0.1:20241",
+        "run",
+        "--token-file",
+        "/run/secrets/tunnel-token",
+      ]
     volumes:
       - type: bind
         source: "${DAY_HOME}/tunnel-token"
         target: /run/secrets/tunnel-token
         read_only: true
-        bind: {create_host_path: false}
+        bind: { create_host_path: false }
     healthcheck:
       test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"]
       interval: 10s

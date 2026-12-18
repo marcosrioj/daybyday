@@ -19,6 +19,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRunProcessorService, RunProcessorService>();
         services.AddHostedService<RunScheduler>();
         return services.AddMediatR(config =>
-            config.RegisterServicesFromAssemblyContaining<RunsProcessDueRunsCommandHandler>());
+            config.RegisterServicesFromAssemblyContaining<RunsProcessDueRunsCommandHandler>()
+        );
     }
 }

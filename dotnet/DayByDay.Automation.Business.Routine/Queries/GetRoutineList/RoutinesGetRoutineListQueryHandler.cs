@@ -7,8 +7,10 @@ using MediatR;
 namespace DayByDay.Automation.Business.Routine.Queries.GetRoutineList;
 
 public sealed class RoutinesGetRoutineListQueryHandler(
-    IRoutineRepository routines, Vault vault, TimeProvider clock)
-    : IRequestHandler<RoutinesGetRoutineListQuery, RoutineDto[]>
+    IRoutineRepository routines,
+    Vault vault,
+    TimeProvider clock
+) : IRequestHandler<RoutinesGetRoutineListQuery, RoutineDto[]>
 {
     public async Task<RoutineDto[]> Handle(RoutinesGetRoutineListQuery query, CancellationToken ct)
     {
@@ -16,9 +18,16 @@ public sealed class RoutinesGetRoutineListQueryHandler(
 
         // Names are encrypted. Sort the bounded result set only after decrypting it.
         var now = clock.GetUtcNow();
-        return rows.Select(s => new RoutineDto(s.Id, s.Version, s.Kind,
+        return rows.Select(s => new RoutineDto(
+                s.Id,
+                s.Version,
+                s.Kind,
                 vault.Decrypt<string>($"name/{s.Id}/{s.Version}", s.Name),
-                s.Cron, s.Zone, s.Paused, Timeline.Preview(s.Cron, s.Zone, now)))
+                s.Cron,
+                s.Zone,
+                s.Paused,
+                Timeline.Preview(s.Cron, s.Zone, now)
+            ))
             .OrderBy(r => r.Name)
             .ToArray();
     }

@@ -5,8 +5,5 @@ namespace DayByDay.Security.Business.Session.Commands.UnlockSession;
 
 public sealed class SessionsUnlockSessionCommand : IRequest<string>
 {
-    public required SessionUnlockRequestDto Request
-    {
-        get; init;
-    }
+    public required SessionUnlockRequestDto Request { get; init; }
 }

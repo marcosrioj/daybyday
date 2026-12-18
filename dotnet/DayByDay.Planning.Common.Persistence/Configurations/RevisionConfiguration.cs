@@ -13,7 +13,11 @@ internal sealed class RevisionConfiguration : IEntityTypeConfiguration<Revision>
         builder.Property(revision => revision.Id).HasColumnName("id");
         builder.Property(revision => revision.Version).HasColumnName("version");
         builder.Property(revision => revision.Payload).HasColumnName("payload");
-        builder.HasOne<Item>().WithMany().HasForeignKey(revision => revision.Id)
-            .HasConstraintName("history_id_fkey").OnDelete(DeleteBehavior.Cascade);
+        builder
+            .HasOne<Item>()
+            .WithMany()
+            .HasForeignKey(revision => revision.Id)
+            .HasConstraintName("history_id_fkey")
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

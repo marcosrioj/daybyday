@@ -10,15 +10,9 @@ const preferences = readFileSync("src/providers/preferences.tsx", "utf8");
 if (!/\bIntlProvider\s+locale=\{appLocale\}/.test(preferences))
   throw Error("Use the app locale for date, time and number formatting.");
 
-for (const file of readdirSync("src", { recursive: true }).filter((name) =>
-  /\.tsx?$/.test(name),
-)) {
+for (const file of readdirSync("src", { recursive: true }).filter((name) => /\.tsx?$/.test(name))) {
   const source = readFileSync(join("src", file), "utf8");
-  if (
-    /\bt\(\s*["']|\bsetLocale\(|\b(?:getItem|setItem)\(["']dbd\.locale["']/.test(
-      source,
-    )
-  )
+  if (/\bt\(\s*["']|\bsetLocale\(|\b(?:getItem|setItem)\(["']dbd\.locale["']/.test(source))
     throw Error(`Remove legacy language selection from ${file}.`);
 }
 

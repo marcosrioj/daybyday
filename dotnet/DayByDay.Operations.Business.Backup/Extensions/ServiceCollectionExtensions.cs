@@ -12,12 +12,15 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddBackupBusiness(this IServiceCollection services)
     {
         services.AddOperationsPersistence();
-        services.AddOptions<BackupOptions>()
-            .Configure<IConfiguration>((options, configuration) =>
-            {
-                options.Path = configuration["BACKUP_ROOT"] ?? options.Path;
-                options.Hours = configuration.GetValue("BACKUP_HOURS", options.Hours);
-            })
+        services
+            .AddOptions<BackupOptions>()
+            .Configure<IConfiguration>(
+                (options, configuration) =>
+                {
+                    options.Path = configuration["BACKUP_ROOT"] ?? options.Path;
+                    options.Hours = configuration.GetValue("BACKUP_HOURS", options.Hours);
+                }
+            )
             .Validate(options => !string.IsNullOrWhiteSpace(options.Path) && options.Hours is >= 1 and <= 168)
             .ValidateOnStart();
         services.AddScoped<IBackupService, BackupService>();

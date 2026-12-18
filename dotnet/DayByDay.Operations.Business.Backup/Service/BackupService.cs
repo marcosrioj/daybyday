@@ -1,8 +1,8 @@
+using DayByDay.Common.Infrastructure.Telemetry;
+using DayByDay.Models.Operations.Dtos.Backup;
 using DayByDay.Operations.Business.Backup.Abstractions;
 using DayByDay.Operations.Business.Backup.Commands.QueueBackup;
 using DayByDay.Operations.Business.Backup.Queries.GetBackupReport;
-using DayByDay.Common.Infrastructure.Telemetry;
-using DayByDay.Models.Operations.Dtos.Backup;
 using MediatR;
 
 namespace DayByDay.Operations.Business.Backup.Service;

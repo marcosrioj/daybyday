@@ -9,10 +9,10 @@ The .NET CLI runs on your Linux or macOS host for one session. The local app rem
 3. For a personal account, set **Audience** to **External**, keep the app in **Testing** and add only your account to **Test users**. Under **Data Access**, select both [read-only scopes](https://developers.google.com/workspace/calendar/api/auth) in the table. Google grants access at the account level. The CLI limits event reads to the calendar you select.
 4. Under **Clients → Create client**, choose **Desktop app**. Record the client ID and save the client secret in a password manager if issued. The [desktop OAuth flow](https://developers.google.com/identity/protocols/oauth2/native-app) uses `http://127.0.0.1:1461/` on both operating systems. A desktop client requires no JavaScript origin. Keep the callback port unpublished in Docker.
 
-| Scope | Purpose |
-|---|---|
-| `https://www.googleapis.com/auth/calendar.calendarlist.readonly` | List available calendars |
-| `https://www.googleapis.com/auth/calendar.events.readonly` | Read events from the selected calendar |
+| Scope                                                            | Purpose                                |
+| ---------------------------------------------------------------- | -------------------------------------- |
+| `https://www.googleapis.com/auth/calendar.calendarlist.readonly` | List available calendars               |
+| `https://www.googleapis.com/auth/calendar.events.readonly`       | Read events from the selected calendar |
 
 ## Check access and read events
 

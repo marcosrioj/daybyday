@@ -1,10 +1,4 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type PropsWithChildren,
-} from "react";
+import { createContext, useContext, useEffect, useState, type PropsWithChildren } from "react";
 import { X } from "lucide-react";
 import { IconButton } from "../../shared/ui/controls";
 import type { Item } from "../../shared/types/contracts";
@@ -34,8 +28,7 @@ export function UndoProvider({ children }: PropsWithChildren) {
             disabled={busy}
             onClick={() =>
               void write(
-                () =>
-                  api.saveItem({ ...previous, version: previous.version + 1 }),
+                () => api.saveItem({ ...previous, version: previous.version + 1 }),
                 () => remember(null),
               )
             }

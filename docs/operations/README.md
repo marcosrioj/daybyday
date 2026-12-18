@@ -42,22 +42,22 @@ If the installer stops, check the reported step and run `./daybyday status` for 
 
 Use a private terminal. At an interactive folder prompt, type an absolute path or a path starting with `~/`. Spaces are fine. Omit shell quotes and variables such as `$HOME`. On the command line, the shell expands `--kit "$HOME/DayByDay/kit"` before calling DayByDay.
 
-| Prompt or command | What to enter | What happens |
-|---|---|---|
-| Host package or Docker service approval | `y` to allow the stated action, `n` or Return to decline | If the system asks for sudo authorization, use your operating system credentials. |
-| Recovery kit folder (new or empty) | A writable folder on this computer or a mounted USB drive | Setup writes one encrypted file, `recovery.dby`. |
-| Encrypted backup folder | A separate new or empty directory | The backup worker writes encrypted backups here. |
-| Hours between automatic backups | A whole number from 1 to 168, or Return for 6 | Sets the backup interval in hours. |
-| New kit passphrase | A unique phrase of 16–256 characters with at least six distinct characters, entered twice | Protects the kit. You need this phrase to open it again. |
-| Publish and restart | `y` to deploy or `n` to keep the running version | A running app can check setup status without restarting. |
-| Missing database volume | Type `INITIALIZE` only for an unfinished first install | This creates an empty database. Check the Docker context first if you already had a vault. |
-| [Setup code and recovery key](#setup-code-and-recovery-key) | `0` or Return to keep both, `1` for a new code, `2` for a new kit and code | Both replacements require confirmation before vault creation. |
-| Recovery kit folder (existing) | The folder containing `recovery.dby` or an [older kit](#encrypt-an-existing-kit) | DayByDay asks for the kit passphrase when it reads an encrypted kit. |
-| `show-key` | Unlock the kit at the hidden prompt | Verifies the key against the installation and displays it for the **Vault recovery key** field. |
-| `tunnel configure` | The [Cloudflare Tunnel token](../integrations/cloudflare-tunnel.md#connect-the-installation) at the hidden prompt | Saves the local connector settings. Keep your MCP client key separate. |
-| `restore --promote` | Unlock the original kit, confirm the full backup ID and choose separate passphrases for the new vault and kit | [Promotes a backup](recovery.md#move-to-another-machine-or-promote-a-backup) into a new installation. |
-| `rotate-key` | Unlock the kit for the restore drill and enter your current vault passphrase when asked | [Rotates the data key](recovery.md#rotate-the-data-key-offline) and revokes the MCP key. |
-| `renew` | Type `RENEW` to confirm | Replaces the local HTTPS certificate and CA. [Update browser trust](#renew-tls). |
+| Prompt or command                                           | What to enter                                                                                                     | What happens                                                                                          |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Host package or Docker service approval                     | `y` to allow the stated action, `n` or Return to decline                                                          | If the system asks for sudo authorization, use your operating system credentials.                     |
+| Recovery kit folder (new or empty)                          | A writable folder on this computer or a mounted USB drive                                                         | Setup writes one encrypted file, `recovery.dby`.                                                      |
+| Encrypted backup folder                                     | A separate new or empty directory                                                                                 | The backup worker writes encrypted backups here.                                                      |
+| Hours between automatic backups                             | A whole number from 1 to 168, or Return for 6                                                                     | Sets the backup interval in hours.                                                                    |
+| New kit passphrase                                          | A unique phrase of 16–256 characters with at least six distinct characters, entered twice                         | Protects the kit. You need this phrase to open it again.                                              |
+| Publish and restart                                         | `y` to deploy or `n` to keep the running version                                                                  | A running app can check setup status without restarting.                                              |
+| Missing database volume                                     | Type `INITIALIZE` only for an unfinished first install                                                            | This creates an empty database. Check the Docker context first if you already had a vault.            |
+| [Setup code and recovery key](#setup-code-and-recovery-key) | `0` or Return to keep both, `1` for a new code, `2` for a new kit and code                                        | Both replacements require confirmation before vault creation.                                         |
+| Recovery kit folder (existing)                              | The folder containing `recovery.dby` or an [older kit](#encrypt-an-existing-kit)                                  | DayByDay asks for the kit passphrase when it reads an encrypted kit.                                  |
+| `show-key`                                                  | Unlock the kit at the hidden prompt                                                                               | Verifies the key against the installation and displays it for the **Vault recovery key** field.       |
+| `tunnel configure`                                          | The [Cloudflare Tunnel token](../integrations/cloudflare-tunnel.md#connect-the-installation) at the hidden prompt | Saves the local connector settings. Keep your MCP client key separate.                                |
+| `restore --promote`                                         | Unlock the original kit, confirm the full backup ID and choose separate passphrases for the new vault and kit     | [Promotes a backup](recovery.md#move-to-another-machine-or-promote-a-backup) into a new installation. |
+| `rotate-key`                                                | Unlock the kit for the restore drill and enter your current vault passphrase when asked                           | [Rotates the data key](recovery.md#rotate-the-data-key-offline) and revokes the MCP key.              |
+| `renew`                                                     | Type `RENEW` to confirm                                                                                           | Replaces the local HTTPS certificate and CA. [Update browser trust](#renew-tls).                      |
 
 Hidden prompts suppress typing feedback. Press Ctrl+C to cancel a prompt. Use `./daybyday --help` to list commands and `./daybyday restore --help` for an example of command-specific inputs.
 
@@ -105,11 +105,11 @@ If you already have a valid code, use [`show-key`](#encrypted-recovery-kits) alo
 
 Run `./daybyday setup-code` in a private terminal with the app running. The same menu appears when you rerun `./setup.sh` on an unfinished installation. If the app is running, answer **n** to the deployment prompt to use the installed release. If stopped, approve startup or run `./daybyday up` first.
 
-| Choice | Folder | Result |
-|---|---|---|
-| **0** or Return | None | Keep the current code and kit. |
-| **1** | Existing kit folder (`--kit`) | Unlock the kit, verify the recovery key and replace only the setup code after confirmation. The app keeps running. |
-| **2** | New or empty folder (`--new-kit`) | Confirm and choose a kit passphrase to generate a new recovery key, backup identity and setup code. No previous key is required. |
+| Choice          | Folder                            | Result                                                                                                                           |
+| --------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| **0** or Return | None                              | Keep the current code and kit.                                                                                                   |
+| **1**           | Existing kit folder (`--kit`)     | Unlock the kit, verify the recovery key and replace only the setup code after confirmation. The app keeps running.               |
+| **2**           | New or empty folder (`--new-kit`) | Confirm and choose a kit passphrase to generate a new recovery key, backup identity and setup code. No previous key is required. |
 
 **Generate a new kit and code** with local Docker available. Supply a folder that meets the [installation path requirements](#prepare-the-machine). DayByDay leaves existing kit files untouched.
 
@@ -186,15 +186,15 @@ Open [https://localhost:7443](https://localhost:7443) and [create the vault](../
 
 The `app` container starts [DayByDay.Operations.Worker.Business.Watchdog](../../dotnet/DayByDay.Operations.Worker.Business.Watchdog/HostedServices/WatchdogHostedService.cs) inside the .NET host. Every second it checks for lock requests and session expiry. While the vault is unlocked, it also sends pending planning notifications. The routine scheduler runs in the same host. Both continue when you close the browser and stop with the app. Only the backup worker has a separate container.
 
-| Command | Expected result |
-| --- | --- |
-| `./daybyday doctor` | Checks all three loopback ports and local conditions without reading business records. Occupied ports are expected while DayByDay runs. |
-| `./daybyday status` | Lists services and the last local restore drill. When the app runs, it shows the browser URL, identifies the hosted workers and checks local MCP. When PostgreSQL runs, it lists up to five recent backup requests. |
-| `./daybyday check-key --kit "$HOME/DayByDay/kit"` | Checks the recovery key against this installation offline. |
-| `./daybyday setup-code` | [Choose whether to generate a setup code or a complete new kit](#setup-code-and-recovery-key) before registration. |
-| `./daybyday lock` | Queues a lock for the host to process at its next check. You can also use the lock button in the web interface. |
-| `./daybyday backup` | [Queues a backup](recovery.md#create-and-verify-a-backup) and returns its ID. Requires an existing vault, PostgreSQL and the backup worker. The app can be stopped. |
-| `./daybyday down` | Removes the project's containers and networks while preserving its volume and backups. |
+| Command                                           | Expected result                                                                                                                                                                                                     |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `./daybyday doctor`                               | Checks all three loopback ports and local conditions without reading business records. Occupied ports are expected while DayByDay runs.                                                                             |
+| `./daybyday status`                               | Lists services and the last local restore drill. When the app runs, it shows the browser URL, identifies the hosted workers and checks local MCP. When PostgreSQL runs, it lists up to five recent backup requests. |
+| `./daybyday check-key --kit "$HOME/DayByDay/kit"` | Checks the recovery key against this installation offline.                                                                                                                                                          |
+| `./daybyday setup-code`                           | [Choose whether to generate a setup code or a complete new kit](#setup-code-and-recovery-key) before registration.                                                                                                  |
+| `./daybyday lock`                                 | Queues a lock for the host to process at its next check. You can also use the lock button in the web interface.                                                                                                     |
+| `./daybyday backup`                               | [Queues a backup](recovery.md#create-and-verify-a-backup) and returns its ID. Requires an existing vault, PostgreSQL and the backup worker. The app can be stopped.                                                 |
+| `./daybyday down`                                 | Removes the project's containers and networks while preserving its volume and backups.                                                                                                                              |
 
 Closing the browser leaves the services and lock timers running. Compose uses `unless-stopped`. Docker Desktop can start when you sign in if you enable that setting. The CLI leaves system startup settings unchanged. After sleep, the backup worker checks the last successful backup and catches up on a missed interval. Nothing runs while Docker or the machine is off.
 
@@ -202,15 +202,15 @@ Closing the browser leaves the services and lock timers running. Compose uses `u
 
 Starting DayByDay with `./setup.sh` or `./daybyday up` automatically publishes the live database on this computer. Run `./daybyday status` to check that the PostgreSQL container has both loopback bindings before entering credentials. In [DBeaver](https://dbeaver.com/docs/dbeaver/Database-driver-PostgreSQL/), create a **PostgreSQL** connection by host.
 
-| Setting | Value |
-|---|---|
-| Host | `127.0.0.1` |
-| Port | `5432` by default. Existing clients can keep `15432`. Both reach the same database. |
-| Database | `daybyday` |
-| Authentication | Username and password |
-| Username | `dayapp` |
-| Password | Contents of `${DAY_HOME:-$HOME/.local/share/daybyday}/app/database` |
-| SSL | Disabled for this local connection only. Set the [JDBC driver property](https://jdbc.postgresql.org/documentation/ssl/) `sslmode` to `disable`. |
+| Setting        | Value                                                                                                                                           |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Host           | `127.0.0.1`                                                                                                                                     |
+| Port           | `5432` by default. Existing clients can keep `15432`. Both reach the same database.                                                             |
+| Database       | `daybyday`                                                                                                                                      |
+| Authentication | Username and password                                                                                                                           |
+| Username       | `dayapp`                                                                                                                                        |
+| Password       | Contents of `${DAY_HOME:-$HOME/.local/share/daybyday}/app/database`                                                                             |
+| SSL            | Disabled for this local connection only. Set the [JDBC driver property](https://jdbc.postgresql.org/documentation/ssl/) `sslmode` to `disable`. |
 
 The default password file is `~/.local/share/daybyday/app/database`. If you set `DAY_HOME`, use that installation's `app/database` file. Enter its value only in the password field. Keep credentials out of URLs, screenshots, command arguments and logs. Select **Test Connection**. PostgreSQL uses [SCRAM](https://www.postgresql.org/docs/current/auth-password.html) for authentication. The database connection has no transport encryption. Keep both ports on loopback and use HTTPS for the web app.
 

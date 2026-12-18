@@ -11,14 +11,17 @@ public sealed class TaskItemsGetTaskItemHistoryQueryHandler(PlanningDbContext db
 {
     public async Task<TaskItemDto[]> Handle(TaskItemsGetTaskItemHistoryQuery query, CancellationToken ct)
     {
-        var rows = await dbContext.History.AsNoTracking()
+        var rows = await dbContext
+            .History.AsNoTracking()
             .Where(item => item.Id == query.Id)
             .OrderByDescending(item => item.Version)
             .Take(100)
             .Select(item => new { item.Version, item.Payload })
             .ToArrayAsync(ct);
 
-        return rows.Select(row => vault.Decrypt<TaskItemDto>($"history/{query.Id}/{row.Version}", row.Payload))
+        return rows.Select(row =>
+                vault.Decrypt<TaskItemDto>($"history/{query.Id}/{row.Version}", row.Payload)
+            )
             .ToArray();
     }
 }

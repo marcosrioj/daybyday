@@ -1,0 +1,147 @@
+import { useRef, useState } from "react";
+import {
+  Bell,
+  CalendarDays,
+  History,
+  Inbox,
+  ListChecks,
+  LockKeyhole,
+  Menu,
+  Notebook,
+  Search,
+  Settings2,
+  Sun,
+  Workflow,
+  X,
+} from "lucide-react";
+import { useVault } from "../providers/vault";
+import { pages, type Page } from "../shared/constants/app";
+import { IconButton, Mark } from "../shared/ui/controls";
+
+export const screens = {
+  today: { title: "Today", icon: Sun },
+  inbox: {
+    title: "Inbox",
+    icon: Inbox,
+    detail: "Tasks without a list. New tasks here have no due date.",
+  },
+  tasks: {
+    title: "Tasks",
+    icon: ListChecks,
+    detail: "Review your lists, deadlines and completed work.",
+  },
+  notes: { title: "Notes", icon: Notebook, detail: "Keep notes and weekly reviews in your vault." },
+  calendar: {
+    title: "Calendar",
+    icon: CalendarDays,
+    detail: "Plan local events and check for overlaps.",
+  },
+  routines: {
+    title: "Routines",
+    icon: Workflow,
+    detail: "Simulate a routine or schedule it to run locally.",
+  },
+  runs: {
+    title: "Runs",
+    icon: History,
+    detail: "Review routine results and approve proposed changes.",
+  },
+  settings: {
+    title: "Settings",
+    icon: Settings2,
+    detail: "Manage your preferences, vault and connections.",
+  },
+};
+
+export function Navigation({
+  page,
+  go,
+  open,
+  alert,
+}: {
+  page: Page;
+  go: (page: Page) => void;
+  open: (dialog: "search" | "alerts") => void;
+  alert: boolean;
+}) {
+  const { lock } = useVault();
+  const [expanded, setExpanded] = useState(false);
+  const menu = useRef<HTMLButtonElement>(null);
+
+  return (
+    <aside
+      className={expanded ? "sidebar open" : "sidebar"}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && expanded) {
+          setExpanded(false);
+          menu.current?.focus();
+        }
+      }}
+    >
+      <div className="brand">
+        <Mark />
+        <div className="mobile-tools">
+          <IconButton label="Search (Ctrl + K)" onClick={() => open("search")}>
+            <Search />
+          </IconButton>
+          <IconButton label="Notifications" onClick={() => open("alerts")}>
+            <Bell />
+            {alert && <span className="alert-dot" />}
+          </IconButton>
+          <IconButton label="Lock" onClick={lock}>
+            <LockKeyhole />
+          </IconButton>
+          <button
+            type="button"
+            className="icon"
+            ref={menu}
+            aria-label="Menu"
+            aria-expanded={expanded}
+            aria-controls="areas"
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? <X /> : <Menu />}
+          </button>
+        </div>
+      </div>
+      <nav id="areas" aria-label="Workspace">
+        {pages.map((key) => {
+          const { icon: Icon, title } = screens[key];
+          return (
+            <button
+              key={key}
+              aria-current={page === key ? "page" : undefined}
+              onClick={() => {
+                setExpanded(false);
+                go(key);
+              }}
+            >
+              <Icon aria-hidden />
+              {title}
+            </button>
+          );
+        })}
+      </nav>
+      <div className="utilities">
+        <button onClick={() => open("search")} aria-keyshortcuts="Control+k Meta+k">
+          <Search />
+          Search <kbd>Ctrl K</kbd>
+        </button>
+        <button onClick={() => open("alerts")}>
+          <Bell />
+          Notifications {alert && <span className="alert-dot" aria-label="New notifications" />}
+        </button>
+      </div>
+      <footer>
+        <span>
+          <span className="dot" />
+          Local vault open
+        </span>
+        <button onClick={lock} aria-label="Lock">
+          <LockKeyhole />
+          Lock
+        </button>
+      </footer>
+    </aside>
+  );
+}

@@ -1,0 +1,7 @@
+# Local state and machine-generated artifacts
+.agents/
+.aws/
+.codex/
+**/package-lock.json
+**/packages.lock.json
+docs/backend/openapi.json

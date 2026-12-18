@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore.Storage;
 using DayByDay.Automation.Common.Persistence.DbContext;
 using DayByDay.Common.EntityFramework.Core.DbContext;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
@@ -7,13 +6,19 @@ using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace DayByDay.Tools.Maintenance;
 
 public static class Maintenance
 {
-    public static async Task Run(string operation, NpgsqlDataSource db, Machine machine, CancellationToken ct = default)
+    public static async Task Run(
+        string operation,
+        NpgsqlDataSource db,
+        Machine machine,
+        CancellationToken ct = default
+    )
     {
         await using var connection = await db.OpenConnectionAsync(ct);
         await using var security = ModuleDbContext.Create<SecurityDbContext>(connection);
@@ -50,18 +55,23 @@ internal sealed record MaintenanceContexts(
     SecurityDbContext Security,
     PlanningDbContext Planning,
     AutomationDbContext Automation,
-    OperationsDbContext Operations)
+    OperationsDbContext Operations
+)
 {
     public async Task<byte[]> ReadOwner(CancellationToken ct) =>
         await Security.Owners.AsNoTracking().Select(owner => owner.Envelope).SingleOrDefaultAsync(ct)
-            ?? throw ApiErrorException.Denied;
+        ?? throw ApiErrorException.Denied;
 
     public async Task ReplaceOwner(byte[] original, byte[] replacement, CancellationToken ct)
     {
-        var changed = await Security.Owners.Where(owner => owner.Envelope == original)
+        var changed = await Security
+            .Owners.Where(owner => owner.Envelope == original)
             .ExecuteUpdateAsync(set => set.SetProperty(owner => owner.Envelope, replacement), ct);
         if (changed != 1)
+        {
             throw ApiErrorException.Conflict;
+        }
+
         await Security.McpGrants.ExecuteDeleteAsync(ct);
     }
 }

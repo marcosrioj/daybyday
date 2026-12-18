@@ -1,6 +1,6 @@
-using DayByDay.Security.Common.Domain;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Security.Dtos.Session;
+using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.Abstractions;
 using MediatR;
 
@@ -26,7 +26,7 @@ public sealed class SessionsGetSessionQueryHandler(IOwnerEnvelopeStore owners, V
             Csrf = query.Csrf,
             Initialized = await owners.Exists(ct),
             Unlocked = unlocked,
-            IdleMinutes = unlocked ? vault.Idle : 5
+            IdleMinutes = unlocked ? vault.Idle : 5,
         };
     }
 }

@@ -5,8 +5,5 @@ namespace DayByDay.Automation.Business.Routine.Queries.GetRoutinePreview;
 
 public sealed class RoutinesGetRoutinePreviewQuery : IRequest<DateTimeOffset[]>
 {
-    public required RoutinePreviewRequestDto Request
-    {
-        get; init;
-    }
+    public required RoutinePreviewRequestDto Request { get; init; }
 }

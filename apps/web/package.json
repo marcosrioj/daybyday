@@ -6,7 +6,9 @@
     "node": ">=24.15.0 <25"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "5.3.2",
     "@fontsource-variable/rubik": "5.3.1",
+    "@fontsource-variable/sora": "5.3.1",
     "@hookform/resolvers": "7.0.22",
     "@js-temporal/polyfill": "0.5.1",
     "@microsoft/signalr": "11.0.0",
@@ -48,7 +50,8 @@
     "locales:check": "node scripts/locales.mjs",
     "e2e": "playwright test",
     "preview": "vite preview",
-    "format": "prettier --write src tests *.ts *.js index.html scripts",
+    "format": "cd ../.. && prettier --write .",
+    "format:check": "cd ../.. && prettier --check .",
     "api:generate": "openapi-typescript ../../docs/backend/openapi.json -o src/platform/openapi.ts && prettier --write src/platform/openapi.ts"
   }
 }

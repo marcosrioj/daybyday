@@ -4,7 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Common.EntityFramework.Core.DbContext;
 
-public abstract class ModuleDbContext(DbContextOptions options, string schema) : Microsoft.EntityFrameworkCore.DbContext(options)
+public abstract class ModuleDbContext(DbContextOptions options, string schema)
+    : Microsoft.EntityFrameworkCore.DbContext(options)
 {
     public string Schema => schema;
     public DbSet<SchemaVersion> SchemaVersions => Set<SchemaVersion>();
@@ -12,8 +13,9 @@ public abstract class ModuleDbContext(DbContextOptions options, string schema) :
 
     public static TContext Create<TContext>(DbConnection connection)
         where TContext : ModuleDbContext, IModuleContext<TContext> =>
-        TContext.FromOptions(new DbContextOptionsBuilder<TContext>()
-            .UseNpgsql(connection, TContext.ConfigurePostgres).Options);
+        TContext.FromOptions(
+            new DbContextOptionsBuilder<TContext>().UseNpgsql(connection, TContext.ConfigurePostgres).Options
+        );
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -37,10 +39,7 @@ public abstract class ModuleDbContext(DbContextOptions options, string schema) :
 
     private sealed class LockResult
     {
-        public bool Granted
-        {
-            get; init;
-        }
+        public bool Granted { get; init; }
     }
 
     private IQueryable<LockResult> AdvisoryLock(long key) => FromExpression(() => AdvisoryLock(key));
@@ -50,12 +49,16 @@ public abstract class ModuleDbContext(DbContextOptions options, string schema) :
     public async Task AcquireLock(long key, CancellationToken ct)
     {
         if (Database.CurrentTransaction == null || !await AdvisoryLock(key).AnyAsync(ct))
+        {
             throw new InvalidOperationException("A transaction lock is required.");
+        }
     }
 
     public async Task RequireOfflineRotation(CancellationToken ct)
     {
         if (Database.CurrentTransaction == null || !await RotationLock().AnyAsync(ct))
+        {
             throw new InvalidOperationException("Key rotation requires an offline installation.");
+        }
     }
 }

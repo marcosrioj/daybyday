@@ -7,5 +7,6 @@ namespace DayByDay.Automation.Business.Routine.Notifications;
 internal sealed class VaultUnlockedNotificationHandler(IRoutineNotificationService service)
     : INotificationHandler<VaultUnlockedNotification>
 {
-    public Task Handle(VaultUnlockedNotification notification, CancellationToken ct) => service.InitializeDefaults(ct);
+    public Task Handle(VaultUnlockedNotification notification, CancellationToken ct) =>
+        service.InitializeDefaults(ct);
 }

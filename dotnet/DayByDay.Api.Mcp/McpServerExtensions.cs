@@ -20,48 +20,75 @@ public static class McpServerExtensions
             PropertyNameCaseInsensitive = false,
             AllowDuplicateProperties = false,
             UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-            MaxDepth = 12
+            MaxDepth = 12,
         };
         json.MakeReadOnly(populateMissingResolver: true);
-        services.AddMcpServer().WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
-            .WithTools<PlanningTools>(json).WithTools<AutomationTools>(json).WithResources<PlanningTools>()
-            .WithRequestFilters(filters => filters
-                .AddListToolsFilter(next => async (context, ct) =>
-                {
-                    var grant = await Authorize(context, ct);
-                    var list = await next(context, ct);
-                    list.Tools = list.Tools.Where(tool => McpAccess.Allows(grant, tool.Name)).ToList();
-                    return list;
-                })
-                .AddListResourcesFilter(next => async (context, ct) =>
-                {
-                    var grant = await Authorize(context, ct);
-                    var list = await next(context, ct);
-                    list.Resources = list.Resources.Where(resource => McpAccess.CanRead(grant, resource.Uri)).ToList();
-                    return list;
-                })
-                .AddCallToolFilter(next => async (context, ct) =>
-                {
-                    if (!McpAccess.Allows(await Authorize(context, ct), context.Params?.Name))
-                        throw ApiErrorException.Denied;
-                    var response = await next(context, ct);
-                    await Authorize(context, ct);
-                    return response;
-                })
-                .AddReadResourceFilter(next => async (context, ct) =>
-                {
-                    if (!McpAccess.CanRead(await Authorize(context, ct), context.Params?.Uri))
-                        throw ApiErrorException.Denied;
-                    var response = await next(context, ct);
-                    await Authorize(context, ct);
-                    return response;
-                }));
+        services
+            .AddMcpServer()
+            .WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
+            .WithTools<PlanningTools>(json)
+            .WithTools<AutomationTools>(json)
+            .WithResources<PlanningTools>()
+            .WithRequestFilters(filters =>
+                filters
+                    .AddListToolsFilter(next =>
+                        async (context, ct) =>
+                        {
+                            var grant = await Authorize(context, ct);
+                            var list = await next(context, ct);
+                            list.Tools = list
+                                .Tools.Where(tool => McpAccess.Allows(grant, tool.Name))
+                                .ToList();
+                            return list;
+                        }
+                    )
+                    .AddListResourcesFilter(next =>
+                        async (context, ct) =>
+                        {
+                            var grant = await Authorize(context, ct);
+                            var list = await next(context, ct);
+                            list.Resources = list
+                                .Resources.Where(resource => McpAccess.CanRead(grant, resource.Uri))
+                                .ToList();
+                            return list;
+                        }
+                    )
+                    .AddCallToolFilter(next =>
+                        async (context, ct) =>
+                        {
+                            if (!McpAccess.Allows(await Authorize(context, ct), context.Params?.Name))
+                            {
+                                throw ApiErrorException.Denied;
+                            }
+
+                            var response = await next(context, ct);
+                            await Authorize(context, ct);
+                            return response;
+                        }
+                    )
+                    .AddReadResourceFilter(next =>
+                        async (context, ct) =>
+                        {
+                            if (!McpAccess.CanRead(await Authorize(context, ct), context.Params?.Uri))
+                            {
+                                throw ApiErrorException.Denied;
+                            }
+
+                            var response = await next(context, ct);
+                            await Authorize(context, ct);
+                            return response;
+                        }
+                    )
+            );
     }
 
     private static Task<Grant> Authorize(MessageContext context, CancellationToken ct)
     {
         var services = context.Services ?? throw ApiErrorException.Denied;
-        var http = services.GetRequiredService<IHttpContextAccessor>().HttpContext ?? throw ApiErrorException.Denied;
-        return services.GetRequiredService<IMcpGrantStore>().CheckBearer(http.Request.Headers.Authorization.ToString(), ct);
+        var http = services.GetRequiredService<IHttpContextAccessor>().HttpContext
+            ?? throw ApiErrorException.Denied;
+        return services
+            .GetRequiredService<IMcpGrantStore>()
+            .CheckBearer(http.Request.Headers.Authorization.ToString(), ct);
     }
 }

@@ -5,8 +5,5 @@ namespace DayByDay.Automation.Business.Routine.Commands.CreateRoutine;
 
 public sealed class RoutinesCreateRoutineCommand : IRequest<Guid>
 {
-    public required RoutineCreateRequestDto Request
-    {
-        get; init;
-    }
+    public required RoutineCreateRequestDto Request { get; init; }
 }

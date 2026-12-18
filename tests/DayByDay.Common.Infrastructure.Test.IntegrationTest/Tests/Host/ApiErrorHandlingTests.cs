@@ -1,7 +1,7 @@
 using System.Text.Json;
+using DayByDay.Api.Host.Middleware;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Api.Host.Middleware;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -23,7 +23,7 @@ public sealed class ApiErrorHandlingTests
             400 => new JsonException(diagnostic),
             409 => new DbUpdateConcurrencyException(diagnostic),
             422 => new ApiErrorException("bad_schedule"),
-            _ => new InvalidOperationException(diagnostic)
+            _ => new InvalidOperationException(diagnostic),
         };
         var correlation = new RequestCorrelation();
         var context = new DefaultHttpContext();
@@ -36,7 +36,9 @@ public sealed class ApiErrorHandlingTests
         Assert.Equal(status, context.Response.StatusCode);
         var json = System.Text.Encoding.UTF8.GetString(body.ToArray());
         Assert.DoesNotContain(diagnostic, json);
-        Assert.Equal(ApiErrorResult.Create(code, correlation.Id),
-            JsonSerializer.Deserialize<ApiErrorResult>(json, JsonSerializerOptions.Web));
+        Assert.Equal(
+            ApiErrorResult.Create(code, correlation.Id),
+            JsonSerializer.Deserialize<ApiErrorResult>(json, JsonSerializerOptions.Web)
+        );
     }
 }

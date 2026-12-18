@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, type FormEvent } from "react";
-import { ArrowRight, LockKeyhole, ShieldCheck } from "lucide-react";
+import { ArrowRight, LockKeyhole, Monitor } from "lucide-react";
 import type { Session } from "../../shared/types/contracts";
 import { authenticate, getSession, message } from "../../platform/api";
+import { PlannerBlueprint } from "../../shared/ui/planner-blueprint";
 import { ContextHint, Mark } from "../../shared/ui/controls";
 
 export function Access({
@@ -39,10 +40,7 @@ export function Access({
     setError("");
     try {
       attempt.current = new AbortController();
-      const signal = AbortSignal.any([
-        attempt.current.signal,
-        AbortSignal.timeout(120000),
-      ]);
+      const signal = AbortSignal.any([attempt.current.signal, AbortSignal.timeout(120000)]);
       const current = await getSession();
       if (current.initialized !== session.initialized) {
         open({ ...current, unlocked: false });
@@ -73,40 +71,25 @@ export function Access({
     }
   }
   return (
-    <main className="entry">
-      <section className="access-panel">
-        <div className="landscape">
-          <Mark />
-        </div>
-        <div className="access-content">
-          <div className="bar">
-            <span className="eyebrow">
-              <LockKeyhole />
-              Local vault
-            </span>
+    <main className={setup ? "access setup" : "access"}>
+      <div className="access-content">
+        <Mark />
+        <div className="access-body">
+          <div className="icon-block">
+            <LockKeyhole aria-hidden />
           </div>
-          <h1>{setup ? "Create my vault" : "Unlock"}</h1>
+          <h1>{setup ? "Create my vault" : "Unlock your vault"}</h1>
           <p>
             {setup
               ? "Enter the setup code from your terminal."
               : "Enter your passphrase to open your calendar, tasks and notes."}
           </p>
-          <form
-            id="access"
-            className="stack"
-            onSubmit={submit}
-            autoComplete="off"
-          >
+          <form id="access" className="stack" onSubmit={submit} autoComplete="off">
             {setup && (
               <>
                 <label>
                   Setup code
-                  <input
-                    name="bootstrap"
-                    required
-                    autoComplete="one-time-code"
-                    type="password"
-                  />
+                  <input name="bootstrap" required autoComplete="one-time-code" type="password" />
                 </label>
                 <label>
                   Vault recovery key
@@ -119,8 +102,8 @@ export function Access({
                   />
                 </label>
                 <p id="recovery-key-help" className="hint">
-                  To see your recovery key, run this in the project folder.
-                  Replace FOLDER with the full path to your kit.
+                  To see your recovery key, run this in the project folder. Replace FOLDER with the
+                  full path to your kit.
                   <code>./daybyday show-key --kit "FOLDER"</code>
                   Enter your kit passphrase only in the terminal.
                 </p>
@@ -131,6 +114,7 @@ export function Access({
               <input
                 type="password"
                 name="passphrase"
+                aria-describedby={setup ? "passphrase-hint" : undefined}
                 autoComplete={setup ? "new-password" : "current-password"}
                 minLength={16}
                 maxLength={256}
@@ -139,30 +123,23 @@ export function Access({
             </label>
             {setup && (
               <>
-                <ContextHint>
-                  Choose 16 to 256 characters with at least 6 distinct
-                  characters. Keep your vault passphrase separate from your kit
-                  passphrase and computer password.
-                </ContextHint>
+                <p className="hint" id="passphrase-hint">
+                  Choose 16 to 256 characters with at least 6 distinct characters. Keep your vault
+                  passphrase separate from your kit passphrase and computer password.
+                </p>
                 <label>
                   Repeat passphrase
-                  <input
-                    type="password"
-                    name="confirm"
-                    autoComplete="new-password"
-                    required
-                  />
+                  <input type="password" name="confirm" autoComplete="new-password" required />
                 </label>
                 <ContextHint>
-                  Creating your vault also issues a read-only MCP key for
-                  today’s counts. It stays valid until you replace or revoke it.
+                  Creating your vault also issues a read-only MCP key for today’s counts. It stays
+                  valid until you replace or revoke it.
                 </ContextHint>
               </>
             )}
             {failed && (
               <p role="alert">
-                Screen protected. Could not confirm server lock. Check the
-                service.
+                Screen protected. Could not confirm server lock. Check the service.
               </p>
             )}
             {error && <p role="alert">{error}</p>}
@@ -171,12 +148,21 @@ export function Access({
               <ArrowRight />
             </button>
           </form>
-          <p className="privacy">
-            <ShieldCheck />
-            Data stays encrypted on this computer.
-          </p>
+          {!setup && (
+            <details>
+              <summary>Which passphrase do I use?</summary>
+              <p>
+                Use the passphrase you chose when you created this vault. Your kit passphrase is
+                only for the terminal.
+              </p>
+            </details>
+          )}
         </div>
-      </section>
+        <footer className="local-label">
+          <Monitor aria-hidden /> Local vault <span>{window.location.host}</span>
+        </footer>
+      </div>
+      <PlannerBlueprint />
     </main>
   );
 }

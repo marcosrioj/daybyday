@@ -11,7 +11,10 @@ internal sealed class AuditEntryConfiguration : IEntityTypeConfiguration<AuditEn
         builder.ToTable("audit", "security");
         builder.HasKey(entry => entry.Id).HasName("audit_pkey");
         builder.Property(entry => entry.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
-        builder.Property(entry => entry.OccurredUtc).HasColumnName("occurred_utc").HasDefaultValueSql("now()");
+        builder
+            .Property(entry => entry.OccurredUtc)
+            .HasColumnName("occurred_utc")
+            .HasDefaultValueSql("now()");
         builder.Property(entry => entry.Scope).HasColumnName("scope");
         builder.Property(entry => entry.Outcome).HasColumnName("outcome");
         builder.Property(entry => entry.Correlation).HasColumnName("correlation");

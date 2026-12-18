@@ -1,0 +1,87 @@
+.panel-heading > .actions {
+  flex: 0 1 auto;
+}
+
+.routine-actions {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+
+.timeline h2 {
+  font-size: 1rem;
+}
+
+.mcp-permissions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.mcp-permissions .check {
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+
+.mcp-permissions .check:first-child {
+  grid-column: 1 / -1;
+}
+
+.mcp-permissions .check:has(:checked) {
+  border-color: var(--selected-ink);
+  background: var(--selected);
+}
+
+.mcp-actions {
+  align-items: flex-end;
+}
+
+.copy-row > code {
+  min-width: 0;
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.copy-row > [role="alert"] {
+  flex-basis: 100%;
+}
+
+.copy-row > button {
+  min-width: 7.25rem;
+  max-width: 100%;
+}
+
+.steps .copy-row,
+h3 + .copy-row {
+  margin-block: 8px;
+}
+
+@media (max-width: 620px) {
+  .mcp-permissions,
+  .data.schedule,
+  .data.backup {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .routine-actions {
+    gap: 8px;
+  }
+
+  .routine-actions .actions {
+    flex: 1 1 100%;
+    gap: 6px;
+  }
+
+  .routine-actions button {
+    flex: 1 1 auto;
+    padding-inline: 6px;
+    gap: 5px;
+  }
+
+  .table-wrap :is(th, td) {
+    padding-inline: 6px;
+  }
+}

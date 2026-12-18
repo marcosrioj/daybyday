@@ -1,0 +1,143 @@
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(22rem, 1fr);
+  gap: 20px;
+}
+.panel h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.panel h2 .lucide {
+  color: var(--blue);
+  width: 21px;
+  height: 21px;
+}
+.detail:has(.welcome) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.detail:has(.welcome) aside {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.detail .panel > h2 + p {
+  margin-top: 12px;
+}
+.detail .capture {
+  margin-top: 18px;
+}
+@media (max-width: 620px) {
+  .detail:has(.welcome) aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.capture {
+  display: flex;
+  gap: 10px;
+}
+.capture input {
+  flex: 1;
+}
+.capture button {
+  flex: none;
+}
+.quick-add [role="alert"] {
+  margin-top: 8px;
+}
+.next-event {
+  color: var(--hover);
+}
+.item-row {
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 12px 0;
+}
+.item-row .icon-block {
+  width: 36px;
+  height: 36px;
+}
+.item-row .icon-block .lucide {
+  width: 18px;
+  height: 18px;
+}
+.item-row > .icon:first-child {
+  margin-left: -9px;
+  color: var(--blue);
+}
+.item-row > .icon:last-child {
+  margin-right: -9px;
+}
+.item-row .title {
+  display: block;
+  flex: 1;
+  padding: 4px;
+  border: 0;
+  text-align: left;
+  background: transparent;
+}
+.item-row .title:enabled:hover {
+  background: var(--soft);
+}
+.item-row .title strong {
+  line-height: 1.5;
+}
+.done .title strong {
+  text-decoration: line-through;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 12px;
+  margin-top: 5px;
+  font-size: 0.84rem;
+  font-weight: 540;
+}
+.meta:empty {
+  display: none;
+}
+.flag {
+  gap: 4px;
+}
+.flag .lucide {
+  width: 14px;
+  height: 14px;
+}
+.meta .danger {
+  font-weight: 720;
+}
+.empty {
+  padding-block: 28px;
+}
+.calendar-controls {
+  margin-right: auto;
+}
+.calendar-controls input {
+  width: auto;
+}
+@media (max-width: 1100px) {
+  .detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 620px) {
+  .item-row {
+    gap: 4px;
+  }
+  .item-row .icon-block {
+    width: 32px;
+    height: 32px;
+  }
+  .capture button {
+    padding-inline: 12px;
+  }
+  .capture button .lucide {
+    display: none;
+  }
+}
+.results {
+  scroll-margin-top: 1.5rem;
+}
+dialog .results {
+  scroll-margin-top: 6rem;
+}

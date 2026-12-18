@@ -5,8 +5,5 @@ namespace DayByDay.Security.Business.McpGrant.Commands.ConfigureMcpGrant;
 
 public sealed class McpGrantsConfigureMcpGrantCommand : IRequest<string>
 {
-    public required McpGrantConfigureRequestDto Request
-    {
-        get; init;
-    }
+    public required McpGrantConfigureRequestDto Request { get; init; }
 }

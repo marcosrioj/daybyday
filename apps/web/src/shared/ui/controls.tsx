@@ -7,14 +7,16 @@ import {
   type ButtonHTMLAttributes,
   type ReactNode,
 } from "react";
-import { X, LockKeyhole, RefreshCw } from "lucide-react";
+import { X, LockKeyhole, RefreshCw, Search } from "lucide-react";
 import { useVault } from "../../providers/vault";
 import { zones } from "../constants/app";
 export function Mark() {
   return (
     <span className="mark">
-      <img src="/day.svg" alt="" width="40" height="40" />
-      DayByDay
+      <img src="/day.svg" alt="" width="34" height="34" />
+      <span>
+        Day<span>By</span>Day
+      </span>
     </span>
   );
 }
@@ -22,23 +24,37 @@ export function IconButton({
   label,
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+  return <button type="button" className="icon" title={label} aria-label={label} {...rest} />;
+}
+export function SearchField({
+  label,
+  placeholder,
+  value,
+  onChange,
+  focus = false,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+  focus?: boolean;
+}) {
   return (
-    <button
-      type="button"
-      className="icon"
-      title={label}
-      aria-label={label}
-      {...rest}
-    />
+    <label className="search-box">
+      <Search aria-hidden />
+      <span className="sr-only">{label}</span>
+      <input
+        data-focus={focus || undefined}
+        autoComplete="off"
+        value={value}
+        placeholder={placeholder}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </label>
   );
 }
-export function ZonePicker({
-  zone,
-  onChange,
-}: {
-  zone: string;
-  onChange: (zone: string) => void;
-}) {
+
+export function ZonePicker({ zone, onChange }: { zone: string; onChange: (zone: string) => void }) {
   return (
     <label>
       Time zone
@@ -62,8 +78,7 @@ export function Dialog({
   title,
   close,
   children,
-  drawer = false,
-}: PropsWithChildren<{ title: string; close: () => void; drawer?: boolean }>) {
+}: PropsWithChildren<{ title: string; close: () => void }>) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useLayoutEffect(() => {
@@ -81,7 +96,6 @@ export function Dialog({
     <dialog
       ref={ref}
       aria-labelledby={id}
-      className={drawer ? "drawer" : ""}
       onCancel={(e) => {
         e.preventDefault();
         close();
@@ -114,12 +128,7 @@ export function ConfirmAction({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button
-        className="primary"
-        type="button"
-        disabled={busy}
-        onClick={() => setOpen(true)}
-      >
+      <button className="primary" type="button" disabled={busy} onClick={() => setOpen(true)}>
         {title}
       </button>
       {open && (
@@ -173,22 +182,20 @@ export function State({
     );
   return children;
 }
+const statuses = new Map([
+  ["queued", ["Queued", "blue"]],
+  ["running", ["Running", "blue"]],
+  ["completed", ["Completed", "green"]],
+  ["failed", ["Failed", "red"]],
+  ["waiting_for_unlock", ["Waiting for unlock", "amber"]],
+  ["waiting_for_approval", ["Waiting for approval", "amber"]],
+  ["cancelled", ["Cancelled", ""]],
+  ["rejected", ["Rejected", ""]],
+  ["outcome_unknown", ["Outcome uncertain", "amber"]],
+  ["blocked", ["Blocked", "red"]],
+]);
+
 export function Status({ status }: { status: string }) {
-  const statuses: Record<string, string> = {
-    queued: "Queued",
-    running: "Running",
-    completed: "Completed",
-    failed: "Failed",
-    waiting_for_unlock: "Waiting for unlock",
-    waiting_for_approval: "Waiting for approval",
-    cancelled: "Cancelled",
-    rejected: "Rejected",
-    outcome_unknown: "Outcome uncertain",
-    blocked: "Blocked",
-  };
-  return (
-    <strong className={status === "failed" ? "danger" : "accent"}>
-      {Object.hasOwn(statuses, status) ? statuses[status] : "Unknown"}
-    </strong>
-  );
+  const [label, tone] = statuses.get(status) ?? ["Unknown", ""];
+  return <span className={"badge " + tone}>{label}</span>;
 }

@@ -1,6 +1,6 @@
+using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Operations.Worker.Business.Watchdog.Abstractions;
 using DayByDay.Operations.Worker.Business.Watchdog.Commands.ProcessTick;
-using DayByDay.Common.Infrastructure.Telemetry;
 using MediatR;
 
 namespace DayByDay.Operations.Worker.Business.Watchdog.Service;

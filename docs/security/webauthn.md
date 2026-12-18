@@ -20,13 +20,13 @@ The second factor starts disabled. Once enabled, every unlock requires the passp
 
 The [server implementation](../../dotnet/DayByDay.Security.Business.WebAuthn/Protocol/WebAuthnCeremony.cs) uses [Fido2NetLib 4.3.3](https://www.nuget.org/packages/Fido2/4.3.3) with RP ID `localhost`, exact origin `https://localhost:7443`, attestation `none`, ES256 or RS256 and `userVerification: required`. The ceremonies follow [WebAuthn](https://www.w3.org/TR/webauthn-3/). The private key stays with the authenticator. DayByDay receives no biometric data. The server checks the opaque user handle, origin, credential ID, challenge, signature and counter when supported. A counter that always returns zero cannot detect cloning.
 
-| Route | Access and purpose |
-|---|---|
-| GET `/api/webauthn/status` | Requires an unlocked session. Reports whether the factor is enabled. |
-| POST `/api/webauthn/options` | Requires CSRF and a valid origin. Reports whether a factor is required and generates an unlock challenge when needed. With `disable: true`, it also requires an unlocked session and generates a removal-only challenge. |
-| POST `/api/webauthn/register-options` | Requires an unlocked session and CSRF. Creates registration options only when no factor is enrolled. |
-| POST `/api/webauthn/configure` | Requires a session, CSRF, passphrase and registration or removal proof. The handler conditionally replaces the envelope and locks the vault. |
-| POST `/api/session/unlock` | Requires CSRF and the passphrase. If a factor is active, the handler also requires `assertion` and persists the counter before opening the session. |
+| Route                                 | Access and purpose                                                                                                                                                                                                       |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET `/api/webauthn/status`            | Requires an unlocked session. Reports whether the factor is enabled.                                                                                                                                                     |
+| POST `/api/webauthn/options`          | Requires CSRF and a valid origin. Reports whether a factor is required and generates an unlock challenge when needed. With `disable: true`, it also requires an unlocked session and generates a removal-only challenge. |
+| POST `/api/webauthn/register-options` | Requires an unlocked session and CSRF. Creates registration options only when no factor is enrolled.                                                                                                                     |
+| POST `/api/webauthn/configure`        | Requires a session, CSRF, passphrase and registration or removal proof. The handler conditionally replaces the envelope and locks the vault.                                                                             |
+| POST `/api/session/unlock`            | Requires CSRF and the passphrase. If a factor is active, the handler also requires `assertion` and persists the counter before opening the session.                                                                      |
 
 Random 32-byte challenges live in memory only. Each antiforgery cookie has one pending attempt per operation. Registration and removal also bind the challenge to the session cookie. The server consumes each challenge before verifying the response. Restarting drops pending challenges.
 

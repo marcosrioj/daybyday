@@ -1,106 +1,79 @@
-import { useState, useEffect, useRef, lazy, Suspense } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import {
-  CalendarDays,
-  Inbox,
-  ListChecks,
-  Notebook,
-  Settings2,
-  Sun,
-  Workflow,
-  History,
-  ShieldCheck,
-} from "lucide-react";
 import { Temporal } from "@js-temporal/polyfill";
 import { useVault } from "../providers/vault";
 import { useLocale } from "../providers/preferences";
-import { pages, type Page } from "../shared/constants/app";
+import type { Page } from "../shared/constants/app";
 import type { Item } from "../shared/types/contracts";
-import { Dialog, Mark, State } from "../shared/ui/controls";
+import { Dialog, State } from "../shared/ui/controls";
+import { ThemePicker } from "../shared/ui/theme-picker";
 import { PageHeader } from "../shared/layout/page-layouts";
-import {
-  CalendarView,
-  Catalog,
-  SearchPanel,
-  Today,
-} from "../domains/planning/views";
-
+import { CalendarView, Catalog, SearchPanel } from "../domains/planning/views";
+import { Today, TodayActions } from "../domains/planning/today";
 import { Templates, Runs } from "../domains/automation/automation";
+import { Navigation, screens } from "./navigation";
 
 const Editor = lazy(() =>
   import("../domains/planning/editor").then((mod) => ({ default: mod.Editor })),
 );
 const Settings = lazy(() =>
-  import("../domains/settings/settings").then((mod) => ({
-    default: mod.Settings,
-  })),
+  import("../domains/settings/settings").then((mod) => ({ default: mod.Settings })),
 );
-const icons = {
-  today: Sun,
-  inbox: Inbox,
-  tasks: ListChecks,
-  notes: Notebook,
-  calendar: CalendarDays,
-  routines: Workflow,
-  runs: History,
-  settings: Settings2,
-};
-export function Workspace() {
+
+function useWorkspaceData() {
   const { api } = useVault();
-  const { zone } = useLocale();
-  const [page, setPage] = useState<Page>("today");
-  const [showBackup, setBackup] = useState(false);
-  const [modal, setModal] = useState<"search" | "menu" | "alerts" | null>(null);
-  const [editor, setEditor] = useState<Item | null>(null);
-  const [, tick] = useState(0);
-  const main = useRef<HTMLElement>(null);
-  const today = Temporal.Now.plainDateISO(zone).toString();
-  const labels: Record<Page, string> = {
-    today: "Today",
-    inbox: "Inbox",
-    tasks: "Tasks",
-    notes: "Notes",
-    calendar: "Calendar",
-    routines: "Routines",
-    runs: "Runs",
-    settings: "Settings",
-  };
   const query = useInfiniteQuery({
     queryKey: ["items"],
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) => api.items(pageParam, signal),
-    getNextPageParam: (last, _, n) =>
-      last.length === 200 ? n + 200 : undefined,
+    getNextPageParam: (last, _, offset) => (last.length === 200 ? offset + 200 : undefined),
   });
   const items = [
-    ...new Map((query.data?.pages.flat() ?? []).map((i) => [i.id, i])).values(),
+    ...new Map((query.data?.pages.flat() ?? []).map((item) => [item.id, item])).values(),
   ];
-  const lists = [...new Set(items.map((i) => i.listName).filter(Boolean))];
   const routines = useQuery({ queryKey: ["routines"], queryFn: api.routines });
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs });
   const backup = useQuery({ queryKey: ["backups"], queryFn: api.backups });
-  const latest = backup.data?.items[0];
-  const approval =
-    runs.data?.filter((r) => r.status === "waiting_for_approval").length ?? 0;
-  const failure =
-    runs.data?.filter((r) => ["failed", "outcome_unknown"].includes(r.status))
-      .length ?? 0;
+  return { query, items, routines, runs, backup };
+}
+
+export function Workspace() {
+  const { zone, date } = useLocale();
+  const [page, setPage] = useState<Page>("today");
+  const [showBackup, setBackup] = useState(false);
+  const [modal, setModal] = useState<"search" | "alerts" | null>(null);
+  const [editor, setEditor] = useState<Item | null>(null);
+  const [, tick] = useState(0);
+  const main = useRef<HTMLElement>(null);
+  const today = Temporal.Now.plainDateISO(zone).toString();
+  const { query, items, routines, runs, backup } = useWorkspaceData();
+
+  const focusOnNavigation = useRef(false);
+
   function go(target: Page, backup = false) {
+    focusOnNavigation.current = true;
     setPage(target);
     setBackup(backup);
     setModal(null);
     setEditor(null);
-    window.scrollTo(0, 0);
-    requestAnimationFrame(() => main.current?.focus());
   }
+
+  // Move focus during the navigation commit, before the next keyboard action.
+  useLayoutEffect(() => {
+    if (!focusOnNavigation.current) return;
+    focusOnNavigation.current = false;
+    window.scrollTo(0, 0);
+    main.current?.focus({ preventScroll: true });
+  });
+
   useEffect(() => {
-    const shortcuts = (e: KeyboardEvent) => {
+    const shortcuts = (event: KeyboardEvent) => {
       if (
-        (e.ctrlKey || e.metaKey) &&
-        e.key.toLowerCase() === "k" &&
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === "k" &&
         !document.querySelector("dialog[open]")
       ) {
-        e.preventDefault();
+        event.preventDefault();
         setModal("search");
       }
     };
@@ -111,55 +84,24 @@ export function Workspace() {
       window.removeEventListener("keydown", shortcuts);
     };
   }, []);
-  const nav = (
-    <nav className="nav">
-      <Mark />
-      {pages.map((p) => {
-        const Icon = icons[p];
-        return (
-          <button
-            key={p}
-            aria-current={page === p ? "page" : undefined}
-            onClick={() => go(p)}
-          >
-            <Icon />
-            {labels[p]}
-          </button>
-        );
-      })}
-      <span className="privacy">
-        <ShieldCheck />
-        Local vault
-      </span>
-    </nav>
-  );
-  const alert =
-    !!approval ||
-    !!failure ||
-    latest?.status === "failed" ||
-    backup.isError ||
-    runs.isError;
+
+  const approval = runs.data?.filter((run) => run.status === "waiting_for_approval").length ?? 0;
+  const failure =
+    runs.data?.filter((run) => ["failed", "outcome_unknown"].includes(run.status)).length ?? 0;
+  const backupError = backup.isError || backup.data?.items[0]?.status === "failed";
+  const hasAlerts = approval > 0 || failure > 0 || backupError || runs.isError;
   const alerts = (
-    <div className="stack">
-      {approval > 0 && (
-        <button onClick={() => go("runs")}>
-          Awaiting approval · {approval}
-        </button>
-      )}
+    <div className="actions">
+      {approval > 0 && <button onClick={() => go("runs")}>Awaiting approval · {approval}</button>}
       {failure > 0 && (
-        <button onClick={() => go("runs")}>
-          Review failures or uncertain results · {failure}
-        </button>
+        <button onClick={() => go("runs")}>Review failures or uncertain results · {failure}</button>
       )}
-      {(backup.isError || latest?.status === "failed") && (
-        <button onClick={() => go("settings", true)}>
-          Review backup failure
-        </button>
-      )}
+      {backupError && <button onClick={() => go("settings", true)}>Review backup failure</button>}
       {runs.isError && <button onClick={() => go("runs")}>Check runs</button>}
-      {!alert && <p>No notifications.</p>}
+      {!hasAlerts && <p>No notifications.</p>}
     </div>
   );
+
   const planning = {
     items,
     today,
@@ -169,86 +111,68 @@ export function Workspace() {
     },
   };
   const more = query.hasNextPage && (
-    <button
-      disabled={query.isFetching}
-      onClick={() => void query.fetchNextPage()}
-    >
+    <button disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>
       Load more for search and calendar
     </button>
   );
+
+  function content() {
+    switch (page) {
+      case "routines":
+        return (
+          <State pending={routines.isPending} error={routines.isError} retry={routines.refetch}>
+            <Templates routines={routines.data ?? []} onRun={() => go("runs")} />
+          </State>
+        );
+      case "runs":
+        return <Runs routines={routines.data ?? []} />;
+      case "settings":
+        return <Settings key={String(showBackup)} backup={showBackup} />;
+      default:
+        return (
+          <State pending={query.isPending} error={query.isError} retry={query.refetch}>
+            {page === "today" ? (
+              <Today
+                {...planning}
+                go={go}
+                routines={routines.data ?? []}
+                runs={runs.data ?? []}
+                backupAvailable={!!backup.data}
+              />
+            ) : page === "calendar" ? (
+              <CalendarView {...planning} />
+            ) : (
+              <Catalog key={page} {...planning} page={page} />
+            )}
+            {more && <div className="pager">{more}</div>}
+          </State>
+        );
+    }
+  }
+
   return (
     <div className="shell">
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <aside className="rail">{nav}</aside>
-      <div className="min-w-0">
-        <PageHeader title={labels[page]} open={setModal} alert={alert} />
-        <main id="main" tabIndex={-1} ref={main} className="workspace">
-          {page === "today" && alert && <div className="mb-4">{alerts}</div>}
-          {page === "today" &&
-            backup.data &&
-            !items.length &&
-            !query.isPending && (
-              <button className="mb-4" onClick={() => go("settings", true)}>
-                Check backup folder
-              </button>
-            )}
-          <Suspense fallback={<State pending error={false} retry={() => {}} />}>
-            {page === "routines" ? (
-              <State
-                pending={routines.isPending}
-                error={routines.isError}
-                retry={routines.refetch}
-              >
-                <Templates
-                  routines={routines.data ?? []}
-                  onRun={() => go("runs")}
-                />
-              </State>
-            ) : page === "runs" ? (
-              <Runs routines={routines.data ?? []} />
-            ) : page === "settings" ? (
-              <Settings key={String(showBackup)} backup={showBackup} />
-            ) : (
-              <State
-                pending={query.isPending}
-                error={query.isError}
-                retry={query.refetch}
-              >
-                {more && <div className="mb-4">{more}</div>}
-                {page === "today" ? (
-                  <Today
-                    {...planning}
-                    go={go}
-                    routines={routines.data ?? []}
-                    runs={runs.data ?? []}
-                  />
-                ) : page === "calendar" ? (
-                  <CalendarView {...planning} />
-                ) : (
-                  <Catalog key={page} {...planning} page={page} />
-                )}
-              </State>
-            )}
-          </Suspense>
-        </main>
-      </div>
+      <Navigation page={page} go={go} open={setModal} alert={hasAlerts} />
+      <main id="main" tabIndex={-1} ref={main} className="workspace">
+        <PageHeader
+          title={screens[page].title}
+          detail={page === "today" ? date(today, true) + " · " + zone : screens[page].detail}
+        >
+          {page === "settings" && <ThemePicker />}
+          {page === "today" && query.isSuccess && <TodayActions {...planning} />}
+        </PageHeader>
+        {page === "today" && hasAlerts && <div className="notice mb-5">{alerts}</div>}
+        <Suspense fallback={<p role="status">Loading…</p>}>{content()}</Suspense>
+      </main>
       {modal && (
         <Dialog
-          drawer={modal === "menu"}
-          title={
-            modal === "menu"
-              ? "Menu"
-              : modal === "search"
-                ? "Search"
-                : "Notifications"
-          }
+          title={modal === "search" ? "Search" : "Notifications"}
           close={() => setModal(null)}
         >
-          {modal === "menu" ? (
-            nav
-          ) : modal === "alerts" ? (
+          {modal === "alerts" ? (
             alerts
           ) : (
             <>
@@ -259,12 +183,12 @@ export function Workspace() {
         </Dialog>
       )}
       {editor && (
-        <Suspense fallback={<State pending error={false} retry={() => {}} />}>
+        <Suspense fallback={<p role="status">Loading…</p>}>
           <Editor
             key={editor.id}
             item={editor}
             today={today}
-            lists={lists}
+            lists={[...new Set(items.map((item) => item.listName).filter(Boolean))]}
             open={setEditor}
           />
         </Suspense>

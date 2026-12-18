@@ -13,11 +13,23 @@ public sealed class RunRulesTests
     [InlineData("review", false, null, 60)]
     [InlineData("review", false, 2, 0)]
     public void ApprovalRequiresAnUnexpiredRealReviewForTheCurrentVersion(
-        string kind, bool simulate, int? currentVersion, int secondsRemaining)
+        string kind,
+        bool simulate,
+        int? currentVersion,
+        int secondsRemaining
+    )
     {
         var now = DateTimeOffset.UnixEpoch;
         var error = Assert.Throws<ApiErrorException>(() =>
-            RunRules.ValidateApproval(kind, simulate, 2, currentVersion, now.AddSeconds(secondsRemaining), now));
+            RunRules.ValidateApproval(
+                kind,
+                simulate,
+                2,
+                currentVersion,
+                now.AddSeconds(secondsRemaining),
+                now
+            )
+        );
         Assert.Equal(409, error.Status);
     }
 

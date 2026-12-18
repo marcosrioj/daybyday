@@ -1,7 +1,7 @@
-using DayByDay.Security.Common.Domain;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.Session;
 using DayByDay.Security.Business.Session.Abstractions;
+using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
@@ -71,6 +71,6 @@ public sealed class SessionController(ISessionService service) : ControllerBase
             Secure = true,
             HttpOnly = true,
             SameSite = SameSiteMode.Strict,
-            Path = "/"
+            Path = "/",
         };
 }

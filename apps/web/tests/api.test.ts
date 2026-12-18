@@ -1,11 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  ApiFailure,
-  authenticate,
-  client,
-  getSession,
-  message,
-} from "../src/platform/api";
+import { ApiFailure, authenticate, client, getSession, message } from "../src/platform/api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -43,10 +37,7 @@ describe("API contracts", () => {
   });
 
   it("rejects malformed vault creation responses without echoing their contents", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(Response.json("private sentinel")),
-    );
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json("private sentinel")));
     await expect(
       authenticate(
         "test",
@@ -68,9 +59,7 @@ describe("API contracts", () => {
     vi.stubGlobal("fetch", fetch);
     const failure = await getSession().catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(ApiFailure);
-    expect(message(failure)).toBe(
-      "Check the schedule expression and time zone.",
-    );
+    expect(message(failure)).toBe("Check the schedule expression and time zone.");
     expect(message(new ApiFailure(422, "private sentinel"))).toBe(
       "Check the fields and try again.",
     );
@@ -102,9 +91,7 @@ describe("API contracts", () => {
       scopes: ["planning:read", "automation:read"],
       expiresInDays: 30,
     };
-    await expect(api.configureMcpAccess(replacement)).resolves.toBe(
-      "test-token",
-    );
+    await expect(api.configureMcpAccess(replacement)).resolves.toBe("test-token");
     expect(fetch).toHaveBeenNthCalledWith(
       2,
       "/api/mcp-access",

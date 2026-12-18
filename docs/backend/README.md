@@ -36,12 +36,12 @@ Use the [backend patterns guide](patterns.md) to find a feature in the solution 
 
 All REST controllers, including session and WebAuthn controllers, call services that dispatch commands and queries through MediatR. The features run in one web process. All .NET database access uses EF Core with the Npgsql provider. Each module owns its model, migrations and snapshot in its persistence project.
 
-| EF Core context | Data owned by the module | Migration history |
-|---|---|---|
-| [PlanningDbContext](../../dotnet/DayByDay.Planning.Common.Persistence/DbContext/PlanningDbContext.cs) | Tasks, earlier revisions and the notification outbox | `planning.ef_migrations` |
-| [AutomationDbContext](../../dotnet/DayByDay.Automation.Common.Persistence/DbContext/AutomationDbContext.cs) | Routines and runs | `automation.ef_migrations` |
-| [SecurityDbContext](../../dotnet/DayByDay.Security.Common.Persistence/DbContext/SecurityDbContext.cs) | Owner envelope, MCP grant and security audit events | `security.ef_migrations` |
-| [OperationsDbContext](../../dotnet/DayByDay.Operations.Common.Persistence/DbContext/OperationsDbContext.cs) | Vault lock requests and backup jobs | `operations.ef_migrations` |
+| EF Core context                                                                                             | Data owned by the module                             | Migration history          |
+| ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | -------------------------- |
+| [PlanningDbContext](../../dotnet/DayByDay.Planning.Common.Persistence/DbContext/PlanningDbContext.cs)       | Tasks, earlier revisions and the notification outbox | `planning.ef_migrations`   |
+| [AutomationDbContext](../../dotnet/DayByDay.Automation.Common.Persistence/DbContext/AutomationDbContext.cs) | Routines and runs                                    | `automation.ef_migrations` |
+| [SecurityDbContext](../../dotnet/DayByDay.Security.Common.Persistence/DbContext/SecurityDbContext.cs)       | Owner envelope, MCP grant and security audit events  | `security.ef_migrations`   |
+| [OperationsDbContext](../../dotnet/DayByDay.Operations.Common.Persistence/DbContext/OperationsDbContext.cs) | Vault lock requests and backup jobs                  | `operations.ef_migrations` |
 
 When a run changes tasks, Planning and Automation share one connection and transaction. Task changes, their outbox entries and the run status commit together. The [scheduler design](../architecture/README.md#scheduling) explains retries and failure handling.
 

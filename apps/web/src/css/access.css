@@ -1,0 +1,209 @@
+.entry {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 32px;
+}
+.access {
+  display: grid;
+  grid-template-columns: minmax(28rem, 1fr) minmax(0, 1fr);
+  min-height: 100svh;
+}
+.access-content {
+  display: flex;
+  flex-direction: column;
+  padding: clamp(28px, 5vw, 68px);
+  gap: 52px;
+}
+
+.access .mark {
+  font-size: 1.5rem;
+}
+.access-body {
+  width: min(100%, 396px);
+  margin: auto;
+}
+.access h1 {
+  margin: 24px 0 12px;
+}
+.access-body > p {
+  font-size: 1rem;
+}
+.access form {
+  margin-top: 30px;
+}
+.access button {
+  width: 100%;
+  min-height: 49px;
+  font-size: 0.99rem;
+}
+.access details {
+  border: 0;
+  padding-top: 24px;
+}
+.access summary {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.access details p {
+  font-size: 0.88rem;
+}
+.access .hint {
+  margin-top: -10px;
+}
+.setup .access-content {
+  padding-block: 32px;
+  gap: 24px;
+}
+.setup .access-body {
+  width: min(100%, 460px);
+}
+.setup form {
+  gap: 16px;
+  margin-top: 18px;
+}
+.setup .icon-block {
+  display: none;
+}
+.setup h1 {
+  margin-top: 0;
+}
+.setup code {
+  display: block;
+  margin-block: 6px;
+  background: var(--soft);
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--ink);
+}
+.local-label {
+  font-size: 0.83rem;
+  color: var(--muted);
+  font-weight: 640;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.local-label span {
+  margin-left: auto;
+  font:
+    0.79rem ui-monospace,
+    monospace;
+}
+.blueprint {
+  position: relative;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(
+    ellipse at 26% 16%,
+    light-dark(#5686ff, #2750a0) 0%,
+    light-dark(#2457f5, #162f78) 50%,
+    light-dark(#1339c2, #101936) 110%
+  );
+}
+.blueprint::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.23) 1px, transparent 1.15px) center/22px
+    22px;
+}
+.blueprint > svg {
+  width: 88%;
+  max-width: 740px;
+  max-height: 76vh;
+}
+.icon-block {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  background: light-dark(#edf2ff, #23375b);
+  color: var(--blue);
+}
+.icon-block .lucide {
+  width: 22px;
+  height: 22px;
+}
+.access .icon-block {
+  width: 53px;
+  height: 53px;
+  border-radius: 14px;
+}
+.access .icon-block svg {
+  width: 26px;
+  height: 26px;
+}
+
+.welcome {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  border-radius: 18px;
+
+  overflow: hidden;
+  background: var(--soft);
+}
+.welcome > div:first-child {
+  align-self: center;
+  padding: clamp(28px, 3vw, 48px);
+}
+.welcome h2 {
+  font-size: clamp(1.42rem, 2.1vw, 1.95rem);
+  margin-bottom: 14px;
+}
+.eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  color: var(--hover);
+  font-size: 0.74rem;
+  font-weight: 810;
+  margin-bottom: 10px;
+}
+
+.welcome .blueprint > svg {
+  position: absolute;
+  height: 100%;
+  width: 94%;
+}
+
+.welcome .inline-link {
+  margin-top: 10px;
+}
+@media (max-width: 860px) {
+  .access {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .access .blueprint {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .access-content {
+    padding: 32px 22px;
+  }
+  .access .mark {
+    font-size: 1.3rem;
+  }
+  .local-label,
+  .local-label span {
+    font-size: 0.76rem;
+  }
+  .welcome {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .welcome .blueprint {
+    min-height: 145px;
+    grid-row: 1;
+  }
+  .welcome .blueprint > svg {
+    height: 112%;
+  }
+  .welcome > div:first-child {
+    padding: 21px;
+  }
+}

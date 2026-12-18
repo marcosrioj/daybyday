@@ -10,8 +10,16 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddOperationsPersistence(this IServiceCollection services)
     {
         if (services.Any(service => service.ServiceType == typeof(OperationsDbContext)))
+        {
             return services;
-        return services.AddDbContext<OperationsDbContext>((provider, options) =>
-            options.UseNpgsql(provider.GetRequiredService<NpgsqlDataSource>(), OperationsDbContext.ConfigurePostgres));
+        }
+
+        return services.AddDbContext<OperationsDbContext>(
+            (provider, options) =>
+                options.UseNpgsql(
+                    provider.GetRequiredService<NpgsqlDataSource>(),
+                    OperationsDbContext.ConfigurePostgres
+                )
+        );
     }
 }

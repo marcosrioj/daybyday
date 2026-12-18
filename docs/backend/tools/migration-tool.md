@@ -6,10 +6,10 @@ DayByDay has one local PostgreSQL database. Planning, Security, Automation and O
 
 The [solution](../../../DayByDay.slnx) follows Querify's convention of grouping projects by module and responsibility. The project directory, project filename without its extension, assembly and root namespace all use the same name. Start with `DayByDay`, include the solution folder names in order and append the specific project name when the folder contains distinct features. For example, `Planning/Business` contains [DayByDay.Planning.Business.TaskItem](../../../dotnet/DayByDay.Planning.Business.TaskItem/DayByDay.Planning.Business.TaskItem.csproj). A project dedicated to `Planning/Common/Persistence` uses `DayByDay.Planning.Common.Persistence`.
 
-| Solution folder | Context | Configuration and history in source control |
-|---|---|---|
-| `Planning/Common/Persistence` | [PlanningDbContext](../../../dotnet/DayByDay.Planning.Common.Persistence/DbContext/PlanningDbContext.cs) | [Configurations](../../../dotnet/DayByDay.Planning.Common.Persistence/Configurations) and [migrations and snapshot](../../../dotnet/DayByDay.Planning.Common.Persistence/Migrations) |
-| `Security/Common/Persistence` | [SecurityDbContext](../../../dotnet/DayByDay.Security.Common.Persistence/DbContext/SecurityDbContext.cs) | [Configurations](../../../dotnet/DayByDay.Security.Common.Persistence/Configurations) and [migrations and snapshot](../../../dotnet/DayByDay.Security.Common.Persistence/Migrations) |
+| Solution folder                 | Context                                                                                                        | Configuration and history in source control                                                                                                                                              |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Planning/Common/Persistence`   | [PlanningDbContext](../../../dotnet/DayByDay.Planning.Common.Persistence/DbContext/PlanningDbContext.cs)       | [Configurations](../../../dotnet/DayByDay.Planning.Common.Persistence/Configurations) and [migrations and snapshot](../../../dotnet/DayByDay.Planning.Common.Persistence/Migrations)     |
+| `Security/Common/Persistence`   | [SecurityDbContext](../../../dotnet/DayByDay.Security.Common.Persistence/DbContext/SecurityDbContext.cs)       | [Configurations](../../../dotnet/DayByDay.Security.Common.Persistence/Configurations) and [migrations and snapshot](../../../dotnet/DayByDay.Security.Common.Persistence/Migrations)     |
 | `Automation/Common/Persistence` | [AutomationDbContext](../../../dotnet/DayByDay.Automation.Common.Persistence/DbContext/AutomationDbContext.cs) | [Configurations](../../../dotnet/DayByDay.Automation.Common.Persistence/Configurations) and [migrations and snapshot](../../../dotnet/DayByDay.Automation.Common.Persistence/Migrations) |
 | `Operations/Common/Persistence` | [OperationsDbContext](../../../dotnet/DayByDay.Operations.Common.Persistence/DbContext/OperationsDbContext.cs) | [Configurations](../../../dotnet/DayByDay.Operations.Common.Persistence/Configurations) and [migrations and snapshot](../../../dotnet/DayByDay.Operations.Common.Persistence/Migrations) |
 
@@ -34,13 +34,13 @@ dotnet restore DayByDay.slnx --locked-mode
 
 Each [design-time factory](../../../dotnet/DayByDay.Tools.Migration/Factories) configures the provider without a connection string. Once tools and dependencies are restored, these commands need no database, Docker installation, vault key or application credentials. The example inspects Security. Choose `Planning`, `Security`, `Automation` or `Operations` with that capitalization. The inspection commands default to Planning when the module is omitted. Run the [local checks](../../execution-guide.md#local-checks) to verify all four snapshots.
 
-| Command | Expected result |
-|---|---|
-| `./ef migrations-list [Module]` | Lists source migrations. Applied status can be unavailable because the command uses `--no-connect`. |
-| `./ef migrations-check [Module]` | Exits unsuccessfully if the selected model differs from its snapshot. |
-| `./ef migrations-script [Module]` | Prints idempotent SQL for review. It covers only that context and omits legacy adoption and deployment permissions. |
-| `./ef migrations-add <Module> <Name>` | Writes a migration and designer and refreshes the snapshot in the module's persistence project. |
-| `./ef database-update` | Delegates to `./daybyday migrate` for the whole installation. Follow the [release procedure](#apply-a-release) first. |
+| Command                               | Expected result                                                                                                       |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `./ef migrations-list [Module]`       | Lists source migrations. Applied status can be unavailable because the command uses `--no-connect`.                   |
+| `./ef migrations-check [Module]`      | Exits unsuccessfully if the selected model differs from its snapshot.                                                 |
+| `./ef migrations-script [Module]`     | Prints idempotent SQL for review. It covers only that context and omits legacy adoption and deployment permissions.   |
+| `./ef migrations-add <Module> <Name>` | Writes a migration and designer and refreshes the snapshot in the module's persistence project.                       |
+| `./ef database-update`                | Delegates to `./daybyday migrate` for the whole installation. Follow the [release procedure](#apply-a-release) first. |
 
 ## Add a migration
 

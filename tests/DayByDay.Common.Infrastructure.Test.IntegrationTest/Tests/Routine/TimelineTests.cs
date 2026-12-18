@@ -10,7 +10,8 @@ public sealed class TimelineTests
     [InlineData("0 0 30 2 *")]
     [InlineData("invalid")]
     [InlineData("* * * * * *")]
-    public void CronRejectsInvalidOrUnreachable(string value) => Assert.Throws<ApiErrorException>(() => Timeline.Preview(value, "UTC", DateTimeOffset.UnixEpoch));
+    public void CronRejectsInvalidOrUnreachable(string value) =>
+        Assert.Throws<ApiErrorException>(() => Timeline.Preview(value, "UTC", DateTimeOffset.UnixEpoch));
 
     [Fact]
     public void DSTGapMovesToFirstValidMinuteAndFoldDoesNotDoubleFire()

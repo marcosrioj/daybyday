@@ -21,39 +21,57 @@ public static class DatabaseMigrationRunner
         await using var automation = ModuleDbContext.Create<AutomationDbContext>(connection);
         await using var operations = ModuleDbContext.Create<OperationsDbContext>(connection);
         await using var planning = ModuleDbContext.Create<PlanningDbContext>(connection);
-        await using var catalog = new SchemaCatalogDbContext(new DbContextOptionsBuilder<SchemaCatalogDbContext>()
-            .UseNpgsql(connection).Options);
+        await using var catalog = new SchemaCatalogDbContext(
+            new DbContextOptionsBuilder<SchemaCatalogDbContext>().UseNpgsql(connection).Options
+        );
         ModuleDbContext[] modules = [security, automation, operations, planning];
 
         // The offline key and recovery tools acquire the same transaction lock.
         await using var transaction = await security.Database.BeginTransactionAsync(ct);
         await security.AcquireLock(7443001, ct);
         foreach (var context in modules.Skip(1))
+        {
             await context.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
+        }
+
         await catalog.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
 
         var state = await catalog.Inspect(modules.Select(context => context.Schema).ToArray(), ct);
         foreach (var context in modules)
         {
             if (context.Database.HasPendingModelChanges())
-                throw new InvalidOperationException($"{context.Schema} has model changes without a migration.");
+            {
+                throw new InvalidOperationException(
+                    $"{context.Schema} has model changes without a migration."
+                );
+            }
 
             var known = context.Database.GetMigrations().ToArray();
             if (state is not Installation.Empty)
+            {
                 await VerifyVersion(context, ct);
+            }
+
             if (state is Installation.Legacy)
+            {
                 await Adopt(context, catalog, known.First(), ct);
+            }
+
             if (state is Installation.Managed)
             {
                 var applied = await History(context, ct);
                 if (applied.Length == 0 || !applied.SequenceEqual(known.Take(applied.Length)))
+                {
                     throw new InvalidOperationException($"Unsupported {context.Schema} migration history.");
+                }
             }
 
             await context.Database.MigrateAsync(ct);
             await VerifyVersion(context, ct);
             if (!(await History(context, ct)).SequenceEqual(known))
+            {
                 throw new InvalidOperationException($"Incomplete {context.Schema} migration history.");
+            }
         }
 
         await transaction.CommitAsync(ct);
@@ -61,28 +79,36 @@ public static class DatabaseMigrationRunner
     }
 
     private static Task<string[]> History(ModuleDbContext context, CancellationToken ct) =>
-        context.MigrationHistory.AsNoTracking().OrderBy(row => row.MigrationId)
-            .Select(row => row.MigrationId).ToArrayAsync(ct);
+        context
+            .MigrationHistory.AsNoTracking()
+            .OrderBy(row => row.MigrationId)
+            .Select(row => row.MigrationId)
+            .ToArrayAsync(ct);
 
     private static async Task VerifyVersion(ModuleDbContext context, CancellationToken ct)
     {
         var versions = await context.SchemaVersions.Select(row => row.Version).Take(2).ToArrayAsync(ct);
         if (versions is not [1])
+        {
             throw new InvalidOperationException($"Unsupported {context.Schema} backup version.");
+        }
     }
 
-    private static async Task Adopt(ModuleDbContext context, SchemaCatalogDbContext catalog, string id, CancellationToken ct)
+    private static async Task Adopt(
+        ModuleDbContext context,
+        SchemaCatalogDbContext catalog,
+        string id,
+        CancellationToken ct
+    )
     {
         var assembly = context.GetService<IMigrationsAssembly>();
         var initial = assembly.CreateMigration(assembly.Migrations[id], context.Database.ProviderName!);
         await catalog.ValidateLegacy(context.Schema, initial.UpOperations, ct);
 
         await context.GetService<IHistoryRepository>().CreateIfNotExistsAsync(ct);
-        context.MigrationHistory.Add(new MigrationEntry
-        {
-            MigrationId = id,
-            ProductVersion = initial.TargetModel.GetProductVersion()!
-        });
+        context.MigrationHistory.Add(
+            new MigrationEntry { MigrationId = id, ProductVersion = initial.TargetModel.GetProductVersion()! }
+        );
         await context.SaveChangesAsync(ct);
     }
 }

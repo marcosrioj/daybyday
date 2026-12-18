@@ -8,6 +8,9 @@ namespace DayByDay.Tools.Migration.Factories;
 public sealed class PlanningDbContextFactory : IDesignTimeDbContextFactory<PlanningDbContext>
 {
     public PlanningDbContext CreateDbContext(string[] args) =>
-        new(new DbContextOptionsBuilder<PlanningDbContext>()
-            .UseNpgsql(PlanningDbContext.ConfigurePostgres).Options);
+        new(
+            new DbContextOptionsBuilder<PlanningDbContext>()
+                .UseNpgsql(PlanningDbContext.ConfigurePostgres)
+                .Options
+        );
 }

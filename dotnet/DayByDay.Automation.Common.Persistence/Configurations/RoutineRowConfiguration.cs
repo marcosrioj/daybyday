@@ -8,7 +8,9 @@ internal sealed class RoutineRowConfiguration : IEntityTypeConfiguration<Routine
 {
     public void Configure(EntityTypeBuilder<RoutineRow> builder)
     {
-        builder.ToTable("routines", "automation", table => table.HasCheckConstraint("routines_version_check", "version > 0"));
+        builder.ToTable("routines", "automation", table =>
+            table.HasCheckConstraint("routines_version_check", "version > 0")
+        );
         builder.HasKey(row => row.Id).HasName("routines_pkey");
         builder.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(row => row.Version).HasColumnName("version").IsConcurrencyToken();

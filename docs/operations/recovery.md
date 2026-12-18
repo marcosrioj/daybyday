@@ -28,12 +28,12 @@ If you see `backup_failed`, run `./daybyday doctor` and check free space, folder
 
 The utility and the server use the same PostgreSQL 19.0 base. [pg_dump](https://www.postgresql.org/docs/19/app-pgdump.html) streams a consistent, custom-format logical archive of data from the four schemas. The target release runs [EF migrations and the deployment permissions step](../backend/tools/migration-tool.md#upgrade-and-recovery-guarantees) before loading the data. Recovery does not use DDL from the backup. The utility requires recognized backup compatibility markers and matching PostgreSQL major versions for the server, `pg_dump` and `pg_restore`.
 
-| Component | Contents or requirements |
-| --- | --- |
-| Backup data | Protected owner envelope, tasks, history, calendar, audit records, routines and their runs. |
-| Excluded data | In-memory sessions, MCP access grants, outbox, backup and lock requests, the `migrations` and `ef_migrations` tables in all four schemas, cluster roles and passwords. |
-| Private machine folder | Infrastructure credentials, TLS material, machine secret, private signing key, public keys, configuration and any optional tunnel token and hostname. Do not transfer this folder as a recovery method. |
-| [Encrypted recovery kit](README.md#encrypted-recovery-kits) | `recovery.dby` holds the key that opens the vault recovery envelope, the private age identity that decrypts the backup, the public key that verifies the manifest and its SHA-256 fingerprint. |
+| Component                                                   | Contents or requirements                                                                                                                                                                                |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backup data                                                 | Protected owner envelope, tasks, history, calendar, audit records, routines and their runs.                                                                                                             |
+| Excluded data                                               | In-memory sessions, MCP access grants, outbox, backup and lock requests, the `migrations` and `ef_migrations` tables in all four schemas, cluster roles and passwords.                                  |
+| Private machine folder                                      | Infrastructure credentials, TLS material, machine secret, private signing key, public keys, configuration and any optional tunnel token and hostname. Do not transfer this folder as a recovery method. |
+| [Encrypted recovery kit](README.md#encrypted-recovery-kits) | `recovery.dby` holds the key that opens the vault recovery envelope, the private age identity that decrypts the backup, the public key that verifies the manifest and its SHA-256 fingerprint.          |
 
 The dump streams directly to [age 1.4.0](https://github.com/FiloSottile/age/releases/tag/v1.4.0). The backup worker knows only the public age recipient. Its pinned hash lives outside the database and the shared folder. The worker checks both process exit codes and writes only encrypted dump bytes to that folder. It syncs the files and the directory before reporting success.
 

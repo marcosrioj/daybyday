@@ -12,14 +12,30 @@ public sealed class RunsGetRunListQueryHandler(AutomationDbContext db, Vault vau
 {
     public async Task<RunDto[]> Handle(RunsGetRunListQuery query, CancellationToken ct)
     {
-        var runs = await db.Runs.AsNoTracking()
+        var runs = await db
+            .Runs.AsNoTracking()
             .OrderByDescending(row => row.ScheduledUtc)
             .ThenBy(row => row.Id)
             .Take(100)
-            .Select(row => new { row.Id, row.RoutineId, row.ScheduledUtc, row.FinishedUtc, row.Status, row.Result })
+            .Select(row => new
+            {
+                row.Id,
+                row.RoutineId,
+                row.ScheduledUtc,
+                row.FinishedUtc,
+                row.Status,
+                row.Result,
+            })
             .ToArrayAsync(ct);
 
-        return runs.Select(run => new RunDto(run.Id, run.RoutineId, run.ScheduledUtc, run.FinishedUtc, run.Status,
-            run.Result == null ? "" : vault.Decrypt<Outcome>($"result/{run.Id}", run.Result).Summary)).ToArray();
+        return runs.Select(run => new RunDto(
+                run.Id,
+                run.RoutineId,
+                run.ScheduledUtc,
+                run.FinishedUtc,
+                run.Status,
+                run.Result == null ? "" : vault.Decrypt<Outcome>($"result/{run.Id}", run.Result).Summary
+            ))
+            .ToArray();
     }
 }

@@ -8,6 +8,9 @@ namespace DayByDay.Tools.Migration.Factories;
 public sealed class SecurityDbContextFactory : IDesignTimeDbContextFactory<SecurityDbContext>
 {
     public SecurityDbContext CreateDbContext(string[] args) =>
-        new(new DbContextOptionsBuilder<SecurityDbContext>()
-            .UseNpgsql(SecurityDbContext.ConfigurePostgres).Options);
+        new(
+            new DbContextOptionsBuilder<SecurityDbContext>()
+                .UseNpgsql(SecurityDbContext.ConfigurePostgres)
+                .Options
+        );
 }

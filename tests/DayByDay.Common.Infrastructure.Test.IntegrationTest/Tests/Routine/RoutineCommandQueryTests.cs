@@ -29,7 +29,9 @@ public sealed class RoutineCommandQueryTests
             .AddSingleton<TimeProvider, Clock>()
             .AddSingleton<Vault>()
             .AddSingleton(new Machine("unused"))
-            .AddSingleton(_ => NpgsqlDataSource.Create("Host=127.0.0.1;Port=1;Database=fixture;Username=fixture"))
+            .AddSingleton(_ =>
+                NpgsqlDataSource.Create("Host=127.0.0.1;Port=1;Database=fixture;Username=fixture")
+            )
             .AddTaskItemBusiness()
             .AddRoutineBusiness()
             .AddRunBusiness()
@@ -46,9 +48,14 @@ public sealed class RoutineCommandQueryTests
         var dates = await service.Preview(new("0 8 * * *", "UTC"), default);
         Assert.Equal(5, dates.Length);
         Assert.Equal(DateTimeOffset.UnixEpoch.AddHours(8), dates[0]);
-        var error = await Assert.ThrowsAsync<ApiErrorException>(() => service.Preview(new("invalid", "UTC"), default));
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            service.Preview(new("invalid", "UTC"), default)
+        );
         Assert.Equal("bad_schedule", error.Message);
-        Assert.Equal(ConnectionState.Closed, scope.ServiceProvider.GetRequiredService<NpgsqlConnection>().State);
+        Assert.Equal(
+            ConnectionState.Closed,
+            scope.ServiceProvider.GetRequiredService<NpgsqlConnection>().State
+        );
     }
 
     [Fact]
@@ -60,16 +67,26 @@ public sealed class RoutineCommandQueryTests
         var runs = scope.ServiceProvider.GetRequiredService<IRunService>();
         var id = Guid.NewGuid();
         var create = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            routines.Create(new(id, 0, "unknown", "test", "0 8 * * *", "UTC", true, []), default));
+            routines.Create(new(id, 0, "unknown", "test", "0 8 * * *", "UTC", true, []), default)
+        );
         var update = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            routines.Update(id, new(Guid.NewGuid(), 1, "review", "test", "0 8 * * *", "UTC", true, []), default));
+            routines.Update(
+                id,
+                new(Guid.NewGuid(), 1, "review", "test", "0 8 * * *", "UTC", true, []),
+                default
+            )
+        );
         var run = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            runs.Request(id, new(Guid.Empty, false), default));
+            runs.Request(id, new(Guid.Empty, false), default)
+        );
 
         Assert.Equal("invalid_routine", create.Message);
         Assert.Equal(409, update.Status);
         Assert.Equal("invalid_id", run.Message);
-        Assert.Equal(ConnectionState.Closed, scope.ServiceProvider.GetRequiredService<NpgsqlConnection>().State);
+        Assert.Equal(
+            ConnectionState.Closed,
+            scope.ServiceProvider.GetRequiredService<NpgsqlConnection>().State
+        );
     }
 
     [Fact]

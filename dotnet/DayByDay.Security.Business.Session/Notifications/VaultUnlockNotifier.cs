@@ -1,5 +1,5 @@
-using DayByDay.Security.Common.Domain;
 using DayByDay.Models.Security.Notifications;
+using DayByDay.Security.Common.Domain;
 using MediatR;
 
 namespace DayByDay.Security.Business.Session.Notifications;

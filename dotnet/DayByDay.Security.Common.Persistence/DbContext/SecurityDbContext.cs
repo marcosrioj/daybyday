@@ -5,7 +5,9 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure;
 
 namespace DayByDay.Security.Common.Persistence.DbContext;
 
-public sealed class SecurityDbContext(DbContextOptions<SecurityDbContext> options) : ModuleDbContext(options, "security"), IModuleContext<SecurityDbContext>
+public sealed class SecurityDbContext(DbContextOptions<SecurityDbContext> options)
+    : ModuleDbContext(options, "security"),
+        IModuleContext<SecurityDbContext>
 {
     public static SecurityDbContext FromOptions(DbContextOptions<SecurityDbContext> options) => new(options);
 

@@ -45,9 +45,7 @@ export function Editor({
   });
   const close = () => open(null);
   const time = (iso: string | null) =>
-    iso
-      ? local(iso, zone).toPlainTime().toString({ smallestUnit: "minute" })
-      : "";
+    iso ? local(iso, zone).toPlainTime().toString({ smallestUnit: "minute" }) : "";
   const event = item.kind === "event";
   const task = item.kind === "task";
   const {
@@ -81,13 +79,11 @@ export function Editor({
         startUtc = asInstant(date, start, zone);
         if (event) {
           endUtc = asInstant(endDate || date, end, zone);
-          if (Date.parse(endUtc) <= Date.parse(startUtc))
-            throw new RangeError();
+          if (Date.parse(endUtc) <= Date.parse(startUtc)) throw new RangeError();
         }
       } catch {
         setError("start", {
-          message:
-            "Check the duration and avoid repeated or missing times in this zone.",
+          message: "Check the duration and avoid repeated or missing times in this zone.",
         });
         return;
       }
@@ -105,10 +101,7 @@ export function Editor({
     );
   }
   function toggleArchive() {
-    void write(
-      () => api.saveItem({ ...item, archived: !item.archived }),
-      close,
-    );
+    void write(() => api.saveItem({ ...item, archived: !item.archived }), close);
   }
   return (
     <Dialog title={label(item.kind)} close={close}>
@@ -124,12 +117,7 @@ export function Editor({
         <div className="pair">
           <label>
             List
-            <input
-              {...register("listName")}
-              maxLength={80}
-              list="lists"
-              placeholder="Inbox"
-            />
+            <input {...register("listName")} maxLength={80} list="lists" placeholder="Inbox" />
           </label>
           <datalist id="lists">
             {lists.map((value) => (
@@ -138,11 +126,7 @@ export function Editor({
           </datalist>
           <label>
             Tags
-            <input
-              {...register("tags")}
-              maxLength={256}
-              placeholder="Separate with commas"
-            />
+            <input {...register("tags")} maxLength={256} placeholder="Separate with commas" />
           </label>
         </div>
         {item.kind !== "note" && (
@@ -193,9 +177,7 @@ export function Editor({
                 </label>
               )}
             </div>
-            <ContextHint>
-              {zone} · Leave the time empty for an all-day entry.
-            </ContextHint>
+            <ContextHint>{zone} · Leave the time empty for an all-day entry.</ContextHint>
           </>
         )}
         {Object.keys(errors).length > 0 && (
@@ -212,15 +194,7 @@ export function Editor({
               {task && (
                 <button
                   type="button"
-                  onClick={() =>
-                    open(
-                      createItem(
-                        "event",
-                        when(item, zone) ?? today,
-                        item.title,
-                      ),
-                    )
-                  }
+                  onClick={() => open(createItem("event", when(item, zone) ?? today, item.title))}
                 >
                   <CalendarPlus />
                   Block time
@@ -247,11 +221,7 @@ export function Editor({
         <details onToggle={(e) => setHistory(e.currentTarget.open)}>
           <summary>Version history</summary>
           {history && (
-            <State
-              pending={versions.isPending}
-              error={versions.isError}
-              retry={versions.refetch}
-            >
+            <State pending={versions.isPending} error={versions.isError} retry={versions.refetch}>
               {versions.data?.map((v) => (
                 <div key={v.version} className="row">
                   <div>

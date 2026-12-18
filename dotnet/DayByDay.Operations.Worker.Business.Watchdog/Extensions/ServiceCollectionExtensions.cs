@@ -12,7 +12,9 @@ public static class ServiceCollectionExtensions
     {
         services.AddOperationsPersistence();
         services.AddScoped<IWatchdogProcessorService, WatchdogProcessorService>();
-        services.AddMediatR(config => config.RegisterServicesFromAssemblyContaining<WatchdogProcessorService>());
+        services.AddMediatR(config =>
+            config.RegisterServicesFromAssemblyContaining<WatchdogProcessorService>()
+        );
         return services.AddHostedService<WatchdogHostedService>();
     }
 }

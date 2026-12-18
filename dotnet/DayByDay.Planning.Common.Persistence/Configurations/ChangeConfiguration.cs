@@ -12,9 +12,16 @@ internal sealed class ChangeConfiguration : IEntityTypeConfiguration<Change>
         builder.HasKey(change => change.Id).HasName("outbox_pkey");
         builder.Property(change => change.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(change => change.ItemId).HasColumnName("item_id");
-        builder.Property<DateTimeOffset?>("CreatedUtc").HasColumnName("created_utc").HasDefaultValueSql("now()");
+        builder
+            .Property<DateTimeOffset?>("CreatedUtc")
+            .HasColumnName("created_utc")
+            .HasDefaultValueSql("now()");
         builder.HasIndex(change => change.ItemId).HasDatabaseName("outbox_item_id");
-        builder.HasOne<Item>().WithMany().HasForeignKey(change => change.ItemId)
-            .HasConstraintName("outbox_item_id_fkey").OnDelete(DeleteBehavior.Cascade);
+        builder
+            .HasOne<Item>()
+            .WithMany()
+            .HasForeignKey(change => change.ItemId)
+            .HasConstraintName("outbox_item_id_fkey")
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

@@ -1,9 +1,5 @@
 import { test, expect, type BrowserContext } from "@playwright/test";
-import type {
-  Item,
-  McpGrant,
-  McpGrantRequest,
-} from "../src/shared/types/contracts";
+import type { Item, McpGrant, McpGrantRequest } from "../src/shared/types/contracts";
 
 const sentinel = "Prepare review <script>oops()</script>";
 const backupId = "59666225-0a32-41ad-abc0-f02cf9ab1a79";
@@ -26,10 +22,8 @@ async function fixtures(context: BrowserContext, initialKey?: string) {
     const ok = (json: unknown) => route.fulfill({ json });
     if (req.method() !== "GET" && req.headers()["x-csrf"] !== csrf)
       return route.fulfill({ status: 403 });
-    if (path === "/api/webauthn/options")
-      return ok({ required: false, options: null });
-    if (path === "/api/session")
-      return ok({ unlocked, initialized, csrf, idleMinutes: 5 });
+    if (path === "/api/webauthn/options") return ok({ required: false, options: null });
+    if (path === "/api/session") return ok({ unlocked, initialized, csrf, idleMinutes: 5 });
     if (path === "/api/session/setup" && !initialized) {
       initialized = true;
       unlocked = true;
@@ -114,9 +108,9 @@ for (const width of [360, 768, 1440]) {
     });
     const shot = async (name: string) => {
       await page.evaluate(() => document.fonts.ready);
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth),
-      ).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
       await page.screenshot({
         path: info.outputPath(name + ".png"),
         fullPage: true,
@@ -126,15 +120,16 @@ for (const width of [360, 768, 1440]) {
     await expect(page.getByLabel("Passphrase")).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("lang", "en-CA");
     await shot("locked");
-    await page
-      .getByLabel("Passphrase")
-      .fill("DBD-SYNTHETIC fixture passphrase !");
+    await page.getByLabel("Passphrase").fill("DBD-SYNTHETIC fixture passphrase !");
     await page.keyboard.press("Enter");
     const input = page.getByLabel("New task", { exact: true });
+    await expect(page.getByText("Check backup folder")).toBeVisible();
+    await shot("welcome");
     await input.fill(sentinel);
     await input.press("Enter");
     const title = page.getByText(sentinel, { exact: true });
     await expect(title).toBeVisible();
+    await expect(input).toBeFocused();
     await shot("today");
     await page.locator(".title").focus();
     await page.keyboard.press("Enter");
@@ -147,17 +142,11 @@ for (const width of [360, 768, 1440]) {
     await expect(page.getByRole("dialog").getByRole("textbox")).toBeFocused();
     await page.keyboard.press("Escape");
     expect(
-      await page.evaluate(
-        () => JSON.stringify(localStorage) + JSON.stringify(sessionStorage),
-      ),
+      await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)),
     ).not.toContain("Prepare review");
     async function go(name: string) {
-      if (width < 1280)
-        await page.getByRole("button", { name: "Menu", exact: true }).click();
-      await page
-        .getByRole("navigation")
-        .getByRole("button", { name, exact: true })
-        .click();
+      if (width <= 860) await page.getByRole("button", { name: "Menu", exact: true }).click();
+      await page.getByRole("navigation").getByRole("button", { name, exact: true }).click();
     }
     await go("Calendar");
     await shot("calendar");
@@ -176,9 +165,7 @@ for (const width of [360, 768, 1440]) {
     await page.getByRole("button", { name: "MCP access" }).click();
     await expect(page.getByText("Local MCP is running.")).toBeVisible();
     await expect(page.getByText("No active key")).toBeVisible();
-    await expect(
-      page.getByText("./daybyday tunnel configure --hostname <hostname>"),
-    ).toBeVisible();
+    await expect(page.getByText("./daybyday tunnel configure --hostname <hostname>")).toBeVisible();
     await expect(page.getByText(/Remote endpoint/)).toHaveCount(0);
     await shot("mcp");
     await go("Today");
@@ -192,6 +179,73 @@ for (const width of [360, 768, 1440]) {
   });
 }
 
+test("theme overrides persist across reloads and System follows the browser", async ({
+  page,
+  context,
+}, info) => {
+  await fixtures(context);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  await page.getByLabel("Passphrase").fill("DBD-SYNTHETIC colour scheme");
+  await page.keyboard.press("Enter");
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  const dark = page.getByRole("radio", { name: "Dark" });
+  const background = () =>
+    page.locator("body").evaluate((el) => getComputedStyle(el).backgroundColor);
+  await settings.click();
+  const light = await background();
+  await dark.check();
+  const night = await background();
+  expect(night).not.toBe(light);
+  await page.reload();
+  await settings.click();
+  await expect(dark).toBeChecked();
+  await expect(page.getByRole("heading", { name: "Dates and times" })).toBeVisible();
+  expect(await background()).toBe(night);
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: info.outputPath("settings-dark.png"), fullPage: true });
+  await page.getByRole("radio", { name: "System" }).check();
+  expect(await background()).toBe(light);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(background).toBe(night);
+  expect(await page.evaluate(() => localStorage.getItem("dbd.theme"))).toBeNull();
+  await page.getByRole("radio", { name: "Light" }).check();
+  expect(await background()).toBe(light);
+  await page.getByRole("button", { name: "Lock", exact: true }).click();
+  await expect(page.getByLabel("Passphrase")).toBeVisible();
+  expect(await background()).toBe(light);
+});
+
+test("mobile navigation and calendar views work by keyboard", async ({ page, context }) => {
+  await fixtures(context);
+  await page.setViewportSize({ width: 375, height: 760 });
+  await page.goto("/");
+  await page.getByLabel("Passphrase").fill("DBD-SYNTHETIC keyboard");
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  await menu.press("Enter");
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await menu.press("Enter");
+  await page.getByRole("button", { name: "Calendar", exact: true }).press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+  const view = page.getByRole("navigation", { name: "Calendar view" });
+  await view.getByRole("button", { name: "Week" }).press("Enter");
+  await expect(page.getByRole("button", { name: "New event", exact: true })).toHaveCount(7);
+  await page.setViewportSize({ width: 812, height: 375 });
+  await view.getByRole("button", { name: "Day", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "New event", exact: true }).press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Title")).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "Lock", exact: true })).toBeInViewport();
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(812);
+});
+
 test("background pages re-check session and discard forms after expiry", async ({
   context,
   page,
@@ -204,16 +258,12 @@ test("background pages re-check session and discard forms after expiry", async (
   await input.fill("DBD-SYNTHETIC draft");
   const tab = await context.newPage();
   await tab.goto("/");
-  await expect(
-    tab.getByRole("textbox", { name: "New task", exact: true }),
-  ).toBeVisible();
+  await expect(tab.getByRole("textbox", { name: "New task", exact: true })).toBeVisible();
   expire();
   await Promise.all(
     [tab, page].map((p) =>
       p.evaluate(() =>
-        window.dispatchEvent(
-          new PageTransitionEvent("pageshow", { persisted: true }),
-        ),
+        window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })),
       ),
     ),
   );
@@ -223,10 +273,7 @@ test("background pages re-check session and discard forms after expiry", async (
     expect(await p.content()).not.toContain("DBD-SYNTHETIC");
   }
 });
-test("task completion, undo, details and private local search", async ({
-  context,
-  page,
-}) => {
+test("task completion, undo, details and private local search", async ({ context, page }) => {
   await fixtures(context);
   await page.goto("/");
   await page.getByLabel("Passphrase").fill("DBD-SYNTHETIC temporary value");
@@ -243,15 +290,10 @@ test("task completion, undo, details and private local search", async ({
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.keyboard.press("Control+k");
   await page.getByRole("dialog").getByRole("textbox").fill("journal");
-  await expect(
-    page.getByRole("dialog").getByText("Appointment", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("Appointment", { exact: true })).toBeVisible();
   expect(page.url()).not.toContain("journal");
 });
-test("session lock wins over an in-flight mutation", async ({
-  context,
-  page,
-}) => {
+test("session lock wins over an in-flight mutation", async ({ context, page }) => {
   await fixtures(context);
   await page.goto("/");
   await page.getByLabel("Passphrase").fill("DBD-SYNTHETIC temporary value");
@@ -278,10 +320,7 @@ test("session lock wins over an in-flight mutation", async ({
   await expect(page.getByText("Saved")).toHaveCount(0);
 });
 
-test("synthetic day with conflicts and 200% text size", async ({
-  context,
-  page,
-}, info) => {
+test("synthetic day with conflicts and 200% text size", async ({ context, page }, info) => {
   await fixtures(context);
   await page.clock.setFixedTime(new Date("2026-12-17T16:00:00Z"));
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -334,9 +373,7 @@ test("synthetic day with conflicts and 200% text size", async ({
       endUtc: "2026-12-17T19:00:00Z",
     },
   ].map((row) => ({ ...common, ...row }));
-  await page.route("**/api/planning/tasks?*", (route) =>
-    route.fulfill({ json: data }),
-  );
+  await page.route("**/api/planning/tasks?*", (route) => route.fulfill({ json: data }));
   await page.goto("/");
   await page.getByLabel("Passphrase").fill("DBD-SYNTHETIC temporary value");
   await page.keyboard.press("Enter");
@@ -350,9 +387,7 @@ test("synthetic day with conflicts and 200% text size", async ({
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth),
-  ).toBeLessThanOrEqual(720);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(720);
   await page.screenshot({
     path: info.outputPath("large-text.png"),
     fullPage: true,
@@ -360,59 +395,52 @@ test("synthetic day with conflicts and 200% text size", async ({
 });
 
 for (const action of ["dismiss", "pagehide", "lock"]) {
-  test(
-    "vault setup clears its one-time MCP key on " + action,
-    async ({ context, page }) => {
-      const key = "ab".repeat(32);
-      const phrase = "DBD-SYNTHETIC test phrase";
-      await fixtures(context, key);
-      await page.goto("/");
-      await expect(page.getByText(/issues a read-only MCP key/)).toBeVisible();
-      await page.getByLabel("Setup code").fill("test-code");
-      const recovery = page.getByLabel("Vault recovery key");
-      await expect(recovery).toHaveAccessibleDescription(
-        /show-key --kit "FOLDER".*kit passphrase only in the terminal/,
-      );
-      await recovery.fill("test-recovery");
-      await page.getByLabel("Passphrase", { exact: true }).fill(phrase);
-      await page.getByLabel("Repeat passphrase").fill(phrase);
-      await page.getByRole("button", { name: "Create and open" }).click();
-      const dialog = page.getByRole("dialog", { name: "Save your MCP key" });
-      const secret = dialog.getByLabel("New MCP key");
-      await expect(secret).toHaveAttribute("type", "password");
-      await expect(secret).toHaveValue(key);
-      await expect(dialog).toContainText("today’s counts");
-      await expect(dialog).toContainText("no automatic expiry");
-      await expect(dialog).toContainText("Settings → MCP access");
-      await dialog.getByRole("button", { name: "Show key" }).click();
-      await expect(secret).toHaveAttribute("type", "text");
-      expect(
-        await page.evaluate(() =>
-          JSON.stringify([localStorage, sessionStorage]),
-        ),
-      ).not.toContain(key);
-      if (action === "pagehide") {
-        await page.evaluate(() => {
-          for (const type of ["pagehide", "pageshow"])
-            window.dispatchEvent(
-              new PageTransitionEvent(type, { persisted: true }),
-            );
-        });
-      } else if (action === "lock") {
-        await dialog.getByRole("button", { name: "Lock" }).click();
-        await page.getByLabel("Passphrase").fill(phrase);
-        await page.getByRole("button", { name: "Open vault" }).click();
-      } else {
-        await dialog.getByRole("button", { name: "Dismiss" }).click();
-      }
-      await expect(page.getByLabel("New task", { exact: true })).toBeVisible();
-      await expect(dialog).toHaveCount(0);
-      expect(await page.content()).not.toContain(key);
-      await page.reload();
-      await expect(page.getByLabel("New task", { exact: true })).toBeVisible();
-      await expect(dialog).toHaveCount(0);
-    },
-  );
+  test("vault setup clears its one-time MCP key on " + action, async ({ context, page }) => {
+    const key = "ab".repeat(32);
+    const phrase = "DBD-SYNTHETIC test phrase";
+    await fixtures(context, key);
+    await page.goto("/");
+    await expect(page.getByText(/issues a read-only MCP key/)).toBeVisible();
+    await page.getByLabel("Setup code").fill("test-code");
+    const recovery = page.getByLabel("Vault recovery key");
+    await expect(recovery).toHaveAccessibleDescription(
+      /show-key --kit "FOLDER".*kit passphrase only in the terminal/,
+    );
+    await recovery.fill("test-recovery");
+    await page.getByLabel("Passphrase", { exact: true }).fill(phrase);
+    await page.getByLabel("Repeat passphrase").fill(phrase);
+    await page.getByRole("button", { name: "Create and open" }).click();
+    const dialog = page.getByRole("dialog", { name: "Save your MCP key" });
+    const secret = dialog.getByLabel("New MCP key");
+    await expect(secret).toHaveAttribute("type", "password");
+    await expect(secret).toHaveValue(key);
+    await expect(dialog).toContainText("today’s counts");
+    await expect(dialog).toContainText("no automatic expiry");
+    await expect(dialog).toContainText("Settings → MCP access");
+    await dialog.getByRole("button", { name: "Show key" }).click();
+    await expect(secret).toHaveAttribute("type", "text");
+    expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(
+      key,
+    );
+    if (action === "pagehide") {
+      await page.evaluate(() => {
+        for (const type of ["pagehide", "pageshow"])
+          window.dispatchEvent(new PageTransitionEvent(type, { persisted: true }));
+      });
+    } else if (action === "lock") {
+      await dialog.getByRole("button", { name: "Lock" }).click();
+      await page.getByLabel("Passphrase").fill(phrase);
+      await page.getByRole("button", { name: "Open vault" }).click();
+    } else {
+      await dialog.getByRole("button", { name: "Dismiss" }).click();
+    }
+    await expect(page.getByLabel("New task", { exact: true })).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    expect(await page.content()).not.toContain(key);
+    await page.reload();
+    await expect(page.getByLabel("New task", { exact: true })).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+  });
 }
 
 test("MCP access confirms key changes and refuses stale replacements", async ({
@@ -427,8 +455,7 @@ test("MCP access confirms key changes and refuses stale replacements", async ({
   let grant = disabledGrant;
   await page.route("**/api/mcp-access", async (route) => {
     const req = route.request();
-    if (req.method() === "GET")
-      return route.fulfill({ json: { ...grant, remoteEndpoint } });
+    if (req.method() === "GET") return route.fulfill({ json: { ...grant, remoteEndpoint } });
     const body = req.postDataJSON() as McpGrantRequest;
     requests.push(body);
     if (body.expectedKeyId !== grant.keyId)
@@ -452,8 +479,7 @@ test("MCP access confirms key changes and refuses stale replacements", async ({
   await page.goto("/");
   await page.getByLabel("Passphrase").fill(passphrase);
   await page.keyboard.press("Enter");
-  const button = (name: string) =>
-    page.getByRole("button", { name, exact: true });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
   const dialog = page.getByRole("dialog");
   const secret = dialog.getByLabel("New MCP key");
   async function confirm(name: string) {
@@ -465,15 +491,11 @@ test("MCP access confirms key changes and refuses stale replacements", async ({
 
   await button("Settings").click();
   await button("MCP access").click();
-  await expect(
-    page.getByText(new URL("/api/mcp", page.url()).href),
-  ).toBeVisible();
+  await expect(page.getByText(new URL("/api/mcp", page.url()).href)).toBeVisible();
   await expect(page.getByText(remoteEndpoint)).toBeVisible();
   await expect(page.getByText(/The web interface stays local/)).toBeVisible();
   await expect(page.getByText(/tunnel configure/)).toHaveCount(0);
-  await expect(
-    page.getByText("Authorization: Bearer <your key>"),
-  ).toBeVisible();
+  await expect(page.getByText("Authorization: Bearer <your key>")).toBeVisible();
   await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(1);
   const counts = page.getByRole("checkbox", { name: /Today’s counts/ });
   await counts.uncheck();
@@ -522,12 +544,7 @@ test("MCP access confirms key changes and refuses stale replacements", async ({
   await expect(secret).toHaveValue("test-secret-3");
   expect(requests[2]).toMatchObject({
     expectedKeyId: "other-tab",
-    scopes: [
-      "planning:read",
-      "planning:write",
-      "automation:read",
-      "automation:write",
-    ],
+    scopes: ["planning:read", "planning:write", "automation:read", "automation:write"],
     expiresInDays: 0,
   });
   await button("Dismiss").click();
@@ -545,7 +562,158 @@ test("MCP access confirms key changes and refuses stale replacements", async ({
     scopes: [],
   });
   expect(await page.content()).not.toContain("test-secret-");
-  expect(
-    await page.evaluate(() => JSON.stringify([localStorage, sessionStorage])),
-  ).not.toMatch(/test-secret-|DBD-SYNTHETIC/);
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toMatch(
+    /test-secret-|DBD-SYNTHETIC/,
+  );
+});
+
+test("a routine preview follows the edited schedule and resets on changes", async ({
+  page,
+  context,
+}) => {
+  await fixtures(context);
+  await page.route("**/api/automation/preview", (route) =>
+    route.fulfill({
+      json: [21, 22, 23, 24, 25].map((day) => `2026-12-${day}T17:30:00Z`),
+    }),
+  );
+  await page.goto("/");
+  await page.getByLabel("Passphrase").fill("DBD-SYNTHETIC preview");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Routines", exact: true }).click();
+  const edit = page.getByRole("button", { name: "Edit", exact: true });
+  await edit.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Schedule routine" });
+  await expect(dialog.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
+  await dialog.getByRole("combobox", { name: "Repeat" }).selectOption("1-5");
+  const time = dialog.getByLabel("Time", { exact: true });
+  await time.fill("09:30");
+  const preview = page.waitForRequest("**/api/automation/preview");
+  await dialog.getByRole("button", { name: "Preview next five times" }).click();
+  expect((await preview).postDataJSON()).toEqual({
+    cron: "30 9 * * 1-5",
+    zone: "America/Vancouver",
+  });
+  await expect(dialog.getByRole("listitem")).toHaveCount(5);
+  await time.fill("10:00");
+  await expect(dialog.getByRole("listitem")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(edit).toBeFocused();
+});
+
+test("run history combines private search with approval filtering", async ({ context, page }) => {
+  await fixtures(context);
+  const base = {
+    routineId: "routine-test",
+    scheduledUtc: "2026-12-17T16:00:00Z",
+    finishedUtc: null,
+  };
+  await page.route("**/api/automation/runs", (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...base,
+          id: "review-001",
+          status: "waiting_for_approval",
+          summary: "Move the workshop to Friday",
+        },
+        {
+          ...base,
+          id: "simulation-002",
+          status: "completed",
+          summary: "Simulation · No conflicts",
+        },
+      ],
+    }),
+  );
+  await page.goto("/");
+  await page.getByLabel("Passphrase").fill("DBD-SYNTHETIC run history");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Runs", exact: true }).click();
+  const rows = page.getByRole("list", { name: "Run history" }).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  const filter = page.getByRole("textbox", { name: "Filter runs" });
+  await filter.fill("Workshop");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("review-001");
+  await page.getByRole("button", { name: "Awaiting approval" }).click();
+  await filter.fill("simulation-002");
+  await expect(page.getByText("No runs match these filters.")).toBeVisible();
+  await page.getByRole("button", { name: "Awaiting approval" }).click();
+  await expect(rows).toContainText("No conflicts");
+  expect(page.url()).not.toContain("simulation-002");
+  await page.getByRole("button", { name: "Clear (1)" }).click();
+  await expect(rows).toHaveCount(2);
+});
+
+test("copying an endpoint is explicit and a blocked clipboard offers a fallback", async ({
+  context,
+  page,
+}) => {
+  await fixtures(context);
+  await page.addInitScript(() => {
+    let copied = "";
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        readText: async () => copied,
+        writeText: async (value: string) => {
+          if (copied) throw new Error("Clipboard blocked");
+          copied = value;
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByLabel("Passphrase").fill("DBD-SYNTHETIC endpoint");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "MCP access", exact: true }).click();
+  const copy = page.getByRole("button", { name: "Copy local endpoint" });
+  await expect(copy).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("");
+  await copy.click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    new URL("/api/mcp", page.url()).href,
+  );
+  await copy.click();
+  await expect(page.getByRole("alert")).toContainText("Clipboard unavailable");
+});
+
+test("notes paginate locally and filtering returns to the first page", async ({
+  context,
+  page,
+}) => {
+  await fixtures(context);
+  const notes = Array.from({ length: 27 }, (_, index) => ({
+    id: String(index).padStart(2, "0"),
+    kind: "note",
+    title: "Reading log " + index,
+    description: "",
+    tags: "",
+    listName: "Reading",
+    version: 1,
+    priority: 0,
+    recurrence: "none",
+    completed: false,
+    archived: false,
+    dueDate: null,
+    startUtc: null,
+    endUtc: null,
+  }));
+  await page.route("**/api/planning/tasks?*", (route) => route.fulfill({ json: notes }));
+  await page.goto("/");
+  await page.getByLabel("Passphrase").fill("DBD-SYNTHETIC paging");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  const pager = page.getByRole("navigation", { name: "Pagination" });
+  await expect(pager).toContainText("Page 1 of 2");
+  await pager.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByText("Reading log 26", { exact: true })).toBeVisible();
+  await expect(pager).toContainText("Page 2 of 2");
+  await page.getByRole("textbox", { name: "Filter" }).fill("Reading log 15");
+  await expect(pager).toHaveCount(0);
+  await expect(page.getByText("Reading log 15", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Clear (1)" }).click();
+  await expect(pager).toContainText("Page 1 of 2");
+  expect(page.url()).not.toContain("Reading");
 });

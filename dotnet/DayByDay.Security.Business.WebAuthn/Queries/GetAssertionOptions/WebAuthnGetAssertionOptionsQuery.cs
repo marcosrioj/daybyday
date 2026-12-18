@@ -5,12 +5,6 @@ namespace DayByDay.Security.Business.WebAuthn.Queries.GetAssertionOptions;
 
 public sealed class WebAuthnGetAssertionOptionsQuery : IRequest<WebAuthnOptionsDto>
 {
-    public required WebAuthnOptionsRequestDto Request
-    {
-        get; init;
-    }
-    public required string? SessionToken
-    {
-        get; init;
-    }
+    public required WebAuthnOptionsRequestDto Request { get; init; }
+    public required string? SessionToken { get; init; }
 }

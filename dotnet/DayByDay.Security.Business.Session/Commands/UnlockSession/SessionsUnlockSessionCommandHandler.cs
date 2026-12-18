@@ -1,10 +1,10 @@
-using DayByDay.Security.Common.Domain;
 using System.Security.Cryptography;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Security.Dtos.Session;
-using DayByDay.Security.Common.Persistence.Abstractions;
 using DayByDay.Security.Business.Session.Notifications;
 using DayByDay.Security.Business.WebAuthn.Abstractions;
+using DayByDay.Security.Common.Domain;
+using DayByDay.Security.Common.Persistence.Abstractions;
 using MediatR;
 
 namespace DayByDay.Security.Business.Session.Commands.UnlockSession;
@@ -14,16 +14,20 @@ public sealed class SessionsUnlockSessionCommandHandler(
     IOwnerEnvelopeStore owners,
     Vault vault,
     IWebAuthnCeremony ceremony,
-    VaultUnlockNotifier notifier)
-    : IRequestHandler<SessionsUnlockSessionCommand, string>
+    VaultUnlockNotifier notifier
+) : IRequestHandler<SessionsUnlockSessionCommand, string>
 {
     public Task<string> Handle(SessionsUnlockSessionCommand command, CancellationToken ct) =>
-        attempts.Attempt("unlock", async () =>
-        {
-            var session = await Unlock(command.Request, ct);
-            await notifier.Notify(ct);
-            return session;
-        }, ct);
+        attempts.Attempt(
+            "unlock",
+            async () =>
+            {
+                var session = await Unlock(command.Request, ct);
+                await notifier.Notify(ct);
+                return session;
+            },
+            ct
+        );
 
     private async Task<string> Unlock(SessionUnlockRequestDto request, CancellationToken ct)
     {
@@ -34,12 +38,13 @@ public sealed class SessionsUnlockSessionCommandHandler(
             if (owner.Factor is { } factor)
             {
                 var verified = await ceremony.Verify(factor, request.Assertion, ct);
-                if (verified is not { Length: > 0 } ||
-                    !await owners.TryReplace(original, owner with
-                    {
-                        Factor = verified
-                    }, ct))
+                if (
+                    verified is not { Length: > 0 }
+                    || !await owners.TryReplace(original, owner with { Factor = verified }, ct)
+                )
+                {
                     throw ApiErrorException.Denied;
+                }
             }
             return vault.Start(dek, owner.Idle);
         }

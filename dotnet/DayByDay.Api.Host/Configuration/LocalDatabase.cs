@@ -20,7 +20,7 @@ internal static class LocalDatabase
             CommandTimeout = 15,
             IncludeErrorDetail = false,
             LogParameters = false,
-            RequireAuth = "ScramSHA256"
+            RequireAuth = "ScramSHA256",
         };
         return NpgsqlDataSource.Create(settings.ConnectionString);
     }

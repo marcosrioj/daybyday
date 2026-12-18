@@ -23,10 +23,7 @@ public sealed class McpAccessTests
         Assert.True(grant.IsActive(created));
         Assert.True(grant.IsActive(created.AddDays(1).AddTicks(-1)));
         Assert.False(grant.IsActive(created.AddDays(1)));
-        Assert.True((grant with
-        {
-            ExpiresUtc = null
-        }).IsActive(created.AddYears(1)));
+        Assert.True((grant with { ExpiresUtc = null }).IsActive(created.AddYears(1)));
     }
 
     [Fact]

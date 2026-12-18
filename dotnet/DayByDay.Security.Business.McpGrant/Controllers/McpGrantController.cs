@@ -17,6 +17,8 @@ public sealed class McpGrantController(IMcpGrantService service) : ControllerBas
     [HttpPost]
     [Produces("application/json")]
     [ProducesResponseType<string>(StatusCodes.Status200OK)]
-    public async Task<JsonResult> Configure([FromBody] McpGrantConfigureRequestDto request, CancellationToken ct) =>
-        new(await service.Configure(request, ct));
+    public async Task<JsonResult> Configure(
+        [FromBody] McpGrantConfigureRequestDto request,
+        CancellationToken ct
+    ) => new(await service.Configure(request, ct));
 }

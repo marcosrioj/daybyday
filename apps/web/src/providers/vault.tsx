@@ -1,23 +1,7 @@
-import {
-  useContext,
-  createContext,
-  useEffect,
-  useState,
-  type PropsWithChildren,
-} from "react";
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useContext, createContext, useEffect, useState, type PropsWithChildren } from "react";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import {
-  ApiFailure,
-  client,
-  getSession,
-  message,
-  type Api,
-} from "../platform/api";
+import { ApiFailure, client, getSession, message, type Api } from "../platform/api";
 import type { Session } from "../shared/types/contracts";
 import { connect } from "../shared/realtime/connection";
 
@@ -36,11 +20,7 @@ export function useWrite() {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function write<T>(
-    action: () => Promise<T>,
-    success?: (result: T) => void,
-    notice = true,
-  ) {
+  async function write<T>(action: () => Promise<T>, success?: (result: T) => void, notice = true) {
     if (busy || api.locked()) return;
     setBusy(true);
     setError("");
@@ -85,8 +65,7 @@ export function VaultProvider({
       close();
       if (manual)
         void api.lock().catch((error) => {
-          if (!(error instanceof ApiFailure && error.status === 401))
-            close(true);
+          if (!(error instanceof ApiFailure && error.status === 401)) close(true);
         });
     }
     const api = client(session, () => drop(true, true));
@@ -114,8 +93,7 @@ export function VaultProvider({
         const result = await getSession();
         if (api.locked()) return;
         if (!result.unlocked || result.csrf !== session.csrf) drop(false);
-        else if (!document.hidden)
-          document.documentElement.classList.remove("shield");
+        else if (!document.hidden) document.documentElement.classList.remove("shield");
       } catch {
         drop(true, true);
       } finally {

@@ -10,7 +10,9 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddMcpGrantBusiness(this IServiceCollection services)
     {
         services.AddScoped<IMcpGrantService, McpGrantService>();
-        services.AddMediatR(options => options.RegisterServicesFromAssemblyContaining<McpGrantsGetMcpGrantQueryHandler>());
+        services.AddMediatR(options =>
+            options.RegisterServicesFromAssemblyContaining<McpGrantsGetMcpGrantQueryHandler>()
+        );
         return services;
     }
 }

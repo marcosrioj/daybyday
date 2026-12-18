@@ -1,13 +1,8 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { local, shift } from "../../shared/lib/time";
+import { local, shift, when } from "../../shared/lib/time";
 import type { Item } from "../../shared/types/contracts";
-import { when } from "../../shared/lib/time";
 
-export function createItem(
-  kind: Item["kind"],
-  day: string | null,
-  title = "",
-): Item {
+export function createItem(kind: Item["kind"], day: string | null, title = ""): Item {
   return {
     id: crypto.randomUUID(),
     version: 0,
@@ -40,9 +35,7 @@ export function search(items: Item[], query: string) {
       .toLowerCase();
   const text = normalize(query.trim());
   return items.filter((x) =>
-    normalize([x.title, x.description, x.listName, x.tags].join(" ")).includes(
-      text,
-    ),
+    normalize([x.title, x.description, x.listName, x.tags].join(" ")).includes(text),
   );
 }
 export function byDate(zone: string) {
@@ -54,12 +47,7 @@ export function byDate(zone: string) {
 }
 
 // Project calendar entries on demand. A projected row always opens the original series.
-export function occurrences(
-  items: Item[],
-  first: string,
-  count: number,
-  zone: string,
-) {
+export function occurrences(items: Item[], first: string, count: number, zone: string) {
   const result: Item[] = [];
   for (const item of items.filter((i) => i.kind === "event" && !i.archived)) {
     const start = when(item, zone);
@@ -78,9 +66,7 @@ export function occurrences(
       )
         continue;
       const add = (iso: string | null) =>
-        iso
-          ? local(iso, zone).add({ days: delta }).toInstant().toString()
-          : null;
+        iso ? local(iso, zone).add({ days: delta }).toInstant().toString() : null;
       result.push({
         ...item,
         dueDate: day,
@@ -90,4 +76,14 @@ export function occurrences(
     }
   }
   return result.sort(byDate(zone));
+}
+
+export function tasksForToday(items: Item[], today: string, zone: string) {
+  return items
+    .filter((item) => {
+      if (item.archived || item.completed || item.kind !== "task") return false;
+      const due = when(item, zone);
+      return item.priority === 3 || (due !== null && due <= today);
+    })
+    .sort(byDate(zone));
 }

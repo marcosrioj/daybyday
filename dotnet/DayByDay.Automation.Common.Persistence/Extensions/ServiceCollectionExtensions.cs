@@ -16,8 +16,16 @@ public static class ServiceCollectionExtensions
         services.TryAddScoped(provider => provider.GetRequiredService<NpgsqlDataSource>().CreateConnection());
         // Routine and Run register independently. Both use the connection shared with Planning.
         if (!services.Any(service => service.ServiceType == typeof(AutomationDbContext)))
-            services.AddDbContext<AutomationDbContext>((provider, options) =>
-                options.UseNpgsql(provider.GetRequiredService<NpgsqlConnection>(), AutomationDbContext.ConfigurePostgres));
+        {
+            services.AddDbContext<AutomationDbContext>(
+                (provider, options) =>
+                    options.UseNpgsql(
+                        provider.GetRequiredService<NpgsqlConnection>(),
+                        AutomationDbContext.ConfigurePostgres
+                    )
+            );
+        }
+
         services.TryAddScoped<IAutomationTransaction, AutomationTransaction>();
         services.TryAddScoped<IRoutineRepository, RoutineRepository>();
         return services;

@@ -1,353 +1,140 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import {
-  CalendarClock,
-  Copy,
-  FlaskConical,
-  Pause,
-  Play,
-  Pencil,
-  Save,
-} from "lucide-react";
+import { CalendarClock, Copy, FlaskConical, Pause, Play, Pencil } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
-import { useVault, useWrite } from "../../providers/vault";
-import type { Routine, Run } from "../../shared/types/contracts";
-import {
-  ConfirmAction,
-  ContextHint,
-  Dialog,
-  State,
-  Status,
-  ZonePicker,
-} from "../../shared/ui/controls";
-import { ListLayout } from "../../shared/layout/page-layouts";
+import { useWrite } from "../../providers/vault";
+import type { Routine } from "../../shared/types/contracts";
+import { ConfirmAction } from "../../shared/ui/controls";
+import { ScheduleEditor } from "./schedule-editor";
 
-function purpose(r: Routine) {
-  return {
-    plan: "Counts tasks due by today and checks for overlapping events.",
-    review: "Proposes new deadlines. Applying the changes requires approval.",
-    weekly: "Creates a note with the weekly summary.",
-  }[r.kind];
-}
-function EditRoutine({ data, close }: { data: Routine; close: () => void }) {
-  const { intl } = useLocale();
-  const { api, write, error, busy } = useWrite();
-  const [item, setItem] = useState(data);
-  const [preview, setPreview] = useState<string[]>([]);
-  const [pattern, setPattern] = useState("manual");
-  const [at, setAt] = useState("08:00");
-  function update(cron: string, zone = item.zone) {
-    setItem({ ...item, cron, zone });
-    setPreview([]);
-  }
-  function compose(time: string, repeat: string) {
-    setAt(time);
-    setPattern(repeat);
-    if (repeat === "manual" || !time) return;
-    const [h, m] = time.split(":").map(Number);
-    update(m + " " + h + " * * " + repeat);
-  }
-  return (
-    <Dialog title="Schedule routine" close={close}>
-      <form
-        className="stack"
-        autoComplete="off"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void write(() => api.saveRoutine(item), close);
-        }}
-      >
-        <label>
-          Name
-          <input
-            value={item.name}
-            maxLength={80}
-            required
-            onChange={(e) => setItem({ ...item, name: e.target.value })}
-          />
-        </label>
-        <p>{purpose(item)}</p>
-        <div className="pair">
-          <label>
-            Repeat
-            <select
-              value={pattern}
-              onChange={(e) => compose(at, e.target.value)}
-            >
-              <option value="manual">Advanced cron</option>
-              <option value="*">Daily</option>
-              <option value="1-5">Monday to Friday</option>
-              <option value="1">Mondays</option>
-              <option value="0">Sundays</option>
-            </select>
-          </label>
-          {pattern === "manual" ? (
-            <label>
-              Cron
-              <input
-                value={item.cron}
-                maxLength={128}
-                required
-                onChange={(e) => update(e.target.value)}
-              />
-            </label>
-          ) : (
-            <label>
-              Time
-              <input
-                type="time"
-                required
-                value={at}
-                onChange={(e) => compose(e.target.value, pattern)}
-              />
-            </label>
-          )}
-        </div>
-        <ContextHint>
-          Five-field cron. Minute, hour, day, month and day of week.
-        </ContextHint>
-        <ZonePicker
-          zone={item.zone}
-          onChange={(zone) => update(item.cron, zone)}
-        />
-        <button
-          type="button"
-          onClick={() =>
-            void write(
-              () => api.preview(item.cron, item.zone),
-              setPreview,
-              false,
-            )
-          }
-          disabled={busy}
-        >
-          Preview next five times
-        </button>
-        <ol>
-          {preview.map((iso) => (
-            <li key={iso}>
-              {intl.formatDate(iso, {
-                timeZone: item.zone,
-                dateStyle: "medium",
-                timeStyle: "long",
-              })}
-            </li>
-          ))}
-        </ol>
-        {error && <p role="alert">{error}</p>}
-        <button className="primary" disabled={busy}>
-          <Save />
-          Save
-        </button>
-      </form>
-    </Dialog>
-  );
-}
+export { Runs } from "./runs";
+
+const purposes: Record<Routine["kind"], string> = {
+  plan: "Counts tasks due by today and checks for overlapping events.",
+  review: "Proposes new deadlines. Applying the changes requires approval.",
+  weekly: "Creates a note with the weekly summary.",
+};
 
 function Template({
-  routine: r,
+  routine,
   onRun,
   edit,
 }: {
   routine: Routine;
   onRun: () => void;
-  edit: (r: Routine) => void;
+  edit: (routine: Routine) => void;
 }) {
-  const { stamp } = useLocale();
-  const { api, busy, write } = useWrite();
+  const { stamp, zone } = useLocale();
+  const { api, busy, write, error } = useWrite();
+  const purpose = purposes[routine.kind];
+  const next = routine.nextUtc[0];
+
+  function duplicate() {
+    edit({
+      ...routine,
+      id: crypto.randomUUID(),
+      name: routine.name.slice(0, 72) + " (2)",
+      version: 0,
+      paused: true,
+    });
+  }
+
+  function toggleSchedule() {
+    void write(() => api.saveRoutine({ ...routine, paused: !routine.paused }));
+  }
+
   return (
-    <section className="stack">
-      <div className="bar flex-wrap">
-        <h2>{r.name}</h2>
-        <span>
-          {r.paused ? "Paused" : "Active"} · v{r.version}
-        </span>
-      </div>
-      <p>{purpose(r)}</p>
-      <p className="hint">
-        {r.cron} · {r.zone}
-      </p>
-      {!r.paused && r.nextUtc[0] && (
-        <p className="accent">Next run · {stamp(r.nextUtc[0])}</p>
-      )}
-      <div className="actions flex-wrap">
-        <button
-          onClick={() => void write(() => api.run(r, true), onRun)}
-          disabled={busy}
-        >
-          <FlaskConical />
-          Simulate
-        </button>
-        <ConfirmAction
-          title="Run now"
-          description={<p>{purpose(r)}</p>}
-          busy={busy}
-          commit={() => void write(() => api.run(r, false), onRun)}
-        />
-        <button
-          onClick={() =>
-            void write(() => api.saveRoutine({ ...r, paused: !r.paused }))
-          }
-          disabled={busy}
-        >
-          {r.paused ? (
-            <>
-              <Play />
-              Enable
-            </>
+    <section className="panel">
+      <div className="between panel-heading">
+        <div>
+          <h2>{routine.name}</h2>
+          <p>{purpose}</p>
+        </div>
+        <div className="actions">
+          <small>v{routine.version}</small>
+          {routine.paused ? (
+            <span className="badge amber">Paused</span>
           ) : (
-            <>
-              <Pause />
-              Pause
-            </>
+            <span className="badge green">Active</span>
           )}
-        </button>
-        <button onClick={() => edit(r)}>
-          <Pencil />
-          Edit
-        </button>
-        <button
-          onClick={() =>
-            edit({
-              ...r,
-              id: crypto.randomUUID(),
-              name: r.name.slice(0, 72) + " (2)",
-              version: 0,
-              paused: true,
-            })
-          }
-        >
-          <Copy />
-          Duplicate
-        </button>
+        </div>
       </div>
+      <dl className="data schedule">
+        <div>
+          <dt>Schedule</dt>
+          <dd>
+            <code>{routine.cron}</code>
+          </dd>
+        </div>
+        <div>
+          <dt>Time zone</dt>
+          <dd>{routine.zone}</dd>
+        </div>
+        {!routine.paused && next && (
+          <div>
+            <dt>Next run{routine.zone !== zone && ` · ${zone}`}</dt>
+            <dd>
+              <time dateTime={next}>{stamp(next)}</time>
+            </dd>
+          </div>
+        )}
+      </dl>
+      <div className="between routine-actions">
+        <div className="actions">
+          <button onClick={() => void write(() => api.run(routine, true), onRun)} disabled={busy}>
+            <FlaskConical aria-hidden="true" />
+            Simulate
+          </button>
+          <ConfirmAction
+            title="Run now"
+            description={<p>{purpose}</p>}
+            busy={busy}
+            commit={() => void write(() => api.run(routine, false), onRun)}
+          />
+        </div>
+        <div className="actions">
+          <button onClick={toggleSchedule} disabled={busy}>
+            {routine.paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+            {routine.paused ? "Enable" : "Pause"}
+          </button>
+          <button className="quiet" disabled={busy} onClick={() => edit(routine)}>
+            <Pencil aria-hidden="true" />
+            Edit
+          </button>
+          <button className="quiet" disabled={busy} onClick={duplicate}>
+            <Copy aria-hidden="true" />
+            Duplicate
+          </button>
+        </div>
+      </div>
+      {error && <p role="alert">{error}</p>}
     </section>
   );
 }
-export function Templates({
-  routines,
-  onRun,
-}: {
-  routines: Routine[];
-  onRun: () => void;
-}) {
+
+export function Templates({ routines, onRun }: { routines: Routine[]; onRun: () => void }) {
   const [editor, setEditor] = useState<Routine | null>(null);
+
   return (
     <div className="stack">
       <p className="notice">
-        <CalendarClock />
-        Simulations use sample data. No data leaves this computer. Routines wait
-        while the vault is locked.
+        <CalendarClock aria-hidden="true" />
+        Simulations use sample data on this computer. Routines wait while the vault is locked.
       </p>
-      {routines.map((r) => (
-        <Template routine={r} onRun={onRun} edit={setEditor} key={r.id} />
+      {routines.map((routine) => (
+        <Template routine={routine} onRun={onRun} edit={setEditor} key={routine.id} />
       ))}
-      {editor && <EditRoutine data={editor} close={() => setEditor(null)} />}
+      {routines.length === 0 && (
+        <p className="panel" role="status">
+          No routines available.
+        </p>
+      )}
+      {editor && (
+        <ScheduleEditor
+          routine={editor}
+          purpose={purposes[editor.kind]}
+          close={() => setEditor(null)}
+        />
+      )}
     </div>
-  );
-}
-function Execution({ run, name }: { run: Run; name?: string }) {
-  const { stamp } = useLocale();
-  const { api, busy, write } = useWrite();
-  const approval = run.status === "waiting_for_approval";
-  return (
-    <section className="stack">
-      <div className="bar flex-wrap">
-        <h2>{name ?? "Routine"}</h2>
-        <Status status={run.status} />
-      </div>
-      <p>
-        {stamp(run.scheduledUtc)}
-        {run.finishedUtc && " → " + stamp(run.finishedUtc)}
-      </p>
-      <div className="summary">{run.summary}</div>
-      <small>Run · {run.id}</small>
-      {approval && (
-        <ContextHint>
-          Review deadlines before authorizing. The proposal expires after one
-          hour.
-        </ContextHint>
-      )}
-      {approval && (
-        <div className="actions flex-wrap">
-          <ConfirmAction
-            title="Approve"
-            description={<div className="summary">{run.summary}</div>}
-            busy={busy}
-            commit={() => void write(() => api.decide(run, "approve"))}
-          />
-          <button
-            disabled={busy}
-            onClick={() => void write(() => api.decide(run, "reject"))}
-          >
-            Reject
-          </button>
-        </div>
-      )}
-      {["queued", "waiting_for_unlock"].includes(run.status) && (
-        <button
-          disabled={busy}
-          onClick={() => void write(() => api.decide(run, "cancel"))}
-        >
-          Cancel
-        </button>
-      )}
-    </section>
-  );
-}
-export function Runs({ routines }: { routines: Routine[] }) {
-  const { api } = useVault();
-  const query = useQuery({
-    queryKey: ["runs"],
-    queryFn: api.runs,
-    refetchInterval: 5000,
-  });
-  const [selected, setSelected] = useState("");
-  const [pending, setPending] = useState(false);
-  const rows =
-    query.data?.filter(
-      (r) =>
-        (!pending || r.status === "waiting_for_approval") &&
-        (!selected || r.routineId === selected),
-    ) ?? [];
-  return (
-    <ListLayout
-      filters={
-        <>
-          <select
-            aria-label="Routine"
-            value={selected}
-            onChange={(e) => setSelected(e.target.value)}
-          >
-            <option value="">All routines</option>
-            {routines.map((r) => (
-              <option value={r.id} key={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
-          <button aria-pressed={pending} onClick={() => setPending(!pending)}>
-            Awaiting approval
-          </button>
-        </>
-      }
-    >
-      <State
-        pending={query.isPending}
-        error={query.isError}
-        retry={query.refetch}
-      >
-        {rows.map((run) => (
-          <Execution
-            key={run.id}
-            run={run}
-            name={routines.find((r) => r.id === run.routineId)?.name}
-          />
-        ))}
-        {!rows.length && (
-          <section>No runs. Simulate a routine or change the filters.</section>
-        )}
-      </State>
-    </ListLayout>
   );
 }

@@ -18,8 +18,10 @@ public sealed class WebAuthnController(IWebAuthnService service) : ControllerBas
     // WebAuthn needs a fresh, single-use challenge bound to the browser on each POST.
     [HttpPost("options")]
     [ProducesResponseType<WebAuthnOptionsDto>(StatusCodes.Status200OK)]
-    public Task<WebAuthnOptionsDto> Options([FromBody] WebAuthnOptionsRequestDto request, CancellationToken ct) =>
-        service.Options(request, Request.Cookies[SessionCookies.Cookie], ct);
+    public Task<WebAuthnOptionsDto> Options(
+        [FromBody] WebAuthnOptionsRequestDto request,
+        CancellationToken ct
+    ) => service.Options(request, Request.Cookies[SessionCookies.Cookie], ct);
 
     [HttpPost("register-options")]
     [ProducesResponseType<JsonElement>(StatusCodes.Status200OK)]

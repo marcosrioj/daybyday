@@ -1,11 +1,11 @@
 """Exercise the POSIX launcher with a disposable checkout and synthetic host tools."""
+
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -39,14 +39,24 @@ class LauncherTests(unittest.TestCase):
         executable(self.bin / "docker", 'echo "docker $*" >> "$HOME/probes"')
         blocked = 'echo install >> "$HOME/changes"; exit 1'
         executable(self.bin / "sudo", blocked)
-        executable(self.bin / "brew", 'if [ "$1" = --prefix ]; then echo "$HOME/brew"; exit 0; fi\n' + blocked)
+        executable(
+            self.bin / "brew",
+            'if [ "$1" = --prefix ]; then echo "$HOME/brew"; exit 0; fi\n' + blocked,
+        )
 
     def launch(self, *args, answer=b"n\n"):
         master, slave = os.openpty()
         try:
             os.write(master, answer)
-            result = subprocess.run([self.launcher, *args], cwd=self.home, env=self.env, timeout=5,
-                                    stdin=slave, stdout=slave, stderr=slave)
+            result = subprocess.run(
+                [self.launcher, *args],
+                cwd=self.home,
+                env=self.env,
+                timeout=5,
+                stdin=slave,
+                stdout=slave,
+                stderr=slave,
+            )
             os.set_blocking(master, False)
             output = os.read(master, 8192).decode()
         finally:
@@ -56,8 +66,15 @@ class LauncherTests(unittest.TestCase):
         return result.returncode, output
 
     def test_help_requires_no_terminal_or_installation(self):
-        result = subprocess.run([self.launcher, "--help"], cwd=self.home, env=self.env, timeout=5,
-                                stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        result = subprocess.run(
+            [self.launcher, "--help"],
+            cwd=self.home,
+            env=self.env,
+            timeout=5,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("setup.sh", result.stdout)
         self.assertIn("--prerequisites-only", result.stdout)
@@ -76,12 +93,16 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("./daybyday doctor", output)
         self.assertIn("Run ./setup.sh", output)
         self.assertNotIn("daybyday start", output)
-        self.assertEqual((self.home / "probes").read_text().splitlines(),
-                         ["docker compose version", "docker buildx version"])
+        self.assertEqual(
+            (self.home / "probes").read_text().splitlines(),
+            ["docker compose version", "docker buildx version"],
+        )
         executable(self.bin / "docker", 'test "$1" = compose')
         status, output = self.launch("--prerequisites-only")
         self.assertNotEqual(status, 0, output)
-        self.assertIn("Install the Docker Buildx plugin and rerun ./setup.sh --prerequisites-only", output)
+        self.assertIn(
+            "Install the Docker Buildx plugin and rerun ./setup.sh --prerequisites-only", output
+        )
         self.assertNotIn("daybyday start", output)
 
     def test_prerequisites_only_stops_when_a_package_is_declined(self):
@@ -138,7 +159,10 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("Docker CLI was not found", output)
         self.assertIn("sudo may ask for your system password", output)
         self.assertIn("press Return to cancel setup", output)
-        self.assertIn("Install python3 python3-cryptography moby-engine docker-compose docker-buildx with sudo dnf? [y/N]", output)
+        self.assertIn(
+            "Install python3 python3-cryptography moby-engine docker-compose docker-buildx with sudo dnf? [y/N]",
+            output,
+        )
         self.assertIn("Setup cancelled", output)
         self.assertNotIn("daybyday start", output)
 
@@ -148,7 +172,9 @@ class LauncherTests(unittest.TestCase):
         status, output = self.launch(answer=b"maybe\nn\n")
         self.assertNotEqual(status, 0, output)
         self.assertIn("Please type y or n.", output)
-        self.assertEqual(output.count("Use sudo to refresh APT package lists and install openssl? [y/N]"), 2)
+        self.assertEqual(
+            output.count("Use sudo to refresh APT package lists and install openssl? [y/N]"), 2
+        )
         self.assertIn("Setup cancelled", output)
         self.assertNotIn("daybyday start", output)
 
@@ -175,36 +201,47 @@ class LauncherTests(unittest.TestCase):
     def test_linux_installs_only_the_missing_package_after_confirmation(self):
         executable(self.bin / "openssl", 'test -e "$HOME/installed" && echo OpenSSL 3.5.0')
         executable(self.bin / "apt-get", "exit 1")
-        executable(self.bin / "sudo", """
+        executable(
+            self.bin / "sudo",
+            """
             echo "$*" >> "$HOME/packages"
             case "$*" in
                 'apt-get update') ;;
                 'apt-get install --no-remove openssl') : > "$HOME/installed" ;;
                 *) exit 1 ;;
             esac
-        """)
+        """,
+        )
         status, output = self.launch(answer=b"y\n")
         self.assertEqual(status, 0, output)
         self.assertIn("daybyday start", output)
-        self.assertEqual((self.home / "packages").read_text().splitlines(),
-                         ["apt-get update", "apt-get install --no-remove openssl"])
+        self.assertEqual(
+            (self.home / "packages").read_text().splitlines(),
+            ["apt-get update", "apt-get install --no-remove openssl"],
+        )
 
     def test_apt_installs_and_rechecks_the_kit_encryption_dependency(self):
-        executable(self.bin / "python3", """
+        executable(
+            self.bin / "python3",
+            """
             case "$*" in
                 *version_info*) exit 0 ;;
                 '-I -B -c '*AESGCM*Scrypt*) test -f "$HOME/installed" ;;
                 *) exit 1 ;;
             esac
-        """)
+        """,
+        )
         executable(self.bin / "apt-get", "exit 1")
-        executable(self.bin / "sudo", """
+        executable(
+            self.bin / "sudo",
+            """
             case "$*" in
                 'apt-get update') ;;
                 'apt-get install --no-remove python3-cryptography') : > "$HOME/installed" ;;
                 *) exit 1 ;;
             esac
-        """)
+        """,
+        )
         status, output = self.launch(answer=b"y\n")
         self.assertEqual(status, 0, output)
         self.assertIn("install python3-cryptography? [y/N]", output)
@@ -224,19 +261,25 @@ class LauncherTests(unittest.TestCase):
     def test_macos_uses_homebrew_python_for_cryptography(self):
         self.env.update(SYSTEM="Darwin", CPU="arm64")
         executable(self.bin / "python3", 'case "$*" in *cryptography*) exit 1 ;; esac')
-        executable(self.bin / "brew", """
+        executable(
+            self.bin / "brew",
+            """
             case "$*" in
                 '--prefix') echo "$HOME/brew" ;;
                 'install python3 cryptography') : > "$HOME/installed" ;;
                 *) exit 1 ;;
             esac
-        """)
-        executable(self.home / "brew/bin/python3", """
+        """,
+        )
+        executable(
+            self.home / "brew/bin/python3",
+            """
             case "$*" in
                 *cryptography*) test -f "$HOME/installed" ;;
                 *) exit 0 ;;
             esac
-        """)
+        """,
+        )
         status, output = self.launch(answer=b"y\n")
         self.assertEqual(status, 0, output)
         self.assertIn("Install python3 cryptography with Homebrew?", output)
@@ -245,15 +288,20 @@ class LauncherTests(unittest.TestCase):
     def test_macos_can_install_missing_openssl_and_continue(self):
         self.env["SYSTEM"] = "Darwin"
         executable(self.bin / "openssl", "echo LibreSSL 3.3.6")
-        executable(self.home / "brew/opt/openssl@3/bin/openssl",
-                   'test -e "$HOME/installed" && echo OpenSSL 3.5.0')
-        executable(self.bin / "brew", """
+        executable(
+            self.home / "brew/opt/openssl@3/bin/openssl",
+            'test -e "$HOME/installed" && echo OpenSSL 3.5.0',
+        )
+        executable(
+            self.bin / "brew",
+            """
             case "$*" in
                 '--prefix') echo "$HOME/brew" ;;
                 'install openssl@3') : > "$HOME/installed" ;;
                 *) exit 1 ;;
             esac
-        """)
+        """,
+        )
         status, output = self.launch(answer=b"y\n")
         self.assertEqual(status, 0, output)
         self.assertIn("OpenSSL 3.5.0", output)

@@ -4,7 +4,8 @@ using Microsoft.Extensions.Hosting;
 
 namespace DayByDay.Operations.Worker.Business.Watchdog.HostedServices;
 
-internal sealed class WatchdogHostedService(IServiceScopeFactory scopes, TimeProvider clock) : BackgroundService
+internal sealed class WatchdogHostedService(IServiceScopeFactory scopes, TimeProvider clock)
+    : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {

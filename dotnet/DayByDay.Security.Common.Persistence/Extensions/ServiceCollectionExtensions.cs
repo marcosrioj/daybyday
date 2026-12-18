@@ -13,8 +13,13 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddSecurityPersistence(this IServiceCollection services)
     {
-        services.AddDbContextFactory<SecurityDbContext>((provider, options) =>
-            options.UseNpgsql(provider.GetRequiredService<NpgsqlDataSource>(), SecurityDbContext.ConfigurePostgres));
+        services.AddDbContextFactory<SecurityDbContext>(
+            (provider, options) =>
+                options.UseNpgsql(
+                    provider.GetRequiredService<NpgsqlDataSource>(),
+                    SecurityDbContext.ConfigurePostgres
+                )
+        );
         services.TryAddSingleton<ISecurityAuditStore, SecurityAuditStore>();
         services.TryAddSingleton<ISecurityAttemptGuard, SecurityAttemptGuard>();
         services.TryAddScoped<IOwnerEnvelopeStore, OwnerEnvelopeStore>();

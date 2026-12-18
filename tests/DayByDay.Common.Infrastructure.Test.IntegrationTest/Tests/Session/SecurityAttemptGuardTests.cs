@@ -11,6 +11,7 @@ public sealed class SecurityAttemptGuardTests
     private sealed class Clock : TimeProvider
     {
         public DateTimeOffset CurrentUtc { get; set; } = DateTimeOffset.UnixEpoch;
+
         public override DateTimeOffset GetUtcNow() => CurrentUtc;
     }
 
@@ -43,19 +44,27 @@ public sealed class SecurityAttemptGuardTests
         static Task<bool> Denied() => Task.FromException<bool>(ApiErrorException.Denied);
         static Task<bool> Allowed() => Task.FromResult(true);
 
-        var wrong = await Assert.ThrowsAsync<ApiErrorException>(() => session.Attempt("unlock", Denied, default));
+        var wrong = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            session.Attempt("unlock", Denied, default)
+        );
         Assert.Equal(401, wrong.Status);
-        var blocked = await Assert.ThrowsAsync<ApiErrorException>(() => mcp.Attempt("mcp_grants", Allowed, default));
+        var blocked = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            mcp.Attempt("mcp_grants", Allowed, default)
+        );
         Assert.Equal(429, blocked.Status);
         var id = log.Events[0].Correlation;
-        Assert.Collection(log.Events,
+        Assert.Collection(
+            log.Events,
             entry => Assert.Equal(("unlock", "started", id), entry),
-            entry => Assert.Equal(("unlock", "failed", id), entry));
+            entry => Assert.Equal(("unlock", "failed", id), entry)
+        );
 
         clock.CurrentUtc = clock.CurrentUtc.AddSeconds(1);
         await Assert.ThrowsAsync<ApiErrorException>(() => session.Attempt("unlock", Denied, default));
         clock.CurrentUtc = clock.CurrentUtc.AddSeconds(1);
-        var stillBlocked = await Assert.ThrowsAsync<ApiErrorException>(() => mcp.Attempt("mcp_grants", Allowed, default));
+        var stillBlocked = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            mcp.Attempt("mcp_grants", Allowed, default)
+        );
         Assert.Equal(429, stillBlocked.Status);
         clock.CurrentUtc = clock.CurrentUtc.AddSeconds(1);
         Assert.True(await mcp.Attempt("mcp_grants", Allowed, default));

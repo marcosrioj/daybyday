@@ -13,6 +13,24 @@ Run builds, tests and scans on your development machine. Work from the repositor
 
 Record completed checks and any gaps in the [verification record](../verification.md). Keep results from simulated clients separate from live provider checks.
 
+## Formatting
+
+The [format script](../../format) runs the same tools from any working directory. For development, install Ruff 0.14.10 on PATH or put the standalone executable at `.tools/ruff` in the checkout. The script prefers that local copy. With an active Python development environment, prepare the tools from the repository root.
+
+```sh
+python3 -m pip install ruff==0.14.10
+npm --prefix apps/web ci --strict-peer-deps
+dotnet tool restore
+dotnet restore DayByDay.slnx --locked-mode
+./format --check
+```
+
+Run `./format` to apply fixes, inspect the diff and run `./format --check` again. These tools are development dependencies. The installer and scheduled jobs do not use them.
+
+- Prettier covers supported files across the repository, including Markdown, JSON, YAML, HTML, CSS, JavaScript and TypeScript. The [ignore list](../../.prettierignore) protects tool state, dependency locks and the generated OpenAPI document. The web package formats its TypeScript client as part of `npm run api:generate`.
+- [Ruff](../../ruff.toml) sorts imports and formats Python at 100 columns. Check mode also reports lint errors.
+- The SDK formatter applies [C# conventions](../../.editorconfig). CSharpier formats C# and project XML, including the solution and shared props. Both commands exclude EF Core migration directories to preserve released migrations and generated snapshots.
+
 ## Local security checks
 
 Run `(cd apps/web && npm audit --audit-level=high)` to check frontend dependencies. The locked .NET restore also runs NuGet auditing. Package audits and initial tool or vulnerability database downloads require network access.
@@ -23,6 +41,7 @@ With Trivy installed, run the following from the repository root. The secret sca
 report_dir=$(mktemp -d) &&
 trivy fs --scanners secret --exit-code 1 --format json --output "$report_dir/findings.json" \
   --skip-dirs apps/web/node_modules --skip-dirs apps/web/dist \
+  --skip-dirs apps/web/test-results --skip-dirs .tools \
   --skip-dirs '**/bin' --skip-dirs '**/obj' .
 ```
 
@@ -43,8 +62,8 @@ Build the local images before scanning them. A failed download or an unavailable
 
 These SHA-256 digests identify the archives used for the Linux checks. Use `sha256sum` to verify the matching download before extracting it.
 
-| Archive | SHA-256 |
-|---|---|
-| [PostgreSQL 19.0 source](https://ftp.postgresql.org/pub/source/v19.0/postgresql-19.0.tar.bz2) | `a89fd70efbad6a08c7dbed8d4872e3af30170d9e5ca9dc7906523be95b4e692d` |
-| [age 1.4.0 for Linux amd64](https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz) | `63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd` |
+| Archive                                                                                                                         | SHA-256                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| [PostgreSQL 19.0 source](https://ftp.postgresql.org/pub/source/v19.0/postgresql-19.0.tar.bz2)                                   | `a89fd70efbad6a08c7dbed8d4872e3af30170d9e5ca9dc7906523be95b4e692d` |
+| [age 1.4.0 for Linux amd64](https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz)          | `63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd` |
 | [Trivy 0.77.0 for Linux amd64](https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz) | `c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6` |

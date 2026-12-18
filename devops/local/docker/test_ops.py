@@ -1,14 +1,15 @@
 """Synthetic checks. No real accounts, home directory, Docker daemon or PostgreSQL."""
+
 import argparse
 import base64
 import datetime as dt
 import json
 import os
-from pathlib import Path
 import sys
 import tempfile
 import unittest
 import uuid
+from pathlib import Path
 from unittest.mock import Mock, call, patch
 
 import backup
@@ -19,7 +20,11 @@ KIT_PHRASE = "Synthetic kit phrase 123"
 
 
 def synthetic_tunnel_token():
-    fields = {"a": "synthetic", "t": str(uuid.uuid4()), "s": base64.b64encode(b"synthetic").decode()}
+    fields = {
+        "a": "synthetic",
+        "t": str(uuid.uuid4()),
+        "s": base64.b64encode(b"synthetic").decode(),
+    }
     return base64.b64encode(json.dumps(fields).encode()).decode()
 
 
@@ -62,18 +67,30 @@ class InfrastructureTests(unittest.TestCase):
                 return b""
             return call(program, *args, **options)
 
-        with (patch.object(cli, "HOME", home),
-              patch.object(cli, "load", return_value={"backups": str(copies)}),
-              patch.object(cli, "docker_ready"),
-              patch.object(cli, "call", side_effect=without_docker),
-              patch.object(cli, "generate_identity", return_value=(b"synthetic", b"recipient")),
-              patch.object(sys.stdin, "isatty", return_value=True),
-              patch.object(sys.stdout, "isatty", return_value=True),
-              patch("builtins.print") as output,
-              patch("builtins.input", side_effect=[str(identifier)]) as prompt,
-              patch.object(cli.getpass, "getpass", side_effect=[
-                  KIT_PHRASE, KIT_PHRASE, KIT_PHRASE, "synthetic vault phrase", "synthetic vault phrase",
-                  "new synthetic kit phrase", "new synthetic kit phrase"]) as phrase):
+        with (
+            patch.object(cli, "HOME", home),
+            patch.object(cli, "load", return_value={"backups": str(copies)}),
+            patch.object(cli, "docker_ready"),
+            patch.object(cli, "call", side_effect=without_docker),
+            patch.object(cli, "generate_identity", return_value=(b"synthetic", b"recipient")),
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stdout, "isatty", return_value=True),
+            patch("builtins.print") as output,
+            patch("builtins.input", side_effect=[str(identifier)]) as prompt,
+            patch.object(
+                cli.getpass,
+                "getpass",
+                side_effect=[
+                    KIT_PHRASE,
+                    KIT_PHRASE,
+                    KIT_PHRASE,
+                    "synthetic vault phrase",
+                    "synthetic vault phrase",
+                    "new synthetic kit phrase",
+                    "new synthetic kit phrase",
+                ],
+            ) as phrase,
+        ):
             cli.setup(argparse.Namespace(kit=kit, backups=copies, hours=6))
             prompt.assert_not_called()
             self.assertEqual(phrase.call_count, 2)
@@ -86,8 +103,15 @@ class InfrastructureTests(unittest.TestCase):
             for extension in ("age", "json"):
                 (copies / f"{identifier}.{extension}").touch()
             promotion = argparse.Namespace(
-                id=identifier, source=copies, kit=moved, promote=True, dry_run=False,
-                new_home=self.base / "new state", new_kit=new_kit, backups=self.base / "new copies")
+                id=identifier,
+                source=copies,
+                kit=moved,
+                promote=True,
+                dry_run=False,
+                new_home=self.base / "new state",
+                new_kit=new_kit,
+                backups=self.base / "new copies",
+            )
             (moved / recovery_kit.NAME).rename(moved / "missing")
             with self.assertRaisesRegex(SystemExit, "recovery.dby"):
                 cli.recovery(promotion)
@@ -107,7 +131,9 @@ class InfrastructureTests(unittest.TestCase):
             for secret in (KIT_PHRASE, "synthetic vault phrase", "new synthetic kit phrase"):
                 self.assertNotIn(secret, str(output.call_args_list))
         original = recovery_kit.decrypt((moved / recovery_kit.NAME).read_bytes(), KIT_PHRASE)
-        restored = recovery_kit.decrypt((new_kit / recovery_kit.NAME).read_bytes(), "new synthetic kit phrase")
+        restored = recovery_kit.decrypt(
+            (new_kit / recovery_kit.NAME).read_bytes(), "new synthetic kit phrase"
+        )
         self.assertEqual(restored.key, original.key)
         self.assertEqual(restored.identity, b"synthetic")
         self.assertNotEqual(restored.public, original.public)
@@ -125,16 +151,29 @@ class InfrastructureTests(unittest.TestCase):
         source, target, public = (self.base / name for name in ("old", "USB kit", "verification"))
         source.mkdir()
         source.chmod(0o755)
-        material = recovery_kit.Material(os.urandom(32), b"synthetic private identity", b"synthetic public key")
-        files = {"key": material.key, "identity": material.identity, "verify.pem": material.public,
-                 "verify.sha256": material.fingerprint.encode()}
+        material = recovery_kit.Material(
+            os.urandom(32), b"synthetic private identity", b"synthetic public key"
+        )
+        files = {
+            "key": material.key,
+            "identity": material.identity,
+            "verify.pem": material.public,
+            "verify.sha256": material.fingerprint.encode(),
+        }
         for name, data in files.items():
             (source / name).write_bytes(data)
             (source / name).chmod(0o644)
-        with (patch.object(cli, "HOME", self.base / "no installation"),
-              patch.object(cli, "read_hidden", return_value=KIT_PHRASE),
-              patch.object(cli, "call") as external, patch("builtins.print") as output):
-            with patch.object(sys, "argv", ["daybyday", "encrypt-kit", "--kit", str(source), "--new-kit", str(target)]):
+        with (
+            patch.object(cli, "HOME", self.base / "no installation"),
+            patch.object(cli, "read_hidden", return_value=KIT_PHRASE),
+            patch.object(cli, "call") as external,
+            patch("builtins.print") as output,
+        ):
+            with patch.object(
+                sys,
+                "argv",
+                ["daybyday", "encrypt-kit", "--kit", str(source), "--new-kit", str(target)],
+            ):
                 cli.main()
                 with self.assertRaisesRegex(SystemExit, "empty"):
                     cli.main()
@@ -147,10 +186,16 @@ class InfrastructureTests(unittest.TestCase):
             (target / recovery_kit.NAME).chmod(0o444)
             with patch.object(os, "getuid", return_value=os.getuid() + 1):
                 self.assertEqual(cli.open_kit(target), material)
-            with patch.object(sys, "argv", ["daybyday", "export-verification", "--kit", str(target), "--out", str(public)]):
+            with patch.object(
+                sys,
+                "argv",
+                ["daybyday", "export-verification", "--kit", str(target), "--out", str(public)],
+            ):
                 cli.main()
-            self.assertEqual({item.name: item.read_bytes() for item in public.iterdir()},
-                             {name: value for name, value in files.items() if name.startswith("verify.")})
+            self.assertEqual(
+                {item.name: item.read_bytes() for item in public.iterdir()},
+                {name: value for name, value in files.items() if name.startswith("verify.")},
+            )
             external.assert_not_called()
             for secret in (material.key.decode(), material.identity.decode(), KIT_PHRASE):
                 self.assertNotIn(secret, str(output.call_args_list))
@@ -161,14 +206,25 @@ class InfrastructureTests(unittest.TestCase):
         bundle = kit / recovery_kit.NAME
         encrypted = recovery_kit.encrypt(material, KIT_PHRASE)
         self.assertNotEqual(encrypted, recovery_kit.encrypt(material, KIT_PHRASE))
-        with (patch.object(cli, "HOME", home), patch.object(cli, "require_uninitialized") as session,
-              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
-              patch("builtins.print") as output, patch("builtins.input") as prompt):
-            for data, phrase in ((encrypted, "incorrect synthetic passphrase"),
-                                 (encrypted[:-1] + bytes([encrypted[-1] ^ 1]), KIT_PHRASE),
-                                 (encrypted[:30], KIT_PHRASE), (b"X" + encrypted[1:], KIT_PHRASE)):
+        with (
+            patch.object(cli, "HOME", home),
+            patch.object(cli, "require_uninitialized") as session,
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stdout, "isatty", return_value=True),
+            patch("builtins.print") as output,
+            patch("builtins.input") as prompt,
+        ):
+            for data, phrase in (
+                (encrypted, "incorrect synthetic passphrase"),
+                (encrypted[:-1] + bytes([encrypted[-1] ^ 1]), KIT_PHRASE),
+                (encrypted[:30], KIT_PHRASE),
+                (b"X" + encrypted[1:], KIT_PHRASE),
+            ):
                 bundle.write_bytes(data)
-                with patch.object(cli, "read_hidden", return_value=phrase), self.assertRaisesRegex(SystemExit, "unchanged"):
+                with (
+                    patch.object(cli, "read_hidden", return_value=phrase),
+                    self.assertRaisesRegex(SystemExit, "unchanged"),
+                ):
                     cli.offer_setup_code(kit)
             self.assertEqual(cli.read(digest).decode(), cli.sha(b"previous"))
             session.assert_not_called()
@@ -197,10 +253,15 @@ class InfrastructureTests(unittest.TestCase):
         home, kit, _ = self.setup_code_fixture()
         material = recovery_kit.Material(b"k" * 32, b"private identity", b"public")
         (kit / recovery_kit.NAME).write_bytes(recovery_kit.encrypt(material, KIT_PHRASE))
-        with (patch.object(cli, "HOME", home), patch.object(cli, "load"), patch("builtins.print") as output,
-              patch.object(sys, "argv", ["daybyday", "show-key", "--kit", str(kit)]),
-              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=False) as tty,
-              patch.object(cli, "read_hidden", return_value=KIT_PHRASE) as prompt):
+        with (
+            patch.object(cli, "HOME", home),
+            patch.object(cli, "load"),
+            patch("builtins.print") as output,
+            patch.object(sys, "argv", ["daybyday", "show-key", "--kit", str(kit)]),
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stdout, "isatty", return_value=False) as tty,
+            patch.object(cli, "read_hidden", return_value=KIT_PHRASE) as prompt,
+        ):
             with self.assertRaisesRegex(SystemExit, "interactive"):
                 cli.main()
             prompt.assert_not_called()
@@ -214,15 +275,25 @@ class InfrastructureTests(unittest.TestCase):
         home, conf = self.new_kit_fixture()
         target = self.base / "usb"
         before = {p: cli.read(p) for p in home.rglob("*") if p.is_file()}
-        with (patch.object(cli, "HOME", home), patch.object(cli, "require_uninitialized"),
-              patch.object(cli, "generate_identity", return_value=(b"fixture", b"recipient")),
-              patch.object(cli, "compose") as compose, patch("builtins.print")):
+        with (
+            patch.object(cli, "HOME", home),
+            patch.object(cli, "require_uninitialized"),
+            patch.object(cli, "generate_identity", return_value=(b"fixture", b"recipient")),
+            patch.object(cli, "compose") as compose,
+            patch("builtins.print"),
+        ):
             for phrases in (["short"], ["x" * 20], [KIT_PHRASE, "mismatch"]):
-                with patch.object(cli, "read_hidden", side_effect=phrases), self.assertRaises(SystemExit):
+                with (
+                    patch.object(cli, "read_hidden", side_effect=phrases),
+                    self.assertRaises(SystemExit),
+                ):
                     cli.activate_new_kit(target, conf)
             self.assertFalse(target.exists())
-            with (patch.object(cli, "read_hidden", return_value=KIT_PHRASE), patch.object(os, "fsync", side_effect=OSError()),
-                  self.assertRaisesRegex(SystemExit, "write the kit")):
+            with (
+                patch.object(cli, "read_hidden", return_value=KIT_PHRASE),
+                patch.object(os, "fsync", side_effect=OSError()),
+                self.assertRaisesRegex(SystemExit, "write the kit"),
+            ):
                 cli.activate_new_kit(target, conf)
             self.assertFalse(any(target.iterdir()))
             self.assertEqual({p: cli.read(p) for p in home.rglob("*") if p.is_file()}, before)
@@ -250,7 +321,10 @@ class InfrastructureTests(unittest.TestCase):
         self.assertNotIn(material.identity.decode(), str(args))
         self.assertNotIn(material.key.decode(), str(args))
         payload = compose.call_args.kwargs["data"]
-        self.assertEqual([base64.b64decode(line) for line in payload.splitlines()], [material.identity, material.public])
+        self.assertEqual(
+            [base64.b64decode(line) for line in payload.splitlines()],
+            [material.identity, material.public],
+        )
 
     def setup_code_fixture(self):
         home = self.base / "installation"
@@ -270,8 +344,12 @@ class InfrastructureTests(unittest.TestCase):
         for directory in ("app", "backup"):
             cli.write(home / directory / "verify.pem", b"public")
         cli.write(home / "backup/recipient", b"previous recipient")
-        conf = dict(backups=str(self.base / "backups"), project="daybyday-" + "0" * 16, hours=6,
-                    recipient=cli.sha(b"previous recipient"))
+        conf = dict(
+            backups=str(self.base / "backups"),
+            project="daybyday-" + "0" * 16,
+            hours=6,
+            recipient=cli.sha(b"previous recipient"),
+        )
         (home / "config.json").write_text(json.dumps(conf))
         return home, conf
 
@@ -280,16 +358,26 @@ class InfrastructureTests(unittest.TestCase):
         new = self.base / "new kit"
         new.mkdir()
         new.chmod(0o755)
-        with (patch.object(cli, "HOME", home), patch.object(cli, "load", return_value=conf),
-              patch.object(cli, "read_hidden", return_value=KIT_PHRASE),
-              patch.object(os, "link", side_effect=OSError()), patch.object(os, "fchmod", side_effect=OSError()),
-              patch.object(sys, "argv", ["daybyday", "setup-code", "--new-kit", str(new)]),
-              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
-              patch.object(cli, "local_docker"), patch.object(cli, "running_services", return_value={"app", "backup", "postgres"}),
-              patch.object(cli, "generate_identity", return_value=(b"new identity", b"new recipient")),
-              patch.object(cli, "require_uninitialized"), patch.object(cli, "wait_for_tls", return_value=False),
-              patch.object(cli, "compose") as compose, patch("builtins.print") as output,
-              patch("builtins.input", return_value="y") as prompt):
+        with (
+            patch.object(cli, "HOME", home),
+            patch.object(cli, "load", return_value=conf),
+            patch.object(cli, "read_hidden", return_value=KIT_PHRASE),
+            patch.object(os, "link", side_effect=OSError()),
+            patch.object(os, "fchmod", side_effect=OSError()),
+            patch.object(sys, "argv", ["daybyday", "setup-code", "--new-kit", str(new)]),
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stdout, "isatty", return_value=True),
+            patch.object(cli, "local_docker"),
+            patch.object(cli, "running_services", return_value={"app", "backup", "postgres"}),
+            patch.object(
+                cli, "generate_identity", return_value=(b"new identity", b"new recipient")
+            ),
+            patch.object(cli, "require_uninitialized"),
+            patch.object(cli, "wait_for_tls", return_value=False),
+            patch.object(cli, "compose") as compose,
+            patch("builtins.print") as output,
+            patch("builtins.input", return_value="y") as prompt,
+        ):
             cli.main()
             prompt.assert_called_once()
             self.assertIn("Generate a new recovery kit", prompt.call_args.args[0])
@@ -301,7 +389,10 @@ class InfrastructureTests(unittest.TestCase):
             self.assertEqual(material.public, b"public")
             cli.check_recovery_key(new)
             self.assertEqual(cli.read(home / "backup/recipient"), b"new recipient")
-            self.assertEqual(json.loads(cli.read(home / "config.json")), {**conf, "recipient": cli.sha(b"new recipient")})
+            self.assertEqual(
+                json.loads(cli.read(home / "config.json")),
+                {**conf, "recipient": cli.sha(b"new recipient")},
+            )
             self.assertEqual(os.environ["DAY_RECIPIENT_ID"], cli.sha(b"new recipient"))
             self.assertNotIn("new identity", str(output.call_args_list))
             self.assertNotIn(material.key.decode(), str(output.call_args_list))
@@ -311,9 +402,13 @@ class InfrastructureTests(unittest.TestCase):
     def test_new_kit_decline_and_unsafe_locations_do_not_change_files(self):
         home, conf = self.new_kit_fixture()
         new = self.base / "new"
-        with (patch.object(cli, "HOME", home), patch.object(cli, "load", return_value=conf),
-              patch("builtins.print"), patch("builtins.input", return_value="") as prompt,
-              patch.object(cli, "local_docker") as docker):
+        with (
+            patch.object(cli, "HOME", home),
+            patch.object(cli, "load", return_value=conf),
+            patch("builtins.print"),
+            patch("builtins.input", return_value="") as prompt,
+            patch.object(cli, "local_docker") as docker,
+        ):
             for target in (home / "kit", Path(conf["backups"]) / "kit", self.base / "moved kit"):
                 with self.subTest(target=target), self.assertRaises(SystemExit):
                     cli.offer_new_kit(target)
@@ -328,12 +423,21 @@ class InfrastructureTests(unittest.TestCase):
         new = self.base / "new"
         before = {p: cli.read(p) for p in home.rglob("*") if p.is_file()}
         for registered in (True, False):
-            with (self.subTest(registered=registered), patch.object(cli, "HOME", home),
-                  patch.object(cli, "read_hidden", return_value=KIT_PHRASE), patch("builtins.print"),
-                  patch.object(cli, "generate_identity", return_value=(b"new identity", b"new recipient")),
-                  patch.object(cli, "compose"), patch.object(cli, "require_uninitialized"),
-                  patch.object(cli, "wait_for_tls", return_value=registered),
-                  patch.object(cli, "refresh_backup_worker", side_effect=[OSError(), None]) as refresh):
+            with (
+                self.subTest(registered=registered),
+                patch.object(cli, "HOME", home),
+                patch.object(cli, "read_hidden", return_value=KIT_PHRASE),
+                patch("builtins.print"),
+                patch.object(
+                    cli, "generate_identity", return_value=(b"new identity", b"new recipient")
+                ),
+                patch.object(cli, "compose"),
+                patch.object(cli, "require_uninitialized"),
+                patch.object(cli, "wait_for_tls", return_value=registered),
+                patch.object(
+                    cli, "refresh_backup_worker", side_effect=[OSError(), None]
+                ) as refresh,
+            ):
                 with self.assertRaises(SystemExit if registered else OSError):
                     cli.activate_new_kit(new, conf)
                 self.assertEqual({p: cli.read(p) for p in home.rglob("*") if p.is_file()}, before)
@@ -347,10 +451,15 @@ class InfrastructureTests(unittest.TestCase):
     def test_guided_setup_reissues_only_for_an_unfinished_repeat_installation(self):
         home, kit, digest = self.setup_code_fixture()
         running = {"app", "postgres", "backup"}
-        with (patch.object(cli, "HOME", home), patch.object(cli, "running_services", return_value=running),
-              patch.object(cli, "require_uninitialized") as recheck, patch("builtins.print") as output,
-              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
-              patch("builtins.input", side_effect=["", "1", str(kit), "y"]) as prompt):
+        with (
+            patch.object(cli, "HOME", home),
+            patch.object(cli, "running_services", return_value=running),
+            patch.object(cli, "require_uninitialized") as recheck,
+            patch("builtins.print") as output,
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stdout, "isatty", return_value=True),
+            patch("builtins.input", side_effect=["", "1", str(kit), "y"]) as prompt,
+        ):
             cli.show_launch_result(True, existing=True)
             cli.show_launch_result(False, existing=False)
             prompt.assert_not_called()
@@ -362,19 +471,28 @@ class InfrastructureTests(unittest.TestCase):
             self.assertEqual(prompt.call_count, 4)
             self.assertIn("Recovery kit folder (existing)", prompt.call_args_list[2].args[0])
             self.assertIn("Generate a replacement setup code?", prompt.call_args_list[3].args[0])
-            codes = [str(item.args[0]) for item in output.call_args_list if len(str(item.args[0])) == 64]
+            codes = [
+                str(item.args[0]) for item in output.call_args_list if len(str(item.args[0])) == 64
+            ]
             self.assertEqual(len(codes), 1)
             self.assertRegex(codes[0], r"^[0-9a-f]{64}$")
             self.assertEqual(cli.read(digest).decode(), cli.sha(codes[0].encode()))
             self.assertNotIn(cli.read(kit / "key").decode(), str(output.call_args_list))
-            self.assertFalse(any(codes[0].encode() in p.read_bytes() for p in home.rglob("*") if p.is_file()))
+            self.assertFalse(
+                any(codes[0].encode() in p.read_bytes() for p in home.rglob("*") if p.is_file())
+            )
 
     def test_check_key_is_offline_and_rejects_missing_mismatched_and_unsafe_files(self):
         home, kit, digest = self.setup_code_fixture()
         key = kit / "key"
-        with (patch.object(cli, "HOME", home), patch.object(cli, "load"), patch("builtins.print") as output,
-              patch.object(sys, "argv", ["daybyday", "check-key", "--kit", str(kit)]),
-              patch.object(cli, "local_docker") as docker, patch.object(cli, "session_initialized") as session):
+        with (
+            patch.object(cli, "HOME", home),
+            patch.object(cli, "load"),
+            patch("builtins.print") as output,
+            patch.object(sys, "argv", ["daybyday", "check-key", "--kit", str(kit)]),
+            patch.object(cli, "local_docker") as docker,
+            patch.object(cli, "session_initialized") as session,
+        ):
             cli.main()
             self.assertIn("Verified", str(output.call_args_list))
             self.assertNotIn(cli.read(key).decode(), str(output.call_args_list))
@@ -403,11 +521,17 @@ class InfrastructureTests(unittest.TestCase):
     def test_setup_code_requires_trusted_uninitialized_host_before_and_after_confirmation(self):
         home, kit, digest = self.setup_code_fixture()
         original = cli.read(digest)
-        with (patch.object(cli, "HOME", home), patch.object(cli, "load"), patch("builtins.print") as output,
-              patch.object(sys, "argv", ["daybyday", "setup-code", "--kit", str(kit)]),
-              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
-              patch("builtins.input", return_value="y") as prompt,
-              patch.object(cli.ssl, "create_default_context") as tls, patch.object(cli, "session_initialized") as state):
+        with (
+            patch.object(cli, "HOME", home),
+            patch.object(cli, "load"),
+            patch("builtins.print") as output,
+            patch.object(sys, "argv", ["daybyday", "setup-code", "--kit", str(kit)]),
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stdout, "isatty", return_value=True),
+            patch("builtins.input", return_value="y") as prompt,
+            patch.object(cli.ssl, "create_default_context") as tls,
+            patch.object(cli, "session_initialized") as state,
+        ):
             for result in (True, None, cli.ssl.SSLCertVerificationError(), ValueError()):
                 state.side_effect = [result]
                 with self.subTest(result=result), self.assertRaises(SystemExit):
@@ -432,11 +556,17 @@ class InfrastructureTests(unittest.TestCase):
         bundle = kit / recovery_kit.NAME
         encrypted = recovery_kit.encrypt(material, KIT_PHRASE)
         bundle.write_bytes(encrypted)
-        with (patch.object(cli, "HOME", home), patch.object(cli, "load"), patch("builtins.print") as output,
-              patch.object(sys, "argv", ["daybyday", "setup-code", "--kit", str(kit), "--show-key"]),
-              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
-              patch.object(cli, "require_uninitialized") as guard, patch("builtins.input", side_effect=["n", "y", "y"]),
-              patch.object(cli, "read_hidden", return_value=KIT_PHRASE) as unlock):
+        with (
+            patch.object(cli, "HOME", home),
+            patch.object(cli, "load"),
+            patch("builtins.print") as output,
+            patch.object(sys, "argv", ["daybyday", "setup-code", "--kit", str(kit), "--show-key"]),
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stdout, "isatty", return_value=True),
+            patch.object(cli, "require_uninitialized") as guard,
+            patch("builtins.input", side_effect=["n", "y", "y"]),
+            patch.object(cli, "read_hidden", return_value=KIT_PHRASE) as unlock,
+        ):
             cli.main()
             self.assertNotIn(material.key.decode(), str(output.call_args_list))
             guard.side_effect = [None, SystemExit("vault already exists")]
@@ -461,14 +591,26 @@ class InfrastructureTests(unittest.TestCase):
     def test_setup_code_show_key_uses_new_kit_only_after_activation(self):
         home, conf = self.new_kit_fixture()
         target = self.base / "fresh kit"
-        with (patch.object(cli, "HOME", home), patch.object(cli, "load", return_value=conf),
-              patch.object(sys, "argv", ["daybyday", "setup-code", "--new-kit", str(target), "--show-key"]),
-              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
-              patch.object(cli, "local_docker"), patch.object(cli, "running_services", return_value={"app", "backup", "postgres"}),
-              patch.object(cli, "generate_identity", return_value=(b"new identity", b"new recipient")),
-              patch.object(cli, "require_uninitialized"), patch.object(cli, "wait_for_tls", return_value=False),
-              patch.object(cli, "compose"), patch("builtins.print") as output, patch("builtins.input", return_value="y"),
-              patch.object(cli, "read_hidden", side_effect=[KIT_PHRASE, KIT_PHRASE])):
+        with (
+            patch.object(cli, "HOME", home),
+            patch.object(cli, "load", return_value=conf),
+            patch.object(
+                sys, "argv", ["daybyday", "setup-code", "--new-kit", str(target), "--show-key"]
+            ),
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stdout, "isatty", return_value=True),
+            patch.object(cli, "local_docker"),
+            patch.object(cli, "running_services", return_value={"app", "backup", "postgres"}),
+            patch.object(
+                cli, "generate_identity", return_value=(b"new identity", b"new recipient")
+            ),
+            patch.object(cli, "require_uninitialized"),
+            patch.object(cli, "wait_for_tls", return_value=False),
+            patch.object(cli, "compose"),
+            patch("builtins.print") as output,
+            patch("builtins.input", return_value="y"),
+            patch.object(cli, "read_hidden", side_effect=[KIT_PHRASE, KIT_PHRASE]),
+        ):
             cli.main()
             material = recovery_kit.decrypt((target / recovery_kit.NAME).read_bytes(), KIT_PHRASE)
             self.assertEqual(output.call_args_list.count(call(material.key.decode())), 1)
@@ -478,9 +620,14 @@ class InfrastructureTests(unittest.TestCase):
     def test_setup_code_refuses_redirects_and_preserves_original_on_failure(self):
         home, kit, digest = self.setup_code_fixture()
         original = cli.read(digest)
-        with (patch.object(cli, "HOME", home), patch.object(sys.stdin, "isatty", return_value=True),
-              patch.object(sys.stdout, "isatty", return_value=False) as tty, patch("builtins.print") as output,
-              patch.object(cli, "require_uninitialized"), patch("builtins.input", return_value="y") as prompt):
+        with (
+            patch.object(cli, "HOME", home),
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stdout, "isatty", return_value=False) as tty,
+            patch("builtins.print") as output,
+            patch.object(cli, "require_uninitialized"),
+            patch("builtins.input", return_value="y") as prompt,
+        ):
             with self.assertRaisesRegex(SystemExit, "interactive"):
                 cli.offer_setup_code(kit)
             with self.assertRaisesRegex(SystemExit, "interactive"):
@@ -500,15 +647,27 @@ class InfrastructureTests(unittest.TestCase):
         empty = self.base / "empty"
         empty.mkdir()
         original = cli.read(digest)
-        cases = [(empty, "kit folder is empty"), (kit / "key", "containing folder"),
-                 (self.base / "missing", "folder not found"), (Path("secret-input"), "absolute path")]
-        with (patch.object(cli, "HOME", home), patch.object(cli, "load"),
-              patch.object(cli, "require_uninitialized"), patch("builtins.print") as output,
-              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
-              patch("builtins.input") as prompt):
+        cases = [
+            (empty, "kit folder is empty"),
+            (kit / "key", "containing folder"),
+            (self.base / "missing", "folder not found"),
+            (Path("secret-input"), "absolute path"),
+        ]
+        with (
+            patch.object(cli, "HOME", home),
+            patch.object(cli, "load"),
+            patch.object(cli, "require_uninitialized"),
+            patch("builtins.print") as output,
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stdout, "isatty", return_value=True),
+            patch("builtins.input") as prompt,
+        ):
             for folder, hint in cases:
-                with (self.subTest(hint=hint), patch.object(sys, "argv", ["daybyday", "setup-code", "--kit", str(folder)]),
-                      self.assertRaisesRegex(SystemExit, hint) as error):
+                with (
+                    self.subTest(hint=hint),
+                    patch.object(sys, "argv", ["daybyday", "setup-code", "--kit", str(folder)]),
+                    self.assertRaisesRegex(SystemExit, hint) as error,
+                ):
                     cli.main()
                 self.assertIn("Setup code unchanged", str(error.exception))
                 self.assertNotIn("secret-input", str(error.exception))
@@ -522,12 +681,17 @@ class InfrastructureTests(unittest.TestCase):
     def test_interactive_kit_selection_can_retry_then_decline_replacement(self):
         home, kit, digest = self.setup_code_fixture()
         original = cli.read(digest)
-        with (patch.object(cli, "HOME", home), patch.object(cli, "load"),
-              patch.object(cli, "default_data_folder", return_value=self.base),
-              patch.object(cli, "require_uninitialized"), patch("builtins.print") as output,
-              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
-              patch.object(sys, "argv", ["daybyday", "setup-code"]),
-              patch("builtins.input", side_effect=["1", "", str(kit), "mistyped", ""]) as prompt):
+        with (
+            patch.object(cli, "HOME", home),
+            patch.object(cli, "load"),
+            patch.object(cli, "default_data_folder", return_value=self.base),
+            patch.object(cli, "require_uninitialized"),
+            patch("builtins.print") as output,
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stdout, "isatty", return_value=True),
+            patch.object(sys, "argv", ["daybyday", "setup-code"]),
+            patch("builtins.input", side_effect=["1", "", str(kit), "mistyped", ""]) as prompt,
+        ):
             cli.main()
             self.assertIn("folder not found", str(output.call_args_list))
             self.assertIn("Verified the vault recovery key", str(output.call_args_list))
@@ -540,9 +704,15 @@ class InfrastructureTests(unittest.TestCase):
 
     def test_check_key_prompts_for_the_existing_folder_only_in_a_terminal(self):
         home, kit, _ = self.setup_code_fixture()
-        with (patch.object(cli, "HOME", home), patch.object(cli, "load"), patch("builtins.print"),
-              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=False) as tty,
-              patch.object(sys, "argv", ["daybyday", "check-key"]), patch("builtins.input", return_value=str(kit)) as prompt):
+        with (
+            patch.object(cli, "HOME", home),
+            patch.object(cli, "load"),
+            patch("builtins.print"),
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stdout, "isatty", return_value=False) as tty,
+            patch.object(sys, "argv", ["daybyday", "check-key"]),
+            patch("builtins.input", return_value=str(kit)) as prompt,
+        ):
             with self.assertRaisesRegex(SystemExit, "--kit"):
                 cli.main()
             prompt.assert_not_called()
@@ -553,30 +723,50 @@ class InfrastructureTests(unittest.TestCase):
 
     def test_each_command_has_help_and_kit_help_distinguishes_creation_from_reuse(self):
         parser = cli.command_parser()
+
         def check_descriptions(parent):
             for action in parent._actions:
                 if isinstance(action, argparse._SubParsersAction):
                     for name, child in action.choices.items():
                         self.assertTrue(child.description, name)
                         check_descriptions(child)
+
         check_descriptions(parser)
         with patch("builtins.print"):
-            for command, hint in (("setup", "New or empty"), ("setup-code", "existing recovery kit"),
-                                  ("check-key", "existing recovery kit")):
-                with self.subTest(command=command), patch.object(parser, "exit", side_effect=SystemExit):
+            for command, hint in (
+                ("setup", "New or empty"),
+                ("setup-code", "existing recovery kit"),
+                ("check-key", "existing recovery kit"),
+            ):
+                with (
+                    self.subTest(command=command),
+                    patch.object(parser, "exit", side_effect=SystemExit),
+                ):
                     with patch.object(sys.stdout, "write") as output, self.assertRaises(SystemExit):
                         parser.parse_args([command, "--help"])
                     self.assertIn(hint, " ".join(output.call_args.args[0].split()))
 
     def test_setup_code_does_not_treat_an_invalid_session_as_an_empty_vault(self):
-        with (patch.object(cli, "HOME", self.base), patch.object(cli.ssl, "create_default_context"),
-              patch.object(cli.http.client, "HTTPSConnection") as connection):
-            for status, body in ((302, b'{"initialized":false}'), (200, b'{}'), (200, b'{"initialized":0}'),
-                                 (200, b'{"initialized":"false"}'), (200, b'null'), (200, b'invalid')):
+        with (
+            patch.object(cli, "HOME", self.base),
+            patch.object(cli.ssl, "create_default_context"),
+            patch.object(cli.http.client, "HTTPSConnection") as connection,
+        ):
+            for status, body in (
+                (302, b'{"initialized":false}'),
+                (200, b"{}"),
+                (200, b'{"initialized":0}'),
+                (200, b'{"initialized":"false"}'),
+                (200, b"null"),
+                (200, b"invalid"),
+            ):
                 response = Mock(status=status)
                 response.read.return_value = body
                 connection.return_value.getresponse.return_value = response
-                with self.subTest(status=status, body=body), self.assertRaisesRegex(SystemExit, "Could not verify"):
+                with (
+                    self.subTest(status=status, body=body),
+                    self.assertRaisesRegex(SystemExit, "Could not verify"),
+                ):
                     cli.require_uninitialized()
                 connection.return_value.close.assert_called()
 
@@ -584,16 +774,23 @@ class InfrastructureTests(unittest.TestCase):
         kit = self.base / "local kit"
         backups = self.base / "daily copies"
         answers = ["relative", str(kit), str(kit / "nested"), str(backups), "0", "169", "six", "12"]
-        with (patch.object(cli, "HOME", self.base / "configuration"),
-              patch("builtins.input", side_effect=answers), patch("builtins.print")):
+        with (
+            patch.object(cli, "HOME", self.base / "configuration"),
+            patch("builtins.input", side_effect=answers),
+            patch("builtins.print"),
+        ):
             self.assertEqual(cli.installation_options(), (kit, backups, 12))
         self.assertFalse(kit.exists() or backups.exists())
 
     def test_guided_setup_rejects_redirects_and_busy_port_before_publication(self):
-        with (patch.object(cli, "HOME", self.base / "configuration"), patch.object(cli, "build") as build,
-              patch.object(cli, "prepare_docker") as docker, patch.object(cli, "port_free", return_value=False),
-              patch.object(sys.stdin, "isatty", return_value=True),
-              patch.object(sys.stdout, "isatty", return_value=False) as terminal):
+        with (
+            patch.object(cli, "HOME", self.base / "configuration"),
+            patch.object(cli, "build") as build,
+            patch.object(cli, "prepare_docker") as docker,
+            patch.object(cli, "port_free", return_value=False),
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stdout, "isatty", return_value=False) as terminal,
+        ):
             with self.assertRaisesRegex(SystemExit, "interactive"):
                 cli.guided_start()
             docker.assert_not_called()
@@ -604,48 +801,79 @@ class InfrastructureTests(unittest.TestCase):
 
     def test_release_reloads_the_selected_project_before_restart(self):
         (self.base / "config.json").touch()
-        conf = {"project": "daybyday-fixture", "backups": str(self.base), "hours": 6, "recipient": "test"}
+        conf = {
+            "project": "daybyday-fixture",
+            "backups": str(self.base),
+            "hours": 6,
+            "recipient": "test",
+        }
         running = {"postgres", "backup", "app"}
-        with (patch.object(cli, "HOME", self.base), patch.object(cli, "prepare_docker"),
-              patch.object(cli, "load", side_effect=lambda: cli.settings(self.base, conf) or conf),
-              patch.object(cli, "database_volume_exists", return_value=True),
-              patch.object(cli, "running_services", return_value=running),
-              patch.object(cli, "show_certificate"), patch.object(cli, "up", return_value=True) as up,
-              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
-              patch("builtins.print"), patch.object(cli, "confirm", return_value=True),
-              patch.object(cli, "compose") as compose, patch.object(cli, "create_installation") as create):
+        with (
+            patch.object(cli, "HOME", self.base),
+            patch.object(cli, "prepare_docker"),
+            patch.object(cli, "load", side_effect=lambda: cli.settings(self.base, conf) or conf),
+            patch.object(cli, "database_volume_exists", return_value=True),
+            patch.object(cli, "running_services", return_value=running),
+            patch.object(cli, "show_certificate"),
+            patch.object(cli, "up", return_value=True) as up,
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stdout, "isatty", return_value=True),
+            patch("builtins.print"),
+            patch.object(cli, "confirm", return_value=True),
+            patch.object(cli, "compose") as compose,
+            patch.object(cli, "create_installation") as create,
+        ):
             compose.side_effect = cli.sp.CalledProcessError(1, ["docker"])
             with self.assertRaisesRegex(SystemExit, "No services were stopped"):
                 cli.guided_start()
             compose.assert_called_once_with("build", "postgres", "app", "backup")
             up.assert_not_called()
             projects = []
-            compose.side_effect = lambda *args, **kwargs: projects.append((args, os.environ["DAY_PROJECT"]))
+            compose.side_effect = lambda *args, **kwargs: projects.append(
+                (args, os.environ["DAY_PROJECT"])
+            )
             cli.guided_start()
-            self.assertEqual(projects, [(("build", "postgres", "app", "backup"), "daybyday-build"),
-                                        (("down",), conf["project"])])
+            self.assertEqual(
+                projects,
+                [
+                    (("build", "postgres", "app", "backup"), "daybyday-build"),
+                    (("down",), conf["project"]),
+                ],
+            )
             up.assert_called_once_with(conf)
             create.assert_not_called()
 
     def test_database_port_conflict_before_setup_identifies_the_busy_port(self):
         for port in (5432, 15432):
-            with (self.subTest(port=port), patch.object(cli, "HOME", self.base / "empty"),
-                  patch.object(cli, "port_free", side_effect=lambda number=7443: number != port),
-                  patch.object(cli, "prepare_docker"), patch.object(cli, "build") as build,
-                  patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
-                  self.assertRaisesRegex(SystemExit, f"127.0.0.1:{port}")):
+            with (
+                self.subTest(port=port),
+                patch.object(cli, "HOME", self.base / "empty"),
+                patch.object(cli, "port_free", side_effect=lambda number=7443: number != port),
+                patch.object(cli, "prepare_docker"),
+                patch.object(cli, "build") as build,
+                patch.object(sys.stdin, "isatty", return_value=True),
+                patch.object(sys.stdout, "isatty", return_value=True),
+                self.assertRaisesRegex(SystemExit, f"127.0.0.1:{port}"),
+            ):
                 cli.guided_start()
             build.assert_not_called()
 
     def test_guided_setup_does_not_replace_missing_database(self):
         (self.base / "config.json").touch()
         conf = {"project": "daybyday-fixture", "backups": str(self.base)}
-        with (patch.object(cli, "HOME", self.base), patch.object(cli, "load", return_value=conf),
-              patch.object(cli, "call", return_value=b"daybyday-other_pgdata\n"),
-              patch.object(cli, "prepare_docker"), patch.object(cli, "port_free", return_value=True),
-              patch.object(cli, "running_services", return_value=set()), patch.object(cli, "build") as build,
-              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
-              patch("builtins.print"), patch("builtins.input", return_value="yes") as prompt):
+        with (
+            patch.object(cli, "HOME", self.base),
+            patch.object(cli, "load", return_value=conf),
+            patch.object(cli, "call", return_value=b"daybyday-other_pgdata\n"),
+            patch.object(cli, "prepare_docker"),
+            patch.object(cli, "port_free", return_value=True),
+            patch.object(cli, "running_services", return_value=set()),
+            patch.object(cli, "build") as build,
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stdout, "isatty", return_value=True),
+            patch("builtins.print"),
+            patch("builtins.input", return_value="yes") as prompt,
+        ):
             with self.assertRaisesRegex(SystemExit, "No database"):
                 cli.guided_start()
             self.assertIn("INITIALIZE", prompt.call_args.args[0])
@@ -660,21 +888,26 @@ class InfrastructureTests(unittest.TestCase):
         def same_directory(first, second):
             return {first, second} == {kit, copies} or samefile(first, second)
 
-        with patch.object(Path, "samefile", same_directory), self.assertRaisesRegex(SystemExit, "separate"):
+        with (
+            patch.object(Path, "samefile", same_directory),
+            self.assertRaisesRegex(SystemExit, "separate"),
+        ):
             cli.prepare(home, copies, kit, 6)
         self.assertFalse(any(path.is_file() for path in self.base.rglob("*")))
 
     def test_renew_requires_the_exact_confirmation_in_an_interactive_terminal(self):
-        with (patch.object(sys, "argv", ["./daybyday", "renew"]),
-              patch.object(cli.os, "getuid", return_value=1000),
-              patch.object(cli, "HOME", self.base),
-              patch.object(cli, "load"),
-              patch.object(cli, "local_docker"),
-              patch.object(cli, "issue") as issue,
-              patch.object(cli, "show_certificate") as show,
-              patch.object(sys.stdin, "isatty", return_value=False) as tty,
-              patch("builtins.print") as output,
-              patch("builtins.input", side_effect=["yes", "RENEW"]) as prompt):
+        with (
+            patch.object(sys, "argv", ["./daybyday", "renew"]),
+            patch.object(cli.os, "getuid", return_value=1000),
+            patch.object(cli, "HOME", self.base),
+            patch.object(cli, "load"),
+            patch.object(cli, "local_docker"),
+            patch.object(cli, "issue") as issue,
+            patch.object(cli, "show_certificate") as show,
+            patch.object(sys.stdin, "isatty", return_value=False) as tty,
+            patch("builtins.print") as output,
+            patch("builtins.input", side_effect=["yes", "RENEW"]) as prompt,
+        ):
             with self.assertRaisesRegex(SystemExit, "Cancelled"):
                 cli.main()
             prompt.assert_not_called()
@@ -692,29 +925,52 @@ class InfrastructureTests(unittest.TestCase):
 
     def test_readiness_checks_local_mcp_before_setup_and_while_locked(self):
         for initialized in (False, True):
-            with (self.subTest(initialized=initialized), patch.object(cli.ssl, "create_default_context") as context,
-                  patch.object(cli.http.client, "HTTPSConnection") as connection, patch("builtins.print") as output):
+            with (
+                self.subTest(initialized=initialized),
+                patch.object(cli.ssl, "create_default_context") as context,
+                patch.object(cli.http.client, "HTTPSConnection") as connection,
+                patch("builtins.print") as output,
+            ):
                 session = Mock(status=200)
-                session.read.return_value = json.dumps({"initialized": initialized, "unlocked": False}).encode()
+                session.read.return_value = json.dumps(
+                    {"initialized": initialized, "unlocked": False}
+                ).encode()
                 challenge = Mock(status=401)
                 challenge.getheader.return_value = 'Bearer realm="DayByDay"'
                 connection.return_value.getresponse.side_effect = [session, challenge]
                 self.assertIs(cli.wait_for_tls(self.base), initialized)
-                self.assertEqual(context.call_args_list, [call(cafile=str(self.base / "app/ca.crt"))] * 2)
-                self.assertEqual(connection.call_args_list,
-                                 [call("localhost", 7443, timeout=2, context=context.return_value)] * 2)
-                self.assertEqual(connection.return_value.request.call_args_list, [
-                    call("GET", "/api/session"),
-                    call("POST", "/api/mcp", body=b"{}", headers={"Content-Type": "application/json"})])
+                self.assertEqual(
+                    context.call_args_list, [call(cafile=str(self.base / "app/ca.crt"))] * 2
+                )
+                self.assertEqual(
+                    connection.call_args_list,
+                    [call("localhost", 7443, timeout=2, context=context.return_value)] * 2,
+                )
+                self.assertEqual(
+                    connection.return_value.request.call_args_list,
+                    [
+                        call("GET", "/api/session"),
+                        call(
+                            "POST",
+                            "/api/mcp",
+                            body=b"{}",
+                            headers={"Content-Type": "application/json"},
+                        ),
+                    ],
+                )
                 challenge.getheader.assert_called_once_with("WWW-Authenticate")
                 self.assertIn("https://localhost:7443/api/mcp", str(output.call_args_list))
-                self.assertIn("Open https://localhost:7443/ in your browser", str(output.call_args_list))
+                self.assertIn(
+                    "Open https://localhost:7443/ in your browser", str(output.call_args_list)
+                )
                 self.assertIn("Watchdog", str(output.call_args_list))
 
     def test_readiness_rejects_untrusted_tls_and_unexpected_mcp_responses(self):
-        with (patch.object(cli.ssl, "create_default_context"),
-              patch.object(cli.http.client, "HTTPSConnection") as connection,
-              patch.object(cli.time, "sleep") as sleep):
+        with (
+            patch.object(cli.ssl, "create_default_context"),
+            patch.object(cli.http.client, "HTTPSConnection") as connection,
+            patch.object(cli.time, "sleep") as sleep,
+        ):
             session = Mock(status=200)
             session.read.return_value = b'{"initialized":false}'
             for status in (200, 302, 401, 429):
@@ -729,18 +985,30 @@ class InfrastructureTests(unittest.TestCase):
             sleep.assert_not_called()
 
     def test_mcp_status_preserves_backup_reporting(self):
-        for services, message in (({"postgres"}, "Local MCP stopped"),
-                                  ({"postgres", "app"}, "Could not verify local MCP")):
-            with (self.subTest(services=services), patch.object(cli, "HOME", self.base),
-                  patch.object(sys, "argv", ["daybyday", "status"]), patch.object(cli, "load"),
-                  patch.object(cli, "local_docker"), patch.object(os, "getuid", return_value=1000),
-                  patch.object(cli, "running_services", return_value=services),
-                  patch.object(cli, "compose") as compose, patch("builtins.print") as output,
-                  patch.object(cli.ssl, "create_default_context", side_effect=OSError("private")) as context):
+        for services, message in (
+            ({"postgres"}, "Local MCP stopped"),
+            ({"postgres", "app"}, "Could not verify local MCP"),
+        ):
+            with (
+                self.subTest(services=services),
+                patch.object(cli, "HOME", self.base),
+                patch.object(sys, "argv", ["daybyday", "status"]),
+                patch.object(cli, "load"),
+                patch.object(cli, "local_docker"),
+                patch.object(os, "getuid", return_value=1000),
+                patch.object(cli, "running_services", return_value=services),
+                patch.object(cli, "compose") as compose,
+                patch("builtins.print") as output,
+                patch.object(
+                    cli.ssl, "create_default_context", side_effect=OSError("private")
+                ) as context,
+            ):
                 cli.main()
                 self.assertEqual(context.called, "app" in services)
-                self.assertEqual("Open https://localhost:7443/ in your browser" in str(output.call_args_list),
-                                 "app" in services)
+                self.assertEqual(
+                    "Open https://localhost:7443/ in your browser" in str(output.call_args_list),
+                    "app" in services,
+                )
                 self.assertEqual("Watchdog" in str(output.call_args_list), "app" in services)
                 self.assertIn(message, str(output.call_args_list))
                 self.assertNotIn("private", str(output.call_args_list))
@@ -748,19 +1016,30 @@ class InfrastructureTests(unittest.TestCase):
 
     def test_cli_private_configuration_and_local_ca(self):
         dirs = [self.base / name for name in ("state", "copies", "kit")]
-        with (patch.object(cli, "generate_identity", return_value=(b"synthetic", b"recipient")),
-              patch.object(cli, "read_hidden", return_value=KIT_PHRASE), patch("builtins.print")):
+        with (
+            patch.object(cli, "generate_identity", return_value=(b"synthetic", b"recipient")),
+            patch.object(cli, "read_hidden", return_value=KIT_PHRASE),
+            patch("builtins.print"),
+        ):
             token = cli.prepare(*dirs, 6)
             raw = cli.open_kit(dirs[2]).key
         home, _, kit = dirs
-        self.assertEqual(cli.sha(cli.base64.b64decode(raw)), cli.read(home / "app/recovery.sha256").decode())
+        self.assertEqual(
+            cli.sha(cli.base64.b64decode(raw)), cli.read(home / "app/recovery.sha256").decode()
+        )
         self.assertEqual(cli.sha(token.encode()), cli.read(home / "app/bootstrap.sha256").decode())
         self.assertNotIn(token, (home / "config.json").read_text())
         self.assertFalse((home / "app/sign.pem").exists())
         self.assertFalse((home / "backup/identity").exists())
         cli.load(home)
-        cli.openssl("verify", "-CAfile", home / "app/ca.crt", "-verify_hostname",
-                    "localhost", home / "app/tls.crt")
+        cli.openssl(
+            "verify",
+            "-CAfile",
+            home / "app/ca.crt",
+            "-verify_hostname",
+            "localhost",
+            home / "app/tls.crt",
+        )
         for path in self.base.rglob("*"):
             self.assertEqual(path.stat().st_mode & 0o777, 0o700 if path.is_dir() else 0o600)
         with self.assertRaises(SystemExit):
@@ -768,28 +1047,44 @@ class InfrastructureTests(unittest.TestCase):
 
     def test_compose_no_service_leaks(self):
         os.environ.update(DAY_MCP_HOSTNAME="untrusted.example.com", COMPOSE_PROFILES="tunnel")
-        cli.settings(self.base, dict(project="daybyday-tests", hours=6,
-                                     backups=str(self.base / "backup path"), recipient="test"))
-        graph = json.loads(cli.compose("--profile", "tools", "config", "--format", "json", capture=True))
+        cli.settings(
+            self.base,
+            dict(
+                project="daybyday-tests",
+                hours=6,
+                backups=str(self.base / "backup path"),
+                recipient="test",
+            ),
+        )
+        graph = json.loads(
+            cli.compose("--profile", "tools", "config", "--format", "json", capture=True)
+        )
         services = graph["services"]
         self.assertNotIn("tunnel", services)
         self.assertEqual(services["app"]["environment"]["DAY_MCP_HOSTNAME"], "")
         self.assertEqual(os.environ["DAY_MCP_HOSTNAME"], "")
         self.assertNotIn("COMPOSE_PROFILES", os.environ)
-        self.assertEqual(set(name for name, service in services.items() if "profiles" not in service),
-                         {"app", "backup", "postgres"})
+        self.assertEqual(
+            set(name for name, service in services.items() if "profiles" not in service),
+            {"app", "backup", "postgres"},
+        )
         self.assertTrue(graph["networks"]["local"]["internal"])
         options = graph["networks"]["web"]["driver_opts"]
         self.assertEqual(options["com.docker.network.bridge.host_binding_ipv4"], "127.0.0.1")
         self.assertEqual(options["com.docker.network.bridge.enable_ip_masquerade"], "false")
         self.assertEqual(graph["networks"]["db"]["driver_opts"], options)
         bridges = {"app": {"web"}, "postgres": {"db"}}
-        expected = {"app": {(8443, "127.0.0.1", "7443", "tcp")},
-                    "postgres": {(5432, "127.0.0.1", "5432", "tcp"), (5432, "127.0.0.1", "15432", "tcp")}}
+        expected = {
+            "app": {(8443, "127.0.0.1", "7443", "tcp")},
+            "postgres": {(5432, "127.0.0.1", "5432", "tcp"), (5432, "127.0.0.1", "15432", "tcp")},
+        }
         for name, service in services.items():
             self.assertNotIn("privileged", service)
             self.assertEqual(set(service["networks"]), {"local"} | bridges.get(name, set()))
-            bindings = {(p["target"], p["host_ip"], p["published"], p["protocol"]) for p in service.get("ports", [])}
+            bindings = {
+                (p["target"], p["host_ip"], p["published"], p["protocol"])
+                for p in service.get("ports", [])
+            }
             self.assertEqual(bindings, expected.get(name, set()))
             if name == "app":
                 self.assertTrue(all(volume["read_only"] for volume in service["volumes"]))
@@ -800,17 +1095,27 @@ class InfrastructureTests(unittest.TestCase):
         permissions = services["permissions"]
         self.assertEqual(permissions["command"], ["permissions"])
         self.assertEqual(permissions["environment"]["PGUSER"], "migrator")
-        credential, = permissions["volumes"]
+        (credential,) = permissions["volumes"]
         self.assertEqual(credential["source"], str(self.base / "migrator/database"))
         self.assertEqual(credential["target"], "/run/day/database")
         self.assertTrue(credential["read_only"])
         self.assertFalse(credential["bind"]["create_host_path"])
 
     def test_maintenance_and_restore_database_has_no_host_ports(self):
-        cli.settings(self.base, dict(project="daybyday-tests", hours=6,
-                                     backups=str(self.base / "backup path"), recipient="test"))
-        graph = json.loads(cli.compose("--profile", "tools", "config", "--format", "json",
-                                       isolated=True, capture=True))
+        cli.settings(
+            self.base,
+            dict(
+                project="daybyday-tests",
+                hours=6,
+                backups=str(self.base / "backup path"),
+                recipient="test",
+            ),
+        )
+        graph = json.loads(
+            cli.compose(
+                "--profile", "tools", "config", "--format", "json", isolated=True, capture=True
+            )
+        )
         for name in ("postgres", "recovery", "migrate", "permissions"):
             service = graph["services"][name]
             self.assertFalse(service.get("ports"))
@@ -822,18 +1127,31 @@ class InfrastructureTests(unittest.TestCase):
                     cli.migrate(publish_database=True)
                 else:
                     cli.migrate()
-                compose.assert_any_call("up", "-d", "--wait", "--no-build", "postgres", isolated=not publish)
+                compose.assert_any_call(
+                    "up", "-d", "--wait", "--no-build", "postgres", isolated=not publish
+                )
 
     def test_connector_has_only_its_token_and_isolated_networks(self):
-        cli.settings(self.base, dict(project="daybyday-tests", hours=6,
-                                     backups=str(self.base / "backup path"), recipient="test"))
+        cli.settings(
+            self.base,
+            dict(
+                project="daybyday-tests",
+                hours=6,
+                backups=str(self.base / "backup path"),
+                recipient="test",
+            ),
+        )
         os.environ["DAY_MCP_HOSTNAME"] = "mcp.example.com"
-        graph = json.loads(cli.compose("config", "--format", "json", include_tunnel=True, capture=True))
+        graph = json.loads(
+            cli.compose("config", "--format", "json", include_tunnel=True, capture=True)
+        )
         app, connector = graph["services"]["app"], graph["services"]["tunnel"]
         self.assertEqual(app["environment"]["DAY_MCP_HOSTNAME"], "mcp.example.com")
         self.assertEqual(app["environment"]["ASPNETCORE_URLS"], "https://+:8443")
-        port, = app["ports"]
-        self.assertEqual((port["target"], port["host_ip"], port["published"]), (8443, "127.0.0.1", "7443"))
+        (port,) = app["ports"]
+        self.assertEqual(
+            (port["target"], port["host_ip"], port["published"]), (8443, "127.0.0.1", "7443")
+        )
         self.assertEqual(set(app["networks"]), {"local", "web", "mcp"})
         self.assertTrue(graph["networks"]["mcp"]["internal"])
         self.assertEqual(set(connector["networks"]), {"mcp", "egress"})
@@ -842,25 +1160,53 @@ class InfrastructureTests(unittest.TestCase):
         self.assertEqual(connector["cap_drop"], ["ALL"])
         self.assertEqual(connector["restart"], "unless-stopped")
         self.assertEqual(connector["logging"]["driver"], "none")
-        self.assertRegex(connector["image"], r"^cloudflare/cloudflared:[0-9.]+@sha256:[0-9a-f]{64}$")
+        self.assertRegex(
+            connector["image"], r"^cloudflare/cloudflared:[0-9.]+@sha256:[0-9a-f]{64}$"
+        )
         self.assertEqual(connector["environment"], {"HOME": "/tmp"})
-        token, = connector["volumes"]
+        (token,) = connector["volumes"]
         self.assertEqual(token["source"], str(self.base / "tunnel-token"))
         self.assertTrue(token["read_only"])
         self.assertFalse(token["bind"]["create_host_path"])
         self.assertEqual(connector["command"][-3:], ["run", "--token-file", token["target"]])
         self.assertEqual(connector["healthcheck"]["test"][-2:], ["127.0.0.1:20241", "ready"])
         for name in ("backup", "postgres"):
-            self.assertTrue(set(connector["networks"]).isdisjoint(graph["services"][name]["networks"]))
+            self.assertTrue(
+                set(connector["networks"]).isdisjoint(graph["services"][name]["networks"])
+            )
 
     def test_tunnel_rejects_non_public_hostnames_and_invalid_credentials(self):
-        for name in ("", "https://mcp.example.com", "localhost", "mcp.local", "mcp.localhost", "127.0.0.1",
-                     "::1", "mcp.example.com:8443", "mcp.example.com/path", "*.example.com", "a..example.com",
-                     "-mcp.example.com", "mcp-.example.com", "a." * 127 + "com", "a" * 64 + ".example.com",
-                     "user@mcp.example.com", "mcp.example.com\n", "mcp.example.com.", "mcp.éxample.com"):
+        for name in (
+            "",
+            "https://mcp.example.com",
+            "localhost",
+            "mcp.local",
+            "mcp.localhost",
+            "127.0.0.1",
+            "::1",
+            "mcp.example.com:8443",
+            "mcp.example.com/path",
+            "*.example.com",
+            "a..example.com",
+            "-mcp.example.com",
+            "mcp-.example.com",
+            "a." * 127 + "com",
+            "a" * 64 + ".example.com",
+            "user@mcp.example.com",
+            "mcp.example.com\n",
+            "mcp.example.com.",
+            "mcp.éxample.com",
+        ):
             with self.subTest(name=name), self.assertRaises(SystemExit):
                 cli.tunnel_hostname(name)
-        for token in ("", "a" * 64, "{}", "e30=", "A" * 4097, "cloudflared tunnel run --token synthetic"):
+        for token in (
+            "",
+            "a" * 64,
+            "{}",
+            "e30=",
+            "A" * 4097,
+            "cloudflared tunnel run --token synthetic",
+        ):
             with self.assertRaisesRegex(SystemExit, "Invalid Cloudflare tunnel token"):
                 cli.validate_tunnel_token(token)
 
@@ -868,10 +1214,14 @@ class InfrastructureTests(unittest.TestCase):
         first, second = synthetic_tunnel_token(), synthetic_tunnel_token()
         configure = argparse.Namespace(action="configure", hostname="MCP.example.com")
         token, host = self.base / "tunnel-token", self.base / "tunnel-hostname"
-        with (patch.object(cli, "HOME", self.base), patch.object(cli, "compose", return_value=b"") as compose,
-              patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True),
-              patch.object(cli.getpass, "getpass", side_effect=[first, "invalid", second]) as prompt,
-              patch("builtins.print") as output):
+        with (
+            patch.object(cli, "HOME", self.base),
+            patch.object(cli, "compose", return_value=b"") as compose,
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stdout, "isatty", return_value=True),
+            patch.object(cli.getpass, "getpass", side_effect=[first, "invalid", second]) as prompt,
+            patch("builtins.print") as output,
+        ):
             cli.tunnel(configure)
             self.assertIn("Tunnel token", prompt.call_args.args[0])
             self.assertIn("hidden", prompt.call_args.args[0])
@@ -906,13 +1256,14 @@ class InfrastructureTests(unittest.TestCase):
             self.assertFalse(token.is_symlink() or host.exists())
 
     def test_public_route_check_uses_no_credentials_or_redirects(self):
-        with (patch.object(cli.http.client, "HTTPSConnection") as connect, patch("builtins.print")):
+        with patch.object(cli.http.client, "HTTPSConnection") as connect, patch("builtins.print"):
             response = connect.return_value.getresponse.return_value
             response.status = 401
             response.getheader.return_value = 'Bearer realm="DayByDay"'
             cli.check_tunnel("mcp.example.com")
             connect.return_value.request.assert_called_once_with(
-                "POST", "/api/mcp", body=b"{}", headers={"Content-Type":"application/json"})
+                "POST", "/api/mcp", body=b"{}", headers={"Content-Type": "application/json"}
+            )
             self.assertEqual(connect.call_args.args, ("mcp.example.com",))
             self.assertTrue(connect.call_args.kwargs["context"].check_hostname)
             for status in (200, 302, 401, 502):
@@ -925,10 +1276,14 @@ class InfrastructureTests(unittest.TestCase):
 
     def test_tunnel_requires_stopped_installation_and_hidden_prompt(self):
         configure = argparse.Namespace(action="configure", hostname="mcp.example.com")
-        with (patch.object(cli, "HOME", self.base), patch.object(cli, "compose", return_value=b"app") as compose,
-              patch.object(sys.stdin, "isatty", return_value=True) as tty,
-              patch.object(sys.stdout, "isatty", return_value=True), patch("builtins.print"),
-              patch.object(cli.getpass, "getpass", side_effect=cli.getpass.GetPassWarning) as prompt):
+        with (
+            patch.object(cli, "HOME", self.base),
+            patch.object(cli, "compose", return_value=b"app") as compose,
+            patch.object(sys.stdin, "isatty", return_value=True) as tty,
+            patch.object(sys.stdout, "isatty", return_value=True),
+            patch("builtins.print"),
+            patch.object(cli.getpass, "getpass", side_effect=cli.getpass.GetPassWarning) as prompt,
+        ):
             with self.assertRaisesRegex(SystemExit, "daybyday down"):
                 cli.tunnel(configure)
             compose.return_value = b""
@@ -950,8 +1305,11 @@ class InfrastructureTests(unittest.TestCase):
         self.assertEqual(cli.configured_tunnel(home), "")
         with self.assertRaisesRegex(SystemExit, "Recovery is incomplete"):
             cli.load(home)
-        with (patch.object(cli, "load", side_effect=SystemExit("Blocked")) as load,
-              patch.object(os, "getuid", return_value=1000), patch.object(cli, "tunnel") as action):
+        with (
+            patch.object(cli, "load", side_effect=SystemExit("Blocked")) as load,
+            patch.object(os, "getuid", return_value=1000),
+            patch.object(cli, "tunnel") as action,
+        ):
             for args in (["up"], ["tunnel", "configure", "--hostname", "mcp.example.com"]):
                 with patch.object(sys, "argv", ["daybyday", *args]), self.assertRaises(SystemExit):
                     cli.main()
@@ -963,13 +1321,22 @@ class InfrastructureTests(unittest.TestCase):
         cli.write(self.base / "tunnel-token", synthetic_tunnel_token())
         order = []
         hostname = cli.configured_tunnel(self.base)
-        with (patch.object(cli, "HOME", self.base), patch.object(os, "getuid", return_value=1000),
-              patch.object(cli, "configured_tunnel", return_value=hostname) as configured,
-              patch.object(cli, "load", return_value={"backups": str(self.base)}), patch.object(cli, "local_docker"),
-              patch.object(cli, "validate"), patch.object(cli, "check_mount"), patch.object(cli, "migrate"),
-              patch.object(cli, "compose", side_effect=lambda *args, **kw: order.append(args[-1])) as compose,
-              patch.object(cli, "wait_for_tls", side_effect=lambda home: order.append("tls")) as tls,
-              patch("builtins.print"), patch.object(sys, "argv", ["daybyday", "up"])):
+        with (
+            patch.object(cli, "HOME", self.base),
+            patch.object(os, "getuid", return_value=1000),
+            patch.object(cli, "configured_tunnel", return_value=hostname) as configured,
+            patch.object(cli, "load", return_value={"backups": str(self.base)}),
+            patch.object(cli, "local_docker"),
+            patch.object(cli, "validate"),
+            patch.object(cli, "check_mount"),
+            patch.object(cli, "migrate"),
+            patch.object(
+                cli, "compose", side_effect=lambda *args, **kw: order.append(args[-1])
+            ) as compose,
+            patch.object(cli, "wait_for_tls", side_effect=lambda home: order.append("tls")) as tls,
+            patch("builtins.print"),
+            patch.object(sys, "argv", ["daybyday", "up"]),
+        ):
             cli.main()
             self.assertEqual(order, ["backup", "tls", "tunnel"])
             self.assertIn("--wait", compose.call_args.args)
@@ -990,23 +1357,39 @@ class InfrastructureTests(unittest.TestCase):
         self.assertEqual(cli.configured_tunnel(self.base), hostname)
 
     def test_up_requires_successful_migrations_then_permissions(self):
-        for step, expected in (("migrate", ["migrate"]), ("permissions", ["migrate", "permissions"])):
+        for step, expected in (
+            ("migrate", ["migrate"]),
+            ("permissions", ["migrate", "permissions"]),
+        ):
+
             def compose(*args, **options):
                 if args[-1] == step:
                     raise cli.sp.CalledProcessError(1, args)
                 return b""
 
-            with (self.subTest(step=step), patch.object(sys, "argv", ["daybyday", "up"]),
-                  patch.object(cli, "HOME", self.base),
-                  patch.object(os, "getuid", return_value=1000), patch.object(cli, "validate"),
-                  patch.object(cli, "load", return_value={"backups": str(self.base)}),
-                  patch.object(cli, "local_docker"), patch.object(cli, "check_mount"),
-                  patch.object(cli, "wait_for_tls") as wait,
-                  patch.object(cli, "compose", side_effect=compose) as calls):
+            with (
+                self.subTest(step=step),
+                patch.object(sys, "argv", ["daybyday", "up"]),
+                patch.object(cli, "HOME", self.base),
+                patch.object(os, "getuid", return_value=1000),
+                patch.object(cli, "validate"),
+                patch.object(cli, "load", return_value={"backups": str(self.base)}),
+                patch.object(cli, "local_docker"),
+                patch.object(cli, "check_mount"),
+                patch.object(cli, "wait_for_tls") as wait,
+                patch.object(cli, "compose", side_effect=compose) as calls,
+            ):
                 with self.assertRaises(cli.sp.CalledProcessError):
                     cli.main()
-                self.assertEqual([call.args[-1] for call in calls.call_args_list if call.args[0] == "run"], expected)
-                self.assertFalse(any(call.args[0] == "up" and "app" in call.args for call in calls.call_args_list))
+                self.assertEqual(
+                    [call.args[-1] for call in calls.call_args_list if call.args[0] == "run"],
+                    expected,
+                )
+                self.assertFalse(
+                    any(
+                        call.args[0] == "up" and "app" in call.args for call in calls.call_args_list
+                    )
+                )
                 wait.assert_not_called()
 
     def test_permissions_only_run_the_bundled_script_as_migrator(self):
@@ -1021,7 +1404,9 @@ class InfrastructureTests(unittest.TestCase):
                 backup.main(["permissions", "/tmp/other.sql"])
             run.assert_not_called()
             backup.main(["permissions"])
-            run.assert_called_once_with("psql", "-Xqw", "-v", "ON_ERROR_STOP=1", "-f", "/opt/day/permissions.sql")
+            run.assert_called_once_with(
+                "psql", "-Xqw", "-v", "ON_ERROR_STOP=1", "-f", "/opt/day/permissions.sql"
+            )
 
     def test_backup_requires_database_and_worker_before_requesting(self):
         for running, missing, hint in (
@@ -1030,7 +1415,10 @@ class InfrastructureTests(unittest.TestCase):
             (b"app\npostgres\n", "backup worker", "./daybyday down"),
             (b"backup\n", "PostgreSQL", "./daybyday down"),
         ):
-            with self.subTest(running=running), patch.object(cli, "compose", return_value=running) as compose:
+            with (
+                self.subTest(running=running),
+                patch.object(cli, "compose", return_value=running) as compose,
+            ):
                 with self.assertRaises(SystemExit) as error:
                     cli.request_backup()
                 self.assertIn(missing, str(error.exception))
@@ -1039,8 +1427,12 @@ class InfrastructureTests(unittest.TestCase):
 
     def test_backup_returns_only_the_id_with_app_stopped(self):
         identifier = str(uuid.uuid4())
-        with (patch.object(cli, "compose", side_effect=[b"backup\npostgres\n", identifier.encode() + b"\n"]) as compose,
-              patch("builtins.print") as output):
+        with (
+            patch.object(
+                cli, "compose", side_effect=[b"backup\npostgres\n", identifier.encode() + b"\n"]
+            ) as compose,
+            patch("builtins.print") as output,
+        ):
             cli.request_backup()
         self.assertEqual(compose.call_args.args[-2:], ("backup", "request"))
         output.assert_called_once_with(identifier)
@@ -1054,8 +1446,11 @@ class InfrastructureTests(unittest.TestCase):
             ([running, failure], "./daybyday status"),
             ([running, b"private details"], "./daybyday status"),
         ):
-            with (self.subTest(hint=hint), patch.object(cli, "compose", side_effect=responses),
-                  patch("builtins.print") as output):
+            with (
+                self.subTest(hint=hint),
+                patch.object(cli, "compose", side_effect=responses),
+                patch("builtins.print") as output,
+            ):
                 with self.assertRaises(SystemExit) as error:
                     cli.request_backup()
                 self.assertIn(hint, str(error.exception))
@@ -1093,19 +1488,64 @@ class InfrastructureTests(unittest.TestCase):
             backup.retained([(now + dt.timedelta(days=1), 0)], now, [])
 
     def test_partial_dump_and_bad_sink(self):
-        for producer, sink in (("raise SystemExit(1)", "import sys; sys.stdin.read()"),
-                               ("print('some bytes')", "raise SystemExit(1)")):
+        for producer, sink in (
+            ("raise SystemExit(1)", "import sys; sys.stdin.read()"),
+            ("print('some bytes')", "raise SystemExit(1)"),
+        ):
             with self.assertRaises(ValueError):
                 backup.pipe([sys.executable, "-c", producer], [sys.executable, "-c", sink])
+
+    def test_backup_checks_the_binary_signature_before_publishing_the_pair(self):
+        recipient = b"synthetic recipient"
+        (self.base / "recipient").write_bytes(recipient)
+        os.environ["DAY_RECIPIENT_ID"] = backup.sha(recipient)
+        archive = self.base / "copies"
+        archive.mkdir()
+        ciphertext = b"synthetic ciphertext" * 10
+        signature = b"\t\x00signature\n"
+
+        def write_ciphertext(source, sink, *, stdout):
+            self.assertEqual(source[0], "pg_dump")
+            self.assertEqual(sink, ["age", "-r", recipient.decode()])
+            stdout.write(ciphertext)
+
+        with (
+            patch.object(backup, "ROOT", archive),
+            patch.object(backup, "CONFIG", self.base),
+            patch.object(backup, "versions", return_value=19),
+            patch.object(backup, "sql", return_value="1"),
+            patch.object(backup.shutil, "disk_usage", return_value=Mock(free=100 * 1024**2)),
+            patch.object(backup, "pipe", side_effect=write_ciphertext),
+            patch.object(backup.sp, "run", return_value=Mock(stdout=signature)),
+            patch.object(backup, "verify_signature", side_effect=[ValueError, None]) as verify,
+            patch.object(backup, "publish", wraps=backup.publish) as publish,
+        ):
+            with self.assertRaises(ValueError):
+                backup.create("test")
+            publish.assert_not_called()
+            self.assertEqual(list(archive.iterdir()), [])
+
+            self.assertEqual(backup.create("test"), len(ciphertext))
+            data = archive / "test.age"
+            metadata = archive / "test.json"
+            self.assertEqual([step.args[1] for step in publish.call_args_list], [data, metadata])
+            self.assertEqual(data.read_bytes(), ciphertext)
+            record = json.loads(metadata.read_bytes())
+            payload = base64.b64decode(record["payload"])
+            self.assertEqual(json.loads(payload)["sha256"], backup.sha(ciphertext))
+            self.assertEqual(base64.b64decode(record["signature"]), signature)
+            verify.assert_called_with(payload, signature, self.base / "verify.pem")
 
     def test_no_publication_on_recipient_swap_or_low_space(self):
         (self.base / "recipient").write_bytes(b"recipient")
         os.environ["DAY_RECIPIENT_ID"] = "wrong"
-        with (patch.object(backup, "versions", return_value=19),
-              patch.object(backup, "sql", return_value="1"),
-              patch.object(backup, "ROOT", self.base),
-              patch.object(backup, "CONFIG", self.base),
-              patch.object(backup.shutil, "disk_usage") as disk):
+        with (
+            patch.object(backup, "versions", return_value=19),
+            patch.object(backup, "sql", return_value="1"),
+            patch.object(backup, "ROOT", self.base),
+            patch.object(backup, "CONFIG", self.base),
+            patch.object(backup.shutil, "disk_usage") as disk,
+        ):
             disk.return_value.free = 0
             with self.assertRaises(ValueError):
                 backup.create("test")

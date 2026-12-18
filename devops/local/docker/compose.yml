@@ -7,7 +7,7 @@ x-common: &common
   cpus: 2
   pids_limit: 256
   logging:
-    options: {max-size: "5m", max-file: "2"}
+    options: { max-size: "5m", max-file: "2" }
 
 x-private: &private
   <<: *common
@@ -63,7 +63,7 @@ services:
         source: "${DAY_HOME}/postgres"
         target: /run/credentials
         read_only: true
-        bind: {create_host_path: false}
+        bind: { create_host_path: false }
     tmpfs: ["/run/localdb:size=1m,mode=0700,nosuid,nodev,noexec"]
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dayapp", "-d", "daybyday"]
@@ -83,7 +83,7 @@ services:
         source: "${DAY_MIGRATOR:-${DAY_HOME}/migrator}"
         target: /run/day
         read_only: true
-        bind: {create_host_path: false}
+        bind: { create_host_path: false }
 
   permissions:
     <<: *utility
@@ -97,7 +97,7 @@ services:
         source: "${DAY_HOME}/migrator/database"
         target: /run/day/database
         read_only: true
-        bind: {create_host_path: false}
+        bind: { create_host_path: false }
 
   app:
     <<: *host
@@ -105,7 +105,7 @@ services:
     networks: [local, web]
     restart: unless-stopped
     depends_on:
-      postgres: {condition: service_healthy}
+      postgres: { condition: service_healthy }
     ports: ["127.0.0.1:7443:8443"]
     environment:
       <<: *pg
@@ -121,18 +121,18 @@ services:
         source: "${DAY_HOME}/app"
         target: /run/day
         read_only: true
-        bind: {create_host_path: false}
+        bind: { create_host_path: false }
       - type: bind
         source: "${DAY_BACKUPS}"
         target: /backups
         read_only: true
-        bind: {create_host_path: false}
+        bind: { create_host_path: false }
 
   backup:
     <<: *utility
     restart: unless-stopped
     depends_on:
-      postgres: {condition: service_healthy}
+      postgres: { condition: service_healthy }
     environment:
       <<: *pg
       PGUSER: daybackup
@@ -141,11 +141,11 @@ services:
         source: "${DAY_HOME}/backup"
         target: /run/day
         read_only: true
-        bind: {create_host_path: false}
+        bind: { create_host_path: false }
       - type: bind
         source: "${DAY_BACKUPS}"
         target: /backups
-        bind: {create_host_path: false}
+        bind: { create_host_path: false }
 
   recovery:
     <<: *utility
@@ -160,12 +160,12 @@ services:
         source: "${DAY_HOME}/migrator"
         target: /run/day
         read_only: true
-        bind: {create_host_path: false}
+        bind: { create_host_path: false }
       - type: bind
         source: "${DAY_SOURCE:-${DAY_BACKUPS}}"
         target: /backups
         read_only: true
-        bind: {create_host_path: false}
+        bind: { create_host_path: false }
 
 networks:
   local:

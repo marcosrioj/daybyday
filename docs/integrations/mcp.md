@@ -21,14 +21,14 @@ DayByDay supports **one active key**. The same key works after restarts and acro
 4. Configure the client using the connection properties below. Keep the browser session cookie, vault passphrase, recovery kit and provider credentials out of the MCP client.
 5. Initialize the client, complete the handshake and call `tools/list`. With `today:read`, call `today_get` with empty arguments, then check `resources/list` and `resources/read` for `daybyday://planning/today`. Compare the date and counts with your sample records. Lock the vault and verify that access stops.
 
-| Connection property | Value |
-|---|---|
-| Endpoint | `https://localhost:7443/api/mcp` locally or the configured `https://mcp.example.com/api/mcp` on your own domain |
-| Transport | Stateless [Streamable HTTP](https://modelcontextprotocol.io/specification/latest/basic/transports) with one JSON-RPC message per POST |
-| Authorization | `Authorization: Bearer <key>` on each request, including discovery |
-| Content type | `application/json` |
-| Accept | `application/json, text/event-stream` |
-| Origin | If supplied, exactly the selected HTTPS origin, such as `https://localhost:7443` locally or `https://mcp.example.com` remotely |
+| Connection property | Value                                                                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Endpoint            | `https://localhost:7443/api/mcp` locally or the configured `https://mcp.example.com/api/mcp` on your own domain                       |
+| Transport           | Stateless [Streamable HTTP](https://modelcontextprotocol.io/specification/latest/basic/transports) with one JSON-RPC message per POST |
+| Authorization       | `Authorization: Bearer <key>` on each request, including discovery                                                                    |
+| Content type        | `application/json`                                                                                                                    |
+| Accept              | `application/json, text/event-stream`                                                                                                 |
+| Origin              | If supplied, exactly the selected HTTPS origin, such as `https://localhost:7443` locally or `https://mcp.example.com` remotely        |
 
 The [C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) handles protocol negotiation. The [HTTP checks](../../tests/http_checks.py) use the 2025-11-25 handshake. Check the [verification record](../verification.md) before relying on compatibility with any specific client.
 
@@ -36,16 +36,16 @@ The [C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) handles protoco
 
 The [registry](../../dotnet/DayByDay.Api.Mcp/McpAccess.cs) maps 11 tools and one resource to five scopes. Discovery lists only the tools and resources available to the current key. The server checks the scope again on each call. Read and write scopes are independent. If a client must inspect records before editing them, select both scopes for that module. Read access can expose personal notes and history to the client and its configured services. Review the client's data handling before granting access.
 
-| Scope | Tool and arguments | Effect |
-|---|---|---|
-| `today:read` | `today_get()` and the resource `daybyday://planning/today` | Return the Vancouver date, counts of pending and overdue tasks and appointments, and a flag indicating whether the scan reached 200 items. |
-| `planning:read` | `items_list(offset = 0, limit = 50)` | Read tasks, events and notes, including their content. Use a nonnegative offset and a limit of 1 to 200. |
-| `planning:read` | `item_history(id)` | Read up to 100 earlier revisions of the item. |
-| `planning:write` | `item_create(item)`, `item_update(item)` | Create or update an item using its UUID and the applicable version. Completing a recurring task can create its next occurrence. |
-| `automation:read` | `routines_list()`, `routine_preview(cron, zone)` | Read routine definitions or preview the next five scheduled instants. |
-| `automation:read` | `runs_list()` | Read up to 100 recent runs, including status and available summaries. |
-| `automation:write` | `routine_create(routine)`, `routine_update(routine)` | Create or change a schedule. An enabled routine can run automatically. |
-| `automation:write` | `run_request(routineId, id, simulate)` | Queue a simulation or a real run. The returned ID identifies the request. Check the run status separately. |
+| Scope              | Tool and arguments                                         | Effect                                                                                                                                     |
+| ------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `today:read`       | `today_get()` and the resource `daybyday://planning/today` | Return the Vancouver date, counts of pending and overdue tasks and appointments, and a flag indicating whether the scan reached 200 items. |
+| `planning:read`    | `items_list(offset = 0, limit = 50)`                       | Read tasks, events and notes, including their content. Use a nonnegative offset and a limit of 1 to 200.                                   |
+| `planning:read`    | `item_history(id)`                                         | Read up to 100 earlier revisions of the item.                                                                                              |
+| `planning:write`   | `item_create(item)`, `item_update(item)`                   | Create or update an item using its UUID and the applicable version. Completing a recurring task can create its next occurrence.            |
+| `automation:read`  | `routines_list()`, `routine_preview(cron, zone)`           | Read routine definitions or preview the next five scheduled instants.                                                                      |
+| `automation:read`  | `runs_list()`                                              | Read up to 100 recent runs, including status and available summaries.                                                                      |
+| `automation:write` | `routine_create(routine)`, `routine_update(routine)`       | Create or change a schedule. An enabled routine can run automatically.                                                                     |
+| `automation:write` | `run_request(routineId, id, simulate)`                     | Queue a simulation or a real run. The returned ID identifies the request. Check the run status separately.                                 |
 
 The [MCP adapter](../../dotnet/DayByDay.Api.Mcp) calls the same Planning and Automation services as the REST controllers. Those services dispatch commands and queries through MediatR. The nested `item` and `routine` arguments follow the corresponding create or update request in the [REST contract](../backend/openapi.json). Inspect the client discovery schema for each tool before use.
 

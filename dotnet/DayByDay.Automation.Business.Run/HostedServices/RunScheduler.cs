@@ -16,7 +16,10 @@ internal sealed class RunScheduler(IServiceScopeFactory scopes, TimeProvider clo
                 await using var scope = scopes.CreateAsyncScope();
                 await scope.ServiceProvider.GetRequiredService<IRunProcessorService>().Process(ct);
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return;
+            }
             catch (Exception e)
             {
                 Console.Error.WriteLine($"scheduler {Guid.NewGuid()} {e.GetType().Name}");

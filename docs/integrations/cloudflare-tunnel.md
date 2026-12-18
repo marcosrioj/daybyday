@@ -20,13 +20,13 @@ You need your own Cloudflare account, a domain on Cloudflare, a dedicated hostna
 3. Accept **HTTPS only** on this public hostname. One option is a [Cloudflare custom rule](https://developers.cloudflare.com/waf/custom-rules/create-dashboard/) with action **Block** for `(http.host eq "mcp.example.com" and not ssl)`. The [ssl field](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/ssl/) refers to the client's connection to Cloudflare. Always configure the MCP client with the HTTPS URL directly. A redirect cannot protect a key already sent over plain HTTP.
 4. On the tunnel's **Overview** tab, locate **Tunnel token**. Use only its token value at the hidden DayByDay prompt. Do not copy a complete installation command, an account API token or a DayByDay key into that prompt.
 
-| Setting | Value for the example |
-|---|---|
-| Public hostname | `mcp.example.com` |
-| Service URL | `http://app:8081` using the Compose service name |
-| Path filter | Optional `^/api/mcp$` if the dashboard offers path matching. Preserve the original request path. |
+| Setting          | Value for the example                                                                                                                                      |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public hostname  | `mcp.example.com`                                                                                                                                          |
+| Service URL      | `http://app:8081` using the Compose service name                                                                                                           |
+| Path filter      | Optional `^/api/mcp$` if the dashboard offers path matching. Preserve the original request path.                                                           |
 | HTTP Host Header | Leave the [override](https://developers.cloudflare.com/tunnel/reference/origin-parameters/#httphostheader) empty so the request retains `mcp.example.com`. |
-| Client endpoint | `https://mcp.example.com/api/mcp` |
+| Client endpoint  | `https://mcp.example.com/api/mcp`                                                                                                                          |
 
 Publish only this route. Avoid wildcard hostnames, path rewrites, alternate origins and routes to the local app. Keep the [Cloudflare request headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/) intact. The [private listener](../../dotnet/DayByDay.Api.Host/Configuration/McpIngress.cs) requires the configured hostname, `X-Forwarded-Proto: https` and a valid `CF-Connecting-IP`. Omit `Origin` or use the exact public origin, such as `https://mcp.example.com`. Requests with cookies, cross-site fetches and paths with query strings are rejected. Clients send the Bearer header, leaving the forwarding headers to Cloudflare.
 

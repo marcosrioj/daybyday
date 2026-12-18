@@ -18,12 +18,12 @@ DayByDay is a local personal organizer for Linux and macOS. Tasks, events, notes
 
 Enter the **kit passphrase** once at the hidden prompt and confirm. The terminal displays both values. **The previous setup code stops working.** Your recovery key stays the same.
 
-| Field | What to enter |
-|---|---|
-| **Setup code** | The new 64-character code displayed in the terminal. |
-| **Vault recovery key** | The recovery key displayed in the terminal. |
-| **Passphrase** | Choose a unique vault passphrase of 16–256 characters with at least six distinct characters. Keep it separate from your kit passphrase and computer password. |
-| **Repeat passphrase** | Enter the same phrase again. |
+| Field                  | What to enter                                                                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Setup code**         | The new 64-character code displayed in the terminal.                                                                                                          |
+| **Vault recovery key** | The recovery key displayed in the terminal.                                                                                                                   |
+| **Passphrase**         | Choose a unique vault passphrase of 16–256 characters with at least six distinct characters. Keep it separate from your kit passphrase and computer password. |
+| **Repeat passphrase**  | Enter the same phrase again.                                                                                                                                  |
 
 Select **Create and open**. The browser shows the MCP key once. It reads today's counts until replaced or revoked under **Settings → MCP access**. The vault must be unlocked for MCP access. [Remote access through Cloudflare Tunnel](docs/integrations/cloudflare-tunnel.md) is optional and exposes only MCP.
 
@@ -45,11 +45,11 @@ Setup restores dependencies, publishes .NET in Release, packages the production 
 
 **Before vault creation**, run `./daybyday setup-code` with the app running. The same menu appears when you rerun `./setup.sh` and answer **n** to the deployment prompt.
 
-| Choice | Result |
-|---|---|
-| **0** or Return | Keep the current setup code and recovery key. |
-| **1** | Unlock the existing kit, verify its recovery key and issue a new setup code. |
-| **2** | Generate an encrypted kit in a new or empty folder and display a new setup code. No previous key is required. |
+| Choice          | Result                                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------- |
+| **0** or Return | Keep the current setup code and recovery key.                                                                 |
+| **1**           | Unlock the existing kit, verify its recovery key and issue a new setup code.                                  |
+| **2**           | Generate an encrypted kit in a new or empty folder and display a new setup code. No previous key is required. |
 
 To generate a new key directly, choose a new or empty folder and confirm when prompted.
 
@@ -65,25 +65,25 @@ Generating a [new kit](docs/operations/README.md#setup-code-and-recovery-key) br
 
 Run only the command you need. The examples use the default folders. See [what each prompt asks for](docs/operations/README.md#terminal-inputs) or run `./daybyday COMMAND --help`, for example `./daybyday setup-code --help`.
 
-| Goal | Command |
-|---|---|
-| Check or install host tools only | `./setup.sh --prerequisites-only` |
-| Check Docker, storage, port and certificates | `./daybyday doctor` |
-| Run guided setup with the host tools already installed | `./daybyday start` |
-| Prepare a new installation and leave it stopped | `./daybyday setup --kit "$HOME/DayByDay/kit" --backups "$HOME/DayByDay/backups"` |
-| Build Release images without starting services | `./daybyday build` |
-| Apply EF migrations and grants with the app and backup worker stopped | `./daybyday migrate` |
-| Start the installed release, including migrations | `./daybyday up` |
-| Find the web address and check services and MCP | `./daybyday status` |
-| Display a new setup code and the existing recovery key together | [Create my vault](#create-my-vault) |
-| Verify the vault recovery key offline without displaying it | `./daybyday check-key --kit "$HOME/DayByDay/kit"` |
-| Encrypt a copy of an existing kit | `./daybyday encrypt-kit --kit "$HOME/DayByDay/kit" --new-kit "$HOME/DayByDay/encrypted-kit"` |
+| Goal                                                                                                                   | Command                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Check or install host tools only                                                                                       | `./setup.sh --prerequisites-only`                                                               |
+| Check Docker, storage, port and certificates                                                                           | `./daybyday doctor`                                                                             |
+| Run guided setup with the host tools already installed                                                                 | `./daybyday start`                                                                              |
+| Prepare a new installation and leave it stopped                                                                        | `./daybyday setup --kit "$HOME/DayByDay/kit" --backups "$HOME/DayByDay/backups"`                |
+| Build Release images without starting services                                                                         | `./daybyday build`                                                                              |
+| Apply EF migrations and grants with the app and backup worker stopped                                                  | `./daybyday migrate`                                                                            |
+| Start the installed release, including migrations                                                                      | `./daybyday up`                                                                                 |
+| Find the web address and check services and MCP                                                                        | `./daybyday status`                                                                             |
+| Display a new setup code and the existing recovery key together                                                        | [Create my vault](#create-my-vault)                                                             |
+| Verify the vault recovery key offline without displaying it                                                            | `./daybyday check-key --kit "$HOME/DayByDay/kit"`                                               |
+| Encrypt a copy of an existing kit                                                                                      | `./daybyday encrypt-kit --kit "$HOME/DayByDay/kit" --new-kit "$HOME/DayByDay/encrypted-kit"`    |
 | Export only the public [backup verification files](docs/integrations/onedrive.md#recover-without-the-old-installation) | `./daybyday export-verification --kit "$HOME/DayByDay/kit" --out "$HOME/DayByDay/verification"` |
-| Issue a new setup code with the existing recovery key | `./daybyday setup-code --kit "$HOME/DayByDay/kit"` |
-| Generate a new recovery kit and setup code | `./daybyday setup-code --new-kit "$HOME/DayByDay/kit"` |
-| Lock the vault | `./daybyday lock` |
-| Queue a backup after vault creation | `./daybyday backup` |
-| Stop services while preserving the installation | `./daybyday down` |
+| Issue a new setup code with the existing recovery key                                                                  | `./daybyday setup-code --kit "$HOME/DayByDay/kit"`                                              |
+| Generate a new recovery kit and setup code                                                                             | `./daybyday setup-code --new-kit "$HOME/DayByDay/kit"`                                          |
+| Lock the vault                                                                                                         | `./daybyday lock`                                                                               |
+| Queue a backup after vault creation                                                                                    | `./daybyday backup`                                                                             |
+| Stop services while preserving the installation                                                                        | `./daybyday down`                                                                               |
 
 See [updates and TLS renewal](docs/operations/README.md#maintenance-incidents-and-removal), [backup verification and recovery](docs/operations/recovery.md) and [tunnel commands](docs/integrations/cloudflare-tunnel.md). Review [tested environments](docs/verification.md) and rehearse recovery before entering personal data.
 

@@ -21,23 +21,17 @@ export function supported() {
   );
 }
 
-async function credential(
-  create: () => Promise<Credential | null>,
-): Promise<CredentialPayload> {
+async function credential(create: () => Promise<Credential | null>): Promise<CredentialPayload> {
   if (!supported()) throw new AuthenticatorError();
   try {
     const result = await create();
-    if (!(result instanceof PublicKeyCredential))
-      throw new AuthenticatorError();
+    if (!(result instanceof PublicKeyCredential)) throw new AuthenticatorError();
     return result.toJSON();
   } catch {
     throw new AuthenticatorError();
   }
 }
-export function registerKey(
-  options: PublicKeyCredentialCreationOptionsJSON,
-  signal: AbortSignal,
-) {
+export function registerKey(options: PublicKeyCredentialCreationOptionsJSON, signal: AbortSignal) {
   if (
     options.rp.id !== "localhost" ||
     options.authenticatorSelection?.userVerification !== "required"
@@ -54,11 +48,7 @@ export function assertKey(
   options: PublicKeyCredentialRequestOptionsJSON | null,
   signal: AbortSignal,
 ) {
-  if (
-    !options ||
-    options.rpId !== "localhost" ||
-    options.userVerification !== "required"
-  )
+  if (!options || options.rpId !== "localhost" || options.userVerification !== "required")
     throw new AuthenticatorError();
   return credential(() =>
     navigator.credentials.get({

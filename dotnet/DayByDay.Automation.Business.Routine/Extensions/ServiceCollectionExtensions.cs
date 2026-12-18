@@ -14,6 +14,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRoutineService, RoutineService>();
         services.AddScoped<IRoutineNotificationService, RoutineNotificationService>();
         return services.AddMediatR(config =>
-            config.RegisterServicesFromAssemblyContaining<RoutinesCreateRoutineCommandHandler>());
+            config.RegisterServicesFromAssemblyContaining<RoutinesCreateRoutineCommandHandler>()
+        );
     }
 }

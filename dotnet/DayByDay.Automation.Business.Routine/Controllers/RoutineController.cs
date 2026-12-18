@@ -14,13 +14,17 @@ public sealed class RoutineController(IRoutineService service) : ControllerBase
 
     [HttpPost("preview")]
     [ProducesResponseType<DateTimeOffset[]>(StatusCodes.Status200OK)]
-    public Task<DateTimeOffset[]> Preview([FromBody] RoutinePreviewRequestDto request, CancellationToken ct) =>
-        service.Preview(request, ct);
+    public Task<DateTimeOffset[]> Preview(
+        [FromBody] RoutinePreviewRequestDto request,
+        CancellationToken ct
+    ) => service.Preview(request, ct);
 
     [HttpPost("routines")]
     [ProducesResponseType<Guid>(StatusCodes.Status201Created)]
-    public async Task<ActionResult<Guid>> Create([FromBody] RoutineCreateRequestDto request, CancellationToken ct) =>
-        StatusCode(StatusCodes.Status201Created, await service.Create(request, ct));
+    public async Task<ActionResult<Guid>> Create(
+        [FromBody] RoutineCreateRequestDto request,
+        CancellationToken ct
+    ) => StatusCode(StatusCodes.Status201Created, await service.Create(request, ct));
 
     [HttpPut("routines/{id:guid}")]
     [ProducesResponseType<Guid>(StatusCodes.Status200OK)]

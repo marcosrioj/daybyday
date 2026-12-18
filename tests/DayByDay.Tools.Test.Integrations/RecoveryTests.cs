@@ -1,9 +1,9 @@
-using DayByDay.Tools.Integrations;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using DayByDay.Tools.Integrations;
 using Xunit;
 
 namespace DayByDay.Tools.Test.Integrations;
@@ -24,8 +24,16 @@ public sealed class RecoveryTests
                 id = state.HostId;
                 state.Client = "test-sentinel-issued";
                 state.Subject = "test-sentinel-subject";
-                state.Last = new(Guid.NewGuid(), state.Client, state.Subject, "sample", "high", 1,
-                    DateTimeOffset.UtcNow, "outcome_unknown");
+                state.Last = new(
+                    Guid.NewGuid(),
+                    state.Client,
+                    state.Subject,
+                    "sample",
+                    "high",
+                    1,
+                    DateTimeOffset.UtcNow,
+                    "outcome_unknown"
+                );
                 await first.SaveAsync(state);
             }
             using var reopened = new ChatStore(home.FullName);
@@ -40,12 +48,18 @@ public sealed class RecoveryTests
             await File.WriteAllBytesAsync(file.FullName, ciphertext);
             await Assert.ThrowsAnyAsync<CryptographicException>(() => reopened.OpenAsync(phrase));
         }
-        finally { home.Delete(true); }
+        finally
+        {
+            home.Delete(true);
+        }
     }
 
     private sealed class SyntheticDrive(byte[] manifest, byte[] age) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken
+        )
         {
             Assert.Equal(HttpMethod.Get, request.Method);
             var uri = request.RequestUri!;
@@ -61,8 +75,19 @@ public sealed class RecoveryTests
             Assert.Equal("graph.microsoft.com", uri.Host);
             object result = name switch
             {
-                "drive" => new { id = "drive", driveType = "personal", owner = new { user = new { id = "owner" } } },
-                "daybyday" => new { id = "folder", name, folder = new { }, parentReference = new { driveId = "drive", path = "/drive/root:/Documents/Apps" } },
+                "drive" => new
+                {
+                    id = "drive",
+                    driveType = "personal",
+                    owner = new { user = new { id = "owner" } },
+                },
+                "daybyday" => new
+                {
+                    id = "folder",
+                    name,
+                    folder = new { },
+                    parentReference = new { driveId = "drive", path = "/drive/root:/Documents/Apps" },
+                },
                 _ => new Dictionary<string, object>
                 {
                     ["id"] = "file",
@@ -70,10 +95,12 @@ public sealed class RecoveryTests
                     ["file"] = new { },
                     ["size"] = bytes.Length,
                     ["parentReference"] = new { id = "folder", driveId = "drive" },
-                    ["@microsoft.graph.downloadUrl"] = "https://test.1drv.com/" + name
-                }
+                    ["@microsoft.graph.downloadUrl"] = "https://test.1drv.com/" + name,
+                },
             };
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(result) });
+            return Task.FromResult(
+                new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(result) }
+            );
         }
     }
 
@@ -87,7 +114,17 @@ public sealed class RecoveryTests
         var manifest = await File.ReadAllBytesAsync(Path.Combine(folder, $"{id:D}.json"));
         var age = await File.ReadAllBytesAsync(Path.Combine(folder, $"{id:D}.age"));
         using var http = new HttpClient(new SyntheticDrive(manifest, age));
-        var client = new OneDrive(http, new Grant { ExpiresUtc = DateTimeOffset.UtcNow.AddHours(1), Access = "test", Client = "test", Scopes = ["Files.Read"] }, TimeProvider.System);
+        var client = new OneDrive(
+            http,
+            new Grant
+            {
+                ExpiresUtc = DateTimeOffset.UtcNow.AddHours(1),
+                Access = "test",
+                Client = "test",
+                Scopes = ["Files.Read"],
+            },
+            TimeProvider.System
+        );
         var destination = await client.ResolveAsync(default);
         var pair = await client.RecoverAsync(destination, id, signer, default);
         var path = await pair.StageAsync(default);
@@ -98,7 +135,10 @@ public sealed class RecoveryTests
     public async Task DownloadUsesOnlyOriginalSignerAndNoActiveDatabase()
     {
         if (Environment.GetEnvironmentVariable("DAY_SYNTHETIC_PAIR") is { } nativeId)
+        {
             await StageNativeFixture(Environment.GetEnvironmentVariable("tmp")!, Guid.Parse(nativeId));
+        }
+
         var kit = Directory.CreateTempSubdirectory();
         string? staged = null;
         try
@@ -106,25 +146,40 @@ public sealed class RecoveryTests
             using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
             var pem = Encoding.UTF8.GetBytes(key.ExportSubjectPublicKeyInfoPem());
             await File.WriteAllBytesAsync(Path.Combine(kit.FullName, "verify.pem"), pem);
-            await File.WriteAllTextAsync(Path.Combine(kit.FullName, "verify.sha256"), Convert.ToHexStringLower(SHA256.HashData(pem)));
+            await File.WriteAllTextAsync(
+                Path.Combine(kit.FullName, "verify.sha256"),
+                Convert.ToHexStringLower(SHA256.HashData(pem))
+            );
             var signer = await BackupPair.ReadKitSignerAsync(kit.FullName, default);
             var id = Guid.NewGuid();
             var age = "age-encryption.org/v1\nsynthetic"u8.ToArray();
-            var payload = JsonSerializer.SerializeToUtf8Bytes(new
-            {
-                id,
-                format = 1,
-                size = age.Length,
-                sha256 = Convert.ToHexStringLower(SHA256.HashData(age))
-            });
-            var signature = key.SignData(payload, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
-            var manifest = JsonSerializer.SerializeToUtf8Bytes(new
-            {
+            var payload = JsonSerializer.SerializeToUtf8Bytes(
+                new
+                {
+                    id,
+                    format = 1,
+                    size = age.Length,
+                    sha256 = Convert.ToHexStringLower(SHA256.HashData(age)),
+                }
+            );
+            var signature = key.SignData(
                 payload,
-                signature
-            });
+                HashAlgorithmName.SHA256,
+                DSASignatureFormat.Rfc3279DerSequence
+            );
+            var manifest = JsonSerializer.SerializeToUtf8Bytes(new { payload, signature });
             using var http = new HttpClient(new SyntheticDrive(manifest, age));
-            var drive = new OneDrive(http, new Grant { ExpiresUtc = DateTimeOffset.UtcNow.AddHours(1), Access = "test", Client = "test", Scopes = ["Files.Read"] }, TimeProvider.System);
+            var drive = new OneDrive(
+                http,
+                new Grant
+                {
+                    ExpiresUtc = DateTimeOffset.UtcNow.AddHours(1),
+                    Access = "test",
+                    Client = "test",
+                    Scopes = ["Files.Read"],
+                },
+                TimeProvider.System
+            );
             var destination = await drive.ResolveAsync(default);
             var pair = await drive.RecoverAsync(destination, id, signer, default);
             staged = await pair.StageAsync(default);
@@ -132,13 +187,17 @@ public sealed class RecoveryTests
             Assert.Equal(manifest, await File.ReadAllBytesAsync(Path.Combine(staged, $"{id:D}.json")));
             await Assert.ThrowsAsync<ProviderError>(() => drive.UploadAsync(destination, pair, default));
             age[^1] ^= 1;
-            await Assert.ThrowsAsync<ProviderError>(() => drive.RecoverAsync(destination, id, signer, default));
+            await Assert.ThrowsAsync<ProviderError>(() =>
+                drive.RecoverAsync(destination, id, signer, default)
+            );
         }
         finally
         {
             kit.Delete(true);
             if (staged != null)
+            {
                 Directory.Delete(staged, true);
+            }
         }
     }
 }

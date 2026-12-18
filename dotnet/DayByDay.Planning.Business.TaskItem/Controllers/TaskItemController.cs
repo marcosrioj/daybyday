@@ -10,8 +10,11 @@ namespace DayByDay.Planning.Business.TaskItem.Controllers;
 public sealed class TaskItemController(ITaskItemService service) : ControllerBase
 {
     [HttpGet("tasks")]
-    public Task<TaskItemDto[]> List(CancellationToken ct, [FromQuery] int offset = 0, [FromQuery] int limit = 100) =>
-        service.List(offset, limit, ct);
+    public Task<TaskItemDto[]> List(
+        CancellationToken ct,
+        [FromQuery] int offset = 0,
+        [FromQuery] int limit = 100
+    ) => service.List(offset, limit, ct);
 
     [HttpGet("tasks/{id:guid}/history")]
     public Task<TaskItemDto[]> History(Guid id, CancellationToken ct) => service.History(id, ct);
@@ -21,8 +24,10 @@ public sealed class TaskItemController(ITaskItemService service) : ControllerBas
 
     [HttpPost("tasks")]
     [ProducesResponseType<Guid>(StatusCodes.Status201Created)]
-    public async Task<ActionResult<Guid>> Create([FromBody] TaskItemCreateRequestDto request, CancellationToken ct) =>
-        StatusCode(StatusCodes.Status201Created, await service.Create(request, ct));
+    public async Task<ActionResult<Guid>> Create(
+        [FromBody] TaskItemCreateRequestDto request,
+        CancellationToken ct
+    ) => StatusCode(StatusCodes.Status201Created, await service.Create(request, ct));
 
     [HttpPut("tasks/{id:guid}")]
     [ProducesResponseType<Guid>(StatusCodes.Status200OK)]

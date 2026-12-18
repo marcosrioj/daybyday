@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Security.Notifications;
-using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Business.Session.Abstractions;
 using DayByDay.Security.Business.Session.Extensions;
 using DayByDay.Security.Business.Session.Notifications;
+using DayByDay.Security.Common.Domain;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -15,15 +15,14 @@ public sealed class SessionCommandQueryTests
 {
     private sealed class UnlockListener(bool fail) : INotificationHandler<VaultUnlockedNotification>
     {
-        public int Calls
-        {
-            get; private set;
-        }
+        public int Calls { get; private set; }
 
         public Task Handle(VaultUnlockedNotification notification, CancellationToken ct)
         {
             Calls++;
-            return fail ? Task.FromException(new InvalidOperationException("synthetic failure")) : Task.CompletedTask;
+            return fail
+                ? Task.FromException(new InvalidOperationException("synthetic failure"))
+                : Task.CompletedTask;
         }
     }
 

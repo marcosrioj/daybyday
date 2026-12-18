@@ -17,31 +17,25 @@ export function SecondFactor() {
     const form = e.currentTarget;
     const passphrase = String(new FormData(form).get("passphrase"));
     form.reset();
-    void write(
-      () => api.configureFactor(passphrase, !enabled, lifetime.signal),
-      changed,
-      false,
-    );
+    void write(() => api.configureFactor(passphrase, !enabled, lifetime.signal), changed, false);
   }
   return (
-    <section className="stack">
+    <section className="panel stack">
       <h2>
         <Fingerprint />
         Second factor · WebAuthn
       </h2>
-      <State
-        pending={query.isPending}
-        error={query.isError}
-        retry={query.refetch}
-      >
-        <strong>{enabled ? "Enabled" : "Disabled"}</strong>
+      <State pending={query.isPending} error={query.isError} retry={query.refetch}>
+        <span className={enabled ? "badge green" : "badge"}>
+          {enabled ? "Enabled" : "Disabled"}
+        </span>
         <p>
-          Each unlock requires your passphrase and authenticator verification.
-          Changing this setting locks the vault.
+          Each unlock requires your passphrase and authenticator verification. Changing this setting
+          locks the vault.
         </p>
         <ContextHint>
-          If you lose your authenticator, you’ll need a backup and your recovery
-          kit. Test the restore process before enabling the second factor.
+          If you lose your authenticator, you’ll need a backup and your recovery kit. Test the
+          restore process before enabling the second factor.
         </ContextHint>
         {supported() ? (
           <form onSubmit={submit} autoComplete="off" className="stack">
@@ -62,9 +56,7 @@ export function SecondFactor() {
             </button>
           </form>
         ) : (
-          <p role="alert">
-            Use a WebAuthn-compatible browser on HTTPS localhost.
-          </p>
+          <p role="alert">Use a WebAuthn-compatible browser on HTTPS localhost.</p>
         )}
       </State>
     </section>

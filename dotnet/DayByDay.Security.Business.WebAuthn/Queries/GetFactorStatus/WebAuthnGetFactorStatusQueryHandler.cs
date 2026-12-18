@@ -8,8 +8,5 @@ public sealed class WebAuthnGetFactorStatusQueryHandler(IOwnerEnvelopeStore owne
     : IRequestHandler<WebAuthnGetFactorStatusQuery, WebAuthnStatusDto>
 {
     public async Task<WebAuthnStatusDto> Handle(WebAuthnGetFactorStatusQuery query, CancellationToken ct) =>
-        new()
-        {
-            Enabled = (await owners.Read(ct)).Owner.Factor != null
-        };
+        new() { Enabled = (await owners.Read(ct)).Owner.Factor != null };
 }

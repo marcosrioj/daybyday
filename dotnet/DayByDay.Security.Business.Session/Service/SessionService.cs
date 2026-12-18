@@ -1,5 +1,4 @@
 using DayByDay.Common.Infrastructure.Telemetry;
-using DayByDay.Security.Common.Domain;
 using DayByDay.Models.Security.Dtos.Session;
 using DayByDay.Security.Business.Session.Abstractions;
 using DayByDay.Security.Business.Session.Commands.ChangeSession;
@@ -8,6 +7,7 @@ using DayByDay.Security.Business.Session.Commands.RegisterActivity;
 using DayByDay.Security.Business.Session.Commands.SetupSession;
 using DayByDay.Security.Business.Session.Commands.UnlockSession;
 using DayByDay.Security.Business.Session.Queries.GetSession;
+using DayByDay.Security.Common.Domain;
 using MediatR;
 
 namespace DayByDay.Security.Business.Session.Service;
@@ -17,19 +17,24 @@ public sealed class SessionService(ISender sender) : ISessionService
     public async Task<SessionDto> Get(string? sessionToken, string csrf, CancellationToken ct)
     {
         using var activity = FeatureTelemetry.Start("Session.Get");
-        return await sender.Send(new SessionsGetSessionQuery { SessionToken = sessionToken, Csrf = csrf }, ct);
+        return await sender.Send(
+            new SessionsGetSessionQuery { SessionToken = sessionToken, Csrf = csrf },
+            ct
+        );
     }
 
-    public async Task<(string SessionToken, string McpKey)> Setup(SessionSetupRequestDto request, CancellationToken ct)
+    public async Task<(string SessionToken, string McpKey)> Setup(
+        SessionSetupRequestDto request,
+        CancellationToken ct
+    )
     {
         ArgumentNullException.ThrowIfNull(request);
         using var activity = FeatureTelemetry.Start("Session.Setup");
         var key = Crypto.Token();
-        var session = await sender.Send(new SessionsSetupSessionCommand
-        {
-            Request = request,
-            InitialMcpKeyHash = Crypto.Digest(key)
-        }, ct);
+        var session = await sender.Send(
+            new SessionsSetupSessionCommand { Request = request, InitialMcpKeyHash = Crypto.Digest(key) },
+            ct
+        );
         return (session, key);
     }
 

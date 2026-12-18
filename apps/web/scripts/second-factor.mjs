@@ -2,8 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import path from "node:path";
 
 const root = process.argv[2];
-if (!/^\/tmp\/day test\.[a-zA-Z0-9]{8}$/.test(root))
-  throw Error("Expected native test fixture");
+if (!/^\/tmp\/day test\.[a-zA-Z0-9]{8}$/.test(root)) throw Error("Expected native test fixture");
 const url = "https://localhost:7443";
 const browser = await chromium.launch({
   env: {
@@ -22,41 +21,31 @@ try {
   page.setDefaultTimeout(15000);
   const protocol = await context.newCDPSession(page);
   await protocol.send("WebAuthn.enable");
-  const { authenticatorId } = await protocol.send(
-    "WebAuthn.addVirtualAuthenticator",
-    {
-      options: {
-        protocol: "ctap2",
-        ctap2Version: "ctap2_1",
-        transport: "internal",
-        hasResidentKey: true,
-        hasUserVerification: true,
-        isUserVerified: true,
-        automaticPresenceSimulation: true,
-      },
+  const { authenticatorId } = await protocol.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      ctap2Version: "ctap2_1",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
     },
-  );
+  });
   const phrase = "DBD-SYNTHETIC 12 Zebra ! temporary";
   const unlock = async (factor) => {
     await page.getByLabel("Passphrase", { exact: true }).fill(phrase);
-    const submitted = page.waitForRequest(
-      (r) => r.url() === url + "/api/session/unlock",
-    );
+    const submitted = page.waitForRequest((r) => r.url() === url + "/api/session/unlock");
     await page.getByRole("button", { name: "Open vault" }).click();
     const body = (await submitted).postDataJSON();
     expect(Boolean(body.assertion)).toBe(factor);
     await expect(page.getByLabel("New task", { exact: true })).toBeVisible();
   };
   const configure = async (enabled) => {
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Settings" })
-      .click();
+    await page.getByRole("navigation").getByRole("button", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Security", exact: true }).click();
     await page.getByLabel("Confirm passphrase", { exact: true }).fill(phrase);
-    const acknowledged = page.waitForResponse(
-      (r) => r.url() === url + "/api/webauthn/configure",
-    );
+    const acknowledged = page.waitForResponse((r) => r.url() === url + "/api/webauthn/configure");
     await page
       .getByRole("button", {
         name: enabled ? "Enable second factor" : "Disable second factor",
@@ -64,16 +53,13 @@ try {
       })
       .click();
     expect((await acknowledged).status()).toBe(200);
-    await expect(
-      page.getByRole("button", { name: "Open vault" }),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open vault" })).toBeVisible();
   };
   await page.goto(url);
   await unlock(false);
   await configure(true);
   expect(
-    (await protocol.send("WebAuthn.getCredentials", { authenticatorId }))
-      .credentials,
+    (await protocol.send("WebAuthn.getCredentials", { authenticatorId })).credentials,
   ).toHaveLength(1);
   const refused = await page.evaluate(async (passphrase) => {
     const { csrf } = await (await fetch("/api/session")).json();
@@ -91,9 +77,7 @@ try {
   await unlock(true);
   await configure(false);
   await unlock(false);
-  const locked = page.waitForResponse(
-    (r) => r.url() === url + "/api/session/lock",
-  );
+  const locked = page.waitForResponse((r) => r.url() === url + "/api/session/lock");
   await page.getByRole("button", { name: "Lock", exact: true }).click();
   expect((await locked).status()).toBe(200);
   console.log(

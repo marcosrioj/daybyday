@@ -1,0 +1,277 @@
+#main {
+  outline: none;
+  min-width: 0;
+}
+.workspace {
+  width: 100%;
+  max-width: 1230px;
+  margin: 0 auto;
+  padding: clamp(36px, 4.6vw, 72px) clamp(32px, 5.1vw, 80px) 92px;
+}
+.page-title,
+.between,
+.bar,
+.copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.page-title {
+  margin-bottom: 34px;
+}
+.page-title p {
+  font-size: 0.98rem;
+}
+
+.bar:not(.flex-wrap) {
+  flex-wrap: nowrap;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 25px;
+}
+.panel + .tabs {
+  margin-top: 24px;
+}
+.tabs button {
+  display: flex;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 1px 13px;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+  font-size: 0.91rem;
+  color: var(--muted);
+}
+.tabs button:enabled:hover,
+.tabs [aria-current] {
+  color: var(--blue);
+  text-decoration: none;
+  background: transparent;
+  border-color: var(--blue);
+}
+
+.stack {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  padding: var(--panel-pad);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 2px 4px rgba(19, 33, 60, 0.02);
+}
+.panel:where(:not(.stack)) > * + * {
+  margin-top: 18px;
+}
+.panel > .row + .row,
+.row + .row {
+  margin-top: 0;
+  border-top: 1px solid var(--line);
+}
+
+.panel-heading {
+  align-items: flex-start;
+}
+.panel-heading > div,
+.between > div:first-child,
+.page-title > div:first-child {
+  flex: 1 1 230px;
+}
+.panel-heading p,
+.panel p {
+  font-size: 0.92rem;
+}
+.panel .row:last-child {
+  padding-bottom: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 15px;
+  padding: 20px 0;
+  font-size: 0.94rem;
+}
+.row > p {
+  font-size: 0.87rem;
+}
+.row .grow {
+  flex: 1 1 180px;
+}
+.row strong {
+  font-size: 0.98rem;
+}
+.row strong + p {
+  font-weight: 520;
+  margin-top: 3px;
+}
+
+.grid {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.wide {
+  grid-column: 1 / -1;
+}
+
+.data {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 17px;
+}
+
+.data dt {
+  font-size: 0.82rem;
+  font-weight: 610;
+}
+.data dd {
+  margin-top: 4px;
+  font-size: 0.93rem;
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
+}
+
+.copy-row {
+  background: var(--soft);
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+
+.timeline {
+  list-style: none;
+  padding: 0;
+}
+.timeline li {
+  position: relative;
+  padding: 0 0 25px 28px;
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 6px;
+  margin: 0;
+}
+.timeline li:last-child {
+  padding-bottom: 0;
+}
+.timeline li::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  position: absolute;
+  left: 0;
+  top: 7px;
+  background: var(--blue);
+}
+.timeline li:not(:last-child)::after {
+  content: "";
+  width: 1px;
+  position: absolute;
+  left: 4px;
+  top: 19px;
+  bottom: -3px;
+  background: var(--line);
+}
+.timeline time {
+  font-size: 0.85rem;
+  padding-top: 2px;
+}
+.timeline p {
+  margin: 4px 0;
+}
+
+.actions,
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.filters > select {
+  flex: 1 1 10rem;
+  width: auto;
+  max-width: 100%;
+}
+.actions > *,
+.row > *,
+.grid > *,
+.between > *,
+.timeline > li > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.summary {
+  white-space: pre-wrap;
+}
+.steps {
+  list-style: decimal;
+}
+.steps li + li {
+  margin-top: 16px;
+}
+.pager {
+  display: flex;
+  justify-content: center;
+  margin-top: 22px;
+}
+@media (max-width: 1080px) {
+  .workspace {
+    padding-inline: 30px;
+  }
+  .tabs {
+    column-gap: 17px;
+  }
+}
+@media (max-width: 860px) {
+  .workspace {
+    padding: 28px 22px 80px;
+  }
+  .page-title {
+    margin-bottom: 24px;
+  }
+  .timeline li {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 620px) {
+  .workspace {
+    padding-inline: 16px;
+  }
+  .tabs button {
+    font-size: 0.84rem;
+    padding: 8px 0;
+  }
+  .tabs {
+    gap: 3px 16px;
+    border: none;
+  }
+  .grid,
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .row {
+    gap: 11px;
+  }
+  .data {
+    grid-template-columns: repeat(auto-fit, minmax(min(137px, 100%), 1fr));
+  }
+}

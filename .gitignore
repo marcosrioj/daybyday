@@ -21,3 +21,6 @@
 *.dump
 .env*
 __pycache__/
+.ruff_cache/
+.venv/
+.tools/

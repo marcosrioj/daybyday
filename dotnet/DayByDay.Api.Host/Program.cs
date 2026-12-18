@@ -1,8 +1,8 @@
-using DayByDay.Api.Mcp;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Extensions;
 using DayByDay.Api.Host.Hubs;
 using DayByDay.Api.Host.Middleware;
+using DayByDay.Api.Mcp;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Tools.Maintenance;
 using DayByDay.Tools.Migration.Runners;
@@ -20,9 +20,13 @@ internal static class Program
             try
             {
                 if (args.Single() == "--migrate")
+                {
                     await DatabaseMigrationRunner.Update(db);
+                }
                 else
+                {
                     await Maintenance.Run(args.Single(), db, machine);
+                }
             }
             catch (Exception error)
             {

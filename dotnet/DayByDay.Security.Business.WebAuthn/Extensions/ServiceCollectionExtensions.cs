@@ -13,7 +13,9 @@ public static class ServiceCollectionExtensions
         services.AddHttpContextAccessor();
         services.AddSingleton<IWebAuthnCeremony, WebAuthnCeremony>();
         services.AddScoped<IWebAuthnService, WebAuthnService>();
-        services.AddMediatR(options => options.RegisterServicesFromAssemblyContaining<WebAuthnGetFactorStatusQueryHandler>());
+        services.AddMediatR(options =>
+            options.RegisterServicesFromAssemblyContaining<WebAuthnGetFactorStatusQueryHandler>()
+        );
         return services;
     }
 }

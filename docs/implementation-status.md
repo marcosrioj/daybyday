@@ -12,17 +12,17 @@ Check the [verification record](verification.md) for actual activation and test 
 
 ## State after the drills
 
-| Stage | Local result | Follow-up |
-|---|---|---|
-| 1 | [References](architecture/reference-map.md), [threat model](security/daybyday-threat-model.md), solution and Compose in place | Run the relevant [local checks](quality/local-verification.md) before publishing changes. |
-| 2 | Native PostgreSQL 19 and TLS on Linux. Verified backup, rotation with rollback and a recovered session in a new database. Docker Desktop for Linux verified rotation and recovery with a relocated encrypted kit. | Repeat on a Mac and a physical USB drive. |
-| 3 | Verified the daily planning workflow, calendar and notes, three templates, persistent execution, proposals and approval. | Extend rules and scheduling according to the [backlog](future/README.md). |
-| 4 | CLI adapters with synthetic contracts, [scoped MCP access](integrations/mcp.md) and optional [Cloudflare Tunnel configuration](integrations/cloudflare-tunnel.md). No external provider or public route enabled. | Check client compatibility, account linking from the web interface and consent with authorized test accounts. |
-| 5 | Build, local tests, visual validation and [evidence matrix](verification.md). | Validate the Compose workflow on a test workstation before entering personal content. |
+| Stage | Local result                                                                                                                                                                                                      | Follow-up                                                                                                     |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 1     | [References](architecture/reference-map.md), [threat model](security/daybyday-threat-model.md), solution and Compose in place                                                                                     | Run the relevant [local checks](quality/local-verification.md) before publishing changes.                     |
+| 2     | Native PostgreSQL 19 and TLS on Linux. Verified backup, rotation with rollback and a recovered session in a new database. Docker Desktop for Linux verified rotation and recovery with a relocated encrypted kit. | Repeat on a Mac and a physical USB drive.                                                                     |
+| 3     | Verified the daily planning workflow, calendar and notes, three templates, persistent execution, proposals and approval.                                                                                          | Extend rules and scheduling according to the [backlog](future/README.md).                                     |
+| 4     | CLI adapters with synthetic contracts, [scoped MCP access](integrations/mcp.md) and optional [Cloudflare Tunnel configuration](integrations/cloudflare-tunnel.md). No external provider or public route enabled.  | Check client compatibility, account linking from the web interface and consent with authorized test accounts. |
+| 5     | Build, local tests, visual validation and [evidence matrix](verification.md).                                                                                                                                     | Validate the Compose workflow on a test workstation before entering personal content.                         |
 
 ## English interface and content
 
-The web interface uses Canadian English and keeps the selected time zone. New routine templates, generated summaries, prompts and CLI examples are in English. An upgrade preserves user content, saved routine names and historical summaries in their original language. The CLI now requires `RENEW` for TLS renewal and `YES` for the OneDrive and ChatGPT confirmations that request it.
+The [web interface](frontend/README.md#workspace-and-themes) uses Canadian English and remembers the time zone and appearance. The default follows the system theme. A compact menu keeps search, notifications and locking available on smaller screens. New routine templates, generated summaries, prompts and CLI examples are in English. An upgrade preserves user content, saved routine names and historical summaries in their original language. The CLI now requires `RENEW` for TLS renewal and `YES` for the OneDrive and ChatGPT confirmations that request it.
 
 ## Backend compatibility
 
@@ -45,7 +45,6 @@ dotnet tool restore
 dotnet restore --locked-mode -m:1
 dotnet build -c Release --no-restore -m:1 -p:UseSharedCompilation=false --disable-build-servers
 dotnet test -c Release --no-build -m:1
-dotnet format DayByDay.slnx --verify-no-changes --no-restore
 ./ef migrations-check Planning
 ./ef migrations-check Security
 ./ef migrations-check Automation
@@ -53,6 +52,7 @@ dotnet format DayByDay.slnx --verify-no-changes --no-restore
 python3 -B devops/local/docker/test_ops.py
 python3 tests/docs.py
 (cd apps/web && npm ci --strict-peer-deps && npm run lint && npm run typecheck && npm run locales:check && npm test && npm run build)
+./format --check
 ```
 
 The browser drill used temporary NSS and Playwright dependencies. The [execution guide](execution-guide.md) covers a clean development machine.

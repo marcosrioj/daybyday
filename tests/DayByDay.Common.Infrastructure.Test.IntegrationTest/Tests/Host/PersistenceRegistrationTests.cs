@@ -19,17 +19,28 @@ public sealed class PersistenceRegistrationTests
         var services = new ServiceCollection();
         services.AddSingleton(_ => NpgsqlDataSource.Create("Host=localhost;Database=registration"));
         if (planningFirst)
+        {
             services.AddPlanningPersistence().AddAutomationPersistence();
+        }
         else
+        {
             services.AddAutomationPersistence().AddPlanningPersistence();
+        }
+
         Assert.Single(services, registration => registration.ServiceType == typeof(NpgsqlConnection));
         await using var provider = services.BuildServiceProvider(validateScopes: true);
         await using var first = provider.CreateAsyncScope();
         await using var second = provider.CreateAsyncScope();
 
         var connection = first.ServiceProvider.GetRequiredService<NpgsqlConnection>();
-        Assert.Same(connection, first.ServiceProvider.GetRequiredService<AutomationDbContext>().Database.GetDbConnection());
-        Assert.Same(connection, first.ServiceProvider.GetRequiredService<PlanningDbContext>().Database.GetDbConnection());
+        Assert.Same(
+            connection,
+            first.ServiceProvider.GetRequiredService<AutomationDbContext>().Database.GetDbConnection()
+        );
+        Assert.Same(
+            connection,
+            first.ServiceProvider.GetRequiredService<PlanningDbContext>().Database.GetDbConnection()
+        );
         Assert.NotSame(connection, second.ServiceProvider.GetRequiredService<NpgsqlConnection>());
     }
 }

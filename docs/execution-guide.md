@@ -6,16 +6,16 @@ Complete the reading order in [AGENTS.md](../AGENTS.md) before starting. Use a d
 
 Use every row that applies. Read the linked guides before editing that part of the system.
 
-| Workstream | Read first | Verify |
-|---|---|---|
-| Behaviour or ownership | [Daily workflow](business/README.md), [architecture](architecture/README.md), [change playbook](behavior-change-playbook.md) | Current behaviour, affected callers, compatibility and failure cases |
-| .NET API or background work | [Backend](backend/README.md), [patterns](backend/patterns.md), [OpenAPI](backend/openapi.json) | Locked build, xUnit, HTTP, concurrency and cancellation |
-| Solution layout, data model, migrations or tooling | [Migration tool](backend/tools/migration-tool.md), [recovery](operations/recovery.md), [keys](security/README.md) | Project and namespace alignment, model drift in all four contexts, generated SQL, deployment grants, fresh install, upgrade, repeat run and restore |
-| Frontend | [Frontend conventions](frontend/README.md), [visual review](frontend/visual.md), [API contracts](backend/README.md) | Lint, types, English locale, Vitest, build, Playwright and affected live flows |
-| Authentication or data protection | [Threat model](security/daybyday-threat-model.md), [security](security/README.md), [WebAuthn](security/webauthn.md) | Rejection paths, session isolation, secret handling and recovery |
-| Docker, installation or backup | [Operations](operations/README.md), [recovery](operations/recovery.md), [local verification](quality/local-verification.md) | Python tests, disposable native and Compose drills |
-| Providers or MCP | [Integration guides in the index](README.md), [MCP](integrations/mcp.md), [optional Cloudflare Tunnel](integrations/cloudflare-tunnel.md), [security](security/README.md) | Provider-specific synthetic tests, consent, scoped discovery and calls, concurrent key changes, route isolation, vault locking and revocation |
-| Documentation or review | [References](architecture/reference-map.md), [status](implementation-status.md), [verification](verification.md), [remaining work](future/README.md) | Commands, file and heading links, English, claims and limitations |
+| Workstream                                         | Read first                                                                                                                                                                | Verify                                                                                                                                              |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Behaviour or ownership                             | [Daily workflow](business/README.md), [architecture](architecture/README.md), [change playbook](behavior-change-playbook.md)                                              | Current behaviour, affected callers, compatibility and failure cases                                                                                |
+| .NET API or background work                        | [Backend](backend/README.md), [patterns](backend/patterns.md), [OpenAPI](backend/openapi.json)                                                                            | Locked build, xUnit, HTTP, concurrency and cancellation                                                                                             |
+| Solution layout, data model, migrations or tooling | [Migration tool](backend/tools/migration-tool.md), [recovery](operations/recovery.md), [keys](security/README.md)                                                         | Project and namespace alignment, model drift in all four contexts, generated SQL, deployment grants, fresh install, upgrade, repeat run and restore |
+| Frontend                                           | [Frontend conventions](frontend/README.md), [visual review](frontend/visual.md), [API contracts](backend/README.md)                                                       | Lint, types, English locale, Vitest, build, Playwright and affected live flows                                                                      |
+| Authentication or data protection                  | [Threat model](security/daybyday-threat-model.md), [security](security/README.md), [WebAuthn](security/webauthn.md)                                                       | Rejection paths, session isolation, secret handling and recovery                                                                                    |
+| Docker, installation or backup                     | [Operations](operations/README.md), [recovery](operations/recovery.md), [local verification](quality/local-verification.md)                                               | Python tests, disposable native and Compose drills                                                                                                  |
+| Providers or MCP                                   | [Integration guides in the index](README.md), [MCP](integrations/mcp.md), [optional Cloudflare Tunnel](integrations/cloudflare-tunnel.md), [security](security/README.md) | Provider-specific synthetic tests, consent, scoped discovery and calls, concurrent key changes, route isolation, vault locking and revocation       |
+| Documentation or review                            | [References](architecture/reference-map.md), [status](implementation-status.md), [verification](verification.md), [remaining work](future/README.md)                      | Commands, file and heading links, English, claims and limitations                                                                                   |
 
 ## Documentation standard
 
@@ -27,7 +27,7 @@ Use every row that applies. Read the linked guides before editing that part of t
 
 ## Local checks
 
-Run all checks on a local development machine. Use the SDK pinned by `global.json`, Node 24.15.0, Python 3.10+ with [`cryptography`](operations/README.md#host-packages-and-docker-access) and the checked-in locks. The first restore needs network access.
+Run all checks on a local development machine. Use the SDK pinned by `global.json`, Node 24.15.0, Python 3.10+ with [`cryptography`](operations/README.md#host-packages-and-docker-access) and the checked-in locks. Install Ruff as described in the [formatting guide](quality/local-verification.md#formatting). The first restore needs network access.
 
 ```sh
 git status -sb
@@ -35,7 +35,6 @@ dotnet tool restore
 dotnet restore DayByDay.slnx --locked-mode
 dotnet build DayByDay.slnx -c Release --no-restore
 dotnet test DayByDay.slnx -c Release --no-build
-dotnet format DayByDay.slnx --verify-no-changes --no-restore
 ./ef migrations-check Planning
 ./ef migrations-check Security
 ./ef migrations-check Automation
@@ -54,6 +53,7 @@ npm run build
 npx --no-install playwright install chromium firefox webkit
 npm run e2e
 cd ../..
+./format --check
 git diff --check
 ```
 

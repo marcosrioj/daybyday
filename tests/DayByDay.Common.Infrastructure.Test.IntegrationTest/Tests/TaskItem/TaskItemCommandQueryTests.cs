@@ -2,11 +2,11 @@ using System.Data;
 using System.Security.Cryptography;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Planning.Dtos.TaskItem;
+using DayByDay.Planning.Business.TaskItem.Abstractions;
+using DayByDay.Planning.Business.TaskItem.Extensions;
 using DayByDay.Planning.Common.Domain.Models;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.Entities;
-using DayByDay.Planning.Business.TaskItem.Abstractions;
-using DayByDay.Planning.Business.TaskItem.Extensions;
 using DayByDay.Security.Common.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,7 +21,9 @@ public sealed class TaskItemCommandQueryTests
         new ServiceCollection()
             .AddSingleton(TimeProvider.System)
             .AddSingleton<Vault>()
-            .AddSingleton(_ => NpgsqlDataSource.Create("Host=127.0.0.1;Port=1;Database=fixture;Username=fixture"))
+            .AddSingleton(_ =>
+                NpgsqlDataSource.Create("Host=127.0.0.1;Port=1;Database=fixture;Username=fixture")
+            )
             .AddTaskItemBusiness()
             .BuildServiceProvider(validateScopes: true);
 
@@ -35,9 +37,11 @@ public sealed class TaskItemCommandQueryTests
         var id = Guid.NewGuid();
 
         var create = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            service.Create(new TaskItemCreateRequestDto(id, "test", Version: 1), default));
+            service.Create(new TaskItemCreateRequestDto(id, "test", Version: 1), default)
+        );
         var update = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            service.Update(id, new TaskItemUpdateRequestDto(Guid.NewGuid(), "test", Version: 1), default));
+            service.Update(id, new TaskItemUpdateRequestDto(Guid.NewGuid(), "test", Version: 1), default)
+        );
         var list = await Assert.ThrowsAsync<ApiErrorException>(() => service.List(0, 201, default));
 
         Assert.Equal("invalid_item", create.Message);
@@ -53,8 +57,17 @@ public sealed class TaskItemCommandQueryTests
         await using var provider = BuildProvider();
         await using var scope = provider.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PlanningDbContext>();
-        Assert.Same(scope.ServiceProvider.GetRequiredService<NpgsqlConnection>(), db.Database.GetDbConnection());
-        var item = new Item { Id = Guid.NewGuid(), Version = 1, Payload = new byte[64], CreatedUtc = DateTimeOffset.UnixEpoch };
+        Assert.Same(
+            scope.ServiceProvider.GetRequiredService<NpgsqlConnection>(),
+            db.Database.GetDbConnection()
+        );
+        var item = new Item
+        {
+            Id = Guid.NewGuid(),
+            Version = 1,
+            Payload = new byte[64],
+            CreatedUtc = DateTimeOffset.UnixEpoch,
+        };
         db.Attach(item);
         item.Version++;
 
@@ -67,9 +80,22 @@ public sealed class TaskItemCommandQueryTests
     {
         using var vault = new Vault(TimeProvider.System);
         vault.Start(RandomNumberGenerator.GetBytes(32), 5);
-        var original = new TaskItemDto(Guid.NewGuid(), "test", "description", "list", "tags", 3,
-            new DateOnly(2026, 1, 16), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddHours(1),
-            "event", "weekly", true, true, 4);
+        var original = new TaskItemDto(
+            Guid.NewGuid(),
+            "test",
+            "description",
+            "list",
+            "tags",
+            3,
+            new DateOnly(2026, 1, 16),
+            DateTimeOffset.UnixEpoch,
+            DateTimeOffset.UnixEpoch.AddHours(1),
+            "event",
+            "weekly",
+            true,
+            true,
+            4
+        );
         var purpose = $"item/{original.Id}/{original.Version}";
 
         var content = vault.Decrypt<TaskItemContent>(purpose, vault.Encrypt(purpose, original));

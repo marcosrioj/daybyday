@@ -1,4 +1,5 @@
 """Local backup, restore and database permission utilities."""
+
 import base64
 import contextlib
 import datetime as dt
@@ -20,8 +21,10 @@ CONFIG = Path(os.getenv("DAY_CONFIG", "/run/day"))
 KIT = Path(os.getenv("DAY_KIT", "/kit"))
 SCHEMAS = ("security", "planning", "automation", "operations")
 TRANSIENT = ("planning.outbox", "security.mcp_grants", "operations.locks", "operations.backups")
-EXCLUDE = (*TRANSIENT, *(f"{schema}.{table}" for schema in SCHEMAS
-                         for table in ("migrations", "ef_migrations")))
+EXCLUDE = (
+    *TRANSIENT,
+    *(f"{schema}.{table}" for schema in SCHEMAS for table in ("migrations", "ef_migrations")),
+)
 MIGRATIONS = {name: 1 for name in SCHEMAS}
 
 
@@ -43,8 +46,9 @@ def regular(path):
 
 
 def run(*argv, data=None):
-    return sp.run(argv, input=data, stdout=sp.PIPE, stderr=sp.DEVNULL,
-                  check=True, timeout=60).stdout.strip()
+    return sp.run(
+        argv, input=data, stdout=sp.PIPE, stderr=sp.DEVNULL, check=True, timeout=60
+    ).stdout.strip()
 
 
 def sql(query):
@@ -74,20 +78,22 @@ def database():
 
 
 def pipe(source, sink, *, stdin=sp.DEVNULL, stdout=sp.DEVNULL):
-    # Closing parent's stream reference lets SIGPIPE reach the producer.
-    with sp.Popen(source, stdin=stdin, stdout=sp.PIPE, stderr=sp.DEVNULL) as a:
+    with sp.Popen(source, stdin=stdin, stdout=sp.PIPE, stderr=sp.DEVNULL) as producer:
         try:
-            with sp.Popen(sink, stdin=a.stdout, stdout=stdout, stderr=sp.DEVNULL) as b:
-                a.stdout.close()
+            with sp.Popen(
+                sink, stdin=producer.stdout, stdout=stdout, stderr=sp.DEVNULL
+            ) as consumer:
+                # Close the parent's reference so SIGPIPE reaches the producer.
+                producer.stdout.close()
                 try:
-                    result = b.wait(1800)
+                    exit_code = consumer.wait(1800)
                 finally:
-                    if b.poll() is None:
-                        b.kill()
-            require(a.wait(60) == 0 and result == 0)
+                    if consumer.poll() is None:
+                        consumer.kill()
+            require(producer.wait(60) == 0 and exit_code == 0)
         finally:
-            if a.poll() is None:
-                a.kill()
+            if producer.poll() is None:
+                producer.kill()
 
 
 def digest(stream):
@@ -103,8 +109,7 @@ def verify_signature(payload, signature, public):
     with tempfile.NamedTemporaryFile() as file:
         file.write(signature)
         file.flush()
-        run("openssl", "dgst", "-sha256", "-verify", public,
-            "-signature", file.name, data=payload)
+        run("openssl", "dgst", "-sha256", "-verify", public, "-signature", file.name, data=payload)
 
 
 def publish(temp, final):
@@ -122,6 +127,47 @@ def utc():
     return dt.datetime.now(dt.timezone.utc)
 
 
+def dump_encrypted(output, recipient):
+    dump = [
+        "pg_dump",
+        "-w",
+        "-Fc",
+        "--data-only",
+        "--no-owner",
+        "--no-privileges",
+        "--no-large-objects",
+        *(f"--schema={name}" for name in SCHEMAS),
+        *(f"--exclude-table-data={name}" for name in EXCLUDE),
+    ]
+    pipe(dump, ["age", "-r", recipient.decode()], stdout=output)
+    output.flush()
+    os.fsync(output.fileno())
+    return os.fstat(output.fileno()).st_size
+
+
+def write_signed_manifest(path, payload):
+    # ECDSA signatures are binary. Do not strip bytes from them.
+    signature = sp.run(
+        ["openssl", "dgst", "-sha256", "-sign", CONFIG / "sign.pem"],
+        input=payload,
+        stdout=sp.PIPE,
+        stderr=sp.DEVNULL,
+        check=True,
+        timeout=10,
+    ).stdout
+    verify_signature(payload, signature, CONFIG / "verify.pem")
+    with path.open("x") as output:
+        json.dump(
+            {
+                "payload": base64.b64encode(payload).decode(),
+                "signature": base64.b64encode(signature).decode(),
+            },
+            output,
+        )
+        output.flush()
+        os.fsync(output.fileno())
+
+
 def create(identifier):
     major = versions()
     require(sql("select count(*) from security.owner") == "1")
@@ -129,38 +175,30 @@ def create(identifier):
     key_id = sha(recipient)
     require(key_id == os.environ["DAY_RECIPIENT_ID"])
     require(shutil.disk_usage(ROOT).free > 64 * 1024**2)
-    file = ROOT / f".{identifier}.partial"
+    archive = ROOT / f".{identifier}.partial"
     metadata = ROOT / f".{identifier}.signing"
     try:
-        with file.open("xb+") as output:
-            dump = ["pg_dump", "-w", "-Fc", "--data-only", "--no-owner",
-                    "--no-privileges", "--no-large-objects",
-                    *(f"--schema={name}" for name in SCHEMAS),
-                    *(f"--exclude-table-data={name}" for name in EXCLUDE)]
-            pipe(dump, ["age", "-r", recipient.decode()], stdout=output)
-            output.flush()
-            os.fsync(output.fileno())
-            size = os.fstat(output.fileno()).st_size
+        with archive.open("xb+") as output:
+            size = dump_encrypted(output, recipient)
             require(size > 128 and versions() == major)
-            payload = json.dumps(dict(id=identifier, format=1, sha256=digest(output),
-                                      size=size, createdUtc=utc().isoformat(),
-                                      postgres=major, migrations=MIGRATIONS,
-                                      keyId=key_id), separators=(",", ":")).encode()
-        # ECDSA signatures are binary. Do not strip bytes from them.
-        signature = sp.run(["openssl", "dgst", "-sha256", "-sign", CONFIG / "sign.pem"],
-                           input=payload, stdout=sp.PIPE, stderr=sp.DEVNULL,
-                           check=True, timeout=10).stdout
-        verify_signature(payload, signature, CONFIG / "verify.pem")
-        with metadata.open("x") as manifest:
-            json.dump(dict(payload=base64.b64encode(payload).decode(),
-                           signature=base64.b64encode(signature).decode()), manifest)
-            manifest.flush()
-            os.fsync(manifest.fileno())
-        publish(file, ROOT / f"{identifier}.age")
+            record = {
+                "id": identifier,
+                "format": 1,
+                "sha256": digest(output),
+                "size": size,
+                "createdUtc": utc().isoformat(),
+                "postgres": major,
+                "migrations": MIGRATIONS,
+                "keyId": key_id,
+            }
+        payload = json.dumps(record, separators=(",", ":")).encode()
+        write_signed_manifest(metadata, payload)
+        # Readers only accept a backup after the manifest appears.
+        publish(archive, ROOT / f"{identifier}.age")
         publish(metadata, ROOT / f"{identifier}.json")
         return size
     finally:
-        file.unlink(missing_ok=True)
+        archive.unlink(missing_ok=True)
         metadata.unlink(missing_ok=True)
 
 
@@ -179,37 +217,58 @@ def manifest(identifier, trust):
     signature = base64.b64decode(record["signature"], validate=True)
     verify_signature(payload, signature, trust / "verify.pem")
     data = json.loads(payload, object_pairs_hook=unique_object)
-    require(set(data) == {"id", "format", "sha256", "size", "createdUtc",
-                          "postgres", "migrations", "keyId"})
+    require(
+        set(data)
+        == {"id", "format", "sha256", "size", "createdUtc", "postgres", "migrations", "keyId"}
+    )
     require(data["id"] == identifier and data["format"] == 1)
     require(data["migrations"] == MIGRATIONS and data["size"] > 128)
     require(dt.datetime.fromisoformat(data["createdUtc"]).utcoffset() == dt.timedelta())
     return data
 
 
+def restore_archive(source, data):
+    # Freeze verified ciphertext, including against in-place changes.
+    with tempfile.TemporaryFile() as copy:
+        shutil.copyfileobj(source, copy)
+        require(digest(copy) == data["sha256"] and versions() == data["postgres"])
+        require(sql("select count(*) from security.owner") == "0")
+        pipe(
+            ["age", "-d", "-i", KIT / "identity"],
+            [
+                "pg_restore",
+                "-w",
+                "--exit-on-error",
+                "--single-transaction",
+                "--data-only",
+                "--no-owner",
+                "--no-privileges",
+                "--dbname",
+                os.environ["PGDATABASE"],
+            ],
+            stdin=copy,
+        )
+        require(versions() == data["postgres"])
+        require(sql("select count(*) from pg_constraint where not convalidated") == "0")
+        require(sql("select count(*) from security.owner") == "1")
+        for table in TRANSIENT:
+            require(sql(f"select count(*) from {table}") == "0")
+        print("planning.items", sql("select count(*) from planning.items"))
+
+
 def checked(identifier, restore=False):
     trust = KIT if restore else CONFIG
     data = manifest(identifier, trust)
-    expected = sha(run("age-keygen", "-y", KIT / "identity")) if restore else os.environ["DAY_RECIPIENT_ID"]
+    expected = (
+        sha(run("age-keygen", "-y", KIT / "identity"))
+        if restore
+        else os.environ["DAY_RECIPIENT_ID"]
+    )
     require(expected == data["keyId"])
     with regular(ROOT / f"{identifier}.age") as source:
         require(os.fstat(source.fileno()).st_size == data["size"])
         if restore:
-            # Freeze verified ciphertext, including against in-place changes.
-            with tempfile.TemporaryFile() as copy:
-                shutil.copyfileobj(source, copy)
-                require(digest(copy) == data["sha256"] and versions() == data["postgres"])
-                require(sql("select count(*) from security.owner") == "0")
-                pipe(["age", "-d", "-i", KIT / "identity"],
-                     ["pg_restore", "-w", "--exit-on-error", "--single-transaction",
-                      "--data-only", "--no-owner", "--no-privileges",
-                      "--dbname", os.environ["PGDATABASE"]], stdin=copy)
-                require(versions() == data["postgres"])
-                require(sql("select count(*) from pg_constraint where not convalidated") == "0")
-                require(sql("select count(*) from security.owner") == "1")
-                for table in TRANSIENT:
-                    require(sql(f"select count(*) from {table}") == "0")
-                print("planning.items", sql("select count(*) from planning.items"))
+            restore_archive(source, data)
         else:
             require(digest(source) == data["sha256"])
     return data["size"]
@@ -217,8 +276,11 @@ def checked(identifier, restore=False):
 
 @contextlib.contextmanager
 def exclusive(wait=False):
-    fd = os.open(ROOT / ".lock", os.O_APPEND | os.O_CREAT | os.O_WRONLY |
-                 os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    fd = os.open(
+        ROOT / ".lock",
+        os.O_APPEND | os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+        0o600,
+    )
     with os.fdopen(fd, "a") as lock:
         require(stat.S_ISREG(os.fstat(fd).st_mode))
         fcntl.flock(lock, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -270,8 +332,10 @@ def retained(entries, now, proven, days=7, weeks=4, months=6):
         require(stamp <= now)
         if stamp >= now - dt.timedelta(days=days):
             keep.add(identifier)
-        for key, limit, buckets in ((stamp.isocalendar()[:2], weeks, week_buckets),
-                                     ((stamp.year, stamp.month), months, month_buckets)):
+        for key, limit, buckets in (
+            (stamp.isocalendar()[:2], weeks, week_buckets),
+            ((stamp.year, stamp.month), months, month_buckets),
+        ):
             if len(buckets) < limit and key not in buckets:
                 keep.add(identifier)
                 buckets.add(key)
@@ -309,19 +373,25 @@ def main(argv):
                     print("backup_failed", flush=True)
                 time.sleep(10)
         elif cmd == "status":
-            print(sql("""select id,requested_utc,status,size_bytes from operations.backups
-                         order by requested_utc desc,id limit 5"""))
+            print(
+                sql("""select id,requested_utc,status,size_bytes from operations.backups
+                         order by requested_utc desc,id limit 5""")
+            )
         elif cmd == "fresh":
             # Offline maintenance must use the exact backup taken after shutdown.
             with exclusive(wait=True):
-                value = sql("insert into operations.backups(id,status) values(gen_random_uuid(),'running') returning id")
+                value = sql(
+                    "insert into operations.backups(id,status) values(gen_random_uuid(),'running') returning id"
+                )
                 identifier = str(uuid.UUID(value))
                 process(identifier, True)
                 print(identifier)
         elif cmd == "request":
             # An empty result tells the CLI that the owner has not created the vault yet.
-            print(sql("""insert into operations.backups(id) select gen_random_uuid()
-                         where exists(select from security.owner) returning id"""))
+            print(
+                sql("""insert into operations.backups(id) select gen_random_uuid()
+                         where exists(select from security.owner) returning id""")
+            )
         elif cmd == "lock":
             sql("insert into operations.locks default values")
         elif cmd == "tick":

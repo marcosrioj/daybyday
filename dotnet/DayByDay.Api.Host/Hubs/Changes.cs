@@ -1,6 +1,6 @@
+using DayByDay.Models.Security.Constants;
 using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.SignalR;
-using DayByDay.Models.Security.Constants;
 
 namespace DayByDay.Api.Host.Hubs;
 

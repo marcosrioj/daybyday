@@ -7,7 +7,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure;
 namespace DayByDay.Planning.Common.Persistence.DbContext;
 
 public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> options)
-    : ModuleDbContext(options, "planning"), IModuleContext<PlanningDbContext>
+    : ModuleDbContext(options, "planning"),
+        IModuleContext<PlanningDbContext>
 {
     public static PlanningDbContext FromOptions(DbContextOptions<PlanningDbContext> options) => new(options);
 
@@ -30,7 +31,10 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default
+    )
     {
         PrepareChanges();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
@@ -38,12 +42,15 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
 
     private void PrepareChanges()
     {
-        var entries = ChangeTracker.Entries<Item>()
+        var entries = ChangeTracker
+            .Entries<Item>()
             .Where(entry => entry.State is EntityState.Added or EntityState.Modified)
             .ToArray();
         TaskItemSaveRules.Validate(entries, ChangeTracker);
 
         foreach (var entry in entries)
+        {
             Outbox.Add(new Change { Id = Guid.NewGuid(), ItemId = entry.Entity.Id });
+        }
     }
 }

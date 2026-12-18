@@ -10,8 +10,10 @@ public sealed class VaultTests
     private sealed class Clock : TimeProvider
     {
         public DateTimeOffset Now = DateTimeOffset.UnixEpoch;
+
         public override DateTimeOffset GetUtcNow() => Now;
     }
+
     [Fact]
     public void OnlyHumanActivityRenewsIdleAndAbsoluteDeadlineWins()
     {
@@ -35,6 +37,7 @@ public sealed class VaultTests
         clock.Now = clock.Now.AddMinutes(4);
         Assert.False(vault.Active);
     }
+
     [Fact]
     public void CipherBindsPurposeRecordAndRevision()
     {
@@ -44,7 +47,10 @@ public sealed class VaultTests
         var bytes = vault.Encrypt("item/X/1", "private");
         Assert.NotEqual(bytes, vault.Encrypt("item/X/1", "private"));
         foreach (var purpose in new[] { "item/Y/1", "item/X/2", "history/X/1" })
+        {
             Assert.ThrowsAny<CryptographicException>(() => vault.Decrypt<string>(purpose, bytes));
+        }
+
         bytes[^1] ^= 1;
         Assert.ThrowsAny<CryptographicException>(() => vault.Decrypt<string>("item/X/1", bytes));
         vault.Lock();
