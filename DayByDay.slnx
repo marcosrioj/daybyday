@@ -31,8 +31,17 @@
   <Folder Name="/Common/Infrastructure/Test/IntegrationTest/">
     <Project Path="tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/DayByDay.Common.Infrastructure.Test.IntegrationTest.csproj" />
   </Folder>
+  <Folder Name="/Knowledge/" />
+  <Folder Name="/Knowledge/Business/">
+    <Project Path="dotnet/DayByDay.Knowledge.Business.Question/DayByDay.Knowledge.Business.Question.csproj" />
+  </Folder>
+  <Folder Name="/Knowledge/Common/" />
+  <Folder Name="/Knowledge/Common/Persistence/">
+    <Project Path="dotnet/DayByDay.Knowledge.Common.Persistence/DayByDay.Knowledge.Common.Persistence.csproj" />
+  </Folder>
   <Folder Name="/Models/">
     <Project Path="dotnet/DayByDay.Models.Automation/DayByDay.Models.Automation.csproj" />
+    <Project Path="dotnet/DayByDay.Models.Knowledge/DayByDay.Models.Knowledge.csproj" />
     <Project Path="dotnet/DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />
     <Project Path="dotnet/DayByDay.Models.Security/DayByDay.Models.Security.csproj" />
   </Folder>

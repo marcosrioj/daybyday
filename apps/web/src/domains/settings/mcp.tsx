@@ -9,6 +9,8 @@ import { CopyRow } from "../../shared/ui/copy-row";
 const permissions = new Map([
   ["planning:read", "Read Google tasks and events"],
   ["planning:write", "Create, edit and delete Google tasks and events"],
+  ["knowledge:read", "Read questions, answers and tags for decisions"],
+  ["knowledge:write", "Create, edit and delete questions and answers"],
   ["activity:read", "Read the activity log"],
   ["activity:write", "Add details to logged interactions"],
   ["automation:read", "Read routines, previews and runs"],

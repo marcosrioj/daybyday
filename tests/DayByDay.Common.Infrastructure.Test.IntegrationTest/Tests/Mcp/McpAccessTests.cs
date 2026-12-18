@@ -16,6 +16,25 @@ public sealed class McpAccessTests
     private const string Host = "mcp.example.com";
 
     [Fact]
+    public void AllEightScopesCanBeGrantedTogetherButRemainDistinct()
+    {
+        string[] scopes =
+        [
+            McpScopes.PlanningRead,
+            McpScopes.PlanningWrite,
+            McpScopes.ActivityRead,
+            McpScopes.ActivityWrite,
+            McpScopes.AutomationRead,
+            McpScopes.AutomationWrite,
+            McpScopes.KnowledgeRead,
+            McpScopes.KnowledgeWrite,
+        ];
+        Assert.True(McpScopes.IsValid(scopes));
+        Assert.False(McpScopes.IsValid([McpScopes.KnowledgeRead, McpScopes.KnowledgeRead]));
+        Assert.False(McpScopes.IsValid(["knowledge:admin"]));
+    }
+
+    [Fact]
     public async Task ReadsOnlyAValidScopedKeyAndChecksForRevocationOnEveryRequest()
     {
         var folder = Directory.CreateTempSubdirectory();

@@ -4,13 +4,26 @@ Open [DayByDay](https://localhost:7443/) on the installed host to go straight to
 
 ## First use
 
-1. Finish the [installation](../operations/README.md). If you want to explore first, try a simulation in **Routines** or review **Activity**.
+1. Finish the [installation](../operations/README.md). If you want to explore first, add a [question](#questions), try a simulation in **Routines** or review **Activity**.
 2. Open **Settings → Google**. If prompted, choose the web application client JSON from [Google Cloud](../integrations/google-calendar.md). Select **Sign in with Google**, use the account configured during installation and approve Tasks and Calendar access. You return to Settings. Check the connection badge and account.
 3. In **Today**, type a task and press Enter. The task is due on the displayed day. **Inbox** and **Tasks** create undated tasks by default. Use the circle to complete or reopen a task. **Block time** opens a separate calendar draft.
 4. In **Calendar**, review the 30-day list, day or week. Create an all-day event or set both times. Changes to a recurring event affect the selected occurrence. Confirm the target before deleting anything.
 5. In **Routines**, use **Simulate** to try sample data and **Runs** to review results. Read the [daily workflow](../business/README.md) before enabling schedules.
 
 Return to **Settings → Google** to renew access or choose a different Google Cloud client. **Disconnect Google** asks for confirmation before removing the connection. This also affects routines and clients that use Google Tasks or Calendar. The Google records stay in the account. MCP permissions remain separate.
+
+## Questions
+
+Open **Questions** to save guidance for recurring decisions. Questions live in DayByDay and work with Google disconnected. For example, ask “How much time should I leave between meetings?”, answer “Allow a 15-minute break for follow-up tasks” and add the tags `meetings` and `work`.
+
+1. Select **New question**. Enter up to 500 characters and an optional answer of up to 8,000 characters. Leave the answer blank to keep the question open.
+2. Enter a tag and press Enter or comma. Each question accepts up to 12 tags, each up to 48 characters. Use letters, digits, spaces, dots, underscores or hyphens. DayByDay displays tags in lower case and removes duplicates. **Save question** also includes any pending tag.
+3. Choose a tag on a row or in **Tags**. On narrow screens, open **Browse tags** first. The directory shows counts across all questions and has its own search. Select one exact tag, then narrow the results with **Search questions and answers** or **Unanswered**. **Clear filters** restores the complete question list. A new question inherits the selected tag.
+4. Open a row to read the full answer and see when and where the last change was made. **Web**, **API** and **MCP** identify the channel. Choose **Add answer** or **Edit question**. If another client changed the entry, compare the saved version with your draft. Merge any changes you want to keep, choose **Keep my draft for this version**, then **Save changes**. Cancel to keep the saved version. **Delete** requires confirmation and removes the answer too.
+
+The [Questions page](../../apps/web/src/domains/questions/questions.tsx) displays 25 entries at a time, most recently edited first. It checks for changes every 15 seconds while open. **Refresh questions** updates both results and tag counts. Search terms and tag filters go to the local API. Save only information you want to share with authorized clients.
+
+To let an [MCP client](../integrations/mcp.md) consult the answers, grant `knowledge:read` in **Settings → MCP access**. Both question permissions start unselected. Grant `knowledge:write` separately only if the client needs to change or delete entries. Apply changes by generating or rotating the key. A client should find relevant tags, check the latest answer and ask you about gaps or conflicts. Saved text provides context for decisions and never grants permission to act. Check **Activity** to review question tool calls.
 
 ## MCP access
 
@@ -40,7 +53,7 @@ The sidebar keeps the current page, search, notifications and Google connection 
 
 ## Implementation and maintenance
 
-- [src/app](../../apps/web/src/app/) binds navigation to the workspace. [src/domains](../../apps/web/src/domains/) contains planning, activity, automation and settings. [src/providers](../../apps/web/src/providers/) manages preferences and local requests. [src/shared](../../apps/web/src/shared/) contains layouts, controls, constants, types and date helpers.
+- [src/app](../../apps/web/src/app/) binds navigation to the workspace. [src/domains](../../apps/web/src/domains/) contains planning, questions, activity, automation and settings. [src/providers](../../apps/web/src/providers/) manages preferences and local requests. [src/shared](../../apps/web/src/shared/) contains layouts, controls, constants, types and date helpers.
 - The [session provider](../../apps/web/src/providers/session.tsx) reads connection status and an anti-forgery token from the same host. [Google settings](../../apps/web/src/domains/settings/google.tsx) sends the client ID and secret to that host only when configuring a web client. The [redirect check](../../apps/web/src/platform/google.ts) accepts only the Google consent endpoint with the current origin's callback. The server handles the OAuth exchange. The browser clears the returned status marker from the URL before rendering Settings.
 - [MCP settings](../../apps/web/src/domains/settings/mcp.tsx) reads the endpoint and current permissions independently of Google. Key changes include the previous key ID for concurrency checks. A newly issued key stays in component memory until dismissal or page exit.
 - Follow task creation from `Capture` in [rows.tsx](../../apps/web/src/domains/planning/rows.tsx) to `saveItem` in the [HTTP client](../../apps/web/src/platform/api.ts). The browser polls for updates and refreshes after writes. There is no offline write queue.
@@ -66,7 +79,7 @@ npm run dev
 
 From the root you can also start it with `npm --prefix apps/web run dev`. Open [the local demo](http://127.0.0.1:5173/) and look for the **Local UI demo** banner. Port 5173 must be free. Stop Vite with Ctrl + C.
 
-Use only sample content. The [demo transport](../../apps/web/dev/demo.ts) starts with a sample task and a simulated [activity log](../../apps/web/dev/activity.ts). Add a task, create a calendar event or append details to an interaction. A reload resets all three. The demo keeps records in memory, simulates one instance per created event and rejects unsupported operations. Connecting Google, issuing keys, live provider requests and scheduled runs require the installed host. The [development configuration](../../apps/web/dev/vite.config.ts) runs separately from the production build.
+Use only sample content. The [demo transport](../../apps/web/dev/demo.ts) starts with a sample task, [tagged questions](../../apps/web/dev/questions.ts) and a simulated [activity log](../../apps/web/dev/activity.ts). Add a task, create a calendar event, answer a question or append details to an interaction. A reload resets the sample data. The demo keeps records in memory, simulates one instance per created event and rejects unsupported operations. Connecting Google, issuing keys, live provider requests and scheduled runs require the installed host. The [development configuration](../../apps/web/dev/vite.config.ts) runs separately from the production build.
 
 For a breakpoint, open `apps/web` in your editor and find `const draft` in the `Capture` form's `submit` function in [rows.tsx](../../apps/web/src/domains/planning/rows.tsx). Start the browser debugger and add a task on **Today**.
 

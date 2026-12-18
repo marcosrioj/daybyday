@@ -16,6 +16,13 @@ export type ActivityFilters = {
   interactionId?: string;
 };
 
+export type QuestionDraft = Schema["QuestionCreateRequestDto"];
+export type Question = Schema["QuestionDto"];
+export type QuestionPage = Schema["QuestionPageDto"];
+export type QuestionTagPage = Schema["QuestionTagPageDto"];
+export type TagFilters = { offset: number; limit: number; search?: string };
+export type QuestionFilters = TagFilters & { tag?: string; unanswered?: boolean };
+
 export type TaskList = Schema["GoogleTaskListDto"];
 export type TaskRecord = Schema["GoogleTaskDto"];
 export type TaskPage = Schema["GoogleTaskPageDto"];

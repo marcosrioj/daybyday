@@ -1,5 +1,6 @@
 using DayByDay.Automation.Common.Persistence.DbContext;
 using DayByDay.Common.EntityFramework.Core.DbContext;
+using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Persistence.DbContext;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -14,10 +15,11 @@ public static class DatabaseMigrationRunner
         await using var connection = await db.OpenConnectionAsync(ct);
         await using var security = ModuleDbContext.Create<SecurityDbContext>(connection);
         await using var automation = ModuleDbContext.Create<AutomationDbContext>(connection);
+        await using var knowledge = ModuleDbContext.Create<KnowledgeDbContext>(connection);
         await using var catalog = new SchemaCatalogDbContext(
             new DbContextOptionsBuilder<SchemaCatalogDbContext>().UseNpgsql(connection).Options
         );
-        ModuleDbContext[] modules = [security, automation];
+        ModuleDbContext[] modules = [security, automation, knowledge];
 
         // Serialize concurrent deployments before inspecting schema history.
         await using var transaction = await security.Database.BeginTransactionAsync(ct);
@@ -29,7 +31,19 @@ public static class DatabaseMigrationRunner
 
         await catalog.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
 
-        var state = await catalog.Inspect(modules.Select(context => context.Schema).ToArray(), ct);
+        var installed = await catalog.Inspect(modules.Select(context => context.Schema).ToArray(), ct);
+        // Existing format 2 installations predate Questions. Only Knowledge can be
+        // absent on upgrade. Never silently recreate either original module.
+        if (
+            installed.Count > 0
+            && (!installed.Contains(security.Schema) || !installed.Contains(automation.Schema))
+        )
+        {
+            throw new InvalidOperationException(
+                "Incomplete database. Check the installation before migrating."
+            );
+        }
+
         foreach (var context in modules)
         {
             if (context.Database.HasPendingModelChanges())
@@ -40,13 +54,9 @@ public static class DatabaseMigrationRunner
             }
 
             var known = context.Database.GetMigrations().ToArray();
-            if (state is not Installation.Empty)
+            if (installed.Contains(context.Schema))
             {
                 await VerifyVersion(context, ct);
-            }
-
-            if (state is Installation.Managed)
-            {
                 var applied = await History(context, ct);
                 if (applied.Length == 0 || !applied.SequenceEqual(known.Take(applied.Length)))
                 {

@@ -1,0 +1,63 @@
+using DayByDay.Common.Infrastructure.Telemetry;
+using DayByDay.Knowledge.Business.Question.Abstractions;
+using DayByDay.Knowledge.Business.Question.Commands.CreateQuestion;
+using DayByDay.Knowledge.Business.Question.Commands.DeleteQuestion;
+using DayByDay.Knowledge.Business.Question.Commands.UpdateQuestion;
+using DayByDay.Knowledge.Business.Question.Queries.GetQuestion;
+using DayByDay.Knowledge.Business.Question.Queries.ListQuestions;
+using DayByDay.Knowledge.Business.Question.Queries.ListTags;
+using DayByDay.Models.Knowledge.Dtos.Question;
+using MediatR;
+
+namespace DayByDay.Knowledge.Business.Question.Service;
+
+internal sealed class QuestionService(ISender sender) : IQuestionService
+{
+    public async Task<QuestionPageDto> List(
+        string? search,
+        string? tag,
+        bool unanswered,
+        int offset,
+        int limit,
+        CancellationToken ct
+    )
+    {
+        using var activity = FeatureTelemetry.Start("Question.List");
+        return await sender.Send(new ListQuestionsQuery(search, tag, unanswered, offset, limit), ct);
+    }
+
+    public async Task<QuestionTagPageDto> Tags(string? search, int offset, int limit, CancellationToken ct)
+    {
+        using var activity = FeatureTelemetry.Start("Question.Tags");
+        return await sender.Send(new ListTagsQuery(search, offset, limit), ct);
+    }
+
+    public async Task<QuestionDto> Get(Guid id, CancellationToken ct)
+    {
+        using var activity = FeatureTelemetry.Start("Question.Get");
+        return await sender.Send(new GetQuestionQuery(id), ct);
+    }
+
+    public async Task<Guid> Create(QuestionCreateRequestDto request, string source, CancellationToken ct)
+    {
+        using var activity = FeatureTelemetry.Start("Question.Create");
+        return await sender.Send(new CreateQuestionCommand(request, source), ct);
+    }
+
+    public async Task<bool> Update(
+        Guid id,
+        QuestionUpdateRequestDto request,
+        string source,
+        CancellationToken ct
+    )
+    {
+        using var activity = FeatureTelemetry.Start("Question.Update");
+        return await sender.Send(new UpdateQuestionCommand(id, request, source), ct);
+    }
+
+    public async Task<bool> Delete(Guid id, int version, CancellationToken ct)
+    {
+        using var activity = FeatureTelemetry.Start("Question.Delete");
+        return await sender.Send(new DeleteQuestionCommand(id, version), ct);
+    }
+}

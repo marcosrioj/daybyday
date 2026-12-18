@@ -1,5 +1,19 @@
 # Verification record
 
+## Tagged questions and answers
+
+Linux x86-64, 18 December 2026. The previous release is `0fbe8a7`. Tests used disposable records and machine credentials.
+
+- Locked .NET Release restore and build passed with 156 application tests and 33 integration CLI tests. All three EF model checks and idempotent migration script exports passed.
+- The [native drill](../tests/native.sh) verified REST and MCP create, search, answer and delete operations, exact tags, counts, accented text, literal wildcards, stale revisions, source and activity details. It repeated the checks after upgrading a two-schema export and verified that existing activity survived. The isolated backup and restore drill passed.
+- The [Compose drill](../devops/local/docker/test-compose.py) passed with each supported connector port. A question created through the browser API was available to a scoped MCP client by tag and survived restart. The private connector rejected the REST endpoints. The operations and setup suites passed 28 tests.
+- The web build, type, lint and locale checks passed, along with 19 unit tests and 60 browser cases. [Synthetic views](frontend/visual.md) cover desktop and phone layouts. The bundle size warning remains for the main web entry. Questions loads separately.
+- npm audit and the source secret scan passed. Local Trivy image checks reported no high or critical findings for the host. PostgreSQL retained the same 71 high findings and one critical finding as the previous release. The local scanner database listed no fixes for them.
+
+After a private backup and a normal `./setup.sh` update, `./daybyday doctor` passed. Chrome opened the editor and both knowledge scopes were off with no key installed. Both local collection endpoints returned 200. The application remained bound to `127.0.0.1:7443` with a healthy PostgreSQL container and a single healthy Docker connector. The host resolver could not resolve the public name. Using [public DNS and TLS](integrations/cloudflare-tunnel.md#check-dns-separately), both returned addresses challenged an anonymous MCP POST with 401 and rejected the root and both REST collections with 403.
+
+The [MCP instructions](integrations/mcp.md#use-answers-to-make-decisions) and tool discovery were tested with synthetic clients. An independent assistant's decision process was not tested.
+
 ## Local workspace and MCP release
 
 Checks on Linux x86-64, 18 December 2026. Historical installation procedures and checks for the earlier database format remain in Git at revision `1c956cd`.

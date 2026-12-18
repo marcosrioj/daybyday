@@ -14,7 +14,7 @@ if [ -x .tools/postgres/bin/initdb ]; then
 fi
 dll=dotnet/DayByDay.Api.Host/bin/$configuration/net11.0/DayByDay.Api.Host.dll
 test -f "$dll" || { echo "Build the host in $configuration first." >&2; exit 1; }
-for tool in initdb pg_ctl createdb psql openssl python3; do
+for tool in initdb pg_ctl createdb psql pg_dump pg_restore openssl python3; do
  command -v "$tool" >/dev/null || { echo "Missing $tool on PATH." >&2; exit 1; }
 done
 tmp=$(mktemp -d /tmp/day-test.XXXXXXXX)
@@ -53,10 +53,12 @@ done
 pg_ctl -D "$tmp/data" -l "$tmp/server.log" -o "-k $tmp -h '' -p $PGPORT" -w start
 createdb daybyday
 psql -Xqw -f devops/local/docker/roles.sql
-for step in fresh repeat; do
+migrate_database() {
  PGUSER=migrator dotnet "$dll" --migrate
  PGUSER=migrator psql -Xqw -f devops/local/docker/permissions.sql >/dev/null
-done
+}
+migrate_database
+migrate_database
 PGUSER=dayapp dotnet "$dll" > "$tmp/app.log" 2>&1 &
 pid=$!
 if test "$configuration" = Debug; then
@@ -64,4 +66,25 @@ if test "$configuration" = Debug; then
  while read -r line && test "$line" != q; do python3 -B tests/http_checks.py "$tmp"; done
 else
  python3 -B tests/http_checks.py "$tmp"
+ kill "$pid"
+ wait "$pid"
+ pid=""
+
+ # Rehearse an upgrade using the original two schemas and actual synthetic
+ # activity. Incomplete installations must still be rejected.
+ pg_dump --format=custom --schema=security --schema=automation --file="$tmp/before.dump"
+ createdb --owner=migrator partial
+ pg_dump --format=custom --schema=security --file="$tmp/partial.dump"
+ pg_restore --exit-on-error --dbname=partial "$tmp/partial.dump"
+ if PGDATABASE=partial PGUSER=migrator dotnet "$dll" --migrate 2>/dev/null; then
+  echo "Incomplete database was accepted." >&2
+  exit 1
+ fi
+ createdb --owner=migrator upgrade
+ pg_restore --exit-on-error --dbname=upgrade "$tmp/before.dump"
+ export PGDATABASE=upgrade
+ migrate_database
+ PGUSER=dayapp dotnet "$dll" > "$tmp/upgrade.log" 2>&1 &
+ pid=$!
+ python3 -B tests/http_checks.py "$tmp" --upgraded
 fi

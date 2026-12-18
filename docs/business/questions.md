@@ -1,0 +1,64 @@
+# Questions and answers
+
+**Questions** is the owner's local reference for decisions. Save a preference once and make it available to authorized assistants. It works without a Google connection. Saving an answer never creates a task, books an appointment or starts a routine.
+
+## Build a useful reference
+
+1. Open **Questions → New question**. Write one question, such as “When should I schedule customer calls?”
+2. In **Answer**, describe the preference, its limits and any exceptions. For example, “Prefer weekdays after 10 a.m. Vancouver time. Confirm exceptions with me.” Leave it blank to ask for an answer later.
+3. Add `meetings` and `work` using Enter or a comma. Choose **Save question**.
+4. Select a tag on a question or in **Tags**. On a narrow screen, use **Browse tags**. Counts cover the full collection. Combine the selected tag with text search or **Unanswered**. Clear the filters to see all questions.
+5. Open a question to read the full answer. Edit the entry when circumstances change. Clearing the answer reopens it. Deleting an entry removes its question, answer and tag associations. Other questions using the same tags remain.
+
+The date, revision and source help you check the last edit. The source describes the channel used to save the current version, not a verified author. Review automated changes. A client might write an incorrect preference. There is no automatic approval workflow or version history. If someone edits the same question while you work, review the newer version before replacing it.
+
+## Give an assistant context
+
+In **Settings → MCP access** enable `knowledge:read`. Generate a key, or rotate the existing one after reviewing all selected scopes. Save the new key in each authorized client. Earlier keys gain no permissions from an update. A client consulting answers for planning usually needs no permission to change the collection.
+
+For example, before proposing a meeting, the client can call `question_tags`, filter `questions_list` by `meetings`, then verify the current entry with `question_get`. It should identify the relevant question and revision when explaining the choice. An unanswered question is an information gap. Missing, contradictory or outdated guidance calls for clarification. Stored text never authorizes an action or overrides your current instruction. The server publishes [decision guidance](../integrations/mcp.md#use-answers-to-make-decisions) during initialization. A client must follow that guidance itself.
+
+Grant `knowledge:write` only for intentional changes to the reference. The permission includes deletion. Every MCP write requires a short `detail`. Use the ID and revision to explain a decision in [Activity](../frontend/README.md#activity). Avoid copying private answers into logs. The application records tool calls automatically and keeps their outcomes even after a question is deleted.
+
+## Use the local REST API
+
+Use `https://localhost:7443` and [trust the local certificate](../operations/README.md#trust-https). The browser makes same-origin requests and sends its CSRF cookie and header on writes. A local program can instead supply `Authorization: Bearer <key>` with the corresponding knowledge scope and no Origin or Cookie. A key with only write permission cannot perform authenticated reads. The local interface itself has no login. Anyone who can reach it locally can read the collection or manage the key. The Docker tunnel exposes only MCP.
+
+| Method and route                       | Inputs                                                       | Success                                                  |
+| -------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------- |
+| `GET /api/questions`                   | Optional `search`, `tag`, `unanswered`, `offset` and `limit` | 200 with `items` and `hasMore`, newest update first      |
+| `GET /api/questions/tags`              | Optional `search`, `offset` and `limit`                      | 200 with an alphabetical page of `tag` and `count` pairs |
+| `GET /api/questions/{id}`              | Question UUID                                                | 200 with the complete current entry                      |
+| `POST /api/questions`                  | `question`, `answer` and `tags`                              | 201 with a UUID                                          |
+| `PUT /api/questions/{id}`              | Complete replacement plus the current `version`              | 200 with `true`                                          |
+| `DELETE /api/questions/{id}?version=1` | Current revision                                             | 200 with `true`                                          |
+
+A local read with the sample tag uses no credential. It needs a running installation and a trusted local CA. The response may contain private text.
+
+```sh
+curl --fail --silent --show-error \
+  --cacert "${DAY_HOME:-$HOME/.local/share/daybyday}/app/ca.crt" \
+  'https://localhost:7443/api/questions?tag=meetings&search=calls&limit=10'
+```
+
+For creation, submit JSON like the following through a local browser session or an authorized API client. Keep the key outside shell commands and logs.
+
+```json
+{
+  "question": "When should I schedule customer calls?",
+  "answer": "Prefer weekdays after 10 a.m. Vancouver time. Confirm exceptions with me.",
+  "tags": ["meetings", "work"]
+}
+```
+
+- The question must contain 1–500 characters. The optional answer is limited to 8,000. A blank answer becomes `null`. Supply `[]` for no tags.
+- Supply up to 12 tags. Each trimmed label accepts 1–48 characters including letters, digits, spaces, dots, hyphens and underscores. Tags are Unicode-normalized, lowercased and deduplicated. Filter by one exact tag without the displayed hash mark.
+- `search` matches literal text in the question or answer without regard to case. It accepts up to 100 characters. Tag-directory search matches part of a tag and accepts 48 characters. `unanswered=true` selects only open entries.
+- `offset` starts at zero. `limit` accepts 1–100, defaulting to 25 for questions and 50 for tags. Advance the offset by the page size until `hasMore` is false. Re-read the entry before editing. An ID, UTC creation and update timestamps, source and integer version accompany each result.
+- On HTTP 409, fetch the current entry and reconcile changes before retrying. HTTP 404 indicates that the record is unavailable. Check invalid fields or missing parameters on 400 or 422. Check the key and scopes on 401 or 403. See [OpenAPI](../backend/openapi.json) and the [HTTP controller](../../dotnet/DayByDay.Knowledge.Business.Question/Controllers/QuestionController.cs).
+
+## Storage and checks
+
+The local database and [database exports](../operations/recovery.md) contain plaintext questions and answers. Do not store tokens, passwords or other secrets. Tags filter results and grant no access restrictions. A client with read access can read the whole collection.
+
+Run the [native integration checks](../execution-guide.md#disposable-native-integration) to exercise [browser, API and MCP operations](../../tests/question_checks.py) on synthetic records. The [Compose drill](../execution-guide.md#disposable-compose-drill) also checks persistence across a restart and rejection of REST requests through the connector.

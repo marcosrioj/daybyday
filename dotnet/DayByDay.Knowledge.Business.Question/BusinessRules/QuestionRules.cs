@@ -1,0 +1,66 @@
+using System.Text;
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+
+namespace DayByDay.Knowledge.Business.Question.BusinessRules;
+
+internal static class QuestionRules
+{
+    public static string Question(string? value)
+    {
+        var text = value?.Trim();
+        if (text is not { Length: > 0 and <= 500 } || text.Contains('\0'))
+        {
+            throw new ApiErrorException("invalid_question");
+        }
+        return text;
+    }
+
+    public static string? Answer(string? value)
+    {
+        var text = value?.Trim();
+        if (text is { Length: > 8000 } || text?.Contains('\0') == true)
+        {
+            throw new ApiErrorException("invalid_answer");
+        }
+        return string.IsNullOrEmpty(text) ? null : text;
+    }
+
+    public static string[] Tags(string[]? values)
+    {
+        if (values is null or { Length: > 12 })
+        {
+            throw new ApiErrorException("invalid_tags");
+        }
+
+        // Deduplicate before storage so counting tags counts distinct questions.
+        return values.Select(value => Tag(value, "invalid_tags")).Distinct(StringComparer.Ordinal).ToArray();
+    }
+
+    public static string Tag(string? value, string error)
+    {
+        var tag = value?.Trim().Normalize().ToLowerInvariant();
+        if (tag is not { Length: > 0 and <= 48 })
+        {
+            throw new ApiErrorException(error);
+        }
+        foreach (var rune in tag.EnumerateRunes())
+        {
+            if (!Rune.IsLetterOrDigit(rune) && rune.Value is not (' ' or '.' or '-' or '_'))
+            {
+                throw new ApiErrorException(error);
+            }
+        }
+        return tag;
+    }
+
+    public static string Source(string value) =>
+        value is "web" or "api" or "mcp" ? value : throw new ApiErrorException("invalid_question");
+
+    public static void CheckVersion(int expected, int actual)
+    {
+        if (expected < 1 || expected != actual)
+        {
+            throw ApiErrorException.Conflict;
+        }
+    }
+}

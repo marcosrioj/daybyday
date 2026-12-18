@@ -4,12 +4,13 @@ The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production b
 
 | Scenario          | What the browser tests exercise                                                                                                                                                                                     |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Local entry       | Opens Today immediately. Disconnected users can reach Settings, Activity and MCP controls.                                                                                                                          |
+| Local entry       | Opens Today immediately. Disconnected users can reach Questions, Settings, Activity and MCP controls.                                                                                                               |
 | Google            | Web application client file validation, same-tab connection through a simulated Google page, callback status handling and confirmed disconnection.                                                                  |
 | MCP               | Local and remote endpoint display, default scopes, confirmation, one-time copy fallback, key rotation and revocation.                                                                                               |
-| Responsive layout | First use, Today, editor, calendar, routines, Activity and settings at 360, 768 and 1440 px. The 768 px test uses dark mode. Enlarged text is checked separately at 720 × 450 px.                                   |
+| Responsive layout | First use, Today, editor, calendar, Questions, routines, Activity and settings at 360, 768 and 1440 px. The 768 px test uses dark mode. Enlarged text is checked separately at 720 × 450 px.                        |
 | Keyboard          | Enter saves a task. Escape dismisses the editor or activity dialog and restores focus. Ctrl + K opens the search field. Mobile navigation and calendar views work by keyboard.                                      |
 | Planning          | Selecting a list, completing and undoing tasks, paginating and filtering records, creating, editing and deleting events, conflicts and disconnected provider handling.                                              |
+| Questions         | Tag browsing and counts, combined search and filters, editing and deletion, keyboard focus, concurrent MCP changes, opt-in permissions and plain text answers with Google disconnected.                             |
 | Activity          | Combined filters, pagination, opening an interaction, appending details, preserving a rejected draft and displaying markup as plain text.                                                                           |
 | Appearance        | System, Light and Dark choices. An explicit choice survives reload. System removes the override. The [component tests](../../apps/web/tests/web.test.tsx) check 12 text and background combinations in both themes. |
 
@@ -23,6 +24,10 @@ The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production b
 
 ![Today at 1440 pixels with Google Tasks and overlapping calendar events](today.png)
 
+![Questions with answer previews, update sources and tag counts](questions.png)
+
+![Questions filtered by the work tag on a 360 pixel screen](questions-mobile.png)
+
 ![MCP activity by action, outcome and time](activity.png)
 
 ![MCP endpoint and permission selection](mcp.png)
@@ -32,7 +37,7 @@ The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production b
 ## Review a change
 
 1. Run the [frontend checks](README.md#local-verification). Compare the synthetic captures in `apps/web/test-results` with these examples. Keep private records and credentials out of screenshots.
-2. Test keyboard navigation, reduced motion, both themes and 200% browser zoom. Review focus order in **Activity**, **Interaction details** and **Add details**. Check that the confirmation controls are reachable in narrow dialogs.
+2. Test keyboard navigation, reduced motion, both themes and 200% browser zoom. Review focus order in **Questions**, **Activity**, **Interaction details** and **Add details**. Check that the confirmation controls are reachable in narrow dialogs.
 3. Test navigation, field labels and error messages with a screen reader. Try a disconnected account and a blocked clipboard. Automated checks cover only part of accessibility and device behaviour.
 
 The mocked sign-in flow exercises browser navigation and rendering. It cannot establish that Google consent, a particular account or a public tunnel is configured correctly. Real provider access, physical devices, screen readers and system sleep need separate verification.

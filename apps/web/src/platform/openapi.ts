@@ -277,6 +277,210 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/questions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          search?: string;
+          tag?: string;
+          unanswered?: boolean;
+          offset?: number | string;
+          limit?: number | string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["QuestionPageDto"];
+            "application/json": components["schemas"]["QuestionPageDto"];
+            "text/json": components["schemas"]["QuestionPageDto"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["QuestionCreateRequestDto"];
+          "text/json": components["schemas"]["QuestionCreateRequestDto"];
+          "application/*+json": components["schemas"]["QuestionCreateRequestDto"];
+        };
+      };
+      responses: {
+        /** @description Created */
+        201: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": string;
+            "application/json": string;
+            "text/json": string;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/questions/tags": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          search?: string;
+          offset?: number | string;
+          limit?: number | string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["QuestionTagPageDto"];
+            "application/json": components["schemas"]["QuestionTagPageDto"];
+            "text/json": components["schemas"]["QuestionTagPageDto"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/questions/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["QuestionDto"];
+            "application/json": components["schemas"]["QuestionDto"];
+            "text/json": components["schemas"]["QuestionDto"];
+          };
+        };
+      };
+    };
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["QuestionUpdateRequestDto"];
+          "text/json": components["schemas"]["QuestionUpdateRequestDto"];
+          "application/*+json": components["schemas"]["QuestionUpdateRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+      };
+    };
+    post?: never;
+    delete: {
+      parameters: {
+        query: {
+          version: number | string;
+        };
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/planning/calendar": {
     parameters: {
       query?: never;
@@ -959,6 +1163,45 @@ export interface components {
     McpAccessRequestDto: {
       scopes: string[];
       expectedKeyId: null | string;
+    };
+    QuestionCreateRequestDto: {
+      question: string;
+      answer: null | string;
+      tags: string[];
+    };
+    QuestionDto: {
+      /** Format: uuid */
+      id: string;
+      question: string;
+      answer: null | string;
+      tags: string[];
+      /** Format: int32 */
+      version: number | string;
+      /** Format: date-time */
+      createdUtc: string;
+      /** Format: date-time */
+      updatedUtc: string;
+      source: string;
+    };
+    QuestionPageDto: {
+      items: components["schemas"]["QuestionDto"][];
+      hasMore: boolean;
+    };
+    QuestionTagDto: {
+      tag: string;
+      /** Format: int32 */
+      count: number | string;
+    };
+    QuestionTagPageDto: {
+      items: components["schemas"]["QuestionTagDto"][];
+      hasMore: boolean;
+    };
+    QuestionUpdateRequestDto: {
+      question: string;
+      answer: null | string;
+      tags: string[];
+      /** Format: int32 */
+      version: number | string;
     };
     RoutineCreateRequestDto: {
       /** Format: uuid */

@@ -9,6 +9,8 @@ import time
 import uuid
 from pathlib import Path
 
+from question_checks import check_questions
+
 root = Path(sys.argv[1])
 if (
     not re.fullmatch(r"/tmp/day-test[.][a-zA-Z0-9]{8}", str(root))
@@ -43,7 +45,7 @@ def request(path, status=200, data=None, *, method=None, **extra):
         assert not key or key not in body
         if response.getheader("Content-Type", "").startswith("text/event-stream"):
             body = next(line[5:] for line in body.splitlines() if line.startswith("data:"))
-        return json.loads(body) if body and status == 200 else {}
+        return json.loads(body) if body and status in (200, 201) else {}
     finally:
         client.close()
 
@@ -68,6 +70,12 @@ for attempt in range(80):
         time.sleep(0.25)
 
 assert not session["connected"] and not session["configured"]
+previous = root / "interaction"
+if sys.argv[2:] == ["--upgraded"]:
+    preserved = request("activity?interactionId=" + previous.read_text())
+    assert len(preserved) == 4
+    assert request("questions") == {"items": [], "hasMore": False}
+    print("Existing activity survived the two-schema upgrade.")
 csrf = session["csrf"]
 local = {"Cookie": "__Host-Anti=" + csrf, "X-CSRF": csrf}
 for route in (
@@ -90,6 +98,8 @@ access = {
         "activity:write",
         "automation:read",
         "automation:write",
+        "knowledge:read",
+        "knowledge:write",
     ],
     "expectedKeyId": None,
 }
@@ -121,6 +131,8 @@ request("activity", 200, {"interactionId": interaction, "detail": "Validated fro
 items = request(endpoint, **bearer)
 assert {item["source"] for item in items} == {"mcp", "api", "web"}
 assert items == request(endpoint)
+previous.write_text(interaction)
+check_questions(request, invoke, local, bearer)
 assert request("mcp-access?expectedKeyId=" + access_id, method="DELETE", **local)
 request("mcp", 401, {}, **bearer)
 request("activity", 401, **bearer)

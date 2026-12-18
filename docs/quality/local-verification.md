@@ -5,7 +5,7 @@ Run builds, tests and scans on your development machine. Work from the repositor
 ## Choose the checks
 
 - For documentation changes, run `python3 -B tests/docs.py` and `git diff --check`.
-- For application changes, follow the [local build and test commands](../execution-guide.md#local-checks). They cover .NET, both EF Core models, the web app, browser tests and Docker configuration.
+- For application changes, follow the [local build and test commands](../execution-guide.md#local-checks). They cover .NET, all three EF Core models, the web app, browser tests and Docker configuration.
 - For database, security and integration changes, run the [native Linux drill](../execution-guide.md#disposable-native-integration) with a disposable database and HTTPS certificate.
 - For deployment and recovery changes, run `python3 -B devops/local/docker/test_ops.py` and `python3 -B devops/local/docker/test_setup.py`. The launcher tests use simulated host tools. Run the [Compose drill](../execution-guide.md#disposable-compose-drill) for real local production startup, the MCP listener and activity persistence. The drill leaves the public tunnel disabled.
 - For database networking changes, check that PostgreSQL has no Docker network, TCP listener or published ports. Verify separate socket peers for the running application and migrator.

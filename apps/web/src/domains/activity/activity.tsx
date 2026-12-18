@@ -6,6 +6,7 @@ import {
   ChevronRight,
   ListChecks,
   MessageSquareText,
+  MessagesSquare,
   Plus,
   RefreshCw,
   Workflow,
@@ -25,6 +26,12 @@ const actions = new Map([
   ["event_create", "Create event"],
   ["event_update", "Update event"],
   ["event_delete", "Delete event"],
+  ["questions_list", "List questions"],
+  ["question_get", "Read question"],
+  ["question_tags", "List question tags"],
+  ["question_create", "Create question"],
+  ["question_update", "Update question"],
+  ["question_delete", "Delete question"],
   ["activity_list", "Read activity"],
   ["activity_append", "Add details"],
   ["routines_list", "List routines"],
@@ -86,7 +93,9 @@ function Summary({ entry }: { entry: Activity }) {
       ? CalendarDays
       : entry.action.startsWith("activity")
         ? MessageSquareText
-        : Workflow;
+        : entry.action.startsWith("question")
+          ? MessagesSquare
+          : Workflow;
   return (
     <span className="activity-summary">
       <span className="icon-block">

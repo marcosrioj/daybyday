@@ -1,5 +1,11 @@
 import type {
   Session,
+  Question,
+  QuestionDraft,
+  QuestionPage,
+  QuestionTagPage,
+  QuestionFilters,
+  TagFilters,
   GoogleClient,
   McpAccess,
   McpRequest,
@@ -28,6 +34,16 @@ export function message(error: unknown) {
     switch (error.code) {
       case "invalid_scopes":
         return "Choose one or more permissions for this key.";
+      case "invalid_question":
+        return "Enter a question of up to 500 characters.";
+      case "invalid_answer":
+        return "Keep your answer within 8,000 characters.";
+      case "invalid_tags":
+        return "Use up to 12 tags, each with 1 to 48 characters.";
+      case "invalid_question_filter":
+        return "Check the search text and selected tag.";
+      case "question_not_found":
+        return "This question is no longer available. Refresh the list.";
       case "invalid_detail":
         return "Enter up to 2,000 characters of plain text.";
       case "interaction_not_found":
@@ -128,6 +144,22 @@ export function client(session: Pick<Session, "csrf">, onDenied: () => void) {
       throw error;
     }
   }
+  function filtered<T>(
+    path: string,
+    filters: ActivityFilters | QuestionFilters,
+    signal: AbortSignal,
+  ) {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== undefined && value !== "") params.set(key, String(value));
+    }
+    return send<T>(
+      path + "?" + params,
+      undefined,
+      "GET",
+      AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+    );
+  }
   return {
     dispose: () => lifetime.abort(),
     disposed: () => lifetime.signal.aborted,
@@ -137,18 +169,28 @@ export function client(session: Pick<Session, "csrf">, onDenied: () => void) {
     issueMcpKey: (data: McpRequest) => send<string>("mcp-access", data),
     revokeMcpKey: (expectedKeyId: string) =>
       send<boolean>("mcp-access?" + new URLSearchParams({ expectedKeyId }), undefined, "DELETE"),
-    activity: (filters: ActivityFilters, signal: AbortSignal) => {
-      const params = new URLSearchParams();
-      for (const [key, value] of Object.entries(filters)) {
-        if (value !== undefined && value !== "") params.set(key, String(value));
-      }
-      return send<Activity[]>(
-        "activity?" + params,
+    questions: (filters: QuestionFilters, signal: AbortSignal) =>
+      filtered<QuestionPage>("questions", filters, signal),
+    questionTags: (filters: TagFilters, signal: AbortSignal) =>
+      filtered<QuestionTagPage>("questions/tags", filters, signal),
+    question: (id: string, signal: AbortSignal) =>
+      send<Question>(
+        "questions/" + encodeURIComponent(id),
         undefined,
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(10000)]),
-      );
-    },
+      ),
+    createQuestion: (draft: QuestionDraft) => send<string>("questions", draft),
+    updateQuestion: ({ id, version }: Question, draft: QuestionDraft) =>
+      send<boolean>("questions/" + encodeURIComponent(id), { ...draft, version }, "PUT"),
+    deleteQuestion: ({ id, version }: Question) =>
+      send<boolean>(
+        "questions/" + encodeURIComponent(id) + "?version=" + version,
+        undefined,
+        "DELETE",
+      ),
+    activity: (filters: ActivityFilters, signal: AbortSignal) =>
+      filtered<Activity[]>("activity", filters, signal),
     appendActivity: (data: ActivityAppend) => send<string>("activity", data),
     tasks: (signal: AbortSignal) =>
       send<TaskPage>(

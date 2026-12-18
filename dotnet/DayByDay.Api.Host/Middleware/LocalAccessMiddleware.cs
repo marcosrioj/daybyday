@@ -15,11 +15,11 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
         var request = context.Request;
         var path = request.Path.Value!;
         var mcp = path.Equals(McpAccess.Path, StringComparison.Ordinal);
-        var bearer = request.Headers.ContainsKey("Authorization");
-        var activity = bearer && path == "/api/activity";
+        var machineApi =
+            request.Headers.ContainsKey("Authorization") && request.Path.StartsWithSegments("/api");
         if (!ingress.Validate(context))
         {
-            ValidateOrigin(request, mcp || activity, "localhost:7443");
+            ValidateOrigin(request, mcp || machineApi, "localhost:7443");
         }
 
         if (mcp)
@@ -30,32 +30,40 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
         {
             throw ApiErrorException.Denied;
         }
-        else if (activity)
+        else if (machineApi)
         {
-            AuthorizeLocalActivity(context);
-        }
-        else if (bearer && request.Path.StartsWithSegments("/api"))
-        {
-            throw ApiErrorException.Denied;
+            AuthorizeLocalApi(request, LocalApiScope(path, request.Method));
         }
 
         await next(context);
     }
 
-    private static void AuthorizeLocalActivity(HttpContext context)
+    // Only these local REST operations may use a machine credential instead of browser CSRF.
+    private static string LocalApiScope(string path, string method)
     {
-        var request = context.Request;
-        if (
-            request.Headers.ContainsKey("Cookie")
-            || request.Headers.ContainsKey("Origin")
-            || request.Method is not ("GET" or "POST")
-        )
+        const string questions = "/api/questions";
+        var item =
+            path.StartsWith(questions + "/", StringComparison.Ordinal)
+            && Guid.TryParseExact(path.AsSpan(questions.Length + 1), "D", out _);
+        return (path, method) switch
+        {
+            ("/api/activity", "GET") => McpScopes.ActivityRead,
+            ("/api/activity", "POST") => McpScopes.ActivityWrite,
+            (questions or "/api/questions/tags", "GET") => McpScopes.KnowledgeRead,
+            (questions, "POST") => McpScopes.KnowledgeWrite,
+            (_, "GET") when item => McpScopes.KnowledgeRead,
+            (_, "PUT" or "DELETE") when item => McpScopes.KnowledgeWrite,
+            _ => throw ApiErrorException.Denied,
+        };
+    }
+
+    private static void AuthorizeLocalApi(HttpRequest request, string required)
+    {
+        if (request.Headers.ContainsKey("Cookie") || request.Headers.ContainsKey("Origin"))
         {
             throw ApiErrorException.Denied;
         }
-
         var scopes = McpAccess.CheckBearer(request);
-        var required = request.Method == "GET" ? McpScopes.ActivityRead : McpScopes.ActivityWrite;
         if (!scopes.Contains(required, StringComparer.Ordinal))
         {
             throw new ApiErrorException("insufficient_scope", StatusCodes.Status403Forbidden);

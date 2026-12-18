@@ -8,6 +8,8 @@ using DayByDay.Automation.Business.Routine.Extensions;
 using DayByDay.Automation.Business.Run.Controllers;
 using DayByDay.Automation.Business.Run.Extensions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
+using DayByDay.Knowledge.Business.Question.Controllers;
+using DayByDay.Knowledge.Business.Question.Extensions;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Controllers;
 using DayByDay.Planning.Business.TaskItem.Extensions;
@@ -54,6 +56,7 @@ public static class ServiceCollectionExtensions
             ProviderClient()
         ));
         services.AddActivityBusiness();
+        services.AddQuestionBusiness();
         services.AddRoutineBusiness();
         services.AddRunBusiness();
         services.AddTaskItemBusiness();
@@ -69,6 +72,7 @@ public static class ServiceCollectionExtensions
             .AddApplicationPart(typeof(RoutineController).Assembly)
             .AddApplicationPart(typeof(RunController).Assembly)
             .AddApplicationPart(typeof(CalendarController).Assembly)
+            .AddApplicationPart(typeof(QuestionController).Assembly)
             .AddApplicationPart(typeof(SessionController).Assembly)
             .AddJsonOptions(options =>
             {

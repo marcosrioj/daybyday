@@ -18,7 +18,7 @@ MCP_PORT = 18081
 MCP_HOST = "mcp.example.com"
 SCOPES = tuple(
     f"{name}:{mode}"
-    for name in ("planning", "activity", "automation")
+    for name in ("planning", "activity", "automation", "knowledge")
     for mode in ("read", "write")
 )
 
@@ -182,7 +182,10 @@ def check_access(client):
     client.request("/api/activity", headers={"Cookie": "fixture=1"}, bearer=True, status=401)
     for path in ("/api/planning/google-tasks", "/api/planning/calendar", "/api/mcp-access"):
         client.request(path, bearer=True, status=401)
-    for path in ("/", "/api/session", "/api/activity", "/api/mcp-access"):
+    for path in ("/api/questions", "/api/questions/tags"):
+        client.request(path, bearer=True, status=403)
+        client.request(path, bearer=True, connector=True, status=403)
+    for path in ("/", "/api/session", "/api/activity", "/api/mcp-access", "/api/questions"):
         client.request(path, {}, bearer=True, connector=True, status=403)
     client.rpc("tools/list", {}, status=403, connector=True, headers={"Cookie": "fixture=1"})
     client.rpc("tools/list", {}, status=403, headers={"Origin": "https://other.example"})
@@ -206,8 +209,8 @@ def check_access(client):
     client.issue(SCOPES)
     client.browser("/api/mcp-access?expectedKeyId=" + first_id, method="DELETE", status=409)
     remote = client.rpc("tools/list", {}, connector=True)
-    cli.check(len(remote["tools"]) == 16, "Missing remote tools.")
-    cli.check(len(client.rpc("tools/list", {})["tools"]) == 16, "Incomplete tool registry.")
+    cli.check(len(remote["tools"]) == 22, "Missing remote tools.")
+    cli.check(len(client.rpc("tools/list", {})["tools"]) == 22, "Incomplete tool registry.")
     client.rpc("tools/list", {}, status=401, headers={"Authorization": "Bearer " + old})
 
 
@@ -341,6 +344,22 @@ def run(home, *, database_only, origin_port):
         check_access(client)
         interaction = check_planning_and_activity(client)
         check_simulation(client)
+        entry = {
+            "question": "Which day is best for planning?",
+            "answer": "Friday",
+            "tags": ["Planning", "planning"],
+        }
+        question = client.browser("/api/questions", entry, status=201)
+        reply = client.rpc(
+            "tools/call",
+            {"name": "questions_list", "arguments": {"tag": "planning"}},
+            connector=True,
+        )
+        page = json.loads(reply["content"][0]["text"])
+        cli.check(
+            page["items"][0]["id"] == question and page["items"][0]["tags"] == ["planning"],
+            "Missing remote question.",
+        )
         compose("stop", "app")
         compose("run", "--rm", "--no-deps", "-T", "migrate")
         compose("start", "app")
@@ -348,6 +367,11 @@ def run(home, *, database_only, origin_port):
         rows, _ = client.tool("activity_list", interactionId=interaction, limit=1, offset=3)
         cli.check(
             len(rows) == 1 and rows[0]["id"] == interaction, "Activity did not survive restart."
+        )
+        saved, _ = client.tool("question_get", id=question)
+        cli.check(
+            saved["answer"] == "Friday" and saved["version"] == 1,
+            "Question did not survive restart.",
         )
         print("Checking key removal.")
         key_id = client.request("/api/mcp-access")["keyId"]

@@ -8,13 +8,14 @@ The [solution](../../DayByDay.slnx) groups projects by module and responsibility
 
 For example, `Planning/Business` contains [DayByDay.Planning.Business.TaskItem.csproj](../../dotnet/DayByDay.Planning.Business.TaskItem/DayByDay.Planning.Business.TaskItem.csproj). The [host](../../dotnet/DayByDay.Api.Host/Program.cs) in `Api` configures the server and the HTTP and MCP adapters. The [composition root](../../dotnet/DayByDay.Api.Host/Extensions/ServiceCollectionExtensions.cs) registers each feature through its `Add*Business()` method and adds the feature assemblies to MVC for controller discovery.
 
-The `Api` folder also contains [DayByDay.Api.Mcp](../../dotnet/DayByDay.Api.Mcp). Its tools and resources call the existing Planning and Automation service interfaces. Keep validation, concurrency and persistence in the owning features. For a new MCP operation, define the required [scope and tool contract](../integrations/mcp.md#permission-scopes), enforce it on the server and test both authorized and denied requests.
+The `Api` folder also contains [DayByDay.Api.Mcp](../../dotnet/DayByDay.Api.Mcp). Its tools and resources call the Planning, Knowledge, Security and Automation service interfaces. Keep validation, concurrency and persistence in the owning features. For a new MCP operation, define the required [scope and tool contract](../integrations/mcp.md#permission-scopes), enforce it on the server and test both authorized and denied requests.
 
-| Solution folder       | Feature projects                                                                                                                    | Responsibilities                                                           |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `Planning/Business`   | [TaskItem](../../dotnet/DayByDay.Planning.Business.TaskItem)                                                                        | Validate and apply Google Tasks and Calendar operations.                   |
-| `Automation/Business` | [Routine](../../dotnet/DayByDay.Automation.Business.Routine) and [Run](../../dotnet/DayByDay.Automation.Business.Run)               | Preview schedules, process requests and read run history.                  |
-| `Security/Business`   | [Session](../../dotnet/DayByDay.Security.Business.Session) and [activity](../../dotnet/DayByDay.Security.Business.Session/Activity) | Manage Google consent, local CSRF state, MCP keys and interaction history. |
+| Solution folder       | Feature projects                                                                                                                    | Responsibilities                                                                      |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `Knowledge/Business`  | [Question](../../dotnet/DayByDay.Knowledge.Business.Question)                                                                       | Validate questions and answers, normalize tags, search, count and reconcile versions. |
+| `Planning/Business`   | [TaskItem](../../dotnet/DayByDay.Planning.Business.TaskItem)                                                                        | Validate and apply Google Tasks and Calendar operations.                              |
+| `Automation/Business` | [Routine](../../dotnet/DayByDay.Automation.Business.Routine) and [Run](../../dotnet/DayByDay.Automation.Business.Run)               | Preview schedules, process requests and read run history.                             |
+| `Security/Business`   | [Session](../../dotnet/DayByDay.Security.Business.Session) and [activity](../../dotnet/DayByDay.Security.Business.Session/Activity) | Manage Google consent, local CSRF state, MCP keys and interaction history.            |
 
 Within a module, `Common/Domain` holds shared rules and `Common/Persistence` owns the EF Core context, entities, configurations, migrations and model snapshot. [Common/EntityFramework/Core](../../dotnet/DayByDay.Common.EntityFramework.Core) holds the shared context base and PostgreSQL function mappings. The top-level `Models` folder groups contracts by module. `Common/Infrastructure` contains shared error handling and telemetry. [DayByDay.Common.Infrastructure.Test.IntegrationTest](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest) lives in `Common/Infrastructure/Test/IntegrationTest` and [DayByDay.Tools.Test.Integrations](../../tests/DayByDay.Tools.Test.Integrations) lives in `Tools/Test`. `Solution Items` exposes shared build files, Docker configuration and documentation.
 
@@ -37,7 +38,7 @@ Use an owning EF context for every .NET database operation. Project only the req
 
 ## Change a schema
 
-Use the [migration guide](tools/migration-tool.md). Keep released migrations immutable. The installer upgrades both active schemas under the migration identity before starting the web app. Review role privileges for every table and field, rehearse installation and restore, and keep version compatibility explicit.
+Use the [migration guide](tools/migration-tool.md). Keep released migrations immutable. The installer upgrades all three active schemas under the migration identity before starting the web app. Review role privileges for every table and field, rehearse installation and restore, and keep version compatibility explicit.
 
 ## Local processing
 

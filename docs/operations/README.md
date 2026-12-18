@@ -40,7 +40,7 @@ Run `./daybyday renew` to replace an expired certificate, confirm the prompt and
 | `./setup.sh`               | Rebuild and update the current installation after confirmation.        |
 | `./daybyday tunnel status` | Check the optional Docker connector.                                   |
 
-For a normal update, take a [database export](recovery.md), update the checkout and run `./setup.sh`. It builds first, then stops services, migrates and restarts. Do not pass `--recreate` for updates. Confirm `./daybyday doctor` and check Settings. An existing connector starts automatically. Use `./daybyday build` to prepare images without starting services.
+For a normal update, take a [database export](recovery.md), update the checkout and run `./setup.sh`. It builds first, then stops services, migrates and restarts. Upgrading from the previous format 2 release adds Questions in place and leaves existing keys and scopes unchanged. Do not pass `--recreate` for updates. Confirm `./daybyday doctor` and check Settings. An existing connector starts automatically. Use `./daybyday build` to prepare images without starting services.
 
 ## Maintenance, incidents and removal
 

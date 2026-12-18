@@ -31,6 +31,29 @@ describe("local UI demo", () => {
     expect((await (await reloaded(request(tasks))).json()).tasks).toHaveLength(1);
   });
 
+  it("keeps local answers and tag counts consistent across revisions", async () => {
+    const demo = createDemo(day);
+    const path = "/api/questions";
+    const tagPath = path + "/tags?search=studio";
+    const draft = { question: "When do I work?", answer: null, tags: ["studio"] };
+    const id = await (await demo(request(path, "POST", draft))).json();
+    const detail = path + "/" + id;
+    expect(
+      (await (await demo(request(path + "?tag=Studio&unanswered=true"))).json()).items,
+    ).toHaveLength(1);
+    expect((await (await demo(request(tagPath))).json()).items).toEqual([
+      { tag: "studio", count: 1 },
+    ]);
+    const update = { ...draft, answer: "Wednesday", version: 1 };
+    expect((await demo(request(detail, "PUT", update))).ok).toBe(true);
+    expect((await demo(request(detail + "?version=1", "DELETE"))).status).toBe(409);
+    expect((await (await demo(request(path + "?search=wednesday"))).json()).items).toHaveLength(1);
+    expect((await demo(request(detail + "?version=2", "DELETE"))).ok).toBe(true);
+    expect((await demo(request(detail))).status).toBe(404);
+    expect((await (await demo(request(tagPath))).json()).items).toEqual([]);
+    expect((await createDemo(day)(request(detail))).status).toBe(404);
+  });
+
   it("keeps Google connections and MCP secrets out of the demo", async () => {
     const demo = createDemo(day);
     for (const path of ["/api/session/google", "/api/mcp-access"]) {

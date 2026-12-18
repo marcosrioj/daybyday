@@ -4,6 +4,7 @@ using DayByDay.Models.Security.Constants;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DayByDay.Api.Mcp;
@@ -11,12 +12,21 @@ namespace DayByDay.Api.Mcp;
 public static class McpAccess
 {
     public const string Path = "/api/mcp";
-    private const int MaxBody = 65536;
+    private const int MaxBody = 64 * 1024;
+
+    // A full question, answer, tags and detail can take six bytes per UTF-16 unit in escaped JSON.
+    private const int MaxQuestionBody = 72 * 1024;
 
     private sealed record Tool(string Scope, params string[] Arguments);
 
     private static readonly Dictionary<string, Tool> Tools = new(StringComparer.Ordinal)
     {
+        ["question_tags"] = new(McpScopes.KnowledgeRead, "search", "offset", "limit"),
+        ["questions_list"] = new(McpScopes.KnowledgeRead, "search", "tag", "unanswered", "offset", "limit"),
+        ["question_get"] = new(McpScopes.KnowledgeRead, "id"),
+        ["question_create"] = new(McpScopes.KnowledgeWrite, "entry"),
+        ["question_update"] = new(McpScopes.KnowledgeWrite, "id", "entry"),
+        ["question_delete"] = new(McpScopes.KnowledgeWrite, "id", "version"),
         ["tasks_list"] = new(McpScopes.PlanningRead, "listId", "offset", "limit"),
         ["task_create"] = new(McpScopes.PlanningWrite, "task"),
         ["task_update"] = new(McpScopes.PlanningWrite, "id", "task"),
@@ -64,22 +74,43 @@ public static class McpAccess
     public static async Task Validate(HttpRequest request, CancellationToken ct)
     {
         var scopes = CheckBearer(request);
+        var limit = scopes.Contains(McpScopes.KnowledgeWrite) ? MaxQuestionBody : MaxBody;
         if (
             request.QueryString.HasValue
             || request.Method != "POST"
             || !request.HasJsonContentType()
             || request.Headers.ContainsKey("Content-Encoding")
-            || request.ContentLength > MaxBody
+            || request.ContentLength > limit
         )
         {
             throw new ApiErrorException("invalid_mcp", 400);
         }
 
-        request.EnableBuffering(MaxBody, MaxBody);
+        if (
+            limit > MaxBody
+            && request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>()
+                is { IsReadOnly: false, MaxRequestBodySize: MaxBody } bodyLimit
+        )
+        {
+            bodyLimit.MaxRequestBodySize = limit;
+        }
+
+        request.EnableBuffering(limit, limit);
         using var doc = await Read(request.Body, ct);
+        var length = request.Body.Position;
         request.Body.Position = 0;
         var root = doc.RootElement;
+        CheckText(root);
         if (root.ValueKind != JsonValueKind.Object || Text(root, "method") is not { Length: > 0 } method)
+        {
+            throw new ApiErrorException("invalid_mcp", 400);
+        }
+        var action = root.TryGetProperty("params", out var parameters) ? Text(parameters, "name") : null;
+        if (
+            length > limit
+            || length > MaxBody
+                && (method != "tools/call" || action is not ("question_create" or "question_update"))
+        )
         {
             throw new ApiErrorException("invalid_mcp", 400);
         }
@@ -92,7 +123,7 @@ public static class McpAccess
             return;
         }
 
-        if (!root.TryGetProperty("params", out var parameters) || Text(parameters, "name") is not { } action)
+        if (action == null)
         {
             throw new ApiErrorException("invalid_mcp", 400);
         }
@@ -124,8 +155,7 @@ public static class McpAccess
         }
 
         var detail = Text(args, "detail");
-        var required =
-            tool.Scope is McpScopes.PlanningWrite or McpScopes.AutomationWrite or McpScopes.ActivityWrite;
+        var required = tool.Scope.EndsWith(":write", StringComparison.Ordinal);
         if (
             (required || hasArguments && args.TryGetProperty("detail", out _))
             && !ActivityDetail.Valid(detail)
@@ -158,7 +188,38 @@ public static class McpAccess
                 ct
             );
         }
-        catch (IOException)
+        catch (Exception error) when (error is IOException or InvalidOperationException or JsonException)
+        {
+            throw new ApiErrorException("invalid_mcp", 400);
+        }
+    }
+
+    // JsonDocument defers Unicode decoding. Reject malformed text before logging or dispatching a tool.
+    private static void CheckText(JsonElement value)
+    {
+        try
+        {
+            switch (value.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    foreach (var property in value.EnumerateObject())
+                    {
+                        _ = property.Name;
+                        CheckText(property.Value);
+                    }
+                    break;
+                case JsonValueKind.Array:
+                    foreach (var item in value.EnumerateArray())
+                    {
+                        CheckText(item);
+                    }
+                    break;
+                case JsonValueKind.String:
+                    _ = value.GetString();
+                    break;
+            }
+        }
+        catch (InvalidOperationException)
         {
             throw new ApiErrorException("invalid_mcp", 400);
         }

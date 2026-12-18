@@ -8,7 +8,7 @@ namespace DayByDay.Api.Mcp;
 internal sealed class McpInvocation(string action, string target, string detail)
 {
     public const string DetailHint =
-        "Explain the owner's request, purpose and relevant changes in 1–2,000 characters. Never include credentials or raw responses.";
+        "In 1–2,000 characters explain the request and changes. If using a saved answer, cite the question ID and version and why it applies. Omit private text, credentials and raw responses.";
 
     public string Action { get; } = action;
     public Guid Id { get; private set; }
@@ -22,6 +22,13 @@ internal sealed class McpInvocation(string action, string target, string detail)
     {
         Target += $" task={McpTarget.Identifier(id)}";
         Outcome = "Google task created.";
+        return id;
+    }
+
+    public Guid CreatedQuestion(Guid id)
+    {
+        Target = $"question={id:D}";
+        Outcome = "Question created.";
         return id;
     }
 

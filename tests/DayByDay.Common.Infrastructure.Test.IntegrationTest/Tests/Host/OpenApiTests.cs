@@ -43,6 +43,9 @@ public sealed class OpenApiTests
         Assert.Contains(SessionCookies.Callback, document.Paths.Keys);
         Assert.DoesNotContain("/api/session/logout", document.Paths.Keys);
         Assert.Contains("/api/activity", document.Paths.Keys);
+        Assert.Contains("/api/questions", document.Paths.Keys);
+        Assert.Contains("/api/questions/{id}", document.Paths.Keys);
+        Assert.Contains("/api/questions/tags", document.Paths.Keys);
         Assert.Contains("/api/planning/google-tasks", document.Paths.Keys);
         Assert.Contains("/api/planning/calendar", document.Paths.Keys);
         Assert.DoesNotContain("/api/session/unlock", document.Paths.Keys);

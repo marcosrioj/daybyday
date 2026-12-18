@@ -237,6 +237,15 @@
       "daybyday.common.infrastructure.apierrorhandling": {
         "type": "Project"
       },
+      "daybyday.knowledge.common.persistence": {
+        "type": "Project",
+        "dependencies": {
+          "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
+        }
+      },
       "daybyday.models.security": {
         "type": "Project",
         "dependencies": {

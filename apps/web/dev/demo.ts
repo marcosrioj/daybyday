@@ -1,3 +1,4 @@
+import { demoQuestions } from "./questions";
 import { demoActivity } from "./activity";
 import { demoCalendar } from "./calendar";
 import type { TaskRecord, Session } from "../src/shared/types/contracts";
@@ -21,6 +22,7 @@ export function createDemo(today: string) {
   const records = new Map([[sample.id, sample]]);
   const calendar = demoCalendar();
   const activity = demoActivity(today);
+  const questions = demoQuestions(today);
   const session: Session = {
     connected: true,
     configured: true,
@@ -33,6 +35,7 @@ export function createDemo(today: string) {
     if (path === "/api/session") return Response.json(session);
     if (path === "/api/mcp-access" && request.method === "GET")
       return Response.json({ enabled: false, scopes: [], remoteEndpoint: null, keyId: null });
+    if (path.startsWith("/api/questions")) return questions(request);
     if (path === "/api/activity") return activity(request);
 
     if (path.startsWith("/api/planning/calendar")) return calendar(request);

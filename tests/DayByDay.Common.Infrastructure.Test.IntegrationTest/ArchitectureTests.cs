@@ -140,7 +140,7 @@ public sealed class ArchitectureTests
             Assert.DoesNotMatch(directDatabaseCall, File.ReadAllText(file));
         }
 
-        foreach (var module in new[] { "Security", "Automation" })
+        foreach (var module in new[] { "Security", "Automation", "Knowledge" })
         {
             var folder = Path.Combine(Source, $"DayByDay.{module}.Common.Persistence", "Migrations");
             Assert.True(File.Exists(Path.Combine(folder, $"{module}DbContextModelSnapshot.cs")));

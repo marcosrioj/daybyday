@@ -7,6 +7,7 @@ using DayByDay.Automation.Business.Routine.Abstractions;
 using DayByDay.Automation.Business.Run.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Knowledge.Business.Question.Abstractions;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Models.Security.Dtos.Activity;
@@ -21,208 +22,224 @@ using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mcp;
 
-public sealed class McpTransportTests
+public sealed partial class McpTransportTests : IAsyncLifetime
 {
-    [Fact]
-    public async Task ScopedCallsRecordResultsBeforeReplyingAndKeepProviderContentPrivate()
+    private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory();
+    private readonly HttpClient http = new(new SocketsHttpHandler { UseProxy = false });
+    private readonly Activity activity = new();
+    private readonly Questions questions = new();
+    private readonly Tasks tasks;
+    private readonly McpKeyStore keys;
+    private readonly WebApplication app;
+
+    public McpTransportTests()
     {
-        var folder = Directory.CreateTempSubdirectory();
-        var keys = new McpKeyStore(folder.FullName);
+        keys = new McpKeyStore(folder.FullName);
+        tasks = new Tasks(activity);
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 64 * 1024);
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddSingleton(keys);
+        builder.Services.AddScoped<RequestCorrelation>();
+        builder.Services.AddSingleton<IActivityService>(activity);
+        builder.Services.AddSingleton<IGoogleTasksService>(tasks);
+        builder.Services.AddSingleton<ICalendarService>(new Calendar());
+        builder.Services.AddSingleton<IRunService>(_ => throw new NotSupportedException());
+        builder.Services.AddSingleton<IRoutineService>(_ => throw new NotSupportedException());
+        builder.Services.AddSingleton<IQuestionService>(questions);
+        builder.Services.AddDayByDayMcp();
+        app = builder.Build();
+        app.UseMiddleware<ApiErrorHandlingMiddleware>();
+        app.Use(
+            async (context, next) =>
+            {
+                await McpAccess.Validate(context.Request, context.RequestAborted);
+                await next(context);
+            }
+        );
+        app.MapMcp(McpAccess.Path);
+    }
+
+    public async Task InitializeAsync()
+    {
+        await app.StartAsync();
+        http.BaseAddress = new Uri(app.Urls.Single());
+        http.DefaultRequestHeaders.Accept.ParseAdd("application/json, text/event-stream");
+    }
+
+    public async Task DisposeAsync()
+    {
         try
         {
-            var activity = new Activity();
-            var tasks = new Tasks(activity);
-            var builder = WebApplication.CreateBuilder();
-            builder.Logging.ClearProviders();
-            builder.WebHost.UseUrls("http://127.0.0.1:0");
-            builder.Services.AddSingleton(keys);
-            builder.Services.AddScoped<RequestCorrelation>();
-            builder.Services.AddSingleton<IActivityService>(activity);
-            builder.Services.AddSingleton<IGoogleTasksService>(tasks);
-            builder.Services.AddSingleton<ICalendarService>(new Calendar());
-            builder.Services.AddSingleton<IRunService>(_ => throw new NotSupportedException());
-            builder.Services.AddSingleton<IRoutineService>(_ => throw new NotSupportedException());
-            builder.Services.AddDayByDayMcp();
-            await using var app = builder.Build();
-            app.UseMiddleware<ApiErrorHandlingMiddleware>();
-            app.Use(
-                async (context, next) =>
-                {
-                    await McpAccess.Validate(context.Request, context.RequestAborted);
-                    await next(context);
-                }
-            );
-            app.MapMcp(McpAccess.Path);
-            await app.StartAsync();
-            using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false });
-            http.BaseAddress = new Uri(app.Urls.Single());
-            void Configure(params string[] scopes)
-            {
-                var key = keys.Issue(new(scopes, keys.Status(null).KeyId), default);
-                http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
-            }
-            http.DefaultRequestHeaders.Accept.ParseAdd("application/json, text/event-stream");
-
-            async Task<JsonElement> Call(string method, object parameters, int status = 200)
-            {
-                using var response = await http.PostAsJsonAsync(
-                    McpAccess.Path,
-                    new
-                    {
-                        jsonrpc = "2.0",
-                        id = 1,
-                        method,
-                        @params = parameters,
-                    }
-                );
-                Assert.Equal(status, (int)response.StatusCode);
-                var body = await response.Content.ReadAsStringAsync();
-                if (response.Content.Headers.ContentType?.MediaType == "text/event-stream")
-                {
-                    body = body.Split('\n').First(line => line.StartsWith("data:", StringComparison.Ordinal))[
-                        5..
-                    ];
-                }
-                var json = JsonSerializer.Deserialize<JsonElement>(body);
-                return status == 200 ? json.GetProperty("result") : json;
-            }
-
-            Configure("planning:read");
-            var info = await Call(
-                "initialize",
-                new
-                {
-                    protocolVersion = "2025-11-25",
-                    capabilities = new { },
-                    clientInfo = new { name = "fixture", version = "1" },
-                }
-            );
-            Assert.Contains("activity_append", info.GetProperty("instructions").GetString());
-            var tools = await Call("tools/list", new { });
-            Assert.Equal(
-                ["events_list", "tasks_list"],
-                tools
-                    .GetProperty("tools")
-                    .EnumerateArray()
-                    .Select(tool => tool.GetProperty("name").GetString())
-                    .OrderBy(name => name)
-            );
-            await Call("tools/call", new { name = "task_create", arguments = new { } }, 403);
-            Assert.Equal("failed", activity.Last.Status);
-            var read = await Call("tools/call", new { name = "tasks_list", arguments = new { limit = 1 } });
-            Assert.Equal("succeeded", activity.Last.Status);
-            Assert.Equal(activity.Last.Id, read.GetProperty("_meta").GetProperty("interactionId").GetGuid());
-            Assert.Empty(activity.Last.Detail);
-
-            Configure("planning:write", "activity:write", "activity:read");
-            var schema = await Call("tools/list", new { });
-            var writes = schema
-                .GetProperty("tools")
-                .EnumerateArray()
-                .Where(tool => tool.GetProperty("name").GetString() != "activity_list")
-                .ToArray();
-            Assert.Equal(7, writes.Length);
-            foreach (var writeTool in writes)
-            {
-                var required = writeTool.GetProperty("inputSchema").GetProperty("required");
-                Assert.Contains("detail", required.EnumerateArray().Select(item => item.GetString()));
-            }
-            var task = new
-            {
-                listId = "sample",
-                title = "private sample",
-                description = "",
-                dueDate = (string?)null,
-                completed = false,
-            };
-            await Call("tools/call", new { name = "task_create", arguments = new { task } }, 422);
-            Assert.Equal("invalid_detail", activity.Last.Outcome);
-            Assert.Equal(0, tasks.Creates);
-
-            var write = await Call(
-                "tools/call",
-                new { name = "task_create", arguments = new { task, detail = "Requested at planning time." } }
-            );
-            Assert.Equal(1, tasks.Creates);
-            Assert.Equal("succeeded", activity.Last.Status);
-            Assert.Equal("list=sample task=created", activity.Last.Target);
-            Assert.DoesNotContain(task.title, JsonSerializer.Serialize(activity.Last));
-            var interactionId = write.GetProperty("_meta").GetProperty("interactionId").GetGuid();
-
-            await Call(
-                "tools/call",
-                new { name = "activity_append", arguments = new { interactionId, detail = "Verified." } }
-            );
-            Assert.Equal(interactionId, activity.Last.InteractionId);
-            Assert.Equal("succeeded", activity.Last.Status);
-            Assert.Equal("Verified.", activity.Last.Detail);
-
-            var failed = await Call(
-                "tools/call",
-                new
-                {
-                    name = "task_delete",
-                    arguments = new
-                    {
-                        id = "missing",
-                        listId = "sample",
-                        etag = "v1",
-                        detail = "Requested deletion.",
-                    },
-                }
-            );
-            Assert.Equal("failed", activity.Last.Status);
-            Assert.DoesNotContain("private response", activity.Last.Outcome);
-            Assert.True(failed.GetProperty("isError").GetBoolean());
-            Assert.Equal(
-                activity.Last.Id,
-                failed.GetProperty("_meta").GetProperty("interactionId").GetGuid()
-            );
-            Assert.DoesNotContain("private response", failed.GetRawText());
-            Assert.Equal(6, activity.Entries.Count);
-
-            var @event = new
-            {
-                id = "826721c630dd44abb1d7268f1e056134",
-                title = "Private calendar fixture",
-                description = "",
-                zone = "America/Vancouver",
-                dueDate = "2026-12-18",
-            };
-            await Call(
-                "tools/call",
-                new { name = "event_create", arguments = new { @event, detail = "Block a planning day." } }
-            );
-            Assert.Equal("succeeded", activity.Last.Status);
-            Assert.Equal("primary event=" + @event.id, activity.Last.Target);
-            Assert.DoesNotContain(@event.title, JsonSerializer.Serialize(activity.Last));
-            await Call("tools/call", new { name = "activity_list", arguments = new { interactionId } });
-            Assert.Equal("succeeded", activity.Last.Status);
-
-            Configure("planning:read");
-            tasks.Delay = true;
-            using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-            var blocked = http.PostAsJsonAsync(
-                McpAccess.Path,
-                new
-                {
-                    jsonrpc = "2.0",
-                    id = 2,
-                    method = "tools/call",
-                    @params = new { name = "tasks_list" },
-                },
-                cancellation.Token
-            );
-            await tasks.Started.Task.WaitAsync(TimeSpan.FromSeconds(4));
-            cancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => blocked);
-            await activity.Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(4));
-            Assert.Equal("cancelled", activity.Last.Status);
+            http.Dispose();
+            await app.DisposeAsync();
         }
         finally
         {
             folder.Delete(true);
         }
+    }
+
+    private void Configure(params string[] scopes)
+    {
+        var key = keys.Issue(new(scopes, keys.Status(null).KeyId), default);
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
+    }
+
+    private async Task<JsonElement> Call(string method, object parameters, int status = 200)
+    {
+        using var response = await http.PostAsJsonAsync(
+            McpAccess.Path,
+            new
+            {
+                jsonrpc = "2.0",
+                id = 1,
+                method,
+                @params = parameters,
+            }
+        );
+        Assert.Equal(status, (int)response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        if (response.Content.Headers.ContentType?.MediaType == "text/event-stream")
+        {
+            body = body.Split('\n').First(line => line.StartsWith("data:", StringComparison.Ordinal))[5..];
+        }
+        var json = JsonSerializer.Deserialize<JsonElement>(body);
+        return status == 200 ? json.GetProperty("result") : json;
+    }
+
+    [Fact]
+    public async Task ScopedCallsRecordResultsBeforeReplyingAndKeepProviderContentPrivate()
+    {
+        Configure("planning:read");
+        var info = await Call(
+            "initialize",
+            new
+            {
+                protocolVersion = "2025-11-25",
+                capabilities = new { },
+                clientInfo = new { name = "fixture", version = "1" },
+            }
+        );
+        Assert.Contains("activity_append", info.GetProperty("instructions").GetString());
+        var tools = await Call("tools/list", new { });
+        Assert.Equal(
+            ["events_list", "tasks_list"],
+            tools
+                .GetProperty("tools")
+                .EnumerateArray()
+                .Select(tool => tool.GetProperty("name").GetString())
+                .OrderBy(name => name)
+        );
+        await Call("tools/call", new { name = "task_create", arguments = new { } }, 403);
+        Assert.Equal("failed", activity.Last.Status);
+        var read = await Call("tools/call", new { name = "tasks_list", arguments = new { limit = 1 } });
+        Assert.Equal("succeeded", activity.Last.Status);
+        Assert.Equal(activity.Last.Id, read.GetProperty("_meta").GetProperty("interactionId").GetGuid());
+        Assert.Empty(activity.Last.Detail);
+
+        Configure("planning:write", "activity:write", "activity:read");
+        var schema = await Call("tools/list", new { });
+        var writes = schema
+            .GetProperty("tools")
+            .EnumerateArray()
+            .Where(tool => tool.GetProperty("name").GetString() != "activity_list")
+            .ToArray();
+        Assert.Equal(7, writes.Length);
+        foreach (var writeTool in writes)
+        {
+            var required = writeTool.GetProperty("inputSchema").GetProperty("required");
+            Assert.Contains("detail", required.EnumerateArray().Select(item => item.GetString()));
+        }
+        var task = new
+        {
+            listId = "sample",
+            title = "private sample",
+            description = "",
+            dueDate = (string?)null,
+            completed = false,
+        };
+        await Call("tools/call", new { name = "task_create", arguments = new { task } }, 422);
+        Assert.Equal("invalid_detail", activity.Last.Outcome);
+        Assert.Equal(0, tasks.Creates);
+
+        var write = await Call(
+            "tools/call",
+            new { name = "task_create", arguments = new { task, detail = "Requested at planning time." } }
+        );
+        Assert.Equal(1, tasks.Creates);
+        Assert.Equal("succeeded", activity.Last.Status);
+        Assert.Equal("list=sample task=created", activity.Last.Target);
+        Assert.DoesNotContain(task.title, JsonSerializer.Serialize(activity.Last));
+        var interactionId = write.GetProperty("_meta").GetProperty("interactionId").GetGuid();
+
+        await Call(
+            "tools/call",
+            new { name = "activity_append", arguments = new { interactionId, detail = "Verified." } }
+        );
+        Assert.Equal(interactionId, activity.Last.InteractionId);
+        Assert.Equal("succeeded", activity.Last.Status);
+        Assert.Equal("Verified.", activity.Last.Detail);
+
+        var failed = await Call(
+            "tools/call",
+            new
+            {
+                name = "task_delete",
+                arguments = new
+                {
+                    id = "missing",
+                    listId = "sample",
+                    etag = "v1",
+                    detail = "Requested deletion.",
+                },
+            }
+        );
+        Assert.Equal("failed", activity.Last.Status);
+        Assert.DoesNotContain("private response", activity.Last.Outcome);
+        Assert.True(failed.GetProperty("isError").GetBoolean());
+        Assert.Equal(activity.Last.Id, failed.GetProperty("_meta").GetProperty("interactionId").GetGuid());
+        Assert.DoesNotContain("private response", failed.GetRawText());
+        Assert.Equal(6, activity.Entries.Count);
+
+        var @event = new
+        {
+            id = "826721c630dd44abb1d7268f1e056134",
+            title = "Private calendar fixture",
+            description = "",
+            zone = "America/Vancouver",
+            dueDate = "2026-12-18",
+        };
+        await Call(
+            "tools/call",
+            new { name = "event_create", arguments = new { @event, detail = "Block a planning day." } }
+        );
+        Assert.Equal("succeeded", activity.Last.Status);
+        Assert.Equal("primary event=" + @event.id, activity.Last.Target);
+        Assert.DoesNotContain(@event.title, JsonSerializer.Serialize(activity.Last));
+        await Call("tools/call", new { name = "activity_list", arguments = new { interactionId } });
+        Assert.Equal("succeeded", activity.Last.Status);
+
+        Configure("planning:read");
+        tasks.Delay = true;
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var blocked = http.PostAsJsonAsync(
+            McpAccess.Path,
+            new
+            {
+                jsonrpc = "2.0",
+                id = 2,
+                method = "tools/call",
+                @params = new { name = "tasks_list" },
+            },
+            cancellation.Token
+        );
+        await tasks.Started.Task.WaitAsync(TimeSpan.FromSeconds(4));
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => blocked);
+        await activity.Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(4));
+        Assert.Equal("cancelled", activity.Last.Status);
     }
 
     private sealed class Activity : IActivityService

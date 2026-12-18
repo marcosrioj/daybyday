@@ -1,6 +1,6 @@
 # Daily planning
 
-Open [DayByDay on this computer](https://localhost:7443/) to go straight to **Today**. You can review the activity log and simulate routines immediately. To work with real tasks and appointments, [connect Google Tasks and Google Calendar](../integrations/google-calendar.md) in **Settings → Google**. Changes go directly to Google. If the account is disconnected, DayByDay cannot save or queue changes.
+Open [DayByDay on this computer](https://localhost:7443/) to go straight to **Today**. You can save [questions and answers](questions.md), review the activity log and simulate routines immediately. To work with real tasks and appointments, [connect Google Tasks and Google Calendar](../integrations/google-calendar.md) in **Settings → Google**. Changes go directly to Google. If the account is disconnected, DayByDay cannot save or queue changes.
 
 In [Today](../frontend/README.md), enter a title and press Enter to create a task due on the displayed day. Quick capture in **Inbox** or **Tasks** creates an undated task. Choose a list when creating a task. Open a task to edit its title, description or due date. Assigned tasks are read-only. **Delete** removes the task from Google Tasks after confirmation.
 
@@ -25,6 +25,10 @@ Choose **Edit**, confirm the time zone and select **Preview next five times**. F
 Select **Enable** to start the schedule. Shutdown and sleep interrupt processing. On return, the scheduler records the first missed occurrence, marks a delay greater than one minute and finds the next future time. It combines any additional missed occurrences into that single catch-up run.
 
 Processing runs one job at a time. **Cancel** is available on queued runs in **Runs**.
+
+## Save decision guidance
+
+Under **Questions** record one preference per entry, such as a scheduling constraint. Add tags to connect related answers. You can filter open questions separately. With `knowledge:read`, assistants can check relevant answers before planning. Use [the decision workflow](../integrations/mcp.md#use-answers-to-make-decisions) to distinguish saved preferences from current authorization.
 
 ## Review changes from an assistant
 

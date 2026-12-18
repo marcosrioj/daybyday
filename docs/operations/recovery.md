@@ -14,7 +14,7 @@ After a normal installation, use `./setup.sh` without recreation for routine upd
 
 ## Export a current database
 
-Run `./daybyday backup` with PostgreSQL running. The CLI streams a custom PostgreSQL dump to a private temporary file, checks its catalogue with `pg_restore --list` and publishes it under `DAY_HOME/exports`. The default home is `$HOME/.local/share/daybyday`. The export includes the two schemas, migration histories, routines, runs and activity. It excludes Google records and grants, the MCP key, local HTTPS material and the tunnel token.
+Run `./daybyday backup` with PostgreSQL running. The CLI streams a custom PostgreSQL dump to a private temporary file, checks its catalogue with `pg_restore --list` and publishes it under `DAY_HOME/exports`. The default home is `$HOME/.local/share/daybyday`. The export includes the three schemas, migration histories, questions, answers, tags, routines, runs and activity. Older format 2 exports with both original schemas acquire an empty Knowledge schema on restore. It excludes Google records and grants, the MCP key, local HTTPS material and the tunnel token.
 
 **These exports are plaintext and manual.** Keep copies on a private, access-controlled device, set files to 0600 and folders to 0700, and exclude them from sync. There is no automatic retention. The older scheduled backup worker, encrypted backup pairs, OneDrive transfer and recovery kit are outside this release. A catalogue check alone cannot prove that a dump can be restored.
 
@@ -31,7 +31,7 @@ export DAY_HOME="$HOME/.local/share/daybyday-restored"
 
 The restore command refuses an existing destination. It initializes a separate project, restores in a single transaction, applies the restricted EF migration and grants, stops the database and prints the new local CA fingerprint. No app, credentials or connector are activated. For a synthetic rehearsal use [the local drill](../execution-guide.md#disposable-compose-drill).
 
-Before using the restored installation, stop the original project from a shell with the original `DAY_HOME`. In the new shell run `./daybyday up`, [trust its CA](README.md#trust-https) and check routines and activity locally. Review enabled schedules before connecting Google. Generate a new MCP key only when needed. Set the chosen `DAY_HOME` in future shells. To switch back, run `./daybyday down` in the restored shell before restarting the original project.
+Before using the restored installation, stop the original project from a shell with the original `DAY_HOME`. In the new shell run `./daybyday up`, [trust its CA](README.md#trust-https) and check Questions, routines and activity locally. Review enabled schedules before connecting Google. Generate a new MCP key only when needed. Set the chosen `DAY_HOME` in future shells. To switch back, run `./daybyday down` in the restored shell before restarting the original project.
 
 ## Return to the previous release
 

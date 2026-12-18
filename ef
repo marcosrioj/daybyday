@@ -9,8 +9,8 @@ Usage: ./ef <command> [Module] [Name]
   migrations-list [Module]       List source migrations without connecting
   migrations-check [Module]      Fail on a model change without a migration
   migrations-script [Module]     Print the idempotent SQL for review
-  database-update                Apply both schemas with the Compose migrator
-Choose Automation (default) or Security.
+  database-update                Apply all three schemas with the Compose migrator
+Choose Automation (default), Security or Knowledge.
 Before the first design-time command, run dotnet tool restore and
 dotnet restore DayByDay.slnx --locked-mode.
 HELP
@@ -23,7 +23,7 @@ esac
 shift
 module=Automation
 case "${1:-}" in
-    Security|Automation) module=$1; shift ;;
+    Security|Automation|Knowledge) module=$1; shift ;;
 esac
 case "$command" in
     migrations-add)

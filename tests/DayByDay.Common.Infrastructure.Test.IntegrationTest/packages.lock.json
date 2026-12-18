@@ -343,6 +343,7 @@
           "DayByDay.Automation.Business.Routine": "[1.0.0, )",
           "DayByDay.Automation.Business.Run": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
+          "DayByDay.Knowledge.Business.Question": "[1.0.0, )",
           "DayByDay.Models.Planning": "[1.0.0, )",
           "DayByDay.Models.Security": "[1.0.0, )",
           "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
@@ -362,6 +363,7 @@
         "dependencies": {
           "DayByDay.Automation.Business.Routine": "[1.0.0, )",
           "DayByDay.Automation.Business.Run": "[1.0.0, )",
+          "DayByDay.Knowledge.Business.Question": "[1.0.0, )",
           "DayByDay.Models.Security": "[1.0.0, )",
           "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
           "DayByDay.Security.Business.Session": "[1.0.0, )",
@@ -424,7 +426,29 @@
       "daybyday.common.infrastructure.telemetry": {
         "type": "Project"
       },
+      "daybyday.knowledge.business.question": {
+        "type": "Project",
+        "dependencies": {
+          "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
+          "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
+          "DayByDay.Knowledge.Common.Persistence": "[1.0.0, )",
+          "DayByDay.Models.Knowledge": "[1.0.0, )",
+          "MediatR": "[12.5.0, )"
+        }
+      },
+      "daybyday.knowledge.common.persistence": {
+        "type": "Project",
+        "dependencies": {
+          "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
+        }
+      },
       "daybyday.models.automation": {
+        "type": "Project"
+      },
+      "daybyday.models.knowledge": {
         "type": "Project"
       },
       "daybyday.models.planning": {
@@ -479,6 +503,7 @@
         "dependencies": {
           "DayByDay.Automation.Common.Persistence": "[1.0.0, )",
           "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
+          "DayByDay.Knowledge.Common.Persistence": "[1.0.0, )",
           "DayByDay.Security.Common.Persistence": "[1.0.0, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }

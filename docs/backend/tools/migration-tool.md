@@ -1,6 +1,6 @@
 # Solution folders and migration tool
 
-DayByDay has one local PostgreSQL database. Security and Automation each own an EF Core model. Use the [EF wrapper](../../../ef) to inspect or change one model offline. Use the installation command to upgrade both schemas together. Neither flow needs a tenant identifier or a database catalogue.
+DayByDay has one local PostgreSQL database. Security, Automation and Knowledge each own an EF Core model. Use the [EF wrapper](../../../ef) to inspect or change one model offline. Use the installation command to upgrade all three schemas together. Neither flow needs a tenant identifier or a database catalogue.
 
 ## Find the project
 
@@ -8,6 +8,7 @@ The [solution](../../../DayByDay.slnx) follows Querify's convention of grouping 
 
 | Solution folder                 | Context                                                                                                        | Configuration and history in source control                                                                                                                                              |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Knowledge/Common/Persistence`  | [KnowledgeDbContext](../../../dotnet/DayByDay.Knowledge.Common.Persistence/DbContext/KnowledgeDbContext.cs)    | [Configurations](../../../dotnet/DayByDay.Knowledge.Common.Persistence/Configurations) and [migrations and snapshot](../../../dotnet/DayByDay.Knowledge.Common.Persistence/Migrations)   |
 | `Security/Common/Persistence`   | [SecurityDbContext](../../../dotnet/DayByDay.Security.Common.Persistence/DbContext/SecurityDbContext.cs)       | [Configurations](../../../dotnet/DayByDay.Security.Common.Persistence/Configurations) and [migrations and snapshot](../../../dotnet/DayByDay.Security.Common.Persistence/Migrations)     |
 | `Automation/Common/Persistence` | [AutomationDbContext](../../../dotnet/DayByDay.Automation.Common.Persistence/DbContext/AutomationDbContext.cs) | [Configurations](../../../dotnet/DayByDay.Automation.Common.Persistence/Configurations) and [migrations and snapshot](../../../dotnet/DayByDay.Automation.Common.Persistence/Migrations) |
 
@@ -30,7 +31,7 @@ dotnet restore DayByDay.slnx --locked-mode
 ./ef migrations-script Security
 ```
 
-Each [design-time factory](../../../dotnet/DayByDay.Tools.Migration/Factories) configures the provider without a connection string. Once tools and dependencies are restored, these commands need no database, Docker installation or application credentials. The commands accept `Security` or `Automation`. Automation is the default. Run the [local checks](../../execution-guide.md#local-checks) for both snapshots.
+Each [design-time factory](../../../dotnet/DayByDay.Tools.Migration/Factories) configures the provider without a connection string. Once tools and dependencies are restored, these commands need no database, Docker installation or application credentials. The commands accept `Security`, `Automation` or `Knowledge`. Automation is the default. Run the [local checks](../../execution-guide.md#local-checks) for all three snapshots.
 
 | Command                               | Expected result                                                                                                       |
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -64,6 +65,7 @@ Use [setup](../../operations/README.md) for installation and updates. To upgrade
 ## Upgrade and recovery guarantees
 
 1. [PostgreSQL initialization](../../../devops/local/docker/postgres.sh) creates the database and [roles](../../../devops/local/docker/roles.sql) on a private socket. Peer authentication maps the two application UIDs to `migrator` and `dayapp`. The [Compose migrator](../../../devops/local/docker/compose.yml) runs as UID 22017.
-2. The [migration runner](../../../dotnet/DayByDay.Tools.Migration/Runners/DatabaseMigrationRunner.cs) uses a shared connection, transaction and advisory lock. The [catalogue context](../../../dotnet/DayByDay.Tools.Migration/Runners/SchemaCatalogDbContext.cs) inspects both schemas. A fresh database runs the EF histories in order. Only current format 2 installations with complete, known history prefixes may upgrade. Model drift, missing markers and unknown versions stop migration. The runner verifies both histories and markers before committing.
+2. The [migration runner](../../../dotnet/DayByDay.Tools.Migration/Runners/DatabaseMigrationRunner.cs) uses a shared connection, transaction and advisory lock. The [catalogue context](../../../dotnet/DayByDay.Tools.Migration/Runners/SchemaCatalogDbContext.cs) inspects all three schemas. A fresh database runs the EF histories in order. Only current format 2 installations with complete, known history prefixes may upgrade. Model drift, missing markers and unknown versions stop migration. The runner verifies all histories and markers before committing.
 3. After EF commits, the separate `permissions` service grants runtime access. The host's `--migrate` mode alone skips this step. Production startup performs no DDL.
-4. This is a new installation format. Format 1 data cannot be read as plaintext. The [recreation flow](../../operations/recovery.md#start-a-new-database) keeps those volumes offline. Earlier Planning and Operations migration sources remain historical records outside the active solution. No Planning or Operations schema is deployed.
+4. A format 2 installation or export with just the original Security and Automation schemas can add Knowledge during a normal update. The migration runner creates the new schema in the same transaction, without changing earlier rows. If a schema is partially present, verify its history and marker before retrying. A completely absent Knowledge schema is indistinguishable from a pre-Questions database. Always preserve an export before upgrading. The [native drill](../../../tests/native.sh) checks a two-schema upgrade with existing records and refusal of an incomplete original database.
+5. This is a new installation format. Format 1 data cannot be read as plaintext. The [recreation flow](../../operations/recovery.md#start-a-new-database) keeps those volumes offline. Earlier Planning and Operations migration sources remain historical records outside the active solution. No Planning or Operations schema is deployed.

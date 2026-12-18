@@ -41,6 +41,9 @@ public sealed class SessionMiddlewareTests
     [InlineData("/api/mcp-access", "DELETE")]
     [InlineData("/api/planning/calendar", "POST")]
     [InlineData("/api/activity", "POST")]
+    [InlineData("/api/questions", "POST")]
+    [InlineData("/api/questions/11111111-1111-1111-1111-111111111111", "PUT")]
+    [InlineData("/api/questions/11111111-1111-1111-1111-111111111111", "DELETE")]
     public async Task BrowserWritesRequireExactOriginAndCsrf(string path, string method)
     {
         var context = Request(path, method);
@@ -65,6 +68,8 @@ public sealed class SessionMiddlewareTests
     [InlineData("/api/session")]
     [InlineData("/api/session/google/callback")]
     [InlineData("/api/activity")]
+    [InlineData("/api/questions")]
+    [InlineData("/api/questions/tags")]
     [InlineData("/api/mcp-access")]
     [InlineData("/api/planning/calendar")]
     public async Task NoBrowserRouteOnTheTunnelOrForwardedLocalListener(string path)
@@ -102,7 +107,7 @@ public sealed class SessionMiddlewareTests
     [InlineData("DELETE", McpScopes.ActivityWrite, 401)]
     public async Task LocalActivityRequiresTheExactBearerScope(string method, string scope, int status)
     {
-        using var key = new ActivityKey(scope);
+        using var key = new LocalApiKey(scope);
         var context = key.RequestFor(method);
         if (status == 200)
         {
@@ -116,10 +121,52 @@ public sealed class SessionMiddlewareTests
         }
     }
 
+    [Theory]
+    [InlineData("/api/questions", "GET", McpScopes.KnowledgeRead, 200)]
+    [InlineData("/api/questions", "POST", McpScopes.KnowledgeWrite, 200)]
+    [InlineData("/api/questions/tags", "GET", McpScopes.KnowledgeRead, 200)]
+    [InlineData("/api/questions/tags", "GET", McpScopes.KnowledgeWrite, 403)]
+    [InlineData("/api/questions", "POST", McpScopes.KnowledgeRead, 403)]
+    [InlineData("/api/questions", "GET", McpScopes.ActivityRead, 403)]
+    [InlineData("/api/questions/11111111-1111-1111-1111-111111111111", "GET", McpScopes.KnowledgeRead, 200)]
+    [InlineData("/api/questions/11111111-1111-1111-1111-111111111111", "PUT", McpScopes.KnowledgeWrite, 200)]
+    [InlineData(
+        "/api/questions/11111111-1111-1111-1111-111111111111",
+        "DELETE",
+        McpScopes.KnowledgeRead,
+        403
+    )]
+    [InlineData("/api/questions/other", "GET", McpScopes.KnowledgeRead, 401)]
+    [InlineData("/api/questions/tags", "POST", McpScopes.KnowledgeWrite, 401)]
+    [InlineData("/api/questions", "DELETE", McpScopes.KnowledgeWrite, 401)]
+    [InlineData("/api/activity", "GET", McpScopes.KnowledgeRead, 403)]
+    [InlineData("/api/mcp-access", "GET", McpScopes.KnowledgeRead, 401)]
+    public async Task KnowledgeScopesAreLimitedToLocalQuestionOperations(
+        string path,
+        string method,
+        string scope,
+        int expected
+    )
+    {
+        using var key = new LocalApiKey(scope);
+        var context = key.RequestFor(method);
+        context.Request.Path = path;
+        if (expected == 200)
+        {
+            await Invoke(context);
+            context.Request.Headers.Origin = "https://" + Host;
+            await Rejected(context, 401);
+        }
+        else
+        {
+            await Rejected(context, expected);
+        }
+    }
+
     [Fact]
     public async Task ActivityTokenCannotReplaceTransportChecksOrBrowserCredentials()
     {
-        using var key = new ActivityKey(McpScopes.ActivityRead, McpScopes.ActivityWrite);
+        using var key = new LocalApiKey(McpScopes.ActivityRead, McpScopes.ActivityWrite);
         var insecure = key.RequestFor("GET");
         insecure.Request.Scheme = "http";
         await Rejected(insecure, 403);
@@ -158,13 +205,13 @@ public sealed class SessionMiddlewareTests
         }
     }
 
-    private sealed class ActivityKey : IDisposable
+    private sealed class LocalApiKey : IDisposable
     {
         private readonly string folder = Directory.CreateTempSubdirectory().FullName;
         private readonly string key;
         private readonly ServiceProvider services;
 
-        public ActivityKey(params string[] scopes)
+        public LocalApiKey(params string[] scopes)
         {
             var store = new McpKeyStore(folder);
             key = store.Issue(new McpAccessRequestDto(scopes, null), default);

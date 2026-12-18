@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import {
   Activity,
   Bell,
+  MessagesSquare,
   CalendarDays,
   History,
   Inbox,
@@ -34,6 +35,11 @@ export const screens = {
     title: "Calendar",
     icon: CalendarDays,
     detail: "Plan events in your primary Google Calendar.",
+  },
+  questions: {
+    title: "Questions",
+    icon: MessagesSquare,
+    detail: "Keep answers that help MCP clients make decisions.",
   },
   routines: {
     title: "Routines",

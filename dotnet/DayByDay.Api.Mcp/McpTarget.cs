@@ -23,6 +23,9 @@ internal static class McpTarget
 
         return action switch
         {
+            "question_get"
+            or "question_update"
+            or "question_delete" when Guid.TryParseExact(Field("id"), "D", out var id) => $"question={id:D}",
             "task_create" => $"list={Field("listId", "task")}",
             "task_update" => $"list={Field("listId", "task")} task={Field("id")}",
             "task_delete" => $"list={Field("listId")} task={Field("id")}",

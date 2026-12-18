@@ -23,6 +23,10 @@ const Settings = lazy(() =>
   import("../domains/settings/settings").then((mod) => ({ default: mod.Settings })),
 );
 
+const Questions = lazy(() =>
+  import("../domains/questions/questions").then((mod) => ({ default: mod.QuestionsPage })),
+);
+
 const Activity = lazy(() =>
   import("../domains/activity/activity").then((mod) => ({ default: mod.ActivityPage })),
 );
@@ -121,6 +125,8 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
         );
       case "runs":
         return <Runs routines={routines.data ?? []} />;
+      case "questions":
+        return <Questions />;
       case "activity":
         return <Activity />;
       case "settings":

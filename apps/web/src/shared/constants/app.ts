@@ -6,6 +6,7 @@ export const pages = [
   "inbox",
   "tasks",
   "calendar",
+  "questions",
   "routines",
   "runs",
   "activity",

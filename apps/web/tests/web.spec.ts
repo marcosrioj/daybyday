@@ -1,3 +1,4 @@
+import { demoQuestions } from "../dev/questions";
 import { demoActivity } from "../dev/activity";
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import type { TaskRecord } from "../src/shared/types/contracts";
@@ -9,6 +10,7 @@ const lists = [
 const sentinel = "Prepare review <script>oops()</script>";
 const signIn = (page: Page) => page.getByRole("button", { name: "Sign in with Google" });
 async function fixtures(context: BrowserContext, connected = true, configured = true) {
+  const questions = demoQuestions("2026-12-17");
   const activity = demoActivity("2026-12-17");
   const items: TaskRecord[] = [];
   const csrf = "unit-test";
@@ -66,8 +68,9 @@ async function fixtures(context: BrowserContext, connected = true, configured = 
         remoteEndpoint: "https://example.invalid/api/mcp",
         scopes: [],
       });
-    if (path === "/api/activity") {
-      const response = await activity(
+    if (path === "/api/activity" || path.startsWith("/api/questions")) {
+      const handler = path === "/api/activity" ? activity : questions;
+      const response = await handler(
         new Request(req.url(), { method: req.method(), body: req.postData() }),
       );
       return route.fulfill({ status: response.status, json: await response.json() });
@@ -188,6 +191,20 @@ for (const width of [360, 768, 1440]) {
     await go("Activity");
     await expect(page.getByText("Move the workshop to Friday morning.")).toBeVisible();
     await shot("activity");
+    await go("Questions");
+    await expect(page.getByText("Updated via MCP", { exact: true })).toBeVisible();
+    await expect(page.getByText("Saved", { exact: true })).toHaveCount(0, { timeout: 7500 });
+    await shot("questions");
+    if (width === 360) {
+      await page.getByRole("button", { name: "Browse tags" }).click();
+      await page
+        .getByRole("region", { name: "Browse by tag" })
+        .getByRole("button", { name: /^work/ })
+        .click();
+      await expect(page.getByRole("button", { name: "Remove filter work" })).toBeVisible();
+      await expect(page.getByText("Updated via API", { exact: true })).toHaveCount(0);
+      await shot("questions-work");
+    }
     await go("Settings");
     await page.getByRole("button", { name: "MCP access" }).click();
     await expect(page.getByText("No active key")).toBeVisible();
@@ -697,6 +714,118 @@ test("Google consent failures return to Settings with safe feedback", async ({ c
   await expect(signIn(page)).toBeEnabled();
 });
 
+test("questions, answers and tags work with Google disconnected", async ({ page, context }) => {
+  await fixtures(context, false, false);
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const input = (name: string) => page.getByRole("textbox", { name, exact: true });
+  await button("Questions").click();
+  const title = "Which days are good for a workshop?";
+  const answer = "Allow <b>Tuesday</b> afternoons only.";
+  await button("New question").press("Enter");
+  await expect(input("Question")).toBeFocused();
+  await input("Question").fill(title);
+  await input("Tags").fill("invalid!");
+  await input("Tags").press("Enter");
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Use letters");
+  await input("Tags").fill("Studio, STUDIO, Meetings");
+  await input("Tags").press("Enter");
+  await button("Remove tag meetings").click();
+  await expect(button("Remove tag studio")).toHaveCount(1);
+  await input("Tags").fill("Work");
+  await button("Save question").click();
+  await expect(button(title)).toBeVisible();
+  const directory = page.getByRole("region", { name: "Browse by tag" });
+  await expect(directory.getByRole("button", { name: /^work\s*4$/ })).toBeVisible();
+  await input("Find a tag").fill("STUD");
+  await expect(directory.getByRole("button")).toHaveCount(1);
+  await directory.getByRole("button").click();
+  await button("Unanswered").click();
+  await expect(page.locator(".question-list li")).toHaveCount(1);
+  await button(title).press("Enter");
+  await button("Add answer").click();
+  await expect(input("Answer (optional)")).toBeFocused();
+  await input("Answer (optional)").fill(answer);
+  await button("Save changes").click();
+  await expect(page.getByText("No matching questions")).toBeVisible();
+  await button("Clear filters").click();
+  await input("Search questions and answers").fill("Tuesday");
+  await expect(page.locator(".question-list li")).toHaveCount(1);
+  await expect(page.getByText(answer, { exact: true })).toBeVisible();
+  await button("Filter by studio").click();
+  await expect(button("Remove filter studio")).toBeVisible();
+  await button(title).press("Enter");
+  await expect(page.getByRole("dialog").getByText(answer, { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button(title)).toBeFocused();
+  await button(title).click();
+  await button("Delete").click();
+  await button("Cancel").click();
+  await expect(page.getByRole("dialog")).toContainText(answer);
+  await button("Delete").click();
+  await button("Delete question").click();
+  await expect(button(title)).toHaveCount(0);
+  await expect(directory.getByText("No tags found.")).toBeVisible();
+  expect(
+    await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)),
+  ).not.toContain("Tuesday");
+});
+
+test("question editor keeps the draft while a concurrent MCP change is reviewed", async ({
+  page,
+  context,
+}) => {
+  await fixtures(context, false);
+  const sample = {
+    id: "local",
+    source: "web",
+    question: "How do I plan my day?",
+    answer: "Review tasks.",
+    version: 1,
+    tags: ["daily"],
+    createdUtc: "2026-12-17T13:15:00Z",
+    updatedUtc: "2026-12-17T13:15:00Z",
+  };
+  const draft = "Review tasks before scheduling meetings.";
+  const current = "Review events as well.";
+  await page.route("**/api/questions?*", (route) =>
+    route.fulfill({ json: { items: [sample], hasMore: false } }),
+  );
+  await page.route("**/api/questions/local", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: sample });
+    expect(route.request().postDataJSON()).toEqual({
+      question: sample.question,
+      answer: draft,
+      tags: sample.tags,
+      version: sample.version,
+    });
+    if (sample.version === 1) {
+      Object.assign(sample, { source: "mcp", answer: current, version: 2 });
+      return route.fulfill({ status: 409, json: { errorCode: "revision_conflict" } });
+    }
+    Object.assign(sample, { source: "web", answer: draft, version: 3 });
+    return route.fulfill({ json: true });
+  });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.goto("/");
+  await button("Questions").click();
+  await button(sample.question).click();
+  await button("Edit question").click();
+  const editor = page.getByRole("textbox", { name: "Answer (optional)" });
+  await editor.fill(draft);
+  await button("Save changes").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(current)).toBeVisible();
+  await expect(dialog.getByText("Updated via MCP")).toBeVisible();
+  await expect(editor).toHaveValue(draft);
+  await expect(button("Save changes")).toBeDisabled();
+  await button("Keep my draft for this version").click();
+  await button("Save changes").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(button(sample.question)).toContainText(draft);
+  expect(sample.version).toBe(3);
+});
+
 test("MCP permissions, key rotation and revocation work without Google", async ({
   context,
   page,
@@ -705,7 +834,7 @@ test("MCP permissions, key rotation and revocation work without Google", async (
   let keyId: string | null = null;
   let scopes: string[] = [];
   const defaults = ["planning:read", "activity:read"];
-  const replacement = [...defaults, "activity:write"];
+  const replacement = [...defaults, "activity:write", "knowledge:read", "knowledge:write"];
   const sample = "a".repeat(64);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await page.route("**/api/mcp-access**", async (route) => {
@@ -771,6 +900,8 @@ test("MCP permissions, key rotation and revocation work without Google", async (
     await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)),
   ).not.toContain(sample);
   await page.getByRole("checkbox", { name: /Add details/ }).check();
+  await page.getByRole("checkbox", { name: /Read questions/ }).check();
+  await page.getByRole("checkbox", { name: /Create, edit and delete questions/ }).check();
   await button("Rotate key").click();
   await confirm.click();
   await expect(dialog).toBeVisible();
