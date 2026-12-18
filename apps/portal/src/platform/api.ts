@@ -1,0 +1,160 @@
+import type {
+  Session,
+  Schema,
+  Item,
+  Routine,
+  Run,
+  Muse,
+  BackupReport,
+} from "../shared/types/contracts";
+import type { Translator } from "../providers/preferences";
+export class ApiFailure extends Error {
+  constructor(readonly status: number) {
+    super("HTTP " + status);
+  }
+}
+export function message(error: unknown, t: Translator) {
+  const status = error instanceof ApiFailure ? error.status : 0;
+  if (status === 409)
+    return t(
+      "Alteração simultânea. Atualize os dados e revise antes de salvar.",
+      "Concurrent change. Refresh and review before saving.",
+    );
+  if (status === 429)
+    return t(
+      "Muitas tentativas. Aguarde um pouco.",
+      "Too many attempts. Wait a moment.",
+    );
+  if (status === 401 || status === 403)
+    return t(
+      "Acesso negado. Confira as credenciais.",
+      "Access denied. Check your credentials.",
+    );
+  if (status === 400 || status === 422)
+    return t(
+      "Confira os campos e tente novamente.",
+      "Check the fields and try again.",
+    );
+  return t(
+    "Não foi possível confirmar a operação. Confira o serviço e atualize os dados.",
+    "Could not confirm the operation. Check the service and refresh.",
+  );
+}
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch("/api/" + path, {
+    cache: "no-store",
+    credentials: "same-origin",
+    redirect: "error",
+    ...options,
+  });
+  if (!response.ok) throw new ApiFailure(response.status);
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+export const getSession = () =>
+  request<Session>("session", { signal: AbortSignal.timeout(8000) });
+export const authenticate = (
+  csrf: string,
+  credentials: Schema["SetupRequest"] | Schema["UnlockRequest"],
+) =>
+  request<unknown>(
+    "session/" + ("bootstrap" in credentials ? "setup" : "unlock"),
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF": csrf },
+      body: JSON.stringify(credentials),
+      signal: AbortSignal.timeout(30000),
+    },
+  );
+export function client(session: Session, onDenied: () => void) {
+  const lifetime = new AbortController();
+  const headers = {
+    "Content-Type": "application/json",
+    "X-CSRF": session.csrf,
+  };
+  async function send<T>(
+    path: string,
+    body?: unknown,
+    method = "POST",
+    signal?: AbortSignal,
+  ) {
+    const joined = AbortSignal.any([
+      lifetime.signal,
+      signal ?? AbortSignal.timeout(30000),
+    ]);
+    try {
+      const result = await request<T>(path, {
+        signal: joined,
+        ...(body === undefined
+          ? {}
+          : { headers, method, body: JSON.stringify(body) }),
+      });
+      joined.throwIfAborted();
+      return result;
+    } catch (error) {
+      if (
+        error instanceof ApiFailure &&
+        [401, 403].includes(error.status) &&
+        !lifetime.signal.aborted
+      )
+        onDenied();
+      throw error;
+    }
+  }
+  return {
+    dispose: () => lifetime.abort(),
+    locked: () => lifetime.signal.aborted,
+    lock: () =>
+      request("session/lock", {
+        method: "POST",
+        headers,
+        body: "{}",
+        keepalive: true,
+        signal: AbortSignal.timeout(8000),
+      }),
+    activity: () => send("session/activity", {}),
+    change: (data: Schema["ChangeRequest"]) => send("session/change", data),
+    items: (offset: number, signal: AbortSignal) =>
+      send<Item[]>(
+        "planning/tasks?offset=" + offset + "&limit=200",
+        undefined,
+        undefined,
+        signal,
+      ),
+    saveItem: (item: Item) => {
+      const { version, ...draft } = item;
+      return version > 0
+        ? send<string>("planning/tasks/" + item.id, item, "PUT")
+        : send<string>("planning/tasks", draft);
+    },
+    history: (id: string) => send<Item[]>("planning/tasks/" + id + "/history"),
+    backups: () => send<BackupReport>("operations/backups"),
+    backup: () => send<string>("operations/backups", {}),
+    routines: () => send<Routine[]>("automation/routines"),
+    preview: (cron: string, zone: string) =>
+      send<string[]>("automation/preview", {
+        cron,
+        zone,
+      } satisfies Schema["Trigger"]),
+    saveRoutine: (data: Routine) =>
+      send<string>(
+        "automation/routines" + (data.version ? "/" + data.id : ""),
+        data,
+        data.version ? "PUT" : "POST",
+      ),
+    run: (routine: Routine, simulate: boolean) =>
+      send<string>("automation/routines/" + routine.id + "/run", {
+        id: crypto.randomUUID(),
+        simulate,
+      } satisfies Schema["RunRequest"]),
+    runs: () => send<Run[]>("automation/runs"),
+    decide: (run: Run, decision: "approve" | "reject" | "cancel") =>
+      send("automation/runs/" + run.id + "/" + decision, {}),
+    muse: () => send<Muse>("muse"),
+    grant: (passphrase: string, enabled: boolean) =>
+      send<{ token: string }>("muse", {
+        passphrase,
+        enabled,
+      } satisfies Schema["GrantRequest"]),
+  };
+}
+export type Api = ReturnType<typeof client>;
