@@ -1,7 +1,7 @@
 import { ApiFailure, message } from "../../platform/api";
 
 export type MailAction =
-  { label: string; tab: "chatgpt" | "google" } | { label: string; href: string };
+  { label: string; tab: "openai" | "google" } | { label: string; href: string };
 
 export type MailProblem = {
   title: string;
@@ -10,16 +10,46 @@ export type MailProblem = {
   action?: MailAction;
 };
 
-const chatGptSettings: MailAction = { label: "Open ChatGPT settings", tab: "chatgpt" };
+const openAiSettings: MailAction = { label: "Open OpenAI settings", tab: "openai" };
 const googleSettings: MailAction = { label: "Open Google settings", tab: "google" };
 const noAnswer: MailProblem = {
-  title: "ChatGPT gave no usable answer",
+  title: "OpenAI gave no usable answer",
   detail:
-    "The message was not sorted. DayByDay does not retry it, because the request may have used plan allowance.",
+    "The message was not sorted. DayByDay does not retry it, because the request may already count against your plan or credit.",
+  tone: "red",
+};
+const slow: MailProblem = {
+  title: "OpenAI took too long",
+  detail:
+    "The answer took longer than 45 seconds. A smaller model or a lower reasoning level is faster.",
+  tone: "red",
+  action: openAiSettings,
+};
+const noModel: MailProblem = {
+  title: "No OpenAI model chosen",
+  detail: "Choose a model for the selected connection so that DayByDay can sort new mail.",
+  tone: "red",
+  action: openAiSettings,
+};
+const signedOut: MailProblem = {
+  title: "ChatGPT is disconnected",
+  detail: "Sign in with ChatGPT again, or switch to the OpenAI Platform, to resume sorting.",
+  tone: "red",
+  action: openAiSettings,
+};
+const unavailable: MailProblem = {
+  title: "OpenAI was unavailable",
+  detail: "OpenAI did not accept the request. Later mail is sorted normally.",
+  tone: "red",
+};
+const refused: MailProblem = {
+  title: "OpenAI declined to answer",
+  detail: "The message was not sorted. Review it in Gmail.",
   tone: "red",
 };
 
-// Stable server codes only. Provider text never reaches the page.
+// Stable server codes only. Provider text never reaches the page. Older chatgpt_ codes stay readable
+// because earlier failures keep the code they were saved with.
 const problems = new Map<string, MailProblem>([
   [
     "chatgpt_quota",
@@ -32,42 +62,21 @@ const problems = new Map<string, MailProblem>([
     },
   ],
   [
-    "chatgpt_timeout",
+    "openai_quota",
     {
-      title: "ChatGPT took too long",
+      title: "OpenAI Platform credit or limit reached",
       detail:
-        "The answer took longer than 45 seconds. A smaller model or a lower reasoning level is faster.",
+        "The Platform account has no credit left, reached its budget or hit a rate limit. Mail that arrives meanwhile is not sorted or retried.",
       tone: "red",
-      action: chatGptSettings,
+      action: { label: "Check Platform usage", href: "https://platform.openai.com/usage" },
     },
   ],
-  [
-    "chatgpt_model_required",
-    {
-      title: "No ChatGPT model chosen",
-      detail: "Choose a model so that DayByDay can sort new mail.",
-      tone: "red",
-      action: chatGptSettings,
-    },
-  ],
-  [
-    "chatgpt_reconnect",
-    {
-      title: "ChatGPT is disconnected",
-      detail: "Sign in with ChatGPT again to resume sorting.",
-      tone: "red",
-      action: chatGptSettings,
-    },
-  ],
-  [
-    "chatgpt_disconnected",
-    {
-      title: "ChatGPT is disconnected",
-      detail: "Sign in with ChatGPT again to resume sorting.",
-      tone: "red",
-      action: chatGptSettings,
-    },
-  ],
+  ["openai_timeout", slow],
+  ["chatgpt_timeout", slow],
+  ["openai_model_required", noModel],
+  ["chatgpt_model_required", noModel],
+  ["chatgpt_reconnect", signedOut],
+  ["chatgpt_disconnected", signedOut],
   [
     "chatgpt_plan_disabled",
     {
@@ -75,29 +84,67 @@ const problems = new Map<string, MailProblem>([
       detail:
         "This account does not allow apps to use the plan. Check the plan and workspace settings.",
       tone: "red",
-      action: chatGptSettings,
+      action: openAiSettings,
     },
   ],
   [
-    "chatgpt_unavailable",
+    "openai_key_required",
     {
-      title: "ChatGPT was unavailable",
-      detail: "OpenAI did not accept the request. Later mail is sorted normally.",
+      title: "No OpenAI Platform key",
+      detail:
+        "The OpenAI Platform is selected but has no API key. Add one or use the ChatGPT plan.",
+      tone: "red",
+      action: openAiSettings,
+    },
+  ],
+  [
+    "openai_key_invalid",
+    {
+      title: "The OpenAI Platform key stopped working",
+      detail: "OpenAI no longer accepts the saved key. Add a new key to resume sorting.",
+      tone: "red",
+      action: openAiSettings,
+    },
+  ],
+  [
+    "openai_key_denied",
+    {
+      title: "The OpenAI Platform key lacks permission",
+      detail:
+        "Allow the key to read models and write responses, and allow the chosen model in its project.",
+      tone: "red",
+      action: openAiSettings,
+    },
+  ],
+  [
+    "openai_rejected",
+    {
+      title: "OpenAI rejected the request",
+      detail: "The selected model may no longer be available. Choose a model again.",
+      tone: "red",
+      action: openAiSettings,
+    },
+  ],
+  [
+    "openai_storage_unavailable",
+    {
+      title: "OpenAI settings are unavailable",
+      detail: "DayByDay could not read its OpenAI folder on the host computer.",
       tone: "red",
     },
   ],
+  ["openai_unavailable", unavailable],
+  ["chatgpt_unavailable", unavailable],
+  ["openai_outcome_unknown", noAnswer],
+  ["openai_failed", noAnswer],
+  ["openai_incomplete", noAnswer],
+  ["openai_invalid_output", noAnswer],
   ["chatgpt_outcome_unknown", noAnswer],
   ["chatgpt_failed", noAnswer],
   ["chatgpt_incomplete", noAnswer],
   ["chatgpt_invalid_output", noAnswer],
-  [
-    "chatgpt_refused",
-    {
-      title: "ChatGPT declined to answer",
-      detail: "The message was not sorted. Review it in Gmail.",
-      tone: "red",
-    },
-  ],
+  ["openai_refused", refused],
+  ["chatgpt_refused", refused],
   [
     "gmail_disconnected",
     {

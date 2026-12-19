@@ -14,7 +14,7 @@ Start with the [project overview](../README.md) and [agent instructions](../AGEN
 - [Read changes in Activity](frontend/README.md#review-edits-and-deletions) and [update the activity table](backend/tools/migration-tool.md#activity-changes)
 - [MCP tools, permissions and activity history](integrations/mcp.md) and [Docker tunnel with an empty Path](integrations/cloudflare-tunnel.md#deliver-the-root-to-mcp) and [DNS checks](integrations/cloudflare-tunnel.md#check-dns-separately)
 - [Gmail sending through MCP and incoming email sorted into tasks and events](integrations/gmail.md), with [Pub/Sub setup](integrations/gmail.md#receive-new-email)
-- [ChatGPT sign-in, model choice and reasoning level](integrations/chatgpt.md#connect-chatgpt-to-the-app) and the [optional ChatGPT CLI experiment](integrations/chatgpt.md#test-your-account-on-the-host)
+- [OpenAI through the ChatGPT plan or a Platform API key](integrations/openai.md), with [model choice](integrations/openai.md#choose-the-connection), [ChatGPT sign-in](integrations/chatgpt.md#connect-chatgpt-to-the-app) and the [optional ChatGPT CLI experiment](integrations/chatgpt.md#test-your-account-on-the-host)
 - [Local access and secrets](security/README.md) and [threat model](security/daybyday-threat-model.md)
 
 ## Develop and verify

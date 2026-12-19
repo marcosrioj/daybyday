@@ -1,10 +1,11 @@
 using System.Text;
 using System.Text.Json;
-using DayByDay.Assistant.Business.ChatGpt.Abstractions;
+using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.Google;
 using DayByDay.Mail.Business.Message.Sync;
+using DayByDay.Models.Assistant.Constants;
 using MediatR;
 using Microsoft.IdentityModel.Tokens;
 
@@ -12,7 +13,7 @@ namespace DayByDay.Mail.Business.Message.Commands.ReceiveMail;
 
 // Process a verified Pub/Sub notification synchronously. A 503 asks Pub/Sub to deliver it again,
 // which continues a window that did not finish. Messages are marked before any provider call.
-// The budget leaves room for one ChatGPT call inside the tunnel's response timeout.
+// The budget leaves room for one OpenAI call inside the tunnel's response timeout.
 internal sealed class ReceiveMailCommandHandler(
     PushToken token,
     MailStore store,
@@ -20,7 +21,7 @@ internal sealed class ReceiveMailCommandHandler(
     MailEndpoint endpoint,
     GoogleMail gmail,
     IGoogleMailCredentials credentials,
-    IChatGptService chatgpt,
+    IOpenAiService openai,
     MailTriage triage,
     TimeProvider clock
 ) : IRequestHandler<ReceiveMailCommand, bool>
@@ -108,7 +109,7 @@ internal sealed class ReceiveMailCommandHandler(
         }
 
         var started = clock.GetUtcNow();
-        var model = await Model(state, ct);
+        var (model, problem) = await Model(state, ct);
         int checkedCount = 0,
             created = 0,
             failed = 0;
@@ -135,7 +136,7 @@ internal sealed class ReceiveMailCommandHandler(
                     access,
                     id,
                     state,
-                    model ?? throw new ApiErrorException("chatgpt_model_required"),
+                    model ?? throw new ApiErrorException(problem ?? "openai_model_required"),
                     ct
                 );
                 if (result == TriageResult.Created)
@@ -175,18 +176,21 @@ internal sealed class ReceiveMailCommandHandler(
         return finished ? true : throw new ApiErrorException("mail_sync_pending", 503);
     }
 
-    private async Task<string?> Model(MailState state, CancellationToken ct)
+    // Describe the selected connection for activity details, or name what keeps it from answering.
+    private async Task<(string? Model, string? Problem)> Model(MailState state, CancellationToken ct)
     {
         if (!state.TriageEnabled)
         {
-            return null;
+            return (null, null);
         }
-        var status = await chatgpt.Status(ct);
-        return status.Connected && status.PlanEnabled && status.Model != null
-            ? status.Effort == null
-                ? status.Model
-                : $"{status.Model} ({status.Effort})"
-            : null;
+        var status = await openai.Status(ct);
+        var (model, effort, through) =
+            status.Provider == OpenAiProviders.Platform
+                ? (status.Platform.Model, status.Platform.Effort, "the OpenAI Platform")
+                : (status.ChatGpt.Model, status.ChatGpt.Effort, "the ChatGPT plan");
+        return status.Ready && model != null
+            ? (effort == null ? $"{model} through {through}" : $"{model} ({effort}) through {through}", null)
+            : (null, status.Problem);
     }
 
     private async Task Renew(MailState state, GoogleMailAccess access, CancellationToken ct)

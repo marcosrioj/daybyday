@@ -58,7 +58,7 @@
           "Microsoft.IdentityModel.Logging": "8.25.0"
         }
       },
-      "daybyday.assistant.business.chatgpt": {
+      "daybyday.assistant.business.openai": {
         "type": "Project",
         "dependencies": {
           "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",

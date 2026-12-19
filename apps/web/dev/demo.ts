@@ -2,7 +2,7 @@ import { demoQuestions } from "./questions";
 import { demoActivity } from "./activity";
 import { shift } from "../src/shared/lib/time";
 import { demoCalendar } from "./calendar";
-import type { TaskRecord, Session, MailStatus, ChatGptStatus } from "../src/shared/types/contracts";
+import type { TaskRecord, Session, MailStatus, OpenAiStatus } from "../src/shared/types/contracts";
 
 // No Google requests leave the demo. Each full reload starts a new sample session.
 export function createDemo(today: string) {
@@ -149,17 +149,23 @@ export function createDemo(today: string) {
         lastError: null,
         failures: [],
       } satisfies MailStatus);
-    if (path === "/api/chatgpt" && request.method === "GET")
+    if (path === "/api/openai" && request.method === "GET")
       return Response.json({
-        connected: false,
-        planEnabled: false,
-        email: null,
-        model: null,
-        effort: null,
-        signIn: "idle",
-        signInError: null,
-        renewByUtc: null,
-      } satisfies ChatGptStatus);
+        provider: "chatgpt",
+        ready: false,
+        problem: "chatgpt_disconnected",
+        chatGpt: {
+          connected: false,
+          planEnabled: false,
+          email: null,
+          model: null,
+          effort: null,
+          signIn: "idle",
+          signInError: null,
+          renewByUtc: null,
+        },
+        platform: { connected: false, keyHint: null, model: null, effort: null, savedUtc: null },
+      } satisfies OpenAiStatus);
     if (path.startsWith("/api/questions")) return questions(request);
     if (path === "/api/activity") return activity(request);
 

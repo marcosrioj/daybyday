@@ -1,5 +1,5 @@
 using System.Text;
-using DayByDay.Assistant.Business.ChatGpt.Abstractions;
+using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Mail.Business.Message.Abstractions;
@@ -33,7 +33,7 @@ public sealed class MailSendTests : IDisposable
             .AddSingleton(TimeProvider.System)
             .AddSingleton<IHttpClientFactory>(gmail)
             .AddSingleton<IGoogleMailCredentials>(new MailCredentials())
-            .AddSingleton<IChatGptService>(new ChatGptFake())
+            .AddSingleton<IOpenAiService>(new OpenAiFake())
             .AddSingleton<IGoogleTasksService>(planner)
             .AddSingleton<ICalendarService>(planner)
             .AddSingleton<IActivityService>(new ActivityFake())

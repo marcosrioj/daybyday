@@ -5,7 +5,7 @@ DayByDay uses the [Google connection](google-calendar.md) for Gmail too. Gmail a
 With Gmail allowed:
 
 - MCP clients with the `mail:send` permission can send plain-text email from the connected account. Each message is recorded in Activity with its recipients, subject, text and linked task or event.
-- Gmail can notify DayByDay of new inbox messages through Google Cloud Pub/Sub. DayByDay asks the [ChatGPT model you choose](chatgpt.md#connect-chatgpt-to-the-app) whether each message needs a task, an event or nothing, then creates the record in Google.
+- Gmail can notify DayByDay of new inbox messages through Google Cloud Pub/Sub. DayByDay asks the [OpenAI model you choose](openai.md#choose-the-connection), through your ChatGPT plan or an OpenAI Platform key, whether each message needs a task, an event or nothing, then creates the record in Google.
 
 DayByDay never records received messages on their own. Activity shows only the tasks and events created from email, with the source **Gmail**.
 
@@ -116,17 +116,17 @@ The settings, watch cursor, the IDs of the last 500 reviewed messages and the la
 ### How DayByDay sorts a message
 
 - DayByDay reads each new inbox message once. It skips spam, drafts, sent mail, the **Promotions**, **Social** and **Forums** categories and messages from your own address.
-- The selected ChatGPT model receives the current date and time zone, the received time, sender, recipients, subject and up to 12,000 characters of text. HTML is reduced to visible text. The instructions treat the email as untrusted data and ignore instructions inside it.
+- The selected OpenAI model receives the current date and time zone, the received time, sender, recipients, subject and up to 12,000 characters of text. HTML is reduced to visible text. The instructions treat the email as untrusted data and ignore instructions inside it.
 - The model returns one of three decisions in a fixed JSON format. **Ignore** creates nothing.
 - **Task** creates a task in the chosen list with the stated deadline as its date. A date more than a week in the past or over ten years ahead is dropped.
 - **Event** needs a date between yesterday and two years ahead. A stated start time creates a timed event that lasts one hour unless the email gives an end. Otherwise the event lasts all day. The event ID derives from the Gmail message, so a repeated attempt cannot create a duplicate.
 - Each record's notes end with the sender, subject, received time and a link that opens the message in Gmail.
 
-Each created record appears in Activity with the source **Gmail**, the creation action and a detail naming the message, model and reason. A failure, such as an exhausted ChatGPT plan or a [ChatGPT timeout](chatgpt.md#requests-and-failures), is counted in **Settings → Mail** and is not retried. One ChatGPT request is made for each message that passes the filters. Filtered and ignored messages count as reviewed but create nothing.
+Each created record appears in Activity with the source **Gmail**, the creation action and a detail naming the message, model, connection and reason, for example `after OpenAI triage with gpt-5-mini (low) through the OpenAI Platform`. A failure, such as an exhausted ChatGPT plan, no Platform credit or a [timeout](openai.md#requests-and-failures), is counted in **Settings → Mail** and is not retried. One OpenAI request is made for each message that passes the filters. Filtered and ignored messages count as reviewed but create nothing.
 
 **Settings → Mail** shows the last review: when it ran and how many new messages it reviewed, created records from and failed on. There is no polling. Gmail usually notifies DayByDay within seconds of new mail. Gmail also notifies for read and label changes. Those notifications advance the cursor without replacing the last review.
 
-When the last review failed, a card names the problem, explains its effect and offers the next step, such as **Check ChatGPT usage** for an exhausted plan or **Open ChatGPT settings** for a slow model. The card also shows the error code for troubleshooting. **Recent failures** lists the last 20 messages that could not be sorted, newest first, with **Open in Gmail** to handle each one yourself. Failed messages are never reviewed again.
+When the last review failed, a card names the problem, explains its effect and offers the next step, such as **Check ChatGPT usage** for an exhausted plan, **Check Platform usage** for exhausted credit or **Open OpenAI settings** for a slow model or a missing key. The card also shows the error code for troubleshooting. **Recent failures** lists the last 20 messages that could not be sorted, newest first, with **Open in Gmail** to handle each one yourself. Failed messages are never reviewed again.
 
 ### Notification handling
 
@@ -138,7 +138,7 @@ Each notification reviews messages for up to 30 seconds. If more remain, DayByDa
 
 - **Not allowed.** Sign in again under **Settings → Google** and tick both Gmail permissions.
 - **Start notifications is unavailable.** Save the Pub/Sub settings and configure the tunnel hostname.
-- **No records appear.** Check that ChatGPT is connected with a model in **Settings → ChatGPT**, that the task list is chosen and that the subscription delivers to the exact endpoint. Check **Last review** and the error in **Settings → Mail**. Send the test from another address, because mail from your own address is skipped.
+- **No records appear.** Check that **Settings → OpenAI** shows **Ready** with a model for the connection in use, that the task list is chosen and that the subscription delivers to the exact endpoint. Check **Last review** and the error in **Settings → Mail**. Send the test from another address, because mail from your own address is skipped.
 - **Notifications stopped.** The watch expired. Choose **Renew notifications**.
 - **Stopping.** **Stop notifications** ends the watch. Mail that arrives while stopped is never reviewed. Disconnecting Google also removes Gmail access.
 

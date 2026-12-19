@@ -8,13 +8,28 @@ describe("mail problems", () => {
       tone: "red",
       action: { href: "https://chatgpt.com/#settings/Usage" },
     });
-    expect(mailProblem("chatgpt_timeout").action).toEqual({
-      label: "Open ChatGPT settings",
-      tab: "chatgpt",
+    expect(mailProblem("openai_quota")).toMatchObject({
+      title: "OpenAI Platform credit or limit reached",
+      action: { href: "https://platform.openai.com/usage" },
     });
+    expect(mailProblem("openai_timeout").action).toEqual({
+      label: "Open OpenAI settings",
+      tab: "openai",
+    });
+    expect(mailProblem("openai_key_required").action).toMatchObject({ tab: "openai" });
     expect(mailProblem("gmail_disconnected").action).toMatchObject({ tab: "google" });
     expect(mailProblem("history_expired")).toMatchObject({ tone: "amber" });
     expect(mailProblem("history_expired").action).toBeUndefined();
+  });
+
+  it("still explains codes saved before the OpenAI settings", () => {
+    for (const [old, current] of [
+      ["chatgpt_timeout", "openai_timeout"],
+      ["chatgpt_model_required", "openai_model_required"],
+      ["chatgpt_invalid_output", "openai_invalid_output"],
+      ["chatgpt_unavailable", "openai_unavailable"],
+    ])
+      expect(mailProblem(old)).toEqual(mailProblem(current));
   });
 
   it("falls back to a generic failure for unknown or inherited names", () => {

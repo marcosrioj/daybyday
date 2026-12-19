@@ -200,15 +200,15 @@ details[open] > * + * {
     font-size: 1rem;
   }
 }
-.theme-picker {
+.segmented {
   min-width: 0;
 }
-.theme-picker legend {
+.segmented legend {
   margin-bottom: 6px;
   color: var(--muted);
   font-size: 0.82rem;
 }
-.theme-picker > div {
+.segmented > div {
   display: inline-flex;
   padding: 3px;
   gap: 2px;
@@ -216,11 +216,11 @@ details[open] > * + * {
   border: 1px solid var(--line);
   background: var(--soft);
 }
-.theme-picker label {
+.segmented label {
   position: relative;
   cursor: pointer;
 }
-.theme-picker input {
+.segmented input {
   position: absolute;
   inset: 0;
   margin: 0;
@@ -229,7 +229,7 @@ details[open] > * + * {
   opacity: 0;
   cursor: pointer;
 }
-.theme-picker span {
+.segmented span {
   display: flex;
   gap: 7px;
   align-items: center;
@@ -241,40 +241,40 @@ details[open] > * + * {
   font-size: 0.86rem;
   color: var(--muted);
 }
-.theme-picker .lucide {
+.segmented .lucide {
   width: 16px;
   height: 16px;
 }
-.theme-picker label:hover span {
+.segmented label:hover span {
   color: var(--ink);
 }
-.theme-picker input:checked + span {
+.segmented input:checked + span {
   color: var(--selected-ink);
   background: var(--surface);
   border-color: var(--line);
   box-shadow: 0 1px 3px light-dark(#14245018, #05091160);
 }
-.theme-picker input:focus-visible + span {
+.segmented input:focus-visible + span {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 @media (forced-colors: active) {
-  .theme-picker input:checked + span {
+  .segmented input:checked + span {
     border-color: Highlight;
     color: Highlight;
   }
 }
 @media (max-width: 420px) {
-  .theme-picker span {
+  .segmented span {
     gap: 4px;
     padding-inline: 7px;
   }
 }
 
-.theme-picker label > input {
+.segmented label > input {
   margin: 0;
 }
-.theme-picker > div {
+.segmented > div {
   flex-wrap: wrap;
 }
 .badge {
@@ -470,4 +470,9 @@ button.context-trigger svg.lucide {
   to {
     opacity: 0.45;
   }
+}
+.segmented small {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 600;
 }

@@ -5,7 +5,7 @@
   </Folder>
   <Folder Name="/Assistant/" />
   <Folder Name="/Assistant/Business/">
-    <Project Path="dotnet/DayByDay.Assistant.Business.ChatGpt/DayByDay.Assistant.Business.ChatGpt.csproj" />
+    <Project Path="dotnet/DayByDay.Assistant.Business.OpenAi/DayByDay.Assistant.Business.OpenAi.csproj" />
   </Folder>
   <Folder Name="/Common/" />
   <Folder Name="/Common/EntityFramework/" />

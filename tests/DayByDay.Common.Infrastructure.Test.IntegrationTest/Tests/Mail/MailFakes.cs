@@ -1,11 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
-using DayByDay.Assistant.Business.ChatGpt.Abstractions;
+using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Mail.Business.Message.Abstractions;
-using DayByDay.Models.Assistant.Dtos.ChatGpt;
+using DayByDay.Models.Assistant.Constants;
+using DayByDay.Models.Assistant.Dtos.OpenAi;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Models.Security.Dtos.Activity;
@@ -99,17 +100,23 @@ internal sealed class MailCredentials(string? email = "owner@example.test") : IG
         ValueTask.FromResult(Email == null ? null : new GoogleMailAccess(Email, "fixture-token"));
 }
 
-internal sealed class ChatGptFake : IChatGptService
+internal sealed class OpenAiFake : IOpenAiService
 {
     public Queue<string> Outputs { get; } = new();
-    public List<ChatGptPrompt> Prompts { get; } = [];
+    public List<OpenAiPrompt> Prompts { get; } = [];
     public Exception? Failure { get; set; }
-    public ChatGptStatusDto Current { get; set; } =
-        new(true, true, "owner@example.test", "sample-model", "low", "idle", null, null);
+    public OpenAiStatusDto Current { get; set; } =
+        new(
+            OpenAiProviders.ChatGpt,
+            true,
+            null,
+            new ChatGptStatusDto(true, true, "owner@example.test", "sample-model", "low", "idle", null, null),
+            new PlatformStatusDto(false, null, null, null, null)
+        );
 
-    public Task<ChatGptStatusDto> Status(CancellationToken ct) => Task.FromResult(Current);
+    public Task<OpenAiStatusDto> Status(CancellationToken ct) => Task.FromResult(Current);
 
-    public Task<string> Respond(ChatGptPrompt prompt, CancellationToken ct)
+    public Task<string> Respond(OpenAiPrompt prompt, CancellationToken ct)
     {
         Prompts.Add(prompt);
         if (Failure != null)
@@ -121,14 +128,20 @@ internal sealed class ChatGptFake : IChatGptService
             : throw new ApiErrorException("chatgpt_quota", 429);
     }
 
-    public Task<ChatGptModelDto[]> Models(CancellationToken ct) => throw new NotSupportedException();
-
-    public Task<string> Begin(CancellationToken ct) => throw new NotSupportedException();
-
-    public Task<bool> Configure(ChatGptSettingsRequestDto request, CancellationToken ct) =>
+    public Task<OpenAiModelDto[]> Models(string provider, CancellationToken ct) =>
         throw new NotSupportedException();
 
-    public Task<bool> Disconnect(CancellationToken ct) => throw new NotSupportedException();
+    public Task<bool> Configure(OpenAiSettingsRequestDto request, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    public Task<string> BeginChatGpt(CancellationToken ct) => throw new NotSupportedException();
+
+    public Task<bool> DisconnectChatGpt(CancellationToken ct) => throw new NotSupportedException();
+
+    public Task<bool> SavePlatformKey(OpenAiKeyRequestDto request, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    public Task<bool> RemovePlatformKey(CancellationToken ct) => throw new NotSupportedException();
 }
 
 internal sealed class PlannerFake : IGoogleTasksService, ICalendarService

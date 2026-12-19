@@ -10,10 +10,10 @@
     }
   ],
   "paths": {
-    "/api/chatgpt": {
+    "/api/openai": {
       "get": {
         "tags": [
-          "ChatGpt"
+          "OpenAi"
         ],
         "responses": {
           "200": {
@@ -21,27 +21,96 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ChatGptStatusDto"
+                  "$ref": "#/components/schemas/OpenAiStatusDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ChatGptStatusDto"
+                  "$ref": "#/components/schemas/OpenAiStatusDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ChatGptStatusDto"
+                  "$ref": "#/components/schemas/OpenAiStatusDto"
                 }
               }
             }
           }
         }
-      },
-      "delete": {
+      }
+    },
+    "/api/openai/models": {
+      "get": {
         "tags": [
-          "ChatGpt"
+          "OpenAi"
         ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OpenAiModelDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OpenAiModelDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OpenAiModelDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/openai/settings": {
+      "put": {
+        "tags": [
+          "OpenAi"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenAiSettingsRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenAiSettingsRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenAiSettingsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -66,48 +135,10 @@
         }
       }
     },
-    "/api/chatgpt/models": {
-      "get": {
-        "tags": [
-          "ChatGpt"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ChatGptModelDto"
-                  }
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ChatGptModelDto"
-                  }
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ChatGptModelDto"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/chatgpt/connect": {
+    "/api/openai/chatgpt/connect": {
       "post": {
         "tags": [
-          "ChatGpt"
+          "OpenAi"
         ],
         "responses": {
           "200": {
@@ -123,31 +154,87 @@
         }
       }
     },
-    "/api/chatgpt/settings": {
+    "/api/openai/chatgpt": {
+      "delete": {
+        "tags": [
+          "OpenAi"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/openai/platform/key": {
       "put": {
         "tags": [
-          "ChatGpt"
+          "OpenAi"
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ChatGptSettingsRequestDto"
+                "$ref": "#/components/schemas/OpenAiKeyRequestDto"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/ChatGptSettingsRequestDto"
+                "$ref": "#/components/schemas/OpenAiKeyRequestDto"
               }
             },
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/ChatGptSettingsRequestDto"
+                "$ref": "#/components/schemas/OpenAiKeyRequestDto"
               }
             }
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "OpenAi"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -2665,46 +2752,6 @@
           }
         }
       },
-      "ChatGptModelDto": {
-        "required": [
-          "id",
-          "title",
-          "efforts"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "efforts": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      },
-      "ChatGptSettingsRequestDto": {
-        "required": [
-          "model",
-          "effort"
-        ],
-        "type": "object",
-        "properties": {
-          "model": {
-            "type": "string"
-          },
-          "effort": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "ChatGptStatusDto": {
         "required": [
           "connected",
@@ -3518,6 +3565,131 @@
           }
         }
       },
+      "OpenAiKeyRequestDto": {
+        "required": [
+          "key"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "OpenAiModelDto": {
+        "required": [
+          "id",
+          "title",
+          "efforts"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "efforts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "OpenAiSettingsRequestDto": {
+        "required": [
+          "provider",
+          "model",
+          "effort"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "effort": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "OpenAiStatusDto": {
+        "required": [
+          "provider",
+          "ready",
+          "problem",
+          "chatGpt",
+          "platform"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "chatGpt": {
+            "$ref": "#/components/schemas/ChatGptStatusDto"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/PlatformStatusDto"
+          }
+        }
+      },
+      "PlatformStatusDto": {
+        "required": [
+          "connected",
+          "keyHint",
+          "model",
+          "effort",
+          "savedUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "keyHint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "effort": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "savedUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "QuestionCreateRequestDto": {
         "required": [
           "question",
@@ -3737,9 +3909,6 @@
       "name": "Calendar"
     },
     {
-      "name": "ChatGpt"
-    },
-    {
       "name": "GoogleTasks"
     },
     {
@@ -3747,6 +3916,9 @@
     },
     {
       "name": "McpAccess"
+    },
+    {
+      "name": "OpenAi"
     },
     {
       "name": "Question"

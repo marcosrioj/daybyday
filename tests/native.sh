@@ -21,7 +21,7 @@ tmp=$(mktemp -d /tmp/day-test.XXXXXXXX)
 unset PGHOSTADDR PGPASSWORD PGSERVICE PGOPTIONS DAY_MCP_HOSTNAME PGUSER PGPASSFILE
 export PGHOST="$tmp" PGPORT=55439 PGUSER=postgres PGDATABASE=daybyday
 export DAY_CONFIG="$tmp/app" DAY_GOOGLE_DIR="$tmp/google"
-export DAY_MCP_DIR="$tmp/mcp" DAY_BACKUP_DIR="$tmp/backups" DAY_CHATGPT_DIR="$tmp/chatgpt"
+export DAY_MCP_DIR="$tmp/mcp" DAY_BACKUP_DIR="$tmp/backups" DAY_OPENAI_DIR="$tmp/openai"
 export ASPNETCORE_URLS=https://127.0.0.1:17443
 export ASPNETCORE_Kestrel__Certificates__Default__Path="$tmp/app/tls.crt"
 export ASPNETCORE_Kestrel__Certificates__Default__KeyPath="$tmp/app/tls.key"
@@ -32,7 +32,7 @@ cleanup(){
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
-mkdir "$DAY_CONFIG" "$DAY_GOOGLE_DIR" "$DAY_MCP_DIR" "$DAY_BACKUP_DIR" "$DAY_CHATGPT_DIR"
+mkdir "$DAY_CONFIG" "$DAY_GOOGLE_DIR" "$DAY_MCP_DIR" "$DAY_BACKUP_DIR" "$DAY_OPENAI_DIR"
 python3 -B - "$tmp" <<'PY'
 import socket,sys
 from pathlib import Path

@@ -64,7 +64,7 @@
           "Microsoft.Extensions.AI.Abstractions": "10.11.0"
         }
       },
-      "daybyday.assistant.business.chatgpt": {
+      "daybyday.assistant.business.openai": {
         "type": "Project",
         "dependencies": {
           "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
@@ -111,7 +111,7 @@
       "daybyday.mail.business.message": {
         "type": "Project",
         "dependencies": {
-          "DayByDay.Assistant.Business.ChatGpt": "[1.0.0, )",
+          "DayByDay.Assistant.Business.OpenAi": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
           "DayByDay.Models.Mail": "[1.0.0, )",

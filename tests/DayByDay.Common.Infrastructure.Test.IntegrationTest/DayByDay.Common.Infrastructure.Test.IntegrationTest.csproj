@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <ProjectReference Include="../../dotnet/DayByDay.Assistant.Business.ChatGpt/DayByDay.Assistant.Business.ChatGpt.csproj" />
+    <ProjectReference Include="../../dotnet/DayByDay.Assistant.Business.OpenAi/DayByDay.Assistant.Business.OpenAi.csproj" />
     <ProjectReference Include="../../dotnet/DayByDay.Mail.Business.Message/DayByDay.Mail.Business.Message.csproj" />
     <ProjectReference Include="../../dotnet/DayByDay.Operations.Business.Backup/DayByDay.Operations.Business.Backup.csproj" />
     <ProjectReference Include="../../dotnet/DayByDay.Knowledge.Business.Question/DayByDay.Knowledge.Business.Question.csproj" />

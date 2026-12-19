@@ -125,8 +125,10 @@ request(complete_day, 400, {k: v for k, v in day.items() if k != "nextDate"}, **
 request(complete_day, 422, day, **local)
 mail = request("mail")
 assert not mail["connected"] and not mail["watching"] and not mail["triageEnabled"]
-chatgpt = request("chatgpt")
-assert not chatgpt["connected"] and chatgpt["signIn"] == "idle"
+openai = request("openai")
+assert openai["provider"] == "chatgpt" and not openai["ready"]
+assert openai["problem"] == "chatgpt_disconnected" and openai["chatGpt"]["signIn"] == "idle"
+assert not openai["platform"]["connected"] and openai["platform"]["keyHint"] is None
 email = {"to": ["someone@example.com"], "subject": "Sample", "body": "Synthetic message."}
 request("mail/messages", 403, email)
 request("mail/messages", 422, email, **local)
@@ -142,7 +144,17 @@ request(
     **local,
 )
 request("mail/watch", 403, {})
-request("chatgpt", 403, method="DELETE")
+request("openai/chatgpt", 403, method="DELETE")
+request("openai/platform/key", 403, {"key": "sk-" + "0" * 32}, method="PUT")
+request("openai/platform/key", 422, {"key": "not-a-key"}, method="PUT", **local)
+request(
+    "openai/settings",
+    422,
+    {"provider": "other", "model": "m", "effort": None},
+    method="PUT",
+    **local,
+)
+request("openai/models?provider=platform", 422)
 # Pub/Sub reaches the push route only through the connector listener.
 request("mail/push", 401, {"message": {}}, Authorization="Bearer synthetic.token")
 request("session", 403, Origin="https://other.example.com")

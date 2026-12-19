@@ -6,15 +6,15 @@ import { SettingsLayout } from "../../shared/layout/page-layouts";
 import { useRoute } from "../../shared/lib/route";
 import { TimeZoneField } from "../../shared/ui/search-select";
 import { BackupSettings } from "./backups";
-import { ChatGptSettings } from "./chatgpt";
 import { GoogleSettings } from "./google";
 import { MailSettings } from "./mail";
 import { McpSettings } from "./mcp";
+import { OpenAiSettings } from "./openai";
 
 const tabs = [
   ["google", "Google", CalendarDays],
   ["mail", "Mail", Mail],
-  ["chatgpt", "ChatGPT", Bot],
+  ["openai", "OpenAI", Bot],
   ["mcp", "MCP access", KeyRound],
   ["backups", "Backups", DatabaseBackup],
   ["preferences", "Preferences", SlidersHorizontal],
@@ -25,7 +25,9 @@ export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismis
     path: [tab],
     navigate,
   } = useRoute();
-  const current = tabs.find(([id]) => id === tab)?.[0] ?? "google";
+  // Links from before the OpenAI settings still open them.
+  const wanted = tab === "chatgpt" ? "openai" : tab;
+  const current = tabs.find(([id]) => id === wanted)?.[0] ?? "google";
   useLayoutEffect(() => {
     if (page === "settings" && tab !== current && tab !== "overlay") navigate([current], true);
   }, [current, navigate, page, tab]);
@@ -47,7 +49,7 @@ export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismis
     >
       {current === "google" && <GoogleSettings feedback={feedback} dismiss={dismiss} />}
       {current === "mail" && <MailSettings />}
-      {current === "chatgpt" && <ChatGptSettings />}
+      {current === "openai" && <OpenAiSettings />}
       {current === "mcp" && <McpSettings />}
       {current === "backups" && <BackupSettings />}
       {current === "preferences" && <Preferences />}

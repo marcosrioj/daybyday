@@ -52,9 +52,11 @@ public sealed class SessionMiddlewareTests
     [InlineData("/api/mail/messages", "POST")]
     [InlineData("/api/mail/settings", "PUT")]
     [InlineData("/api/mail/watch", "POST")]
-    [InlineData("/api/chatgpt/connect", "POST")]
-    [InlineData("/api/chatgpt/settings", "PUT")]
-    [InlineData("/api/chatgpt", "DELETE")]
+    [InlineData("/api/openai/chatgpt/connect", "POST")]
+    [InlineData("/api/openai/settings", "PUT")]
+    [InlineData("/api/openai/chatgpt", "DELETE")]
+    [InlineData("/api/openai/platform/key", "PUT")]
+    [InlineData("/api/openai/platform/key", "DELETE")]
     public async Task BrowserWritesRequireExactOriginAndCsrf(string path, string method)
     {
         var context = Request(path, method);
@@ -85,7 +87,7 @@ public sealed class SessionMiddlewareTests
     [InlineData("/api/planning/calendar")]
     [InlineData("/api/mail")]
     [InlineData("/api/mail/messages")]
-    [InlineData("/api/chatgpt")]
+    [InlineData("/api/openai")]
     public async Task NoBrowserRouteOnTheTunnelOrForwardedLocalListener(string path)
     {
         var forwarded = Request(path);
@@ -249,7 +251,8 @@ public sealed class SessionMiddlewareTests
     [InlineData("/api/mail/settings", "PUT", McpScopes.MailSend, 401)]
     [InlineData("/api/mail/watch", "POST", McpScopes.MailSend, 401)]
     [InlineData("/api/mail/push", "POST", McpScopes.MailSend, 401)]
-    [InlineData("/api/chatgpt/settings", "PUT", McpScopes.MailSend, 401)]
+    [InlineData("/api/openai/settings", "PUT", McpScopes.MailSend, 401)]
+    [InlineData("/api/openai/platform/key", "PUT", McpScopes.MailSend, 401)]
     public async Task MailKeysCanOnlySendMessagesLocally(
         string path,
         string method,

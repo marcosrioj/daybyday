@@ -10,7 +10,7 @@ const options = [
 export function ThemePicker() {
   const { theme, setTheme } = usePreferences();
   return (
-    <fieldset className="theme-picker">
+    <fieldset className="segmented">
       <legend>Theme</legend>
       <div>
         {options.map(({ id, label, icon: Icon }) => (

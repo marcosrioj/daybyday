@@ -3,12 +3,13 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using DayByDay.Assistant.Business.ChatGpt.Abstractions;
+using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.Extensions;
 using DayByDay.Mail.Business.Message.Google;
 using DayByDay.Mail.Business.Message.Sync;
+using DayByDay.Models.Assistant.Constants;
 using DayByDay.Models.Mail.Dtos.Mail;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
@@ -31,7 +32,7 @@ public sealed class MailReceiveTests : IDisposable
     private readonly RSA key = RSA.Create(2048);
     private readonly MailClock clock = new(new DateTimeOffset(2026, 12, 18, 20, 0, 0, TimeSpan.Zero));
     private readonly GmailFake gmail = new();
-    private readonly ChatGptFake chatgpt = new();
+    private readonly OpenAiFake openai = new();
     private readonly PlannerFake planner = new();
     private readonly ActivityFake activity = new();
     private readonly MailCredentials credentials = new();
@@ -51,7 +52,7 @@ public sealed class MailReceiveTests : IDisposable
             .AddSingleton<TimeProvider>(clock)
             .AddSingleton<IHttpClientFactory>(gmail)
             .AddSingleton<IGoogleMailCredentials>(credentials)
-            .AddSingleton<IChatGptService>(chatgpt)
+            .AddSingleton<IOpenAiService>(openai)
             .AddSingleton<IGoogleTasksService>(planner)
             .AddSingleton<ICalendarService>(planner)
             .AddSingleton<IActivityService>(activity)
@@ -248,10 +249,10 @@ public sealed class MailReceiveTests : IDisposable
             "Pay by Christmas Eve."
         );
         gmail.Messages["m2"] = GmailFake.Message("m2", "news@example.test", "Digest", "Nothing to do.");
-        chatgpt.Outputs.Enqueue(
+        openai.Outputs.Enqueue(
             """{"decision":"task","reason":"A bill is due.","title":"Pay the sample invoice","notes":"","date":"2026-12-24","start_time":null,"end_time":null,"location":null}"""
         );
-        chatgpt.Outputs.Enqueue(
+        openai.Outputs.Enqueue(
             """{"decision":"ignore","reason":"Newsletter.","title":"","notes":"","date":null,"start_time":null,"end_time":null,"location":null}"""
         );
         History("m1", "m2", "m1");
@@ -259,7 +260,11 @@ public sealed class MailReceiveTests : IDisposable
         Assert.True(await service.Receive(Push(120), Token(), default));
 
         Assert.Single(planner.CreatedTasks);
-        Assert.Equal(2, chatgpt.Prompts.Count);
+        Assert.Equal(2, openai.Prompts.Count);
+        Assert.Contains(
+            "after OpenAI triage with sample-model (low) through the ChatGPT plan.",
+            Assert.Single(activity.Entries).Detail
+        );
         var status = await service.Status(default);
         Assert.True(status.Watching);
         Assert.True(status.PushConfigured);
@@ -326,7 +331,7 @@ public sealed class MailReceiveTests : IDisposable
         await service.StopWatch(default);
         await Configure();
         gmail.Messages["m3"] = GmailFake.Message("m3", "billing@example.test", "Invoice", "Pay soon.");
-        chatgpt.Failure = new HttpRequestException("synthetic failure");
+        openai.Failure = new HttpRequestException("synthetic failure");
         History("m3");
         Assert.True(await service.Receive(Push(120), Token(), default));
         status = await service.Status(default);
@@ -335,7 +340,7 @@ public sealed class MailReceiveTests : IDisposable
             (status.LastChecked, status.LastCreated, status.LastFailed, status.LastError)
         );
         Assert.Contains("m3", store.Read().Handled);
-        chatgpt.Failure = null;
+        openai.Failure = null;
         // Recent failures keep only the message ID, time and code, newest first.
         Assert.Equal(
             [("m3", "mail_triage_failed"), ("m1", "chatgpt_quota")],
@@ -350,12 +355,18 @@ public sealed class MailReceiveTests : IDisposable
         Assert.DoesNotContain("GET /messages/m9", gmail.Calls);
         Assert.Equal(120UL, store.Read().HistoryId);
 
-        chatgpt.Current = chatgpt.Current with { Model = null };
+        // The selected connection's problem is reported instead of calling OpenAI.
+        openai.Current = openai.Current with
+        {
+            Provider = OpenAiProviders.Platform,
+            Ready = false,
+            Problem = "openai_key_required",
+        };
         await service.StopWatch(default);
         await Configure();
         History("m8");
         Assert.True(await service.Receive(Push(120), Token(), default));
-        Assert.Equal("chatgpt_model_required", (await service.Status(default)).LastError);
+        Assert.Equal("openai_key_required", (await service.Status(default)).LastError);
         Assert.DoesNotContain("GET /messages/m8", gmail.Calls);
     }
 

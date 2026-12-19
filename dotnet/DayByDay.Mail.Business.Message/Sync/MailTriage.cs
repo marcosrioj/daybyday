@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using DayByDay.Assistant.Business.ChatGpt.Abstractions;
+using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.Google;
@@ -23,10 +23,10 @@ internal enum TriageResult
     Created,
 }
 
-// Ask the selected ChatGPT model whether one inbox message needs a task, an event or nothing.
+// Ask the selected OpenAI model whether one inbox message needs a task, an event or nothing.
 internal sealed class MailTriage(
     GoogleMail gmail,
-    IChatGptService chatgpt,
+    IOpenAiService openai,
     IGoogleTasksService tasks,
     ICalendarService calendar,
     IActivityService activity,
@@ -174,7 +174,7 @@ internal sealed class MailTriage(
             .Append("\n\"\"\"\n")
             .ToString();
 
-        var output = await chatgpt.Respond(new ChatGptPrompt(Instructions, input, Version, Schema()), ct);
+        var output = await openai.Respond(new OpenAiPrompt(Instructions, input, Version, Schema()), ct);
         var decision = Parse(output, today);
         if (decision.Kind == "ignore")
         {
@@ -404,7 +404,7 @@ internal sealed class MailTriage(
     private static string Detail(Decision decision, Source source, string model)
     {
         var detail =
-            $"Created automatically from Gmail message {source.Id} (thread {source.ThreadId}) after ChatGPT triage "
+            $"Created automatically from Gmail message {source.Id} (thread {source.ThreadId}) after OpenAI triage "
             + $"with {model}. From: {source.From}. Subject: {source.Subject}. Reason: {decision.Reason}";
         if (detail.Length > 2000)
         {
@@ -413,7 +413,7 @@ internal sealed class MailTriage(
         // Mail text can resemble a credential. Keep only identifiers in that case.
         return ActivityDetail.Valid(detail)
             ? detail
-            : $"Created automatically from Gmail message {source.Id} after ChatGPT triage with {model}.";
+            : $"Created automatically from Gmail message {source.Id} after OpenAI triage with {model}.";
     }
 
     private static bool FromOwner(string from, string owner)
@@ -448,5 +448,5 @@ internal sealed class MailTriage(
         return text[..end].TrimEnd();
     }
 
-    private static ApiErrorException Invalid() => new("chatgpt_invalid_output", 502);
+    private static ApiErrorException Invalid() => new("openai_invalid_output", 502);
 }

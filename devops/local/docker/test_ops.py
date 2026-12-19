@@ -272,12 +272,28 @@ class InfrastructureTests(unittest.TestCase):
                 backups = mounts["/run/backups"]
                 self.assertEqual(backups["source"], str(self.base / "backups"))
                 self.assertFalse(backups["bind"]["create_host_path"])
-                self.assertEqual(mounts["/run/chatgpt"]["source"], str(self.base / "chatgpt"))
-                self.assertEqual(service["environment"]["DAY_CHATGPT_DIR"], "/run/chatgpt")
+                self.assertEqual(mounts["/run/openai"]["source"], str(self.base / "openai"))
+                self.assertEqual(service["environment"]["DAY_OPENAI_DIR"], "/run/openai")
                 self.assertEqual(
                     {m for m in mounts if not mounts[m].get("read_only")},
-                    {"/run/google", "/run/mcp", "/run/chatgpt", "/run/backups"},
+                    {"/run/google", "/run/mcp", "/run/openai", "/run/backups"},
                 )
+
+    def test_up_moves_the_chatgpt_folder_of_earlier_installations(self):
+        previous = self.base / "chatgpt"
+        cli.make_dir(previous)
+        cli.write(previous / "chatgpt.json", "synthetic")
+        with (
+            patch.object(cli, "HOME", self.base),
+            patch.object(cli, "migrate"),
+            patch.object(cli, "check_mounts"),
+            patch.object(cli, "compose"),
+            patch.object(cli, "wait_for_tls"),
+        ):
+            cli.up()
+        self.assertFalse(previous.exists())
+        self.assertEqual(cli.read(self.base / "openai/chatgpt.json"), b"synthetic")
+        self.assertEqual((self.base / "openai").stat().st_mode & 0o777, 0o700)
 
     def test_up_provisions_private_backups_for_existing_installations(self):
         folder = self.base / "backups"
@@ -290,12 +306,12 @@ class InfrastructureTests(unittest.TestCase):
         ):
             cli.up()
             self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
-            self.assertEqual((self.base / "chatgpt").stat().st_mode & 0o777, 0o700)
+            self.assertEqual((self.base / "openai").stat().st_mode & 0o777, 0o700)
             cli.write(folder / "saved", "synthetic")
-            cli.write(self.base / "chatgpt/chatgpt.json", "synthetic")
+            cli.write(self.base / "openai/platform.json", "synthetic")
             cli.up()
             self.assertEqual(cli.read(folder / "saved"), b"synthetic")
-            self.assertEqual(cli.read(self.base / "chatgpt/chatgpt.json"), b"synthetic")
+            self.assertEqual(cli.read(self.base / "openai/platform.json"), b"synthetic")
             self.assertFalse((self.base / "exports").exists())
 
     def test_unsafe_backup_mount_stops_startup_before_migration(self):
@@ -398,7 +414,7 @@ class InfrastructureTests(unittest.TestCase):
             cli.write(home / "app/obsolete", "synthetic")
             cli.write(home / "google/google-refresh.json", "synthetic")
             cli.write(home / "mcp/mcp.json", "synthetic")
-            cli.write(home / "chatgpt/chatgpt.json", "synthetic")
+            cli.write(home / "openai/chatgpt.json", "synthetic")
             cli.write(home / "backups/saved", "synthetic")
             args = cli.command_parser().parse_args(
                 ["start", "--recreate", "--owner", "second@gmail.com"]
@@ -422,7 +438,7 @@ class InfrastructureTests(unittest.TestCase):
             self.assertEqual(cli.read(home / "app/owner-email"), b"second@gmail.com")
             self.assertEqual(list((home / "google").iterdir()), [])
             self.assertEqual(list((home / "mcp").iterdir()), [])
-            self.assertEqual(list((home / "chatgpt").iterdir()), [])
+            self.assertEqual(list((home / "openai").iterdir()), [])
             self.assertEqual(list((home / "backups").iterdir()), [])
             self.assertEqual(cli.read(old / "backups/saved"), b"synthetic")
             for item in (

@@ -4,7 +4,7 @@
  */
 
 export interface paths {
-  "/api/chatgpt": {
+  "/api/openai": {
     parameters: {
       query?: never;
       header?: never;
@@ -26,23 +26,82 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "text/plain": components["schemas"]["ChatGptStatusDto"];
-            "application/json": components["schemas"]["ChatGptStatusDto"];
-            "text/json": components["schemas"]["ChatGptStatusDto"];
+            "text/plain": components["schemas"]["OpenAiStatusDto"];
+            "application/json": components["schemas"]["OpenAiStatusDto"];
+            "text/json": components["schemas"]["OpenAiStatusDto"];
           };
         };
       };
     };
     put?: never;
     post?: never;
-    delete: {
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/openai/models": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          provider?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["OpenAiModelDto"][];
+            "application/json": components["schemas"]["OpenAiModelDto"][];
+            "text/json": components["schemas"]["OpenAiModelDto"][];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/openai/settings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
       parameters: {
         query?: never;
         header?: never;
         path?: never;
         cookie?: never;
       };
-      requestBody?: never;
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["OpenAiSettingsRequestDto"];
+          "text/json": components["schemas"]["OpenAiSettingsRequestDto"];
+          "application/*+json": components["schemas"]["OpenAiSettingsRequestDto"];
+        };
+      };
       responses: {
         /** @description OK */
         200: {
@@ -57,41 +116,6 @@ export interface paths {
         };
       };
     };
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/chatgpt/models": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "text/plain": components["schemas"]["ChatGptModelDto"][];
-            "application/json": components["schemas"]["ChatGptModelDto"][];
-            "text/json": components["schemas"]["ChatGptModelDto"][];
-          };
-        };
-      };
-    };
-    put?: never;
     post?: never;
     delete?: never;
     options?: never;
@@ -99,7 +123,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/chatgpt/connect": {
+  "/api/openai/chatgpt/connect": {
     parameters: {
       query?: never;
       header?: never;
@@ -134,7 +158,44 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/chatgpt/settings": {
+  "/api/openai/chatgpt": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/openai/platform/key": {
     parameters: {
       query?: never;
       header?: never;
@@ -151,9 +212,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/json": components["schemas"]["ChatGptSettingsRequestDto"];
-          "text/json": components["schemas"]["ChatGptSettingsRequestDto"];
-          "application/*+json": components["schemas"]["ChatGptSettingsRequestDto"];
+          "application/json": components["schemas"]["OpenAiKeyRequestDto"];
+          "text/json": components["schemas"]["OpenAiKeyRequestDto"];
+          "application/*+json": components["schemas"]["OpenAiKeyRequestDto"];
         };
       };
       responses: {
@@ -171,7 +232,28 @@ export interface paths {
       };
     };
     post?: never;
-    delete?: never;
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+      };
+    };
     options?: never;
     head?: never;
     patch?: never;
@@ -1756,15 +1838,6 @@ export interface components {
       reminderMode?: null | string;
       reminders?: null | components["schemas"]["CalendarReminderDto"][];
     };
-    ChatGptModelDto: {
-      id: string;
-      title: string;
-      efforts: string[];
-    };
-    ChatGptSettingsRequestDto: {
-      model: string;
-      effort: null | string;
-    };
     ChatGptStatusDto: {
       connected: boolean;
       planEnabled: boolean;
@@ -1947,6 +2020,34 @@ export interface components {
     McpAccessRequestDto: {
       scopes: string[];
       expectedKeyId: null | string;
+    };
+    OpenAiKeyRequestDto: {
+      key: string;
+    };
+    OpenAiModelDto: {
+      id: string;
+      title: string;
+      efforts: string[];
+    };
+    OpenAiSettingsRequestDto: {
+      provider: string;
+      model: string;
+      effort: null | string;
+    };
+    OpenAiStatusDto: {
+      provider: string;
+      ready: boolean;
+      problem: null | string;
+      chatGpt: components["schemas"]["ChatGptStatusDto"];
+      platform: components["schemas"]["PlatformStatusDto"];
+    };
+    PlatformStatusDto: {
+      connected: boolean;
+      keyHint: null | string;
+      model: null | string;
+      effort: null | string;
+      /** Format: date-time */
+      savedUtc: null | string;
     };
     QuestionCreateRequestDto: {
       question: string;

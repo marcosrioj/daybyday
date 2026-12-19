@@ -93,7 +93,7 @@ services:
       DAY_BACKUP_DIR: /run/backups
       DAY_GOOGLE_DIR: /run/google
       DAY_MCP_DIR: /run/mcp
-      DAY_CHATGPT_DIR: /run/chatgpt
+      DAY_OPENAI_DIR: /run/openai
       DAY_CHATGPT_CALLBACK_ADDRESS: "0.0.0.0"
       ASPNETCORE_URLS: https://+:8443
       ASPNETCORE_Kestrel__Certificates__Default__Path: /run/day/tls.crt
@@ -119,8 +119,8 @@ services:
         target: /run/google
         bind: { create_host_path: false }
       - type: bind
-        source: "${DAY_HOME}/chatgpt"
-        target: /run/chatgpt
+        source: "${DAY_HOME}/openai"
+        target: /run/openai
         bind: { create_host_path: false }
 
 networks:

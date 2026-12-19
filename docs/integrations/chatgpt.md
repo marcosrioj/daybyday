@@ -1,33 +1,31 @@
 # ChatGPT with a personal plan
 
-The app can sign in with ChatGPT to [sort incoming Gmail](gmail.md#how-daybyday-sorts-a-message) with a model you choose. Requests use your ChatGPT plan, not Platform billing. A separate CLI experiment can list models and order two synthetic tasks. It never reads your tasks.
+The app can sign in with ChatGPT to [sort incoming Gmail](gmail.md#how-daybyday-sorts-a-message) with a model you choose. Requests use your ChatGPT plan, not Platform billing. To use an API key instead, see [OpenAI](openai.md). A separate CLI experiment can list models and order two synthetic tasks. It never reads your tasks.
 
 ## Connect ChatGPT to the app
 
-1. Open **Settings → ChatGPT** in a browser on the host computer and choose **Sign in with ChatGPT**.
+1. Open **Settings → OpenAI** in a browser on the host computer, select **ChatGPT plan** and choose **Sign in with ChatGPT**.
 2. [Dynamic registration](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) takes place on the OpenAI site. The first attempt uses `dynamic_agent_client` and the name DayByDay. Later attempts use the client ID issued for the chosen account. The installation keeps one opaque `ext_agent_host_id`. Each attempt has a fresh state, nonce and PKCE S256 challenge and expires after five minutes.
 3. Confirm the account, workspace and permissions. DayByDay requests `openid profile email offline_access resource.invoke chatgpt.tokens.use.direct` for the resource `https://api.openai.com/v1`.
 4. ChatGPT returns to `http://127.0.0.1:1456/auth/callback`. The host accepts one matching callback for the attempt, checks the ID token signature, issuer, audience, lifetime and nonce, then returns the browser to Settings.
-5. Under **Model**, choose one of the models your account lists and a reasoning level. The list comes from your account's catalogue in the order ChatGPT shows it. For the lowest cost, choose the smallest model and the lowest level. Changing accounts clears the choice.
+5. Under **Model**, choose one of the models your account lists and a reasoning level, then **Use ChatGPT plan**. The list comes from your account's catalogue in the order ChatGPT shows it. For the lowest cost, choose the smallest model and the lowest level. Changing accounts clears the choice.
 
 Docker publishes port 1456 on `127.0.0.1` only. A browser on another device cannot complete sign-in. The CLI below uses port 1455, so both can run on the same computer.
 
-The host keeps the registration, rotating tokens and model choice in `chatgpt/chatgpt.json` under the installation directory, with mode `0600`. The directory uses mode `0700`. Access tokens renew automatically while DayByDay uses them. Each renewal replaces the refresh token, and concurrent renewals wait for each other. Settings shows the date by which to sign in again if DayByDay stays unused. A refresh token rejected as expired, reused or revoked removes local access. Sign in again.
+The host keeps the registration, rotating tokens and model choice in `openai/chatgpt.json` under the installation directory, with mode `0600`. The directory uses mode `0700`. Access tokens renew automatically while DayByDay uses them. Each renewal replaces the refresh token, and concurrent renewals wait for each other. Settings shows the date by which to sign in again if DayByDay stays unused. A refresh token rejected as expired, reused or revoked removes local access. Sign in again.
 
 **Disconnect ChatGPT** asks OpenAI to revoke the refresh token through the published revocation endpoint, then removes local tokens either way. If revocation is not confirmed, also remove DayByDay in ChatGPT connection settings.
 
 ### Requests and failures
 
-Each request uses the [Responses API](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) with `stream: true`, `store: false`, a strict JSON schema and the selected reasoning level. DayByDay reads at most 2 MiB of events and accepts only `response.completed` with a single JSON object. A lost or partial response is reported as `chatgpt_outcome_unknown` and is never retried, because it may have used plan allowance. Quota errors such as `subscription_sharing_usage_limit_exceeded` appear as `chatgpt_quota`. A plan stream may arrive without a `Content-Type` header, so DayByDay reads its events and rejects only a different declared type. A response that takes longer than 45 seconds is reported as `chatgpt_timeout` and is also never retried. Large models at high reasoning levels can reach that limit. Sorting email needs neither, so a small model at a low level is faster and cheaper.
+Each request uses the [Responses API](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) in the same way as the [OpenAI Platform connection](openai.md#requests-and-failures), with the plan's access token. Quota errors such as `subscription_sharing_usage_limit_exceeded` appear as `chatgpt_quota`. A plan stream may arrive without a `Content-Type` header, so DayByDay reads its events and rejects only a different declared type. The [shared failure codes](openai.md#requests-and-failures) cover timeouts, unconfirmed results and a missing model.
 
 | Code                           | Action                                                                                        |
 | ------------------------------ | --------------------------------------------------------------------------------------------- |
 | `chatgpt_callback_unavailable` | Port 1456 is in use on the host. Close other sign-ins and try again.                          |
 | `plan_disabled`                | Check plan eligibility, workspace policy and the consent given at sign-in.                    |
-| `chatgpt_reconnect`            | Sign in again under **Settings → ChatGPT**.                                                   |
-| `chatgpt_model_required`       | Choose a model under **Settings → ChatGPT**.                                                  |
+| `chatgpt_reconnect`            | Sign in again under **Settings → OpenAI**.                                                    |
 | `chatgpt_quota`                | Wait for the plan limit to reset. Check [ChatGPT usage](https://chatgpt.com/#settings/Usage). |
-| `chatgpt_timeout`              | Choose a smaller model or a lower reasoning level under **Settings → ChatGPT**.               |
 
 ## Test your account on the host
 
@@ -61,4 +59,4 @@ The CLI uses the [Responses API and official model catalogue](https://developers
 
 Run `dotnet test tests/DayByDay.Tools.Test.Integrations -c Release` to check the loopback callback, port collisions, replay, signatures, nonces, effort selection, private receipts, partial responses, quota handling and refusal fixtures. These tests use synthetic data. No live sign-in or generation took place. The CLI keeps the latest receipt for a single registration.
 
-The app connection has its own [synthetic tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/ChatGpt) for sign-in through the loopback callback, catalogue choice, strict requests, token rotation, terminal refresh errors and revocation. No live sign-in or request was made for the app either.
+The app connection has its own [synthetic tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/OpenAi) for sign-in through the loopback callback, catalogue choice, strict requests, token rotation, terminal refresh errors and revocation. No live sign-in or request was made for the app either.

@@ -143,7 +143,7 @@ function PushForm({ status }: { status: MailStatus }) {
         <span>
           Create tasks and events from relevant email
           <small>
-            ChatGPT reviews each new inbox message. Promotions, social updates and spam are skipped.
+            OpenAI reviews each new inbox message. Promotions, social updates and spam are skipped.
           </small>
         </span>
       </label>

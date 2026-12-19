@@ -11,9 +11,10 @@ export type Activity = Schema["ActivityDto"];
 export type MailStatus = Schema["MailStatusDto"];
 export type MailSettings = Schema["MailSettingsRequestDto"];
 export type MailFailure = Schema["MailFailureDto"];
-export type ChatGptStatus = Schema["ChatGptStatusDto"];
-export type ChatGptModel = Schema["ChatGptModelDto"];
-export type ChatGptSettings = Schema["ChatGptSettingsRequestDto"];
+export type OpenAiStatus = Schema["OpenAiStatusDto"];
+export type OpenAiModel = Schema["OpenAiModelDto"];
+export type OpenAiSettings = Schema["OpenAiSettingsRequestDto"];
+export type OpenAiKey = Schema["OpenAiKeyRequestDto"];
 export type ActivityAppend = Schema["ActivityAppendRequestDto"];
 export type ActivityFilters = {
   offset: number;

@@ -3,8 +3,8 @@ using System.Threading.RateLimiting;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Api.Mcp;
-using DayByDay.Assistant.Business.ChatGpt.Controllers;
-using DayByDay.Assistant.Business.ChatGpt.Extensions;
+using DayByDay.Assistant.Business.OpenAi.Controllers;
+using DayByDay.Assistant.Business.OpenAi.Extensions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Knowledge.Business.Question.Controllers;
 using DayByDay.Knowledge.Business.Question.Extensions;
@@ -70,7 +70,7 @@ public static class ServiceCollectionExtensions
         ));
         services.AddActivityBusiness();
         services.AddBackupBusiness();
-        services.AddChatGptBusiness();
+        services.AddOpenAiBusiness();
         services.AddMessageBusiness();
         services.AddQuestionBusiness();
         services.AddTaskItemBusiness();
@@ -85,7 +85,7 @@ public static class ServiceCollectionExtensions
             .AddControllers()
             .AddApplicationPart(typeof(BackupController).Assembly)
             .AddApplicationPart(typeof(CalendarController).Assembly)
-            .AddApplicationPart(typeof(ChatGptController).Assembly)
+            .AddApplicationPart(typeof(OpenAiController).Assembly)
             .AddApplicationPart(typeof(MailController).Assembly)
             .AddApplicationPart(typeof(QuestionController).Assembly)
             .AddApplicationPart(typeof(SessionController).Assembly)
