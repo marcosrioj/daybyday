@@ -3406,6 +3406,8 @@
           "zone",
           "lastSyncUtc",
           "lastChecked",
+          "lastSkipped",
+          "lastIgnored",
           "lastCreated",
           "lastFailed",
           "lastError",
@@ -3479,6 +3481,22 @@
             "format": "date-time"
           },
           "lastChecked": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "lastSkipped": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "lastIgnored": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "integer",

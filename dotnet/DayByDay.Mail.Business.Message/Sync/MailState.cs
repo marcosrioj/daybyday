@@ -19,6 +19,10 @@ internal sealed record MailState
     public string[] Handled { get; init; } = [];
     public DateTimeOffset? LastSyncUtc { get; init; }
     public int LastChecked { get; init; }
+
+    // Of the reviewed messages, those the filters skipped before OpenAI and those the model ignored.
+    public int LastSkipped { get; init; }
+    public int LastIgnored { get; init; }
     public int LastCreated { get; init; }
     public int LastFailed { get; init; }
     public string? LastError { get; init; }

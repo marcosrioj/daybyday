@@ -2007,6 +2007,10 @@ export interface components {
       /** Format: int32 */
       lastChecked: number | string;
       /** Format: int32 */
+      lastSkipped: number | string;
+      /** Format: int32 */
+      lastIgnored: number | string;
+      /** Format: int32 */
       lastCreated: number | string;
       /** Format: int32 */
       lastFailed: number | string;

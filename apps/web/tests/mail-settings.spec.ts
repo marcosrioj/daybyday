@@ -23,6 +23,8 @@ test("mail settings save Pub/Sub names and stop notifications only after review"
     zone: "America/Vancouver",
     lastSyncUtc: null,
     lastChecked: 0,
+    lastSkipped: 0,
+    lastIgnored: 0,
     lastCreated: 0,
     lastFailed: 0,
     lastError: null,
@@ -122,7 +124,9 @@ test("mail settings explain failures with an action and link each message to Gma
     taskListId: "demo",
     zone: "America/Vancouver",
     lastSyncUtc: "2026-12-18T20:00:00Z",
-    lastChecked: 2,
+    lastChecked: 4,
+    lastSkipped: 1,
+    lastIgnored: 1,
     lastCreated: 0,
     lastFailed: 2,
     lastError: "chatgpt_quota",
@@ -135,6 +139,18 @@ test("mail settings explain failures with an action and link each message to Gma
   await page.route("**/api/mail", (route) => route.fulfill({ json: status }));
   await page.goto("/#/settings/mail");
   await expect(page.getByText(/never deleted permanently/)).toBeVisible();
+  const review = page.getByRole("region", { name: "Notifications" });
+  for (const [label, count] of [
+    ["Messages reviewed", "4"],
+    ["Skipped by filters", "1"],
+    ["Ignored by OpenAI", "1"],
+    ["Records created", "0"],
+    ["Failed", "2"],
+  ]) {
+    const row = review.locator("dl > div").filter({ hasText: new RegExp(`^${label}`) });
+    await expect(row.locator("dd")).toHaveText(count);
+  }
+  await expect(review.getByText(/mail from your own address/)).toBeVisible();
   const card = page.getByRole("alert").filter({ hasText: "ChatGPT plan limit reached" });
   await expect(card).toContainText("Your plan's allowance for apps is used up.");
   await expect(card.getByRole("link", { name: "Check ChatGPT usage" })).toHaveAttribute(

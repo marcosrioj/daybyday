@@ -181,6 +181,18 @@ public sealed class MailReceiveTests : IDisposable
         Assert.True(await service.Watch(default));
     }
 
+    private static (int Checked, int Skipped, int Ignored, int Created, int Failed, string? Error) Review(
+        MailStatusDto status
+    ) =>
+        (
+            status.LastChecked,
+            status.LastSkipped,
+            status.LastIgnored,
+            status.LastCreated,
+            status.LastFailed,
+            status.LastError
+        );
+
     private void History(params string[] ids) =>
         gmail.History = request =>
         {
@@ -249,13 +261,20 @@ public sealed class MailReceiveTests : IDisposable
             "Pay by Christmas Eve."
         );
         gmail.Messages["m2"] = GmailFake.Message("m2", "news@example.test", "Digest", "Nothing to do.");
+        // A message from the owner's own address is skipped before OpenAI, like a test sent to oneself.
+        gmail.Messages["m3"] = GmailFake.Message(
+            "m3",
+            "Owner <owner@example.test>",
+            "Interview",
+            "Please book an interview."
+        );
         openai.Outputs.Enqueue(
             """{"decision":"task","reason":"A bill is due.","title":"Pay the sample invoice","notes":"","date":"2026-12-24","start_time":null,"end_time":null,"location":null}"""
         );
         openai.Outputs.Enqueue(
             """{"decision":"ignore","reason":"Newsletter.","title":"","notes":"","date":null,"start_time":null,"end_time":null,"location":null}"""
         );
-        History("m1", "m2", "m1");
+        History("m1", "m2", "m3", "m1");
 
         Assert.True(await service.Receive(Push(120), Token(), default));
 
@@ -269,12 +288,10 @@ public sealed class MailReceiveTests : IDisposable
         Assert.True(status.Watching);
         Assert.True(status.PushConfigured);
         Assert.Equal(Audience, status.PushEndpoint);
-        Assert.Equal(
-            (2, 1, 0, (string?)null),
-            (status.LastChecked, status.LastCreated, status.LastFailed, status.LastError)
-        );
+        // Each reviewed message is skipped, ignored, created from or failed.
+        Assert.Equal((3, 1, 1, 1, 0, (string?)null), Review(status));
         Assert.Equal(120UL, store.Read().HistoryId);
-        Assert.Equal(["m1", "m2"], store.Read().Handled);
+        Assert.Equal(["m1", "m2", "m3"], store.Read().Handled);
 
         // A later notification at or before the cursor is acknowledged without reading Gmail again.
         var calls = gmail.Calls.Count;
@@ -295,10 +312,8 @@ public sealed class MailReceiveTests : IDisposable
         Assert.True(await service.Receive(Push(130), Token(), default));
         status = await service.Status(default);
         Assert.Equal(reviewed, status.LastSyncUtc);
-        Assert.Equal(
-            (2, 1, 0, (string?)null),
-            (status.LastChecked, status.LastCreated, status.LastFailed, status.LastError)
-        );
+        // Each reviewed message is skipped, ignored, created from or failed.
+        Assert.Equal((3, 1, 1, 1, 0, (string?)null), Review(status));
         Assert.Equal(130UL, store.Read().HistoryId);
         Assert.DoesNotContain(
             "Pay the sample invoice",
@@ -321,10 +336,7 @@ public sealed class MailReceiveTests : IDisposable
         History("m1");
         Assert.True(await service.Receive(Push(120), Token(), default));
         var status = await service.Status(default);
-        Assert.Equal(
-            (1, 0, 1, "chatgpt_quota"),
-            (status.LastChecked, status.LastCreated, status.LastFailed, status.LastError)
-        );
+        Assert.Equal((1, 0, 0, 0, 1, "chatgpt_quota"), Review(status));
         Assert.Equal(["m1"], store.Read().Handled);
 
         // An unexpected failure is counted against its message instead of ending the sync unrecorded.
@@ -335,10 +347,7 @@ public sealed class MailReceiveTests : IDisposable
         History("m3");
         Assert.True(await service.Receive(Push(120), Token(), default));
         status = await service.Status(default);
-        Assert.Equal(
-            (1, 0, 1, "mail_triage_failed"),
-            (status.LastChecked, status.LastCreated, status.LastFailed, status.LastError)
-        );
+        Assert.Equal((1, 0, 0, 0, 1, "mail_triage_failed"), Review(status));
         Assert.Contains("m3", store.Read().Handled);
         openai.Failure = null;
         // Recent failures keep only the message ID, time and code, newest first.

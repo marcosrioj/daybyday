@@ -40,6 +40,8 @@ internal sealed class GetMailStatusQueryHandler(
                 state.Zone,
                 state.LastSyncUtc,
                 state.LastChecked,
+                state.LastSkipped,
+                state.LastIgnored,
                 state.LastCreated,
                 state.LastFailed,
                 state.LastError,

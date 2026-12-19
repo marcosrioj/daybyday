@@ -245,7 +245,7 @@ public sealed class MailTriageTests
         );
 
         var prompt = Assert.Single(openai.Prompts);
-        Assert.Equal("mail_triage_v3", prompt.SchemaName);
+        Assert.Equal("mail_triage_v4", prompt.SchemaName);
         Assert.Contains(
             "From: Dana Lee <no-reply@hiring.example.test>\nReply-To: Dana Lee <dana.lee@example.test>\n",
             prompt.Input
@@ -264,6 +264,73 @@ public sealed class MailTriageTests
         Assert.Contains("Never copy links, passwords, codes or card or account numbers", prompt.Instructions);
         var task = Assert.Single(planner.CreatedTasks);
         Assert.Equal(("Schedule interview with Dana Lee (Example Corp)", Today), (task.Title, task.DueDate));
+    }
+
+    [Fact]
+    public async Task AForwardedInterviewRequestFromAPersonalAddressBecomesAVerificationTask()
+    {
+        // A test resent from another account looks like this: a personal sender and a forwarded recruiter.
+        const string body =
+            "---------- Forwarded message ---------\n"
+            + "From: Dana Lee <dana.lee@example.test>\n"
+            + "Subject: Interview for Senior Software Engineer\n\n"
+            + "Thank you for your interest in the Senior Software Engineer role at Example Corp. Please use the "
+            + "Calendly link below to book a 30 minute interview.\n\nDana Lee | Technical Recruiter\n\nCalendly link";
+        gmail.Messages["r2"] = GmailFake.Message(
+            "r2",
+            "Sam Example <sam@personal.example.test>",
+            "Fwd: Interview for Senior Software Engineer",
+            body
+        );
+        openai.Outputs.Enqueue(
+            Output(
+                "task",
+                "Verify, then schedule interview with Dana Lee (Example Corp)",
+                "2026-12-18",
+                notes: "The sender could not be confirmed. Confirm Dana Lee and the role on Example Corp's own "
+                    + "website before using the Calendly link in the email."
+            )
+        );
+
+        Assert.Equal(
+            TriageResult.Created,
+            await Triage().Handle(Access, "r2", Settings, "sample-model", default)
+        );
+
+        var prompt = Assert.Single(openai.Prompts);
+        Assert.Equal("mail_triage_v4", prompt.SchemaName);
+        Assert.Contains(
+            "From: Sam Example <sam@personal.example.test>\nReply-To: \nTo: owner@example.test\n",
+            prompt.Input
+        );
+        Assert.Contains("From: Dana Lee <dana.lee@example.test>\nSubject: Interview for", prompt.Input);
+        // Forwards and personal addresses cannot confirm the recruiter, so the task asks to verify first.
+        Assert.Contains(
+            "or in a forward from the owner's other address or from someone passing the request on",
+            prompt.Instructions
+        );
+        Assert.Contains(
+            "A hiring request from an unconfirmed sender is still a task when it shows no other warning sign.",
+            prompt.Instructions
+        );
+        Assert.Contains("because anyone can type a forwarded header", prompt.Instructions);
+        Assert.Contains("Start the title with \"Verify, then\"", prompt.Instructions);
+        Assert.Contains(
+            "A hiring request with no other warning sign becomes a verification task instead",
+            prompt.Instructions
+        );
+        // Every other warning sign still ends in ignore, including recruitment scams.
+        Assert.Contains("Choose \"ignore\", and give the warning sign as the reason", prompt.Instructions);
+        Assert.Contains(
+            "offers a job without an interview, asks the owner to pay for equipment",
+            prompt.Instructions
+        );
+        var task = Assert.Single(planner.CreatedTasks);
+        Assert.Equal(
+            ("Verify, then schedule interview with Dana Lee (Example Corp)", Today),
+            (task.Title, task.DueDate)
+        );
+        Assert.StartsWith("The sender could not be confirmed.", task.Description);
     }
 
     [Theory]

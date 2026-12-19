@@ -111,6 +111,8 @@ internal sealed class ReceiveMailCommandHandler(
         var started = clock.GetUtcNow();
         var (model, problem) = await Model(state, ct);
         int checkedCount = 0,
+            skipped = 0,
+            ignored = 0,
             created = 0,
             failed = 0;
         string? error = null;
@@ -139,9 +141,17 @@ internal sealed class ReceiveMailCommandHandler(
                     model ?? throw new ApiErrorException(problem ?? "openai_model_required"),
                     ct
                 );
-                if (result == TriageResult.Created)
+                switch (result)
                 {
-                    created++;
+                    case TriageResult.Created:
+                        created++;
+                        break;
+                    case TriageResult.Ignored:
+                        ignored++;
+                        break;
+                    case TriageResult.Skipped:
+                        skipped++;
+                        break;
                 }
             }
             catch (Exception failure) when (!ct.IsCancellationRequested)
@@ -168,6 +178,8 @@ internal sealed class ReceiveMailCommandHandler(
                 {
                     LastSyncUtc = clock.GetUtcNow(),
                     LastChecked = checkedCount,
+                    LastSkipped = skipped,
+                    LastIgnored = ignored,
                     LastCreated = created,
                     LastFailed = failed,
                     LastError = error,

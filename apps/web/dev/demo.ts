@@ -144,6 +144,8 @@ export function createDemo(today: string) {
         zone: "America/Vancouver",
         lastSyncUtc: null,
         lastChecked: 0,
+        lastSkipped: 0,
+        lastIgnored: 0,
         lastCreated: 0,
         lastFailed: 0,
         lastError: null,

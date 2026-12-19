@@ -220,6 +220,14 @@ function Notifications({ status }: { status: MailStatus }) {
             <dd>{status.lastChecked}</dd>
           </div>
           <div>
+            <dt>Skipped by filters</dt>
+            <dd>{status.lastSkipped}</dd>
+          </div>
+          <div>
+            <dt>Ignored by OpenAI</dt>
+            <dd>{status.lastIgnored}</dd>
+          </div>
+          <div>
             <dt>Records created</dt>
             <dd>{status.lastCreated}</dd>
           </div>
@@ -233,6 +241,12 @@ function Notifications({ status }: { status: MailStatus }) {
         Gmail usually notifies DayByDay within seconds of new mail. There is no polling, so the last
         review changes only when new inbox mail arrives.
       </ContextHint>
+      {status.lastSyncUtc && (
+        <ContextHint>
+          Filters skip spam, sent mail, mail from your own address and the Promotions, Social and
+          Forums categories before OpenAI sees them. To test sorting, send from another account.
+        </ContextHint>
+      )}
       {status.lastError && <ProblemCard code={status.lastError} />}
       <RecentFailures status={status} time={time} />
       {error && <p role="alert">{error}</p>}
