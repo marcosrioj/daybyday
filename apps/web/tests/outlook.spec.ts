@@ -8,7 +8,7 @@ test.beforeEach(async ({ context, page }) => {
   await fixtures(context);
   await page.clock.setFixedTime(new Date(today + "T19:00:00Z"));
   const demo = demoCalendar(today);
-  await page.route("**/api/planning/calendar?*", async (route) => {
+  await page.route("**/api/planning/calendar**", async (route) => {
     const response = await demo(new Request(route.request().url()));
     return route.fulfill({ json: await response.json() });
   });
@@ -61,16 +61,17 @@ test("Today previews the future, with upcoming, date and single-series navigatio
   await page.getByLabel("Find events").fill("studio 4");
   await expect(page.getByText("Weekly studio review", { exact: true })).toHaveCount(2);
   await page.screenshot({ path: info.outputPath("series.png"), fullPage: true });
-  await page.getByText("Weekly studio review", { exact: true }).first().click();
-  await expect(page).toHaveURL(
-    /#\/calendar\/upcoming\/series\/studio\/edit\/2026-12-24\/brief-next$/,
-  );
+  const edit = page.getByRole("link", { name: "Edit event · Weekly studio review" }).first();
+  await edit.click();
+  await expect(page).toHaveURL(/#\/calendar\/upcoming\/series\/studio\/view\/brief-next\/edit$/);
   await page.reload();
-  await expect(page.getByRole("dialog").getByLabel("Title")).toHaveValue("Weekly studio review");
+  const editor = page.getByRole("form", { name: "Google Calendar event" });
+  await expect(editor.getByLabel("Title")).toHaveValue("Weekly studio review");
   await page.goBack();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(editor).toHaveCount(0);
+  await expect(edit).toBeVisible();
   await page.goForward();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(editor).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Next 30 days" }).click();
   await expect(page).toHaveURL(/upcoming\/2027-01-16\/series\/studio$/);
@@ -99,10 +100,8 @@ test("future tasks span all lists and dates and keep the filter after closing th
     "Check supplies",
     "Reserve a seat",
   ]);
-  await expect(future.getByRole("button", { name: /Check supplies.*2027/ })).toBeVisible();
-  await expect(
-    future.getByRole("button", { name: /Reserve a seat.*Deadline.*2027/ }),
-  ).toBeVisible();
+  await expect(future.getByRole("link", { name: /^Check supplies.*2027/ })).toBeVisible();
+  await expect(future.getByRole("link", { name: /^Reserve a seat.*Deadline.*2027/ })).toBeVisible();
   await expect(future.getByRole("button", { name: "Defer one day" })).toHaveCount(2);
   await future.getByRole("button", { name: "View all" }).click();
   await expect(page).toHaveURL(/#\/tasks\/future$/);
@@ -111,8 +110,8 @@ test("future tasks span all lists and dates and keep the filter after closing th
     "aria-pressed",
     "true",
   );
-  await page.getByText("Renew membership", { exact: true }).click();
-  await expect(page).toHaveURL(/#\/tasks\/future\/edit\/books\/renew$/);
+  await page.getByRole("link", { name: "Edit task · Renew membership" }).click();
+  await expect(page).toHaveURL(/#\/tasks\/future\/view\/books\/renew\/edit$/);
   await page.reload();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Renew membership");
   await page.keyboard.press("Escape");
@@ -234,7 +233,7 @@ test("copying a selection previews titles and dates without calendar writes", as
 test("phone routes support task edits and clear bulk approvals when reloaded", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto("/#/inbox/overdue");
-  await page.getByText("Read the manuscript").click();
+  await page.getByRole("link", { name: "Edit task · Read the manuscript" }).click();
   await page.reload();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Read the manuscript");
   await page.keyboard.press("Escape");

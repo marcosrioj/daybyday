@@ -11,11 +11,13 @@ export function RecordTrail({
   title,
   base,
   today,
+  details,
 }: {
   page: Page;
   title: string;
   base: string[];
   today: string;
+  details?: { label: string; path: string[] };
 }) {
   const { date } = useLocale();
   const links = [{ label: title, path: [] as string[] }];
@@ -34,6 +36,7 @@ export function RecordTrail({
     }
     if (base.length > range.length) links.push({ label: "Series", path: base });
   }
+  if (details) links.push(details);
   return (
     <>
       {links.map(({ label, path }, index) => (

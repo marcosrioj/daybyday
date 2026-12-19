@@ -1,5 +1,13 @@
 # Verification record
 
+## Planning actions, edit pages and activity sources
+
+Linux x86-64, 18 December 2026, following `b237dbf`. This change affects the web interface. The [visual review](frontend/visual.md) uses synthetic task, event and interaction data.
+
+- Web lint, Canadian English, type checking, 91 unit tests and the production build passed with Node 24.15.0. Vite still flags the main JavaScript chunk over 500 kB. The dependency audit and a Trivy scan for secrets in the local source checkout passed.
+- The [record actions](../apps/web/tests/record-actions.spec.ts) check independent selection, row navigation, a confirmed deletion, the exact occurrence, keyboard tips and return from editing. The [source checks](../apps/web/tests/activity-source.spec.ts) cover notes with a different source from their parent interaction, missing sources and older names.
+- All 249 browser cases passed across Chromium 158 with a local executable override, Firefox and WebKit. Google responses were simulated. Real accounts, physical touch devices, screen readers and the installed application were outside this run.
+
 ## Task and event details, related activity and workspace width
 
 Linux x86-64, 18 December 2026, following `c782fb5`. The [record checks](../apps/web/tests/record-details.spec.ts) used synthetic data. They cover lookup outside the current period, same-ID tasks in different lists, linked notes, a deleted item, independent retries and returning to a filtered list with the original control focused. The [visual examples](frontend/visual.md) include desktop, tablet and phone layouts.

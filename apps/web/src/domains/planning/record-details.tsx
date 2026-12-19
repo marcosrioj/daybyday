@@ -1,20 +1,10 @@
-import { Fragment, useState, type ReactNode } from "react";
+import { Activity as PreservedView, Fragment, useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  CalendarDays,
-  Check,
-  ChevronRight,
-  History,
-  ListChecks,
-  Pencil,
-  RefreshCw,
-  Repeat2,
-  RotateCcw,
-} from "lucide-react";
+import { CalendarDays, ChevronRight, History, ListChecks, RefreshCw, Repeat2 } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
-import { useSession, useWrite } from "../../providers/session";
+import { useSession } from "../../providers/session";
 import { ApiFailure, message } from "../../platform/api";
-import { useRoute } from "../../shared/lib/route";
+import { routeHash, useRoute } from "../../shared/lib/route";
 import { dayOf, when, shift } from "../../shared/lib/time";
 import type { Entry, Item, CalendarEvent } from "../../shared/types/contracts";
 import { Skeleton } from "../../shared/ui/controls";
@@ -25,7 +15,8 @@ import { Editor } from "./editor";
 import { ProviderLink } from "./editor-controls";
 import { useTasks } from "./google-tasks";
 import { useTaskRepeat } from "./task-schedules";
-import { TaskDayAction } from "./task-day-action";
+import { RecordActions } from "./record-actions";
+import { ActionIcon } from "../../shared/ui/action-icon";
 import { recordDestination, type RecordRoute } from "./record-route";
 import type { PlanningProps } from "./rows";
 
@@ -223,7 +214,7 @@ function EventFacts({ item }: { item: CalendarEvent }) {
         {Number(item.attendeeCount) > 0 && <Fact name="Guests">{item.attendeeCount}</Fact>}
         <Fact name="Availability">{item.transparency === "transparent" ? "Free" : "Busy"}</Fact>
         <Fact name="Visibility">
-          {item.visibility === "default"
+          {!item.visibility || item.visibility === "default"
             ? "Calendar default"
             : item.visibility[0]?.toUpperCase() + item.visibility.slice(1)}
         </Fact>
@@ -253,31 +244,21 @@ function EventFacts({ item }: { item: CalendarEvent }) {
   );
 }
 
-function Repeat({
-  item,
-  items,
-  mutation,
-}: {
-  item: Item;
-  items: Item[];
-  mutation: ReturnType<typeof useWrite>;
-}) {
+function Repeat({ item, items }: { item: Item; items: Item[] }) {
   const repeat = useTaskRepeat(item, items);
-  const { api, write, busy, error } = mutation;
   if (!repeat) return null;
+  const { recurrence, nextDate } = repeat.occurrence;
   return (
-    <div>
-      <p className="series-hint">
-        <Repeat2 aria-hidden />
-        {repeat.occurrence.recurrence}
-      </p>
-      <TaskDayAction
-        item={item}
-        occurrence={repeat.occurrence}
-        busy={busy || repeat.checking || !!error}
-        complete={(draft) => void write(() => api.completeTaskDay(item.id, draft))}
-      />
-    </div>
+    <p className="series-hint">
+      <Repeat2 aria-hidden />
+      {recurrence}
+      {nextDate && (
+        <>
+          {" "}
+          · Next date <time dateTime={nextDate}>{nextDate}</time>
+        </>
+      )}
+    </p>
   );
 }
 
@@ -285,31 +266,19 @@ function RecordBody({
   item,
   items,
   today,
-  edit,
   fetching,
   direct,
 }: {
   item: Entry;
   items: Item[];
   today: string;
-  edit: () => void;
   fetching: boolean;
   direct: boolean;
 }) {
-  const mutation = useWrite();
-  const { api, write, busy, error } = mutation;
   const task = item.kind === "task";
   const Icon = task ? ListChecks : CalendarDays;
   const recurring = !task && item.recurring;
   const overdue = task && isOverdue(item, today);
-  const subject = recurring ? "this occurrence" : item.kind;
-  function complete() {
-    void write(() =>
-      item.kind === "task"
-        ? api.setTaskCompletion(item, !item.completed)
-        : api.setEventCompletion(item.id, item.etag, !item.completed),
-    );
-  }
   return (
     <>
       <div className="record-heading">
@@ -327,21 +296,11 @@ function RecordBody({
           <h2>{item.title || "Untitled " + item.kind}</h2>
         </div>
       </div>
-      <div className="actions record-commands">
-        {!item.readOnly && (
-          <>
-            <button className="primary" disabled={busy || fetching} onClick={edit}>
-              <Pencil aria-hidden />
-              Edit {item.kind}
-            </button>
-            <button disabled={busy || fetching} onClick={complete}>
-              {item.completed ? <RotateCcw aria-hidden /> : <Check aria-hidden />}
-              {item.completed ? "Reopen " + subject : "Mark " + subject + " done"}
-            </button>
-          </>
-        )}
-        <button
-          className="inline-link history-jump"
+      <RecordActions item={item} today={today} details fetching={fetching} direct={direct}>
+        <ActionIcon
+          label="Activity"
+          hint="Jump to activity for this item"
+          className="history-jump"
           onClick={() => {
             const panel = document.querySelector<HTMLElement>(".record-history");
             panel?.focus({ preventScroll: true });
@@ -349,12 +308,10 @@ function RecordBody({
           }}
         >
           <History aria-hidden />
-          Activity
-        </button>
-      </div>
-      {error && <p role="alert">{error}</p>}
+        </ActionIcon>
+      </RecordActions>
       {task ? <TaskFacts item={item} items={items} /> : <EventFacts item={item} />}
-      {task && !direct && <Repeat item={item} items={items} mutation={mutation} />}
+      {task && !direct && <Repeat item={item} items={items} />}
       <ProviderLink href={item.webLink}>
         {task ? "Open Google Tasks" : "Open Google Calendar"}
       </ProviderLink>
@@ -365,68 +322,94 @@ function RecordBody({
 // Keep unsaved edits pinned to the version the owner opened during background refreshes.
 function RecordEditor({
   item,
+  pending,
+  unavailable,
   ...props
-}: Omit<React.ComponentProps<typeof Editor>, "item"> & { item?: Entry }) {
+}: Omit<React.ComponentProps<typeof Editor>, "item"> & {
+  item?: Entry;
+  pending: boolean;
+  unavailable: () => void;
+}) {
   const [initial, setInitial] = useState(item);
+  useEffect(() => {
+    if (!initial && !pending && !item) unavailable();
+  }, [initial, pending, item, unavailable]);
   if (!initial && item) setInitial(item);
-  if (!initial) return null;
+  if (!initial) return <Skeleton label="Loading editor…" />;
   return <Editor item={initial} {...props} />;
 }
 
 export default function RecordDetails(props: Props) {
   const { route, connect, items, today, lists, open } = props;
-  const { navigate, returnTo } = useRoute();
+  const { hash, page, navigate, returnTo } = useRoute();
   const { item, disconnected, pending, fetching, error, retry, direct } = useRecord(props);
   const kind = route.ref.kind;
   const editing = route.tail[0] === "edit";
   const directTask = direct && item?.kind === "task" ? item : null;
+  function closeEditor() {
+    // A direct edit and an edit reached via details have different return paths.
+    // Only skip a confirmation entry when both links are ours and still match.
+    if (hash !== location.hash) return;
+    const state = history.state;
+    const confirming =
+      route.tail[1] === "delete" && state?.parent === routeHash(page, [...route.root, "edit"]);
+    const parent = confirming ? state.grandparent : state?.parent;
+    const destination = parent === routeHash(page, route.root) ? route.root : route.base;
+    if (confirming && parent === routeHash(page, destination)) history.go(-2);
+    else returnTo(destination, true);
+  }
   return (
-    <div className="record-layout">
-      <article className="panel stack record-overview">
-        {pending ? (
-          <Skeleton label={"Loading " + kind + "…"} />
-        ) : item ? (
-          <RecordBody
-            item={item}
-            items={items}
-            today={today}
-            fetching={fetching}
-            edit={() => navigate([...route.root, "edit"])}
-            direct={direct}
-          />
-        ) : (
-          <>
-            <h2>{kind === "task" ? "Task" : "Event"} unavailable</h2>
-            <p role="status">
-              {disconnected
-                ? "Connect Google to see the current " + kind + "."
-                : error
-                  ? message(error)
-                  : "This " + kind + " is no longer in your Google account."}{" "}
-              You can still review local activity.
-            </p>
-            <div className="actions">
-              {disconnected && <button onClick={connect}>Open Google settings</button>}
-              {!disconnected && (
-                <button onClick={retry} disabled={fetching}>
-                  <RefreshCw aria-hidden />
-                  Retry
-                </button>
-              )}
-            </div>
-          </>
-        )}
-      </article>
-      <RecordActivity target={route.target} root={route.root} tail={route.tail} />
+    <>
+      <PreservedView mode={editing ? "hidden" : "visible"}>
+        <div className="record-layout">
+          <article className="panel stack record-overview">
+            {pending ? (
+              <Skeleton label={"Loading " + kind + "…"} />
+            ) : item ? (
+              <RecordBody
+                item={item}
+                items={items}
+                today={today}
+                fetching={fetching}
+                direct={direct}
+              />
+            ) : (
+              <>
+                <h2>{kind === "task" ? "Task" : "Event"} unavailable</h2>
+                <p role="status">
+                  {disconnected
+                    ? "Connect Google to see the current " + kind + "."
+                    : error
+                      ? message(error)
+                      : "This " + kind + " is no longer in your Google account."}{" "}
+                  You can still review local activity.
+                </p>
+                <div className="actions">
+                  {disconnected && <button onClick={connect}>Open Google settings</button>}
+                  {!disconnected && (
+                    <button onClick={retry} disabled={fetching}>
+                      <RefreshCw aria-hidden />
+                      Retry
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </article>
+          <RecordActivity target={route.target} root={route.root} tail={route.tail} />
+        </div>
+      </PreservedView>
       {editing && (
         <RecordEditor
-          item={item?.readOnly ? undefined : item}
+          item={item?.readOnly || !item?.etag ? undefined : item}
+          pending={pending}
+          unavailable={() => navigate(route.root, true)}
           today={today}
           items={directTask ? [directTask] : items}
           lists={directTask ? [{ id: directTask.listId, title: directTask.listName }] : lists}
-          open={(next) => (next ? open(next) : returnTo(route.root, true))}
+          open={(next) => (next ? open(next) : closeEditor())}
         />
       )}
-    </div>
+    </>
   );
 }

@@ -143,8 +143,8 @@ test("opening an overdue repeat from Today offers completion for its original da
   await schedules(page, [overdue], overdue);
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/#/today");
-  await page.getByText(overdue.title, { exact: true }).click();
-  const editor = page.getByRole("dialog", { name: "Google task" });
+  await page.getByRole("link", { name: "Edit task · " + overdue.title }).click();
+  const editor = page.getByRole("form", { name: "Google task" });
   const action = editor.getByRole("button", { name: "Mark this day’s task as done" });
   await expect(action).toBeEnabled();
   await expect(action).toHaveAccessibleDescription(/2026-12-16.*2026-12-23/);
@@ -208,9 +208,10 @@ test("a regular task returned by Google replaces its schedule preview after day 
   const future = page.getByRole("region", { name: "Future tasks" });
   const preview = future.getByText("Read-only", { exact: true });
   await expect(preview).toBeVisible();
-  await page.getByRole("button", { name: /Review orders.*Overdue/ }).click();
-  await page.getByRole("button", { name: "Mark this day’s task as done" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("link", { name: "Edit task · " + original.title }).click();
+  const editor = page.getByRole("form", { name: "Google task" });
+  await editor.getByRole("button", { name: "Mark this day’s task as done" }).click();
+  await expect(editor).toHaveCount(0);
   await expect(future.getByRole("button", { name: /Complete or reopen/ })).toBeEnabled();
   await expect(preview).toHaveCount(0);
   await page.getByRole("button", { name: /Next 7 days 1/ }).click();
@@ -245,8 +246,8 @@ test("an uncertain day request refreshes both sources without replaying the old 
     return route.fulfill({ json: { connected: true, lists, tasks } });
   });
   await page.goto("/#/today");
-  await page.getByRole("button", { name: /Review orders.*Today/ }).click();
-  const editor = page.getByRole("dialog");
+  await page.getByRole("link", { name: "Edit task · " + original.title }).click();
+  const editor = page.getByRole("article");
   await editor.getByRole("button", { name: "Mark this day’s task as done" }).click();
   await expect(editor.getByRole("alert")).toContainText("Check the selected date in Google Tasks");
   await expect(editor).toContainText(today);
@@ -280,15 +281,17 @@ test("a stale task keeps unsaved notes visible and blocks another save or delete
   );
   // A deep link doesn't have the in-memory snapshot provided by clicking a task.
   await page.goto("/#/today/task/edit/" + lists[0].id + "/saved");
-  const editor = page.getByRole("dialog");
+  const editor = page.getByRole("form", { name: "Google task" });
   const notes = editor.getByLabel("Description", { exact: true });
   await notes.fill("Bring the sample");
   await editor.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Read-only", { exact: true })).toHaveCount(1);
   await expect(editor.getByRole("alert")).toContainText("Copy any edits");
+  await expect(notes).not.toBeEditable();
   await expect(notes).toHaveValue("Bring the sample");
   await expect(editor.getByRole("button", { name: /Mark this day|Save|Delete/ })).toHaveCount(0);
-  await editor.locator("form").evaluate((form: HTMLFormElement) => form.requestSubmit());
+  await editor.evaluate((form: HTMLFormElement) => form.requestSubmit());
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("Read-only", { exact: true })).toHaveCount(1);
   expect(writes).toEqual(["PUT"]);
 });
 

@@ -4,6 +4,7 @@ import { CalendarClock, Check, RotateCcw } from "lucide-react";
 import type { Item } from "../../shared/types/contracts";
 import { useReviewRoute } from "../../shared/lib/route";
 import { shift } from "../../shared/lib/time";
+import { ActionIcon } from "../../shared/ui/action-icon";
 import { BatchDialog } from "../../shared/ui/batch-dialog";
 import { RowCheck, SelectionBar, useRowSelection } from "../../shared/ui/selection";
 import { TaskRow, type PlanningProps } from "./rows";
@@ -38,21 +39,33 @@ export function TaskPageRows({ items, open, today, page }: Props) {
     <>
       <SelectionBar selection={selection} label="Select this page">
         {selected.some((item) => !item.completed) && (
-          <button onClick={() => start("Complete")}>
-            <Check />
-            Complete
-          </button>
+          <ActionIcon
+            label="Complete"
+            hint="Review and complete selected tasks"
+            aria-haspopup="dialog"
+            onClick={() => start("Complete")}
+          >
+            <Check aria-hidden />
+          </ActionIcon>
         )}
         {selected.some((item) => item.completed) && (
-          <button onClick={() => start("Reopen")}>
-            <RotateCcw />
-            Reopen
-          </button>
+          <ActionIcon
+            label="Reopen"
+            hint="Review and reopen selected tasks"
+            aria-haspopup="dialog"
+            onClick={() => start("Reopen")}
+          >
+            <RotateCcw aria-hidden />
+          </ActionIcon>
         )}
-        <button onClick={() => start("Reschedule")}>
-          <CalendarClock />
-          Reschedule
-        </button>
+        <ActionIcon
+          label="Reschedule"
+          hint="Choose a date for selected tasks"
+          aria-haspopup="dialog"
+          onClick={() => start("Reschedule")}
+        >
+          <CalendarClock aria-hidden />
+        </ActionIcon>
       </SelectionBar>
       {!!items.length && (
         <ListTable

@@ -1,0 +1,104 @@
+.edit-page {
+  container: editor / inline-size;
+}
+.edit-page .record-heading {
+  align-items: center;
+}
+.edit-page .record-heading h2 {
+  margin-block: 0;
+  min-width: 0;
+  max-width: 72ch;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.edit-page .planning-editor > .between:first-child {
+  gap: 8px 16px;
+  padding-bottom: var(--section-gap);
+  border-bottom: 1px solid var(--line);
+}
+div.edit-columns,
+.task-schedule {
+  display: contents;
+}
+.edit-page .edit-columns {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap);
+}
+.edit-page .task-schedule {
+  min-width: 0;
+  display: grid;
+  gap: var(--section-gap);
+}
+.edit-page .task-schedule .editor-details {
+  padding: 0;
+  border: 0;
+}
+.edit-page .data {
+  padding-top: var(--section-gap);
+  border-top: 1px solid var(--line);
+}
+.edit-page .series-hint {
+  max-width: none;
+}
+.edit-page .editor-actions {
+  bottom: 0;
+  padding: 8px 0;
+  margin-block: -8px;
+}
+.edit-page .editor-actions .form-actions {
+  gap: 8px;
+  padding: 0;
+  padding-top: 16px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+}
+.edit-page .form-actions > span:first-child {
+  display: none;
+}
+.edit-page .form-actions > button {
+  min-height: 44px;
+}
+.edit-page .form-actions > button:last-child {
+  margin-inline-start: auto;
+}
+.edit-page .editor-mode button {
+  min-height: 44px;
+}
+.edit-page :is(input, select, textarea, button) {
+  scroll-margin-block: 12px 90px;
+}
+.delete-review .actions {
+  justify-content: flex-end;
+}
+.delete-review > div:first-child p {
+  margin-top: 4px;
+}
+.delete-review .danger {
+  gap: 6px;
+  color: var(--risk);
+  border-color: currentColor;
+}
+@container editor (min-width: 50rem) {
+  .edit-page .edit-columns {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    gap: clamp(24px, 3cqi, 48px);
+  }
+  .edit-page .edit-columns .form-section + .form-section {
+    border: 0;
+    padding-top: 0;
+  }
+  .edit-page .edit-columns textarea {
+    min-height: 8rem;
+  }
+}
+@container editor (max-width: 36rem) {
+  .edit-page .form-actions > .primary {
+    flex-basis: 100%;
+  }
+}

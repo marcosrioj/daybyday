@@ -40,13 +40,6 @@
   width: 18px;
   height: 18px;
 }
-.item-row > .icon:first-child {
-  margin-left: -9px;
-  color: var(--accent);
-}
-.item-row > .icon:last-child {
-  margin-right: -9px;
-}
 .item-row .title {
   display: block;
   flex: 1;
@@ -54,9 +47,6 @@
   border: 0;
   text-align: left;
   background: transparent;
-}
-.item-row .title:enabled:hover {
-  background: var(--soft);
 }
 .item-row .title strong {
   line-height: 1.5;

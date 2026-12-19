@@ -28,13 +28,22 @@ export function routeHash(page: Page, path: string[]) {
   return "#/" + [page, ...path].map(encodeURIComponent).join("/");
 }
 
+// Ask only when following an in-app destination. Save and Cancel return directly.
+export function canLeaveDraft() {
+  return (
+    !document.querySelector("[data-unsaved]") ||
+    window.confirm("Discard your unsaved changes and leave this page?")
+  );
+}
+
 export function visit(page: Page, path: string[] = [], replace = false) {
   const hash = routeHash(page, path);
   if (current() === hash) return;
   // Only mark a parent we actually visited in this tab. Closing a nested view
   // can then return one step without leaving duplicate entries behind.
-  const parent = replace ? history.state?.parent : current();
-  const state = parent && hash.startsWith(parent + "/") ? { parent } : null;
+  const parent = replace ? history.state?.parent : current() || routeHash("today", []);
+  const grandparent = replace ? history.state?.grandparent : history.state?.parent;
+  const state = parent && hash.startsWith(parent + "/") ? { parent, grandparent } : null;
   if (replace) history.replaceState(state, "", hash);
   else history.pushState(state, "", hash);
   window.dispatchEvent(new Event(navigation));
@@ -55,7 +64,7 @@ export function useRoute() {
     if (history.state?.parent === routeHash(page, parent)) history.back();
     else navigate(parent, replace);
   }
-  return { page, path, navigate, returnTo };
+  return { hash, page, path, navigate, returnTo };
 }
 
 // Bulk URLs identify the review action alone. A reload cannot recover or execute a selection.

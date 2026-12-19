@@ -61,13 +61,20 @@ for (const width of [360, 768, 1440]) {
     await expect(page.getByRole("progressbar", { name: "Setup progress" })).toHaveCount(0);
     await expect(input).toBeFocused();
     await shot("today");
-    await page.locator(".title").focus();
-    await page.keyboard.press("Enter");
-    await expect(page.getByRole("dialog")).toBeVisible();
+    const task = page.getByRole("link", { name: /^Prepare review/ });
+    await task.press("Enter");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Task details");
+    await expect(page.getByRole("heading", { name: sentinel })).toBeVisible();
+    await page.getByRole("link", { name: "Edit task", exact: true }).press("Enter");
+    const form = page.getByRole("form", { name: "Google task" });
+    await expect(form.getByLabel("Title", { exact: true })).toHaveValue(sentinel);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edit task");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await shot("editor");
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.locator(".title")).toBeFocused();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Task details");
+    await page.goBack();
+    await expect(task).toBeFocused();
     await page.keyboard.press("Control+k");
     await expect(page.getByRole("dialog").getByRole("combobox")).toBeFocused();
     await page.keyboard.press("Escape");
@@ -193,10 +200,11 @@ test("task completion, undo, details and private local search", async ({ context
   await page.getByRole("button", { name: /Complete or reopen/ }).click();
   await expect(page.getByText("Appointment", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await page.getByText("Appointment", { exact: true }).click();
-  await page.getByLabel("Description").fill("DBD-SYNTHETIC journal");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("link", { name: "Edit task · Appointment" }).click();
+  const editor = page.getByRole("form", { name: "Google task" });
+  await editor.getByLabel("Description").fill("DBD-SYNTHETIC journal");
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(editor).toHaveCount(0);
   await page.keyboard.press("Control+k");
   await page.getByRole("dialog").getByRole("combobox").fill("journal");
   await expect(page.getByRole("dialog").getByText("Appointment", { exact: true })).toBeVisible();
@@ -225,13 +233,14 @@ test("Google Tasks preserves the selected list and deletes with the latest revis
     dueDate: null,
     completed: false,
   });
-  await page.getByText("Select a chapter").click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("combobox", { name: "List", exact: true })).toBeDisabled();
-  await dialog.getByLabel("Title").fill("Read chapter one");
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await page.getByText("Read chapter one").click();
-  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("link", { name: "Edit task · Select a chapter" }).click();
+  const editor = page.getByRole("form", { name: "Google task" });
+  await expect(editor.getByRole("combobox", { name: "List", exact: true })).toBeDisabled();
+  await editor.getByLabel("Title").fill("Read chapter one");
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("link", { name: "Edit task · Read chapter one" }).click();
+  await editor.getByRole("button", { name: "Delete", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete task" });
   await expect(dialog.getByRole("alert")).toContainText("Google Tasks");
   await dialog.getByRole("button", { name: "Confirm deletion" }).click();
   await expect(page.getByText("Read chapter one")).toHaveCount(0);
@@ -336,6 +345,12 @@ test("Google Calendar owns event creation, search, edits and confirmed deletion"
     const req = route.request();
     const url = new URL(req.url());
     if (req.method() === "GET") {
+      if (url.pathname.startsWith("/api/planning/calendar/")) {
+        if (!event)
+          return route.fulfill({ status: 404, json: { errorCode: "calendar_event_missing" } });
+        expect(url.pathname).toBe("/api/planning/calendar/" + event.id);
+        return route.fulfill({ json: event });
+      }
       expect(url.searchParams.get("zone")).toBe("America/Vancouver");
       ranges.push(url.searchParams.get("from") + "/" + url.searchParams.get("to"));
       return route.fulfill({ json: { connected: true, events: event ? [event] : [] } });
@@ -368,25 +383,29 @@ test("Google Calendar owns event creation, search, edits and confirmed deletion"
   });
   await page.goto("/");
   await page.getByRole("button", { name: "New event", exact: true }).click();
-  const editor = page.getByRole("dialog");
-  await editor.getByLabel("Title").fill("Concert");
-  await editor.getByRole("button", { name: "Save to Google Calendar" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Title").fill("Concert");
+  await dialog.getByRole("button", { name: "Save to Google Calendar" }).click();
   await expect(page.getByText("Concert", { exact: true })).toBeVisible();
   await page.keyboard.press("Control+k");
-  await editor.getByRole("combobox").fill("concert");
-  await editor.getByText("Concert", { exact: true }).click();
+  await dialog.getByRole("combobox").fill("concert");
+  await dialog.getByRole("link", { name: /^Concert/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Event details");
+  await page.getByRole("link", { name: "Edit event", exact: true }).click();
+  const editor = page.getByRole("form", { name: "Google Calendar event" });
   await editor.getByLabel("Title").fill("Concert rehearsal");
   await editor.getByRole("button", { name: "Save to Google Calendar" }).click();
-  await expect(page.getByText("Concert rehearsal", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Concert rehearsal" })).toBeVisible();
   await page.getByRole("button", { name: "Calendar", exact: true }).click();
   await page
     .getByRole("navigation", { name: "Calendar view" })
     .getByRole("button", { name: "Day", exact: true })
     .click();
-  await page.getByText("Concert rehearsal", { exact: true }).click();
+  await page.getByRole("link", { name: "Edit event · Concert rehearsal" }).click();
   await editor.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(dialog).toContainText("Concert rehearsal");
   expect(writes).toEqual(["POST", "PUT"]);
-  await editor.getByRole("button", { name: "Confirm deletion" }).click();
+  await dialog.getByRole("button", { name: "Confirm deletion" }).click();
   await expect(page.getByText("No events.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "List · 30 days" }).click();
   await expect(page.getByText("No events in this period")).toBeVisible();

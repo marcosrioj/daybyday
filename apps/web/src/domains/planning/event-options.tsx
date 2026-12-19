@@ -177,7 +177,7 @@ export function EventDetails({ form, item }: { form: EventForm; item: CalendarEv
   const { register } = form;
 
   return (
-    <fieldset className="editor-details" disabled={item.readOnly}>
+    <fieldset className="editor-details edit-columns" disabled={item.readOnly}>
       <FormSection title="Calendar settings">
         <Field label="Location" description="Enter a meeting place or address for guests.">
           <input maxLength={1024} {...register("location")} />
@@ -234,7 +234,9 @@ export function EventDetails({ form, item }: { form: EventForm; item: CalendarEv
           </ContextHint>
         )}
       </FormSection>
-      <Reminders form={form} readOnly={item.readOnly} />
+      <FormSection title="Notifications">
+        <Reminders form={form} readOnly={item.readOnly} />
+      </FormSection>
     </fieldset>
   );
 }

@@ -36,33 +36,121 @@
   font-size: clamp(1.1rem, 2.4vw, 1.85rem);
   flex: none;
 }
+/* Stretch the title's native link to cover unused row space. Checkboxes and
+   independent action controls keep their own hit targets above that link. */
+.record-title {
+  color: var(--ink);
+  text-decoration: none;
+  min-width: 0;
+  border-radius: 6px;
+}
+.record-title:is(:hover, :focus-visible) strong {
+  color: var(--hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.list-identity .record-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.task-table .list-row,
+.item-row {
+  position: relative;
+}
+:is(.task-table .list-row, .item-row) .record-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+:is(.task-table .list-row, .item-row) label.row-check,
+.record-actions {
+  position: relative;
+  z-index: 1;
+}
 .item-row {
   container-type: inline-size;
 }
-.item-row .record-link {
-  flex: none;
-  justify-content: center;
-  min-width: 40px;
+.item-row:not(.scheduled-row) {
+  flex-wrap: wrap;
+  gap: 6px 10px;
 }
-@container (max-width: 28rem) {
-  .item-row .record-link span {
-    display: none;
-  }
-  .item-row .record-link .lucide {
-    width: 20px;
-    height: 20px;
-  }
+.item-row > .record-title {
+  flex: 1 1 12rem;
 }
 .record-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-width: 100%;
+  width: fit-content;
+}
+/* Keep the action columns aligned even when a task has no matching repeat. */
+@media (min-width: 1280px) {
+  .task-table .list-row {
+    align-items: center;
+    padding-block: 9px;
+  }
+  .task-table .record-actions {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    width: 100%;
+  }
+  .task-table .record-actions .defer-day {
+    grid-column: 3;
+  }
+  .task-table .record-actions .view-details {
+    grid-column: 4;
+  }
+}
+.item-row .record-actions {
+  margin-inline-start: auto;
+}
+.record-actions .action-icon[data-tone="danger"]:not(:first-child) {
+  margin-left: 6px;
+}
+.record-overview .record-actions {
+  width: 100%;
   gap: 6px;
 }
-.record-actions button:not(.icon) {
-  padding-inline: 7px;
-  gap: 5px;
-  font-size: 0.84rem;
+.record-overview .record-actions .icon.action-icon[data-tone] {
+  background: var(--soft);
+  --action-size: 44px;
 }
-.record-actions .record-link {
-  gap: 0;
+.record-overview .record-actions .icon.action-icon[data-tone]:is(:hover, :focus-visible) {
+  background: var(--selected);
+}
+.record-overview .record-actions .icon.history-jump {
+  display: none;
+}
+.record-overview .record-actions:not(:has(> :not(.history-jump))) {
+  display: none;
+}
+@media (max-width: 900px) {
+  .record-overview .record-actions .icon.history-jump {
+    display: inline-flex;
+    margin-inline-start: auto;
+  }
+  .record-overview .record-actions:not(:has(> :not(.history-jump))) {
+    display: flex;
+  }
+}
+@container (max-width: 28rem) {
+  .item-row .record-actions:has(> :nth-child(2)) {
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+}
+@media (max-width: 359px) {
+  .record-actions .icon.action-icon[data-tone],
+  .record-overview .record-actions .icon.action-icon[data-tone] {
+    --action-size: 38px;
+  }
+  .record-actions,
+  .record-overview .record-actions {
+    gap: 1px;
+  }
 }
 @media (max-width: 639px) {
   .toolbar-inner nav:has(.record-crumb) {
@@ -112,9 +200,6 @@
   line-height: 1.35;
   margin-top: 6px;
   text-wrap: pretty;
-}
-.record-commands .history-jump {
-  display: none;
 }
 .record-overview .summary {
   color: var(--ink);
@@ -233,10 +318,6 @@
   .record-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .record-commands .history-jump {
-    display: inline-flex;
-    margin-left: auto;
-  }
   .record-history {
     scroll-margin-top: 60px;
   }
@@ -245,23 +326,6 @@
   .record-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
-  }
-  .record-commands {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 6px 12px;
-  }
-  .record-commands button:nth-child(2) {
-    grid-column: 1/-1;
-  }
-  .record-commands .history-jump {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .record-commands button {
-    padding-inline: 8px;
-    gap: 6px;
-    font-size: 0.84rem;
   }
   .record-heading {
     gap: 10px;

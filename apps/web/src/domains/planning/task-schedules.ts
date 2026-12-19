@@ -1,9 +1,12 @@
+import { createContext } from "react";
 import { useIsFetching, useQuery } from "@tanstack/react-query";
 import { useSession } from "../../providers/session";
 import { shift } from "../../shared/lib/time";
 import type { Item, Schema } from "../../shared/types/contracts";
 import { isDay } from "./planning-route";
 import { isTaskLink, mergeScheduledItems } from "./scheduled-items";
+
+export const OriginalTasks = createContext<Item[]>([]);
 
 type Occurrence = Schema["GoogleTaskOccurrenceDto"];
 
@@ -18,6 +21,7 @@ export function useOccurrences(from: string, days: number, enabled = true) {
     staleTime: 30_000,
     refetchInterval: 60_000,
     retry: false,
+    retryOnMount: false,
   });
   return { valid, query };
 }
@@ -65,8 +69,13 @@ export function matchingTask(row: Occurrence, rows: Occurrence[], items: Item[])
   return item;
 }
 
-export function useTaskRepeat(item: Item, items: Item[]) {
-  const { query } = useOccurrences(item.id && item.webLink && item.dueDate ? item.dueDate : "", 1);
+// Rows share the workspace's current 62-day query. Group outlying dates by month
+// so a list of tasks on different days does not request every day separately.
+export function useTaskRepeat(item: Item, items: Item[], today?: string) {
+  const day = item.id && item.webLink && item.dueDate ? item.dueDate : "";
+  const inOutlook = today && day >= today && day < shift(today, 62);
+  const from = inOutlook ? today : today && day ? day.slice(0, 7) + "-01" : day;
+  const { query } = useOccurrences(from, inOutlook ? 62 : today ? 31 : 1);
   const checkingTasks = useIsFetching({ queryKey: ["google-tasks"] }) > 0;
   if (!query.isEnabled || !query.isSuccess || !query.data.connected) return;
   const rows = query.data.occurrences;

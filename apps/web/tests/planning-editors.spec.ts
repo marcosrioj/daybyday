@@ -12,8 +12,11 @@ test("a weekly series keeps advanced fields and protects series-wide visibility"
   await page.setViewportSize({ width: 375, height: 760 });
   let events: unknown[] = [];
   await page.route("**/api/planning/calendar**", async (route) => {
-    if (route.request().method() === "GET")
+    if (route.request().method() === "GET") {
+      const path = new URL(route.request().url()).pathname;
+      if (path.startsWith("/api/planning/calendar/")) return route.fulfill({ json: events[0] });
       return route.fulfill({ json: { connected: true, events } });
+    }
     const draft = route.request().postDataJSON();
     events = [
       {
@@ -83,17 +86,22 @@ test("a weekly series keeps advanced fields and protects series-wide visibility"
     reminderMode: "custom",
     reminders: [{ method: "popup", minutes: 20 }],
   });
-  await page.getByText("Studio class", { exact: true }).first().click();
-  await expect(editor.getByText(/only this occurrence/)).toBeVisible();
-  await editor.getByRole("button", { name: "Detailed" }).click();
-  await expect(editor.getByLabel("Visibility")).toBeDisabled();
-  await expect(editor.getByRole("combobox", { name: "Repeat" })).toHaveCount(0);
-  await editor.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(editor.getByRole("alert")).toContainText("only this occurrence");
+  await page.getByRole("link", { name: "Edit event · Studio class" }).first().click();
+  const form = page.getByRole("form", { name: "Google Calendar event" });
+  await expect(form.getByText(/only this occurrence/)).toBeVisible();
+  await form.getByRole("button", { name: "Detailed" }).click();
+  await expect(form.getByLabel("Visibility")).toBeDisabled();
+  await expect(form.getByRole("combobox", { name: "Repeat" })).toHaveCount(0);
+  await form.getByLabel("Title").fill("Studio class draft");
+  await form.getByRole("button", { name: "Delete", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete this occurrence" });
+  await expect(confirm.getByText("Studio class", { exact: true })).toBeVisible();
+  await expect(confirm.getByRole("alert")).toContainText("only this occurrence");
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
   await expect(page).toHaveURL(/\/delete$/);
   await page.goBack();
-  await expect(editor.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
-  await expect(editor.getByLabel("Title")).toHaveValue("Studio class");
+  await expect(form.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
+  await expect(form.getByLabel("Title")).toHaveValue("Studio class draft");
 });
 
 test("subtasks use an eligible parent in the same list and a separate deadline", async ({
@@ -128,7 +136,7 @@ test("subtasks use an eligible parent in the same list and a separate deadline",
   await list.press("Enter");
   await parent.fill("workshop");
   await editor.getByRole("option", { name: /Plan a workshop/ }).click();
-  await editor.getByLabel("Deadline").fill("2026-12-21");
+  await editor.getByLabel("Deadline", { exact: true }).fill("2026-12-21");
   await page.screenshot({ path: test.info().outputPath("subtask.png") });
   await editor.getByRole("button", { name: "Simple" }).click();
   const write = page.waitForRequest(
@@ -141,14 +149,15 @@ test("subtasks use an eligible parent in the same list and a separate deadline",
     dueDate: "2026-12-17",
     deadline: "2026-12-21",
   });
-  await page.getByText("Order pencils", { exact: true }).first().click();
-  await editor.getByRole("button", { name: "Detailed" }).click();
-  await editor.getByLabel("Deadline").fill("");
+  await page.getByRole("link", { name: "Edit task · Order pencils" }).first().click();
+  const form = page.getByRole("form", { name: "Google task" });
+  await form.getByRole("button", { name: "Detailed" }).click();
+  await form.getByLabel("Deadline", { exact: true }).fill("");
   const change = page.waitForRequest(
     (request) =>
       request.method() === "PUT" && request.url().includes("/api/planning/google-tasks/"),
   );
-  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await form.getByRole("button", { name: "Save", exact: true }).click();
   const body = (await change).postDataJSON();
   expect(body).toMatchObject({ clearDeadline: true });
   expect(body).not.toHaveProperty("parentId");
@@ -181,37 +190,39 @@ test("direct routes show assigned tasks and locked events without write controls
       },
     }),
   );
-  await page.route("**/api/planning/calendar**", (route) =>
-    route.fulfill({
-      json: {
-        connected: true,
-        events: [
-          {
-            id: "locked",
-            title: "Training",
-            description: "",
-            etag: '"v2"',
-            recurring: true,
-            readOnly: true,
-            dueDate: "2026-12-17",
-            endDate: "2026-12-18",
-            startUtc: null,
-            endUtc: null,
-          },
-        ],
-      },
-    }),
+  const locked = {
+    id: "locked",
+    title: "Training",
+    description: "",
+    etag: '"v2"',
+    recurring: true,
+    readOnly: true,
+    dueDate: "2026-12-17",
+    endDate: "2026-12-18",
+    startUtc: null,
+    endUtc: null,
+    location: "Studio 3",
+  };
+  await page.route("**/api/planning/calendar?*", (route) =>
+    route.fulfill({ json: { connected: true, events: [locked] } }),
   );
-  const editor = page.getByRole("dialog");
+  await page.route("**/api/planning/calendar/locked", (route) => route.fulfill({ json: locked }));
+  const record = page.getByRole("article");
+  const noEditor = async () => {
+    await expect(record).toContainText("Read-only");
+    await expect(page.getByRole("form")).toHaveCount(0);
+    await expect(record.getByRole("link", { name: /Edit/ })).toHaveCount(0);
+    await expect(
+      record.getByRole("button", { name: /Save|Delete|Block time|Mark|Defer/ }),
+    ).toHaveCount(0);
+  };
   await page.goto("/#/tasks/edit/demo/assigned");
-  await expect(editor.getByLabel("Title")).toHaveValue("Space assignment");
-  await expect(editor.getByRole("link", { name: "Open Google Tasks" })).toBeVisible();
-  await editor.getByRole("button", { name: "Detailed" }).click();
-  await expect(editor.getByLabel("Deadline")).not.toBeEditable();
-  await expect(editor.getByRole("button", { name: /Save|Delete|Block time/ })).toHaveCount(0);
+  await expect(record.getByRole("heading", { name: "Space assignment" })).toBeVisible();
+  await expect(record.getByRole("link", { name: "Open Google Tasks" })).toBeVisible();
+  await expect(record.getByText("Deadline", { exact: true })).toBeVisible();
+  await noEditor();
   await page.goto("/#/calendar/edit/2026-12-17/locked");
-  await expect(editor.getByLabel("Title")).toHaveValue("Training");
-  await editor.getByRole("button", { name: "Detailed" }).click();
-  await expect(editor.getByLabel("Location")).not.toBeEditable();
-  await expect(editor.getByRole("button", { name: /Save|Delete/ })).toHaveCount(0);
+  await expect(record.getByRole("heading", { name: "Training" })).toBeVisible();
+  await expect(record.getByText("Studio 3")).toBeVisible();
+  await noEditor();
 });

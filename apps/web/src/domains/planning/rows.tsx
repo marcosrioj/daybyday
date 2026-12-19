@@ -1,20 +1,11 @@
 import { RecordLink } from "./record-link";
 import { ListRow } from "../../shared/ui/list-controls";
-import { useUndo } from "./undo";
+import { RecordActions } from "./record-actions";
 import { useState, type FormEvent } from "react";
-import {
-  CalendarClock,
-  Check,
-  Circle,
-  Plus,
-  TimerReset,
-  Repeat2,
-  CornerDownRight,
-  MapPin,
-} from "lucide-react";
+import { CalendarClock, Plus, Repeat2, CornerDownRight, MapPin } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useWrite } from "../../providers/session";
-import { IconButton } from "../../shared/ui/controls";
+
 import type { Entry, CalendarRecord, Item, TaskList } from "../../shared/types/contracts";
 import { shift, dayOf } from "../../shared/lib/time";
 import { conflictingIds } from "./outlook";
@@ -120,15 +111,11 @@ function ScheduledRow({
 export function TaskRow({
   item,
   today,
-  open,
   check,
 }: { item: Item; check?: React.ReactNode } & CalendarProps) {
-  const { api, busy, write } = useWrite();
   const { date } = useLocale();
-  const remember = useUndo();
   const day = item.dueDate;
   const overdue = !!day && day < today && !item.completed;
-  const futureDeadlineOnly = !day && !!item.deadline && item.deadline > today;
   const taskDate = (value: string) => {
     if (value === today) return "Today";
     const year = value.slice(0, 4);
@@ -136,38 +123,13 @@ export function TaskRow({
   };
   if (isScheduledItem(item))
     return <ScheduledRow item={item} date={taskDate(item.dueDate)} table={!!check} />;
-  const edit = () => open(item);
-  function update(changes: Partial<Item>) {
-    const next = { ...item, ...changes };
-    void write(
-      () =>
-        changes.completed === undefined
-          ? api.saveItem(next)
-          : api.setTaskCompletion(item, changes.completed),
-      () => remember({ previous: item, next }),
-      false,
-    );
-  }
-  function defer() {
-    update({ dueDate: shift(day && day > today ? day : today, 1) });
-  }
-  const complete = (
-    <IconButton
-      label={"Complete or reopen · " + item.title}
-      aria-pressed={item.completed}
-      disabled={busy || item.readOnly}
-      onClick={() => update({ completed: !item.completed })}
-    >
-      {item.completed ? <Check /> : <Circle />}
-    </IconButton>
-  );
   if (check) {
     return (
       <ListRow
         cells={[
           <div className={"list-identity " + (item.completed ? "done" : "")}>
             {check}
-            <button className="title" onClick={edit}>
+            <RecordLink item={item}>
               <strong>{item.title || "Untitled task"}</strong>
               {item.parentId && (
                 <span className="row-flag">
@@ -175,7 +137,7 @@ export function TaskRow({
                 </span>
               )}
               {item.readOnly && <span className="badge">Read-only</span>}
-            </button>
+            </RecordLink>
           </div>,
           item.listName || "—",
           day ? (
@@ -193,23 +155,14 @@ export function TaskRow({
           ) : (
             "—"
           ),
-          <div className="actions record-actions">
-            {complete}
-            {!item.completed && !item.readOnly && !futureDeadlineOnly && (
-              <button aria-label="Defer one day" onClick={defer} disabled={busy}>
-                <TimerReset aria-hidden /> Defer one day
-              </button>
-            )}
-            <RecordLink item={item} />
-          </div>,
+          <RecordActions item={item} today={today} />,
         ]}
       />
     );
   }
   return (
     <div className={"row item-row " + (item.completed ? "done" : "")}>
-      {complete}
-      <button className="title" onClick={edit}>
+      <RecordLink item={item}>
         <strong>{item.title || "Untitled task"}</strong>
         <span className="meta">
           {day && (
@@ -231,13 +184,8 @@ export function TaskRow({
           {item.listName && <span>{item.listName}</span>}
           {item.readOnly && <span>Read-only</span>}
         </span>
-      </button>
-      {!item.completed && !item.readOnly && !futureDeadlineOnly && (
-        <IconButton label="Defer one day" onClick={defer} disabled={busy}>
-          <TimerReset />
-        </IconButton>
-      )}
-      <RecordLink item={item} />
+      </RecordLink>
+      <RecordActions item={item} today={today} />
     </div>
   );
 }
@@ -245,7 +193,6 @@ export function TaskRow({
 function EventRow({
   event,
   today,
-  open,
   conflict,
   onSeries,
   nextId,
@@ -264,7 +211,7 @@ function EventRow({
     : event.endDate
       ? shift(event.endDate, -1)
       : first;
-  const edit = () => open({ ...event, kind: "event" });
+  const item = { ...event, kind: "event" as const };
 
   return (
     <div className={"row item-row event-row" + (event.completed ? " done" : "")}>
@@ -275,7 +222,7 @@ function EventRow({
           <CalendarClock />
         </span>
       )}
-      <button className="title" onClick={edit}>
+      <RecordLink item={item}>
         <strong>{event.title || "Untitled event"}</strong>
         <span className="meta">
           <span>
@@ -301,17 +248,12 @@ function EventRow({
           {event.readOnly && <span>Read-only</span>}
           {conflict && <span className="badge red">Conflict</span>}
         </span>
-      </button>
-      {event.seriesId && onSeries && (
-        <button
-          className="quiet series-link"
-          aria-label={"Show series · " + event.title}
-          onClick={() => onSeries(event)}
-        >
-          <Repeat2 /> Series
-        </button>
-      )}
-      <RecordLink item={{ kind: "event", id: event.id, title: event.title }} />
+      </RecordLink>
+      <RecordActions
+        item={item}
+        today={today}
+        series={event.seriesId && onSeries ? () => onSeries(event) : undefined}
+      />
     </div>
   );
 }

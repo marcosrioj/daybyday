@@ -1,11 +1,16 @@
 import { ExternalLink, Save, Trash2 } from "lucide-react";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useLocale } from "../../providers/preferences";
+import type { Entry } from "../../shared/types/contracts";
+import { ActionIcon } from "../../shared/ui/action-icon";
+import { Dialog } from "../../shared/ui/controls";
 import { ActionBar } from "../../shared/ui/form-fields";
 import { recordRoute } from "./record-route";
 import { useRoute } from "../../shared/lib/route";
 
 export function useDeleteRoute(id: string) {
-  const { page, path, navigate } = useRoute();
+  const { page, path, navigate, returnTo } = useRoute();
   const record = recordRoute(page, path);
   const deleting =
     path.at(-1) === "delete" &&
@@ -13,8 +18,8 @@ export function useDeleteRoute(id: string) {
       ? record.ref.id === id && record.tail[0] === "edit"
       : path.at(-4) === "edit" && path.at(-2) === id);
   function setDeleting(next: boolean) {
-    if (next && !deleting) navigate([...path, "delete"], !!record);
-    else if (!next && deleting) navigate(path.slice(0, -1), true);
+    if (next && !deleting) navigate([...path, "delete"]);
+    else if (!next && deleting) returnTo(path.slice(0, -1), true);
   }
   return [deleting, setDeleting] as const;
 }
@@ -74,71 +79,151 @@ export function ProviderLink({
   );
 }
 
+type DeleteProps = {
+  item: Entry;
+  confirm: () => void;
+  close: () => void;
+  busy: boolean;
+  error: string;
+  hasChildren?: boolean;
+  disabled?: boolean;
+};
+
+export function DeleteConfirmation({
+  item,
+  confirm,
+  close,
+  busy,
+  error,
+  hasChildren,
+  disabled,
+}: DeleteProps) {
+  const { zone, stamp } = useLocale();
+  const event = item.kind === "event";
+  const recurring = event && item.recurring;
+  const subject = recurring ? "this occurrence" : item.kind;
+  const unavailable = disabled || item.readOnly || !item.etag;
+  const cancel = () => {
+    if (!busy) close();
+  };
+  // Keep the dialog outside list rows and the editor's form. Enter on the
+  // initially focused Cancel control must never submit an edit or a deletion.
+  return createPortal(
+    <Dialog title={"Delete " + subject} close={cancel}>
+      <div className="stack delete-review">
+        <div>
+          <strong>{item.title || "Untitled " + item.kind}</strong>
+          <p>
+            {!event && item.listName}
+            {!event && item.listName && item.dueDate && " · "}
+            {event && item.startUtc ? (
+              <time dateTime={item.startUtc}>
+                {stamp(item.startUtc)} · {zone}
+              </time>
+            ) : (
+              item.dueDate && (
+                <time dateTime={item.dueDate}>
+                  {item.dueDate}
+                  {event && " · All day"}
+                </time>
+              )
+            )}
+          </p>
+        </div>
+        <p role="alert">
+          {recurring
+            ? "Delete only this occurrence from Google Calendar?"
+            : event
+              ? "Delete this event from Google Calendar?"
+              : hasChildren === false
+                ? "Delete this task from Google Tasks?"
+                : "Delete this task and any subtasks from Google Tasks?"}
+        </p>
+        {recurring && <p>All other dates in this series will stay on your calendar.</p>}
+        {event && Number(item.attendeeCount) > 0 && <p>Google may notify guests.</p>}
+        {error ? (
+          <p role="alert">{error}</p>
+        ) : (
+          unavailable && (
+            <p role="alert">
+              This item changed or is unavailable. Review it again before deleting.
+            </p>
+          )
+        )}
+        <div className="actions">
+          <button type="button" data-focus onClick={cancel} disabled={busy}>
+            Cancel
+          </button>
+          <button type="button" className="danger" disabled={busy || unavailable} onClick={confirm}>
+            {busy ? "Deleting…" : "Confirm deletion"}
+          </button>
+        </div>
+      </div>
+    </Dialog>,
+    document.body,
+  );
+}
+
 type ActionsProps = {
+  item: Entry;
   busy: boolean;
   error: string;
   saveLabel: string;
   disabled?: boolean;
-  confirm: string;
   deleting: boolean;
   setDeleting: (value: boolean) => void;
   remove?: () => void;
+  close: () => void;
   children?: ReactNode;
 };
 
 export function EditorActions({
+  item,
   busy,
   error,
   saveLabel,
   disabled,
-  confirm,
   deleting,
   setDeleting,
   remove,
+  close,
   children,
 }: ActionsProps) {
-  const cancel = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    if (deleting) cancel.current?.focus();
-  }, [deleting]);
+  const subject = item.kind === "event" && item.recurring ? "this occurrence" : "this " + item.kind;
   return (
     <footer className="editor-actions">
-      {error && <p role="alert">{error}</p>}
-      {deleting ? (
-        <>
-          <p role="alert">{confirm}</p>
-          <ActionBar>
-            <button
-              type="button"
-              ref={cancel}
-              data-focus
-              onClick={() => setDeleting(false)}
-              disabled={busy}
-            >
-              Cancel
-            </button>
-            <button type="button" className="danger" disabled={busy} onClick={remove}>
-              {busy ? "Deleting…" : "Confirm deletion"}
-            </button>
-          </ActionBar>
-        </>
-      ) : (
-        <ActionBar>
-          <button type="submit" className="primary" disabled={busy || disabled}>
-            <Save aria-hidden /> {busy ? "Saving…" : saveLabel}
+      {error && !deleting && <p role="alert">{error}</p>}
+      <ActionBar>
+        <button type="submit" className="primary" disabled={busy || disabled}>
+          <Save aria-hidden /> {busy ? "Saving…" : saveLabel}
+        </button>
+        {item.etag && (
+          <button type="button" onClick={close} disabled={busy}>
+            Cancel
           </button>
-          {children}
-          {remove && (
-            <button
-              type="button"
-              className="danger"
-              disabled={busy}
-              onClick={() => setDeleting(true)}
-            >
-              <Trash2 aria-hidden /> Delete
-            </button>
-          )}
-        </ActionBar>
+        )}
+        {children}
+        {remove && (
+          <ActionIcon
+            label="Delete"
+            hint={"Delete " + subject + " after confirmation"}
+            tone="danger"
+            aria-haspopup="dialog"
+            disabled={busy}
+            onClick={() => setDeleting(true)}
+          >
+            <Trash2 aria-hidden />
+          </ActionIcon>
+        )}
+      </ActionBar>
+      {deleting && remove && (
+        <DeleteConfirmation
+          item={item}
+          confirm={remove}
+          close={() => setDeleting(false)}
+          busy={busy}
+          error={error}
+        />
       )}
     </footer>
   );

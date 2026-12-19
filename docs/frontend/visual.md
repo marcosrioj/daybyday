@@ -27,6 +27,8 @@ The [pagination scenarios](../../apps/web/tests/pagination.spec.ts) check separa
 
 The [record scenarios](../../apps/web/tests/record-details.spec.ts) exercise exact task-list matches, filtered return navigation, linked notes, event lookup outside the current month, read-only and missing records, editing, deletion and independent loading. The [workspace checks](../../apps/web/tests/workspace-widths.spec.ts) verify aligned margins with both sidebar widths at 1920 and 2560 px and task field alignment from 320 to 1024 px.
 
+The [action scenarios](../../apps/web/tests/record-actions.spec.ts) cover selecting rows, reading tooltips, returning to a filtered list, deferring by one day and confirming a single deletion. [Source checks](../../apps/web/tests/activity-source.spec.ts) follow a note through the log, the linked event and its history. [Icon tests](../../apps/web/tests/action-icon.test.tsx) exercise keyboard, mouse and long press. [Date checks](../../apps/web/tests/defer-day.test.ts) cover time zones, daylight saving transitions and all-day events.
+
 ## Chromium captures
 
 ![Google connection in Settings](google.png)
@@ -37,6 +39,14 @@ The [record scenarios](../../apps/web/tests/record-details.spec.ts) exercise exa
 
 ![Planning totals, future tasks, Google Calendar and upcoming events in Today](today.png)
 
+![Task actions with the destination date visible in a tooltip](task-actions.png)
+
+![All six actions for a repeating task on a 320 px phone](task-actions-mobile.png)
+
+![Task edit page with the breadcrumb back to details on a tablet](task-edit-tablet.png)
+
+![Reviewing a single recurring event before deletion in dark mode](event-delete-mobile.png)
+
 ![Task details alongside matching activity and a return link to Next 7 days](task-details.png)
 
 ![Event facts and the related change log on a 360 px phone](event-details-mobile.png)
@@ -45,7 +55,7 @@ The [record scenarios](../../apps/web/tests/record-details.spec.ts) exercise exa
 
 ![Next 7 days counts a saved task and two scheduled dates from Google](scheduled-items.png)
 
-![The day completion button below the title of an overdue repeating task](task-day-action.png)
+![The day completion icon below the title of an overdue repeating task](task-day-action.png)
 
 ![Checking task schedules by date on a narrow screen](task-schedules.png)
 

@@ -1,0 +1,57 @@
+.icon.action-icon[data-tone] {
+  --action-size: 38px;
+  --action-ink: var(--muted);
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  align-items: center;
+  height: var(--action-size);
+  min-height: var(--action-size);
+  width: var(--action-size);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  text-decoration: none;
+  color: var(--action-ink);
+  background: transparent;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.icon.action-icon[data-tone="primary"] {
+  --action-ink: var(--accent);
+}
+.icon.action-icon[data-tone="success"] {
+  --action-ink: light-dark(#116443, #7ce5b4);
+}
+.icon.action-icon[data-tone="danger"] {
+  --action-ink: var(--risk);
+}
+.icon.action-icon:not(:disabled):is(:hover, :focus-visible, :active) {
+  background: color-mix(in oklab, var(--action-ink) 10%, var(--surface));
+  border-color: color-mix(in oklab, var(--action-ink) 20%, var(--line));
+  color: var(--action-ink);
+}
+.icon.action-icon[data-tone="default"]:is(:hover, :focus-visible) {
+  --action-ink: var(--hover);
+}
+.icon.action-icon:focus-visible {
+  outline-offset: 0;
+}
+.icon.action-icon .lucide {
+  pointer-events: none;
+}
+.context-popover.action-tooltip {
+  pointer-events: auto;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  font-weight: 650;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .icon.action-icon[data-tone] {
+    --action-size: 44px;
+  }
+}

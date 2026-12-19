@@ -73,10 +73,13 @@ test("task details use the exact list and return to the filtered page", async ({
   expect(targets).toContain("list=demo task=supplies");
   await checkWidth(page);
   await page.screenshot({ path: info.outputPath("task-details.png") });
-  await page.getByRole("button", { name: "Edit task", exact: true }).click();
-  await expect(page.getByRole("dialog").getByLabel("Title", { exact: true })).toHaveValue(
-    task.title,
-  );
+  await page.getByRole("link", { name: "Edit task", exact: true }).click();
+  await expect(page).toHaveURL(/#\/tasks\/next\/view\/demo\/supplies\/edit$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edit task");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("form", { name: "Google task" }).getByLabel("Title", { exact: true }),
+  ).toHaveValue(task.title);
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/#\/tasks\/next\/view\/demo\/supplies$/);
   await page.goBack();
@@ -169,7 +172,7 @@ test("a disconnected task link keeps local history accessible without edit actio
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto("/#/today/task/view/demo/supplies");
   await expect(activity(page)).toContainText("Create task");
-  await expect(page.getByRole("button", { name: "Edit task" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Edit task" })).toHaveCount(0);
   await checkWidth(page);
   await trail(page).getByRole("link", { name: "Today" }).click();
   await expect(page).toHaveURL(/#\/today$/);
@@ -185,7 +188,7 @@ test("an unavailable event retains its comparison and cannot be edited", async (
   );
   await page.goto("/#/calendar/day/2026-12-17/view/brief");
   await expect(page.getByRole("main")).toContainText(/unavailable|no longer|not found/i);
-  await expect(page.getByRole("button", { name: "Edit event" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Edit event" })).toHaveCount(0);
   await activity(page).getByText("Update event", { exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("region", { name: "Changes" })).toBeVisible();
 });
@@ -240,21 +243,23 @@ test("a task editor returns to fresh details, completion and deletion retain the
   });
   await page.setViewportSize({ width: 390, height: 840 });
   await page.goto("/#/tasks");
-  await page.getByText("Pick up drawing supplies", { exact: true }).click();
-  await page.getByRole("link", { name: "Details and activity" }).click();
+  await page.getByRole("link", { name: /^Pick up drawing supplies/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Task details");
   const record = page.getByRole("article");
-  const edit = page.getByRole("button", { name: "Edit task", exact: true });
+  const edit = page.getByRole("link", { name: "Edit task", exact: true });
   await edit.click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Title", { exact: true }).fill("Order the sketchbooks");
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  const editor = page.getByRole("form", { name: "Google task" });
+  await editor.getByLabel("Title", { exact: true }).fill("Order the sketchbooks");
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(record.getByRole("heading", { name: "Order the sketchbooks" })).toBeVisible();
   await expect(activity(page).getByText("Update task", { exact: true })).toHaveCount(2);
   await record.getByRole("button", { name: "Mark task done" }).click();
   await expect(record.getByRole("button", { name: "Reopen task" })).toBeVisible();
   await expect(activity(page)).toContainText("Complete or reopen task");
   await edit.click();
-  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await editor.getByRole("button", { name: "Delete", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete task" });
+  await expect(dialog).toContainText("Order the sketchbooks");
   await dialog.getByRole("button", { name: "Confirm deletion" }).click();
   await expect(record).toContainText("Task unavailable");
   await expect(activity(page)).toContainText("Delete task");
@@ -272,7 +277,8 @@ test("a read-only event offers its provider details and no local writes", async 
   await page.goto("/#/calendar/view/club");
   const record = page.getByRole("article");
   await expect(record).toContainText("Read-only");
-  await expect(record.getByRole("button", { name: /Edit|Mark|Reopen/ })).toHaveCount(0);
+  await expect(record.getByRole("link", { name: /Edit/ })).toHaveCount(0);
+  await expect(record.getByRole("button", { name: /Delete|Defer|Mark|Reopen/ })).toHaveCount(0);
   await expect(activity(page)).toContainText("No activity recorded");
 });
 

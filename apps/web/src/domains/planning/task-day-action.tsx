@@ -1,3 +1,5 @@
+import { CalendarCheck2 } from "lucide-react";
+import { ActionIcon } from "../../shared/ui/action-icon";
 import { useId } from "react";
 import type { Item, Schema } from "../../shared/types/contracts";
 import { isDay } from "./planning-route";
@@ -7,11 +9,12 @@ type Props = {
   occurrence: Schema["GoogleTaskOccurrenceDto"];
   busy: boolean;
   dirty?: boolean;
+  compact?: boolean;
   complete: (request: Schema["GoogleTaskDayRequestDto"]) => void;
 };
 
 // Only use the date supplied by the server. Never parse the displayed repeat text.
-export function TaskDayAction({ item, occurrence, busy, dirty, complete }: Props) {
+export function TaskDayAction({ item, occurrence, busy, dirty, compact, complete }: Props) {
   const hint = useId();
   const { etag, listId, dueDate } = item;
   const { nextDate } = occurrence;
@@ -28,6 +31,19 @@ export function TaskDayAction({ item, occurrence, busy, dirty, complete }: Props
     nextDate <= dueDate
   )
     return null;
+  const button = (
+    <ActionIcon
+      label="Mark this day’s task as done"
+      hint={"Complete only " + dueDate + " after checking that " + nextDate + " is open."}
+      tone="primary"
+      aria-describedby={compact ? undefined : hint}
+      disabled={busy || dirty}
+      onClick={() => complete({ etag, listId, dueDate, nextDate })}
+    >
+      <CalendarCheck2 aria-hidden />
+    </ActionIcon>
+  );
+  if (compact) return button;
   return (
     <div className="actions task-day-action">
       <p className="hint" id={hint}>
@@ -45,15 +61,7 @@ export function TaskDayAction({ item, occurrence, busy, dirty, complete }: Props
           </>
         )}
       </p>
-      <button
-        type="button"
-        className="primary"
-        aria-describedby={hint}
-        disabled={busy || dirty}
-        onClick={() => complete({ etag, listId, dueDate, nextDate })}
-      >
-        Mark this day’s task as done
-      </button>
+      {button}
     </div>
   );
 }

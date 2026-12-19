@@ -63,6 +63,11 @@ const sources = new Map([
   ["api", "API"],
 ]);
 
+function sourceLabel(value: string) {
+  const source = value?.trim();
+  return source ? (sources.get(source.toLowerCase()) ?? source) : "Unknown";
+}
+
 function useActivity(filters: Omit<ActivityFilters, "offset" | "limit">) {
   const { api } = useSession();
   const preference = usePageSize(
@@ -105,7 +110,9 @@ function Summary({ entry }: { entry: Activity }) {
       <span>
         <strong>{actions.get(entry.action) ?? entry.action}</strong>
         <span className="meta">
-          <span>{sources.get(entry.source) ?? entry.source}</span>
+          <span className="activity-source">
+            Source · <bdi>{sourceLabel(entry.source)}</bdi>
+          </span>
           <time dateTime={entry.startedUtc}>{stamp(entry.startedUtc)}</time>
         </span>
       </span>
@@ -391,7 +398,7 @@ export function ActivityPage() {
                         </span>
                       )}
                     </span>,
-                    <span>{sources.get(entry.source) ?? entry.source}</span>,
+                    <span>{sourceLabel(entry.source)}</span>,
                     <time dateTime={entry.startedUtc}>{stamp(entry.startedUtc)}</time>,
                     <Status status={entry.status} />,
                     <span className="list-preview">

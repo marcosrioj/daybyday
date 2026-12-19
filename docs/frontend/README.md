@@ -6,7 +6,7 @@ Open [DayByDay](https://localhost:7443/) on the installed host to go straight to
 
 1. Finish the [installation](../operations/README.md). If you want to explore first, add a [question](#questions) or review **Activity**.
 2. Open **Settings → Google**. If prompted, choose the web application client JSON from [Google Cloud](../integrations/google-calendar.md). Select **Sign in with Google**, use the account configured during installation and approve Tasks and Calendar access. You return to Settings. Check the connection badge and account.
-3. In **Today**, type a task and press Enter. The task is scheduled for the displayed day. **Inbox** and **Tasks** create undated tasks by default. Use the circle to complete or reopen a task. **Block time** opens a separate calendar draft.
+3. In **Today**, type a task and press Enter. The task is scheduled for the displayed day. **Inbox** and **Tasks** create undated tasks by default. Use the check mark to complete a task and the curved arrow to reopen it. **Block time** opens a separate calendar draft.
 4. In **Calendar**, review the 30-day list, day or week. Create an all-day event or set both times. Changes to a recurring event affect the selected occurrence. Confirm the target before deleting anything.
 
 Return to **Settings → Google** to renew access or choose a different Google Cloud client. **Disconnect Google** asks for confirmation before removing the connection. This also affects clients that use Google Tasks or Calendar. The Google records stay in the account. MCP permissions remain separate.
@@ -25,7 +25,7 @@ In [Calendar](https://localhost:7443/#/calendar), use **Upcoming** to skip finis
 
 ## Task and event details
 
-Choose **Details** beside a saved task or event in Today, Inbox, Tasks, Calendar or workspace search. On a narrow row, use the arrow at the right. The title still opens the quick editor. From an unchanged editor, **Details and activity** opens the same page.
+Select a saved task or event in Today, Inbox, Tasks, Calendar or workspace search to open its details and activity. Choose the eye icon for the same destination. Checkboxes select rows independently. Hover over an [action icon](task-actions.png), focus it with Tab or press and hold on a touch screen to read its explanation. Escape dismisses the tip.
 
 - **Task details** shows the list, scheduled date, deadline and any description, resources or related tasks. Follow a parent or subtask to see its own history. A verified repeating task can also show the [day completion action](#complete-one-date). Schedule previews without a saved task still open in Google Tasks.
 - **Event details** shows the selected date or time range, location, availability, visibility and reminders. Times use the workspace time zone. An all-day event shows the last included date. Use **View day** or **View series** to browse related dates. An occurrence keeps its own history.
@@ -33,7 +33,16 @@ Choose **Details** beside a saved task or event in Today, Inbox, Tasks, Calendar
 
 To go the other way, open an interaction in the main **Activity** list and select **View task** or **View event**. Older entries without a usable identifier have no link. Entries using Google's default-list alias keep their own history. A deleted item or disconnected Google account still allows you to read local history. Use **Retry** after a failed lookup or reconnect under **Settings → Google**. Read-only records have no edit or completion buttons.
 
-For example, open the second page of a filtered **Tasks → Next 7 days** list and choose **Details**. The breadcrumb shows **Tasks → Next 7 days → Task details**. Choose **Next 7 days** or use Back to resume that list. A phone shows the nearest return link. The browser keeps filters and the page in memory while viewing the item. Reloading restores only the context present in the link.
+For example, open the second page of a filtered **Tasks → Next 7 days** list and select a task. The breadcrumb shows **Tasks → Next 7 days → Task details**. Choose **Next 7 days** or use Back to resume that list. A phone shows the nearest return link. The browser keeps filters and the page in memory while viewing the item. Reloading restores only the context present in the link.
+
+### Edit, defer or delete
+
+The list and the details page offer the same actions for an editable record. On a [narrow screen](task-actions-mobile.png) the controls sit below the title.
+
+- The pencil opens a [separate edit page](task-edit-tablet.png). Choose **Simple** or **Detailed**. Save or cancel to return to the previous view. Following a breadcrumb, menu item or search result with unsaved changes prompts you to confirm before leaving. Creating a new item still opens a dialog.
+- **Defer one day** shows the destination date in its tooltip. An open task scheduled for today or earlier moves to tomorrow. A future task moves one day from its scheduled date. An undated task can move to tomorrow unless it has a future deadline. Deadlines stay unchanged.
+- An event moves one calendar day in its own time zone. A repeating event keeps its other dates. If daylight saving time makes the new time ambiguous or invalid, open the editor to choose the time.
+- The trash icon opens a [confirmation](event-delete-mobile.png) with the item and date when available. Check for subtasks or guests. Only **Confirm deletion** removes the item. **Cancel** keeps the record and any edits in progress.
 
 ## Complete one date
 
@@ -41,11 +50,11 @@ Open the event in **Calendar → Day** or **Today**. Check the displayed date. C
 
 To review completed repeats, open **Calendar → List · 30 days → Filters**. Choose **Recurring** under **Event type** and **Completed events** under **Event status**. After reopening a date, it leaves these filtered results. Switching to **Upcoming** clears the status filter so that choosing a day there still shows its open events.
 
-For tasks, choose the circle beside the correct date. The [completion action](../integrations/google-calendar.md#complete-one-task) changes that record only. If the task moved, refresh before trying again. For a linked task with an available repeat rule, the editor shows the schedule.
+For tasks, choose the check mark beside the correct date. The [completion action](../integrations/google-calendar.md#complete-one-task) changes that record only. If the task moved, refresh before trying again. For a linked task with an available repeat rule, the editor shows the schedule.
 
-From **Today → Today & overdue**, select the title of an open repeating task. Look directly below **Title** in the [task editor](task-day-action.png), even in **Simple** mode. When Google supplies a matching schedule and a usable next date, review both dates and choose [**Mark this day’s task as done**](../integrations/google-calendar.md#verify-the-next-task-before-completing-this-day). An overdue task keeps its original scheduled date. Save or discard edits first.
+From **Today → Today & overdue**, look for the calendar with a check mark on an open repeating task. The same icon appears on its details page and below **Title** in the [task editor](task-day-action.png), even in **Simple** mode. When Google supplies a matching schedule and a usable next date, review both dates and choose [**Mark this day’s task as done**](../integrations/google-calendar.md#verify-the-next-task-before-completing-this-day). An overdue task keeps its original scheduled date. Save or discard edits first.
 
-The same action is available in **Check schedules**. For an overdue task, set **Starting date** to its scheduled day. DayByDay checks Google's schedule for the next open occurrence and completes only the selected date. Google manages the series. Use the circle or **Complete this occurrence** for ordinary completion without checking the next date.
+The same action is available in **Check schedules**. For an overdue task, set **Starting date** to its scheduled day. DayByDay checks Google's schedule for the next open occurrence and completes only the selected date. Google manages the series. Use the circle for ordinary completion without checking the next date.
 
 If the editor reports a problem, check the selected date under **Open Google Tasks**. Choose **Back to planner** to leave the result. Close and reopen a changed task before making another edit. **Check schedules → Refresh** updates both the task list and the schedule. Look for the [review guidance](../integrations/google-calendar.md#review-a-day-completion) if separate records share a title and date.
 
@@ -89,14 +98,14 @@ The examples below use placeholders for IDs. Copy the URL while the screen is op
 | Screen          | Example fragments                                                                                                                                                                |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Dashboard       | `#/today`, `#/today/agenda/upcoming`, `#/today/agenda/2026-12-18`, `#/today/task/new`, `#/today/event/new`                                                                       |
-| Tasks and Inbox | `#/tasks/overlay/schedules`, `#/tasks/overdue`, `#/tasks/next`, `#/tasks/future`, `#/inbox/undated`, `#/tasks/new`, `#/tasks/edit/{listId}/{taskId}`                             |
-| Calendar        | `#/calendar/day/2026-12-18`, `#/calendar/week/2026-12-18`, `#/calendar/upcoming/series/{seriesId}`, `#/calendar/new/2026-12-18`, `#/calendar/edit/2026-12-18/{eventId}`          |
+| Tasks and Inbox | `#/tasks/overlay/schedules`, `#/tasks/overdue`, `#/tasks/next`, `#/tasks/future`, `#/inbox/undated`, `#/tasks/new`, `#/tasks/view/{listId}/{taskId}/edit`                        |
+| Calendar        | `#/calendar/day/2026-12-18`, `#/calendar/week/2026-12-18`, `#/calendar/upcoming/series/{seriesId}`, `#/calendar/new/2026-12-18`, `#/calendar/day/2026-12-18/view/{eventId}/edit` |
 | Record details  | `#/today/task/view/{listId}/{taskId}`, `#/tasks/next/view/{listId}/{taskId}`, `#/calendar/day/2026-12-18/view/{eventId}`, `#/activity/view/{interactionId}/event/view/{eventId}` |
 | Questions       | `#/questions/new`, `#/questions/view/{id}`, `#/questions/edit/{id}`, `#/questions/delete/{id}`                                                                                   |
 | Activity        | `#/activity/view/{interactionId}`, `#/activity/append/{interactionId}`                                                                                                           |
 | Settings        | `#/settings/google`, `#/settings/mcp`, `#/settings/backups`, `#/settings/preferences`, `#/settings/backups/restore/{id}`                                                         |
 
-From a record page, append `/edit` for its editor or `/view/{interactionId}` for a linked interaction. Task and event deletion confirmations append `/delete` to the editor. Reviews such as `#/tasks/bulk/tasks/reschedule` and `#/questions/bulk/tags` keep the selection in memory. Reloading discards it. Opening a link never confirms an action, restores a draft or replays a write. Choose a record again if it moved or is unavailable.
+From a record page, append `/edit` for its editor or `/view/{interactionId}` for a linked interaction. The editor appends `/delete` when asking for deletion confirmation. The list and details page keep the confirmation local to the current view. Reviews such as `#/tasks/bulk/tasks/reschedule` and `#/questions/bulk/tags` keep the selection in memory. Reloading discards it. Opening a link never confirms an action, restores a draft or replays a write. Choose a record again if it moved or is unavailable.
 
 ## Questions
 
@@ -137,7 +146,7 @@ Open **Activity** to see interactions in reverse chronological order. Each row s
 
 1. Open a row to read the result, target when available, interaction ID and related entries. **Started** alone does not confirm success. Check the corresponding Google record before retrying a task or event creation.
 2. Expand **Add details**, enter up to 2,000 characters and choose **Add to log**. For example, enter “Confirmed the new workshop date with the group.” DayByDay adds a separate entry linked to the original interaction. This leaves the Google record and the original log entry unchanged.
-3. The new entry appears under **Web**. Use **API** for details added by an authorized local REST client and **MCP** for interactions from tools. Select it to reopen the same history. Authorized [MCP clients](../integrations/mcp.md) may read details. Keep sensitive content out of the log.
+3. Each entry shows its own **Source** in interaction details and in task and event histories. A note added here shows **Web** even if the original action came from **MCP** or **API**. Older source names remain visible. An empty source appears as **Unknown**. Select the entry to reopen the same history. Authorized [MCP clients](../integrations/mcp.md) may read details. Keep sensitive content out of the log.
 
 Activity starts at 25 entries per page. While the page is open, the browser checks for updates every 15 seconds. Use **Refresh activity** to check immediately. The [interaction log](../../apps/web/src/domains/activity/activity.tsx) uses the server's filters and keeps text submitted through the form out of URLs.
 

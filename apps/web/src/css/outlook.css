@@ -363,11 +363,6 @@ button.readout {
   .calendar-explore .day-dots:empty {
     display: flex;
   }
-  .series-link {
-    flex-direction: column;
-    gap: 2px;
-    font-size: 0.8rem;
-  }
   .periods {
     gap: 2px;
   }

@@ -1,28 +1,17 @@
-import { ChevronRight } from "lucide-react";
+import type { ReactNode } from "react";
 import { useRoute } from "../../shared/lib/route";
 import { RouteLink } from "../../shared/ui/route-link";
-import { recordDestination, recordRoute, type RecordRef } from "./record-route";
+import { recordDestination, type RecordRef } from "./record-route";
 
-export function RecordLink({
-  item,
-  editor = false,
-}: {
-  item: RecordRef & { title: string };
-  editor?: boolean;
-}) {
+export function RecordLink({ item, children }: { item: RecordRef; children: ReactNode }) {
   const { page, path } = useRoute();
-  if (editor && recordRoute(page, path)) return null;
-  const destination = recordDestination(page, path, item);
-  const label = editor ? "Details and activity" : "Details";
   return (
     <RouteLink
-      {...destination}
-      className="record-link"
-      replace={editor || path.at(-1) === "search"}
-      aria-label={editor ? label : "View details · " + (item.title || "Untitled " + item.kind)}
+      {...recordDestination(page, path, item)}
+      replace={path.at(-2) === "overlay"}
+      className="title record-title"
     >
-      <span>{label}</span>
-      <ChevronRight aria-hidden />
+      {children}
     </RouteLink>
   );
 }

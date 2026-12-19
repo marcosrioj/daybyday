@@ -1,3 +1,6 @@
+import { CircleCheck, RotateCcw } from "lucide-react";
+import { ActionIcon } from "../../shared/ui/action-icon";
+import { RecordLink } from "./record-link";
 import { useState } from "react";
 import { message } from "../../platform/api";
 import { useSession, useWrite } from "../../providers/session";
@@ -129,7 +132,13 @@ export default function Schedules({ today, items, connect }: Props) {
                     key={JSON.stringify([row.id, row.scheduledDate])}
                   >
                     <div>
-                      <strong>{row.title || "Untitled task"}</strong>
+                      {item ? (
+                        <RecordLink item={item}>
+                          <strong>{row.title || "Untitled task"}</strong>
+                        </RecordLink>
+                      ) : (
+                        <strong>{row.title || "Untitled task"}</strong>
+                      )}
                       <p>
                         <time dateTime={row.scheduledDate}>{row.scheduledDate}</time> ·{" "}
                         {row.completed ? "Completed" : "Open"}
@@ -152,14 +161,22 @@ export default function Schedules({ today, items, connect }: Props) {
                     )}
                     <div className="actions">
                       {item ? (
-                        <button
+                        <ActionIcon
+                          label={
+                            row.completed ? "Reopen this occurrence" : "Complete this occurrence"
+                          }
+                          hint={
+                            (row.completed ? "Reopen " : "Complete ") +
+                            "only the task for " +
+                            row.scheduledDate
+                          }
                           disabled={pending}
                           onClick={() =>
                             void write(() => api.setTaskCompletion(item, !item.completed))
                           }
                         >
-                          {row.completed ? "Reopen this occurrence" : "Complete this occurrence"}
-                        </button>
+                          {row.completed ? <RotateCcw aria-hidden /> : <CircleCheck aria-hidden />}
+                        </ActionIcon>
                       ) : (
                         <span className="badge">Read-only</span>
                       )}

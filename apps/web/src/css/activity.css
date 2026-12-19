@@ -24,6 +24,10 @@
 .activity-summary .meta {
   margin-top: 2px;
 }
+.activity-source bdi {
+  color: var(--ink);
+  font-weight: 700;
+}
 .activity-action,
 .activity-changes-filter {
   display: flex;
