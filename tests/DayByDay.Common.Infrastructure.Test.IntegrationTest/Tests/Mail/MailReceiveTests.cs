@@ -275,6 +275,26 @@ public sealed class MailReceiveTests : IDisposable
         var calls = gmail.Calls.Count;
         Assert.True(await service.Receive(Push(120), Token(), default));
         Assert.Equal(calls, gmail.Calls.Count);
+
+        // A notification for a read or label change advances the cursor and keeps the last review.
+        var reviewed = status.LastSyncUtc;
+        clock.Now = clock.Now.AddMinutes(5);
+        gmail.History = request =>
+        {
+            Assert.Equal(
+                "120",
+                QueryHelpers.ParseQuery(request.RequestUri!.Query)["startHistoryId"].ToString()
+            );
+            return GmailFake.Reply(new { history = Array.Empty<object>(), historyId = "130" });
+        };
+        Assert.True(await service.Receive(Push(130), Token(), default));
+        status = await service.Status(default);
+        Assert.Equal(reviewed, status.LastSyncUtc);
+        Assert.Equal(
+            (2, 1, 0, (string?)null),
+            (status.LastChecked, status.LastCreated, status.LastFailed, status.LastError)
+        );
+        Assert.Equal(130UL, store.Read().HistoryId);
         Assert.DoesNotContain(
             "Pay the sample invoice",
             await File.ReadAllTextAsync(Path.Combine(folder, "gmail.json"))
@@ -301,6 +321,21 @@ public sealed class MailReceiveTests : IDisposable
             (status.LastChecked, status.LastCreated, status.LastFailed, status.LastError)
         );
         Assert.Equal(["m1"], store.Read().Handled);
+
+        // An unexpected failure is counted against its message instead of ending the sync unrecorded.
+        await service.StopWatch(default);
+        await Configure();
+        gmail.Messages["m3"] = GmailFake.Message("m3", "billing@example.test", "Invoice", "Pay soon.");
+        chatgpt.Failure = new HttpRequestException("synthetic failure");
+        History("m3");
+        Assert.True(await service.Receive(Push(120), Token(), default));
+        status = await service.Status(default);
+        Assert.Equal(
+            (1, 0, 1, "mail_triage_failed"),
+            (status.LastChecked, status.LastCreated, status.LastFailed, status.LastError)
+        );
+        Assert.Contains("m3", store.Read().Handled);
+        chatgpt.Failure = null;
 
         await service.StopWatch(default);
         await Configure(triage: false);

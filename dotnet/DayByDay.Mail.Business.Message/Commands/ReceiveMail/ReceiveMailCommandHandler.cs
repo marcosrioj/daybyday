@@ -143,25 +143,33 @@ internal sealed class ReceiveMailCommandHandler(
                     created++;
                 }
             }
-            catch (ApiErrorException failure) when (!ct.IsCancellationRequested)
+            catch (Exception failure) when (!ct.IsCancellationRequested)
             {
+                // The message is already recorded, so every failure is counted instead of being lost.
                 failed++;
-                error = failure.Message;
+                error = failure is ApiErrorException known ? known.Message : "mail_triage_failed";
             }
         }
 
         await Renew(state, access, ct);
         store.Update(current =>
-            current with
+        {
+            var next = current with
             {
                 HistoryId = finished ? Math.Max(changes.Latest, current.HistoryId ?? 0) : current.HistoryId,
-                LastSyncUtc = clock.GetUtcNow(),
-                LastChecked = checkedCount,
-                LastCreated = created,
-                LastFailed = failed,
-                LastError = error,
-            }
-        );
+            };
+            // Gmail also notifies for read and label changes. Keep the last review until new mail is reviewed.
+            return checkedCount == 0
+                ? next
+                : next with
+                {
+                    LastSyncUtc = clock.GetUtcNow(),
+                    LastChecked = checkedCount,
+                    LastCreated = created,
+                    LastFailed = failed,
+                    LastError = error,
+                };
+        });
         return finished ? true : throw new ApiErrorException("mail_sync_pending", 503);
     }
 

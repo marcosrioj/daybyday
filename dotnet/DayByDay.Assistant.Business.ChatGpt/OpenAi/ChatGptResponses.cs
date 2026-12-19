@@ -25,6 +25,7 @@ internal sealed class ChatGptResponses(HttpClient client)
         string input,
         string schemaName,
         JsonObject schema,
+        TimeSpan deadline,
         CancellationToken ct
     )
     {
@@ -56,12 +57,14 @@ internal sealed class ChatGptResponses(HttpClient client)
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(deadline);
         try
         {
             using var response = await client.SendAsync(
                 request,
                 HttpCompletionOption.ResponseHeadersRead,
-                ct
+                timeout.Token
             );
             if (!response.IsSuccessStatusCode)
             {
@@ -71,8 +74,8 @@ internal sealed class ChatGptResponses(HttpClient client)
             {
                 throw Unknown();
             }
-            await response.Content.LoadIntoBufferAsync(MaxEvents, ct);
-            return Parse(await response.Content.ReadAsStringAsync(ct));
+            await response.Content.LoadIntoBufferAsync(MaxEvents, timeout.Token);
+            return Parse(await response.Content.ReadAsStringAsync(timeout.Token));
         }
         catch (Exception error)
             when (error is HttpRequestException or IOException
@@ -80,7 +83,9 @@ internal sealed class ChatGptResponses(HttpClient client)
             )
         {
             // The request may have consumed allowance. Never replay it automatically.
-            throw Unknown();
+            throw error is OperationCanceledException
+                ? new ApiErrorException("chatgpt_timeout", 504)
+                : Unknown();
         }
     }
 

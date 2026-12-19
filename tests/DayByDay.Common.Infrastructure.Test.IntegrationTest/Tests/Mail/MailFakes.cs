@@ -99,6 +99,7 @@ internal sealed class ChatGptFake : IChatGptService
 {
     public Queue<string> Outputs { get; } = new();
     public List<ChatGptPrompt> Prompts { get; } = [];
+    public Exception? Failure { get; set; }
     public ChatGptStatusDto Current { get; set; } =
         new(true, true, "owner@example.test", "sample-model", "low", "idle", null, null);
 
@@ -107,6 +108,10 @@ internal sealed class ChatGptFake : IChatGptService
     public Task<string> Respond(ChatGptPrompt prompt, CancellationToken ct)
     {
         Prompts.Add(prompt);
+        if (Failure != null)
+        {
+            return Task.FromException<string>(Failure);
+        }
         return Outputs.TryDequeue(out var output)
             ? Task.FromResult(output)
             : throw new ApiErrorException("chatgpt_quota", 429);

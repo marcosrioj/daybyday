@@ -18,8 +18,6 @@ internal sealed class CreateChatGptResponseCommandHandler(ChatGptAccount account
             throw new ApiErrorException("chatgpt_model_required");
         }
         var token = await account.AccessToken(ct);
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(Deadline);
         return await responses.Create(
             token,
             profile.Model,
@@ -28,7 +26,8 @@ internal sealed class CreateChatGptResponseCommandHandler(ChatGptAccount account
             prompt.Input,
             prompt.SchemaName,
             prompt.Schema,
-            timeout.Token
+            Deadline,
+            ct
         );
     }
 }

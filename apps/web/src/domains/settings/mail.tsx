@@ -19,6 +19,7 @@ const problems = new Map([
     "Gmail no longer had the earlier changes. Sorting resumed from the latest message.",
   ],
   ["gmail_disconnected", "Gmail is not connected. Sign in with Google again and allow Gmail."],
+  ["mail_triage_failed", "A message could not be sorted. It is not retried automatically."],
 ]);
 
 function problem(code: string) {
@@ -162,7 +163,7 @@ function Notifications({ status }: { status: MailStatus }) {
       {status.lastSyncUtc && (
         <dl className="data">
           <div>
-            <dt>Last check</dt>
+            <dt>Last review</dt>
             <dd>{time(status.lastSyncUtc)}</dd>
           </div>
           <div>
@@ -179,6 +180,10 @@ function Notifications({ status }: { status: MailStatus }) {
           </div>
         </dl>
       )}
+      <ContextHint>
+        Gmail usually notifies DayByDay within seconds of new mail. There is no polling, so the last
+        review changes only when new inbox mail arrives.
+      </ContextHint>
       {status.lastError && <p role="alert">{problem(status.lastError)}</p>}
       {error && <p role="alert">{error}</p>}
       {import.meta.env.DEV ? (

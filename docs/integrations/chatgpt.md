@@ -18,7 +18,7 @@ The host keeps the registration, rotating tokens and model choice in `chatgpt/ch
 
 ### Requests and failures
 
-Each request uses the [Responses API](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) with `stream: true`, `store: false`, a strict JSON schema and the selected reasoning level. DayByDay reads at most 2 MiB of events and accepts only `response.completed` with a single JSON object. A lost or partial response is reported as `chatgpt_outcome_unknown` and is never retried, because it may have used plan allowance. Quota errors such as `subscription_sharing_usage_limit_exceeded` appear as `chatgpt_quota`. Requests time out after 45 seconds.
+Each request uses the [Responses API](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) with `stream: true`, `store: false`, a strict JSON schema and the selected reasoning level. DayByDay reads at most 2 MiB of events and accepts only `response.completed` with a single JSON object. A lost or partial response is reported as `chatgpt_outcome_unknown` and is never retried, because it may have used plan allowance. Quota errors such as `subscription_sharing_usage_limit_exceeded` appear as `chatgpt_quota`. A response that takes longer than 45 seconds is reported as `chatgpt_timeout` and is also never retried. Large models at high reasoning levels can reach that limit. Sorting email needs neither, so a small model at a low level is faster and cheaper.
 
 | Code                           | Action                                                                                        |
 | ------------------------------ | --------------------------------------------------------------------------------------------- |
@@ -27,6 +27,7 @@ Each request uses the [Responses API](https://developers.openai.com/siwc/token-s
 | `chatgpt_reconnect`            | Sign in again under **Settings → ChatGPT**.                                                   |
 | `chatgpt_model_required`       | Choose a model under **Settings → ChatGPT**.                                                  |
 | `chatgpt_quota`                | Wait for the plan limit to reset. Check [ChatGPT usage](https://chatgpt.com/#settings/Usage). |
+| `chatgpt_timeout`              | Choose a smaller model or a lower reasoning level under **Settings → ChatGPT**.               |
 
 ## Test your account on the host
 

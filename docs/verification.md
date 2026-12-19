@@ -1,5 +1,12 @@
 # Verification record
 
+## Gmail sorting failures and the last review
+
+Linux x86-64, 18 December 2026, following `be75afc`. A first message on an installed app was recorded as reviewed but produced no record, count or error. A response that exceeded the 45-second ChatGPT limit escaped as a cancellation, and Pub/Sub's repeat delivery then skipped the recorded message. The installed app keeps no logs, so the cause was inferred from the saved state and the code.
+
+- Timeouts now report `chatgpt_timeout`. Any other failure on a recorded message is counted as `mail_triage_failed`. Notifications with no new mail, such as reading a message, advance the cursor without replacing the last review.
+- [Parsing tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/ChatGpt/ChatGptParsingTests.cs) and [receive tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Mail/MailReceiveTests.cs) cover a stalled response, the caller's cancellation, an unexpected failure and a read-only notification. The Release build, all 402 integration tests and 33 tool tests passed. Web lint, Canadian English, type checking, 93 unit tests, the production build and the Mail settings browser cases in Chromium and Firefox passed. The native drill and other browser cases were not repeated.
+
 ## Gmail, ChatGPT sorting and emails sent through MCP
 
 Linux x86-64, 18 December 2026, following `620ee12`. This change affects the API, MCP, web interface, Docker configuration and documentation. Every provider was simulated with synthetic addresses, messages and tokens.

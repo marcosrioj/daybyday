@@ -153,6 +153,10 @@ export function message(error: unknown) {
         return "Choose a ChatGPT model under Settings → ChatGPT.";
       case "chatgpt_quota":
         return "Your ChatGPT plan limit has been reached. Try again later.";
+      case "chatgpt_timeout":
+        return "ChatGPT took longer than 45 seconds. Choose a smaller model or a lower reasoning level.";
+      case "chatgpt_outcome_unknown":
+        return "ChatGPT did not confirm a result. It is not retried automatically.";
       case "chatgpt_busy":
         return "ChatGPT is renewing access. Try again in a moment.";
     }

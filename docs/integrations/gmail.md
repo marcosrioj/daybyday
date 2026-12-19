@@ -83,7 +83,9 @@ The settings, watch cursor and the IDs of the last 500 reviewed messages are kep
 - **Event** needs a date between yesterday and two years ahead. A stated start time creates a timed event that lasts one hour unless the email gives an end. Otherwise the event lasts all day. The event ID derives from the Gmail message, so a repeated attempt cannot create a duplicate.
 - Each record's notes end with the sender, subject, received time and a link that opens the message in Gmail.
 
-Each created record appears in Activity with the source **Gmail**, the creation action and a detail naming the message, model and reason. A failure, such as an exhausted ChatGPT plan, is counted in **Settings → Mail** and is not retried. One ChatGPT request is made for each message that passes the filters.
+Each created record appears in Activity with the source **Gmail**, the creation action and a detail naming the message, model and reason. A failure, such as an exhausted ChatGPT plan or a [ChatGPT timeout](chatgpt.md#requests-and-failures), is counted in **Settings → Mail** and is not retried. One ChatGPT request is made for each message that passes the filters. Filtered and ignored messages count as reviewed but create nothing.
+
+**Settings → Mail** shows the last review: when it ran and how many new messages it reviewed, created records from and failed on. There is no polling. Gmail usually notifies DayByDay within seconds of new mail. Gmail also notifies for read and label changes. Those notifications advance the cursor without replacing the last review.
 
 ### Notification handling
 
@@ -95,7 +97,7 @@ Each notification reviews messages for up to 30 seconds. If more remain, DayByDa
 
 - **Not allowed.** Sign in again under **Settings → Google** and tick both Gmail permissions.
 - **Start notifications is unavailable.** Save the Pub/Sub settings and configure the tunnel hostname.
-- **No records appear.** Check that ChatGPT is connected with a model in **Settings → ChatGPT**, that the task list is chosen and that the subscription delivers to the exact endpoint. Check **Last check** and the error in **Settings → Mail**.
+- **No records appear.** Check that ChatGPT is connected with a model in **Settings → ChatGPT**, that the task list is chosen and that the subscription delivers to the exact endpoint. Check **Last review** and the error in **Settings → Mail**. Send the test from another address, because mail from your own address is skipped.
 - **Notifications stopped.** The watch expired. Choose **Renew notifications**.
 - **Stopping.** **Stop notifications** ends the watch. Mail that arrives while stopped is never reviewed. Disconnecting Google also removes Gmail access.
 

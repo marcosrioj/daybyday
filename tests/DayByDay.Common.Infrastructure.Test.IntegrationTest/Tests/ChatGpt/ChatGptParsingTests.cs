@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using DayByDay.Assistant.Business.ChatGpt.OpenAi;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using Xunit;
@@ -129,5 +130,47 @@ public sealed class ChatGptParsingTests
                 )
             )
         );
+    }
+
+    [Fact]
+    public async Task ASlowResponseIsATimeoutButTheCallersCancellationIsNot()
+    {
+        using var client = new HttpClient(new Stall());
+        var responses = new ChatGptResponses(client);
+        Task<string> Create(TimeSpan deadline, CancellationToken ct) =>
+            responses.Create(
+                "fixture-token",
+                "sample-model",
+                "high",
+                "Sort the sample.",
+                "Synthetic text.",
+                "sample",
+                new JsonObject { ["type"] = "object" },
+                deadline,
+                ct
+            );
+
+        var timeout = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            Create(TimeSpan.FromMilliseconds(50), CancellationToken.None)
+        );
+        Assert.Equal(("chatgpt_timeout", 504), (timeout.Message, timeout.Status));
+
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            Create(TimeSpan.FromSeconds(30), cancelled.Token)
+        );
+    }
+
+    private sealed class Stall : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken
+        )
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new HttpResponseMessage();
+        }
     }
 }
