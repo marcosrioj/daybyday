@@ -1,5 +1,14 @@
 # Verification record
 
+## Mail sorting creates tasks from personal requests
+
+Linux x86-64, 18 December 2026, following `821e189`. Only the [triage prompt](../dotnet/DayByDay.Mail.Business.Message/Sync/MailTriage.cs) changed, to version `mail_triage_v2`. A [personal request](integrations/gmail.md#how-daybyday-sorts-a-message) from a real person now becomes a task named after the person and the action. The security rules come first: the model ignores mail that speaks to it or shows signs of phishing or fraud, never copies links, codes or account numbers, and adds a reminder to confirm requests about money or documents with the sender. Filters, the schema and the checks on the model's answer are unchanged.
+
+- The [triage test](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Mail/MailTriageTests.cs) checks that the request rule and the security rules stay in the instructions sent to OpenAI.
+- The Release build, all 417 integration tests and 33 tool tests passed.
+
+The test provider returns fixed answers, so no model was asked to sort a real or synthetic message with the new prompt. How well a model follows these rules, and how often it ignores a genuine request, needs a [live check](future/README.md) on non-sensitive mail.
+
 ## OpenAI settings with the ChatGPT plan or a Platform key
 
 Linux x86-64, 18 December 2026, following `06d18bb`. **Settings → ChatGPT** became **Settings → OpenAI**. Its **Connection** switch chooses between the ChatGPT plan and an [OpenAI Platform API key](integrations/openai.md#use-the-openai-platform), and each connection keeps its own model and reasoning level. Both send the same Responses request. The Assistant project, routes, failure codes, installation folder and environment variable now use the OpenAI name. Every provider was simulated with synthetic keys, tokens and models.
