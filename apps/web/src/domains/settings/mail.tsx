@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BellOff, BellRing, Save } from "lucide-react";
+import { BellOff, BellRing, CircleAlert, ExternalLink, Save, TriangleAlert } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useSession, useWrite } from "../../providers/session";
 import { useRoute } from "../../shared/lib/route";
@@ -10,20 +10,69 @@ import { CopyRow } from "../../shared/ui/copy-row";
 import { Field } from "../../shared/ui/form-fields";
 import { SearchSelect, TimeZoneField } from "../../shared/ui/search-select";
 import { useTasks } from "../planning/google-tasks";
-import { ApiFailure, message } from "../../platform/api";
+import { gmailLink, mailProblem } from "./mail-problems";
 import { stillReviewing } from "./settings-route";
 
-const problems = new Map([
-  [
-    "history_expired",
-    "Gmail no longer had the earlier changes. Sorting resumed from the latest message.",
-  ],
-  ["gmail_disconnected", "Gmail is not connected. Sign in with Google again and allow Gmail."],
-  ["mail_triage_failed", "A message could not be sorted. It is not retried automatically."],
-]);
+function ProblemCard({ code }: { code: string }) {
+  const { navigate } = useRoute();
+  const problem = mailProblem(code);
+  const action = problem.action;
+  const Icon = problem.tone === "amber" ? TriangleAlert : CircleAlert;
+  return (
+    <div role="alert" className={"problem-card " + problem.tone}>
+      <Icon aria-hidden />
+      <div>
+        <strong>{problem.title}</strong>
+        <p>{problem.detail}</p>
+        {action &&
+          ("href" in action ? (
+            <a
+              className="provider-link"
+              href={action.href}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {action.label} <ExternalLink aria-hidden />
+            </a>
+          ) : (
+            <button onClick={() => navigate([action.tab])}>{action.label}</button>
+          ))}
+        <small>
+          Code <code>{code}</code>
+        </small>
+      </div>
+    </div>
+  );
+}
 
-function problem(code: string) {
-  return problems.get(code) ?? message(new ApiFailure(0, code));
+function RecentFailures({ status, time }: { status: MailStatus; time: (value: string) => string }) {
+  if (!status.failures.length) return null;
+  return (
+    <div className="stack">
+      <h3>Recent failures</h3>
+      <ul className="failure-list" aria-label="Recent failures">
+        {status.failures.map((failure) => (
+          <li key={failure.messageId + failure.failedUtc}>
+            <div>
+              <strong>{mailProblem(failure.code).title}</strong>
+              <time dateTime={failure.failedUtc}>{time(failure.failedUtc)}</time>
+            </div>
+            <a
+              className="provider-link"
+              href={gmailLink(status.email, failure.messageId)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open in Gmail <ExternalLink aria-hidden />
+            </a>
+          </li>
+        ))}
+      </ul>
+      <ContextHint>
+        Failed messages are not reviewed again. Open one in Gmail to add a task or event yourself.
+      </ContextHint>
+    </div>
+  );
 }
 
 function PushForm({ status }: { status: MailStatus }) {
@@ -157,7 +206,7 @@ function Notifications({ status }: { status: MailStatus }) {
       </div>
       <p>
         {status.watching && status.watchExpiresUtc
-          ? `Gmail sends notifications until ${time(status.watchExpiresUtc)}. DayByDay renews them when mail arrives in the last three days.`
+          ? `Notifications end ${time(status.watchExpiresUtc)} unless renewed. DayByDay renews them when mail arrives in their last three days.`
           : "Start notifications after you save the Pub/Sub settings."}
       </p>
       {status.lastSyncUtc && (
@@ -176,7 +225,7 @@ function Notifications({ status }: { status: MailStatus }) {
           </div>
           <div>
             <dt>Failed</dt>
-            <dd>{status.lastFailed}</dd>
+            <dd className={status.lastFailed ? "danger" : undefined}>{status.lastFailed}</dd>
           </div>
         </dl>
       )}
@@ -184,7 +233,8 @@ function Notifications({ status }: { status: MailStatus }) {
         Gmail usually notifies DayByDay within seconds of new mail. There is no polling, so the last
         review changes only when new inbox mail arrives.
       </ContextHint>
-      {status.lastError && <p role="alert">{problem(status.lastError)}</p>}
+      {status.lastError && <ProblemCard code={status.lastError} />}
+      <RecentFailures status={status} time={time} />
       {error && <p role="alert">{error}</p>}
       {import.meta.env.DEV ? (
         <ContextHint>Start notifications on the installed app.</ContextHint>

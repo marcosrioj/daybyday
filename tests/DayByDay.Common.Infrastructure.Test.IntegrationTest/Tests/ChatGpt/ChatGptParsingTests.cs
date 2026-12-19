@@ -162,6 +162,58 @@ public sealed class ChatGptParsingTests
         );
     }
 
+    [Fact]
+    public async Task AStreamWithoutAContentTypeStillReportsItsError()
+    {
+        var events =
+            Event(
+                new
+                {
+                    type = "response.created",
+                    response = new { id = "resp_sample", status = "in_progress" },
+                }
+            )
+            + Event(
+                new { type = "error", error = new { code = "subscription_sharing_usage_limit_exceeded" } }
+            );
+        Task<string> Create(string? media)
+        {
+            var content = new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(events));
+            if (media != null)
+            {
+                content.Headers.ContentType = new(media);
+            }
+            var responses = new ChatGptResponses(new HttpClient(new Fixed(content)));
+            return responses.Create(
+                "fixture-token",
+                "sample-model",
+                "low",
+                "Sort the sample.",
+                "Synthetic text.",
+                "sample",
+                new JsonObject { ["type"] = "object" },
+                TimeSpan.FromSeconds(5),
+                CancellationToken.None
+            );
+        }
+
+        foreach (var media in new[] { null, "text/event-stream" })
+        {
+            var quota = await Assert.ThrowsAsync<ApiErrorException>(() => Create(media));
+            Assert.Equal(("chatgpt_quota", 429), (quota.Message, quota.Status));
+        }
+        var other = await Assert.ThrowsAsync<ApiErrorException>(() => Create("application/json"));
+        Assert.Equal("chatgpt_outcome_unknown", other.Message);
+    }
+
+    private sealed class Fixed(HttpContent content) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken
+        ) => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = content });
+    }
+
     private sealed class Stall : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(

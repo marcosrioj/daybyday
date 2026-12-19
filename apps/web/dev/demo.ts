@@ -147,6 +147,7 @@ export function createDemo(today: string) {
         lastCreated: 0,
         lastFailed: 0,
         lastError: null,
+        failures: [],
       } satisfies MailStatus);
     if (path === "/api/chatgpt" && request.method === "GET")
       return Response.json({

@@ -42,7 +42,14 @@ internal sealed class GetMailStatusQueryHandler(
                 state.LastChecked,
                 state.LastCreated,
                 state.LastFailed,
-                state.LastError
+                state.LastError,
+                state
+                    .Failures.Select(failure => new MailFailureDto(
+                        failure.MessageId,
+                        failure.FailedUtc,
+                        failure.Code
+                    ))
+                    .ToArray()
             )
         );
     }

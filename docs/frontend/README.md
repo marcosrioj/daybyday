@@ -130,7 +130,7 @@ To let an [MCP client](../integrations/mcp.md) consult the answers, grant `knowl
 
 ## Mail and ChatGPT
 
-**Settings → Mail** shows whether Gmail is allowed and the push endpoint to use in Google Cloud. Enter the Pub/Sub names, choose whether to create tasks and events from relevant email, pick the task list and time zone, then choose **Save mail settings**. **Start notifications** starts the Gmail watch. **Stop notifications** asks for confirmation first. The panel shows the last check, how many messages were reviewed, how many records were created and the last error. See [Gmail](../integrations/gmail.md).
+**Settings → Mail** shows whether Gmail is allowed and the push endpoint to use in Google Cloud. Enter the Pub/Sub names, choose whether to create tasks and events from relevant email, pick the task list and time zone, then choose **Save mail settings**. **Start notifications** starts the Gmail watch. **Stop notifications** asks for confirmation first. The panel shows the last review and its counts. A failed review shows a card with the problem, its effect, the error code and a link to the fix. **Recent failures** links each failed message to Gmail. The [problem map](../../apps/web/src/domains/settings/mail-problems.ts) turns stable codes into this text. Provider messages never reach the page. See [Gmail](../integrations/gmail.md).
 
 **Settings → ChatGPT** signs in with ChatGPT in the same tab and returns there. Choose a model from your account and a reasoning level, then **Save model**. A new model choice starts at its lowest level. **Disconnect ChatGPT** asks for confirmation. See [ChatGPT](../integrations/chatgpt.md#connect-chatgpt-to-the-app).
 

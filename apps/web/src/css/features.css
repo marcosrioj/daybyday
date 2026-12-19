@@ -96,3 +96,60 @@
     width: 100%;
   }
 }
+
+.problem-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  color: var(--ink);
+  font-size: 0.92rem;
+  border: 1px solid;
+  border-radius: 9px;
+  padding: 14px 16px;
+}
+.problem-card > div {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  min-width: 0;
+}
+.problem-card p {
+  margin: 0;
+}
+.problem-card small {
+  color: var(--muted);
+}
+.problem-card.red {
+  background: light-dark(#fff0f1, #3a1f29);
+  border-color: light-dark(#f2c2c9, #6b3242);
+}
+.problem-card.red > .lucide {
+  color: var(--risk);
+}
+.problem-card.amber {
+  background: light-dark(#fff7e5, #392b1c);
+  border-color: light-dark(#f1d39b, #6a4f2a);
+}
+.problem-card.amber > .lucide {
+  color: light-dark(#854707, #ffca80);
+}
+.failure-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.failure-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  border-top: 1px solid var(--line);
+  padding-block: 10px;
+}
+.failure-list li > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}

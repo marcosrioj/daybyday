@@ -10,6 +10,7 @@ export type BackupPage = Schema["BackupPageDto"];
 export type Activity = Schema["ActivityDto"];
 export type MailStatus = Schema["MailStatusDto"];
 export type MailSettings = Schema["MailSettingsRequestDto"];
+export type MailFailure = Schema["MailFailureDto"];
 export type ChatGptStatus = Schema["ChatGptStatusDto"];
 export type ChatGptModel = Schema["ChatGptModelDto"];
 export type ChatGptSettings = Schema["ChatGptSettingsRequestDto"];

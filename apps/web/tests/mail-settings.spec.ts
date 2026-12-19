@@ -26,6 +26,7 @@ test("mail settings save Pub/Sub names and stop notifications only after review"
     lastCreated: 0,
     lastFailed: 0,
     lastError: null,
+    failures: [],
   };
   await page.route("**/api/mail**", async (route) => {
     const request = route.request();
@@ -82,7 +83,9 @@ test("mail settings save Pub/Sub names and stop notifications only after review"
 
   await button("Start notifications").click();
   await expect(page.getByText("Receiving", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Gmail no longer had the earlier changes/)).toBeVisible();
+  const skipped = page.getByRole("alert").filter({ hasText: "Some messages were skipped" });
+  await expect(skipped).toContainText("Gmail no longer had the earlier changes");
+  await expect(skipped.getByRole("link")).toHaveCount(0);
   await button("Stop notifications").click();
   await expect(page).toHaveURL(/#\/settings\/mail\/stop$/);
   const review = page.getByRole("dialog", { name: "Stop notifications" });
@@ -96,6 +99,63 @@ test("mail settings save Pub/Sub names and stop notifications only after review"
     "POST /api/mail/watch",
     "DELETE /api/mail/watch",
   ]);
+});
+
+test("mail settings explain failures with an action and link each message to Gmail", async ({
+  page,
+  context,
+}) => {
+  await fixtures(context);
+  const status: MailStatus = {
+    connected: true,
+    email: "owner@example.invalid",
+    pushConfigured: true,
+    pushEndpoint: "https://planner.example.invalid/api/mail/push",
+    topic: "projects/sample-project/topics/daybyday-mail",
+    subscription: "projects/sample-project/subscriptions/daybyday-push",
+    serviceAccount: "daybyday-push@sample-project.iam.gserviceaccount.com",
+    watching: true,
+    watchExpiresUtc: "2026-12-24T20:00:00Z",
+    triageEnabled: true,
+    taskListId: "demo",
+    zone: "America/Vancouver",
+    lastSyncUtc: "2026-12-18T20:00:00Z",
+    lastChecked: 2,
+    lastCreated: 0,
+    lastFailed: 2,
+    lastError: "chatgpt_quota",
+    failures: [
+      { messageId: "sample-message-2", failedUtc: "2026-12-18T20:00:00Z", code: "chatgpt_quota" },
+      { messageId: "sample-message-1", failedUtc: "2026-12-18T19:00:00Z", code: "chatgpt_timeout" },
+    ],
+  };
+  await page.route("**/api/mail", (route) => route.fulfill({ json: status }));
+  await page.goto("/#/settings/mail");
+  const card = page.getByRole("alert").filter({ hasText: "ChatGPT plan limit reached" });
+  await expect(card).toContainText("Your plan's allowance for apps is used up.");
+  await expect(card.getByRole("link", { name: "Check ChatGPT usage" })).toHaveAttribute(
+    "href",
+    "https://chatgpt.com/#settings/Usage",
+  );
+  await expect(card.getByText("chatgpt_quota", { exact: true })).toBeVisible();
+
+  const failures = page.getByRole("list", { name: "Recent failures" });
+  await expect(failures.getByRole("listitem")).toHaveCount(2);
+  await expect(failures.getByRole("listitem").first()).toContainText("ChatGPT plan limit reached");
+  await expect(failures.getByRole("listitem").last()).toContainText("ChatGPT took too long");
+  await expect(failures.getByRole("link", { name: "Open in Gmail" }).first()).toHaveAttribute(
+    "href",
+    "https://mail.google.com/mail/?authuser=owner%40example.invalid#all/sample-message-2",
+  );
+
+  status.lastError = "chatgpt_timeout";
+  await page.reload();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "ChatGPT took too long" })
+    .getByRole("button", { name: "Open ChatGPT settings" })
+    .click();
+  await expect(page).toHaveURL(/#\/settings\/chatgpt$/);
 });
 
 test("ChatGPT settings choose an account model and disconnect only after review", async ({

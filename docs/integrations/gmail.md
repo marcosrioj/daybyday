@@ -72,7 +72,7 @@ Pub/Sub must reach DayByDay over public HTTPS. Configure the [Cloudflare tunnel]
 4. In **Settings → Mail**, enter the full topic, subscription and service account names. To create records, tick **Create tasks and events from relevant email**, choose a task list and confirm the time zone. Choose **Save mail settings**.
 5. Choose **Start notifications**. Gmail watches the inbox for seven days. DayByDay renews the watch when mail arrives during its last three days. If the inbox stays quiet, choose **Renew notifications** before the date shown.
 
-The settings, watch cursor and the IDs of the last 500 reviewed messages are kept in `google/gmail.json` under the installation directory, with mode `0600`. The file contains no message content.
+The settings, watch cursor, the IDs of the last 500 reviewed messages and the last 20 failures are kept in `google/gmail.json` under the installation directory, with mode `0600`. A failure holds only the message ID, time and error code. The file contains no message content.
 
 ### How DayByDay sorts a message
 
@@ -86,6 +86,8 @@ The settings, watch cursor and the IDs of the last 500 reviewed messages are kep
 Each created record appears in Activity with the source **Gmail**, the creation action and a detail naming the message, model and reason. A failure, such as an exhausted ChatGPT plan or a [ChatGPT timeout](chatgpt.md#requests-and-failures), is counted in **Settings → Mail** and is not retried. One ChatGPT request is made for each message that passes the filters. Filtered and ignored messages count as reviewed but create nothing.
 
 **Settings → Mail** shows the last review: when it ran and how many new messages it reviewed, created records from and failed on. There is no polling. Gmail usually notifies DayByDay within seconds of new mail. Gmail also notifies for read and label changes. Those notifications advance the cursor without replacing the last review.
+
+When the last review failed, a card names the problem, explains its effect and offers the next step, such as **Check ChatGPT usage** for an exhausted plan or **Open ChatGPT settings** for a slow model. The card also shows the error code for troubleshooting. **Recent failures** lists the last 20 messages that could not be sorted, newest first, with **Open in Gmail** to handle each one yourself. Failed messages are never reviewed again.
 
 ### Notification handling
 

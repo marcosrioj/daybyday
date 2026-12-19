@@ -3148,6 +3148,26 @@
           }
         }
       },
+      "MailFailureDto": {
+        "required": [
+          "messageId",
+          "failedUtc",
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "string"
+          },
+          "failedUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      },
       "MailPushMessageDto": {
         "required": [
           "data"
@@ -3299,7 +3319,8 @@
           "lastChecked",
           "lastCreated",
           "lastFailed",
-          "lastError"
+          "lastError",
+          "failures"
         ],
         "type": "object",
         "properties": {
@@ -3397,6 +3418,12 @@
               "null",
               "string"
             ]
+          },
+          "failures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MailFailureDto"
+            }
           }
         }
       },

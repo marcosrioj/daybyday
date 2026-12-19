@@ -1874,6 +1874,12 @@ export interface components {
       /** @default false */
       clearDeadline: boolean;
     };
+    MailFailureDto: {
+      messageId: string;
+      /** Format: date-time */
+      failedUtc: string;
+      code: string;
+    };
     MailPushMessageDto: {
       data: string;
       messageId?: null | string;
@@ -1923,6 +1929,7 @@ export interface components {
       /** Format: int32 */
       lastFailed: number | string;
       lastError: null | string;
+      failures: components["schemas"]["MailFailureDto"][];
     };
     McpAccessDto: {
       enabled: boolean;

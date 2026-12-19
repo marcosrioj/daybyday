@@ -336,6 +336,12 @@ public sealed class MailReceiveTests : IDisposable
         );
         Assert.Contains("m3", store.Read().Handled);
         chatgpt.Failure = null;
+        // Recent failures keep only the message ID, time and code, newest first.
+        Assert.Equal(
+            [("m3", "mail_triage_failed"), ("m1", "chatgpt_quota")],
+            status.Failures.Select(failure => (failure.MessageId, failure.Code))
+        );
+        Assert.All(status.Failures, failure => Assert.Equal(clock.Now, failure.FailedUtc));
 
         await service.StopWatch(default);
         await Configure(triage: false);

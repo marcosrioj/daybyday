@@ -5,6 +5,7 @@ internal sealed record MailState
 {
     public const string DefaultZone = "America/Vancouver";
     public const int HandledLimit = 500;
+    public const int FailureLimit = 20;
 
     public string? Topic { get; init; }
     public string? Subscription { get; init; }
@@ -22,9 +23,20 @@ internal sealed record MailState
     public int LastFailed { get; init; }
     public string? LastError { get; init; }
 
+    // Newest first. Only the Gmail message ID, time and stable code, never message content.
+    public MailFailure[] Failures { get; init; } = [];
+
     public MailState Remember(string id) =>
         this with
         {
             Handled = Handled.Append(id).TakeLast(HandledLimit).ToArray(),
         };
+
+    public MailState Fail(string id, DateTimeOffset failedUtc, string code) =>
+        this with
+        {
+            Failures = Failures.Prepend(new MailFailure(id, failedUtc, code)).Take(FailureLimit).ToArray(),
+        };
 }
+
+internal sealed record MailFailure(string MessageId, DateTimeOffset FailedUtc, string Code);

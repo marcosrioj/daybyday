@@ -148,6 +148,8 @@ internal sealed class ReceiveMailCommandHandler(
                 // The message is already recorded, so every failure is counted instead of being lost.
                 failed++;
                 error = failure is ApiErrorException known ? known.Message : "mail_triage_failed";
+                var code = error;
+                state = store.Update(current => current.Fail(id, clock.GetUtcNow(), code));
             }
         }
 

@@ -70,7 +70,8 @@ internal sealed class ChatGptResponses(HttpClient client)
             {
                 throw Failure(response.StatusCode);
             }
-            if (response.Content.Headers.ContentType?.MediaType != "text/event-stream")
+            // Plan streams can arrive without a Content-Type. Their events still carry errors such as quota.
+            if (response.Content.Headers.ContentType?.MediaType is { } media && media != "text/event-stream")
             {
                 throw Unknown();
             }

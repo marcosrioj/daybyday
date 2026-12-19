@@ -1,8 +1,16 @@
 # Verification record
 
+## ChatGPT plan errors and failures in Settings
+
+Linux x86-64, 18 December 2026, following `e8963be`. After the update, a new message failed as `chatgpt_outcome_unknown`. A synthetic request with the stored access token and the selected model returned HTTP 200 without a `Content-Type` header. Its events reported `subscription_sharing_usage_limit_exceeded`. DayByDay had rejected the missing header before reading the events. The token was not printed or renewed, and the request contained no mail. The earlier first failure most likely had the same cause.
+
+- DayByDay now reads a stream without a declared type and reports the plan limit as `chatgpt_quota`. A different declared type still reports `chatgpt_outcome_unknown`.
+- **Settings → Mail** shows a problem card with an action and the error code, and lists the last 20 failures with links to Gmail. The state file keeps only message IDs, times and codes.
+- The Release build, all 403 integration tests and 33 tool tests passed. The OpenAPI document and web client were regenerated. Web lint, Canadian English, type checking, 96 unit tests, the production build and the six Mail and ChatGPT settings browser cases in Chromium and Firefox passed. Light and dark screenshots of the panel were reviewed with synthetic data. A successful plan response without the header was not observed, because the plan limit was reached.
+
 ## Gmail sorting failures and the last review
 
-Linux x86-64, 18 December 2026, following `be75afc`. A first message on an installed app was recorded as reviewed but produced no record, count or error. A response that exceeded the 45-second ChatGPT limit escaped as a cancellation, and Pub/Sub's repeat delivery then skipped the recorded message. The installed app keeps no logs, so the cause was inferred from the saved state and the code.
+Linux x86-64, 18 December 2026, following `be75afc`. A first message on an installed app was recorded as reviewed but produced no record, count or error. The code showed two faults: a response over the 45-second ChatGPT limit escaped as a cancellation, and a later read notification replaced the counts. The installed app keeps no logs. The next entry identifies the more likely cause of that first failure.
 
 - Timeouts now report `chatgpt_timeout`. Any other failure on a recorded message is counted as `mail_triage_failed`. Notifications with no new mail, such as reading a message, advance the cursor without replacing the last review.
 - [Parsing tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/ChatGpt/ChatGptParsingTests.cs) and [receive tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Mail/MailReceiveTests.cs) cover a stalled response, the caller's cancellation, an unexpected failure and a read-only notification. The Release build, all 402 integration tests and 33 tool tests passed. Web lint, Canadian English, type checking, 93 unit tests, the production build and the Mail settings browser cases in Chromium and Firefox passed. The native drill and other browser cases were not repeated.

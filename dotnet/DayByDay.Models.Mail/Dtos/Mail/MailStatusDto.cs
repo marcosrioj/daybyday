@@ -17,5 +17,6 @@ public sealed record MailStatusDto(
     int LastChecked,
     int LastCreated,
     int LastFailed,
-    string? LastError
+    string? LastError,
+    MailFailureDto[] Failures
 );
