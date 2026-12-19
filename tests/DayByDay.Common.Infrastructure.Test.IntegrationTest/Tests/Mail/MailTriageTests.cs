@@ -1,7 +1,9 @@
+using System.Text;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.Google;
 using DayByDay.Mail.Business.Message.Sync;
+using Microsoft.IdentityModel.Tokens;
 using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
@@ -201,6 +203,67 @@ public sealed class MailTriageTests
         var day = Assert.Single(planner.CreatedEvents);
         Assert.Equal((new DateOnly(2026, 12, 21), new DateOnly(2026, 12, 22)), (day.DueDate, day.EndDate));
         Assert.Null(day.StartUtc);
+    }
+
+    [Fact]
+    public async Task AnInterviewRequestFromAHiringPlatformReachesTheModelWithItsRecruiter()
+    {
+        const string body =
+            "Thank you for applying for the Senior Software Engineer role. Please use the Calendly link below to "
+            + "book a 30 minute interview. Our AI notetaker records interviews, and you can opt out.\n\nCalendly link";
+        gmail.Messages["r1"] = new
+        {
+            id = "r1",
+            threadId = "threadr1",
+            labelIds = new[] { "INBOX", "UNREAD", "CATEGORY_UPDATES" },
+            internalDate = "1797613200000",
+            payload = new
+            {
+                mimeType = "text/plain",
+                headers = new[]
+                {
+                    new { name = "From", value = "Dana Lee <no-reply@hiring.example.test>" },
+                    new { name = "Reply-To", value = "Dana Lee <dana.lee@example.test>" },
+                    new { name = "To", value = "owner@example.test" },
+                    new { name = "Subject", value = "Interview for Senior Software Engineer" },
+                },
+                body = new { data = Base64UrlEncoder.Encode(Encoding.UTF8.GetBytes(body)) },
+            },
+        };
+        openai.Outputs.Enqueue(
+            Output(
+                "task",
+                "Schedule interview with Dana Lee (Example Corp)",
+                "2026-12-18",
+                notes: "Book a 30 minute interview for the Senior Software Engineer role with the Calendly link in the email."
+            )
+        );
+
+        Assert.Equal(
+            TriageResult.Created,
+            await Triage().Handle(Access, "r1", Settings, "sample-model", default)
+        );
+
+        var prompt = Assert.Single(openai.Prompts);
+        Assert.Equal("mail_triage_v3", prompt.SchemaName);
+        Assert.Contains(
+            "From: Dana Lee <no-reply@hiring.example.test>\nReply-To: Dana Lee <dana.lee@example.test>\n",
+            prompt.Input
+        );
+        // Hiring requests with scheduling or form links are tasks. Mentioning AI or a link is not a warning sign.
+        Assert.Contains("for hiring messages about the owner's own job search", prompt.Instructions);
+        Assert.Contains("Only mentioning AI, such as an AI notetaker", prompt.Instructions);
+        Assert.Contains("A link to choose a meeting time, fill in", prompt.Instructions);
+        // Recruitment scams and credential requests are still ignored.
+        Assert.Contains(
+            "offers a job without an interview, asks the owner to pay for equipment",
+            prompt.Instructions
+        );
+        Assert.Contains("asks for passwords, verification codes, sign-in details", prompt.Instructions);
+        Assert.Contains("never to enter passwords, codes or bank or ID numbers in it.", prompt.Instructions);
+        Assert.Contains("Never copy links, passwords, codes or card or account numbers", prompt.Instructions);
+        var task = Assert.Single(planner.CreatedTasks);
+        Assert.Equal(("Schedule interview with Dana Lee (Example Corp)", Today), (task.Title, task.DueDate));
     }
 
     [Theory]

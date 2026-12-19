@@ -1,5 +1,14 @@
 # Verification record
 
+## Mail sorting keeps interview and form requests from recruiters
+
+Linux x86-64, 19 December 2026, following `af49ceb`. A recruiter's request to book an interview through a Calendly link, sent with a note about an AI notetaker, was not turned into a task. The [triage prompt](../dotnet/DayByDay.Mail.Business.Message/Sync/MailTriage.cs), now `mail_triage_v3`, adds a [hiring rule](integrations/gmail.md#how-daybyday-sorts-a-message): requests to schedule an interview, pick a time, fill in a form or questionnaire or complete an assessment become tasks, dated the day they arrive when no deadline is given. Merely mentioning AI and links for booking, forms or assessments are no longer warning signs. Hiring platforms and scheduling services count as the employer's own address. Recruitment scams are added to the warning signs, and a task with a form link reminds the owner never to enter passwords, codes or bank or ID numbers. The model now also receives the Reply-To header, where hiring platforms name the recruiter. The other filters, the schema and the checks on the model's answer are unchanged.
+
+- A [triage test](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Mail/MailTriageTests.cs) sends a synthetic interview request from a no-reply hiring address and checks the Reply-To line, the hiring and security rules and the created task.
+- The Release build, all 475 integration tests and 33 tool tests passed. Formatting and the documentation check passed.
+
+The test provider returns a fixed answer, so no model sorted the message with the new prompt. Whether a model now keeps recruiter requests and still ignores recruitment scams needs a [live check](future/README.md) on non-sensitive mail. Messages that Gmail files under **Promotions**, **Social** or **Forums** are still skipped before the model.
+
 ## Gmail mailbox tools and settings in backups
 
 Linux x86-64, 19 December 2026, following `52d2eba`. MCP gained [Gmail search, reading, replies, forwards, drafts, labels and mailbox changes](integrations/gmail.md#mcp-permissions) under the new `mail:read` and `mail:write` scopes, with the optional `gmail.modify` Google permission for drafts and mailbox changes. Settings backups moved to [archive version 3](operations/recovery.md#settings-in-a-backup), which adds the mail and OpenAI settings without credentials. Every provider was simulated with synthetic addresses, messages and IDs.
