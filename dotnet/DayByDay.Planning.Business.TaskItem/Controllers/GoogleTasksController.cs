@@ -2,6 +2,7 @@ using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace DayByDay.Planning.Business.TaskItem.Controllers;
 
@@ -18,6 +19,13 @@ public sealed class GoogleTasksController(IGoogleTasksService service) : Control
         [FromQuery] DateOnly to,
         CancellationToken ct
     ) => service.Occurrences(from, to, ct);
+
+    [HttpGet("{id}")]
+    public Task<GoogleTaskDto> Get(
+        string id,
+        [FromQuery, BindRequired] string listId,
+        CancellationToken ct
+    ) => service.Get(id, listId, ct);
 
     [HttpPost]
     [Produces("application/json")]

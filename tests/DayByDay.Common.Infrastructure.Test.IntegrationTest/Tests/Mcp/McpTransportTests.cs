@@ -457,7 +457,8 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             Guid? interactionId,
             CancellationToken ct,
             bool changesOnly = false,
-            bool includeChanges = false
+            bool includeChanges = false,
+            string? target = null
         ) => Task.FromResult(Entries.ToArray());
     }
 
@@ -479,6 +480,9 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             }
             return new GoogleTaskPageDto(true, [], []);
         }
+
+        public Task<GoogleTaskDto> Get(string id, string listId, CancellationToken ct) =>
+            throw new NotSupportedException();
 
         public Task<GoogleTaskOccurrencePageDto> Occurrences(DateOnly from, DateOnly to, CancellationToken ct)
         {
@@ -523,6 +527,9 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         public List<(string Id, CalendarCompletionRequestDto Request)> Completions { get; } = [];
 
         public Task<CalendarPageDto> List(DateOnly from, DateOnly to, string zone, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<CalendarEventDto> Get(string id, CancellationToken ct) =>
             throw new NotSupportedException();
 
         public Task<string> Create(CalendarCreateRequestDto request, CancellationToken ct) =>

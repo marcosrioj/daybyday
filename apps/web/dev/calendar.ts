@@ -1,4 +1,5 @@
 import type { CalendarRecord, CalendarWrite, Schema } from "../src/shared/types/contracts";
+import type { demoActivity } from "./activity";
 import { eventDefaults } from "../src/domains/planning/calendar";
 import { defaultZone } from "../src/shared/constants/app";
 import { asInstant, dayOf, shift } from "../src/shared/lib/time";
@@ -33,6 +34,7 @@ function examples(today: string) {
   const workshop = {
     seriesId: "studio",
     location: "Studio 4",
+    description: "Workshop agenda\nSketch in charcoal\nReview the results",
     attendeeCount: 6,
     reminderMode: "custom",
     reminders: [{ method: "popup", minutes: 30 }],
@@ -52,7 +54,7 @@ function examples(today: string) {
   ];
 }
 
-export function demoCalendar(today: string) {
+export function demoCalendar(today: string, record?: ReturnType<typeof demoActivity>["record"]) {
   const events = new Map(examples(today).map((entry) => [entry.id, entry]));
   const path = "/api/planning/calendar";
   return async (request: Request) => {
@@ -61,6 +63,11 @@ export function demoCalendar(today: string) {
     const id = decodeURIComponent(eventPath);
     const existing = events.get(id);
     if (request.method === "GET") {
+      if (id) {
+        return existing && !action
+          ? Response.json(existing)
+          : Response.json({ errorCode: "calendar_event_missing" }, { status: 404 });
+      }
       const from = url.searchParams.get("from")!;
       const to = url.searchParams.get("to")!;
       const zone = url.searchParams.get("zone")!;
@@ -79,15 +86,17 @@ export function demoCalendar(today: string) {
       const { etag, completed }: Schema["CalendarCompletionRequestDto"] = await request.json();
       if (etag !== existing.etag) return Response.json({}, { status: 409 });
       events.set(id, { ...existing, completed, etag: JSON.stringify(crypto.randomUUID()) });
+      record?.("event_completion", existing, events.get(id));
       return Response.json(id);
     }
     if (request.method === "DELETE" && existing) {
       if (existing.etag !== request.headers.get("If-Match"))
         return Response.json({}, { status: 409 });
+      record?.("event_delete", existing);
       return Response.json(events.delete(id));
     }
     const draft: CalendarWrite = await request.json();
-    if (existing?.etag !== draft.etag || (!id && events.has(draft.id))) {
+    if ((id && id !== draft.id) || existing?.etag !== draft.etag || (!id && events.has(draft.id))) {
       return Response.json({}, { status: 409 });
     }
     const {
@@ -127,6 +136,7 @@ export function demoCalendar(today: string) {
       recurring: existing?.recurring ?? draft.recurrence !== "none",
       readOnly: false,
     });
+    record?.(existing ? "event_update" : "event_create", existing, events.get(draft.id));
     return Response.json(draft.id);
   };
 }

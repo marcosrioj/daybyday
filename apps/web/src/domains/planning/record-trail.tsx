@@ -1,0 +1,50 @@
+import { Fragment } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useLocale } from "../../providers/preferences";
+import type { Page } from "../../shared/constants/app";
+import { RouteLink } from "../../shared/ui/route-link";
+import { calendarBase, isDay } from "./planning-route";
+import { taskPeriods } from "./outlook";
+
+export function RecordTrail({
+  page,
+  title,
+  base,
+  today,
+}: {
+  page: Page;
+  title: string;
+  base: string[];
+  today: string;
+}) {
+  const { date } = useLocale();
+  const links = [{ label: title, path: [] as string[] }];
+  if (page === "activity") links.push({ label: "Interaction", path: base });
+  if (page === "inbox" || page === "tasks") {
+    const period = taskPeriods([], today).find((p) => p.key === base[0]);
+    if (period) links.push({ label: period.label, path: base });
+  }
+  if (page === "today" && base.length)
+    links.push({ label: isDay(base[1]) ? date(base[1]) : "Upcoming", path: base });
+  if (page === "calendar") {
+    const range = calendarBase(base);
+    if (range.length) {
+      const label = range[0][0].toUpperCase() + range[0].slice(1);
+      links.push({ label: range[1] ? label + " · " + date(range[1]) : label, path: range });
+    }
+    if (base.length > range.length) links.push({ label: "Series", path: base });
+  }
+  return (
+    <>
+      {links.map(({ label, path }, index) => (
+        <Fragment key={index}>
+          <RouteLink back className="record-crumb" page={page} path={path} title={label}>
+            <ChevronLeft aria-hidden />
+            <span>{label}</span>
+          </RouteLink>
+          <ChevronRight aria-hidden />
+        </Fragment>
+      ))}
+    </>
+  );
+}

@@ -6,6 +6,7 @@ using DayByDay.Planning.Business.TaskItem.Commands.CreateGoogleTask;
 using DayByDay.Planning.Business.TaskItem.Commands.DeleteGoogleTask;
 using DayByDay.Planning.Business.TaskItem.Commands.SetGoogleTaskCompletion;
 using DayByDay.Planning.Business.TaskItem.Commands.UpdateGoogleTask;
+using DayByDay.Planning.Business.TaskItem.Queries.GetGoogleTask;
 using DayByDay.Planning.Business.TaskItem.Queries.GetGoogleTaskOccurrences;
 using DayByDay.Planning.Business.TaskItem.Queries.GetGoogleTasks;
 using MediatR;
@@ -18,6 +19,12 @@ public sealed class GoogleTasksService(ISender sender) : IGoogleTasksService
     {
         using var activity = FeatureTelemetry.Start("GoogleTasks.List");
         return await sender.Send(new GetGoogleTasksQuery(), ct);
+    }
+
+    public async Task<GoogleTaskDto> Get(string id, string listId, CancellationToken ct)
+    {
+        using var activity = FeatureTelemetry.Start("GoogleTasks.Get");
+        return await sender.Send(new GetGoogleTaskQuery(id, listId), ct);
     }
 
     public async Task<GoogleTaskOccurrencePageDto> Occurrences(

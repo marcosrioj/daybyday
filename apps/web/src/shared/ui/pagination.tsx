@@ -14,6 +14,7 @@ const defaults = {
   tags: 10,
   activity: 25,
   history: 25,
+  record: 5,
   backups: 10,
 };
 export type ListName = keyof typeof defaults;
@@ -22,7 +23,7 @@ export type ListName = keyof typeof defaults;
 export function usePageSize(name: ListName) {
   const key = "dbd.rows." + name;
   const options =
-    name === "activity" || name === "history"
+    name === "activity" || name === "history" || name === "record"
       ? [5, 10, 25, 50] // Read one extra row within the API limit to detect the next page.
       : name === "schedules"
         ? [5, 10, 20, 25, 50, 100]

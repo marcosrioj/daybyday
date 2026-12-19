@@ -5,15 +5,20 @@ import { Hint } from "../ui/controls";
 export function PageHeader({
   title,
   group,
+  trail,
   detail,
   children,
-}: PropsWithChildren<{ title: string; group: string; detail: string }>) {
+}: PropsWithChildren<{ title: string; group: string; detail: string; trail?: ReactNode }>) {
   return (
     <header className="page-toolbar">
       <div className="toolbar-inner">
         <nav aria-label="Breadcrumb">
-          <span title={group}>{group}</span>
-          <ChevronRight aria-hidden />
+          {trail ?? (
+            <>
+              <span title={group}>{group}</span>
+              <ChevronRight aria-hidden />
+            </>
+          )}
           <h1 title={title} aria-current="page">
             {title}
           </h1>

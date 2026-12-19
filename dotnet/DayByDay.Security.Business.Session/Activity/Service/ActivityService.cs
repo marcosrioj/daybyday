@@ -21,7 +21,8 @@ internal sealed class ActivityService(ISender sender, IHttpContextAccessor http)
         Guid? interactionId,
         CancellationToken ct,
         bool changesOnly = false,
-        bool includeChanges = false
+        bool includeChanges = false,
+        string? target = null
     )
     {
         using var activity = FeatureTelemetry.Start("Activity.List");
@@ -34,7 +35,8 @@ internal sealed class ActivityService(ISender sender, IHttpContextAccessor http)
                 source,
                 interactionId,
                 changesOnly,
-                includeChanges
+                includeChanges,
+                target
             ),
             ct
         );

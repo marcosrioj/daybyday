@@ -11,7 +11,7 @@ export function createDemo(today: string) {
     { id: "reading", title: "Reading" },
   ];
   const sample: TaskRecord = {
-    id: crypto.randomUUID(),
+    id: "weekend",
     listId: lists[0].id,
     etag: '"first"',
     title: "Plan the weekend",
@@ -32,6 +32,7 @@ export function createDemo(today: string) {
       ...sample,
       id: "supplies",
       title: "Pick up drawing supplies",
+      description: "Bring charcoal, a kneaded eraser and a pad of sketch paper for the studio.",
       dueDate: shift(today, -1),
       deadline: today,
     },
@@ -109,8 +110,8 @@ export function createDemo(today: string) {
       ];
     });
   }
-  const calendar = demoCalendar(today);
-  const activity = demoActivity(today);
+  const activity = demoActivity(today, true);
+  const calendar = demoCalendar(today, activity.record);
   const questions = demoQuestions(today);
   const session: Session = {
     connected: true,
@@ -179,14 +180,28 @@ export function createDemo(today: string) {
         completedUtc: completed ? now : null,
         etag: JSON.stringify(crypto.randomUUID()),
       });
+      activity.record(
+        checkNext ? "task_complete_day" : "task_completion",
+        task,
+        records.get(task.id),
+      );
       return Response.json(task.id);
     }
     const task = path.match(/^\/api\/planning\/google-tasks\/([^/]+)$/);
+    if (task && request.method === "GET") {
+      const listId = url.searchParams.get("listId");
+      const record = records.get(decodeURIComponent(task[1]));
+      if (!record || record.listId !== (listId === "@default" ? lists[0].id : listId)) {
+        return Response.json({ errorCode: "google_task_missing" }, { status: 404 });
+      }
+      return Response.json({ ...record, listId });
+    }
     if ((request.method === "POST" && path === tasks) || (request.method === "PUT" && task)) {
       const draft = await request.json();
       const id = task?.[1] ?? crypto.randomUUID();
       if (task && records.get(id)?.etag !== draft.etag) return Response.json({}, { status: 409 });
       const record = records.get(id);
+      if (record && record.listId !== draft.listId) return Response.json({}, { status: 409 });
       if (record?.readOnly) return Response.json({}, { status: 403 });
       const { clearDeadline, ...changes } = draft;
       const now = new Date().toISOString();
@@ -200,6 +215,7 @@ export function createDemo(today: string) {
         updatedUtc: now,
         completedUtc: draft.completed ? (record?.completedUtc ?? now) : null,
       });
+      activity.record(record ? "task_update" : "task_create", record, records.get(id));
       return Response.json(id);
     }
     if (task && request.method === "DELETE") {
@@ -215,6 +231,7 @@ export function createDemo(today: string) {
       for (const child of records.values()) {
         if (child.parentId === record.id) records.delete(child.id);
       }
+      activity.record("task_delete", record);
       return Response.json(records.delete(task[1]));
     }
     // Unsupported actions never fall back to a running host.

@@ -65,6 +65,25 @@ internal sealed class GoogleCalendar(
         throw Limit();
     }
 
+    public async Task<CalendarEventDto> Get(string id, CancellationToken ct)
+    {
+        CheckId(id);
+        ct.ThrowIfCancellationRequested();
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{Events}/{id}?fields={Fields}");
+        using var response = await Send(request, await RequireAccess(ct), ct);
+        var item = await Read<GoogleEvent>(response, ct);
+        if (item.Id != id)
+        {
+            throw Unavailable();
+        }
+        if (item.Status == "cancelled")
+        {
+            throw new ApiErrorException("calendar_event_missing", 404);
+        }
+        // Only the owner's primary calendar is queried. The same per-event rules protect series and guests.
+        return item.ToEvent(writable: true);
+    }
+
     private static string ListUrl(DateOnly from, DateOnly to, string zone)
     {
         if (
@@ -113,7 +132,12 @@ internal sealed class GoogleCalendar(
         {
             Content = JsonContent.Create(body),
         };
-        return await Save(request, token, draft.Id, ct);
+        var id = await Save(request, token, draft.Id, ct);
+        if (log != null)
+        {
+            await log.Record("event_create", $"primary event={id}");
+        }
+        return id;
     }
 
     public async Task<string> Update(string id, CalendarUpdateRequestDto draft, CancellationToken ct)
@@ -197,12 +221,22 @@ internal sealed class GoogleCalendar(
         return true;
     }
 
-    private static EntityTagHeaderValue CheckTarget(string id, string etag)
+    private static void CheckId(string id)
     {
         if (
             id is not { Length: > 0 and <= 1200 }
             || id.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-'))
-            || etag is not { Length: > 2 and <= 512 }
+        )
+        {
+            throw new ApiErrorException("invalid_calendar_event");
+        }
+    }
+
+    private static EntityTagHeaderValue CheckTarget(string id, string etag)
+    {
+        CheckId(id);
+        if (
+            etag is not { Length: > 2 and <= 512 }
             || !EntityTagHeaderValue.TryParse(etag, out var tag)
             || tag.IsWeak
             || tag.Tag == "*"

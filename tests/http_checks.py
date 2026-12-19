@@ -101,6 +101,11 @@ for route in (
     "openapi/v1.json",
 ):
     request(route)
+request("planning/calendar/sample", 503)
+request("planning/google-tasks/sample?listId=personal", 422)
+request("planning/google-tasks/sample", 400)
+request("activity", 422, **{"DayByDay-Target": ""})
+request("activity", 422, **{"DayByDay-Target": "x" * 2049})
 for path in ("automation/routines", "automation/runs"):
     request(path, 404)
 for target, incomplete in (
@@ -156,6 +161,8 @@ history = invoke("activity_list", {"interactionId": interaction})
 assert "Confirmed the account is disconnected." in json.dumps(history)
 endpoint = "activity?interactionId=" + interaction
 bearer = {"Authorization": "Bearer " + key}
+request("planning/calendar/sample", 401, **bearer)
+request("planning/google-tasks/sample?listId=personal", 401, **bearer)
 request("activity", 403, {"interactionId": interaction, "detail": "No CSRF."})
 request("activity", 200, {"interactionId": interaction, "detail": "Validated from API."}, **bearer)
 request("activity", 200, {"interactionId": interaction, "detail": "Validated from web."}, **local)
@@ -169,4 +176,36 @@ assert request("mcp-access?expectedKeyId=" + access_id, method="DELETE", **local
 request("mcp", 401, {}, **bearer)
 request("activity", 401, **bearer)
 assert not request("mcp-access")["enabled"]
+# Disconnected provider attempts give the disposable host real task and event targets.
+key = request("mcp-access", 200, {"scopes": ["planning:write"], "expectedKeyId": None}, **local)
+access_id = request("mcp-access")["keyId"]
+record = uuid.uuid4().hex
+completion = {"etag": '"sample"', "completed": True}
+detail = "Check the disconnected account."
+for list_id in ("personal", "personal2"):
+    result = invoke(
+        "task_completion",
+        {
+            "id": record,
+            "completion": {**completion, "listId": list_id, "dueDate": None},
+            "detail": detail,
+        },
+    )
+    assert result["isError"]
+event = invoke("event_completion", {"id": record, "completion": completion, "detail": detail})
+assert event["isError"]
+assert request("mcp-access?expectedKeyId=" + access_id, method="DELETE", **local)
+scope = {"DayByDay-Target": f"list=personal task={record}"}
+(task,) = request("activity", **scope)
+assert task["target"] == scope["DayByDay-Target"] and task["action"] == "task_completion"
+note_id = request("activity", 200, {"interactionId": task["id"], "detail": detail}, **local)
+(note,) = request("activity?limit=1", **scope)
+assert note["id"] == note_id and note["interactionId"] == task["id"]
+assert request("activity?source=web", **scope) == [note]
+assert request("activity?limit=1&offset=1", **scope) == [task]
+assert not request("activity?offset=2", **scope)
+assert not request("activity?changesOnly=true", **scope)
+assert not request("activity?interactionId=" + event["_meta"]["interactionId"], **scope)
+(event_row,) = request("activity", **{"DayByDay-Target": f"primary event={record}"})
+assert event_row["id"] == event["_meta"]["interactionId"]
 print("Direct local access, CSRF, scoped MCP, key revocation and persistent activity passed.")

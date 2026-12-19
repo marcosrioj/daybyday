@@ -20,11 +20,23 @@ internal sealed class GetActivityQueryHandler(SecurityDbContext db)
             || query.Action is { Length: 0 or > 64 }
             || query.Action?.Contains('\0') == true
             || query.InteractionId == Guid.Empty
+            || query.Target is { Length: 0 or > 2048 }
+            || query.Target?.Any(char.IsControl) == true
         )
         {
             throw new ApiErrorException("invalid_activity_filter");
         }
         var rows = db.Activity.AsNoTracking();
+        if (query.Target is { } target)
+        {
+            // Appended details store the interaction UUID as their target. Resolve their parent
+            // independently of source and status filters, before paging the matching entries.
+            rows = rows.Where(row =>
+                row.InteractionId == null
+                    ? row.Target == target
+                    : db.Activity.Any(parent => parent.Id == row.InteractionId && parent.Target == target)
+            );
+        }
         if (query.Source != null)
         {
             rows = rows.Where(row => row.Source == query.Source);

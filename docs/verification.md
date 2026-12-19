@@ -1,5 +1,14 @@
 # Verification record
 
+## Task and event details, related activity and workspace width
+
+Linux x86-64, 18 December 2026, following `c782fb5`. The [record checks](../apps/web/tests/record-details.spec.ts) used synthetic data. They cover lookup outside the current period, same-ID tasks in different lists, linked notes, a deleted item, independent retries and returning to a filtered list with the original control focused. The [visual examples](frontend/visual.md) include desktop, tablet and phone layouts.
+
+- Locked Release build, 349 application tests and 33 CLI tests passed. OpenAPI and web types were regenerated. The Security and Knowledge models matched their migrations.
+- A disposable PostgreSQL 19 and HTTPS drill passed installation, upgrade, grants and filtered activity checks. The test host blocks Unix sockets, so the drill used temporary loopback authentication. The 18 operations tests and 13 setup tests passed. No installed workspace was changed.
+- Web lint, Canadian English, type checking, 79 unit tests and the production build passed. Vite still reports a main JavaScript chunk over 500 kB. All 228 browser cases passed in Chromium, Firefox and WebKit. The [layout checks](../apps/web/tests/workspace-widths.spec.ts) cover widths from 320 to 2560 px.
+- Real Google accounts, physical devices and screen readers were outside this run. The browser tests used simulated Google responses.
+
 ## Simplified workspace and list navigation
 
 Linux x86-64, 18 December 2026, following `09f8c3e`. Checks used synthetic records and simulated Google responses. The [upgrade path](backend/tools/migration-tool.md#upgrade-and-recovery-guarantees) preserves retired records outside runtime access. Older entries describe their respective releases.

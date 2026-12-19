@@ -499,7 +499,30 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["CalendarEventDto"];
+            "application/json": components["schemas"]["CalendarEventDto"];
+            "text/json": components["schemas"]["CalendarEventDto"];
+          };
+        };
+      };
+    };
     put: {
       parameters: {
         query?: never;
@@ -712,7 +735,32 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    get: {
+      parameters: {
+        query: {
+          listId: string;
+        };
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["GoogleTaskDto"];
+            "application/json": components["schemas"]["GoogleTaskDto"];
+            "text/json": components["schemas"]["GoogleTaskDto"];
+          };
+        };
+      };
+    };
     put: {
       parameters: {
         query?: never;
@@ -1011,7 +1059,9 @@ export interface paths {
           interactionId?: string;
           changesOnly?: boolean;
         };
-        header?: never;
+        header?: {
+          "DayByDay-Target"?: string;
+        };
         path?: never;
         cookie?: never;
       };

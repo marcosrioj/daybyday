@@ -14,7 +14,7 @@
 .shell {
   --sidebar-width: var(--portal-sidebar-width);
   --selection-top: calc(var(--portal-control-height) + 26px);
-  --gutter: clamp(32px, 4vw, 64px);
+  --gutter: clamp(12px, 2vw, 32px);
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
@@ -34,8 +34,6 @@
 .workspace-content,
 .toolbar-inner {
   min-width: 0;
-  max-width: var(--portal-page-max-width);
-  margin-inline: auto;
   padding-inline: var(--gutter);
 }
 .workspace-content {
@@ -371,7 +369,7 @@ button.brand:enabled:hover {
   top: 0;
   z-index: 10;
   border-bottom: 1px solid var(--line);
-  padding-block: 28px 18px;
+  padding-block: 16px;
   background: color-mix(in oklab, var(--canvas) 88%, transparent);
   backdrop-filter: blur(12px);
   transition: padding 200ms;
@@ -549,9 +547,6 @@ button.brand:enabled:hover {
   }
 }
 @media (max-width: 1023px) {
-  .shell {
-    --gutter: 16px;
-  }
   .command-search kbd {
     display: none;
   }
@@ -590,10 +585,5 @@ button.brand:enabled:hover {
   }
   .command-search span {
     display: none;
-  }
-}
-@media (max-width: 380px) {
-  .shell {
-    --gutter: 12px;
   }
 }

@@ -84,7 +84,11 @@ export async function fixtures(context: BrowserContext, connected = true, config
     if (path === "/api/activity" || path.startsWith("/api/questions")) {
       const handler = path === "/api/activity" ? activity : questions;
       const response = await handler(
-        new Request(req.url(), { method: req.method(), body: req.postData() }),
+        new Request(req.url(), {
+          method: req.method(),
+          headers: req.headers(),
+          body: req.postData(),
+        }),
       );
       return route.fulfill({ status: response.status, json: await response.json() });
     }

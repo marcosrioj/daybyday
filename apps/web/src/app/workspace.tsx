@@ -1,4 +1,12 @@
-import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from "react";
+import {
+  Activity as PreservedView,
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  lazy,
+  Suspense,
+} from "react";
 import { useIsFetching } from "@tanstack/react-query";
 import { ArrowRight, CalendarDays } from "lucide-react";
 import { Temporal } from "@js-temporal/polyfill";
@@ -10,6 +18,8 @@ import { Dialog } from "../shared/ui/controls";
 import { ThemePicker } from "../shared/ui/theme-picker";
 import { PageHeader } from "../shared/layout/page-layouts";
 
+import { RecordTrail } from "../domains/planning/record-trail";
+import { recordRoute } from "../domains/planning/record-route";
 import { editorPath, planningRoute } from "../domains/planning/planning-route";
 import { parseRoute, useRoute, visit } from "../shared/lib/route";
 import type { PlanningTarget } from "../domains/planning/outlook";
@@ -48,6 +58,7 @@ const CalendarView = lazy(() =>
 );
 const TaskOccurrences = lazy(() => import("../domains/planning/task-occurrences"));
 const WorkspaceSearch = lazy(() => import("./workspace-search"));
+const RecordDetails = lazy(() => import("../domains/planning/record-details"));
 const Editor = lazy(() =>
   import("../domains/planning/routed-editor").then((mod) => ({ default: mod.RoutedEditor })),
 );
@@ -85,6 +96,13 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
   const { zone, date } = useLocale();
   const { page, path, navigate } = useRoute();
   const { base, editor } = planningRoute(page, path);
+  const record = recordRoute(page, path);
+  const heading = record
+    ? record.ref.kind === "task"
+      ? "Task details"
+      : "Event details"
+    : screens[page].title;
+  const returnPoint = useRef<{ link: HTMLElement; area: number; document: number } | null>(null);
   const snapshot = useRef<{ key: string; item: Entry } | null>(null);
   const modal = path.at(-2) === "overlay" ? path.at(-1) : null;
   const closeModal = () => navigate(path.slice(0, -2), true);
@@ -135,17 +153,38 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
 
   // Reset the scroll position for page navigation, preserving it for editors and overlays.
   const section = page === "calendar" ? JSON.stringify(base) : page === "settings" ? path[0] : "";
-  const lastView = useRef<{ page: Page; section: string } | null>(null);
+  const lastView = useRef<{ page: Page; section: string; target?: string } | null>(null);
   useLayoutEffect(() => {
     const last = lastView.current;
-    if (page !== last?.page) document.title = screens[page].title + " | DayByDay";
-    if (focusOnNavigation.current || page !== last?.page || section !== last.section) {
-      scrollToTop(main.current);
-      lastView.current = { page, section };
-    }
-    if (!focusOnNavigation.current) return;
+    const target = record?.target;
+    if (
+      !focusOnNavigation.current &&
+      page === last?.page &&
+      section === last.section &&
+      target === last.target
+    )
+      return;
+    document.title = heading + " | DayByDay";
+    lastView.current = { page, section, target };
+    const point = returnPoint.current;
+    const restore =
+      !focusOnNavigation.current &&
+      last?.target &&
+      !target &&
+      page === last.page &&
+      section === last.section;
     focusOnNavigation.current = false;
-    main.current?.focus({ preventScroll: true });
+    if (!target) returnPoint.current = null;
+    if (restore && point) {
+      main.current?.scrollTo(0, point.area);
+      window.scrollTo(0, point.document);
+      if (point.link.isConnected) point.link.focus({ preventScroll: true });
+      else if (!document.querySelector("dialog[open]"))
+        main.current?.focus({ preventScroll: true });
+      return;
+    }
+    scrollToTop(main.current);
+    if (last || target) main.current?.focus({ preventScroll: true });
   });
 
   useEffect(() => {
@@ -255,35 +294,72 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
         tabIndex={-1}
         ref={main}
         className="workspace"
+        onClickCapture={(event) => {
+          const link =
+            event.target instanceof Element && event.target.closest<HTMLElement>("a.record-link");
+          if (!record && link && !event.ctrlKey && !event.metaKey && !event.shiftKey)
+            returnPoint.current = {
+              link,
+              area: event.currentTarget.scrollTop,
+              document: window.scrollY,
+            };
+        }}
         onScroll={(event) => {
           const area = event.currentTarget;
-          // Keep the gap wider than the toolbar’s 30px height change so short pages stay still.
+          // Keep the gap wider than the toolbar’s height change so short pages stay still.
           if (area.scrollTop > 48) area.dataset.scrolled = "true";
           if (area.scrollTop <= 8) delete area.dataset.scrolled;
         }}
       >
         <LoadingBar />
-        <PageHeader {...screens[page]}>
+        <PageHeader
+          {...screens[page]}
+          title={heading}
+          trail={
+            record && (
+              <RecordTrail
+                page={page}
+                title={screens[page].title}
+                base={record.base}
+                today={today}
+              />
+            )
+          }
+          detail={
+            record
+              ? "Review this " +
+                record.ref.kind +
+                " and its local activity. Use the breadcrumb to return to your previous view."
+              : screens[page].detail
+          }
+        >
           <ToolbarActions {...tools} />
         </PageHeader>
         <div className="workspace-content">
-          {page === "settings" && (
-            <div className="appearance">
-              <ThemePicker />
-            </div>
-          )}
-          {page === "today" && (
-            <div className="day-toolbar">
-              <p>
-                <CalendarDays aria-hidden /> <time dateTime={today}>{date(today, true)}</time>{" "}
-                <span>{zone}</span>
-              </p>
-              <div className="actions">
-                <TodayActions {...planning} />
+          <PreservedView mode={record ? "hidden" : "visible"}>
+            {page === "settings" && (
+              <div className="appearance">
+                <ThemePicker />
               </div>
-            </div>
+            )}
+            {page === "today" && (
+              <div className="day-toolbar">
+                <p>
+                  <CalendarDays aria-hidden /> <time dateTime={today}>{date(today, true)}</time>{" "}
+                  <span>{zone}</span>
+                </p>
+                <div className="actions">
+                  <TodayActions {...planning} />
+                </div>
+              </div>
+            )}
+            <Suspense fallback={<p role="status">Loading…</p>}>{content()}</Suspense>
+          </PreservedView>
+          {record && (
+            <Suspense fallback={<p role="status">Loading details…</p>}>
+              <RecordDetails key={record.target} route={record} {...planning} />
+            </Suspense>
           )}
-          <Suspense fallback={<p role="status">Loading…</p>}>{content()}</Suspense>
         </div>
       </main>
       {modal === "alerts" && (

@@ -73,6 +73,118 @@ public sealed class GoogleCalendarTests
         Assert.Empty(page.Events);
         var error = await Assert.ThrowsAsync<ApiErrorException>(() => calendar.Create(Draft, default));
         Assert.Equal("google_reconnect", error.Message);
+        var detail = await Assert.ThrowsAsync<ApiErrorException>(() => calendar.Get(Id, default));
+        Assert.Equal("google_reconnect", detail.Message);
+        Assert.Equal(0, http.Calls);
+    }
+
+    [Fact]
+    public async Task DetailReadsTheExactMovedOccurrenceWithoutAWindowOrWrite()
+    {
+        using var http = new Transport(request =>
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Equal(
+                $"/calendar/v3/calendars/primary/events/{Instance}",
+                request.RequestUri!.AbsolutePath
+            );
+            var query = QueryHelpers.ParseQuery(request.RequestUri.Query);
+            Assert.Single(query);
+            var fields = query["fields"].ToString();
+            Assert.Contains("attendees(responseStatus)", fields);
+            Assert.Contains("originalStartTime", fields);
+            Assert.Contains("extendedProperties/private", fields);
+            return Reply(
+                new
+                {
+                    id = Instance,
+                    etag = Etag,
+                    status = "confirmed",
+                    recurringEventId = Id,
+                    originalStartTime = new { dateTime = "2026-03-08T09:00:00-07:00" },
+                    start = new { dateTime = "2027-01-09T09:00:00-08:00", timeZone = Zone },
+                    end = new { dateTime = "2027-01-09T10:00:00-08:00" },
+                    organizer = new { self = true },
+                    extendedProperties = new { @private = new { dayByDayCompleted = Instance } },
+                    htmlLink = "https://calendar.google.com/calendar/event?eid=fixture",
+                }
+            );
+        });
+        await using var services = Services(http);
+        var item = await services.GetRequiredService<ICalendarService>().Get(Instance, default);
+        Assert.Equal(Instance, item.Id);
+        Assert.Equal(Id, item.SeriesId);
+        Assert.Equal(new DateTimeOffset(2027, 1, 9, 17, 0, 0, TimeSpan.Zero), item.StartUtc);
+        Assert.Equal("https://calendar.google.com/calendar/event?eid=fixture", item.WebLink);
+        Assert.True(item.Completed);
+        Assert.False(item.ReadOnly);
+        Assert.Equal(1, http.Calls);
+        Assert.Empty(http.Log.Entries);
+    }
+
+    [Fact]
+    public async Task DetailKeepsTheSeriesMasterReadOnly()
+    {
+        using var http = new Transport(_ =>
+            Reply(
+                new
+                {
+                    id = Id,
+                    etag = Etag,
+                    recurrence = new[] { "RRULE:FREQ=WEEKLY" },
+                    start = new { date = "2026-03-08" },
+                    end = new { date = "2026-03-09" },
+                    organizer = new { self = true },
+                }
+            )
+        );
+        await using var services = Services(http);
+        var item = await services.GetRequiredService<ICalendarService>().Get(Id, default);
+        Assert.True(item.Recurring);
+        Assert.True(item.ReadOnly);
+    }
+
+    [Theory]
+    [InlineData("cancelled", Id, 404, "calendar_event_missing")]
+    [InlineData("confirmed", Instance, 502, "google_calendar_unavailable")]
+    public async Task DetailRejectsCancelledAndMismatchedEvents(
+        string status,
+        string id,
+        int expectedStatus,
+        string expectedError
+    )
+    {
+        using var http = new Transport(_ =>
+            Reply(
+                new
+                {
+                    id,
+                    status,
+                    etag = Etag,
+                    start = new { date = "2026-03-08" },
+                    end = new { date = "2026-03-09" },
+                    organizer = new { self = true },
+                }
+            )
+        );
+        await using var services = Services(http);
+        var calendar = services.GetRequiredService<ICalendarService>();
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() => calendar.Get(Id, default));
+        Assert.Equal(expectedError, error.Message);
+        Assert.Equal(expectedStatus, error.Status);
+    }
+
+    [Fact]
+    public async Task DetailRejectsInvalidIdsAndHonoursCancellationBeforeSending()
+    {
+        using var http = new Transport(_ => throw new InvalidOperationException());
+        await using var services = Services(http);
+        var calendar = services.GetRequiredService<ICalendarService>();
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() => calendar.Get("../other", default));
+        Assert.Equal("invalid_calendar_event", error.Message);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            calendar.Get(Id, new CancellationToken(canceled: true))
+        );
         Assert.Equal(0, http.Calls);
     }
 
@@ -251,14 +363,19 @@ public sealed class GoogleCalendarTests
         Assert.Equal(Id, await calendar.Create(Draft with { Recurrence = "weekly" }, default));
         Assert.Equal(Instance, await calendar.Update(Instance, edit, default));
         Assert.True(await calendar.Delete(Instance, Etag, default));
-        Assert.Equal(["event_update", "event_delete"], http.Log.Entries.Select(entry => entry.Action));
-        var changed = http.Log.Entries[0];
+        Assert.Equal(
+            ["event_create", "event_update", "event_delete"],
+            http.Log.Entries.Select(entry => entry.Action)
+        );
+        Assert.Equal($"primary event={Id}", http.Log.Entries[0].Target);
+        Assert.Empty(http.Log.Entries[0].Changes);
+        var changed = http.Log.Entries[1];
         Assert.Equal($"primary event={Instance}", changed.Target);
         Assert.Contains(new FieldChange("Start date", "2026-03-08", null), changed.Changes);
         Assert.Contains(new FieldChange("Start time", null, "2026-03-08 16:00:00 UTC"), changed.Changes);
         Assert.Contains(new FieldChange("Title", "Appointment", "Updated"), changed.Changes);
         Assert.DoesNotContain(changed.Changes, change => change.Field is "Location" or "Reminders");
-        var deleted = http.Log.Entries[1].Changes;
+        var deleted = http.Log.Entries[2].Changes;
         Assert.Contains(new FieldChange("Title", "Appointment", null), deleted);
         Assert.Contains(new FieldChange("Reminders", "Email 30 min before", null), deleted);
         Assert.Contains(new FieldChange("Location", "Lobby", null), deleted);

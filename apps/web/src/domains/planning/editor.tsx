@@ -1,3 +1,4 @@
+import { RecordLink } from "./record-link";
 import { useState, type FormEvent } from "react";
 import { CalendarPlus } from "lucide-react";
 import { Dialog, ContextHint } from "../../shared/ui/controls";
@@ -109,6 +110,9 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
       <form className="stack planning-editor portal-form" onSubmit={save} autoComplete="off">
         <div className="between">
           <EditorMode detailed={detailed} change={setDetailed} />
+          {item.id && !detailsChanged && completed === item.completed && !busy && !deleting && (
+            <RecordLink item={item} editor />
+          )}
           {item.id && (
             <ProviderLink href={item.webLink || "https://tasks.google.com/"}>
               Open Google Tasks

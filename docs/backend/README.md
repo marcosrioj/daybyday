@@ -14,12 +14,35 @@ The [host](../../dotnet/DayByDay.Api.Host/Program.cs) serves the local browser a
 | `DELETE /api/mcp-access?expectedKeyId=…`                          | Revoke the key after checking its identifier.                                                                                    |
 | `/api/questions`, `/api/questions/{id}` and `/api/questions/tags` | [Questions API](../business/questions.md#use-the-local-rest-api) for versioned edits, bounded search, exact tags and tag counts. |
 | `GET /api/activity` and `POST /api/activity`                      | Read bounded history and append a linked detail. See [activity API examples](../integrations/mcp.md#activity-history).           |
-| `/api/planning/google-tasks` and `/api/planning/calendar`         | List, create, update or delete Google records. Review [limits](../integrations/google-calendar.md).                              |
+| `/api/planning/google-tasks` and `/api/planning/calendar`         | Read, create, update or delete Google records. Review [limits](../integrations/google-calendar.md).                              |
 | `POST /api/mcp`                                                   | Streamable HTTP with a Bearer token. Discovery and execution have independent scope checks.                                      |
 
 Use the exact local HTTPS authority. The [public MCP URL](../integrations/cloudflare-tunnel.md) is the bare HTTPS hostname. The private Docker listener maps an incoming root POST to the same authenticated MCP handler. For local browser writes, keep the anti-forgery cookie returned by `GET /api/session`, send the matching `X-CSRF` header and supply the local origin. A local program may alternatively send a scoped Bearer header to the activity or questions API without cookies or Origin. No other REST route accepts this credential. Only MCP is accepted through [the connector](../integrations/cloudflare-tunnel.md).
 
 Caller errors use stable codes. On conflict, refresh the record or key state before trying again. After an uncertain remote write check the original record at Google. Keep provider errors, keys and raw requests out of diagnostics. See [conventions](patterns.md) for additions.
+
+## Read a record and its history
+
+The local browser can fetch one Google record without loading its list or searching a calendar date range. Both reads return the same fields and edit restrictions as a list entry. They require the owner's Google connection. A machine Bearer token cannot access these routes.
+
+- `GET /api/planning/google-tasks/task42?listId=personal` returns a [Google task](../../dotnet/DayByDay.Models.Planning/Dtos/GoogleTask/GoogleTaskDto.cs). Use the original list ID and a regular task ID. A schedule-only date has no writable task ID.
+- `GET /api/planning/calendar/workshop_20261218T180000Z` returns a [primary calendar event](../../dotnet/DayByDay.Models.Planning/Dtos/Calendar/CalendarEventDto.cs). An occurrence has its own ID. A whole series is read-only.
+
+A deleted or missing record returns 404. A disconnected account returns `google_tasks_disconnected` for tasks or `google_reconnect` for events. Local history remains available independently. For example, use either request below with the matching ID.
+
+```http
+GET /api/activity?offset=0&limit=10 HTTP/1.1
+Host: localhost:7443
+DayByDay-Target: list=personal task=task42
+
+GET /api/activity?offset=0&limit=10 HTTP/1.1
+Host: localhost:7443
+DayByDay-Target: primary event=workshop_20261218T180000Z
+```
+
+The [query](../../dotnet/DayByDay.Security.Business.Session/Activity/Queries/GetActivity/GetActivityQueryHandler.cs) matches the target exactly, including case, before pagination. It also includes notes whose original interaction has that target. Source, status and other filters apply to each returned row. The optional header keeps target text out of the activity request URL. Omit it to search all activity. An empty header or one longer than 2,048 characters returns 422. The [MCP tool](../integrations/mcp.md#activity-history) retains its existing filters and permissions.
+
+Use concrete list IDs for consistent history. An earlier entry that used the `@default` alias remains associated with that alias. An entry without a usable ID cannot be linked by title. Confirmed browser creations now record the action and target without copying task or event fields. A successful MCP creation retains one interaction. No historical records are rewritten.
 
 ## Activity changes
 

@@ -5,10 +5,15 @@
 .list-results > .sr-only + .list-toolbar {
   margin-top: 0;
 }
+.list-refine {
+  display: flex;
+  gap: var(--section-gap);
+}
 .list-refine > h2 {
+  align-self: start;
+  min-height: var(--portal-control-height);
   font-size: 1.1rem;
 }
-
 .list-field > span,
 .list-filter-fields .form-field label,
 .result-summary dt,
@@ -17,13 +22,14 @@
   font: 720 0.82rem/1.45 var(--body);
   color: var(--muted);
 }
-.list-refine > * + * {
-  margin-top: 12px;
-}
-.list-filters {
+.list-refine .list-filters {
   position: relative;
-  flex: 1 1 100%;
   min-width: 0;
+  margin-top: 0;
+  flex: 1;
+}
+.list-search input {
+  text-overflow: ellipsis;
 }
 .filter-loading {
   position: absolute;
@@ -166,9 +172,12 @@
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
+.list-results > * + * {
+  margin-top: 12px;
+}
 .list-results .results {
   display: grid;
-  gap: 16px;
+  gap: 12px;
   grid-template-columns: minmax(0, 1fr);
 }
 .results > .row + .list-pagination {
@@ -276,18 +285,18 @@ button.list-row {
   .list-table > ul > li + li {
     margin-top: 12px;
   }
-  .list-cell {
-    padding: 4px;
+  .list-table {
+    container: list-cards / inline-size;
   }
   .cell-label {
     display: block;
-    margin-bottom: 6px;
+    margin-bottom: 3px;
   }
   .list-cell:first-child,
   .list-actions {
     grid-column: 1/-1;
     margin: -10px -10px 2px;
-    padding: 14px;
+    padding: 10px;
     border-radius: 8px 8px 0 0;
     border: 0;
     border-bottom: 1px solid var(--line);
@@ -309,15 +318,62 @@ button.list-row {
     background: var(--selected);
   }
 }
-@media (min-width: 640px) and (max-width: 1279px) {
-  .list-row,
-  button.list-row {
+/* Use available card width, including when the tag directory is beside the list. */
+@container list-cards (min-width: 16rem) {
+  .task-table .list-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+  .activity-table .list-row {
+    grid-template-columns: 3.25rem minmax(0, 1fr) 6rem;
+  }
+  .activity-table .list-cell:last-child {
+    grid-column: 1/-1;
+  }
+  .questions-table .list-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+@container list-cards (min-width: 39rem) {
+  .task-table .list-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 16rem);
+  }
+  .task-table .list-actions {
+    grid-column: auto;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: none;
+  }
+  .activity-table .list-row {
+    grid-template-columns: 4rem 10rem 6rem minmax(0, 1fr);
+  }
+  .activity-table .list-cell:last-child {
+    grid-column: auto;
+  }
+}
 @media (max-width: 639px) {
-  .list-filter-actions {
+  .list-refine > h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .list-search > :first-child {
+    flex-basis: 10rem;
+  }
+  .list-filter-actions:has(> :nth-child(2)) {
     width: 100%;
+  }
+  .list-toolbar {
+    padding: 8px;
+  }
+  .list-toolbar > .actions {
+    gap: 6px;
+  }
+  .list-toolbar .actions button:not(.icon) {
+    padding-inline: 8px;
   }
   .list-filter-actions button {
     flex: 1 1 auto;
@@ -326,7 +382,7 @@ button.list-row {
 }
 @media (min-width: 1280px) {
   .task-table {
-    --columns: minmax(0, 2fr) minmax(0, 1fr) repeat(2, minmax(0, 1fr)) 13rem;
+    --columns: minmax(0, 2fr) minmax(0, 1fr) repeat(2, minmax(0, 1fr)) 16rem;
   }
   .questions-table {
     --columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
@@ -346,11 +402,10 @@ button.list-row {
     grid-template-columns: var(--columns);
     align-items: start;
     gap: 16px;
-    padding: 18px 16px;
+    padding: 12px 16px;
   }
   .list-head {
     background: var(--soft);
-    padding-block: 12px;
     border-radius: 8px 8px 0 0;
   }
   .list-table > ul > li {

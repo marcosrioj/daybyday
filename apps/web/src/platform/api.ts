@@ -208,17 +208,21 @@ export function client(
     path: string,
     filters: ActivityFilters | QuestionFilters,
     signal: AbortSignal,
+    target?: string,
   ) {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(filters)) {
       if (key === "changesOnly" && !value) continue;
       if (value !== undefined && value !== "") params.set(key, String(value));
     }
-    return send<T>(
+    return transfer(
       path + "?" + params,
-      undefined,
-      "GET",
-      AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      {
+        method: "GET",
+        signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+        headers: target ? { "DayByDay-Target": target } : undefined,
+      },
+      readJson<T>,
     );
   }
   return {
@@ -277,9 +281,23 @@ export function client(
         undefined,
         "DELETE",
       ),
-    activity: (filters: ActivityFilters, signal: AbortSignal) =>
-      filtered<Activity[]>("activity", filters, signal),
+    activity: ({ target, ...filters }: ActivityFilters, signal: AbortSignal) =>
+      filtered<Activity[]>("activity", filters, signal, target),
     appendActivity: (data: ActivityAppend) => send<string>("activity", data),
+    task: (listId: string, id: string, signal: AbortSignal) =>
+      send<Schema["GoogleTaskDto"]>(
+        "planning/google-tasks/" + encodeURIComponent(id) + "?" + new URLSearchParams({ listId }),
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+      ),
+    event: (id: string, signal: AbortSignal) =>
+      send<Schema["CalendarEventDto"]>(
+        "planning/calendar/" + encodeURIComponent(id),
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+      ),
     tasks: (signal: AbortSignal) =>
       send<TaskPage>(
         "planning/google-tasks",

@@ -9,6 +9,8 @@ namespace DayByDay.Security.Business.Session.Activity.Controllers;
 [Route("api/activity")]
 public sealed class ActivityController(IActivityService service) : ControllerBase
 {
+    private const string TargetHeader = "DayByDay-Target";
+
     [HttpGet]
     public Task<ActivityDto[]> List(
         CancellationToken ct,
@@ -18,7 +20,8 @@ public sealed class ActivityController(IActivityService service) : ControllerBas
         [FromQuery] string? action = null,
         [FromQuery] string? source = null,
         [FromQuery] Guid? interactionId = null,
-        [FromQuery] bool changesOnly = false
+        [FromQuery] bool changesOnly = false,
+        [FromHeader(Name = TargetHeader)] string? target = null
     ) =>
         service.List(
             offset,
@@ -29,7 +32,9 @@ public sealed class ActivityController(IActivityService service) : ControllerBas
             interactionId,
             ct,
             changesOnly,
-            includeChanges: interactionId.HasValue && !Request.Headers.ContainsKey("Authorization")
+            includeChanges: interactionId.HasValue && !Request.Headers.ContainsKey("Authorization"),
+            // Model binding turns empty values into null. An empty filter must not return all activity.
+            target: Request.Headers.ContainsKey(TargetHeader) ? target ?? "" : null
         );
 
     [HttpPost]

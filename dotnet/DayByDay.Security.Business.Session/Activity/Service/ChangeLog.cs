@@ -17,12 +17,14 @@ internal sealed class ChangeLog(ISender sender, IHttpContextAccessor http) : ICh
             .Where(change => change.Before != change.After)
             .Select(change => new ActivityField(change.Field, Protect(change.Before), Protect(change.After)))
             .ToArray();
-        if (fields.Length == 0)
+        // A confirmed creation links the new ID without copying its contents into local history.
+        var created = action is "task_create" or "event_create";
+        if (fields.Length == 0 && !created)
         {
             return;
         }
 
-        var json = ActivityChanges.Encode(fields);
+        var json = created ? null : ActivityChanges.Encode(fields);
         var context = http.HttpContext;
         if (context?.Items[typeof(PendingChanges)] is PendingChanges pending)
         {

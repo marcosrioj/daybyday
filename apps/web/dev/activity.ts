@@ -1,6 +1,47 @@
-import type { Activity, ActivityAppend } from "../src/shared/types/contracts";
+import type {
+  Activity,
+  ActivityAppend,
+  CalendarRecord,
+  TaskRecord,
+} from "../src/shared/types/contracts";
 
-export function demoActivity(today: string) {
+type RecordItem = TaskRecord | CalendarRecord;
+
+// Mirror only the fields the demo can display. Never log etags or an entire request.
+function fields(item?: RecordItem): Record<string, string | null> {
+  if (!item) return {};
+  const common = {
+    Title: item.title || null,
+    Description: item.description || null,
+    Status: item.completed ? "Completed" : "Open",
+  };
+  if ("listId" in item) {
+    return {
+      ...common,
+      "Scheduled date": item.dueDate,
+      Deadline: item.deadline,
+      "Parent task": item.parentId,
+    };
+  }
+  return {
+    ...common,
+    "Start date": item.dueDate,
+    "End date (exclusive)": item.endDate,
+    "Start time": item.startUtc,
+    "End time": item.endUtc,
+    "Time zone": item.zone,
+    Location: item.location || null,
+    Visibility: item.visibility,
+    Availability: item.transparency === "transparent" ? "Free" : "Busy",
+    Colour: item.colorId,
+    Reminders:
+      item.reminderMode === "custom"
+        ? item.reminders.map(({ method, minutes }) => `${method} ${minutes} min before`).join(", ")
+        : item.reminderMode,
+  };
+}
+
+export function demoActivity(today: string, withPlanner = false) {
   function sample(
     action: string,
     time: string,
@@ -8,14 +49,16 @@ export function demoActivity(today: string) {
     outcome: string,
     status = "succeeded",
     changes: Activity["changes"] = null,
+    target = "",
   ): Activity {
     const timestamp = today + "T" + time + ":00Z";
     return {
-      id: crypto.randomUUID(),
+      // Each sample has a unique time, so links survive a demo reload.
+      id: "00000000-0000-4000-8000-00000000" + time.replace(":", ""),
       interactionId: null,
       action,
       source: "mcp",
-      target: "",
+      target,
       detail,
       outcome,
       status,
@@ -41,8 +84,17 @@ export function demoActivity(today: string) {
           after: "Workshop agenda\nSketch in charcoal\nReview the results",
         },
       ],
+      "primary event=brief",
     ),
-    sample("task_create", "19:38", "Prepare the workshop materials.", "Task created."),
+    sample(
+      "task_create",
+      "19:38",
+      "Prepare the workshop materials.",
+      "Task created.",
+      "succeeded",
+      null,
+      "list=demo task=supplies",
+    ),
     sample(
       "event_create",
       "18:10",
@@ -58,13 +110,81 @@ export function demoActivity(today: string) {
       "Task completed.",
       "succeeded",
       [{ field: "Status", before: "Open", after: "Completed" }],
+      "list=demo task=tickets",
     ),
-    sample("task_delete", "16:00", "Remove the duplicate reminder.", "Task deleted.", "succeeded", [
-      { field: "Title", before: "Pick up the library books", after: null },
-      { field: "Scheduled date", before: today, after: null },
-    ]),
+    sample(
+      "task_delete",
+      "16:00",
+      "Remove the duplicate reminder.",
+      "Task deleted.",
+      "succeeded",
+      [
+        { field: "Title", before: "Pick up the library books", after: null },
+        { field: "Scheduled date", before: today, after: null },
+      ],
+      "list=demo task=removed",
+    ),
   ];
-  return async (request: Request) => {
+  if (withPlanner) {
+    entries.unshift(
+      sample(
+        "task_update",
+        "19:52",
+        "Add a deadline for the supply run.",
+        "Task updated.",
+        "succeeded",
+        [{ field: "Deadline", before: null, after: today }],
+        "list=demo task=supplies",
+      ),
+    );
+    entries.push(
+      sample(
+        "event_create",
+        "15:45",
+        "Schedule the weekly studio review.",
+        "Event created.",
+        "succeeded",
+        null,
+        "primary event=brief",
+      ),
+    );
+  }
+
+  function record(action: string, previous?: RecordItem, next?: RecordItem) {
+    const item = next ?? previous;
+    if (!item) return;
+    const target =
+      "listId" in item ? `list=${item.listId} task=${item.id}` : `primary event=${item.id}`;
+    const old = fields(previous);
+    const current = fields(next);
+    const changes = Object.keys(old)
+      .map((field) => ({ field, before: old[field] ?? null, after: current[field] ?? null }))
+      .filter(({ before, after }) => before !== after);
+    if (previous && !changes.length) return;
+    const stamp = new Date().toISOString();
+    entries.unshift({
+      id: crypto.randomUUID(),
+      interactionId: null,
+      action,
+      source: "web",
+      target,
+      detail: "",
+      status: "succeeded",
+      outcome: !previous
+        ? "listId" in item
+          ? "Google task created."
+          : "Google event created."
+        : changes.length === 1
+          ? "1 field changed."
+          : changes.length + " fields changed.",
+      hasChanges: changes.length > 0,
+      changes: changes.length ? changes : null,
+      startedUtc: stamp,
+      finishedUtc: stamp,
+    });
+  }
+
+  async function handle(request: Request) {
     if (request.method === "POST") {
       const { interactionId, detail } = (await request.json()) as ActivityAppend;
       if (!entries.some((entry) => entry.id === interactionId && !entry.interactionId))
@@ -92,7 +212,15 @@ export function demoActivity(today: string) {
     const offset = Number(params.get("offset") || 0);
     const limit = Number(params.get("limit") || 50);
     const root = params.get("interactionId");
+    const target = request.headers.get("DayByDay-Target");
+    if (target !== null && (!target || target.length > 2048))
+      return Response.json({ errorCode: "invalid_activity_filter" }, { status: 422 });
+    const interactions =
+      target === null
+        ? null
+        : new Set(entries.filter((entry) => entry.target === target).map((entry) => entry.id));
     const filtered = entries.filter((entry) => {
+      if (interactions && !interactions.has(entry.interactionId ?? entry.id)) return false;
       if (root && entry.id !== root && entry.interactionId !== root) return false;
       if (params.get("changesOnly") === "true" && !entry.hasChanges) return false;
       return (["source", "action", "status"] as const).every(
@@ -101,5 +229,6 @@ export function demoActivity(today: string) {
     });
     const page = filtered.slice(offset, offset + limit);
     return Response.json(root ? page : page.map((entry) => ({ ...entry, changes: null })));
-  };
+  }
+  return Object.assign(handle, { record });
 }

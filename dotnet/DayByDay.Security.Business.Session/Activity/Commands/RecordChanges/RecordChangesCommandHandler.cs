@@ -23,7 +23,12 @@ internal sealed class RecordChangesCommandHandler(
                 Status = "succeeded",
                 Target = command.Target,
                 Detail = "",
-                Outcome = command.Count == 1 ? "1 field changed." : $"{command.Count} fields changed.",
+                Outcome = command.Action switch
+                {
+                    "task_create" => "Google task created.",
+                    "event_create" => "Google event created.",
+                    _ => command.Count == 1 ? "1 field changed." : $"{command.Count} fields changed.",
+                },
                 ChangesJson = command.ChangesJson,
                 StartedUtc = now,
                 FinishedUtc = now,

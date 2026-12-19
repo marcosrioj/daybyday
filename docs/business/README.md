@@ -6,6 +6,10 @@ In [Today](../frontend/README.md), enter a title and press Enter to schedule a t
 
 Select **Check schedules** to inspect dates and available rules with [optional read access](../integrations/google-calendar.md#check-task-schedules). Use the circle to [complete or reopen a task](../integrations/google-calendar.md#complete-one-task) for its own date. For an open repeat, [**Mark this day’s task as done**](../integrations/google-calendar.md#verify-the-next-task-before-completing-this-day) also checks that Google shows the next occurrence as open before completing the selected date. Open Google Tasks to manage repetition. Choose **Block time** on a saved task to draft a separate event using the task title. Review the time and select **Save to Google Calendar**. Changing one record later leaves the other unchanged. The calendar shows your primary Google Calendar. Completing, reopening, editing or deleting a recurring event targets the selected occurrence. A completed event remains in the day and list views. Use Google Calendar to change the entire series. Use [selection and review](../frontend/README.md#review-several-records) to update tasks or copy a calendar agenda.
 
+## Check a change
+
+Select [**Details**](../frontend/README.md#task-and-event-details) beside a task or event. Open an entry in **Activity** to review the change or add a note. To start from the log, open the interaction and choose **View task** or **View event**. The breadcrumb returns to the previous interaction, list or calendar period.
+
 ## Browse long lists
 
 When a list has more than five records, use **Rows per page** to adjust its size. The browser remembers this choice for each list. Check the displayed range or select a page number. With a known total, you can also go to the last page. For more than five known pages, enter a page number and choose **Go**.

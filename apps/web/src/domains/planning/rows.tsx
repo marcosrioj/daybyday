@@ -1,10 +1,10 @@
+import { RecordLink } from "./record-link";
 import { ListRow } from "../../shared/ui/list-controls";
 import { useUndo } from "./undo";
 import { useState, type FormEvent } from "react";
 import {
   CalendarClock,
   Check,
-  ChevronRight,
   Circle,
   Plus,
   TimerReset,
@@ -193,17 +193,14 @@ export function TaskRow({
           ) : (
             "—"
           ),
-          <div className="actions">
+          <div className="actions record-actions">
             {complete}
-            {!item.completed && !item.readOnly && !futureDeadlineOnly ? (
+            {!item.completed && !item.readOnly && !futureDeadlineOnly && (
               <button aria-label="Defer one day" onClick={defer} disabled={busy}>
                 <TimerReset aria-hidden /> Defer one day
               </button>
-            ) : (
-              <button onClick={edit}>
-                Details <ChevronRight aria-hidden />
-              </button>
             )}
+            <RecordLink item={item} />
           </div>,
         ]}
       />
@@ -235,15 +232,12 @@ export function TaskRow({
           {item.readOnly && <span>Read-only</span>}
         </span>
       </button>
-      {!item.completed && !item.readOnly && !futureDeadlineOnly ? (
+      {!item.completed && !item.readOnly && !futureDeadlineOnly && (
         <IconButton label="Defer one day" onClick={defer} disabled={busy}>
           <TimerReset />
         </IconButton>
-      ) : (
-        <IconButton label="Details" onClick={edit}>
-          <ChevronRight />
-        </IconButton>
       )}
+      <RecordLink item={item} />
     </div>
   );
 }
@@ -317,9 +311,7 @@ function EventRow({
           <Repeat2 /> Series
         </button>
       )}
-      <IconButton label="Details" onClick={edit}>
-        <ChevronRight />
-      </IconButton>
+      <RecordLink item={{ kind: "event", id: event.id, title: event.title }} />
     </div>
   );
 }

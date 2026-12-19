@@ -16,6 +16,7 @@ export type ActivityFilters = {
   source?: string;
   status?: string;
   interactionId?: string;
+  target?: string;
   changesOnly?: boolean;
 };
 

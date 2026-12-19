@@ -216,17 +216,22 @@ internal sealed class GoogleTasks(
         return (current, tasks);
     }
 
-    private async Task<GoogleTaskDto> ReadTask(string listId, string id, CancellationToken ct)
+    public async Task<GoogleTaskDto> Get(string id, string listId, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         using var request = new HttpRequestMessage(
             HttpMethod.Get,
             Resource(listId, id) + "?fields=" + Fields
         );
         using var response = await Send(request, await RequireToken(ct), ct);
         var item = await Read<Entry>(response, ct);
-        if (item.Id != id || item.Deleted)
+        if (item.Id != id)
         {
-            throw ApiErrorException.Conflict;
+            throw Unavailable();
+        }
+        if (item.Deleted)
+        {
+            throw new ApiErrorException("google_task_missing", 404);
         }
         return item.ToTask(listId);
     }
@@ -280,7 +285,15 @@ internal sealed class GoogleTasks(
         // Google assigns the ID. A lost response must be reconciled by reading the list.
         using var response = await Send(request, await RequireToken(ct), ct);
         var receipt = await Read<Receipt>(response, ct);
-        return ValidId(receipt.Id) ? receipt.Id : throw Unavailable();
+        if (!ValidId(receipt.Id))
+        {
+            throw Unavailable();
+        }
+        if (log != null)
+        {
+            await log.Record("task_create", $"list={draft.ListId} task={receipt.Id}");
+        }
+        return receipt.Id;
     }
 
     public async Task<string> Update(string id, GoogleTaskUpdateRequestDto draft, CancellationToken ct)
@@ -402,7 +415,7 @@ internal sealed class GoogleTasks(
         EntityTagHeaderValue version;
         try
         {
-            original = await ReadTask(day.ListId, day.Id, ct);
+            original = await Get(day.Id, day.ListId, ct);
             version = StrongTag(original.Etag);
         }
         catch (Exception error) when (error is ApiErrorException or IOException)

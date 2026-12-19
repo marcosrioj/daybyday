@@ -1,3 +1,4 @@
+import { RecordLink } from "./record-link";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Repeat2 } from "lucide-react";
@@ -90,6 +91,7 @@ export function EventEditor({ item, close }: { item: CalendarEvent; close: () =>
         <div className="between">
           <EditorMode detailed={detailed} change={setDetailed} />
           {item.completed && <span className="badge green">Completed</span>}
+          {item.etag && !isDirty && !busy && !deleting && <RecordLink item={item} editor />}
           {item.etag && (
             <ProviderLink href={item.webLink || "https://calendar.google.com/"}>
               Open Google Calendar

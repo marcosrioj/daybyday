@@ -17,6 +17,9 @@ public sealed class CalendarController(ICalendarService service) : ControllerBas
         CancellationToken ct
     ) => service.List(from, to, zone, ct);
 
+    [HttpGet("{id}")]
+    public Task<CalendarEventDto> Get(string id, CancellationToken ct) => service.Get(id, ct);
+
     [HttpPost]
     [Produces("application/json")]
     [ProducesResponseType<string>(StatusCodes.Status200OK)]

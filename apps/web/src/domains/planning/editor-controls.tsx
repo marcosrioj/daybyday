@@ -1,13 +1,19 @@
 import { ExternalLink, Save, Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { ActionBar } from "../../shared/ui/form-fields";
+import { recordRoute } from "./record-route";
 import { useRoute } from "../../shared/lib/route";
 
 export function useDeleteRoute(id: string) {
-  const { path, navigate } = useRoute();
-  const deleting = path.at(-4) === "edit" && path.at(-2) === id && path.at(-1) === "delete";
+  const { page, path, navigate } = useRoute();
+  const record = recordRoute(page, path);
+  const deleting =
+    path.at(-1) === "delete" &&
+    (record
+      ? record.ref.id === id && record.tail[0] === "edit"
+      : path.at(-4) === "edit" && path.at(-2) === id);
   function setDeleting(next: boolean) {
-    if (next && !deleting) navigate([...path, "delete"]);
+    if (next && !deleting) navigate([...path, "delete"], !!record);
     else if (!next && deleting) navigate(path.slice(0, -1), true);
   }
   return [deleting, setDeleting] as const;

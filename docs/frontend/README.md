@@ -23,6 +23,18 @@ In [Calendar](https://localhost:7443/#/calendar), use **Upcoming** to skip finis
 - To copy an agenda, choose **Select events**, check individual events or all matches and choose **Preview agenda**. Review the time zone, dates, times and titles before selecting **Copy**. Locations, guests, descriptions and meeting links stay out of this text.
 - In [Tasks](https://localhost:7443/#/tasks), open **Filters** to choose a list, status and date. Sort by earliest date, deadline, title or last update. **Inbox** uses the default list. The date groups use the earlier date, while **Has deadline** includes every task with a deadline. **Detailed** lets you set a [deadline](../integrations/google-calendar.md#schedule-a-task-and-set-a-deadline), change completion or create a subtask. Select **Check schedules** to inspect dates and available repeat rules. Manage repetition in Google Tasks. The regular task list uses dates without times.
 
+## Task and event details
+
+Choose **Details** beside a saved task or event in Today, Inbox, Tasks, Calendar or workspace search. On a narrow row, use the arrow at the right. The title still opens the quick editor. From an unchanged editor, **Details and activity** opens the same page.
+
+- **Task details** shows the list, scheduled date, deadline and any description, resources or related tasks. Follow a parent or subtask to see its own history. A verified repeating task can also show the [day completion action](#complete-one-date). Schedule previews without a saved task still open in Google Tasks.
+- **Event details** shows the selected date or time range, location, availability, visibility and reminders. Times use the workspace time zone. An all-day event shows the last included date. Use **View day** or **View series** to browse related dates. An occurrence keeps its own history.
+- **Activity** lists interactions for the [exact record](../backend/README.md#read-a-record-and-its-history), newest first. On smaller screens, select **Activity** to jump there. Open an entry to compare changed fields or add a note. Closing it returns to the same record. The history starts at five entries per page.
+
+To go the other way, open an interaction in the main **Activity** list and select **View task** or **View event**. Older entries without a usable identifier have no link. Entries using Google's default-list alias keep their own history. A deleted item or disconnected Google account still allows you to read local history. Use **Retry** after a failed lookup or reconnect under **Settings → Google**. Read-only records have no edit or completion buttons.
+
+For example, open the second page of a filtered **Tasks → Next 7 days** list and choose **Details**. The breadcrumb shows **Tasks → Next 7 days → Task details**. Choose **Next 7 days** or use Back to resume that list. A phone shows the nearest return link. The browser keeps filters and the page in memory while viewing the item. Reloading restores only the context present in the link.
+
 ## Complete one date
 
 Open the event in **Calendar → Day** or **Today**. Check the displayed date. Choose **Mark this occurrence done** for a repeating event or **Mark event done** for a single event. Save or discard edits first. Completed events have a **Completed** label in day, week and list views. They stay on the calendar and leave **Upcoming**. Reopen the event from its date to undo the [private marker](../integrations/google-calendar.md#complete-one-event).
@@ -72,18 +84,19 @@ Changes are sent one record at a time. Records that already match the requested 
 
 The [router](../../apps/web/src/shared/lib/route.ts) uses a fragment after `https://localhost:7443/`. For example, bookmark [upcoming events](https://localhost:7443/#/calendar/upcoming) or [overdue tasks](https://localhost:7443/#/tasks/overdue). Back, Forward and reload use the current route. The browser never sends the fragment to the Docker origin. Treat links containing record IDs as private. Search text, drafts, permissions and credentials stay out of the address bar.
 
-The examples below use placeholders for IDs. Copy the URL while the screen is open. A date uses `YYYY-MM-DD`. A view, date, task period or series can precede an editor to retain context.
+The examples below use placeholders for IDs. Copy the URL while the screen is open. A date uses `YYYY-MM-DD`. A view, date, task period or series can precede details or an editor to retain context.
 
-| Screen          | Example fragments                                                                                                                                                       |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Dashboard       | `#/today`, `#/today/agenda/upcoming`, `#/today/agenda/2026-12-18`, `#/today/task/new`, `#/today/event/new`                                                              |
-| Tasks and Inbox | `#/tasks/overlay/schedules`, `#/tasks/overdue`, `#/tasks/next`, `#/tasks/future`, `#/inbox/undated`, `#/tasks/new`, `#/tasks/edit/{listId}/{taskId}`                    |
-| Calendar        | `#/calendar/day/2026-12-18`, `#/calendar/week/2026-12-18`, `#/calendar/upcoming/series/{seriesId}`, `#/calendar/new/2026-12-18`, `#/calendar/edit/2026-12-18/{eventId}` |
-| Questions       | `#/questions/new`, `#/questions/view/{id}`, `#/questions/edit/{id}`, `#/questions/delete/{id}`                                                                          |
-| Activity        | `#/activity/view/{interactionId}`, `#/activity/append/{interactionId}`                                                                                                  |
-| Settings        | `#/settings/google`, `#/settings/mcp`, `#/settings/backups`, `#/settings/preferences`, `#/settings/backups/restore/{id}`                                                |
+| Screen          | Example fragments                                                                                                                                                                |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dashboard       | `#/today`, `#/today/agenda/upcoming`, `#/today/agenda/2026-12-18`, `#/today/task/new`, `#/today/event/new`                                                                       |
+| Tasks and Inbox | `#/tasks/overlay/schedules`, `#/tasks/overdue`, `#/tasks/next`, `#/tasks/future`, `#/inbox/undated`, `#/tasks/new`, `#/tasks/edit/{listId}/{taskId}`                             |
+| Calendar        | `#/calendar/day/2026-12-18`, `#/calendar/week/2026-12-18`, `#/calendar/upcoming/series/{seriesId}`, `#/calendar/new/2026-12-18`, `#/calendar/edit/2026-12-18/{eventId}`          |
+| Record details  | `#/today/task/view/{listId}/{taskId}`, `#/tasks/next/view/{listId}/{taskId}`, `#/calendar/day/2026-12-18/view/{eventId}`, `#/activity/view/{interactionId}/event/view/{eventId}` |
+| Questions       | `#/questions/new`, `#/questions/view/{id}`, `#/questions/edit/{id}`, `#/questions/delete/{id}`                                                                                   |
+| Activity        | `#/activity/view/{interactionId}`, `#/activity/append/{interactionId}`                                                                                                           |
+| Settings        | `#/settings/google`, `#/settings/mcp`, `#/settings/backups`, `#/settings/preferences`, `#/settings/backups/restore/{id}`                                                         |
 
-Task and event deletion confirmations append `/delete` to the editor. Reviews such as `#/tasks/bulk/tasks/reschedule` and `#/questions/bulk/tags` keep the selection in memory. Reloading discards it. Opening a link never confirms an action, restores a draft or replays a write. Choose a record again if it moved or is unavailable.
+From a record page, append `/edit` for its editor or `/view/{interactionId}` for a linked interaction. Task and event deletion confirmations append `/delete` to the editor. Reviews such as `#/tasks/bulk/tasks/reschedule` and `#/questions/bulk/tags` keep the selection in memory. Reloading discards it. Opening a link never confirms an action, restores a draft or replays a write. Choose a record again if it moved or is unavailable.
 
 ## Questions
 
@@ -138,7 +151,7 @@ Values are visible through the local interface and remain in the database and [p
 
 ## Workspace and themes
 
-The [workspace](../../apps/web/src/app/navigation.tsx) groups pages under **Modules**, **Administration** and **Account**. At 1280 px and above, collapse the sidebar for more space or expand it to open the personal workspace menu. That menu links to Google, MCP access and backups. Below 1280 px, **Menu** opens a drawer. Escape closes it and returns focus to its button. The toolbar shows the current page and a help button. Open the owner menu to switch themes or choose **Preferences** to search for a time zone.
+The [workspace](../../apps/web/src/app/navigation.tsx) groups pages under **Modules**, **Administration** and **Account**. At 1280 px and above, collapse the sidebar for more space or expand it to open the personal workspace menu. That menu links to Google, MCP access and backups. Below 1280 px, **Menu** opens a drawer. Escape closes it and returns focus to its button. The toolbar and panels share the available width with 12–32 px side margins. The toolbar shows the current page and a help button. [Record details](#task-and-event-details) include a return link for the originating view. Open the owner menu to switch themes or choose **Preferences** to search for a time zone.
 
 In **Refine view**, search stays visible. Choose **Filters** for secondary controls. The count beside **Filters** covers the secondary choices. **Clear filters** also clears the search. Below desktop width, labelled cards replace aligned columns. Searchable lists accept part of a name. Use the arrow keys and Enter to select a match. Escape closes the choices and keeps the previous value.
 

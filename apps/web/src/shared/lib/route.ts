@@ -24,11 +24,19 @@ export function parseRoute(hash: string): { page: Page; path: string[] } {
   }
 }
 
+export function routeHash(page: Page, path: string[]) {
+  return "#/" + [page, ...path].map(encodeURIComponent).join("/");
+}
+
 export function visit(page: Page, path: string[] = [], replace = false) {
-  const hash = "#/" + [page, ...path].map(encodeURIComponent).join("/");
+  const hash = routeHash(page, path);
   if (current() === hash) return;
-  if (replace) history.replaceState(null, "", hash);
-  else history.pushState(null, "", hash);
+  // Only mark a parent we actually visited in this tab. Closing a nested view
+  // can then return one step without leaving duplicate entries behind.
+  const parent = replace ? history.state?.parent : current();
+  const state = parent && hash.startsWith(parent + "/") ? { parent } : null;
+  if (replace) history.replaceState(state, "", hash);
+  else history.pushState(state, "", hash);
   window.dispatchEvent(new Event(navigation));
 }
 
@@ -42,7 +50,12 @@ export function useRoute() {
     },
     [page, hash],
   );
-  return { page, path, navigate };
+  function returnTo(parent: string[], replace = false) {
+    if (current() !== hash) return;
+    if (history.state?.parent === routeHash(page, parent)) history.back();
+    else navigate(parent, replace);
+  }
+  return { page, path, navigate, returnTo };
 }
 
 // Bulk URLs identify the review action alone. A reload cannot recover or execute a selection.

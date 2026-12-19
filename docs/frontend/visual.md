@@ -25,6 +25,8 @@ The [Querify comparison](querify.md) explains how the shell and shared controls 
 
 The [pagination scenarios](../../apps/web/tests/pagination.spec.ts) check separate sizes for each list, saved preferences, keyboard focus, jumping on a 320 px phone and the last page after results shrink. They also cover agenda selection across pages, independent activity and detail lists and the position of the restore button when the last page has a single backup.
 
+The [record scenarios](../../apps/web/tests/record-details.spec.ts) exercise exact task-list matches, filtered return navigation, linked notes, event lookup outside the current month, read-only and missing records, editing, deletion and independent loading. The [workspace checks](../../apps/web/tests/workspace-widths.spec.ts) verify aligned margins with both sidebar widths at 1920 and 2560 px and task field alignment from 320 to 1024 px.
+
 ## Chromium captures
 
 ![Google connection in Settings](google.png)
@@ -34,6 +36,12 @@ The [pagination scenarios](../../apps/web/tests/pagination.spec.ts) check separa
 ![First-use guidance for an empty Google Tasks list](welcome.png)
 
 ![Planning totals, future tasks, Google Calendar and upcoming events in Today](today.png)
+
+![Task details alongside matching activity and a return link to Next 7 days](task-details.png)
+
+![Event facts and the related change log on a 360 px phone](event-details-mobile.png)
+
+![Tablet event details with the second page of activity](event-details-tablet.png)
 
 ![Next 7 days counts a saved task and two scheduled dates from Google](scheduled-items.png)
 

@@ -14,6 +14,7 @@
 @import "outlook.css";
 @import "portal-lists.css";
 @import "portal-forms.css";
+@import "record.css";
 @source "..";
 
 @font-face {
@@ -30,11 +31,10 @@
   --radius: 14px;
   --shadow-premium-card: 0 2px 4px rgb(19 33 60 / 0.02);
   --shadow-premium-elevated: 0 14px 48px -12px rgb(13 27 52 / 0.2);
-  --portal-page-max-width: 1230px;
   --portal-control-height: 2.75rem;
   --portal-sidebar-width: 242px;
   --portal-header-height: 64px;
-  --section-gap: 20px;
+  --section-gap: 16px;
   --canvas: light-dark(#ffffff, #101319);
   --surface: light-dark(#ffffff, #191e27);
   --field: light-dark(#ffffff, #11161e);
@@ -50,7 +50,7 @@
   --selected-ink: light-dark(#204bdb, #afc9ff);
   --control-outline: light-dark(#c5ccda, #5b6b81);
   --risk: light-dark(#ad293a, #ff99a8);
-  --panel-pad: clamp(20px, 2.1vw, 30px);
+  --panel-pad: clamp(16px, 1.5vw, 24px);
   --heading: "Sora Variable", "Helvetica Neue", sans-serif;
   --body: "Manrope Variable", "Helvetica Neue", sans-serif;
   background: var(--canvas);
@@ -159,7 +159,8 @@ kbd {
 
 @media (max-width: 620px) {
   :root {
-    --panel-pad: 17px;
+    --panel-pad: 14px;
+    --section-gap: 12px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

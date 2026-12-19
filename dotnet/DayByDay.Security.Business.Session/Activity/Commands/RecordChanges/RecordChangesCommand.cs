@@ -7,5 +7,5 @@ internal sealed record RecordChangesCommand(
     string Target,
     bool ViaApi,
     int Count,
-    string ChangesJson
+    string? ChangesJson
 ) : IRequest;

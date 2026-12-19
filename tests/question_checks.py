@@ -37,11 +37,12 @@ def check_shared_tags(request, bearer):
 
 def check_changes(request, invoke, bearer, source, action, item_id, expected):
     query = f"activity?source={source}&action={action}&changesOnly=true"
-    rows = [row for row in request(query) if row["target"] == "question=" + item_id]
+    scope = {"DayByDay-Target": "question=" + item_id}
+    rows = request(query, **scope)
     assert len(rows) == 1 and rows[0]["hasChanges"] and not rows[0].get("changes")
     assert rows[0]["status"] == "succeeded"
     endpoint = "activity?interactionId=" + rows[0]["id"]
-    assert request(endpoint, **bearer) == rows
+    assert request(endpoint, **bearer, **scope) == rows
     assert request(endpoint) == [{**rows[0], "changes": expected}]
     result = invoke("activity_list", {"interactionId": rows[0]["id"]})
     assert not result.get("isError")

@@ -1,7 +1,7 @@
 .question-browser {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 26%);
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) clamp(220px, 26%, 24rem);
+  gap: var(--section-gap);
   align-items: start;
 }
 .tag-browser {
@@ -148,7 +148,7 @@
 .tag-input button.icon {
   border-color: var(--control-outline);
 }
-@media (max-width: 760px), (min-width: 861px) and (max-width: 1000px) {
+@media (max-width: 760px) {
   .question-browser {
     grid-template-columns: minmax(0, 1fr);
   }

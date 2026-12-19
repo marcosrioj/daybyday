@@ -31,6 +31,8 @@ import {
   State,
   Status,
 } from "../../shared/ui/controls";
+import { RouteLink } from "../../shared/ui/route-link";
+import { activityRecord, recordDestination } from "../planning/record-route";
 import { ActivityDiff } from "./activity-diff";
 
 const actions = new Map([
@@ -63,7 +65,9 @@ const sources = new Map([
 
 function useActivity(filters: Omit<ActivityFilters, "offset" | "limit">) {
   const { api } = useSession();
-  const preference = usePageSize(filters.interactionId ? "history" : "activity");
+  const preference = usePageSize(
+    filters.interactionId ? "history" : filters.target ? "record" : "activity",
+  );
   const [page, setPage] = useState(0);
   const pageSize = preference.size;
   const params = { ...filters, offset: page * pageSize, limit: pageSize + 1 };
@@ -153,12 +157,21 @@ function AppendDetail({ interactionId, added }: { interactionId: string; added: 
   );
 }
 
-function Interaction({ interactionId }: { interactionId: string }) {
-  const {
-    path: [action],
-    navigate,
-  } = useRoute();
-  const { page, setPage, preference, query, entries, more } = useActivity({ interactionId });
+function Interaction({
+  interactionId,
+  root = [],
+  target,
+}: {
+  interactionId: string;
+  root?: string[];
+  target?: string;
+}) {
+  const { path, navigate, returnTo } = useRoute();
+  const action = path[root.length];
+  const { page, setPage, preference, query, entries, more } = useActivity({
+    interactionId,
+    target,
+  });
   const results = usePageTarget<HTMLDivElement>((next) => setPage(next - 1));
   const { stamp, zone } = useLocale();
   const canAppend = entries.some(
@@ -166,14 +179,17 @@ function Interaction({ interactionId }: { interactionId: string }) {
   );
   const composing = action === "append";
   return (
-    <Dialog title="Interaction details" close={() => navigate([], true)}>
+    <Dialog
+      title="Interaction details"
+      close={() => (root.length ? returnTo(root, true) : navigate(root, true))}
+    >
       <div className="stack" ref={results.target} tabIndex={-1}>
         <details hidden={!canAppend} className="activity-compose" open={composing}>
           <summary
             data-focus
             onClick={(e) => {
               e.preventDefault();
-              navigate([composing ? "view" : "append", interactionId]);
+              navigate([...root, composing ? "view" : "append", interactionId], !!root.length);
             }}
           >
             Add details
@@ -187,6 +203,7 @@ function Interaction({ interactionId }: { interactionId: string }) {
             {entries.map((entry) => (
               <li key={entry.id}>
                 <Summary entry={entry} />
+                {!root.length && <RelatedRecord entry={entry} interactionId={interactionId} />}
                 {entry.detail && <p className="summary">{entry.detail}</p>}
                 {entry.outcome && <p>{entry.outcome}</p>}
                 {entry.changes && <ActivityDiff changes={entry.changes} />}
@@ -223,10 +240,8 @@ const initialFilters = { action: "", status: "", source: "", changesOnly: false 
 export function ActivityPage() {
   const [filters, setFilters] = useState(initialFilters);
   const [search, setSearch] = useState("");
-  const {
-    path: [action, id],
-    navigate,
-  } = useRoute();
+  const { path, navigate } = useRoute();
+  const [action, id] = path;
   const { page, setPage, preference, query, entries, more } = useActivity(filters);
   const results = usePageTarget((next) => setPage(next - 1));
   const { zone, stamp } = useLocale();
@@ -398,7 +413,92 @@ export function ActivityPage() {
           />
         </State>
       </section>
-      {id && ["view", "append"].includes(action) && <Interaction key={id} interactionId={id} />}
+      {path.length === 2 && id && ["view", "append"].includes(action) && (
+        <Interaction key={id} interactionId={id} />
+      )}
     </ListLayout>
+  );
+}
+
+function RelatedRecord({ entry, interactionId }: { entry: Activity; interactionId: string }) {
+  const ref = activityRecord(entry);
+  if (!ref) return null;
+  const destination = recordDestination("activity", ["view", interactionId], ref);
+  return (
+    <RouteLink {...destination} className="record-link">
+      {ref.kind === "task" ? <ListChecks aria-hidden /> : <CalendarDays aria-hidden />}
+      View {ref.kind}
+      <ChevronRight aria-hidden />
+    </RouteLink>
+  );
+}
+
+export function RecordActivity({
+  target,
+  root,
+  tail,
+}: {
+  target: string;
+  root: string[];
+  tail: string[];
+}) {
+  const { navigate } = useRoute();
+  const { page, setPage, preference, query, entries, more } = useActivity({ target });
+  const results = usePageTarget((next) => setPage(next - 1));
+  const [action, id] = tail;
+  return (
+    <section
+      className="panel record-history"
+      aria-label="Activity"
+      tabIndex={-1}
+      ref={results.target}
+    >
+      <div className="between">
+        <h2>Activity</h2>
+        <IconButton
+          label="Refresh activity"
+          onClick={() => void query.refetch()}
+          disabled={query.isFetching}
+        >
+          <RefreshCw />
+        </IconButton>
+      </div>
+      <State pending={query.isPending} error={query.isError} retry={query.refetch}>
+        {!entries.length ? (
+          <p role="status">No activity recorded for this item yet.</p>
+        ) : (
+          <ol className="record-timeline">
+            {entries.map((entry) => (
+              <li key={entry.id}>
+                <button
+                  onClick={() => navigate([...root, "view", entry.interactionId ?? entry.id])}
+                >
+                  <Summary entry={entry} />
+                  {(entry.detail || entry.outcome) && (
+                    <span className="record-preview">{entry.detail || entry.outcome}</span>
+                  )}
+                  {entry.hasChanges && (
+                    <span className="record-changes">
+                      <Diff aria-hidden /> View changes
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+        <ListPagination
+          label="Item activity pages"
+          page={page + 1}
+          count={entries.length}
+          preference={preference}
+          more={more}
+          change={results.navigate}
+        />
+      </State>
+      {id && ["view", "append"].includes(action) && (
+        <Interaction key={id} target={target} root={root} interactionId={id} />
+      )}
+    </section>
   );
 }

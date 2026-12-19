@@ -18,7 +18,7 @@
   flex-wrap: wrap;
   gap: 6px 24px;
   border-bottom: 1px solid var(--line);
-  margin-bottom: 25px;
+  margin-bottom: var(--section-gap);
 }
 .panel + .tabs {
   margin-top: 24px;
@@ -186,6 +186,20 @@
   gap: var(--section-gap);
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
+}
+.settings-layout > .stack {
+  flex-flow: row wrap;
+  align-items: start;
+}
+.settings-layout > .stack > .panel {
+  flex: 1 1 34rem;
+}
+.settings-layout > .stack > :not(.panel) {
+  flex-basis: 100%;
+  max-width: none;
+}
+.settings-layout .grid:has(> :only-child) {
+  grid-template-columns: minmax(0, 1fr);
 }
 .settings-layout .settings-nav {
   display: grid;
