@@ -37,6 +37,10 @@ internal static class McpTarget
             "event_update" or "event_create" => $"primary event={Field("id", "event")}",
             "event_completion" or "event_delete" => $"primary event={Field("id")}",
             "activity_append" or "activity_list" => Field("interactionId"),
+            "mail_send" when Field("taskId", "email") != "" =>
+                $"list={Field("listId", "email")} task={Field("taskId", "email")}",
+            "mail_send" when Field("eventId", "email") != "" => $"primary event={Field("eventId", "email")}",
+            "mail_send" => "gmail",
             _ => "",
         };
     }

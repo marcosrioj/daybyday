@@ -4,6 +4,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
     <ProjectReference Include="../DayByDay.Planning.Business.TaskItem/DayByDay.Planning.Business.TaskItem.csproj" />
+    <ProjectReference Include="../DayByDay.Mail.Business.Message/DayByDay.Mail.Business.Message.csproj" />
     <ProjectReference Include="../DayByDay.Models.Security/DayByDay.Models.Security.csproj" />
     <ProjectReference Include="../DayByDay.Security.Business.Session/DayByDay.Security.Business.Session.csproj" />
     <ProjectReference Include="../DayByDay.Security.Common.Domain/DayByDay.Security.Common.Domain.csproj" />

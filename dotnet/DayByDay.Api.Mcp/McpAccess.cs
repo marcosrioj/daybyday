@@ -38,6 +38,7 @@ public static class McpAccess
         ["event_update"] = new(McpScopes.PlanningWrite, "event"),
         ["event_completion"] = new(McpScopes.PlanningWrite, "id", "completion"),
         ["event_delete"] = new(McpScopes.PlanningWrite, "id", "etag"),
+        ["mail_send"] = new(McpScopes.MailSend, "email"),
         ["activity_list"] = new(
             McpScopes.ActivityRead,
             "offset",
@@ -161,7 +162,8 @@ public static class McpAccess
         }
 
         var detail = Text(args, "detail");
-        var required = tool.Scope.EndsWith(":write", StringComparison.Ordinal);
+        var required =
+            tool.Scope.EndsWith(":write", StringComparison.Ordinal) || tool.Scope == McpScopes.MailSend;
         if (
             (required || hasArguments && args.TryGetProperty("detail", out _))
             && !ActivityDetail.Valid(detail)

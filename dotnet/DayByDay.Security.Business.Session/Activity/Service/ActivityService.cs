@@ -53,10 +53,16 @@ internal sealed class ActivityService(ISender sender, IHttpContextAccessor http)
         return await sender.Send(new AppendActivityCommand(request, mcpEntryId, viaApi), ct);
     }
 
-    public async Task<Guid> Start(string action, string target, string detail, CancellationToken ct)
+    public async Task<Guid> Start(
+        string action,
+        string target,
+        string detail,
+        CancellationToken ct,
+        string source = "mcp"
+    )
     {
         using var activity = FeatureTelemetry.Start("Activity.Start");
-        var id = await sender.Send(new StartActivityCommand(action, target, detail), ct);
+        var id = await sender.Send(new StartActivityCommand(action, target, detail, source), ct);
         if (http.HttpContext is { } context)
         {
             context.Items[typeof(PendingChanges)] = new PendingChanges(id, action);

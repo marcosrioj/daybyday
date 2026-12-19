@@ -1,0 +1,235 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using DayByDay.Assistant.Business.ChatGpt.Abstractions;
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Mail.Business.Message.Abstractions;
+using DayByDay.Models.Assistant.Dtos.ChatGpt;
+using DayByDay.Models.Planning.Dtos.Calendar;
+using DayByDay.Models.Planning.Dtos.GoogleTask;
+using DayByDay.Models.Security.Dtos.Activity;
+using DayByDay.Planning.Business.TaskItem.Abstractions;
+using DayByDay.Security.Business.Session.Activity.Abstractions;
+using Microsoft.IdentityModel.Tokens;
+using Xunit;
+
+namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
+
+internal sealed class MailClock(DateTimeOffset now) : TimeProvider
+{
+    public DateTimeOffset Now { get; set; } = now;
+
+    public override DateTimeOffset GetUtcNow() => Now;
+}
+
+// Synthetic Gmail. Each request is answered by path so tests can assert the exact calls.
+internal sealed class GmailFake : HttpMessageHandler, IHttpClientFactory
+{
+    public List<string> Calls { get; } = [];
+    public Dictionary<string, object> Messages { get; } = [];
+    public Func<HttpRequestMessage, HttpResponseMessage>? History { get; set; }
+    public Func<HttpRequestMessage, HttpResponseMessage>? Other { get; set; }
+
+    public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+    public static HttpResponseMessage Reply(object body, HttpStatusCode status = HttpStatusCode.OK) =>
+        new(status) { Content = JsonContent.Create(body) };
+
+    public static object Message(
+        string id,
+        string from,
+        string subject,
+        string body,
+        params string[] labels
+    ) =>
+        new
+        {
+            id,
+            threadId = "thread" + id,
+            labelIds = labels.Length == 0 ? ["INBOX", "UNREAD"] : labels,
+            internalDate = "1797613200000",
+            payload = new
+            {
+                mimeType = "text/plain",
+                headers = new[]
+                {
+                    new { name = "From", value = from },
+                    new { name = "To", value = "owner@example.test" },
+                    new { name = "Subject", value = subject },
+                },
+                body = new { data = Base64UrlEncoder.Encode(Encoding.UTF8.GetBytes(body)) },
+            },
+        };
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        Assert.Equal("gmail.googleapis.com", request.RequestUri!.Host);
+        Assert.Equal("Bearer fixture-token", request.Headers.Authorization!.ToString());
+        var path = request.RequestUri.AbsolutePath["/gmail/v1/users/me".Length..];
+        Calls.Add($"{request.Method} {path}");
+        if (path == "/history" && History != null)
+        {
+            return Task.FromResult(History(request));
+        }
+        if (path.StartsWith("/messages/", StringComparison.Ordinal) && request.Method == HttpMethod.Get)
+        {
+            return Task.FromResult(
+                Messages.TryGetValue(path["/messages/".Length..], out var message)
+                    ? Reply(message)
+                    : new HttpResponseMessage(HttpStatusCode.NotFound)
+            );
+        }
+        return Task.FromResult(
+            Other?.Invoke(request) ?? new HttpResponseMessage(HttpStatusCode.InternalServerError)
+        );
+    }
+}
+
+internal sealed class MailCredentials(string? email = "owner@example.test") : IGoogleMailCredentials
+{
+    public string? Email { get; set; } = email;
+
+    public string? Account() => Email;
+
+    public ValueTask<GoogleMailAccess?> GetAccess(CancellationToken ct) =>
+        ValueTask.FromResult(Email == null ? null : new GoogleMailAccess(Email, "fixture-token"));
+}
+
+internal sealed class ChatGptFake : IChatGptService
+{
+    public Queue<string> Outputs { get; } = new();
+    public List<ChatGptPrompt> Prompts { get; } = [];
+    public ChatGptStatusDto Current { get; set; } =
+        new(true, true, "owner@example.test", "sample-model", "low", "idle", null, null);
+
+    public Task<ChatGptStatusDto> Status(CancellationToken ct) => Task.FromResult(Current);
+
+    public Task<string> Respond(ChatGptPrompt prompt, CancellationToken ct)
+    {
+        Prompts.Add(prompt);
+        return Outputs.TryDequeue(out var output)
+            ? Task.FromResult(output)
+            : throw new ApiErrorException("chatgpt_quota", 429);
+    }
+
+    public Task<ChatGptModelDto[]> Models(CancellationToken ct) => throw new NotSupportedException();
+
+    public Task<string> Begin(CancellationToken ct) => throw new NotSupportedException();
+
+    public Task<bool> Configure(ChatGptSettingsRequestDto request, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    public Task<bool> Disconnect(CancellationToken ct) => throw new NotSupportedException();
+}
+
+internal sealed class PlannerFake : IGoogleTasksService, ICalendarService
+{
+    public List<GoogleTaskCreateRequestDto> CreatedTasks { get; } = [];
+    public List<CalendarCreateRequestDto> CreatedEvents { get; } = [];
+    public ApiErrorException? EventFailure { get; set; }
+
+    public Task<string> Create(GoogleTaskCreateRequestDto request, CancellationToken ct)
+    {
+        CreatedTasks.Add(request);
+        return Task.FromResult($"task-{CreatedTasks.Count}");
+    }
+
+    public Task<string> Create(CalendarCreateRequestDto request, CancellationToken ct)
+    {
+        CreatedEvents.Add(request);
+        return EventFailure is { } failure ? throw failure : Task.FromResult(request.Id);
+    }
+
+    public Task<GoogleTaskDto> Get(string id, string listId, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    public Task<CalendarEventDto> Get(string id, CancellationToken ct) => throw new NotSupportedException();
+
+    public Task<GoogleTaskPageDto> List(CancellationToken ct) => throw new NotSupportedException();
+
+    public Task<CalendarPageDto> List(DateOnly from, DateOnly to, string zone, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    public Task<GoogleTaskOccurrencePageDto> Occurrences(DateOnly from, DateOnly to, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    public Task<string> Update(string id, GoogleTaskUpdateRequestDto request, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    public Task<string> Update(string id, CalendarUpdateRequestDto request, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    public Task<string> SetCompletion(
+        string id,
+        GoogleTaskCompletionRequestDto request,
+        CancellationToken ct
+    ) => throw new NotSupportedException();
+
+    public Task<string> SetCompletion(
+        string id,
+        CalendarCompletionRequestDto request,
+        CancellationToken ct
+    ) => throw new NotSupportedException();
+
+    public Task<string> CompleteDay(string id, GoogleTaskDayRequestDto request, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    public Task<bool> Delete(string id, string listId, string etag, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    public Task<bool> Delete(string id, string etag, CancellationToken ct) =>
+        throw new NotSupportedException();
+}
+
+internal sealed record ActivityEntry(
+    string Source,
+    string Action,
+    string Target,
+    string Detail,
+    string Status,
+    string Outcome
+);
+
+internal sealed class ActivityFake : IActivityService
+{
+    public List<ActivityEntry> Entries { get; } = [];
+
+    public Task<Guid> Start(
+        string action,
+        string target,
+        string detail,
+        CancellationToken ct,
+        string source = "mcp"
+    )
+    {
+        Entries.Add(new(source, action, target, detail, "started", ""));
+        return Task.FromResult(new Guid(Entries.Count, 0, 0, new byte[8]));
+    }
+
+    public Task<bool> Finish(Guid id, string status, string target, string outcome, CancellationToken ct)
+    {
+        var index = BitConverter.ToInt32(id.ToByteArray(), 0) - 1;
+        Entries[index] = Entries[index] with { Target = target, Status = status, Outcome = outcome };
+        return Task.FromResult(true);
+    }
+
+    public Task<ActivityDto[]> List(
+        int offset,
+        int limit,
+        string? status,
+        string? action,
+        string? source,
+        Guid? interactionId,
+        CancellationToken ct,
+        bool changesOnly = false,
+        bool includeChanges = false,
+        string? target = null
+    ) => throw new NotSupportedException();
+
+    public Task<Guid> Append(
+        ActivityAppendRequestDto request,
+        Guid? mcpEntryId,
+        bool viaApi,
+        CancellationToken ct
+    ) => throw new NotSupportedException();
+}

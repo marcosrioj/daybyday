@@ -18,6 +18,8 @@ Use a dedicated project in the [Google Cloud console](https://console.cloud.goog
 | `https://www.googleapis.com/auth/tasks`                 | [Google Tasks](https://developers.google.com/workspace/tasks/auth) allows reading lists and creating, editing, completing, reopening and deleting tasks.              |
 | `https://www.googleapis.com/auth/calendar.events.owned` | [Google Calendar](https://developers.google.com/workspace/calendar/api/auth) allows managing events on owned calendars. DayByDay only addresses the primary calendar. |
 
+Sign-in also asks for two optional Gmail scopes. Add them and enable the Gmail API only if you want [Gmail sending and incoming email](gmail.md). Declining them on the consent page keeps Tasks and Calendar connected.
+
 ## Create a web client
 
 1. In **Google Auth Platform → Clients → Create Client**, select **Web application** and give it a name such as DayByDay. See [Create OAuth credentials](https://developers.google.com/workspace/guides/create-credentials).
@@ -31,7 +33,7 @@ Use a dedicated project in the [Google Cloud console](https://console.cloud.goog
 
 1. On the host computer, open [https://localhost:7443/](https://localhost:7443/) with local HTTPS trusted. Use the installed release. The development demo uses sample data.
 2. Open **Settings → Google**. Under **Web application client JSON**, select the downloaded JSON. When a client is already saved, select **Use a different Google Cloud client** only if you intend to replace it. The [browser](../../apps/web/src/platform/google.ts) extracts the client ID and secret for the local server.
-3. Select **Sign in with Google**. Choose the configured Gmail account using its primary spelling, including any dots. Review and grant both planning permissions. Enter your Google password only at Google.
+3. Select **Sign in with Google**. Choose the configured Gmail account using its primary spelling, including any dots. Review and grant both planning permissions. The Gmail permissions are optional. Enter your Google password only at Google.
 4. Finish in the same browser within five minutes. After Google redirects you to Settings, check that **Connected** displays the correct address. This status confirms a saved grant. Check a task and an event in the app to verify live access.
 5. For a write rehearsal, use disposable records in an authorized test account. Confirm each change at Google before testing deletion.
 
@@ -66,9 +68,9 @@ The [schedule reader](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/Go
 
 ## Disconnect and protect credentials
 
-Choose **Settings → Google → Disconnect Google** and confirm. This removes both local refresh grants, including optional schedule access. The client configuration remains available for reconnection. Existing Google tasks and events stay at Google. [MCP clients](mcp.md) lose Google access for subsequent requests. Closing a tab leaves the provider connected.
+Choose **Settings → Google → Disconnect Google** and confirm. This removes both local refresh grants, including optional schedule and Gmail access. Stop [Gmail notifications](gmail.md#receive-new-email) first. The client configuration remains available for reconnection. Existing Google tasks and events stay at Google. [MCP clients](mcp.md) lose Google access for subsequent requests. Closing a tab leaves the provider connected.
 
-The host stores the permitted address in `DAY_HOME/app/owner-email`. The [grant store](../../dotnet/DayByDay.Api.Host/Configuration/GoogleGrantStore.cs) uses `DAY_HOME/google/google-client.json` for the client and `DAY_HOME/google/google-refresh.json` for the refresh token and account identifiers. Docker mounts this private folder at `/run/google`. Optional schedule access uses separate `google-occurrences-client.json` and `google-occurrences-refresh.json` files in that folder. **All credential files contain plaintext secrets.** Keep their permissions at `0600` and the directory at `0700`. Use disk encryption, keep the files out of cloud sync and never share a client JSON, callback URL, authorization code or token.
+The host stores the permitted address in `DAY_HOME/app/owner-email`. The [grant store](../../dotnet/DayByDay.Api.Host/Configuration/GoogleGrantStore.cs) uses `DAY_HOME/google/google-client.json` for the client and `DAY_HOME/google/google-refresh.json` for the refresh token and account identifiers. Docker mounts this private folder at `/run/google`. Optional schedule access uses separate `google-occurrences-client.json` and `google-occurrences-refresh.json` files in that folder. The refresh grant records its granted scopes, and `gmail.json` holds mail settings without message content. **All credential files contain plaintext secrets.** Keep their permissions at `0600` and the directory at `0700`. Use disk encryption, keep the files out of cloud sync and never share a client JSON, callback URL, authorization code or token.
 
 To revoke access at Google, remove DayByDay from [Google Account connections](https://myaccount.google.com/connections). On suspected exposure, follow the [security guide](../security/README.md).
 

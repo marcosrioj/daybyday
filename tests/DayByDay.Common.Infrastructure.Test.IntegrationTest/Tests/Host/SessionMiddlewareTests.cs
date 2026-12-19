@@ -2,10 +2,12 @@ using System.Security.Cryptography;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Mail.Business.Message;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.McpAccess;
 using DayByDay.Security.Business.Session.Activity;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -47,6 +49,12 @@ public sealed class SessionMiddlewareTests
     [InlineData("/api/questions", "POST")]
     [InlineData("/api/questions/11111111-1111-1111-1111-111111111111", "PUT")]
     [InlineData("/api/questions/11111111-1111-1111-1111-111111111111", "DELETE")]
+    [InlineData("/api/mail/messages", "POST")]
+    [InlineData("/api/mail/settings", "PUT")]
+    [InlineData("/api/mail/watch", "POST")]
+    [InlineData("/api/chatgpt/connect", "POST")]
+    [InlineData("/api/chatgpt/settings", "PUT")]
+    [InlineData("/api/chatgpt", "DELETE")]
     public async Task BrowserWritesRequireExactOriginAndCsrf(string path, string method)
     {
         var context = Request(path, method);
@@ -75,6 +83,9 @@ public sealed class SessionMiddlewareTests
     [InlineData("/api/questions/tags")]
     [InlineData("/api/mcp-access")]
     [InlineData("/api/planning/calendar")]
+    [InlineData("/api/mail")]
+    [InlineData("/api/mail/messages")]
+    [InlineData("/api/chatgpt")]
     public async Task NoBrowserRouteOnTheTunnelOrForwardedLocalListener(string path)
     {
         var forwarded = Request(path);
@@ -97,6 +108,71 @@ public sealed class SessionMiddlewareTests
             var error = await Assert.ThrowsAsync<ApiErrorException>(() => middleware.InvokeAsync(connector));
             Assert.Equal(403, error.Status);
         }
+    }
+
+    [Fact]
+    public async Task GmailPushIsReachableOnlyThroughTheConnectorWithItsExactTarget()
+    {
+        var reached = 0;
+        var middleware = new LocalAccessMiddleware(
+            _ =>
+            {
+                reached++;
+                return Task.CompletedTask;
+            },
+            new McpIngress("planner.example.test")
+        );
+        DefaultHttpContext Push(string target = MailPush.Path, string method = "POST")
+        {
+            var context = Request(target.Split('?')[0], method);
+            context.Request.QueryString = target.Contains('?')
+                ? new QueryString(target[target.IndexOf('?')..])
+                : default;
+            context.Features.Get<IHttpRequestFeature>()!.RawTarget = target;
+            context.Request.Host = new HostString("planner.example.test");
+            context.Request.Headers["CF-Connecting-IP"] = "192.0.2.1";
+            context.Request.Headers["X-Forwarded-Proto"] = "https";
+            context.Request.Headers.Authorization = "Bearer synthetic.oidc.token";
+            context.Connection.LocalPort = 8081;
+            return context;
+        }
+
+        await middleware.InvokeAsync(Push());
+        Assert.Equal(1, reached);
+
+        var cookie = Push();
+        cookie.Request.Headers.Cookie = "session=1";
+        var origin = Push();
+        origin.Request.Headers.Origin = "https://other.example.test";
+        foreach (
+            var rejected in new[]
+            {
+                Push(MailPush.Path + "?debug=1"),
+                Push(MailPush.Path + "/"),
+                Push("/API/mail/push"),
+                Push(method: "GET"),
+                cookie,
+                origin,
+            }
+        )
+        {
+            Assert.Equal(
+                403,
+                (await Assert.ThrowsAsync<ApiErrorException>(() => middleware.InvokeAsync(rejected))).Status
+            );
+        }
+
+        // The local listener never serves the push route, even with a bearer or browser CSRF.
+        var local = Request(MailPush.Path, "POST");
+        local.Request.Headers.Authorization = "Bearer synthetic.oidc.token";
+        await Rejected(local, 401);
+        var browser = Request(MailPush.Path, "POST");
+        browser.Request.Headers.Origin = "https://" + Host;
+        var anti = RandomToken();
+        browser.Request.Headers.Cookie = $"{SessionCookies.Anti}={anti}";
+        browser.Request.Headers["X-CSRF"] = anti;
+        await Rejected(browser, 401);
+        Assert.Equal(1, reached);
     }
 
     [Theory]
@@ -159,6 +235,34 @@ public sealed class SessionMiddlewareTests
             await Invoke(context);
             context.Request.Headers.Origin = "https://" + Host;
             await Rejected(context, 401);
+        }
+        else
+        {
+            await Rejected(context, expected);
+        }
+    }
+
+    [Theory]
+    [InlineData("/api/mail/messages", "POST", McpScopes.MailSend, 200)]
+    [InlineData("/api/mail/messages", "POST", McpScopes.PlanningWrite, 403)]
+    [InlineData("/api/mail/messages", "GET", McpScopes.MailSend, 401)]
+    [InlineData("/api/mail/settings", "PUT", McpScopes.MailSend, 401)]
+    [InlineData("/api/mail/watch", "POST", McpScopes.MailSend, 401)]
+    [InlineData("/api/mail/push", "POST", McpScopes.MailSend, 401)]
+    [InlineData("/api/chatgpt/settings", "PUT", McpScopes.MailSend, 401)]
+    public async Task MailKeysCanOnlySendMessagesLocally(
+        string path,
+        string method,
+        string scope,
+        int expected
+    )
+    {
+        using var key = new LocalApiKey(scope);
+        var context = key.RequestFor(method);
+        context.Request.Path = path;
+        if (expected == 200)
+        {
+            await Invoke(context);
         }
         else
         {

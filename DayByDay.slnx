@@ -3,6 +3,10 @@
     <Project Path="dotnet/DayByDay.Api.Mcp/DayByDay.Api.Mcp.csproj" />
     <Project Path="dotnet/DayByDay.Api.Host/DayByDay.Api.Host.csproj" />
   </Folder>
+  <Folder Name="/Assistant/" />
+  <Folder Name="/Assistant/Business/">
+    <Project Path="dotnet/DayByDay.Assistant.Business.ChatGpt/DayByDay.Assistant.Business.ChatGpt.csproj" />
+  </Folder>
   <Folder Name="/Common/" />
   <Folder Name="/Common/EntityFramework/" />
   <Folder Name="/Common/EntityFramework/Core/">
@@ -27,8 +31,14 @@
   <Folder Name="/Knowledge/Common/Persistence/">
     <Project Path="dotnet/DayByDay.Knowledge.Common.Persistence/DayByDay.Knowledge.Common.Persistence.csproj" />
   </Folder>
+  <Folder Name="/Mail/" />
+  <Folder Name="/Mail/Business/">
+    <Project Path="dotnet/DayByDay.Mail.Business.Message/DayByDay.Mail.Business.Message.csproj" />
+  </Folder>
   <Folder Name="/Models/">
+    <Project Path="dotnet/DayByDay.Models.Assistant/DayByDay.Models.Assistant.csproj" />
     <Project Path="dotnet/DayByDay.Models.Knowledge/DayByDay.Models.Knowledge.csproj" />
+    <Project Path="dotnet/DayByDay.Models.Mail/DayByDay.Models.Mail.csproj" />
     <Project Path="dotnet/DayByDay.Models.Operations/DayByDay.Models.Operations.csproj" />
     <Project Path="dotnet/DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />
     <Project Path="dotnet/DayByDay.Models.Security/DayByDay.Models.Security.csproj" />

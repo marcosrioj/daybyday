@@ -8,9 +8,10 @@ public static class McpScopes
     public const string PlanningWrite = "planning:write";
     public const string KnowledgeRead = "knowledge:read";
     public const string KnowledgeWrite = "knowledge:write";
+    public const string MailSend = "mail:send";
 
     public static bool IsValid(string[]? scopes) =>
-        scopes is { Length: > 0 and <= 6 }
+        scopes is { Length: > 0 and <= 7 }
         && scopes.All(scope =>
             scope
                 is ActivityRead
@@ -19,6 +20,7 @@ public static class McpScopes
                     or PlanningWrite
                     or KnowledgeRead
                     or KnowledgeWrite
+                    or MailSend
         )
         && scopes.Distinct(StringComparer.Ordinal).Count() == scopes.Length;
 }

@@ -2,13 +2,14 @@
 
 Use a dedicated hostname with **Path left empty** in Cloudflare. In the external MCP client, enter the HTTPS hostname from **Settings → MCP access** without a path. Replace `mcp.example.com` below with your own hostname.
 
-| Where               | Address                                               | Request                                                |
-| ------------------- | ----------------------------------------------------- | ------------------------------------------------------ |
-| External MCP client | `https://mcp.example.com`                             | `POST /`                                               |
-| Local MCP client    | `https://localhost:7443/api/mcp`                      | `POST /api/mcp`                                        |
-| Docker origin       | `http://app:8081` or the configured `http://app:8082` | Accepts both paths for authenticated MCP POST requests |
+| Where               | Address                                               | Request                                            |
+| ------------------- | ----------------------------------------------------- | -------------------------------------------------- |
+| External MCP client | `https://mcp.example.com`                             | `POST /`                                           |
+| Local MCP client    | `https://localhost:7443/api/mcp`                      | `POST /api/mcp`                                    |
+| Gmail Pub/Sub push  | `https://mcp.example.com/api/mail/push`               | `POST /api/mail/push` with a Google-signed token   |
+| Docker origin       | `http://app:8081` or the configured `http://app:8082` | Accepts the MCP paths and the exact push path only |
 
-The browser interface, settings, Google callback, OpenAPI and all REST endpoints stay local. A browser visiting the public hostname should see a rejection. Never route Cloudflare to port 7443 or 8443. Keep the connector and the server in the same Compose project.
+The same route carries [Gmail notifications](gmail.md#receive-new-email) when they are configured. The browser interface, settings, Google and ChatGPT callbacks, OpenAPI and all other REST endpoints stay local. A browser visiting the public hostname should see a rejection. Never route Cloudflare to port 7443 or 8443. Keep the connector and the server in the same Compose project.
 
 ## Deliver the root to MCP
 
@@ -81,6 +82,7 @@ If only the public check succeeds, review DNS caching and filtering on the clien
 
 - **502 or intermittent failures.** Check the [Cloudflare origin diagnostics](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/troubleshoot-tunnels/common-errors/). Ensure the app is running, the route matches the private port in `./daybyday tunnel status` and only the intended Docker connector is active. Within that container, `localhost` points to the connector itself. A second connector on Linux cannot resolve Docker's `app` service name. On a dedicated host, inspect `systemctl is-active cloudflared` and `systemctl is-enabled cloudflared`. Only if that service is an unwanted duplicate for this tunnel and serves nothing else, use `sudo systemctl disable --now cloudflared`.
 - **404 on a root POST.** Verify the dedicated hostname and [clear the Path field](#deliver-the-root-to-mcp). A healthy connector can still have a filter that excludes the root.
+- **Gmail notifications fail with 401 or 403.** Check that the push subscription uses the endpoint from **Settings → Mail** exactly, authentication with the saved service account and an empty audience. Pub/Sub retries rejected deliveries.
 - **403 or 404 on a GET.** Expected. On a POST check the exact root path without a query, HTTPS, hostname and forwarded headers. Remove browser cookies and cross-origin headers. Use an MCP client. An interactive Access redirect prevents the credential-free route check.
 - **401 on a client.** Check whether a key is active or has been rotated. The Cloudflare token cannot call tools. If a tool is missing, review its scopes.
 - **No remote endpoint.** Check `./daybyday tunnel status`. The hostname is supplied to the app at startup. Use `./daybyday down` then `./daybyday up` after changing it.

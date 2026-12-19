@@ -1,5 +1,17 @@
 # Verification record
 
+## Gmail, ChatGPT sorting and emails sent through MCP
+
+Linux x86-64, 18 December 2026, following `620ee12`. This change affects the API, MCP, web interface, Docker configuration and documentation. Every provider was simulated with synthetic addresses, messages and tokens.
+
+- The locked restore with NuGet auditing and the Release build passed without warnings. All 401 integration tests and 33 tool tests passed. Both EF Core models reported no changes, so this change has no migration. The OpenAPI document and the web client were regenerated.
+- The [mail tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Mail) cover validation, MIME headers, body extraction, push verification for the configured subscription, processing each new message once, an expired cursor, watch renewal, failures that are not retried, sorting into a task or event, and filtered or ignored messages. The MCP tests confirm that `mail_send` needs its own scope, records the linked task and reports an unconfirmed send. The [ChatGPT tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/ChatGpt) ran a loopback sign-in against a fake provider with PKCE, reuse of the issued client, refresh rotation, a reused token, revocation, catalogue order with fixed reasoning levels, and completed streamed results. The middleware tests confirm that only the connector serves the exact push route and that a `mail:send` key can only send messages. Paging through long Gmail histories and the 30-second time limit were reviewed in code but not tested.
+- The [native drill](../tests/native.sh) passed for fresh and upgraded installations. On the disposable host the Gmail and ChatGPT routes reported disconnected, local sends required CSRF, the local listener rejected the push route, and a failed `mail_send` was recorded against its task.
+- Web lint, Canadian English, type checking, 93 unit tests and the production build passed. Vite still flags the main JavaScript chunk over 500 kB. All 170 browser cases passed in Chromium and Firefox. WebKit did not start because this host lacks two system libraries, so it was not tested.
+- The 18 operations tests, the setup tests and the isolated backup and restore drill passed. The npm audit found no vulnerabilities. A Trivy 0.77.0 secret scan of the source checkout found nothing. The images were not rebuilt or scanned.
+
+Live Google consent with the Gmail permissions, Pub/Sub delivery through the tunnel, a real ChatGPT account, the quality of sorting and the installed Docker app with port 1456 were not tested. See [remaining work](future/README.md).
+
 ## Planning actions, edit pages and activity sources
 
 Linux x86-64, 18 December 2026, following `b237dbf`. This change affects the web interface. The [visual review](frontend/visual.md) uses synthetic task, event and interaction data.

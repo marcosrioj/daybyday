@@ -85,6 +85,7 @@ for attempt in range(80):
 
 assert not session["connected"] and not session["configured"]
 assert not session["occurrencesConfigured"] and not session["occurrencesConnected"]
+assert not session["mailConnected"]
 previous = root / "interaction"
 if sys.argv[2:] == ["--upgraded"]:
     preserved = request("activity?interactionId=" + previous.read_text())
@@ -121,6 +122,18 @@ day = {"etag": '"task"', "listId": "list", "dueDate": "2026-12-18", "nextDate": 
 request(complete_day, 403, day)
 request(complete_day, 400, {k: v for k, v in day.items() if k != "nextDate"}, **local)
 request(complete_day, 422, day, **local)
+mail = request("mail")
+assert not mail["connected"] and not mail["watching"] and not mail["triageEnabled"]
+chatgpt = request("chatgpt")
+assert not chatgpt["connected"] and chatgpt["signIn"] == "idle"
+email = {"to": ["someone@example.com"], "subject": "Sample", "body": "Synthetic message."}
+request("mail/messages", 403, email)
+request("mail/messages", 422, email, **local)
+request("mail/messages", 422, {**email, "to": []}, **local)
+request("mail/watch", 403, {})
+request("chatgpt", 403, method="DELETE")
+# Pub/Sub reaches the push route only through the connector listener.
+request("mail/push", 401, {"message": {}}, Authorization="Bearer synthetic.token")
 request("session", 403, Origin="https://other.example.com")
 request("session", 403, Host="other.example.com")
 request("session/google", 403, {})
@@ -177,9 +190,15 @@ request("mcp", 401, {}, **bearer)
 request("activity", 401, **bearer)
 assert not request("mcp-access")["enabled"]
 # Disconnected provider attempts give the disposable host real task and event targets.
-key = request("mcp-access", 200, {"scopes": ["planning:write"], "expectedKeyId": None}, **local)
+key = request(
+    "mcp-access", 200, {"scopes": ["planning:write", "mail:send"], "expectedKeyId": None}, **local
+)
 access_id = request("mcp-access")["keyId"]
 record = uuid.uuid4().hex
+reminder = uuid.uuid4().hex
+email = {**email, "listId": "personal", "taskId": reminder}
+sent = invoke("mail_send", {"email": email, "detail": "Send the disposable reminder."})
+assert sent["isError"]
 completion = {"etag": '"sample"', "completed": True}
 detail = "Check the disconnected account."
 for list_id in ("personal", "personal2"):
@@ -208,4 +227,8 @@ assert not request("activity?changesOnly=true", **scope)
 assert not request("activity?interactionId=" + event["_meta"]["interactionId"], **scope)
 (event_row,) = request("activity", **{"DayByDay-Target": f"primary event={record}"})
 assert event_row["id"] == event["_meta"]["interactionId"]
+(mail_row,) = request("activity", **{"DayByDay-Target": f"list=personal task={reminder}"})
+assert mail_row["action"] == "mail_send" and mail_row["source"] == "mcp"
+assert mail_row["id"] == sent["_meta"]["interactionId"]
+assert not request("activity?source=gmail")
 print("Direct local access, CSRF, scoped MCP, key revocation and persistent activity passed.")

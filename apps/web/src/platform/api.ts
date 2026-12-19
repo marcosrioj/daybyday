@@ -18,6 +18,11 @@ import type {
   CalendarPage,
   CalendarWrite,
   TaskPage,
+  MailStatus,
+  MailSettings,
+  ChatGptStatus,
+  ChatGptModel,
+  ChatGptSettings,
 } from "../shared/types/contracts";
 export class ApiFailure extends Error {
   constructor(
@@ -114,6 +119,42 @@ export function message(error: unknown) {
         return "Check the event dates, times and time zone.";
       case "calendar_event_missing":
         return "This event no longer exists in Google Calendar.";
+      case "gmail_disconnected":
+        return "Allow Gmail when you sign in with Google under Settings → Google.";
+      case "gmail_send_unconfirmed":
+        return "Gmail did not confirm the message. Check Sent mail before sending again.";
+      case "gmail_denied":
+        return "Gmail does not allow this request. Check the Gmail API and permissions in Google Cloud.";
+      case "gmail_busy":
+      case "gmail_unavailable":
+        return "Gmail is unavailable. Try again later.";
+      case "gmail_missing":
+        return "Gmail could not find this message.";
+      case "invalid_mail":
+        return "Check the recipients, subject and message. Use plain email addresses.";
+      case "invalid_mail_settings":
+        return "Check the Pub/Sub names, service account, task list and time zone.";
+      case "mail_push_unconfigured":
+        return "Save the Pub/Sub settings and configure the tunnel hostname before starting notifications.";
+      case "mail_unavailable":
+        return "Mail settings are unavailable. Check the Google folder on the host computer.";
+      case "chatgpt_unavailable":
+        return "ChatGPT is unavailable. Try again later.";
+      case "chatgpt_callback_unavailable":
+        return "The ChatGPT sign-in port 1456 is unavailable on this computer. Close other sign-ins and try again.";
+      case "chatgpt_disconnected":
+      case "chatgpt_reconnect":
+        return "Sign in with ChatGPT under Settings → ChatGPT.";
+      case "chatgpt_plan_disabled":
+        return "This ChatGPT account does not allow apps to use the plan. Check the plan and workspace settings.";
+      case "chatgpt_model_invalid":
+        return "Choose a model and reasoning level from the current list.";
+      case "chatgpt_model_required":
+        return "Choose a ChatGPT model under Settings → ChatGPT.";
+      case "chatgpt_quota":
+        return "Your ChatGPT plan limit has been reached. Try again later.";
+      case "chatgpt_busy":
+        return "ChatGPT is renewing access. Try again in a moment.";
     }
   }
   if (status === 404) return "The record was not found. Refresh the list.";
@@ -388,6 +429,33 @@ export function client(
       draft.etag
         ? send<string>("planning/calendar/" + encodeURIComponent(draft.id), draft, "PUT")
         : send<string>("planning/calendar", draft),
+    mailStatus: (signal: AbortSignal) =>
+      send<MailStatus>(
+        "mail",
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      ),
+    saveMailSettings: (data: MailSettings) => send<boolean>("mail/settings", data, "PUT"),
+    watchMail: () => send<boolean>("mail/watch", undefined, "POST"),
+    stopMailWatch: () => send<boolean>("mail/watch", undefined, "DELETE"),
+    chatGpt: (signal: AbortSignal) =>
+      send<ChatGptStatus>(
+        "chatgpt",
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      ),
+    chatGptModels: (signal: AbortSignal) =>
+      send<ChatGptModel[]>(
+        "chatgpt/models",
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+      ),
+    connectChatGpt: () => send<string>("chatgpt/connect", undefined, "POST"),
+    saveChatGpt: (data: ChatGptSettings) => send<boolean>("chatgpt/settings", data, "PUT"),
+    disconnectChatGpt: () => send<boolean>("chatgpt", undefined, "DELETE"),
     deleteEvent: (id: string, etag: string) =>
       send<boolean>(
         "planning/calendar/" + encodeURIComponent(id),

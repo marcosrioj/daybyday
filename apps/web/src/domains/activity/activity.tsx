@@ -56,11 +56,13 @@ const actions = new Map([
   ["question_delete", "Delete question"],
   ["activity_list", "Read activity"],
   ["activity_append", "Add details"],
+  ["mail_send", "Send email"],
 ]);
 const sources = new Map([
   ["mcp", "MCP"],
   ["web", "Web"],
   ["api", "API"],
+  ["gmail", "Gmail"],
 ]);
 
 function sourceLabel(value: string) {

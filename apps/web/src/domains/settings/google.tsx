@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, ListChecks, Unplug } from "lucide-react";
+import { CalendarDays, ListChecks, Mail, Unplug } from "lucide-react";
 import googleSignIn from "../../assets/google-sign-in.png";
 import { useSession, useWrite } from "../../providers/session";
 import { googleConsentUrl, readGoogleClient, type GoogleResult } from "../../platform/google";
@@ -59,8 +59,8 @@ function GoogleClientForm({
               <>
                 <h3>Set up your Google Cloud client</h3>
                 <p>
-                  Enable the Google Tasks and Calendar APIs. Create an OAuth web application and add
-                  this exact redirect URI.
+                  Enable the Google Tasks, Calendar and Gmail APIs. Create an OAuth web application
+                  and add this exact redirect URI. Gmail access is optional during sign-in.
                 </p>
               </>
             )}
@@ -176,9 +176,10 @@ export function GoogleSettings({
           ...session,
           connected: false,
           occurrencesConnected: false,
+          mailConnected: false,
           email: null,
         });
-        for (const key of ["google-tasks", "google-task-occurrences", "google-calendar"])
+        for (const key of ["google-tasks", "google-task-occurrences", "google-calendar", "mail"])
           void queries.resetQueries({ queryKey: [key] });
       },
     );
@@ -226,6 +227,17 @@ export function GoogleSettings({
             </h3>
             <p>View and manage events in your primary Google Calendar.</p>
           </div>
+          <div>
+            <h3>
+              <Mail />
+              Gmail
+            </h3>
+            <p>
+              {session.mailConnected
+                ? "Send email through MCP and review new inbox messages."
+                : "Optional. Allow Gmail when you sign in to send email and review new inbox messages."}
+            </p>
+          </div>
         </div>
         {import.meta.env.DEV ? (
           <ContextHint>The demo uses sample data. Connect Google on the installed app.</ContextHint>
@@ -257,7 +269,7 @@ export function GoogleSettings({
       {confirming && (
         <Dialog title="Disconnect Google" close={close}>
           <p>
-            DayByDay and MCP clients will lose access to your Google Tasks and Calendar.
+            DayByDay and MCP clients will lose access to your Google Tasks, Calendar and Gmail.
             {session.occurrencesConnected &&
               " This also disconnects task schedules and repeats."}{" "}
             Your Google records will remain unchanged.

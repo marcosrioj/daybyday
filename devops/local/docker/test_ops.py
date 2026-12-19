@@ -57,9 +57,9 @@ class InfrastructureTests(unittest.TestCase):
         app, connector = graph["services"]["app"], graph["services"]["tunnel"]
         self.assertEqual(app["environment"]["DAY_MCP_HOSTNAME"], "mcp.example.com")
         self.assertEqual(app["environment"]["ASPNETCORE_URLS"], "https://+:8443")
-        (port,) = app["ports"]
         self.assertEqual(
-            (port["target"], port["host_ip"], port["published"]), (8443, "127.0.0.1", "7443")
+            {(port["target"], port["host_ip"], port["published"]) for port in app["ports"]},
+            {(8443, "127.0.0.1", "7443"), (1456, "127.0.0.1", "1456")},
         )
         self.assertEqual(set(app["networks"]), {"web", "mcp"})
         self.assertTrue(graph["networks"]["mcp"]["internal"])
@@ -272,9 +272,11 @@ class InfrastructureTests(unittest.TestCase):
                 backups = mounts["/run/backups"]
                 self.assertEqual(backups["source"], str(self.base / "backups"))
                 self.assertFalse(backups["bind"]["create_host_path"])
+                self.assertEqual(mounts["/run/chatgpt"]["source"], str(self.base / "chatgpt"))
+                self.assertEqual(service["environment"]["DAY_CHATGPT_DIR"], "/run/chatgpt")
                 self.assertEqual(
                     {m for m in mounts if not mounts[m].get("read_only")},
-                    {"/run/google", "/run/mcp", "/run/backups"},
+                    {"/run/google", "/run/mcp", "/run/chatgpt", "/run/backups"},
                 )
 
     def test_up_provisions_private_backups_for_existing_installations(self):
@@ -288,9 +290,12 @@ class InfrastructureTests(unittest.TestCase):
         ):
             cli.up()
             self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+            self.assertEqual((self.base / "chatgpt").stat().st_mode & 0o777, 0o700)
             cli.write(folder / "saved", "synthetic")
+            cli.write(self.base / "chatgpt/chatgpt.json", "synthetic")
             cli.up()
             self.assertEqual(cli.read(folder / "saved"), b"synthetic")
+            self.assertEqual(cli.read(self.base / "chatgpt/chatgpt.json"), b"synthetic")
             self.assertFalse((self.base / "exports").exists())
 
     def test_unsafe_backup_mount_stops_startup_before_migration(self):
@@ -393,6 +398,7 @@ class InfrastructureTests(unittest.TestCase):
             cli.write(home / "app/obsolete", "synthetic")
             cli.write(home / "google/google-refresh.json", "synthetic")
             cli.write(home / "mcp/mcp.json", "synthetic")
+            cli.write(home / "chatgpt/chatgpt.json", "synthetic")
             cli.write(home / "backups/saved", "synthetic")
             args = cli.command_parser().parse_args(
                 ["start", "--recreate", "--owner", "second@gmail.com"]
@@ -416,6 +422,7 @@ class InfrastructureTests(unittest.TestCase):
             self.assertEqual(cli.read(home / "app/owner-email"), b"second@gmail.com")
             self.assertEqual(list((home / "google").iterdir()), [])
             self.assertEqual(list((home / "mcp").iterdir()), [])
+            self.assertEqual(list((home / "chatgpt").iterdir()), [])
             self.assertEqual(list((home / "backups").iterdir()), [])
             self.assertEqual(cli.read(old / "backups/saved"), b"synthetic")
             for item in (

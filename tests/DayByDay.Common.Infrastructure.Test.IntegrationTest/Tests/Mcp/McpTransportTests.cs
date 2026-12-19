@@ -6,6 +6,7 @@ using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Knowledge.Business.Question.Abstractions;
+using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Models.Security.Dtos.Activity;
@@ -27,6 +28,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
     private readonly Activity activity = new();
     private readonly Calendar calendar = new();
     private readonly Questions questions = new();
+    private readonly Mail mail = new();
     private readonly Tasks tasks;
     private readonly McpKeyStore keys;
     private readonly WebApplication app;
@@ -45,6 +47,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         builder.Services.AddSingleton<IGoogleTasksService>(tasks);
         builder.Services.AddSingleton<ICalendarService>(calendar);
         builder.Services.AddSingleton<IQuestionService>(questions);
+        builder.Services.AddSingleton<IMailService>(mail);
         builder.Services.AddDayByDayMcp();
         app = builder.Build();
         app.UseMiddleware<ApiErrorHandlingMiddleware>();
@@ -416,11 +419,17 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         public List<ActivityDto> Entries { get; } = [];
         public ActivityDto Last => Entries[^1];
 
-        public Task<Guid> Start(string action, string target, string detail, CancellationToken ct)
+        public Task<Guid> Start(
+            string action,
+            string target,
+            string detail,
+            CancellationToken ct,
+            string source = "mcp"
+        )
         {
             var id = Guid.NewGuid();
             Entries.Add(
-                new(id, null, "mcp", action, "started", target, detail, "", DateTimeOffset.UnixEpoch, null)
+                new(id, null, source, action, "started", target, detail, "", DateTimeOffset.UnixEpoch, null)
             );
             return Task.FromResult(id);
         }

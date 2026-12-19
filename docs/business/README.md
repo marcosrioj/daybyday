@@ -6,6 +6,12 @@ In [Today](../frontend/README.md), enter a title and press Enter to schedule a t
 
 Select **Check schedules** to inspect dates and available rules with [optional read access](../integrations/google-calendar.md#check-task-schedules). Use the check mark or curved arrow to [complete or reopen a task](../integrations/google-calendar.md#complete-one-task) for its own date. For an open repeat, [**Mark this day’s task as done**](../integrations/google-calendar.md#verify-the-next-task-before-completing-this-day) also checks that Google shows the next occurrence as open before completing the selected date. Open Google Tasks to manage repetition. Choose **Block time** on a saved task to draft a separate event using the task title. Review the time and select **Save to Google Calendar**. Changing one record later leaves the other unchanged. The calendar shows your primary Google Calendar. Completing, reopening, editing or deleting a recurring event targets the selected occurrence. A completed event remains in the day and list views. Use Google Calendar to change the entire series. Use [selection and review](../frontend/README.md#review-several-records) to update tasks or copy a calendar agenda.
 
+## Turn email into tasks and events
+
+With [Gmail and ChatGPT connected](../integrations/gmail.md), DayByDay reviews each new inbox message. A confirmed appointment becomes an event in your primary calendar. A concrete request with a deadline, such as a bill to pay, becomes a task in the list you chose in **Settings → Mail**. Newsletters, receipts and anything uncertain are left alone. Each created record links back to the message and shows the source **Gmail** in its history. Edit or delete it like any other record.
+
+An assistant with `mail:send` can send an email for you and link it to the task or event it concerns. The record's history then shows **Send email** with the recipients, subject and text.
+
 ## Check a change
 
 Select a task or event to open [its details](../frontend/README.md#task-and-event-details). You can [edit, defer or delete](../frontend/README.md#edit-defer-or-delete) from either view. Open an entry in **Activity** to check its source, review the change or add a note. To start from the log, open the interaction and choose **View task** or **View event**. The breadcrumb returns to the previous interaction, list or calendar period.

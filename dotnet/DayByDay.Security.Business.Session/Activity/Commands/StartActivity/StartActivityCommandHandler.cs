@@ -1,3 +1,4 @@
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Security.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Persistence.Entities;
 using MediatR;
@@ -12,12 +13,17 @@ internal sealed class StartActivityCommandHandler(
 {
     public async Task<Guid> Handle(StartActivityCommand command, CancellationToken ct)
     {
+        // Only MCP calls and automatic Gmail triage open an interaction before dispatch.
+        if (command.Source is not ("mcp" or "gmail"))
+        {
+            throw new ApiErrorException("invalid_activity_source");
+        }
         // Commit separately before dispatch. A lost connection or process failure leaves a visible start.
         await using var db = await factory.CreateDbContextAsync(ct);
         var entry = new ActivityEntry
         {
             Id = Guid.NewGuid(),
-            Source = "mcp",
+            Source = command.Source,
             Action = command.Action,
             Status = "started",
             Target = command.Target,

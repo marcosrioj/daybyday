@@ -4,6 +4,179 @@
  */
 
 export interface paths {
+  "/api/chatgpt": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["ChatGptStatusDto"];
+            "application/json": components["schemas"]["ChatGptStatusDto"];
+            "text/json": components["schemas"]["ChatGptStatusDto"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/chatgpt/models": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["ChatGptModelDto"][];
+            "application/json": components["schemas"]["ChatGptModelDto"][];
+            "text/json": components["schemas"]["ChatGptModelDto"][];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/chatgpt/connect": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": string;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/chatgpt/settings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["ChatGptSettingsRequestDto"];
+          "text/json": components["schemas"]["ChatGptSettingsRequestDto"];
+          "application/*+json": components["schemas"]["ChatGptSettingsRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/questions": {
     parameters: {
       query?: never;
@@ -203,6 +376,228 @@ export interface paths {
         };
       };
     };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/mail": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["MailStatusDto"];
+            "application/json": components["schemas"]["MailStatusDto"];
+            "text/json": components["schemas"]["MailStatusDto"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/mail/messages": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["MailSendRequestDto"];
+          "text/json": components["schemas"]["MailSendRequestDto"];
+          "application/*+json": components["schemas"]["MailSendRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": string;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/mail/settings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["MailSettingsRequestDto"];
+          "text/json": components["schemas"]["MailSettingsRequestDto"];
+          "application/*+json": components["schemas"]["MailSettingsRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/mail/watch": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+      };
+    };
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/mail/push": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["MailPushRequestDto"];
+          "text/json": components["schemas"]["MailPushRequestDto"];
+          "application/*+json": components["schemas"]["MailPushRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+      };
+    };
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -1361,6 +1756,26 @@ export interface components {
       reminderMode?: null | string;
       reminders?: null | components["schemas"]["CalendarReminderDto"][];
     };
+    ChatGptModelDto: {
+      id: string;
+      title: string;
+      efforts: string[];
+    };
+    ChatGptSettingsRequestDto: {
+      model: string;
+      effort: null | string;
+    };
+    ChatGptStatusDto: {
+      connected: boolean;
+      planEnabled: boolean;
+      email: null | string;
+      model: null | string;
+      effort: null | string;
+      signIn: string;
+      signInError: null | string;
+      /** Format: date-time */
+      renewByUtc: null | string;
+    };
     GoogleClientRequestDto: {
       taskOccurrences?: boolean;
       clientId?: null | string;
@@ -1459,6 +1874,56 @@ export interface components {
       /** @default false */
       clearDeadline: boolean;
     };
+    MailPushMessageDto: {
+      data: string;
+      messageId?: null | string;
+    };
+    MailPushRequestDto: {
+      message: components["schemas"]["MailPushMessageDto"];
+      subscription: string;
+    };
+    MailSendRequestDto: {
+      to: string[];
+      subject: string;
+      body: string;
+      cc?: null | string[];
+      bcc?: null | string[];
+      listId?: null | string;
+      taskId?: null | string;
+      eventId?: null | string;
+    };
+    MailSettingsRequestDto: {
+      topic: null | string;
+      subscription: null | string;
+      serviceAccount: null | string;
+      triageEnabled: boolean;
+      taskListId: null | string;
+      zone: string;
+    };
+    MailStatusDto: {
+      connected: boolean;
+      email: null | string;
+      pushConfigured: boolean;
+      pushEndpoint: null | string;
+      topic: null | string;
+      subscription: null | string;
+      serviceAccount: null | string;
+      watching: boolean;
+      /** Format: date-time */
+      watchExpiresUtc: null | string;
+      triageEnabled: boolean;
+      taskListId: null | string;
+      zone: string;
+      /** Format: date-time */
+      lastSyncUtc: null | string;
+      /** Format: int32 */
+      lastChecked: number | string;
+      /** Format: int32 */
+      lastCreated: number | string;
+      /** Format: int32 */
+      lastFailed: number | string;
+      lastError: null | string;
+    };
     McpAccessDto: {
       enabled: boolean;
       scopes: string[];
@@ -1517,6 +1982,8 @@ export interface components {
       occurrencesConfigured: boolean;
       /** @default false */
       occurrencesConnected: boolean;
+      /** @default false */
+      mailConnected: boolean;
     };
   };
   responses: never;

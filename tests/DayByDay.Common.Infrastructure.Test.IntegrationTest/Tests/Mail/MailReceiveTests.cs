@@ -1,0 +1,363 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using DayByDay.Assistant.Business.ChatGpt.Abstractions;
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Mail.Business.Message.Abstractions;
+using DayByDay.Mail.Business.Message.Extensions;
+using DayByDay.Mail.Business.Message.Google;
+using DayByDay.Mail.Business.Message.Sync;
+using DayByDay.Models.Mail.Dtos.Mail;
+using DayByDay.Planning.Business.TaskItem.Abstractions;
+using DayByDay.Security.Business.Session.Activity.Abstractions;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+using Xunit;
+
+namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
+
+public sealed class MailReceiveTests : IDisposable
+{
+    private const string Host = "daybyday.example.test";
+    private const string Audience = "https://" + Host + "/api/mail/push";
+    private const string Account = "daybyday-push@sample-project.iam.gserviceaccount.com";
+    private const string Topic = "projects/sample-project/topics/daybyday-mail";
+    private const string Subscription = "projects/sample-project/subscriptions/daybyday-push";
+    private readonly string folder = Directory.CreateTempSubdirectory().FullName;
+    private readonly RSA key = RSA.Create(2048);
+    private readonly MailClock clock = new(new DateTimeOffset(2026, 12, 18, 20, 0, 0, TimeSpan.Zero));
+    private readonly GmailFake gmail = new();
+    private readonly ChatGptFake chatgpt = new();
+    private readonly PlannerFake planner = new();
+    private readonly ActivityFake activity = new();
+    private readonly MailCredentials credentials = new();
+    private readonly ServiceProvider services;
+    private readonly IMailService service;
+    private readonly MailStore store;
+    private int certificateFetches;
+
+    public MailReceiveTests()
+    {
+        store = new MailStore(folder);
+        services = new ServiceCollection()
+            .AddMessageBusiness()
+            .AddSingleton(store)
+            .AddSingleton(new MailEndpoint(Host))
+            .AddSingleton(new PushToken(new HttpClient(new Certificates(this)), clock))
+            .AddSingleton<TimeProvider>(clock)
+            .AddSingleton<IHttpClientFactory>(gmail)
+            .AddSingleton<IGoogleMailCredentials>(credentials)
+            .AddSingleton<IChatGptService>(chatgpt)
+            .AddSingleton<IGoogleTasksService>(planner)
+            .AddSingleton<ICalendarService>(planner)
+            .AddSingleton<IActivityService>(activity)
+            .BuildServiceProvider();
+        service = services.CreateScope().ServiceProvider.GetRequiredService<IMailService>();
+        gmail.Other = request =>
+            request.RequestUri!.AbsolutePath switch
+            {
+                "/gmail/v1/users/me/watch" => GmailFake.Reply(
+                    new
+                    {
+                        historyId = "100",
+                        expiration = clock.GetUtcNow().AddDays(7).ToUnixTimeMilliseconds().ToString(),
+                    }
+                ),
+                "/gmail/v1/users/me/stop" => new HttpResponseMessage(HttpStatusCode.NoContent),
+                "/gmail/v1/users/me/profile" => GmailFake.Reply(
+                    new { emailAddress = "owner@example.test", historyId = "900" }
+                ),
+                _ => new HttpResponseMessage(HttpStatusCode.InternalServerError),
+            };
+    }
+
+    public void Dispose()
+    {
+        services.Dispose();
+        key.Dispose();
+        Directory.Delete(folder, true);
+    }
+
+    private sealed class Certificates(MailReceiveTests test) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken ct
+        )
+        {
+            Assert.Equal("https://www.googleapis.com/oauth2/v3/certs", request.RequestUri!.AbsoluteUri);
+            test.certificateFetches++;
+            var parameters = test.key.ExportParameters(false);
+            return Task.FromResult(
+                GmailFake.Reply(
+                    new
+                    {
+                        keys = new[]
+                        {
+                            new
+                            {
+                                kty = "RSA",
+                                kid = "fixture",
+                                alg = "RS256",
+                                use = "sig",
+                                n = Base64UrlEncoder.Encode(parameters.Modulus),
+                                e = Base64UrlEncoder.Encode(parameters.Exponent),
+                            },
+                        },
+                    }
+                )
+            );
+        }
+    }
+
+    private string Token(
+        string audience = Audience,
+        string email = Account,
+        bool verified = true,
+        int minutes = 5
+    )
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        return "Bearer "
+            + new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(
+                new SecurityTokenDescriptor
+                {
+                    Issuer = "https://accounts.google.com",
+                    Audience = audience,
+                    IssuedAt = now.AddMinutes(-1),
+                    NotBefore = now.AddMinutes(-1),
+                    Expires = now.AddMinutes(minutes),
+                    Claims = new Dictionary<string, object>
+                    {
+                        ["email"] = email,
+                        ["email_verified"] = verified,
+                        ["sub"] = "1234567890",
+                    },
+                    SigningCredentials = new SigningCredentials(
+                        new RsaSecurityKey(key) { KeyId = "fixture" },
+                        SecurityAlgorithms.RsaSha256
+                    ),
+                }
+            );
+    }
+
+    private static MailPushRequestDto Push(
+        ulong history,
+        string email = "owner@example.test",
+        string subscription = Subscription
+    ) =>
+        new(
+            new MailPushMessageDto(
+                Convert.ToBase64String(
+                    Encoding.UTF8.GetBytes(
+                        JsonSerializer.Serialize(new { emailAddress = email, historyId = history })
+                    )
+                ),
+                "1"
+            ),
+            subscription
+        );
+
+    private async Task Configure(bool triage = true)
+    {
+        Assert.True(
+            await service.Configure(
+                new MailSettingsRequestDto(
+                    Topic,
+                    Subscription,
+                    Account,
+                    triage,
+                    "sample-list",
+                    "America/Vancouver"
+                ),
+                default
+            )
+        );
+        Assert.True(await service.Watch(default));
+    }
+
+    private void History(params string[] ids) =>
+        gmail.History = request =>
+        {
+            var query = QueryHelpers.ParseQuery(request.RequestUri!.Query);
+            Assert.Equal("100", query["startHistoryId"].ToString());
+            Assert.Equal("INBOX", query["labelId"].ToString());
+            return GmailFake.Reply(
+                new
+                {
+                    history = ids.Select(id => new
+                    {
+                        messagesAdded = new[] { new { message = new { id } } },
+                    }),
+                    historyId = "120",
+                }
+            );
+        };
+
+    [Fact]
+    public async Task OnlyAVerifiedPushForTheConfiguredSubscriptionStartsASync()
+    {
+        await Configure();
+        string?[] rejected =
+        [
+            null,
+            "Basic abc",
+            Token(audience: "https://other.example.test/api/mail/push"),
+            Token(email: "other@sample-project.iam.gserviceaccount.com"),
+            Token(verified: false),
+            Token(minutes: -2),
+            Token()[..^4] + "AAAA",
+        ];
+        foreach (var authorization in rejected)
+        {
+            var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
+                service.Receive(Push(110), authorization, default)
+            );
+            Assert.Equal(ApiErrorException.Denied.Status, error.Status);
+        }
+        var foreign = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            service.Receive(
+                Push(110, subscription: "projects/sample-project/subscriptions/other"),
+                Token(),
+                default
+            )
+        );
+        Assert.Equal(403, foreign.Status);
+        Assert.DoesNotContain(gmail.Calls, call => call.Contains("/history", StringComparison.Ordinal));
+        Assert.Equal(1, certificateFetches);
+
+        // A malformed or foreign notification is acknowledged without work.
+        Assert.True(await service.Receive(new(new("not base64 json"), Subscription), Token(), default));
+        Assert.True(await service.Receive(Push(110, "someone@example.test"), Token(), default));
+        Assert.True(await service.Receive(Push(90), Token(), default));
+        Assert.DoesNotContain(gmail.Calls, call => call.Contains("/history", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ASyncTriagesEachNewMessageOnceAndAdvancesTheCursor()
+    {
+        await Configure();
+        gmail.Messages["m1"] = GmailFake.Message(
+            "m1",
+            "billing@example.test",
+            "Invoice",
+            "Pay by Christmas Eve."
+        );
+        gmail.Messages["m2"] = GmailFake.Message("m2", "news@example.test", "Digest", "Nothing to do.");
+        chatgpt.Outputs.Enqueue(
+            """{"decision":"task","reason":"A bill is due.","title":"Pay the sample invoice","notes":"","date":"2026-12-24","start_time":null,"end_time":null,"location":null}"""
+        );
+        chatgpt.Outputs.Enqueue(
+            """{"decision":"ignore","reason":"Newsletter.","title":"","notes":"","date":null,"start_time":null,"end_time":null,"location":null}"""
+        );
+        History("m1", "m2", "m1");
+
+        Assert.True(await service.Receive(Push(120), Token(), default));
+
+        Assert.Single(planner.CreatedTasks);
+        Assert.Equal(2, chatgpt.Prompts.Count);
+        var status = await service.Status(default);
+        Assert.True(status.Watching);
+        Assert.True(status.PushConfigured);
+        Assert.Equal(Audience, status.PushEndpoint);
+        Assert.Equal(
+            (2, 1, 0, (string?)null),
+            (status.LastChecked, status.LastCreated, status.LastFailed, status.LastError)
+        );
+        Assert.Equal(120UL, store.Read().HistoryId);
+        Assert.Equal(["m1", "m2"], store.Read().Handled);
+
+        // A later notification at or before the cursor is acknowledged without reading Gmail again.
+        var calls = gmail.Calls.Count;
+        Assert.True(await service.Receive(Push(120), Token(), default));
+        Assert.Equal(calls, gmail.Calls.Count);
+        Assert.DoesNotContain(
+            "Pay the sample invoice",
+            await File.ReadAllTextAsync(Path.Combine(folder, "gmail.json"))
+        );
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(
+                UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                File.GetUnixFileMode(Path.Combine(folder, "gmail.json"))
+            );
+        }
+    }
+
+    [Fact]
+    public async Task FailuresAreCountedButNeverRetriedAndDisabledTriageReadsNothing()
+    {
+        await Configure();
+        gmail.Messages["m1"] = GmailFake.Message("m1", "billing@example.test", "Invoice", "Pay soon.");
+        History("m1");
+        Assert.True(await service.Receive(Push(120), Token(), default));
+        var status = await service.Status(default);
+        Assert.Equal(
+            (1, 0, 1, "chatgpt_quota"),
+            (status.LastChecked, status.LastCreated, status.LastFailed, status.LastError)
+        );
+        Assert.Equal(["m1"], store.Read().Handled);
+
+        await service.StopWatch(default);
+        await Configure(triage: false);
+        History("m9");
+        Assert.True(await service.Receive(Push(120), Token(), default));
+        Assert.DoesNotContain("GET /messages/m9", gmail.Calls);
+        Assert.Equal(120UL, store.Read().HistoryId);
+
+        chatgpt.Current = chatgpt.Current with { Model = null };
+        await service.StopWatch(default);
+        await Configure();
+        History("m8");
+        Assert.True(await service.Receive(Push(120), Token(), default));
+        Assert.Equal("chatgpt_model_required", (await service.Status(default)).LastError);
+        Assert.DoesNotContain("GET /messages/m8", gmail.Calls);
+    }
+
+    [Fact]
+    public async Task AnExpiredCursorResumesFromNowAndAnExpiringWatchIsRenewed()
+    {
+        await Configure();
+        gmail.History = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
+        Assert.True(await service.Receive(Push(120), Token(), default));
+        Assert.Equal(900UL, store.Read().HistoryId);
+        Assert.Equal("history_expired", (await service.Status(default)).LastError);
+
+        store.Update(state => state with { HistoryId = 100 });
+        History();
+        clock.Now = clock.Now.AddDays(5);
+        var renewals = gmail.Calls.Count(call => call == "POST /watch");
+        Assert.True(await service.Receive(Push(120), Token(), default));
+        Assert.Equal(renewals + 1, gmail.Calls.Count(call => call == "POST /watch"));
+        Assert.Equal(
+            clock.Now.AddDays(7).ToUnixTimeMilliseconds(),
+            store.Read().WatchExpiresUtc!.Value.ToUnixTimeMilliseconds()
+        );
+    }
+
+    [Fact]
+    public async Task WatchNeedsPushSettingsAndGmailConsent()
+    {
+        Assert.Equal(
+            "mail_push_unconfigured",
+            (await Assert.ThrowsAsync<ApiErrorException>(() => service.Watch(default))).Message
+        );
+        Assert.True(
+            await service.Configure(
+                new MailSettingsRequestDto(Topic, Subscription, Account, false, null, "UTC"),
+                default
+            )
+        );
+        credentials.Email = null;
+        Assert.Equal(
+            "gmail_disconnected",
+            (await Assert.ThrowsAsync<ApiErrorException>(() => service.Watch(default))).Message
+        );
+        Assert.False((await service.Status(default)).Connected);
+        Assert.False(await service.StopWatch(default));
+    }
+}

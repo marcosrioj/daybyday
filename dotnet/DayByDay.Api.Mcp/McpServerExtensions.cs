@@ -11,7 +11,7 @@ namespace DayByDay.Api.Mcp;
 public static class McpServerExtensions
 {
     private const string Instructions = """
-        Use the available DayByDay tools for Google Tasks, primary Google Calendar, questions and activity.
+        Use the available DayByDay tools for Google Tasks, primary Google Calendar, Gmail, questions and activity.
         Before a decision or action, consult relevant saved answers when knowledge:read is available.
         Use question_tags to find a topic, questions_list to search or filter by tag, then question_get
         to verify the answer, source, updatedUtc and version. Source identifies the last editing channel.
@@ -27,6 +27,9 @@ public static class McpServerExtensions
         Every tool call is logged automatically. Supply detail explaining the request, purpose and relevant changes.
         Detail is required for writes. Cite the question ID, version and reason when applying an answer.
         Never include credentials, private question or answer text, document contents or raw responses.
+        Send email with mail_send only when the owner asks for that message. Confirm recipients and content first.
+        Link the message to its task with listId and taskId, or to its event with eventId, so the activity log
+        connects them. A lost response can still mean the email was sent. Check Gmail before sending again.
         Use activity_list to review prior interactions and outcomes. Use activity_append with the original interactionId
         to add a decision, correction or verified result. Check Google after uncertain writes before retrying.
         """;
@@ -51,6 +54,7 @@ public static class McpServerExtensions
             .WithTools<PlanningTools>(json)
             .WithTools<QuestionTools>(json)
             .WithTools<ActivityTools>(json)
+            .WithTools<MailTools>(json)
             .WithRequestFilters(filters =>
                 filters
                     .AddListToolsFilter(next =>

@@ -2,7 +2,7 @@
 
 ## Prepare the machine
 
-Use a private Linux or macOS account on an x86-64 or ARM64 computer. Keep TCP port 7443 on IPv4 loopback free for the app. Use one local Docker context. Run the project scripts from the checkout root as your regular user.
+Use a private Linux or macOS account on an x86-64 or ARM64 computer. Keep TCP ports 7443 and 1456 on IPv4 loopback free for the app. Port 1456 receives the [ChatGPT sign-in](../integrations/chatgpt.md#connect-chatgpt-to-the-app) callback. Use one local Docker context. Run the project scripts from the checkout root as your regular user.
 
 ### Host packages and Docker access
 
@@ -44,7 +44,7 @@ Run `./daybyday renew` to replace an expired certificate, confirm the prompt and
 
 If you changed only the tunnel's **Path** field, follow the [route check](../integrations/cloudflare-tunnel.md#deliver-the-root-to-mcp). The running connector receives that change without a rebuild.
 
-For a manual snapshot of application records use [Settings → Backups](recovery.md#restore-from-settings). The installer provisions a private `backups` folder on first use or upgrade and mounts it writable only in the application. The CLI keeps its PostgreSQL exports under `exports` separately.
+For a manual snapshot of application records use [Settings → Backups](recovery.md#restore-from-settings). The installer provisions private `backups` and `chatgpt` folders on first use or upgrade and mounts them writable only in the application. The CLI keeps its PostgreSQL exports under `exports` separately.
 
 For a normal update, take a [database export](recovery.md), update the checkout and run `./setup.sh`. It builds first, then stops services, migrates and restarts. Older format 2 installations gain Questions or [convert existing tags](../backend/tools/migration-tool.md#convert-existing-question-tags) in place when needed. The [migration and grants](../backend/tools/migration-tool.md#upgrade-and-recovery-guarantees) preserve earlier data and restrict access to the current schemas. Do not pass `--recreate` for updates. Confirm `./daybyday doctor` and check **Questions**, **Activity** and the [active MCP permissions](../integrations/mcp.md#permission-scopes). An existing connector starts automatically. Use `./daybyday build` to prepare images without starting services.
 

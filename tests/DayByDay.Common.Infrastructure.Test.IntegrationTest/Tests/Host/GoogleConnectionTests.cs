@@ -28,6 +28,8 @@ public sealed class GoogleConnectionTests : IDisposable
     private const string OccurrenceScope = "https://www.googleapis.com/auth/tasks.readonly";
     private const string Email = "daybyday.test.fixture@gmail.com";
     private const string Scopes = GoogleCalendarGrant.Scope + " " + GoogleCalendarGrant.TasksScope;
+    private const string MailScopes =
+        GoogleCalendarGrant.MailSendScope + " " + GoogleCalendarGrant.MailReadScope;
     private const string Local = "localhost:7443";
     private readonly string folder = Directory.CreateTempSubdirectory().FullName;
     private readonly Clock clock = new();
@@ -233,6 +235,24 @@ public sealed class GoogleConnectionTests : IDisposable
         Assert.False(File.Exists(OccurrenceClientPath));
     }
 
+    [Theory]
+    [InlineData("", false)]
+    [InlineData(GoogleCalendarGrant.MailSendScope, false)]
+    [InlineData(MailScopes, true)]
+    public async Task GmailIsOptionalAndNeedsBothScopes(string mail, bool connected)
+    {
+        provider.Mail = mail;
+        var state = await Begin();
+        Assert.True(await session.Complete("browser", state, state, default));
+        var status = await session.Get("csrf", default);
+        Assert.True(status.Connected);
+        Assert.Equal(connected, status.MailConnected);
+        var grant = JsonSerializer.Deserialize<GoogleCalendarGrant>(await File.ReadAllTextAsync(GrantPath))!;
+        Assert.Equal(connected, grant.AllowsMail);
+        Assert.Contains(GoogleCalendarGrant.TasksScope, grant.Scopes!);
+        Assert.DoesNotContain("AllowsMail", await File.ReadAllTextAsync(GrantPath));
+    }
+
     [Fact]
     public async Task VerifiedConnectionPersistsTheClientAndGrantPrivatelyUntilDisconnected()
     {
@@ -261,6 +281,8 @@ public sealed class GoogleConnectionTests : IDisposable
         Assert.Equal(Email, grant.Email);
         Assert.Equal("owner-id", grant.Subject);
         Assert.Equal("fixture-refresh", grant.RefreshToken);
+        Assert.False(status.MailConnected);
+        Assert.False(grant.AllowsMail);
 
         Assert.True(await session.Disconnect(default));
         Assert.False(File.Exists(GrantPath));
@@ -416,6 +438,7 @@ public sealed class GoogleConnectionTests : IDisposable
             (string Nonce, string Challenge, string Redirect, string ClientId)
         > pending = [];
         public string? Error { get; set; }
+        public string Mail { get; set; } = "";
         public Func<Task>? BeforeResponse { get; set; }
         public int Exchanges { get; private set; }
         public int Refreshes { get; private set; }
@@ -437,7 +460,7 @@ public sealed class GoogleConnectionTests : IDisposable
             Assert.Equal("S256", query["code_challenge_method"].ToString());
             Assert.Equal("offline", query["access_type"].ToString());
             Assert.Equal(
-                "openid email " + (occurrences ? OccurrenceScope : Scopes),
+                "openid email " + (occurrences ? OccurrenceScope : Scopes + " " + MailScopes),
                 query["scope"].ToString()
             );
             var state = query["state"].ToString();
@@ -528,7 +551,7 @@ public sealed class GoogleConnectionTests : IDisposable
                         "excess-scope" => OccurrenceScope + " " + GoogleCalendarGrant.TasksScope,
                         _ => occurrences
                             ? "openid https://www.googleapis.com/auth/userinfo.email " + OccurrenceScope
-                            : Scopes,
+                            : (Scopes + " " + Mail).TrimEnd(),
                     },
                 }
             );

@@ -1,6 +1,7 @@
 using System.Net;
 using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Mail.Business.Message;
 using Microsoft.AspNetCore.Http.Features;
 
 namespace DayByDay.Api.Host.Configuration;
@@ -81,13 +82,17 @@ public sealed class McpIngress(string? hostname)
         }
 
         // Check the original target before any static files, session exemptions or routing fallbacks.
+        // Only MCP and the Gmail Pub/Sub push target are public. Each has exactly one raw form.
         var origin = headers.Origin.ToString();
+        var raw = context.Features.Get<IHttpRequestFeature>()?.RawTarget;
         if (
             hostname == null
             || request.Method != "POST"
-            || context.Features.Get<IHttpRequestFeature>()?.RawTarget is not ("/" or McpAccess.Path)
+            || !(
+                raw is "/" or McpAccess.Path && request.Path == McpAccess.Path
+                || raw == MailPush.Path && request.Path == MailPush.Path
+            )
             || request.QueryString.HasValue
-            || request.Path != McpAccess.Path
             || context.GetEndpoint() == null
             || !string.Equals(request.Host.Value, hostname, StringComparison.OrdinalIgnoreCase)
             || headers["X-Forwarded-Proto"].ToString() != "https"

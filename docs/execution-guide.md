@@ -79,7 +79,7 @@ On Linux use the prerequisites below, build **Debug**, then run `tests/native.sh
 
 ## Disposable native integration
 
-Use a non-root Linux account, the Release build, PostgreSQL 19 utilities (`initdb`, `pg_ctl`, `createdb`, `psql`, `pg_dump`, `pg_restore`), Python 3 and OpenSSL 3. The script also recognizes a local PostgreSQL distribution in `.tools/postgres`. Leave loopback port 17443 free. A private temporary socket directory isolates the database. Run `tests/native.sh` from the root. It tests clean and repeat migration, grants, HTTPS, CSRF, MCP scopes, key management and linked activity with no Google account or installed configuration. It removes the temporary database on normal exit.
+Use a non-root Linux account, the Release build, PostgreSQL 19 utilities (`initdb`, `pg_ctl`, `createdb`, `psql`, `pg_dump`, `pg_restore`), Python 3 and OpenSSL 3. The script also recognizes a local PostgreSQL distribution in `.tools/postgres`. Leave loopback port 17443 free. A private temporary socket directory isolates the database. Run `tests/native.sh` from the root. It tests clean and repeat migration, grants, HTTPS, CSRF, MCP scopes, key management, linked activity and the disconnected Gmail and ChatGPT routes with no Google account or installed configuration. It removes the temporary database on normal exit.
 
 ## Disposable Compose drill
 

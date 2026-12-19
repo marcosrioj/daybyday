@@ -2,7 +2,7 @@ import { demoQuestions } from "./questions";
 import { demoActivity } from "./activity";
 import { shift } from "../src/shared/lib/time";
 import { demoCalendar } from "./calendar";
-import type { TaskRecord, Session } from "../src/shared/types/contracts";
+import type { TaskRecord, Session, MailStatus, ChatGptStatus } from "../src/shared/types/contracts";
 
 // No Google requests leave the demo. Each full reload starts a new sample session.
 export function createDemo(today: string) {
@@ -120,6 +120,7 @@ export function createDemo(today: string) {
     occurrencesConfigured: true,
     email: "demo@example.invalid",
     csrf: "demo",
+    mailConnected: true,
   };
   return async (request: Request) => {
     const url = new URL(request.url);
@@ -127,6 +128,37 @@ export function createDemo(today: string) {
     if (path === "/api/session") return Response.json(session);
     if (path === "/api/mcp-access" && request.method === "GET")
       return Response.json({ enabled: false, scopes: [], remoteEndpoint: null, keyId: null });
+    if (path === "/api/mail" && request.method === "GET")
+      return Response.json({
+        connected: true,
+        email: session.email,
+        pushConfigured: false,
+        pushEndpoint: null,
+        topic: null,
+        subscription: null,
+        serviceAccount: null,
+        watching: false,
+        watchExpiresUtc: null,
+        triageEnabled: false,
+        taskListId: null,
+        zone: "America/Vancouver",
+        lastSyncUtc: null,
+        lastChecked: 0,
+        lastCreated: 0,
+        lastFailed: 0,
+        lastError: null,
+      } satisfies MailStatus);
+    if (path === "/api/chatgpt" && request.method === "GET")
+      return Response.json({
+        connected: false,
+        planEnabled: false,
+        email: null,
+        model: null,
+        effort: null,
+        signIn: "idle",
+        signInError: null,
+        renewByUtc: null,
+      } satisfies ChatGptStatus);
     if (path.startsWith("/api/questions")) return questions(request);
     if (path === "/api/activity") return activity(request);
 

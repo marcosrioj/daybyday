@@ -25,6 +25,12 @@ internal sealed class McpInvocation(string action, string target, string detail)
         return id;
     }
 
+    public string SentMail(string id)
+    {
+        Outcome = $"Email sent. Gmail message {McpTarget.Identifier(id)}.";
+        return id;
+    }
+
     public Guid CreatedQuestion(Guid id)
     {
         Target = $"question={id:D}";
@@ -76,6 +82,10 @@ internal sealed class McpInvocation(string action, string target, string detail)
             {
                 ApiErrorException { Message: "google_tasks_disconnected" } => "Google Tasks disconnected.",
                 ApiErrorException { Message: "interaction_not_found" } => "Interaction not found.",
+                ApiErrorException { Message: "gmail_disconnected" } =>
+                    "Gmail is not connected. The owner must allow Gmail in Settings.",
+                ApiErrorException { Message: "gmail_send_unconfirmed" } =>
+                    "Gmail did not confirm the message. Check Sent mail before trying again.",
                 ApiErrorException { Status: 409 } => "The record changed. Refresh before retrying.",
                 ApiErrorException { Status: 404 } => "Record not found.",
                 ApiErrorException { Status: 422 } =>

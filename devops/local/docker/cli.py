@@ -623,11 +623,21 @@ def prepare_backups(home):
     check(os.access(folder, os.W_OK | os.X_OK), "Cannot write to the Settings backup folder.")
 
 
+def prepare_chatgpt(home):
+    # Installations created before ChatGPT sign-in have no folder for its private tokens.
+    folder = home / "chatgpt"
+    if not folder.exists():
+        make_dir(folder)
+    validate(folder)
+    check(os.access(folder, os.W_OK | os.X_OK), "Cannot write to the ChatGPT folder.")
+
+
 def create_installation(home, owner, previous=None):
     make_dir(home)
     make_dir(home / "app")
     make_dir(home / "google")
     make_dir(home / "mcp")
+    prepare_chatgpt(home)
     prepare_backups(home)
     write(home / "app/owner-email", owner_address(owner))
     if previous:
@@ -725,7 +735,7 @@ def check_mounts(home):
     # A replaced directory may still point to its previous inode on Docker Desktop.
     # Resolve the new sources through the local Docker CLI before Compose uses them.
     mounts = []
-    for name in ("app", "google", "mcp", "backups"):
+    for name in ("app", "google", "mcp", "chatgpt", "backups"):
         source = home / name
         validate(source)
         field = ("source=" + str(source)).replace('"', '""')
@@ -747,13 +757,14 @@ def check_mounts(home):
         "daybyday-host:google",
         "-ec",
         "test -s /run/app/owner-email && test -s /run/app/tls.key && "
-        "test -x /run/google && test -x /run/mcp && test -x /run/backups",
+        "test -x /run/google && test -x /run/mcp && test -x /run/chatgpt && test -x /run/backups",
     )
 
 
 def up():
     hostname = configured_tunnel(HOME)
     prepare_backups(HOME)
+    prepare_chatgpt(HOME)
     migrate()
     check_mounts(HOME)
     os.environ["DAY_MCP_HOSTNAME"] = hostname

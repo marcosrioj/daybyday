@@ -6,5 +6,6 @@ public sealed record SessionDto(
     string Csrf,
     string? Email,
     bool OccurrencesConfigured = false,
-    bool OccurrencesConnected = false
+    bool OccurrencesConnected = false,
+    bool MailConnected = false
 );

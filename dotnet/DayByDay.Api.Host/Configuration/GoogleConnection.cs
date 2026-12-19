@@ -25,6 +25,13 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
         GoogleCalendarGrant.Scope,
         GoogleCalendarGrant.TasksScope,
     ];
+
+    // Gmail is requested with the standard consent but stays optional. Declining it keeps Tasks and Calendar.
+    private static readonly string[] MailScopes =
+    [
+        GoogleCalendarGrant.MailSendScope,
+        GoogleCalendarGrant.MailReadScope,
+    ];
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
     private readonly GoogleIdentity identity = new(http, clock);
     private readonly Lock gate = new();
@@ -90,7 +97,8 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
                 csrf,
                 grant?.Email,
                 extra != null,
-                connected
+                connected,
+                grant?.AllowsMail == true
             );
         }
         catch (Exception error)
@@ -130,7 +138,12 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
                 ["client_id"] = attempt.Client.Id,
                 ["redirect_uri"] = Redirect,
                 ["response_type"] = "code",
-                ["scope"] = "openid email " + string.Join(" ", attempt.Scopes),
+                ["scope"] =
+                    "openid email "
+                    + string.Join(
+                        " ",
+                        attempt.Store == occurrences ? attempt.Scopes : [.. attempt.Scopes, .. MailScopes]
+                    ),
                 ["access_type"] = "offline",
                 ["prompt"] = "consent select_account",
                 ["state"] = attempt.State,
@@ -272,12 +285,17 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
         }
 
         var subject = await identity.Verify(result.IdToken, client, attempt.Nonce, ct);
+        var granted = result.Scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return new GoogleCalendarGrant
         {
             ClientId = client.Id,
             Email = client.Owner,
             Subject = subject,
             RefreshToken = result.RefreshToken,
+            Scopes =
+                attempt.Store == occurrences
+                    ? null
+                    : [.. StandardScopes, .. MailScopes.Where(granted.Contains)],
         };
     }
 

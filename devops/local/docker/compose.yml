@@ -83,7 +83,8 @@ services:
     restart: unless-stopped
     depends_on:
       postgres: { condition: service_healthy }
-    ports: ["127.0.0.1:7443:8443"]
+    # 1456 receives the Sign in with ChatGPT browser callback. Both ports stay on loopback.
+    ports: ["127.0.0.1:7443:8443", "127.0.0.1:1456:1456"]
     environment:
       <<: *pg
       PGUSER: dayapp
@@ -92,6 +93,8 @@ services:
       DAY_BACKUP_DIR: /run/backups
       DAY_GOOGLE_DIR: /run/google
       DAY_MCP_DIR: /run/mcp
+      DAY_CHATGPT_DIR: /run/chatgpt
+      DAY_CHATGPT_CALLBACK_ADDRESS: "0.0.0.0"
       ASPNETCORE_URLS: https://+:8443
       ASPNETCORE_Kestrel__Certificates__Default__Path: /run/day/tls.crt
       ASPNETCORE_Kestrel__Certificates__Default__KeyPath: /run/day/tls.key
@@ -114,6 +117,10 @@ services:
       - type: bind
         source: "${DAY_HOME}/google"
         target: /run/google
+        bind: { create_host_path: false }
+      - type: bind
+        source: "${DAY_HOME}/chatgpt"
+        target: /run/chatgpt
         bind: { create_host_path: false }
 
 networks:

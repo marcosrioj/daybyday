@@ -3,6 +3,7 @@ using System.Text;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Mail.Business.Message;
 using DayByDay.Models.Security.Constants;
 
 namespace DayByDay.Api.Host.Middleware;
@@ -17,12 +18,25 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
         var mcp = path.Equals(McpAccess.Path, StringComparison.Ordinal);
         var machineApi =
             request.Headers.ContainsKey("Authorization") && request.Path.StartsWithSegments("/api");
-        if (!ingress.Validate(context))
+        var connector = ingress.Validate(context);
+        if (!connector)
         {
             ValidateOrigin(request, mcp || machineApi, "localhost:7443");
         }
 
-        if (mcp)
+        if (request.Path.StartsWithSegments(MailPush.Path, StringComparison.OrdinalIgnoreCase))
+        {
+            // Pub/Sub reaches this route only through the connector. The feature verifies its OIDC token.
+            if (!connector || path != MailPush.Path)
+            {
+                throw ApiErrorException.Denied;
+            }
+        }
+        else if (connector && !mcp)
+        {
+            throw ApiErrorException.Denied;
+        }
+        else if (mcp)
         {
             await McpAccess.Validate(request, context.RequestAborted);
         }
@@ -53,6 +67,7 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
             (questions, "POST") => McpScopes.KnowledgeWrite,
             (_, "GET") when item => McpScopes.KnowledgeRead,
             (_, "PUT" or "DELETE") when item => McpScopes.KnowledgeWrite,
+            ("/api/mail/messages", "POST") => McpScopes.MailSend,
             _ => throw ApiErrorException.Denied,
         };
     }

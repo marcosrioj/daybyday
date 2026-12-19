@@ -19,7 +19,7 @@ internal sealed class ActivityTools
         [Description("Page size from 1 to 100.")] int limit = 50,
         [Description("started, succeeded, failed or cancelled.")] string? status = null,
         [Description("Exact tool name.")] string? action = null,
-        [Description("mcp, web or api.")] string? source = null,
+        [Description("mcp, web, api or gmail.")] string? source = null,
         Guid? interactionId = null,
         [Description(McpInvocation.DetailHint)] string? detail = null
     )

@@ -27,6 +27,7 @@ internal sealed class RecordChangesCommandHandler(
                 {
                     "task_create" => "Google task created.",
                     "event_create" => "Google event created.",
+                    "mail_send" => "Email sent.",
                     _ => command.Count == 1 ? "1 field changed." : $"{command.Count} fields changed.",
                 },
                 ChangesJson = command.ChangesJson,

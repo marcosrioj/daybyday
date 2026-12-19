@@ -3,9 +3,15 @@ using System.Threading.RateLimiting;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Api.Mcp;
+using DayByDay.Assistant.Business.ChatGpt.Controllers;
+using DayByDay.Assistant.Business.ChatGpt.Extensions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Knowledge.Business.Question.Controllers;
 using DayByDay.Knowledge.Business.Question.Extensions;
+using DayByDay.Mail.Business.Message;
+using DayByDay.Mail.Business.Message.Abstractions;
+using DayByDay.Mail.Business.Message.Controllers;
+using DayByDay.Mail.Business.Message.Extensions;
 using DayByDay.Operations.Business.Backup.Controllers;
 using DayByDay.Operations.Business.Backup.Extensions;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
@@ -58,8 +64,14 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>(),
             ProviderClient()
         ));
+        services.AddSingleton<IGoogleMailCredentials>(provider => new GoogleMailCredentials(
+            provider.GetRequiredService<GoogleGrantStore>(),
+            provider.GetRequiredService<IGoogleCalendarCredentials>()
+        ));
         services.AddActivityBusiness();
         services.AddBackupBusiness();
+        services.AddChatGptBusiness();
+        services.AddMessageBusiness();
         services.AddQuestionBusiness();
         services.AddTaskItemBusiness();
         services.AddSessionBusiness();
@@ -73,6 +85,8 @@ public static class ServiceCollectionExtensions
             .AddControllers()
             .AddApplicationPart(typeof(BackupController).Assembly)
             .AddApplicationPart(typeof(CalendarController).Assembly)
+            .AddApplicationPart(typeof(ChatGptController).Assembly)
+            .AddApplicationPart(typeof(MailController).Assembly)
             .AddApplicationPart(typeof(QuestionController).Assembly)
             .AddApplicationPart(typeof(SessionController).Assembly)
             .AddJsonOptions(options =>
@@ -98,12 +112,14 @@ public static class ServiceCollectionExtensions
                 );
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
                 RateLimitPartition.GetFixedWindowLimiter(
-                    McpIngress.IsConnector(context) || context.Request.Path.StartsWithSegments(McpAccess.Path)
-                        ? "mcp"
+                    context.Request.Path == MailPush.Path ? "push"
+                        : McpIngress.IsConnector(context)
+                        || context.Request.Path.StartsWithSegments(McpAccess.Path)
+                            ? "mcp"
                         : "local",
                     name => new FixedWindowRateLimiterOptions
                     {
-                        PermitLimit = name == "mcp" ? 60 : 600,
+                        PermitLimit = name == "local" ? 600 : 60,
                         Window = TimeSpan.FromMinutes(1),
                     }
                 )

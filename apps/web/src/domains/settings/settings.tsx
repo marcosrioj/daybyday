@@ -1,4 +1,4 @@
-import { SlidersHorizontal, DatabaseBackup, KeyRound, CalendarDays } from "lucide-react";
+import { SlidersHorizontal, DatabaseBackup, KeyRound, CalendarDays, Mail, Bot } from "lucide-react";
 import { useLayoutEffect } from "react";
 import { useLocale } from "../../providers/preferences";
 import type { GoogleResult } from "../../platform/google";
@@ -6,11 +6,15 @@ import { SettingsLayout } from "../../shared/layout/page-layouts";
 import { useRoute } from "../../shared/lib/route";
 import { TimeZoneField } from "../../shared/ui/search-select";
 import { BackupSettings } from "./backups";
+import { ChatGptSettings } from "./chatgpt";
 import { GoogleSettings } from "./google";
+import { MailSettings } from "./mail";
 import { McpSettings } from "./mcp";
 
 const tabs = [
   ["google", "Google", CalendarDays],
+  ["mail", "Mail", Mail],
+  ["chatgpt", "ChatGPT", Bot],
   ["mcp", "MCP access", KeyRound],
   ["backups", "Backups", DatabaseBackup],
   ["preferences", "Preferences", SlidersHorizontal],
@@ -42,6 +46,8 @@ export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismis
       ))}
     >
       {current === "google" && <GoogleSettings feedback={feedback} dismiss={dismiss} />}
+      {current === "mail" && <MailSettings />}
+      {current === "chatgpt" && <ChatGptSettings />}
       {current === "mcp" && <McpSettings />}
       {current === "backups" && <BackupSettings />}
       {current === "preferences" && <Preferences />}
