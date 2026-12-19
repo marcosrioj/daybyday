@@ -16,7 +16,7 @@ public sealed class McpAccessTests
     private const string Host = "mcp.example.com";
 
     [Fact]
-    public void AllSevenScopesCanBeGrantedTogetherButRemainDistinct()
+    public void AllNineScopesCanBeGrantedTogetherButRemainDistinct()
     {
         string[] scopes =
         [
@@ -26,13 +26,17 @@ public sealed class McpAccessTests
             McpScopes.ActivityWrite,
             McpScopes.KnowledgeRead,
             McpScopes.KnowledgeWrite,
+            McpScopes.MailRead,
             McpScopes.MailSend,
+            McpScopes.MailWrite,
         ];
         Assert.True(McpScopes.IsValid(scopes));
+        Assert.True(McpScopes.IsValid([McpScopes.MailRead]));
+        Assert.False(McpScopes.IsValid([.. scopes, McpScopes.MailRead]));
         Assert.False(McpScopes.IsValid([McpScopes.KnowledgeRead, McpScopes.KnowledgeRead]));
         Assert.False(McpScopes.IsValid(["knowledge:admin"]));
         Assert.False(McpScopes.IsValid(["planning:read", "automation:write"]));
-        Assert.False(McpScopes.IsValid(["mail:read"]));
+        Assert.False(McpScopes.IsValid(["mail:admin"]));
     }
 
     [Fact]

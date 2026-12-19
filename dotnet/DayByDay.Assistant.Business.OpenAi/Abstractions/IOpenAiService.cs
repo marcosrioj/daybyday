@@ -12,6 +12,9 @@ public interface IOpenAiService
     Task<bool> SavePlatformKey(OpenAiKeyRequestDto request, CancellationToken ct);
     Task<bool> RemovePlatformKey(CancellationToken ct);
 
+    // Restores the connection in use and each connection's model from a backup, without credentials.
+    Task<bool> RestoreChoice(OpenAiChoiceDto choice, CancellationToken ct);
+
     // Sends one request through the selected connection and returns the JSON object for the schema.
     Task<string> Respond(OpenAiPrompt prompt, CancellationToken ct);
 }

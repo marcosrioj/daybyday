@@ -18,8 +18,17 @@ public static class McpAccess
     // A full question, answer, tags and detail can take six bytes per UTF-16 unit in escaped JSON.
     private const int MaxQuestionBody = 72 * 1024;
 
-    // Email attachments travel as base64 or escaped text. Only mail_send may use this bound.
+    // Email attachments travel as base64 or escaped text. Only the tools that accept files may use this bound.
     private const int MaxMailBody = MailLimits.MaxRequestBytes;
+
+    private static readonly string[] MailUploads =
+    [
+        "mail_send",
+        "mail_reply",
+        "mail_forward",
+        "mail_draft_create",
+        "mail_draft_update",
+    ];
 
     private sealed record Tool(string Scope, params string[] Arguments);
 
@@ -43,6 +52,31 @@ public static class McpAccess
         ["event_completion"] = new(McpScopes.PlanningWrite, "id", "completion"),
         ["event_delete"] = new(McpScopes.PlanningWrite, "id", "etag"),
         ["mail_send"] = new(McpScopes.MailSend, "email"),
+        ["mail_reply"] = new(McpScopes.MailSend, "reply"),
+        ["mail_forward"] = new(McpScopes.MailSend, "forward"),
+        ["mail_draft_send"] = new(McpScopes.MailSend, "draftId", "listId", "taskId", "eventId"),
+        ["mail_search"] = new(
+            McpScopes.MailRead,
+            "query",
+            "labelIds",
+            "includeSpamTrash",
+            "pageToken",
+            "limit"
+        ),
+        ["mail_get"] = new(McpScopes.MailRead, "messageId"),
+        ["mail_thread_get"] = new(McpScopes.MailRead, "threadId"),
+        ["mail_attachment_get"] = new(McpScopes.MailRead, "messageId", "partId"),
+        ["mail_labels_list"] = new(McpScopes.MailRead),
+        ["mail_drafts_list"] = new(McpScopes.MailRead, "query", "pageToken", "limit"),
+        ["mail_draft_get"] = new(McpScopes.MailRead, "draftId"),
+        ["mail_draft_create"] = new(McpScopes.MailWrite, "draft"),
+        ["mail_draft_update"] = new(McpScopes.MailWrite, "draftId", "draft"),
+        ["mail_draft_delete"] = new(McpScopes.MailWrite, "draftId", "listId", "taskId", "eventId"),
+        ["mail_label_create"] = new(McpScopes.MailWrite, "label"),
+        ["mail_label_update"] = new(McpScopes.MailWrite, "labelId", "label"),
+        ["mail_label_delete"] = new(McpScopes.MailWrite, "labelId"),
+        ["mail_modify"] = new(McpScopes.MailWrite, "change"),
+        ["mail_trash"] = new(McpScopes.MailWrite, "trash"),
         ["activity_list"] = new(
             McpScopes.ActivityRead,
             "offset",
@@ -78,7 +112,7 @@ public static class McpAccess
         var scopes = CheckBearer(request);
         // Authenticate before raising the bound. The tool named in the body must then fit its own bound.
         var limit =
-            scopes.Contains(McpScopes.MailSend) ? MaxMailBody
+            scopes.Contains(McpScopes.MailSend) || scopes.Contains(McpScopes.MailWrite) ? MaxMailBody
             : scopes.Contains(McpScopes.KnowledgeWrite) ? MaxQuestionBody
             : MaxBody;
         if (
@@ -118,7 +152,7 @@ public static class McpAccess
                 : action switch
                 {
                     "question_create" or "question_update" => MaxQuestionBody,
-                    "mail_send" => MaxMailBody,
+                    _ when MailUploads.Contains(action) => MaxMailBody,
                     _ => MaxBody,
                 };
         if (length > limit || length > allowed)
@@ -175,6 +209,7 @@ public static class McpAccess
         }
 
         var detail = Text(args, "detail");
+        // mail:send sends as the owner and mail:write changes the mailbox, so both need a reason.
         var required =
             tool.Scope.EndsWith(":write", StringComparison.Ordinal) || tool.Scope == McpScopes.MailSend;
         if (

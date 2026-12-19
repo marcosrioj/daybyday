@@ -8,7 +8,8 @@ using Microsoft.AspNetCore.WebUtilities;
 namespace DayByDay.Mail.Business.Message.Google;
 
 // Gmail REST for the connected owner only. Message content stays out of diagnostics.
-internal sealed class GoogleMail(HttpClient client)
+// Reading and organizing the mailbox live in GoogleMail.Mailbox.cs.
+internal sealed partial class GoogleMail(HttpClient client)
 {
     private const string Root = "https://gmail.googleapis.com/gmail/v1/users/me";
     private const string Upload = "https://gmail.googleapis.com/upload/gmail/v1/users/me";
@@ -46,23 +47,25 @@ internal sealed class GoogleMail(HttpClient client)
         string? Filename,
         Header[]? Headers,
         Body? Body,
-        Part[]? Parts
+        Part[]? Parts,
+        string? PartId = null
     );
 
     internal sealed record Header(string Name, string Value);
 
-    internal sealed record Body(string? Data);
+    // Large parts carry an AttachmentId instead of inline Data.
+    internal sealed record Body(string? Data, string? AttachmentId = null, long Size = 0);
 
     internal sealed record Changes(string[] Messages, ulong Latest, bool Complete);
 
     // The media upload accepts the RFC 822 bytes directly, without a base64url copy in JSON.
-    public async Task<Sent> Send(string token, byte[] message, CancellationToken ct)
+    // A reply names its conversation in a JSON part of a multipart upload.
+    public async Task<Sent> Send(string token, byte[] message, CancellationToken ct, string? threadId = null)
     {
-        using var content = new ByteArrayContent(message);
-        content.Headers.ContentType = new MediaTypeHeaderValue("message/rfc822");
+        using var content = Media(message, threadId == null ? null : new { threadId });
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
-            Upload + "/messages/send?uploadType=media&fields=id,threadId"
+            Upload + $"/messages/send?uploadType={UploadType(content)}&fields=id,threadId"
         )
         {
             Content = content,
@@ -211,7 +214,8 @@ internal sealed class GoogleMail(HttpClient client)
         HttpRequestMessage request,
         string token,
         CancellationToken ct,
-        TimeSpan? limit = null
+        TimeSpan? limit = null,
+        string? conflict = null
     )
     {
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -234,6 +238,7 @@ internal sealed class GoogleMail(HttpClient client)
                     "invalid_mail"
                 ),
                 HttpStatusCode.NotFound or HttpStatusCode.Gone => new ApiErrorException("gmail_missing", 404),
+                HttpStatusCode.Conflict when conflict != null => new ApiErrorException(conflict, 409),
                 _ => Unavailable(),
             };
         }

@@ -25,9 +25,27 @@ internal sealed class McpInvocation(string action, string target, string detail)
         return id;
     }
 
-    public string SentMail(string id)
+    public string SentMail(string id, string what = "Email sent")
     {
-        Outcome = $"Email sent. Gmail message {McpTarget.Identifier(id)}.";
+        Outcome = $"{what}. Gmail message {McpTarget.Identifier(id)}.";
+        return id;
+    }
+
+    // An unlinked draft or label is logged against its new Gmail ID.
+    public string CreatedDraft(string id)
+    {
+        if (Target == "gmail")
+        {
+            Target = $"gmail draft={McpTarget.Identifier(id)}";
+        }
+        Outcome = $"Gmail draft {McpTarget.Identifier(id)} saved.";
+        return id;
+    }
+
+    public string CreatedLabel(string id)
+    {
+        Target = $"gmail label={McpTarget.Identifier(id)}";
+        Outcome = "Gmail label created.";
         return id;
     }
 
@@ -92,7 +110,27 @@ internal sealed class McpInvocation(string action, string target, string detail)
                 ApiErrorException { Message: "blocked_mail_attachment" } =>
                     "Gmail blocks this file type. Send the content in another format.",
                 ApiErrorException { Message: "mail_attachments_too_large" } =>
-                    "The attachments exceed 10 MB in total. Send fewer or smaller files.",
+                    "The attachments exceed 10 files or 10 MB in total. Send fewer or smaller files, "
+                        + "or forward without the original attachments.",
+                ApiErrorException { Message: "gmail_modify_denied" } =>
+                    "Gmail management is not allowed. The owner must sign in again under Settings → Google "
+                        + "and allow DayByDay to manage drafts, labels and mail.",
+                ApiErrorException { Message: "invalid_mail" } =>
+                    "The email request was rejected. Check the IDs, addresses, subject, text and changes requested.",
+                ApiErrorException { Message: "invalid_mail_label" } =>
+                    "The label was rejected. Use a user label ID such as Label_1, a name without leading or "
+                        + "trailing spaces or slashes, Gmail's visibility values and #rrggbb colours from its palette.",
+                ApiErrorException { Message: "mail_label_exists" } =>
+                    "A Gmail label with this name already exists. Use mail_labels_list to find it.",
+                ApiErrorException { Message: "invalid_page" } =>
+                    "Use a limit from 1 to 50 and a pageToken from Gmail.",
+                ApiErrorException { Message: "gmail_missing" } =>
+                    "Gmail could not find this message, conversation, draft, label or attachment.",
+                ApiErrorException { Message: "gmail_denied" } =>
+                    "Gmail refused the request. Check that the action is allowed for this item.",
+                ApiErrorException { Message: "gmail_busy" } => "Gmail is busy. Wait before trying again.",
+                ApiErrorException { Message: "gmail_unavailable" } =>
+                    "Gmail did not answer. Check the current state in Gmail before trying again.",
                 ApiErrorException { Status: 409 } => "The record changed. Refresh before retrying.",
                 ApiErrorException { Status: 404 } => "Record not found.",
                 ApiErrorException { Status: 422 } =>

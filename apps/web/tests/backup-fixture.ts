@@ -18,6 +18,7 @@ export async function backupFixture(context: BrowserContext, count = 0, rejectUp
       questions: 18,
       tags: 9,
       activity: 72,
+      hasSettings: source !== "upload",
     });
     return id;
   };

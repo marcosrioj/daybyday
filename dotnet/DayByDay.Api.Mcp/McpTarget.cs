@@ -41,9 +41,54 @@ internal static class McpTarget
                 $"list={Field("listId", "email")} task={Field("taskId", "email")}",
             "mail_send" when Field("eventId", "email") != "" => $"primary event={Field("eventId", "email")}",
             "mail_send" => "gmail",
+            "mail_search" or "mail_labels_list" or "mail_drafts_list" => "gmail",
+            "mail_get" or "mail_attachment_get" => Gmail("message", Field("messageId")),
+            "mail_thread_get" => Gmail("thread", Field("threadId")),
+            "mail_draft_get" => Gmail("draft", Field("draftId")),
+            "mail_label_create" => "gmail",
+            "mail_label_update" or "mail_label_delete" => Gmail("label", Field("labelId")),
+            "mail_reply" => Linked("reply") ?? Gmail("message", Field("messageId", "reply")),
+            "mail_forward" => Linked("forward") ?? Gmail("message", Field("messageId", "forward")),
+            "mail_draft_create" => Linked("draft") ?? "gmail",
+            "mail_draft_update" => Linked("draft") ?? Gmail("draft", Field("draftId")),
+            "mail_draft_send" or "mail_draft_delete" => Linked(null) ?? Gmail("draft", Field("draftId")),
+            "mail_modify" => Linked("change") ?? Changed(),
+            "mail_trash" => Linked("trash")
+                ?? (
+                    Field("threadId", "trash") != ""
+                        ? Gmail("thread", Field("threadId", "trash"))
+                        : Gmail("message", Field("messageId", "trash"))
+                ),
             _ => "",
         };
+
+        // A mail action linked to a task or event belongs to that record's history.
+        string? Linked(string? parent) =>
+            Field("taskId", parent) != "" ? $"list={Field("listId", parent)} task={Field("taskId", parent)}"
+            : Field("eventId", parent) != "" ? $"primary event={Field("eventId", parent)}"
+            : null;
+
+        // Matches the target the Mail feature logs: one message or conversation by ID, several as gmail.
+        string Changed()
+        {
+            if (Field("threadId", "change") != "")
+            {
+                return Gmail("thread", Field("threadId", "change"));
+            }
+            return
+                args.ValueKind == JsonValueKind.Object
+                && args.TryGetProperty("change", out var change)
+                && change.ValueKind == JsonValueKind.Object
+                && change.TryGetProperty("messageIds", out var ids)
+                && ids.ValueKind == JsonValueKind.Array
+                && ids.GetArrayLength() == 1
+                && ids[0].ValueKind == JsonValueKind.String
+                ? Gmail("message", Identifier(ids[0].GetString()))
+                : "gmail";
+        }
     }
+
+    private static string Gmail(string kind, string id) => id == "" ? "gmail" : $"gmail {kind}={id}";
 
     internal static string Identifier(string? value) =>
         value is { Length: > 0 and <= 1200 }

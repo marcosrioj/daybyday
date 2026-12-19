@@ -1735,6 +1735,8 @@ export interface components {
       tags: number | string;
       /** Format: int32 */
       activity: number | string;
+      /** @default false */
+      hasSettings: boolean;
     };
     BackupPageDto: {
       items: components["schemas"]["BackupDto"][];
@@ -2010,6 +2012,8 @@ export interface components {
       lastFailed: number | string;
       lastError: null | string;
       failures: components["schemas"]["MailFailureDto"][];
+      /** @default false */
+      canModify: boolean;
     };
     McpAccessDto: {
       enabled: boolean;

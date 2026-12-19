@@ -148,6 +148,7 @@ export function createDemo(today: string) {
         lastFailed: 0,
         lastError: null,
         failures: [],
+        canModify: true,
       } satisfies MailStatus);
     if (path === "/api/openai" && request.method === "GET")
       return Response.json({

@@ -2307,6 +2307,10 @@
               "string"
             ],
             "format": "int32"
+          },
+          "hasSettings": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -3509,6 +3513,10 @@
             "items": {
               "$ref": "#/components/schemas/MailFailureDto"
             }
+          },
+          "canModify": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

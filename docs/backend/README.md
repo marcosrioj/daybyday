@@ -84,15 +84,15 @@ The [browser batch runner](../../apps/web/src/shared/lib/batch.ts) sends one req
 
 The [backup controller](../../dotnet/DayByDay.Operations.Business.Backup/Controllers/BackupController.cs) uses local HTTPS. Writes require the local browser origin, anti-forgery cookie and `X-CSRF` header. A Bearer key cannot access any backup operation. The connector rejects these routes. See the [recovery workflow](../operations/recovery.md#restore-from-settings) before testing a restore.
 
-| Request                              | Result                                                                                                                                                                          |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/backups?offset=0&limit=20` | 200 with `items` and `hasMore`, newest save first. Limit 1–100. Each row lists the ID, capture and save times in UTC, size, source and counts for questions, tags and activity. |
-| `POST /api/backups`                  | 201 with the new manual backup UUID. No body is required.                                                                                                                       |
-| `GET /api/backups/{id}/download`     | 200 with the validated attachment as `application/octet-stream`. The server supplies a safe download name.                                                                      |
-| `POST /api/backups/upload`           | Send the raw file as `application/octet-stream`, up to 32 MiB. A validated copy returns 201 with its new UUID.                                                                  |
-| `POST /api/backups/{id}/restore`     | Send `{"confirmation":"RESTORE"}` for the reviewed UUID. Returns 200 with the safety copy UUID after the replacement commits.                                                   |
+| Request                              | Result                                                                                                                                                                                          |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/backups?offset=0&limit=20` | 200 with `items` and `hasMore`, newest save first. Limit 1–100. Each row lists the ID, capture and save times in UTC, size, source, counts for questions, tags and activity, and `hasSettings`. |
+| `POST /api/backups`                  | 201 with the new manual backup UUID. No body is required.                                                                                                                                       |
+| `GET /api/backups/{id}/download`     | 200 with the validated attachment as `application/octet-stream`. The server supplies a safe download name.                                                                                      |
+| `POST /api/backups/upload`           | Send the raw file as `application/octet-stream`, up to 32 MiB. A validated copy returns 201 with its new UUID.                                                                                  |
+| `POST /api/backups/{id}/restore`     | Send `{"confirmation":"RESTORE"}` for the reviewed UUID. Returns 200 with the safety copy UUID after the replacement commits.                                                                   |
 
-Sources are `manual`, `upload` and `safety`. Missing IDs return 404. A concurrent operation or full backup directory returns 409. Invalid archives or a wrong confirmation return 422. Oversize backups return 413. The UI displays a safe error when the private folder is unavailable. A confirmed restore briefly prevents other API activity.
+Sources are `manual`, `upload` and `safety`. `hasSettings` is true for version 3 archives, which carry [mail and OpenAI settings](../operations/recovery.md#settings-in-a-backup). The [backup feature](../../dotnet/DayByDay.Operations.Business.Backup/Settings/BackupConfiguration.cs) reads and writes them only through the Mail and Assistant feature interfaces. Missing IDs return 404. A concurrent operation or full backup directory returns 409. Invalid archives or a wrong confirmation return 422. Oversize backups return 413. The UI displays a safe error when the private folder is unavailable. A confirmed restore briefly prevents other API activity.
 
 ## Persistence and installation
 

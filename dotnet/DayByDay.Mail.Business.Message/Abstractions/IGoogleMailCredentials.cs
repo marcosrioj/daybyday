@@ -4,5 +4,9 @@ namespace DayByDay.Mail.Business.Message.Abstractions;
 public interface IGoogleMailCredentials
 {
     string? Account();
+
+    // True when the grant also includes Gmail management. Never requires a provider call.
+    bool CanModify();
+
     ValueTask<GoogleMailAccess?> GetAccess(CancellationToken ct);
 }

@@ -5,6 +5,15 @@ import os
 import subprocess
 import uuid
 
+MAIL = {"topic": None, "subscription": None, "serviceAccount": None, "triageEnabled": False}
+
+
+def configure_zone(request, local, zone):
+    assert request(
+        "mail/settings", 200, {**MAIL, "taskListId": None, "zone": zone}, method="PUT", **local
+    )
+    assert request("mail")["zone"] == zone
+
 
 def check_rollback(request, restore, confirmation, local, interaction, history, root):
     # Fail at the last insert after all four tables have been cleared in the transaction.
@@ -30,6 +39,8 @@ def check_rollback(request, restore, confirmation, local, interaction, history, 
         permissions("GRANT INSERT ON security.activity TO dayapp")
     assert request("questions")["items"] == []
     assert request(interaction) == history
+    # Settings are applied only after every record was written, so a failed restore keeps them.
+    assert request("mail")["zone"] == "UTC"
 
 
 def check_backups(request, local, bearer, interaction, root):
@@ -51,6 +62,9 @@ def check_backups(request, local, bearer, interaction, root):
     fields = request(change_path)[0]["changes"]
     assert fields and change["hasChanges"]
 
+    # Version 3 archives carry the mail and OpenAI settings, never credentials.
+    configure_zone(request, local, "America/Toronto")
+
     request("backups", 401, **bearer)
     request("backups", 401, method="POST", **bearer)
     request("backups", 403, method="POST")
@@ -60,14 +74,17 @@ def check_backups(request, local, bearer, interaction, root):
     request(download, 403, **{"Sec-Fetch-Site": "cross-site"})
     archive = request(download, download=True)
     payload = json.loads(archive)
-    assert payload["format"] == "daybyday"
+    assert payload["format"] == "daybyday" and payload["version"] == 3
+    settings = payload["data"]["settings"]
+    assert settings["mail"] == {**MAIL, "taskListId": None, "zone": "America/Toronto"}
+    assert settings["openAi"]["provider"] == "chatgpt"
     entry = next(row for row in payload["data"]["activity"] if row["id"] == change["id"])
     assert json.loads(entry["changesJson"]) == fields
     assert b"Friday afternoon" in archive
     assert b"password=old-fixture" not in archive and b"password=new-fixture" not in archive
     page = request("backups?limit=1")
     saved = page["items"][0]
-    assert saved["id"] == original and saved["source"] == "manual"
+    assert saved["id"] == original and saved["source"] == "manual" and saved["hasSettings"]
     assert saved["questions"] == 2 and saved["tags"] == 2
     assert saved["activity"] >= len(history)
     for retired in ("routines", "runs"):
@@ -100,8 +117,12 @@ def check_backups(request, local, bearer, interaction, root):
     assert request("backups?limit=1") == latest
     assert request("questions")["items"] == []
 
+    configure_zone(request, local, "UTC")
     check_rollback(request, restore, confirmation, local, interaction, history, root)
     safety = str(uuid.UUID(request(restore, 200, confirmation, **local)))
+    assert request("mail")["zone"] == "America/Toronto"
+    safety_archive = json.loads(request(f"backups/{safety}/download", download=True))
+    assert safety_archive["data"]["settings"]["mail"]["zone"] == "UTC"
     assert safety not in (uploaded, original)
     before_restore = request("backups?limit=1")["items"][0]
     assert before_restore["id"] == safety and before_restore["source"] == "safety"
@@ -115,4 +136,6 @@ def check_backups(request, local, bearer, interaction, root):
     request(f"backups/{safety}/restore", 200, confirmation, **local)
     assert request("questions", **bearer)["items"] == []
     assert request("questions/tags")["items"] == []
+    assert request("mail")["zone"] == "UTC"
+    configure_zone(request, local, "America/Vancouver")
     print("Settings backups, file transfer, confirmed restore and safety rollback passed.")

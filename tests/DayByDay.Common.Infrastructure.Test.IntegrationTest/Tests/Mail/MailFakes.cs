@@ -94,10 +94,15 @@ internal sealed class MailCredentials(string? email = "owner@example.test") : IG
 {
     public string? Email { get; set; } = email;
 
+    // Gmail management is a separate permission on the consent page.
+    public bool Modify { get; set; } = true;
+
     public string? Account() => Email;
 
+    public bool CanModify() => Email != null && Modify;
+
     public ValueTask<GoogleMailAccess?> GetAccess(CancellationToken ct) =>
-        ValueTask.FromResult(Email == null ? null : new GoogleMailAccess(Email, "fixture-token"));
+        ValueTask.FromResult(Email == null ? null : new GoogleMailAccess(Email, "fixture-token", Modify));
 }
 
 internal sealed class OpenAiFake : IOpenAiService
@@ -142,6 +147,20 @@ internal sealed class OpenAiFake : IOpenAiService
         throw new NotSupportedException();
 
     public Task<bool> RemovePlatformKey(CancellationToken ct) => throw new NotSupportedException();
+
+    public List<OpenAiChoiceDto> Restored { get; } = [];
+
+    public Task<bool> RestoreChoice(OpenAiChoiceDto choice, CancellationToken ct)
+    {
+        Restored.Add(choice);
+        Current = Current with
+        {
+            Provider = choice.Provider,
+            ChatGpt = Current.ChatGpt with { Model = choice.ChatGptModel, Effort = choice.ChatGptEffort },
+            Platform = Current.Platform with { Model = choice.PlatformModel, Effort = choice.PlatformEffort },
+        };
+        return Task.FromResult(true);
+    }
 }
 
 internal sealed class PlannerFake : IGoogleTasksService, ICalendarService
@@ -162,10 +181,53 @@ internal sealed class PlannerFake : IGoogleTasksService, ICalendarService
         return EventFailure is { } failure ? throw failure : Task.FromResult(request.Id);
     }
 
+    // Mail actions read the linked task or event for its title before changing anything at Gmail.
     public Task<GoogleTaskDto> Get(string id, string listId, CancellationToken ct) =>
-        throw new NotSupportedException();
+        Task.FromResult(
+            new GoogleTaskDto(
+                id,
+                "etag-1",
+                listId,
+                "Sample task",
+                "",
+                null,
+                false,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                []
+            )
+        );
 
-    public Task<CalendarEventDto> Get(string id, CancellationToken ct) => throw new NotSupportedException();
+    public Task<CalendarEventDto> Get(string id, CancellationToken ct) =>
+        Task.FromResult(
+            new CalendarEventDto(
+                id,
+                "etag-1",
+                "Sample event",
+                "",
+                null,
+                null,
+                null,
+                null,
+                false,
+                false,
+                "",
+                null,
+                "default",
+                "opaque",
+                null,
+                "default",
+                [],
+                null,
+                null,
+                null,
+                0
+            )
+        );
 
     public Task<GoogleTaskPageDto> List(CancellationToken ct) => throw new NotSupportedException();
 

@@ -15,12 +15,42 @@ internal static class SnapshotRules
         {
             Activity(snapshot);
             Knowledge(snapshot);
+            Settings(snapshot.Settings);
         }
         catch (Exception error) when (error is ApiErrorException or ArgumentException or JsonException)
         {
             throw BackupArchive.Invalid();
         }
     }
+
+    // Actions whose successful entries can carry a comparison of changed fields.
+    private static readonly string[] Changed =
+    [
+        "task_update",
+        "task_delete",
+        "task_completion",
+        "task_complete_day",
+        "event_update",
+        "event_delete",
+        "event_completion",
+        "question_update",
+        "question_delete",
+        "mail_send",
+        "mail_reply",
+        "mail_forward",
+        "mail_draft_send",
+        "mail_draft_create",
+        "mail_draft_update",
+        "mail_draft_delete",
+        "mail_label_create",
+        "mail_label_update",
+        "mail_label_delete",
+        "mail_modify",
+        "mail_trash",
+        // Historical comparisons can still be present in the activity log.
+        "routine_update",
+        "run_cancel",
+    ];
 
     private static void Activity(BackupSnapshot snapshot)
     {
@@ -29,7 +59,8 @@ internal static class SnapshotRules
         foreach (var entry in snapshot.Activity)
         {
             Require(entry != null && entry.Id != Guid.Empty && ids.Add(entry.Id));
-            Require(entry.Source is "mcp" or "api" or "web");
+            // Gmail marks tasks and events that mail sorting created.
+            Require(entry.Source is "mcp" or "api" or "web" or "gmail");
             Require(Text(entry.Action, 64) && entry.Action.Length > 0);
             Require(entry.Action.All(c => char.IsAsciiLetterLower(c) || c == '_'));
             Require(entry.Status is "started" or "succeeded" or "failed" or "cancelled");
@@ -43,26 +74,19 @@ internal static class SnapshotRules
             if (entry.ChangesJson != null)
             {
                 Require(entry.Status == "succeeded");
-                Require(
-                    entry.Action
-                        is "task_update"
-                            or "task_delete"
-                            or "task_completion"
-                            or "task_complete_day"
-                            or "event_update"
-                            or "event_delete"
-                            or "event_completion"
-                            or "question_update"
-                            or "question_delete"
-                            // Historical comparisons can still be present in the activity log.
-                            or "routine_update"
-                            or "run_cancel"
-                );
+                Require(Changed.Contains(entry.Action));
                 ActivityChanges.Decode(entry.ChangesJson);
             }
             if (entry.Action != "activity_append")
             {
-                Require(entry.InteractionId == null && (entry.Source == "mcp" || entry.ChangesJson != null));
+                // A browser or API change is logged after it succeeds, with its comparison. A creation links
+                // the new record without one. MCP calls and mail sorting open an entry before the work.
+                Require(entry.InteractionId == null);
+                Require(
+                    entry.Source is "mcp" or "gmail"
+                        || entry.ChangesJson != null
+                        || entry.Action is "task_create" or "event_create"
+                );
                 interactions.Add(entry.Id);
             }
             else if (entry.Source != "mcp" || entry.Status == "succeeded")
@@ -118,6 +142,29 @@ internal static class SnapshotRules
         }
         Require(referencedTags.Count == tags.Count);
     }
+
+    // Shape checks only. Restoring applies the settings through their features, which check them in full.
+    private static void Settings(BackupSettings? settings)
+    {
+        if (settings == null)
+        {
+            return;
+        }
+        var mail = settings.Mail;
+        Require(mail != null);
+        Require(Line(mail.Topic, 300) && Line(mail.Subscription, 300) && Line(mail.ServiceAccount, 300));
+        Require(Line(mail.TaskListId, 512) && (!mail.TriageEnabled || mail.TaskListId != null));
+        Require(Line(mail.Zone, 100) && mail.Zone.Length > 0);
+        var ai = settings.OpenAi;
+        Require(ai != null && ai.Provider is "chatgpt" or "platform");
+        Require(Line(ai.ChatGptModel, 128) && Line(ai.ChatGptEffort, 32));
+        Require(Line(ai.PlatformModel, 128) && Line(ai.PlatformEffort, 32));
+        Require(ai.ChatGptModel != null || ai.ChatGptEffort == null);
+        Require(ai.PlatformModel != null || ai.PlatformEffort == null);
+    }
+
+    private static bool Line(string? value, int limit) =>
+        value == null || value.Length > 0 && value.Length <= limit && !value.Any(char.IsControl);
 
     private static bool Text(string value, int limit) => value.Length <= limit && !value.Contains('\0');
 

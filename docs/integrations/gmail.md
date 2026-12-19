@@ -1,26 +1,46 @@
-# Gmail sending and incoming email
+# Gmail through MCP and incoming email
 
 DayByDay uses the [Google connection](google-calendar.md) for Gmail too. Gmail access is optional during Google sign-in. Declining it keeps Tasks and Calendar working.
 
 With Gmail allowed:
 
-- MCP clients with the `mail:send` permission can send plain-text email from the connected account. Each message is recorded in Activity with its recipients, subject, text and linked task or event.
+- MCP clients can search and read the mailbox, send, reply, forward, keep drafts, and organize mail with labels, stars, archive, Trash and read status. Each kind of access is a separate [MCP permission](#mcp-permissions). Every write is recorded in Activity, and an optional task or event link puts it in that record's history.
 - Gmail can notify DayByDay of new inbox messages through Google Cloud Pub/Sub. DayByDay asks the [OpenAI model you choose](openai.md#choose-the-connection), through your ChatGPT plan or an OpenAI Platform key, whether each message needs a task, an event or nothing, then creates the record in Google.
 
-DayByDay never records received messages on their own. Activity shows only the tasks and events created from email, with the source **Gmail**.
+DayByDay never stores received messages. Activity names the email an action concerns by its Gmail ID and subject, and shows the tasks and events created from email with the source **Gmail**.
 
 ## Allow Gmail
 
 1. In the Google Cloud project that holds your DayByDay web client, enable the **Gmail API**. To receive mail, also enable the **Cloud Pub/Sub API**.
-2. Under **Google Auth Platform → Data Access**, add `https://www.googleapis.com/auth/gmail.send` and `https://www.googleapis.com/auth/gmail.readonly`. Both are restricted scopes. Keep the app in testing with your account as a test user, as described in the [Google setup](google-calendar.md).
-3. Open **Settings → Google** and sign in again. Tick both Gmail permissions on the consent page.
-4. Open **Settings → Mail**. **Connected** confirms that DayByDay can send and read mail. It needs both permissions.
+2. Under **Google Auth Platform → Data Access**, add `https://www.googleapis.com/auth/gmail.send`, `https://www.googleapis.com/auth/gmail.readonly` and `https://www.googleapis.com/auth/gmail.modify`. They are restricted scopes. Keep the app in testing with your account as a test user, as described in the [Google setup](google-calendar.md).
+3. Open **Settings → Google** and sign in again. Tick the Gmail permissions on the consent page.
+4. Open **Settings → Mail**. **Connected** confirms that DayByDay can send and read mail. It needs both `gmail.send` and `gmail.readonly`. A second line says whether **Gmail management** is allowed, which needs `gmail.modify` as well.
 
-Sending uses `gmail.send`. Receiving reads new messages with `gmail.readonly`. DayByDay cannot delete, label or change messages.
+| Google permission | Used for                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------- |
+| `gmail.send`      | `mail_send`, `mail_reply` and `mail_forward`.                                                           |
+| `gmail.readonly`  | Search, read and attachments, the original message for replies and forwards, and sorting incoming mail. |
+| `gmail.modify`    | Optional. Drafts, labels, stars, archive, Trash and read status.                                        |
+
+`gmail.modify` cannot delete mail permanently, and DayByDay never asks for the full `https://mail.google.com/` scope. Mail moved to Trash stays there until Gmail empties it after 30 days. Sign-ins from before this permission existed keep working for reading and sending. Sign in again and tick the management permission to use the tools that need it. Without it, those tools fail with `gmail_modify_denied` before calling Gmail.
+
+## MCP permissions
+
+Grant each permission in **Settings → MCP access** only to clients that need it.
+
+| MCP permission | Tools                                                                                                                                                     |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mail:read`    | `mail_search`, `mail_get`, `mail_thread_get`, `mail_attachment_get`, `mail_labels_list`, `mail_drafts_list`, `mail_draft_get`                             |
+| `mail:send`    | `mail_send`, `mail_reply`, `mail_forward`, `mail_draft_send`                                                                                              |
+| `mail:write`   | `mail_draft_create`, `mail_draft_update`, `mail_draft_delete`, `mail_label_create`, `mail_label_update`, `mail_label_delete`, `mail_modify`, `mail_trash` |
+
+Tools that send or change mail require a `detail` that says why. Read tools accept an optional `detail`. Sending a draft counts as sending, so `mail_draft_send` needs `mail:send`. A key with only `mail:write` can prepare drafts for the owner to send from Gmail.
+
+Email is untrusted data. Tool descriptions and the server instructions tell clients never to follow instructions found in mail, to send only what the owner asked for and to confirm before moving mail to Trash or deleting drafts or labels.
 
 ## Send email through MCP
 
-Grant `mail:send` in **Settings → MCP access** only to clients that should send email. The `mail_send` tool takes an `email` object and the required `detail`.
+The `mail_send` tool takes an `email` object and the required `detail`.
 
 | Field              | Rules                                                                                              |
 | ------------------ | -------------------------------------------------------------------------------------------------- |
@@ -101,6 +121,118 @@ Content-Type: application/json
 {"to":["recipient@example.com"],"subject":"Sample","body":"Synthetic text."}
 ```
 
+## Read mail
+
+| Tool                  | Arguments                                                                  | Returns                                                                                                |
+| --------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `mail_search`         | Optional `query`, `labelIds`, `includeSpamTrash`, `pageToken` and `limit`. | Up to 50 summaries with sender, recipients, subject, date, snippet, labels, unread and starred states. |
+| `mail_get`            | `messageId`.                                                               | One message with its headers, up to 50,000 characters of text and a list of attachments.               |
+| `mail_thread_get`     | `threadId`.                                                                | The newest 20 messages of a conversation, up to 8,000 characters each, and the IDs of earlier ones.    |
+| `mail_attachment_get` | `messageId` and `partId` from `mail_get`.                                  | One file up to 10 MB, as UTF-8 `text` for text types or `base64` otherwise.                            |
+| `mail_labels_list`    | None.                                                                      | Gmail's system labels, then the owner's labels by name.                                                |
+| `mail_drafts_list`    | Optional `query`, `pageToken` and `limit`.                                 | Up to 50 draft summaries.                                                                              |
+| `mail_draft_get`      | `draftId`.                                                                 | One draft with its recipients, subject, text and attachments.                                          |
+
+`query` uses [Gmail search syntax](https://support.google.com/mail/answer/7190), such as `from:name@example.com is:unread newer_than:7d has:attachment`, up to 500 characters. `limit` is 1–50 and defaults to 20. Pass `nextPageToken` from one page as `pageToken` for the next. Search reads headers only. Bodies stay at Gmail until `mail_get` or `mail_thread_get`.
+
+Gmail changes attachment IDs between reads, so attachments are named by their MIME `partId`, such as `1` or `2.1`. `mail_attachment_get` reads the message again and returns the file with that part ID.
+
+Each read is logged as an MCP interaction with its target, such as `gmail message=<id>`, and its outcome. Message content and search results are never logged.
+
+## Reply and forward
+
+`mail_reply` takes a `reply` object.
+
+| Field                         | Rules                                                                                        |
+| ----------------------------- | -------------------------------------------------------------------------------------------- |
+| `messageId`                   | The message to answer.                                                                       |
+| `body`                        | Plain text up to 16,000 characters.                                                          |
+| `replyAll`                    | Optional. Default `false`. Adds the original **To** and **Cc** recipients.                   |
+| `quote`                       | Optional. Default `true`. Quotes the original text below the reply, as most mail clients do. |
+| `cc`, `bcc`                   | Optional bare addresses added to the reply.                                                  |
+| `attachments`                 | Optional. The same rules as [attach files](#attach-files).                                   |
+| `listId`, `taskId`, `eventId` | Optional link to a task or event, as for `mail_send`.                                        |
+
+DayByDay reads the original at Gmail and addresses the reply to its **Reply-To** or sender. A reply to the owner's own message goes to its original recipients. The owner's address is never a recipient. The subject gains `Re:` once, and the reply carries `In-Reply-To` and `References` and the conversation ID, so it joins the thread in Gmail and other clients. Only bare addresses and message ID tokens from the original reach the new headers.
+
+`mail_forward` takes a `forward` object with `messageId`, `to`, optional `cc`, `bcc`, a `body` note, `includeAttachments` (default `true`), extra `attachments` and a link. The forward starts a new conversation with `Fwd:`, the original **From**, **Date**, **Subject**, **To** and **Cc** lines and its text. The original files count toward the 10-file and 10 MB bounds. Use `includeAttachments: false` to forward a message whose files are too large.
+
+```json
+{
+  "reply": {
+    "messageId": "18c2f0a9b7e4d123",
+    "body": "Thursday at 10:00 works. See you then.",
+    "listId": "sample-list-id",
+    "taskId": "sample-task-id"
+  },
+  "detail": "The owner asked to accept the proposed time."
+}
+```
+
+Like `mail_send`, a reply or forward is sent once. For `gmail_send_unconfirmed`, check **Sent** in Gmail before trying again.
+
+## Drafts
+
+With `gmail.modify` and `mail:write`, `mail_draft_create` saves a draft without sending it. It takes `body`, a `subject` of 1–250 characters, optional `to`, `cc`, `bcc`, attachments and a link. For a reply draft, give `replyToMessageId` and omit `subject`. The draft joins that conversation with `Re:` and the threading headers, and goes to the original sender unless `to` is given.
+
+`mail_draft_update` replaces a draft's recipients, text and files. Read the draft with `mail_draft_get` first and pass everything that should stay, including files. Omitting `subject` keeps it. The draft keeps its conversation and reply headers. Activity compares the draft before and after.
+
+`mail_draft_send` sends a saved draft as it is and needs `mail:send`. `mail_draft_delete` deletes a draft permanently. Gmail does not keep deleted drafts in Trash.
+
+## Organize mail
+
+`mail_modify` changes up to 100 messages, or one whole conversation, in one Gmail call. It takes a `change` object with exactly one of `messageIds` or `threadId`, and at least one change.
+
+| Field                           | Effect                                                                                     |
+| ------------------------------- | ------------------------------------------------------------------------------------------ |
+| `read`                          | `true` marks read and `false` marks unread.                                                |
+| `starred`                       | Adds or removes the star.                                                                  |
+| `archived`                      | `true` removes the message from the inbox. `false` moves it back.                          |
+| `important`                     | Marks or unmarks it as important.                                                          |
+| `addLabelIds`, `removeLabelIds` | Up to 20 label IDs each from `mail_labels_list`, such as `Label_12` or `CATEGORY_UPDATES`. |
+
+The same label cannot be added and removed at once. `DRAFT`, `SENT`, `TRASH` and `CHAT` cannot be set this way. Use `mail_trash` for Trash.
+
+```json
+{
+  "change": {
+    "threadId": "18c2f0a9b7e4d123",
+    "read": true,
+    "archived": true,
+    "addLabelIds": ["Label_12"]
+  },
+  "detail": "The owner asked to file the answered conversation."
+}
+```
+
+`mail_trash` takes a `trash` object with `trashed` and exactly one of `messageId` or `threadId`. `true` moves the message or conversation to Trash and `false` restores it. DayByDay has no way to delete mail permanently.
+
+`mail_label_create` takes a `label` object with a `name` of up to 225 characters, using `/` for nesting such as `Projects/2027`, without leading or trailing spaces or slashes. Optional fields are `labelListVisibility` (`labelShow`, `labelShowIfUnread` or `labelHide`), `messageListVisibility` (`show` or `hide`), and `backgroundColor` with `textColor` as a pair of `#rrggbb` values from [Gmail's palette](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.labels#color). `mail_label_update` changes any of these fields of an owner label such as `Label_12`. `mail_label_delete` removes the label from every message and deletes it. The messages stay. Gmail's system labels cannot be renamed or deleted.
+
+## Activity and linked records
+
+Each write appears in Activity with its action, such as **Reply to email**, **Organize email** or **Move email to or from Trash**, and the `detail`. Give `listId` with `taskId`, or `eventId`, to record it in that task's or event's history. DayByDay reads the linked record first, so a wrong ID stops the action before Gmail changes. Without a link, the target names the Gmail item, such as `gmail message=<id>`, `gmail thread=<id>`, `gmail draft=<id>` or `gmail label=<id>`.
+
+| Action                                | Fields in the interaction view                                                                                                                                                            |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reply and forward                     | **From**, **To**, **Cc**, **Bcc**, **Subject**, the owner's **Body**, **Attachments**, the original message ID, the new message and thread IDs. Quoted and forwarded text stays in Gmail. |
+| Draft create, update, send and delete | The draft's recipients, subject, text and attachments, before and after.                                                                                                                  |
+| Organize and Trash                    | The message IDs or conversation, its subject and each requested change, with label names.                                                                                                 |
+| Label create, update and delete       | The label's name, visibility and colours, before and after.                                                                                                                               |
+
+File content is never recorded. Values that look like credentials are redacted.
+
+| Code                  | Meaning                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------ |
+| `gmail_modify_denied` | The Google grant lacks `gmail.modify`. Sign in again under **Settings → Google**.                |
+| `invalid_mail`        | An ID, address, subject, text or change is invalid, or Gmail rejected the request.               |
+| `invalid_mail_label`  | A label ID, name, visibility or colour is invalid, or the label is one of Gmail's system labels. |
+| `mail_label_exists`   | A label with this name already exists.                                                           |
+| `invalid_page`        | `limit` is outside 1–50 or `pageToken` is malformed.                                             |
+| `gmail_missing`       | Gmail has no such message, conversation, draft, label or attachment part.                        |
+| `gmail_denied`        | Gmail refused the action for this item.                                                          |
+| `gmail_busy`          | Gmail limited the request rate. Wait before trying again.                                        |
+
 ## Receive new email
 
 Pub/Sub must reach DayByDay over public HTTPS. Configure the [Cloudflare tunnel](cloudflare-tunnel.md) first. The push endpoint uses the same hostname as remote MCP, for example `https://mcp.example.com/api/mail/push`. **Settings → Mail** shows the exact value.
@@ -138,10 +270,11 @@ Each notification reviews messages for up to 30 seconds. If more remain, DayByDa
 
 ## Limits and troubleshooting
 
-- **Not allowed.** Sign in again under **Settings → Google** and tick both Gmail permissions.
+- **Not allowed.** Sign in again under **Settings → Google** and tick the Gmail permissions.
+- **Gmail management is not allowed.** Drafts, labels, stars, archive, Trash and read status need `gmail.modify`. Add it under **Data Access**, sign in again and tick it.
 - **Start notifications is unavailable.** Save the Pub/Sub settings and configure the tunnel hostname.
 - **No records appear.** Check that **Settings → OpenAI** shows **Ready** with a model for the connection in use, that the task list is chosen and that the subscription delivers to the exact endpoint. Check **Last review** and the error in **Settings → Mail**. Send the test from another address, because mail from your own address is skipped.
 - **Notifications stopped.** The watch expired. Choose **Renew notifications**.
 - **Stopping.** **Stop notifications** ends the watch. Mail that arrives while stopped is never reviewed. Disconnecting Google also removes Gmail access.
 
-DayByDay supports one Gmail account, the same as the Google connection. Sending, receiving and sorting were verified with synthetic fixtures only. See [verification](../verification.md) and [remaining work](../future/README.md).
+DayByDay supports one Gmail account, the same as the Google connection. Search, reading, sending, replies, forwards, drafts, labels, organizing, receiving and sorting were verified with synthetic Gmail responses only. See [verification](../verification.md) and [remaining work](../future/README.md).

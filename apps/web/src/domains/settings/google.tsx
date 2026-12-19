@@ -234,8 +234,8 @@ export function GoogleSettings({
             </h3>
             <p>
               {session.mailConnected
-                ? "Send email through MCP and review new inbox messages."
-                : "Optional. Allow Gmail when you sign in to send email and review new inbox messages."}
+                ? "Read, send and organize email through MCP and review new inbox messages."
+                : "Optional. Allow Gmail when you sign in to read, send and organize email and review new inbox messages."}
             </p>
           </div>
         </div>

@@ -27,10 +27,12 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
     ];
 
     // Gmail is requested with the standard consent but stays optional. Declining it keeps Tasks and Calendar.
+    // Managing mail is optional too. Reading and sending work without it.
     private static readonly string[] MailScopes =
     [
         GoogleCalendarGrant.MailSendScope,
         GoogleCalendarGrant.MailReadScope,
+        GoogleCalendarGrant.MailModifyScope,
     ];
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
     private readonly GoogleIdentity identity = new(http, clock);

@@ -30,6 +30,7 @@ public sealed class GoogleConnectionTests : IDisposable
     private const string Scopes = GoogleCalendarGrant.Scope + " " + GoogleCalendarGrant.TasksScope;
     private const string MailScopes =
         GoogleCalendarGrant.MailSendScope + " " + GoogleCalendarGrant.MailReadScope;
+    private const string ManagedMailScopes = MailScopes + " " + GoogleCalendarGrant.MailModifyScope;
     private const string Local = "localhost:7443";
     private readonly string folder = Directory.CreateTempSubdirectory().FullName;
     private readonly Clock clock = new();
@@ -236,10 +237,12 @@ public sealed class GoogleConnectionTests : IDisposable
     }
 
     [Theory]
-    [InlineData("", false)]
-    [InlineData(GoogleCalendarGrant.MailSendScope, false)]
-    [InlineData(MailScopes, true)]
-    public async Task GmailIsOptionalAndNeedsBothScopes(string mail, bool connected)
+    [InlineData("", false, false)]
+    [InlineData(GoogleCalendarGrant.MailSendScope, false, false)]
+    [InlineData(GoogleCalendarGrant.MailModifyScope, false, false)]
+    [InlineData(MailScopes, true, false)]
+    [InlineData(ManagedMailScopes, true, true)]
+    public async Task GmailIsOptionalAndNeedsBothScopes(string mail, bool connected, bool manage)
     {
         provider.Mail = mail;
         var state = await Begin();
@@ -249,6 +252,12 @@ public sealed class GoogleConnectionTests : IDisposable
         Assert.Equal(connected, status.MailConnected);
         var grant = JsonSerializer.Deserialize<GoogleCalendarGrant>(await File.ReadAllTextAsync(GrantPath))!;
         Assert.Equal(connected, grant.AllowsMail);
+        // Managing mail is a further optional choice. It never counts without reading and sending.
+        Assert.Equal(manage, grant.AllowsMailModify);
+        Assert.Equal(
+            mail.Contains("gmail.modify"),
+            grant.Scopes!.Contains(GoogleCalendarGrant.MailModifyScope)
+        );
         Assert.Contains(GoogleCalendarGrant.TasksScope, grant.Scopes!);
         Assert.DoesNotContain("AllowsMail", await File.ReadAllTextAsync(GrantPath));
     }
@@ -460,7 +469,7 @@ public sealed class GoogleConnectionTests : IDisposable
             Assert.Equal("S256", query["code_challenge_method"].ToString());
             Assert.Equal("offline", query["access_type"].ToString());
             Assert.Equal(
-                "openid email " + (occurrences ? OccurrenceScope : Scopes + " " + MailScopes),
+                "openid email " + (occurrences ? OccurrenceScope : Scopes + " " + ManagedMailScopes),
                 query["scope"].ToString()
             );
             var state = query["state"].ToString();

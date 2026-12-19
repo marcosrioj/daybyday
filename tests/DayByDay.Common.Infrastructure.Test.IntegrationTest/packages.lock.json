@@ -453,9 +453,11 @@
       "daybyday.operations.business.backup": {
         "type": "Project",
         "dependencies": {
+          "DayByDay.Assistant.Business.OpenAi": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
           "DayByDay.Knowledge.Common.Persistence": "[1.0.0, )",
+          "DayByDay.Mail.Business.Message": "[1.0.0, )",
           "DayByDay.Models.Operations": "[1.0.0, )",
           "DayByDay.Security.Common.Persistence": "[1.0.0, )",
           "MediatR": "[12.5.0, )"

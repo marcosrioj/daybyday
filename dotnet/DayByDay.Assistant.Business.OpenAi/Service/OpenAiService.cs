@@ -4,6 +4,7 @@ using DayByDay.Assistant.Business.OpenAi.Commands.ConfigureOpenAi;
 using DayByDay.Assistant.Business.OpenAi.Commands.CreateOpenAiResponse;
 using DayByDay.Assistant.Business.OpenAi.Commands.DisconnectChatGpt;
 using DayByDay.Assistant.Business.OpenAi.Commands.RemovePlatformKey;
+using DayByDay.Assistant.Business.OpenAi.Commands.RestoreOpenAiChoice;
 using DayByDay.Assistant.Business.OpenAi.Commands.SavePlatformKey;
 using DayByDay.Assistant.Business.OpenAi.Queries.GetOpenAiStatus;
 using DayByDay.Assistant.Business.OpenAi.Queries.ListOpenAiModels;
@@ -64,5 +65,12 @@ public sealed class OpenAiService(ISender sender) : IOpenAiService
         ArgumentNullException.ThrowIfNull(prompt);
         using var activity = FeatureTelemetry.Start("OpenAi.Respond");
         return await sender.Send(new CreateOpenAiResponseCommand(prompt), ct);
+    }
+
+    public async Task<bool> RestoreChoice(OpenAiChoiceDto choice, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(choice);
+        using var activity = FeatureTelemetry.Start("OpenAi.RestoreChoice");
+        return await sender.Send(new RestoreOpenAiChoiceCommand(choice), ct);
     }
 }

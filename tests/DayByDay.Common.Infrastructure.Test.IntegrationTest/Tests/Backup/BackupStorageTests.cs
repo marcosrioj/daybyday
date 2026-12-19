@@ -119,13 +119,25 @@ public sealed class BackupStorageTests
             var id = await files.Save(snapshot, BackupArchive.Encode(snapshot), "manual", default);
             var index = Path.Combine(folder.FullName, id.ToString("N"), "summary.json");
             var current = await File.ReadAllTextAsync(index);
+            Assert.Contains(",\"HasSettings\":false", current);
+            current = current.Replace(",\"HasSettings\":false", "");
             Assert.DoesNotContain("Routines", current);
             Assert.DoesNotContain("Runs", current);
             var previous = current.Replace("\"Activity\":", "\"Routines\":2,\"Runs\":4,\"Activity\":");
             Assert.NotEqual(current, previous);
             await File.WriteAllTextAsync(index, previous);
-            Assert.Equal(id, Assert.Single(files.List(0, 20).Items).Id);
+            var listed = Assert.Single(files.List(0, 20).Items);
+            Assert.Equal(id, listed.Id);
+            Assert.False(listed.HasSettings);
             Assert.Equal(snapshot.CreatedUtc, (await files.Load(id, default)).CreatedUtc);
+
+            var settings = new BackupSettings(
+                new BackupMailSettings(null, null, null, false, null, "UTC"),
+                new BackupOpenAiSettings("chatgpt", null, null, null, null)
+            );
+            var withSettings = snapshot with { Settings = settings };
+            await files.Save(withSettings, BackupArchive.Encode(withSettings), "manual", default);
+            Assert.Contains(files.List(0, 20).Items, item => item.HasSettings);
         }
         finally
         {

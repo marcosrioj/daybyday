@@ -1,5 +1,6 @@
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.Google;
+using DayByDay.Mail.Business.Message.Recording;
 using DayByDay.Mail.Business.Message.Service;
 using DayByDay.Mail.Business.Message.Sync;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,13 +31,15 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>()
         ));
         services.AddScoped<MailTriage>();
+        services.AddScoped<MailHistory>();
         services.AddScoped<IMailService, MailService>();
         services
             .AddHttpClient<GoogleMail>(client =>
             {
                 // Each call sets its own deadline. This bound only stops a call that ignores it.
                 client.Timeout = TimeSpan.FromSeconds(120);
-                client.MaxResponseContentBufferSize = 4 * 1024 * 1024;
+                // Room for a 10 MB attachment as base64url JSON or a long conversation.
+                client.MaxResponseContentBufferSize = 16 * 1024 * 1024;
             })
             .RemoveAllLoggers()
             .ConfigurePrimaryHttpMessageHandler(() =>

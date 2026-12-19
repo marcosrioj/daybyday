@@ -8,7 +8,7 @@ A personal planner for one computer. Open [DayByDay](https://localhost:7443/) di
 2. Open [localhost](https://localhost:7443/). Follow the [Google Cloud checklist](docs/integrations/google-calendar.md) to connect Calendar and Tasks in **Settings**. You can manage local settings without Google.
 3. Open [Questions](docs/business/questions.md) to record preferences, tag answers and flag unanswered questions. Grant an assistant `knowledge:read` if it should consult those answers before decisions.
 4. To use an automated client, set its permissions in **Settings** and copy its [MCP key](docs/integrations/mcp.md) once. The optional [Docker tunnel](docs/integrations/cloudflare-tunnel.md) serves MCP at the HTTPS hostname with **Path** left empty in Cloudflare. Review interactions in **Activity** or through the [local API](docs/backend/README.md).
-5. In **Settings → Backups**, [save, download or restore local records](docs/operations/recovery.md#restore-from-settings). Keep downloaded files private.
+5. In **Settings → Backups**, [save, download or restore local records and settings](docs/operations/recovery.md#restore-from-settings). Keep downloaded files private.
 
 Anyone who can reach the local app from this computer can use it, including connected Google data and MCP controls. Local data, credentials and exports are stored in plaintext. Keep the computer, Docker and the installation directory private. Read the [security model](docs/security/README.md).
 

@@ -38,12 +38,17 @@ internal static partial class MailMime
         string[] bcc,
         string subject,
         string body,
-        MailRules.Attachment[] attachments
+        MailRules.Attachment[] attachments,
+        IReadOnlyList<KeyValuePair<string, string>>? headers = null
     )
     {
         var text = new StringBuilder();
         text.Append("From: ").Append(from).Append("\r\n");
-        text.Append("To: ").Append(string.Join(", ", to)).Append("\r\n");
+        // A draft may not have recipients yet. Every message sent directly has at least one.
+        if (to.Length > 0)
+        {
+            text.Append("To: ").Append(string.Join(", ", to)).Append("\r\n");
+        }
         if (cc.Length > 0)
         {
             text.Append("Cc: ").Append(string.Join(", ", cc)).Append("\r\n");
@@ -54,6 +59,11 @@ internal static partial class MailMime
             text.Append("Bcc: ").Append(string.Join(", ", bcc)).Append("\r\n");
         }
         text.Append("Subject: ").Append(Header(subject)).Append("\r\n");
+        // In-Reply-To and References carry only Message-ID tokens checked by MailCompose.
+        foreach (var (name, value) in headers ?? [])
+        {
+            text.Append(name).Append(": ").Append(value).Append("\r\n");
+        }
         text.Append("MIME-Version: 1.0\r\n");
         if (attachments.Length == 0)
         {

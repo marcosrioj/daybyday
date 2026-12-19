@@ -7,19 +7,32 @@
 | Save or transfer DayByDay records                                                       | [Settings → Backups](../frontend/README.md#backups) saves a `.daybyday.json` file. | Review the selected copy in Settings and confirm replacement of local records.               |
 | Preserve the full PostgreSQL database before a release or recover a failed installation | [`./daybyday backup`](#export-a-current-database) creates a `.dump` file.          | Use the [isolated CLI procedure](#isolated-restore-drill) with a new installation directory. |
 
-Both formats contain private plaintext. Keep a copy on a separate private device. Activity can include edited or removed Google task and calendar fields and deleted answers. Neither format includes live Google records, Google credentials, the MCP key, the tunnel token, browser preferences or local certificates. A restore cannot reverse actions at Google. Downloading an existing Settings backup does not refresh its contents.
+Both formats contain private plaintext. Keep a copy on a separate private device. Activity can include edited or removed Google task and calendar fields and deleted answers. Neither format includes live Google records, Google credentials, ChatGPT sign-in tokens, the OpenAI Platform key, the MCP key and its permissions, the Gmail watch cursor and reviewed message IDs, the tunnel token, browser preferences such as theme and page sizes, or local certificates. Only Settings backups include the [mail and OpenAI settings](#settings-in-a-backup). A restore cannot reverse actions at Google. Downloading an existing Settings backup does not refresh its contents.
 
 ## Restore from Settings
 
-Use the [installed workspace](https://localhost:7443/) with Docker running. The Vite demo has no database. Open **Settings → Backups**. Choose **Create backup**, then **Download** on the new row. This saves versioned questions and answers, tags, their order on each question and the activity log with linked details. The database schema, grants and migration history stay with the installation.
+Use the [installed workspace](https://localhost:7443/) with Docker running. The Vite demo has no database. Open **Settings → Backups**. Choose **Create backup**, then **Download** on the new row. This saves versioned questions and answers, tags, their order on each question, the activity log with linked details and the [mail and OpenAI settings](#settings-in-a-backup). The activity log includes every source: web, local API, MCP and Gmail sorting. The database schema, grants and migration history stay with the installation.
 
-New manual backups and safety copies use archive version 2. You can still upload, download and restore version 1 copies. DayByDay preserves the original file and checksum, including data from retired features. The restore uses only questions, answers, tags, links and activity. Keep older files private. To transfer just the current records, create a new backup after verifying the restore.
+New manual backups and safety copies use archive version 3. You can still upload, download and restore version 1 and 2 copies. DayByDay preserves the original file and checksum, including data from retired features. Restoring an older copy uses only questions, answers, tags, links and activity, and keeps the current settings. The restore dialog shows **Settings: Not included** for these copies. Keep older files private. To transfer just the current records, create a new backup after verifying the restore.
 
 1. Choose an existing row or use **Upload backup** to import a trusted `.daybyday.json` file from another installation. DayByDay verifies the file format, version, checksum, fields and relationships before saving it. Uploading creates a separate copy and leaves the current records intact. PostgreSQL archives and SQL scripts require separate tools.
-2. Finish edits and stop automated clients temporarily. Select **Restore**, check the original date and record counts, type `RESTORE` and choose **Restore database**. This replaces the full local collection, including the activity log. It does not merge changes.
-3. DayByDay validates the saved file again. It creates a **Safety copy** before replacing the records in one database transaction. A failed safety copy prevents replacement. If a later write fails, PostgreSQL rolls back the transaction. A completed safety copy remains in the list even if restoration failed.
-4. Refresh other open tabs and check **Questions** and **Activity**. Confirm the expected answers, tags and recent interactions.
+2. Finish edits and stop automated clients temporarily. Select **Restore**, check the original date, record counts and settings, type `RESTORE` and choose **Restore database**. This replaces the full local collection, including the activity log, and the saved settings. It does not merge changes.
+3. DayByDay validates the saved file again. It creates a **Safety copy** of the current records and settings before replacing the records in one database transaction. A failed safety copy prevents replacement. The settings are applied last, before the transaction commits. If a write fails, PostgreSQL rolls back the transaction and DayByDay puts the previous settings back. A completed safety copy remains in the list even if restoration failed.
+4. Refresh other open tabs and check **Questions**, **Activity**, **Settings → Mail** and **Settings → OpenAI**. Confirm the expected answers, tags, recent interactions and settings.
 5. To undo a restore, check the date of the **Safety copy** taken immediately before it and restore that entry. This creates a new safety copy of the current data. Restart MCP clients after reviewing the restored records and their access.
+
+### Settings in a backup
+
+Version 3 adds the settings that DayByDay itself keeps outside the database, without any credential.
+
+| Area                  | Saved and restored                                                                                                           |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| **Settings → Mail**   | Pub/Sub topic, subscription and service account, whether new mail becomes tasks and events, the task list and the time zone. |
+| **Settings → OpenAI** | The connection in use, and the model and reasoning level chosen for the ChatGPT plan and for the OpenAI Platform.            |
+
+Restoring writes only the settings that differ. Each feature checks them as Settings would, so an unknown time zone or a malformed name stops the restore before anything changes. A restored model applies once its connection works. On a new installation, sign in with Google, ChatGPT or a Platform key as usual. Restored mail settings do not start notifications. Choose **Start notifications** in **Settings → Mail** to watch the inbox again. If the current settings cannot be read, a restore still runs, and its safety copy holds no settings.
+
+The MCP key and its permissions are credentials and stay out of every backup. Generate a new key after restoring on another computer. Browser preferences such as the theme and page sizes stay in each browser.
 
 ### Storage and troubleshooting
 
@@ -43,7 +56,7 @@ After a normal installation, use `./setup.sh` without recreation for subsequent 
 
 ## Export a current database
 
-Run `./daybyday backup` with PostgreSQL running. The CLI streams a custom PostgreSQL dump to a private temporary file, checks its catalogue with `pg_restore --list` and publishes it under `DAY_HOME/exports`. The default home is `$HOME/.local/share/daybyday`. The export includes the Security and Knowledge schemas, migration histories, questions, answers, tags and activity. It also retains any [inactive schema from an earlier release](../backend/tools/migration-tool.md#upgrade-and-recovery-guarantees). The export excludes live Google records and grants, the MCP key, local HTTPS material and the tunnel token. Restoring a format 2 export from before Questions were introduced creates an empty Knowledge schema. Exports with the earlier tag arrays [upgrade automatically](../backend/tools/migration-tool.md#convert-existing-question-tags).
+Run `./daybyday backup` with PostgreSQL running. The CLI streams a custom PostgreSQL dump to a private temporary file, checks its catalogue with `pg_restore --list` and publishes it under `DAY_HOME/exports`. The default home is `$HOME/.local/share/daybyday`. The export includes the Security and Knowledge schemas, migration histories, questions, answers, tags and activity. It also retains any [inactive schema from an earlier release](../backend/tools/migration-tool.md#upgrade-and-recovery-guarantees). The export excludes live Google records and grants, the MCP key, local HTTPS material, the tunnel token and the mail and OpenAI settings, which live in private files rather than the database. Use a Settings backup to keep those settings. Restoring a format 2 export from before Questions were introduced creates an empty Knowledge schema. Exports with the earlier tag arrays [upgrade automatically](../backend/tools/migration-tool.md#convert-existing-question-tags).
 
 **These exports are plaintext and manual.** Keep copies on a private, access-controlled device, set files to 0600 and folders to 0700, and exclude them from sync. There is no automatic retention. The application does not encrypt or transfer exports to OneDrive. A catalogue check alone cannot prove that a dump can be restored.
 

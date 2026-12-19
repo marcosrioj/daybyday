@@ -301,10 +301,19 @@ export function MailSettings() {
               </span>
             </div>
             <p>
-              MCP clients with the <code>mail:send</code> permission can send plain-text email from
-              this account. Each message is recorded in Activity with its recipients, subject, text
-              and linked task or event.
+              MCP clients with <code>mail:read</code> can search and read this mailbox. Clients with{" "}
+              <code>mail:send</code> can send email, replies, forwards and drafts. Clients with{" "}
+              <code>mail:write</code> can manage drafts, labels, stars, archive, Trash and read
+              status. Activity records each change with the email it concerns and any linked task or
+              event.
             </p>
+            {current.connected && (
+              <p role="status">
+                {current.canModify
+                  ? "Gmail management is allowed. Email can be moved to Trash but never deleted permanently."
+                  : "Gmail management is not allowed. Sign in with Google again and allow Gmail to manage email to use drafts, labels, stars, archive and Trash."}
+              </p>
+            )}
             {!current.connected && (
               <div className="actions">
                 <button onClick={() => navigate(["google"])}>Open Google settings</button>

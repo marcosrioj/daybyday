@@ -63,10 +63,16 @@ export function RestoreBackup({
             <dt>Activity entries</dt>
             <dd>{backup.activity}</dd>
           </div>
+          <div>
+            <dt>Settings</dt>
+            <dd>{backup.hasSettings ? "Mail and OpenAI" : "Not included"}</dd>
+          </div>
         </dl>
         <p className="notice">
-          Restoring replaces your questions, answers, tags and activity. Google data and credentials
-          stay unchanged.
+          {backup.hasSettings
+            ? "Restoring replaces your questions, answers, tags, activity, and mail and OpenAI settings."
+            : "Restoring replaces your questions, answers, tags and activity. This older backup keeps your current settings."}{" "}
+          Google data and credentials stay unchanged.
         </p>
         <label>
           Type RESTORE to confirm

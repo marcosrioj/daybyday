@@ -35,10 +35,163 @@ public sealed class BackupArchiveTests
         Assert.Null(Assert.Single(copy.Activity).ChangesJson);
         Assert.Equal("Here", Assert.Single(copy.Questions).Answer);
         Reject(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(file).Replace("legacy", "changed")));
+        Assert.Null(copy.Settings);
         var updated = JsonElement.Parse(BackupArchive.Encode(copy));
-        Assert.Equal(2, updated.GetProperty("version").GetInt32());
+        Assert.Equal(3, updated.GetProperty("version").GetInt32());
         Assert.False(updated.GetProperty("data").TryGetProperty("routines", out _));
         Assert.False(updated.GetProperty("data").TryGetProperty("runs", out _));
+        Assert.Equal(JsonValueKind.Null, updated.GetProperty("data").GetProperty("settings").ValueKind);
+    }
+
+    [Fact]
+    public void VersionTwoArchivesRestoreRecordsAndKeepCurrentSettings()
+    {
+        var sample = Sample();
+        var data = new SnapshotV2(
+            sample.CreatedUtc,
+            sample.Activity,
+            sample.Questions,
+            sample.Tags,
+            sample.QuestionTags
+        );
+        var file = Envelope(2, data);
+        var copy = BackupArchive.Decode(file);
+        Assert.Null(copy.Settings);
+        Assert.Equal(sample.Activity.Select(row => row.Id), copy.Activity.Select(row => row.Id));
+        Assert.Equal("Café", Assert.Single(copy.Questions).Answer);
+
+        // A version 3 file cannot pass as version 2, and version 2 keeps its own checksum.
+        Reject(Envelope(2, sample));
+        var text = Encoding.UTF8.GetString(file);
+        Assert.Contains("\"work\"", text);
+        Reject(Encoding.UTF8.GetBytes(text.Replace("\"work\"", "\"home\"")));
+        var json = Encoding.UTF8.GetString(BackupArchive.Encode(sample));
+        Reject(Encoding.UTF8.GetBytes(json.Replace("\"version\":3", "\"version\":2")));
+    }
+
+    [Fact]
+    public void SettingsSurviveTheArchiveWithoutCredentials()
+    {
+        var snapshot = Sample();
+        var bytes = BackupArchive.Encode(snapshot);
+        var copy = BackupArchive.Decode(bytes);
+        Assert.Equal(snapshot.Settings, copy.Settings);
+        Assert.Equal(bytes, BackupArchive.Encode(copy));
+        var settings = JsonElement.Parse(bytes).GetProperty("data").GetProperty("settings");
+        Assert.Equal(
+            ["mail", "openAi"],
+            settings.EnumerateObject().Select(property => property.Name).ToArray()
+        );
+        Assert.Equal(
+            ["topic", "subscription", "serviceAccount", "triageEnabled", "taskListId", "zone"],
+            settings.GetProperty("mail").EnumerateObject().Select(property => property.Name).ToArray()
+        );
+        Assert.Equal(
+            ["provider", "chatGptModel", "chatGptEffort", "platformModel", "platformEffort"],
+            settings.GetProperty("openAi").EnumerateObject().Select(property => property.Name).ToArray()
+        );
+        var json = Encoding.UTF8.GetString(bytes);
+        Reject(Encoding.UTF8.GetBytes(json.Replace("\"zone\":", "\"key\":\"sk-fixture\",\"zone\":")));
+        Reject(Encoding.UTF8.GetBytes(json.Replace("sample-model", "other-model")));
+    }
+
+    [Fact]
+    public void RejectsMalformedSettingsWithARecomputedDigest()
+    {
+        var settings = Sample().Settings!;
+        BackupSettings[] invalid =
+        [
+            settings with
+            {
+                OpenAi = settings.OpenAi with { Provider = "other" },
+            },
+            settings with
+            {
+                OpenAi = settings.OpenAi with { ChatGptModel = null },
+            },
+            settings with
+            {
+                OpenAi = settings.OpenAi with { PlatformModel = "" },
+            },
+            settings with
+            {
+                OpenAi = settings.OpenAi with { PlatformModel = new string('m', 129) },
+            },
+            settings with
+            {
+                Mail = settings.Mail with { TaskListId = null },
+            },
+            settings with
+            {
+                Mail = settings.Mail with { Zone = "" },
+            },
+            settings with
+            {
+                Mail = settings.Mail with { Topic = "projects/sample\nproject" },
+            },
+        ];
+        foreach (var value in invalid)
+        {
+            Reject(WithDigest(Sample() with { Settings = value }));
+        }
+        var empty = settings with
+        {
+            Mail = new BackupMailSettings(null, null, null, false, null, "UTC"),
+            OpenAi = new BackupOpenAiSettings("platform", null, null, null, null),
+        };
+        Assert.Equal(empty, BackupArchive.Decode(WithDigest(Sample() with { Settings = empty })).Settings);
+    }
+
+    [Theory]
+    [InlineData("gmail", "task_create", false)]
+    [InlineData("gmail", "event_create", false)]
+    [InlineData("web", "task_create", false)]
+    [InlineData("api", "event_create", false)]
+    [InlineData("api", "mail_send", true)]
+    [InlineData("mcp", "mail_reply", true)]
+    [InlineData("mcp", "mail_forward", true)]
+    [InlineData("mcp", "mail_draft_create", true)]
+    [InlineData("mcp", "mail_draft_update", true)]
+    [InlineData("mcp", "mail_draft_delete", true)]
+    [InlineData("mcp", "mail_draft_send", true)]
+    [InlineData("mcp", "mail_label_create", true)]
+    [InlineData("mcp", "mail_label_update", true)]
+    [InlineData("mcp", "mail_label_delete", true)]
+    [InlineData("mcp", "mail_modify", true)]
+    [InlineData("mcp", "mail_trash", true)]
+    public void EveryRecordedActivitySurvivesTheArchive(string source, string action, bool changed)
+    {
+        var data = Sample();
+        var row = data.Activity[1];
+        row.Source = source;
+        row.Action = action;
+        row.Status = "succeeded";
+        row.FinishedUtc = NowUtc;
+        row.Target = "list=sample-list task=sample-task";
+        row.ChangesJson = changed ? ActivityChanges.Encode([new("Subject", null, "Example")]) : null;
+        var bytes = BackupArchive.Encode(data);
+        var copy = BackupArchive.Decode(bytes);
+        var restored = copy.Activity[1];
+        Assert.Equal(
+            (source, action, row.ChangesJson),
+            (restored.Source, restored.Action, restored.ChangesJson)
+        );
+        Assert.Equal(bytes, BackupArchive.Encode(copy));
+    }
+
+    [Fact]
+    public void BrowserEntriesStillNeedChangesUnlessTheyLinkACreation()
+    {
+        var data = Sample();
+        var row = data.Activity[1];
+        row.Source = "web";
+        row.Action = "task_update";
+        row.Status = "succeeded";
+        row.FinishedUtc = NowUtc;
+        Reject(WithDigest(data));
+        row.Action = "task_create";
+        row.ChangesJson = ActivityChanges.Encode([new("Title", null, "Example")]);
+        Reject(WithDigest(data));
     }
 
     [Theory]
@@ -122,7 +275,7 @@ public sealed class BackupArchiveTests
             json[..^1],
             json + "{}",
             json.Replace("daybyday", "foreign"),
-            json.Replace("\"version\":2", "\"version\":3"),
+            json.Replace("\"version\":3", "\"version\":4"),
             json.Replace("\"activity\":[", "\"runs\":[],\"activity\":["),
             json.Replace("\"work\"", "\"home\""),
             json.Replace("\"data\":", "\"data\":{},\"data\":"),
@@ -227,7 +380,9 @@ public sealed class BackupArchiveTests
         Assert.Equal("invalid_backup", error.Message);
     }
 
-    private static byte[] WithDigest(BackupSnapshot data)
+    private static byte[] WithDigest(BackupSnapshot data) => Envelope(3, data);
+
+    private static byte[] Envelope<T>(int version, T data)
     {
         var payload = JsonSerializer.SerializeToUtf8Bytes(data, ArchiveJson.File);
         var sha256 = Convert.ToHexString(SHA256.HashData(payload));
@@ -235,7 +390,7 @@ public sealed class BackupArchiveTests
             new
             {
                 format = "daybyday",
-                version = 2,
+                version,
                 sha256,
                 data,
             },
@@ -290,6 +445,17 @@ public sealed class BackupArchiveTests
         };
         question.QuestionTags.Add(link);
         tag.QuestionTags.Add(link);
-        return new BackupSnapshot(NowUtc, [addition, call], [question], [tag], [link]);
+        var settings = new BackupSettings(
+            new BackupMailSettings(
+                "projects/sample-project/topics/daybyday-mail",
+                "projects/sample-project/subscriptions/daybyday-mail",
+                "daybyday-push@sample-project.iam.gserviceaccount.com",
+                true,
+                "sample-list",
+                "America/Vancouver"
+            ),
+            new BackupOpenAiSettings("chatgpt", "sample-model", "low", null, null)
+        );
+        return new BackupSnapshot(NowUtc, [addition, call], [question], [tag], [link], settings);
     }
 }

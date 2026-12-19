@@ -11,7 +11,9 @@ public static class BackupArchive
 {
     public const int MaxBytes = 32 * 1024 * 1024;
     private const string Format = "daybyday";
-    private const int Version = 2;
+
+    // Version 3 adds settings. Versions 1 and 2 stay readable and restore records only.
+    private const int Version = 3;
 
     private sealed record Envelope<T>(string Format, int Version, string Sha256, T Data);
 
@@ -51,6 +53,7 @@ public static class BackupArchive
             var snapshot = envelope.Version switch
             {
                 Version => envelope.Data.Deserialize<BackupSnapshot>(ArchiveJson.File) ?? throw Invalid(),
+                2 => ReadVersion2(envelope),
                 1 => ReadLegacy(envelope),
                 _ => throw Invalid(),
             };
@@ -65,6 +68,23 @@ public static class BackupArchive
         {
             throw Invalid();
         }
+    }
+
+    // v2 had the same records without settings. Its checksum covers exactly those five columns.
+    private static BackupSnapshot ReadVersion2(Envelope<JsonElement> envelope)
+    {
+        var data = envelope.Data.Deserialize<SnapshotV2>(ArchiveJson.File) ?? throw Invalid();
+        if (envelope.Sha256 != Checksum(data))
+        {
+            throw Invalid();
+        }
+        return new BackupSnapshot(
+            data.CreatedUtc,
+            data.Activity,
+            data.Questions,
+            data.Tags,
+            data.QuestionTags
+        );
     }
 
     // v1 wrote the normalized payload directly into the envelope. Check all of its original
@@ -91,7 +111,7 @@ public static class BackupArchive
     }
 
     // A digest of the normalized data detects accidental edits. It cannot authenticate a file.
-    private static string Checksum(BackupSnapshot snapshot)
+    private static string Checksum<T>(T snapshot)
     {
         using var payload = new LimitedStream();
         JsonSerializer.Serialize(payload, snapshot, ArchiveJson.File);

@@ -1,10 +1,7 @@
-using System.Globalization;
-using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.BusinessRules;
 using DayByDay.Mail.Business.Message.Google;
-using DayByDay.Planning.Business.TaskItem.Abstractions;
+using DayByDay.Mail.Business.Message.Recording;
 using MediatR;
 
 namespace DayByDay.Mail.Business.Message.Commands.SendMail;
@@ -13,35 +10,15 @@ namespace DayByDay.Mail.Business.Message.Commands.SendMail;
 internal sealed class SendMailCommandHandler(
     GoogleMail gmail,
     IGoogleMailCredentials credentials,
-    IGoogleTasksService tasks,
-    ICalendarService calendar,
-    IChangeLog log
+    MailHistory history
 ) : IRequestHandler<SendMailCommand, string>
 {
     public async Task<string> Handle(SendMailCommand command, CancellationToken ct)
     {
         var request = command.Request;
         var message = MailRules.Validate(request);
-        var access = await credentials.GetAccess(ct) ?? throw new ApiErrorException("gmail_disconnected");
-
-        string target;
-        FieldChange? linked = null;
-        if (request.TaskId is { } taskId)
-        {
-            var task = await tasks.Get(taskId, request.ListId!, ct);
-            target = $"list={request.ListId} task={taskId}";
-            linked = new FieldChange("Linked task", null, task.Title);
-        }
-        else if (request.EventId is { } eventId)
-        {
-            var item = await calendar.Get(eventId, ct);
-            target = $"primary event={eventId}";
-            linked = new FieldChange("Linked event", null, item.Title);
-        }
-        else
-        {
-            target = "gmail";
-        }
+        var access = await credentials.Require(ct);
+        var link = await history.Open(request.ListId, request.TaskId, request.EventId, "gmail", ct);
 
         ct.ThrowIfCancellationRequested();
         var raw = MailMime.Build(
@@ -54,41 +31,22 @@ internal sealed class SendMailCommandHandler(
             message.Attachments
         );
         var sent = await gmail.Send(access.Token, raw, ct);
-        var fields = new List<FieldChange>
+        var fields = MailHistory.Outgoing(
+            access.Email,
+            message.To,
+            message.Cc,
+            message.Bcc,
+            message.Subject,
+            message.Body,
+            message.Attachments
+        );
+        if (link.Linked != null)
         {
-            new("From", null, access.Email),
-            new("To", null, string.Join(", ", message.To)),
-            new("Cc", null, message.Cc.Length == 0 ? null : string.Join(", ", message.Cc)),
-            new("Bcc", null, message.Bcc.Length == 0 ? null : string.Join(", ", message.Bcc)),
-            new("Subject", null, message.Subject),
-            new("Body", null, message.Body.Length == 0 ? null : message.Body),
-        };
-        if (message.Attachments.Length > 0)
-        {
-            // Record each file's name, type and size. Attachment content never enters the activity log.
-            fields.Add(
-                new(
-                    "Attachments",
-                    null,
-                    string.Join(
-                        "; ",
-                        message.Attachments.Select(file =>
-                            string.Create(
-                                CultureInfo.InvariantCulture,
-                                $"{file.FileName} ({file.ContentType}, {file.Data.Length:N0} bytes)"
-                            )
-                        )
-                    )
-                )
-            );
-        }
-        if (linked != null)
-        {
-            fields.Add(linked);
+            fields.Add(link.Linked);
         }
         fields.Add(new("Gmail message", null, sent.Id));
         fields.Add(new("Gmail thread", null, sent.ThreadId));
-        await log.Record("mail_send", target, fields.ToArray());
+        await history.Record("mail_send", link, fields);
         return sent.Id;
     }
 }

@@ -27,6 +27,7 @@ test("mail settings save Pub/Sub names and stop notifications only after review"
     lastFailed: 0,
     lastError: null,
     failures: [],
+    canModify: false,
   };
   await page.route("**/api/mail**", async (route) => {
     const request = route.request();
@@ -51,6 +52,7 @@ test("mail settings save Pub/Sub names and stop notifications only after review"
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Gmail" }) });
   await expect(gmail.getByText("owner@example.invalid")).toBeVisible();
+  await expect(gmail.getByText(/Gmail management is not allowed/)).toBeVisible();
   await expect(page.getByText("https://planner.example.invalid/api/mail/push")).toBeVisible();
   await expect(button("Start notifications")).toBeDisabled();
 
@@ -128,9 +130,11 @@ test("mail settings explain failures with an action and link each message to Gma
       { messageId: "sample-message-2", failedUtc: "2026-12-18T20:00:00Z", code: "chatgpt_quota" },
       { messageId: "sample-message-1", failedUtc: "2026-12-18T19:00:00Z", code: "openai_timeout" },
     ],
+    canModify: true,
   };
   await page.route("**/api/mail", (route) => route.fulfill({ json: status }));
   await page.goto("/#/settings/mail");
+  await expect(page.getByText(/never deleted permanently/)).toBeVisible();
   const card = page.getByRole("alert").filter({ hasText: "ChatGPT plan limit reached" });
   await expect(card).toContainText("Your plan's allowance for apps is used up.");
   await expect(card.getByRole("link", { name: "Check ChatGPT usage" })).toHaveAttribute(

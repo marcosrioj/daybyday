@@ -49,7 +49,8 @@ internal sealed class GetMailStatusQueryHandler(
                         failure.FailedUtc,
                         failure.Code
                     ))
-                    .ToArray()
+                    .ToArray(),
+                account != null && credentials.CanModify()
             )
         );
     }

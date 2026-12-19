@@ -109,32 +109,45 @@ internal static partial class MailRules
         var cc = Addresses(request.Cc ?? []);
         var bcc = Addresses(request.Bcc ?? []);
         var subject = request.Subject?.Trim() ?? "";
-        var all = to.Concat(cc).Concat(bcc).ToArray();
         if (
             to.Length == 0
-            || all.Length > MaxRecipients
-            || all.Distinct(StringComparer.OrdinalIgnoreCase).Count() != all.Length
+            || !Distinct(to, cc, bcc)
             || subject.Length is 0 or > MaxSubject
             || subject.Any(char.IsControl)
-            || request.Body is not { Length: <= MaxBody }
-            || request.Body.Contains('\0')
+            || !ValidBody(request.Body)
         )
         {
             throw Invalid();
         }
-        var task = request.ListId != null || request.TaskId != null;
-        if (
-            task && (string.IsNullOrEmpty(request.ListId) || string.IsNullOrEmpty(request.TaskId))
-            || task && request.EventId != null
-            || request.EventId is { Length: 0 }
-        )
-        {
-            throw Invalid();
-        }
+        Link(request.ListId, request.TaskId, request.EventId);
         return new Message(to, cc, bcc, subject, request.Body, Attachments(request.Attachments));
     }
 
-    private static Attachment[] Attachments(MailAttachmentDto[]? values)
+    // At most 50 recipients in total and none repeated across To, Cc and Bcc.
+    internal static bool Distinct(params string[][] groups)
+    {
+        var all = groups.SelectMany(group => group).ToArray();
+        return all.Length <= MaxRecipients
+            && all.Distinct(StringComparer.OrdinalIgnoreCase).Count() == all.Length;
+    }
+
+    internal static bool ValidBody(string? body) => body is { Length: <= MaxBody } && !body.Contains('\0');
+
+    // Either listId with taskId, or eventId, or neither.
+    internal static void Link(string? listId, string? taskId, string? eventId)
+    {
+        var task = listId != null || taskId != null;
+        if (
+            task && (string.IsNullOrEmpty(listId) || string.IsNullOrEmpty(taskId))
+            || task && eventId != null
+            || eventId is { Length: 0 }
+        )
+        {
+            throw Invalid();
+        }
+    }
+
+    internal static Attachment[] Attachments(MailAttachmentDto[]? values)
     {
         if (values == null)
         {
@@ -212,7 +225,7 @@ internal static partial class MailRules
     }
 
     // Accept bare addresses only so that header text can never carry additional fields.
-    private static string[] Addresses(string[]? values)
+    internal static string[] Addresses(string[]? values)
     {
         if (values == null)
         {
@@ -222,14 +235,7 @@ internal static partial class MailRules
         foreach (var raw in values)
         {
             var value = raw?.Trim() ?? "";
-            if (
-                value.Length is 0 or > 254
-                || value.Any(c => char.IsControl(c) || c is ',' or ';' or '<' or '>' or '"' or ' ')
-                || !MailAddress.TryCreate(value, out var address)
-                || address.Address != value
-                || address.DisplayName.Length != 0
-                || !address.Host.Contains('.')
-            )
+            if (!IsAddress(value))
             {
                 throw Invalid();
             }
@@ -237,6 +243,14 @@ internal static partial class MailRules
         }
         return result.ToArray();
     }
+
+    internal static bool IsAddress(string value) =>
+        value.Length is > 0 and <= 254
+        && !value.Any(c => char.IsControl(c) || c is ',' or ';' or '<' or '>' or '"' or ' ')
+        && MailAddress.TryCreate(value, out var address)
+        && address.Address == value
+        && address.DisplayName.Length == 0
+        && address.Host.Contains('.');
 
     public static void Validate(MailSettingsRequestDto request)
     {
@@ -263,9 +277,9 @@ internal static partial class MailRules
         id is { Length: > 0 and <= 512 }
         && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or ':' or '=');
 
-    private static ApiErrorException Invalid() => new("invalid_mail");
+    internal static ApiErrorException Invalid() => new("invalid_mail");
 
     private static ApiErrorException InvalidAttachment() => new("invalid_mail_attachment");
 
-    private static ApiErrorException TooLarge() => new("mail_attachments_too_large", 413);
+    internal static ApiErrorException TooLarge() => new("mail_attachments_too_large", 413);
 }

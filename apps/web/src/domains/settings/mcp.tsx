@@ -15,7 +15,9 @@ const permissions = new Map([
   ["knowledge:write", "Create, edit and delete questions and answers"],
   ["activity:read", "Read the activity log"],
   ["activity:write", "Add details to logged interactions"],
-  ["mail:send", "Send email from the connected Gmail account"],
+  ["mail:read", "Search and read Gmail messages, conversations, drafts, labels and files"],
+  ["mail:send", "Send email, replies, forwards and drafts from the connected Gmail account"],
+  ["mail:write", "Manage Gmail drafts, labels, stars, archive, Trash and read status"],
 ]);
 
 function NewKey({ value, close }: { value: string; close: () => void }) {

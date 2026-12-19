@@ -1,5 +1,6 @@
 namespace DayByDay.Models.Mail.Dtos.Mail;
 
+// CanModify reports whether the owner also allowed Gmail management for drafts, labels and Trash.
 public sealed record MailStatusDto(
     bool Connected,
     string? Email,
@@ -18,5 +19,6 @@ public sealed record MailStatusDto(
     int LastCreated,
     int LastFailed,
     string? LastError,
-    MailFailureDto[] Failures
+    MailFailureDto[] Failures,
+    bool CanModify = false
 );

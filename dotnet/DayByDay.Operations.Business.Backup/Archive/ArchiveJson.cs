@@ -32,6 +32,33 @@ internal static class ArchiveJson
                 "questions",
                 "tags",
                 "questionTags",
+                "settings",
+            ],
+            var t when t == typeof(SnapshotV2) =>
+            [
+                "createdUtc",
+                "activity",
+                "questions",
+                "tags",
+                "questionTags",
+            ],
+            var t when t == typeof(BackupSettings) => ["mail", "openAi"],
+            var t when t == typeof(BackupMailSettings) =>
+            [
+                "topic",
+                "subscription",
+                "serviceAccount",
+                "triageEnabled",
+                "taskListId",
+                "zone",
+            ],
+            var t when t == typeof(BackupOpenAiSettings) =>
+            [
+                "provider",
+                "chatGptModel",
+                "chatGptEffort",
+                "platformModel",
+                "platformEffort",
             ],
             var t when t == typeof(ActivityEntry) =>
             [
