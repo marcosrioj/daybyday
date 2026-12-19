@@ -1,5 +1,6 @@
 """Exercise a disposable host with no configured Google account."""
 
+import base64
 import http.client
 import json
 import re
@@ -130,6 +131,16 @@ email = {"to": ["someone@example.com"], "subject": "Sample", "body": "Synthetic 
 request("mail/messages", 403, email)
 request("mail/messages", 422, email, **local)
 request("mail/messages", 422, {**email, "to": []}, **local)
+# Attachments lift the host's 64 KiB body limit for this route only. Gmail is still disconnected.
+sample_file = base64.b64encode(bytes(100_000)).decode()
+attached = {**email, "attachments": [{"fileName": "sample.bin", "base64": sample_file}]}
+request("mail/messages", 422, attached, **local)
+request(
+    "mail/messages",
+    422,
+    {**email, "attachments": [{"fileName": "setup.exe", "text": "a"}]},
+    **local,
+)
 request("mail/watch", 403, {})
 request("chatgpt", 403, method="DELETE")
 # Pub/Sub reaches the push route only through the connector listener.
@@ -199,6 +210,10 @@ reminder = uuid.uuid4().hex
 email = {**email, "listId": "personal", "taskId": reminder}
 sent = invoke("mail_send", {"email": email, "detail": "Send the disposable reminder."})
 assert sent["isError"]
+unlinked = {key: value for key, value in email.items() if key not in ("listId", "taskId")}
+files = {**unlinked, "attachments": [{"fileName": "sample.bin", "base64": sample_file}]}
+large = invoke("mail_send", {"email": files, "detail": "Send the disposable file."})
+assert large["isError"] and "Gmail is not connected" in json.dumps(large)
 completion = {"etag": '"sample"', "completed": True}
 detail = "Check the disconnected account."
 for list_id in ("personal", "personal2"):

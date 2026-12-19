@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using DayByDay.Assistant.Business.ChatGpt.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Models.Assistant.Dtos.ChatGpt;
 using DayByDay.Models.Planning.Dtos.Calendar;
@@ -65,7 +66,10 @@ internal sealed class GmailFake : HttpMessageHandler, IHttpClientFactory
     {
         Assert.Equal("gmail.googleapis.com", request.RequestUri!.Host);
         Assert.Equal("Bearer fixture-token", request.Headers.Authorization!.ToString());
-        var path = request.RequestUri.AbsolutePath["/gmail/v1/users/me".Length..];
+        var absolute = request.RequestUri.AbsolutePath;
+        var path = absolute.StartsWith("/upload/", StringComparison.Ordinal)
+            ? "/upload" + absolute["/upload/gmail/v1/users/me".Length..]
+            : absolute["/gmail/v1/users/me".Length..];
         Calls.Add($"{request.Method} {path}");
         if (path == "/history" && History != null)
         {
@@ -237,4 +241,15 @@ internal sealed class ActivityFake : IActivityService
         bool viaApi,
         CancellationToken ct
     ) => throw new NotSupportedException();
+}
+
+internal sealed class ChangeLogFake : IChangeLog
+{
+    public List<(string Action, string Target, FieldChange[] Changes)> Records { get; } = [];
+
+    public Task Record(string action, string target, params FieldChange[] changes)
+    {
+        Records.Add((action, target, changes));
+        return Task.CompletedTask;
+    }
 }

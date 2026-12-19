@@ -10,7 +10,7 @@ Select **Check schedules** to inspect dates and available rules with [optional r
 
 With [Gmail and ChatGPT connected](../integrations/gmail.md), DayByDay reviews each new inbox message. A confirmed appointment becomes an event in your primary calendar. A concrete request with a deadline, such as a bill to pay, becomes a task in the list you chose in **Settings → Mail**. Newsletters, receipts and anything uncertain are left alone. Each created record links back to the message and shows the source **Gmail** in its history. Edit or delete it like any other record.
 
-An assistant with `mail:send` can send an email for you and link it to the task or event it concerns. The record's history then shows **Send email** with the recipients, subject and text.
+An assistant with `mail:send` can send an email for you, with files attached, and link it to the task or event it concerns. The record's history then shows **Send email** with the recipients, subject, text and the name and size of each file.
 
 ## Check a change
 

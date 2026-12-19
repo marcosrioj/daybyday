@@ -26,9 +26,10 @@ Grant `mail:send` in **Settings → MCP access** only to clients that should sen
 | ------------------ | -------------------------------------------------------------------------------------------------- |
 | `to`, `cc`, `bcc`  | Plain addresses such as `name@example.com`. At least one `to`. At most 50 in total, no duplicates. |
 | `subject`          | 1–250 characters on one line.                                                                      |
-| `body`             | Plain text up to 16,000 characters. No attachments or HTML.                                        |
+| `body`             | Plain text up to 16,000 characters. No HTML.                                                       |
 | `listId`, `taskId` | Optional. Both together link the message to a task from `tasks_list`.                              |
 | `eventId`          | Optional. Links the message to an event from `events_list`. Never combine with a task.             |
+| `attachments`      | Optional. Up to 10 files. See [attach files](#attach-files).                                       |
 
 This synthetic example sends a real email when submitted.
 
@@ -45,9 +46,47 @@ This synthetic example sends a real email when submitted.
 }
 ```
 
-Activity records the call with the action **Send email** and the target of the linked record, so the message appears in that task's or event's history. The outcome names the Gmail message ID. The interaction view lists **From**, **To**, **Cc**, **Bcc**, **Subject**, **Body**, the linked title and the Gmail message and thread IDs. Values that look like credentials are redacted. An unlinked message uses the target `gmail`.
+Activity records the call with the action **Send email** and the target of the linked record, so the message appears in that task's or event's history. The outcome names the Gmail message ID. The interaction view lists **From**, **To**, **Cc**, **Bcc**, **Subject**, **Body**, **Attachments**, the linked title and the Gmail message and thread IDs. Values that look like credentials are redacted. An unlinked message uses the target `gmail`.
 
 A failed call may still have sent the message. For `gmail_send_unconfirmed`, check **Sent** in Gmail before sending again. DayByDay never resends on its own.
+
+### Attach files
+
+Each entry in `attachments` names one file and supplies its content in exactly one form.
+
+| Field         | Rules                                                                                                                                               |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fileName`    | 1–200 characters. No slashes, backslashes, quotes or control characters, and no trailing dot. Accented and other non-ASCII names are kept.          |
+| `text`        | UTF-8 file content, such as CSV, iCalendar or Markdown. The file is labelled `charset="UTF-8"`. Easier for an assistant than base64.                |
+| `base64`      | Standard base64 of any other file. Line breaks are allowed. URL-safe base64 is rejected.                                                            |
+| `contentType` | Optional media type such as `application/pdf`, without parameters. By default DayByDay infers it from the extension, or uses `text/plain` for text. |
+
+All files together may hold 10 MB after decoding. A request may be up to 16 MiB, which covers base64 and escaped text. Gmail [allows 25 MB of attachments](https://support.google.com/mail/answer/6584) for personal accounts, and Workspace administrators set their own limit. The lower bound leaves room for encoding. Gmail [blocks executable types](https://support.google.com/mail/answer/6590) such as `.exe`, `.js`, `.msi` and `.iso`, as well as archives that contain them. DayByDay rejects the listed extensions before sending. Gmail rejects blocked files inside archives.
+
+```json
+{
+  "email": {
+    "to": ["recipient@example.com"],
+    "subject": "Sample totals",
+    "body": "The totals and the sample file are attached.",
+    "attachments": [
+      { "fileName": "totals.csv", "text": "name,total\nSample,2\n" },
+      { "fileName": "sample.pdf", "base64": "JVBERi0xLjcK" }
+    ]
+  },
+  "detail": "The owner asked to send the totals and the sample file."
+}
+```
+
+**Attachments** in Activity lists each file's name, type and size, such as `totals.csv (text/csv, 20 bytes)`. File content is never stored in Activity or anywhere else in DayByDay. Gmail keeps the sent message.
+
+| Code                         | Meaning                                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------------------ |
+| `invalid_mail_attachment`    | A name, form of content, base64 value or media type is invalid, or there are more than 10 files. |
+| `blocked_mail_attachment`    | Gmail blocks the file's extension. Send the content in another format.                           |
+| `mail_attachments_too_large` | The files exceed 10 MB after decoding.                                                           |
+
+DayByDay sends each message as one RFC 822 upload to Gmail and waits up to 110 seconds for the upload. Assistants can usually produce text files only. Large binary files are more practical from a local script.
 
 ### Send from a local script
 

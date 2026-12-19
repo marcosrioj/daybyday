@@ -4,25 +4,25 @@ The [host](../../dotnet/DayByDay.Api.Host/Program.cs) serves the local browser a
 
 ## Response contracts
 
-| Route                                                             | Behaviour                                                                                                                        |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/session`                                                | Local CSRF token and Google connection status. No login is required.                                                             |
-| `POST /api/session/google`                                        | Begin authorization with the saved Web client or supplied client ID and secret. Only the localhost callback completes consent.   |
-| `DELETE /api/session/google`                                      | Disconnect Google locally.                                                                                                       |
-| `GET /api/mcp-access`                                             | Return enabled state, scopes, key identifier and optional public endpoint. Never return the active key.                          |
-| `POST /api/mcp-access`                                            | Issue or replace a key using scopes and the expected key identifier. Return the new secret once.                                 |
-| `DELETE /api/mcp-access?expectedKeyId=…`                          | Revoke the key after checking its identifier.                                                                                    |
-| `/api/questions`, `/api/questions/{id}` and `/api/questions/tags` | [Questions API](../business/questions.md#use-the-local-rest-api) for versioned edits, bounded search, exact tags and tag counts. |
-| `GET /api/activity` and `POST /api/activity`                      | Read bounded history and append a linked detail. See [activity API examples](../integrations/mcp.md#activity-history).           |
-| `/api/planning/google-tasks` and `/api/planning/calendar`         | Read, create, update or delete Google records. Review [limits](../integrations/google-calendar.md).                              |
-| `POST /api/mcp`                                                   | Streamable HTTP with a Bearer token. Discovery and execution have independent scope checks.                                      |
-| `GET /api/mail` and `PUT /api/mail/settings`                      | Gmail permission, Pub/Sub names, sorting choice, watch state and the last check. See [Gmail](../integrations/gmail.md).          |
-| `POST /api/mail/watch` and `DELETE /api/mail/watch`               | Start or renew, or stop, Gmail notifications.                                                                                    |
-| `POST /api/mail/messages`                                         | Send one plain-text email and return the Gmail message ID. Accepts a Bearer key with `mail:send`.                                |
-| `POST /api/mail/push`                                             | Pub/Sub push through the connector only. Requires a Google-signed token. Answers 503 to ask for redelivery.                      |
-| `GET /api/chatgpt`, `GET /api/chatgpt/models`                     | ChatGPT connection, sign-in progress and the account's model catalogue. See [ChatGPT](../integrations/chatgpt.md).               |
-| `POST /api/chatgpt/connect`, `PUT /api/chatgpt/settings`          | Start a sign-in and return the provider URL, or save a listed model and reasoning level.                                         |
-| `DELETE /api/chatgpt`                                             | Revoke and remove local ChatGPT tokens. `false` means revocation was not confirmed.                                              |
+| Route                                                             | Behaviour                                                                                                                                           |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/session`                                                | Local CSRF token and Google connection status. No login is required.                                                                                |
+| `POST /api/session/google`                                        | Begin authorization with the saved Web client or supplied client ID and secret. Only the localhost callback completes consent.                      |
+| `DELETE /api/session/google`                                      | Disconnect Google locally.                                                                                                                          |
+| `GET /api/mcp-access`                                             | Return enabled state, scopes, key identifier and optional public endpoint. Never return the active key.                                             |
+| `POST /api/mcp-access`                                            | Issue or replace a key using scopes and the expected key identifier. Return the new secret once.                                                    |
+| `DELETE /api/mcp-access?expectedKeyId=…`                          | Revoke the key after checking its identifier.                                                                                                       |
+| `/api/questions`, `/api/questions/{id}` and `/api/questions/tags` | [Questions API](../business/questions.md#use-the-local-rest-api) for versioned edits, bounded search, exact tags and tag counts.                    |
+| `GET /api/activity` and `POST /api/activity`                      | Read bounded history and append a linked detail. See [activity API examples](../integrations/mcp.md#activity-history).                              |
+| `/api/planning/google-tasks` and `/api/planning/calendar`         | Read, create, update or delete Google records. Review [limits](../integrations/google-calendar.md).                                                 |
+| `POST /api/mcp`                                                   | Streamable HTTP with a Bearer token. Discovery and execution have independent scope checks.                                                         |
+| `GET /api/mail` and `PUT /api/mail/settings`                      | Gmail permission, Pub/Sub names, sorting choice, watch state and the last check. See [Gmail](../integrations/gmail.md).                             |
+| `POST /api/mail/watch` and `DELETE /api/mail/watch`               | Start or renew, or stop, Gmail notifications.                                                                                                       |
+| `POST /api/mail/messages`                                         | Send one plain-text email with optional attachments and return the Gmail message ID. Accepts a Bearer key with `mail:send` and bodies up to 16 MiB. |
+| `POST /api/mail/push`                                             | Pub/Sub push through the connector only. Requires a Google-signed token. Answers 503 to ask for redelivery.                                         |
+| `GET /api/chatgpt`, `GET /api/chatgpt/models`                     | ChatGPT connection, sign-in progress and the account's model catalogue. See [ChatGPT](../integrations/chatgpt.md).                                  |
+| `POST /api/chatgpt/connect`, `PUT /api/chatgpt/settings`          | Start a sign-in and return the provider URL, or save a listed model and reasoning level.                                                            |
+| `DELETE /api/chatgpt`                                             | Revoke and remove local ChatGPT tokens. `false` means revocation was not confirmed.                                                                 |
 
 Use the exact local HTTPS authority. The [public MCP URL](../integrations/cloudflare-tunnel.md) is the bare HTTPS hostname. The private Docker listener maps an incoming root POST to the same authenticated MCP handler. For local browser writes, keep the anti-forgery cookie returned by `GET /api/session`, send the matching `X-CSRF` header and supply the local origin. A local program may alternatively send a scoped Bearer header to the activity or questions API, or to `POST /api/mail/messages`, without cookies or Origin. No other REST route accepts this credential. Only MCP and the Gmail push target are accepted through [the connector](../integrations/cloudflare-tunnel.md).
 

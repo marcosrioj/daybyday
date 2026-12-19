@@ -86,6 +86,13 @@ internal sealed class McpInvocation(string action, string target, string detail)
                     "Gmail is not connected. The owner must allow Gmail in Settings.",
                 ApiErrorException { Message: "gmail_send_unconfirmed" } =>
                     "Gmail did not confirm the message. Check Sent mail before trying again.",
+                ApiErrorException { Message: "invalid_mail_attachment" } =>
+                    "An attachment was rejected. Give each file a name without quotes or slashes and exactly one of "
+                        + "text or standard base64 content, with at most 10 files.",
+                ApiErrorException { Message: "blocked_mail_attachment" } =>
+                    "Gmail blocks this file type. Send the content in another format.",
+                ApiErrorException { Message: "mail_attachments_too_large" } =>
+                    "The attachments exceed 10 MB in total. Send fewer or smaller files.",
                 ApiErrorException { Status: 409 } => "The record changed. Refresh before retrying.",
                 ApiErrorException { Status: 404 } => "Record not found.",
                 ApiErrorException { Status: 422 } =>

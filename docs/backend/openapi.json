@@ -3148,6 +3148,35 @@
           }
         }
       },
+      "MailAttachmentDto": {
+        "required": [
+          "fileName"
+        ],
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "base64": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "MailFailureDto": {
         "required": [
           "messageId",
@@ -3255,6 +3284,15 @@
               "null",
               "string"
             ]
+          },
+          "attachments": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MailAttachmentDto"
+            }
           }
         }
       },

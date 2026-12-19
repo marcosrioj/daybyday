@@ -1,5 +1,15 @@
 # Verification record
 
+## Email attachments through MCP
+
+Linux x86-64, 18 December 2026, following `87a3afa`. `mail_send` and `POST /api/mail/messages` accept up to 10 attachments as UTF-8 text or base64. Sending now uses Gmail's RFC 822 media upload. Gmail's [blocked types](https://support.google.com/mail/answer/6590), [attachment limit](https://support.google.com/mail/answer/6584) and [upload URI](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send) were read on the same day.
+
+- [Rule tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Mail/MailRulesTests.cs) cover inferred types, unsafe names, ambiguous content, invalid base64, blocked extensions, the count and the shared 10 MB bound. [MIME tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Mail/MailMimeTests.cs) cover the multipart layout, decoded content, RFC 2231 names and line lengths. A [send test](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Mail/MailSendTests.cs) runs the real handler against a fake Gmail and confirms one upload and an Activity entry with names and sizes but no content. An MCP test confirms that only `mail_send` with `mail:send` exceeds 64 KiB.
+- The [native drill](../tests/native.sh) passed for fresh and upgraded installations. On the real host a 100 KB attachment reached the Gmail check through both local REST and MCP, and a blocked extension was rejected.
+- The Release build, all 411 integration tests and 33 tool tests passed. The OpenAPI document and web client were regenerated and type checked.
+
+No message with attachments was sent to Gmail. The upload endpoint, Gmail's handling of the encoded names and the time to upload large files need a [live check](future/README.md).
+
 ## ChatGPT plan errors and failures in Settings
 
 Linux x86-64, 18 December 2026, following `e8963be`. After the update, a new message failed as `chatgpt_outcome_unknown`. A synthetic request with the stored access token and the selected model returned HTTP 200 without a `Content-Type` header. Its events reported `subscription_sharing_usage_limit_exceeded`. DayByDay had rejected the missing header before reading the events. The token was not printed or renewed, and the request contained no mail. The earlier first failure most likely had the same cause.

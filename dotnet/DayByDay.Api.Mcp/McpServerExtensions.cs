@@ -28,6 +28,7 @@ public static class McpServerExtensions
         Detail is required for writes. Cite the question ID, version and reason when applying an answer.
         Never include credentials, private question or answer text, document contents or raw responses.
         Send email with mail_send only when the owner asks for that message. Confirm recipients and content first.
+        Attach only files the owner supplied or asked for. Use text for text files and base64 for others.
         Link the message to its task with listId and taskId, or to its event with eventId, so the activity log
         connects them. A lost response can still mean the email was sent. Check Gmail before sending again.
         Use activity_list to review prior interactions and outcomes. Use activity_append with the original interactionId

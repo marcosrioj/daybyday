@@ -1,4 +1,5 @@
 using DayByDay.Mail.Business.Message.Abstractions;
+using DayByDay.Models.Mail.Constants;
 using DayByDay.Models.Mail.Dtos.Mail;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -13,6 +14,7 @@ public sealed class MailController(IMailService service) : ControllerBase
     public Task<MailStatusDto> Status(CancellationToken ct) => service.Status(ct);
 
     [HttpPost("messages")]
+    [RequestSizeLimit(MailLimits.MaxRequestBytes)]
     [Produces("application/json")]
     [ProducesResponseType<string>(StatusCodes.Status200OK)]
     public async Task<JsonResult> Send([FromBody] MailSendRequestDto request, CancellationToken ct) =>

@@ -1874,6 +1874,12 @@ export interface components {
       /** @default false */
       clearDeadline: boolean;
     };
+    MailAttachmentDto: {
+      fileName: string;
+      contentType?: null | string;
+      text?: null | string;
+      base64?: null | string;
+    };
     MailFailureDto: {
       messageId: string;
       /** Format: date-time */
@@ -1897,6 +1903,7 @@ export interface components {
       listId?: null | string;
       taskId?: null | string;
       eventId?: null | string;
+      attachments?: null | components["schemas"]["MailAttachmentDto"][];
     };
     MailSettingsRequestDto: {
       topic: null | string;

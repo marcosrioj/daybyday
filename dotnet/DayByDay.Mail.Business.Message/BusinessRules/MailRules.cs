@@ -1,7 +1,11 @@
+using System.Collections.Frozen;
 using System.Net.Mail;
+using System.Text;
 using System.Text.RegularExpressions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Models.Mail.Constants;
 using DayByDay.Models.Mail.Dtos.Mail;
+using Microsoft.AspNetCore.StaticFiles;
 
 namespace DayByDay.Mail.Business.Message.BusinessRules;
 
@@ -10,6 +14,71 @@ internal static partial class MailRules
     public const int MaxRecipients = 50;
     public const int MaxSubject = 250;
     public const int MaxBody = 16_000;
+    public const int MaxFileName = 200;
+
+    // Gmail refuses these types. See https://support.google.com/mail/answer/6590.
+    private static readonly FrozenSet<string> Blocked = new[]
+    {
+        ".ade",
+        ".adp",
+        ".apk",
+        ".appx",
+        ".appxbundle",
+        ".bat",
+        ".cab",
+        ".chm",
+        ".cmd",
+        ".com",
+        ".cpl",
+        ".diagcab",
+        ".diagcfg",
+        ".diagpkg",
+        ".dll",
+        ".dmg",
+        ".ex",
+        ".ex_",
+        ".exe",
+        ".hta",
+        ".img",
+        ".ins",
+        ".iso",
+        ".isp",
+        ".jar",
+        ".jnlp",
+        ".js",
+        ".jse",
+        ".lib",
+        ".lnk",
+        ".mde",
+        ".mjs",
+        ".msc",
+        ".msi",
+        ".msix",
+        ".msixbundle",
+        ".msp",
+        ".mst",
+        ".nsh",
+        ".pif",
+        ".ps1",
+        ".scr",
+        ".sct",
+        ".shb",
+        ".sys",
+        ".vb",
+        ".vbe",
+        ".vbs",
+        ".vhd",
+        ".vxd",
+        ".wsc",
+        ".wsf",
+        ".wsh",
+        ".xll",
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly FileExtensionContentTypeProvider Types = new();
+
+    [GeneratedRegex(@"\A[a-z0-9][a-z0-9!#$&^_.+-]{0,62}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\z")]
+    private static partial Regex MediaType();
 
     [GeneratedRegex(@"\Aprojects/[a-z][a-z0-9-]{4,28}[a-z0-9]/topics/[A-Za-z][A-Za-z0-9._~%+-]{2,254}\z")]
     private static partial Regex Topic();
@@ -22,7 +91,17 @@ internal static partial class MailRules
     [GeneratedRegex(@"\A[a-z0-9][a-z0-9.-]{0,99}@[a-z0-9][a-z0-9.-]{0,99}\.gserviceaccount\.com\z")]
     private static partial Regex ServiceAccount();
 
-    public sealed record Message(string[] To, string[] Cc, string[] Bcc, string Subject, string Body);
+    public sealed record Message(
+        string[] To,
+        string[] Cc,
+        string[] Bcc,
+        string Subject,
+        string Body,
+        Attachment[] Attachments
+    );
+
+    // Text marks content supplied as UTF-8 text, which is labelled with its charset.
+    public sealed record Attachment(string FileName, string ContentType, byte[] Data, bool Text);
 
     public static Message Validate(MailSendRequestDto request)
     {
@@ -52,7 +131,84 @@ internal static partial class MailRules
         {
             throw Invalid();
         }
-        return new Message(to, cc, bcc, subject, request.Body);
+        return new Message(to, cc, bcc, subject, request.Body, Attachments(request.Attachments));
+    }
+
+    private static Attachment[] Attachments(MailAttachmentDto[]? values)
+    {
+        if (values == null)
+        {
+            return [];
+        }
+        if (values.Length > MailLimits.MaxAttachments)
+        {
+            throw InvalidAttachment();
+        }
+        var result = new List<Attachment>();
+        long total = 0;
+        foreach (var value in values)
+        {
+            var name = value?.FileName?.Trim() ?? "";
+            // Quotes, slashes and control characters could escape a MIME parameter or imply a path.
+            // A trailing dot would hide the real extension from the check below.
+            if (
+                value == null
+                || name.Length is 0 or > MaxFileName
+                || name.Any(c => char.IsControl(c) || c is '/' or '\\' or '"')
+                || name.EndsWith('.')
+                || value.Text != null == (value.Base64 != null)
+            )
+            {
+                throw InvalidAttachment();
+            }
+            if (Blocked.Contains(Path.GetExtension(name)))
+            {
+                throw new ApiErrorException("blocked_mail_attachment");
+            }
+            if (value.Text?.Contains('\0') == true)
+            {
+                throw InvalidAttachment();
+            }
+            // Estimate first so that an oversized file is never decoded. Padding makes base64 at most two bytes shorter.
+            var estimate =
+                value.Text != null
+                    ? Encoding.UTF8.GetByteCount(value.Text)
+                    : value.Base64!.Count(c => !char.IsWhiteSpace(c)) / 4L * 3 - 2;
+            if (total + estimate > MailLimits.MaxAttachmentBytes)
+            {
+                throw TooLarge();
+            }
+            var data = value.Text != null ? Encoding.UTF8.GetBytes(value.Text) : Decode(value.Base64!);
+            total += data.Length;
+            if (total > MailLimits.MaxAttachmentBytes)
+            {
+                throw TooLarge();
+            }
+            var type = value.ContentType?.Trim().ToLowerInvariant()
+                ?? (
+                    Types.TryGetContentType(name, out var found) ? found
+                    : value.Text != null ? "text/plain"
+                    : "application/octet-stream"
+                );
+            if (!MediaType().IsMatch(type))
+            {
+                throw InvalidAttachment();
+            }
+            result.Add(new Attachment(name, type, data, value.Text != null));
+        }
+        return result.ToArray();
+    }
+
+    private static byte[] Decode(string base64)
+    {
+        try
+        {
+            return Convert.FromBase64String(base64);
+        }
+        catch (FormatException)
+        {
+            throw InvalidAttachment();
+        }
     }
 
     // Accept bare addresses only so that header text can never carry additional fields.
@@ -108,4 +264,8 @@ internal static partial class MailRules
         && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or ':' or '=');
 
     private static ApiErrorException Invalid() => new("invalid_mail");
+
+    private static ApiErrorException InvalidAttachment() => new("invalid_mail_attachment");
+
+    private static ApiErrorException TooLarge() => new("mail_attachments_too_large", 413);
 }

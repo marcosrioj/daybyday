@@ -1,12 +1,14 @@
 using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using DayByDay.Mail.Business.Message.BusinessRules;
 using Microsoft.IdentityModel.Tokens;
 
 namespace DayByDay.Mail.Business.Message.Google;
 
-// Build plain-text RFC 5322 messages and read bounded text from Gmail's parsed MIME tree.
+// Build plain-text RFC 5322 messages with optional attachments and read bounded text from Gmail's parsed MIME tree.
 internal static partial class MailMime
 {
     private const int MaxDepth = 8;
@@ -26,13 +28,17 @@ internal static partial class MailMime
     [GeneratedRegex(@"\n{3,}")]
     private static partial Regex Blank();
 
-    public static string Build(
+    // RFC 2231 continuations keep each encoded parameter line within 78 characters, prefix included.
+    private const int ParameterChunk = 54;
+
+    public static byte[] Build(
         string from,
         string[] to,
         string[] cc,
         string[] bcc,
         string subject,
-        string body
+        string body,
+        MailRules.Attachment[] attachments
     )
     {
         var text = new StringBuilder();
@@ -49,6 +55,38 @@ internal static partial class MailMime
         }
         text.Append("Subject: ").Append(Header(subject)).Append("\r\n");
         text.Append("MIME-Version: 1.0\r\n");
+        if (attachments.Length == 0)
+        {
+            Plain(text, body);
+            return Encoding.UTF8.GetBytes(text.ToString());
+        }
+        // Base64 never contains "-", so the boundary cannot occur inside any part.
+        var boundary = "daybyday-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+        text.Append("Content-Type: multipart/mixed;\r\n boundary=\"").Append(boundary).Append("\"\r\n\r\n");
+        text.Append("--").Append(boundary).Append("\r\n");
+        Plain(text, body);
+        foreach (var attachment in attachments)
+        {
+            text.Append("--").Append(boundary).Append("\r\n");
+            text.Append("Content-Type: ").Append(attachment.ContentType);
+            if (attachment.Text && attachment.ContentType.StartsWith("text/", StringComparison.Ordinal))
+            {
+                text.Append("; charset=\"UTF-8\"");
+            }
+            text.Append(';').Append(Parameter("name", attachment.FileName)).Append("\r\n");
+            text.Append("Content-Disposition: attachment;")
+                .Append(Parameter("filename", attachment.FileName))
+                .Append("\r\n");
+            text.Append("Content-Transfer-Encoding: base64\r\n\r\n");
+            text.Append(Convert.ToBase64String(attachment.Data, Base64FormattingOptions.InsertLineBreaks));
+            text.Append("\r\n");
+        }
+        text.Append("--").Append(boundary).Append("--\r\n");
+        return Encoding.UTF8.GetBytes(text.ToString());
+    }
+
+    private static void Plain(StringBuilder text, string body)
+    {
         text.Append("Content-Type: text/plain; charset=\"UTF-8\"\r\n");
         text.Append("Content-Transfer-Encoding: base64\r\n\r\n");
         var canonical = body.ReplaceLineEndings("\r\n");
@@ -59,7 +97,42 @@ internal static partial class MailMime
             )
         );
         text.Append("\r\n");
-        return Base64UrlEncoder.Encode(Encoding.UTF8.GetBytes(text.ToString()));
+    }
+
+    // Each parameter starts on a folded line. ASCII names stay quoted. Other names use RFC 2231 percent-encoding
+    // in continuations that never split a %XX sequence. The rules reject quotes and backslashes in names.
+    internal static string Parameter(string key, string value)
+    {
+        if (value.All(c => c is >= ' ' and <= '~'))
+        {
+            return $"\r\n {key}=\"{value}\"";
+        }
+        var chunks = new List<string>();
+        var chunk = new StringBuilder();
+        foreach (var b in Encoding.UTF8.GetBytes(value))
+        {
+            var c = (char)b;
+            var piece =
+                char.IsAsciiLetterOrDigit(c)
+                || c is '!' or '#' or '$' or '&' or '+' or '-' or '.' or '^' or '_'
+                    ? c.ToString()
+                    : "%" + b.ToString("X2", CultureInfo.InvariantCulture);
+            if (chunk.Length + piece.Length > ParameterChunk)
+            {
+                chunks.Add(chunk.ToString());
+                chunk.Clear();
+            }
+            chunk.Append(piece);
+        }
+        chunks.Add(chunk.ToString());
+        if (chunks.Count == 1)
+        {
+            return $"\r\n {key}*=UTF-8''{chunks[0]}";
+        }
+        return string.Join(
+            ';',
+            chunks.Select((part, index) => $"\r\n {key}*{index}*=" + (index == 0 ? "UTF-8''" : "") + part)
+        );
     }
 
     // Encode non-ASCII text as folded RFC 2047 words without splitting a character.

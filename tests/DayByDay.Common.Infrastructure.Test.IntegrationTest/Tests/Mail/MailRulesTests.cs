@@ -1,5 +1,6 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message.BusinessRules;
+using DayByDay.Models.Mail.Constants;
 using DayByDay.Models.Mail.Dtos.Mail;
 using Xunit;
 
@@ -164,5 +165,89 @@ public sealed class MailRulesTests
                 Assert.Throws<ApiErrorException>(() => MailRules.Validate(request)).Message
             );
         }
+    }
+
+    private static MailRules.Attachment[] Attach(params MailAttachmentDto[] files) =>
+        MailRules.Validate(Draft("first@example.test") with { Attachments = files }).Attachments;
+
+    private static string Rejected(params MailAttachmentDto[] files) =>
+        Assert.Throws<ApiErrorException>(() => Attach(files)).Message;
+
+    [Fact]
+    public void AttachmentsTakeTextOrBase64AndInferTheirType()
+    {
+        var files = Attach(
+            new("report.csv", Text: "name,total\nSample,2\n"),
+            new("Agenda.ICS", Text: "BEGIN:VCALENDAR"),
+            new("notes.sample", Text: "Plain text."),
+            new("photo.sample", Base64: "AAEC\r\nAw=="),
+            new(" Résumé du mois.pdf ", "Application/PDF", Base64: Convert.ToBase64String([1, 2, 3]))
+        );
+        Assert.Equal(
+            [
+                ("report.csv", "text/csv", true),
+                ("Agenda.ICS", "text/calendar", true),
+                ("notes.sample", "text/plain", true),
+                ("photo.sample", "application/octet-stream", false),
+                ("Résumé du mois.pdf", "application/pdf", false),
+            ],
+            files.Select(file => (file.FileName, file.ContentType, file.Text))
+        );
+        Assert.Equal("name,total\nSample,2\n"u8.ToArray(), files[0].Data);
+        Assert.Equal([0, 1, 2, 3], files[3].Data);
+        Assert.Empty(MailRules.Validate(Draft("first@example.test")).Attachments);
+    }
+
+    [Fact]
+    public void AttachmentsRejectUnsafeNamesAmbiguousContentAndBlockedTypes()
+    {
+        MailAttachmentDto[] invalid =
+        [
+            new("both.txt", Text: "a", Base64: "YQ=="),
+            new("neither.txt"),
+            new("", Text: "a"),
+            new("folder/report.txt", Text: "a"),
+            new("folder\\report.txt", Text: "a"),
+            new("quote\".txt", Text: "a"),
+            new("line\r\nbreak.txt", Text: "a"),
+            new("hidden.exe.", Text: "a"),
+            new(new string('a', MailRules.MaxFileName + 1), Text: "a"),
+            new("null.txt", Text: "a\0b"),
+            new("broken.bin", Base64: "@@@"),
+            new("typed.txt", "text/plain; charset=utf-8", Text: "a"),
+            new("typed.txt", "text", Text: "a"),
+        ];
+        foreach (var file in invalid)
+        {
+            Assert.Equal("invalid_mail_attachment", Rejected(file));
+        }
+        var many = Enumerable
+            .Range(0, MailLimits.MaxAttachments + 1)
+            .Select(i => new MailAttachmentDto($"f{i}.txt", Text: "a"));
+        Assert.Equal("invalid_mail_attachment", Rejected(many.ToArray()));
+        foreach (var name in new[] { "Setup.EXE", "script.js", "module.mjs", "disk.iso", "tool.diagpkg" })
+        {
+            Assert.Equal("blocked_mail_attachment", Rejected(new MailAttachmentDto(name, Base64: "YQ==")));
+        }
+    }
+
+    [Fact]
+    public void AttachmentsShareOneSizeLimit()
+    {
+        var half = Convert.ToBase64String(new byte[MailLimits.MaxAttachmentBytes / 2]);
+        Assert.Equal(2, Attach(new("a.bin", Base64: half), new("b.bin", Base64: half)).Length);
+
+        var error = Assert.Throws<ApiErrorException>(() =>
+            Attach(new("a.bin", Base64: half), new("b.bin", Base64: half), new("c.txt", Text: "a"))
+        );
+        Assert.Equal(("mail_attachments_too_large", 413), (error.Message, error.Status));
+        var over = Convert.ToBase64String(new byte[MailLimits.MaxAttachmentBytes + 1]);
+        Assert.Equal("mail_attachments_too_large", Rejected(new MailAttachmentDto("big.bin", Base64: over)));
+        Assert.Equal(
+            "mail_attachments_too_large",
+            Rejected(
+                new MailAttachmentDto("big.txt", Text: new string('é', MailLimits.MaxAttachmentBytes / 2 + 1))
+            )
+        );
     }
 }

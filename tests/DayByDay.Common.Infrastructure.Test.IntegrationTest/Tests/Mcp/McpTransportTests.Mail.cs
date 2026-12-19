@@ -74,6 +74,41 @@ public sealed partial class McpTransportTests
         Assert.Contains("Check Sent mail", activity.Last.Outcome);
     }
 
+    [Fact]
+    public async Task OnlyMailSendWithItsScopeAcceptsAttachmentsAboveTheDefaultLimit()
+    {
+        var email = new
+        {
+            to = new[] { "recipient@example.test" },
+            subject = "Sample files",
+            body = "Synthetic body.",
+            attachments = new object[]
+            {
+                new { fileName = "sample.bin", base64 = Convert.ToBase64String(new byte[200 * 1024]) },
+                new { fileName = "notes.csv", text = "name,total\nSample,2\n" },
+            },
+        };
+        const string detail = "Owner asked to send the files.";
+        Configure(McpScopes.MailSend, McpScopes.PlanningWrite);
+        await Tool("mail_send", new { email, detail });
+        Assert.Equal(["sample.bin", "notes.csv"], mail.Sent!.Attachments!.Select(file => file.FileName));
+        Assert.Equal(200 * 1024, Convert.FromBase64String(mail.Sent.Attachments![0].Base64!).Length);
+        Assert.Equal("name,total\nSample,2\n", mail.Sent.Attachments[1].Text);
+
+        // The raised bound belongs to mail_send. Other tools keep the default even with this key.
+        await Tool("task_create", new { task = new { title = new string('x', 70_000) }, detail }, 400);
+        Configure(McpScopes.PlanningWrite, McpScopes.KnowledgeWrite);
+        await Tool("mail_send", new { email, detail }, 400);
+
+        // An attachment the rules reject is explained to the client and logged as failed.
+        Configure(McpScopes.MailSend);
+        mail.Failure = new ApiErrorException("blocked_mail_attachment");
+        var blocked = await Tool("mail_send", new { email, detail });
+        Assert.True(blocked.GetProperty("isError").GetBoolean());
+        Assert.Equal("failed", activity.Last.Status);
+        Assert.Contains("Gmail blocks this file type", activity.Last.Outcome);
+    }
+
     private sealed class Mail : IMailService
     {
         public MailSendRequestDto? Sent { get; private set; }

@@ -11,7 +11,12 @@ namespace DayByDay.Mail.Business.Message.Google;
 internal sealed class GoogleMail(HttpClient client)
 {
     private const string Root = "https://gmail.googleapis.com/gmail/v1/users/me";
+    private const string Upload = "https://gmail.googleapis.com/upload/gmail/v1/users/me";
     private const int MaxHistoryPages = 5;
+
+    // Reads stay short. Sending may upload attachments, so it has longer within the client's limit.
+    internal static readonly TimeSpan CallLimit = TimeSpan.FromSeconds(20);
+    internal static readonly TimeSpan SendLimit = TimeSpan.FromSeconds(110);
 
     internal sealed record Sent(string Id, string ThreadId);
 
@@ -50,19 +55,22 @@ internal sealed class GoogleMail(HttpClient client)
 
     internal sealed record Changes(string[] Messages, ulong Latest, bool Complete);
 
-    public async Task<Sent> Send(string token, string raw, CancellationToken ct)
+    // The media upload accepts the RFC 822 bytes directly, without a base64url copy in JSON.
+    public async Task<Sent> Send(string token, byte[] message, CancellationToken ct)
     {
+        using var content = new ByteArrayContent(message);
+        content.Headers.ContentType = new MediaTypeHeaderValue("message/rfc822");
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
-            Root + "/messages/send?fields=id,threadId"
+            Upload + "/messages/send?uploadType=media&fields=id,threadId"
         )
         {
-            Content = JsonContent.Create(new { raw }),
+            Content = content,
         };
         HttpResponseMessage response;
         try
         {
-            response = await Call(request, token, ct);
+            response = await Call(request, token, ct, SendLimit);
         }
         catch (ApiErrorException error) when (error.Message == "gmail_unavailable")
         {
@@ -202,13 +210,16 @@ internal sealed class GoogleMail(HttpClient client)
     private async Task<HttpResponseMessage> Call(
         HttpRequestMessage request,
         string token,
-        CancellationToken ct
+        CancellationToken ct,
+        TimeSpan? limit = null
     )
     {
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(limit ?? CallLimit);
         try
         {
-            var response = await client.SendAsync(request, ct);
+            var response = await client.SendAsync(request, deadline.Token);
             if (response.IsSuccessStatusCode)
             {
                 return response;

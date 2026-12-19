@@ -34,7 +34,8 @@ public static class ServiceCollectionExtensions
         services
             .AddHttpClient<GoogleMail>(client =>
             {
-                client.Timeout = TimeSpan.FromSeconds(20);
+                // Each call sets its own deadline. This bound only stops a call that ignores it.
+                client.Timeout = TimeSpan.FromSeconds(120);
                 client.MaxResponseContentBufferSize = 4 * 1024 * 1024;
             })
             .RemoveAllLoggers()

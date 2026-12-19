@@ -18,9 +18,10 @@ public sealed class MailMimeTests
             ["second@example.test"],
             [],
             "Réunion confirmée — très longue ligne de sujet pour vérifier le pliage",
-            "Line one\nLigne deux é"
+            "Line one\nLigne deux é",
+            []
         );
-        var text = Encoding.UTF8.GetString(Base64UrlEncoder.DecodeBytes(raw));
+        var text = Encoding.UTF8.GetString(raw);
         var parts = text.Split("\r\n\r\n", 2);
         var head = parts[0];
         Assert.Contains("From: owner@example.test\r\n", head);
@@ -47,6 +48,75 @@ public sealed class MailMimeTests
             )
         );
     }
+
+    [Fact]
+    public void AttachmentsMakeAMixedMessageWithEncodedNames()
+    {
+        var pdf = new byte[200];
+        Random.Shared.NextBytes(pdf);
+        var raw = Encoding.ASCII.GetString(
+            MailMime.Build(
+                "owner@example.test",
+                ["first@example.test"],
+                [],
+                [],
+                "Sample report",
+                "See the files.",
+                [
+                    new("report.csv", "text/csv", "a,b\n1,2\n"u8.ToArray(), true),
+                    new("Résumé du mois.pdf", "application/pdf", pdf, false),
+                ]
+            )
+        );
+        Assert.All(raw, c => Assert.True(c < 128));
+        Assert.All(raw.Split("\r\n"), line => Assert.True(line.Length <= 78, line));
+        var head = raw.Split("\r\n\r\n", 2)[0];
+        var boundary = head.Split("boundary=\"")[1].Split('"')[0];
+        Assert.Matches("^daybyday-[0-9a-f]{32}$", boundary);
+        Assert.EndsWith("--" + boundary + "--\r\n", raw, StringComparison.Ordinal);
+        var parts = raw.Split("--" + boundary)[1..^1]
+            .Select(part => part.Trim('\r', '\n').Split("\r\n\r\n", 2))
+            .Select(part => (Head: part[0].Replace("\r\n ", " ", StringComparison.Ordinal), Body: part[1]))
+            .ToArray();
+        Assert.Equal(3, parts.Length);
+        Assert.Contains("Content-Type: text/plain; charset=\"UTF-8\"", parts[0].Head);
+        Assert.Equal("See the files.", Decode(parts[0].Body));
+        Assert.Contains("Content-Type: text/csv; charset=\"UTF-8\"; name=\"report.csv\"", parts[1].Head);
+        Assert.Contains("Content-Disposition: attachment; filename=\"report.csv\"", parts[1].Head);
+        Assert.Equal("a,b\n1,2\n", Decode(parts[1].Body));
+        Assert.Contains(
+            "Content-Type: application/pdf; name*=UTF-8''R%C3%A9sum%C3%A9%20du%20mois.pdf",
+            parts[2].Head
+        );
+        Assert.Contains("filename*=UTF-8''R%C3%A9sum%C3%A9%20du%20mois.pdf", parts[2].Head);
+        Assert.Equal(
+            pdf,
+            Convert.FromBase64String(parts[2].Body.Replace("\r\n", "", StringComparison.Ordinal))
+        );
+    }
+
+    [Fact]
+    public void LongNamesUseContinuationsThatNeverSplitAByte()
+    {
+        var name = string.Concat(Enumerable.Repeat("é日", 40)) + ".txt";
+        var lines = MailMime
+            .Parameter("filename", name)
+            .Split("\r\n ", StringSplitOptions.RemoveEmptyEntries);
+        Assert.True(lines.Length > 1);
+        Assert.All(lines, line => Assert.True(line.Length <= 78, line));
+        Assert.StartsWith("filename*0*=UTF-8''", lines[0], StringComparison.Ordinal);
+        var encoded = string.Concat(
+            lines.Select(
+                (line, index) =>
+                    line.TrimEnd(';')[($"filename*{index}*=" + (index == 0 ? "UTF-8''" : "")).Length..]
+            )
+        );
+        Assert.Equal(name, Uri.UnescapeDataString(encoded));
+        Assert.Equal("\r\n filename=\"plain name.txt\"", MailMime.Parameter("filename", "plain name.txt"));
+    }
+
+    private static string Decode(string body) =>
+        Encoding.UTF8.GetString(Convert.FromBase64String(body.Replace("\r\n", "", StringComparison.Ordinal)));
 
     [Fact]
     public void ReadsInlinePlainTextBeforeHtmlAndIgnoresAttachments()

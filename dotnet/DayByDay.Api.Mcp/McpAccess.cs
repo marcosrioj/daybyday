@@ -1,5 +1,6 @@
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Models.Mail.Constants;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
@@ -16,6 +17,9 @@ public static class McpAccess
 
     // A full question, answer, tags and detail can take six bytes per UTF-16 unit in escaped JSON.
     private const int MaxQuestionBody = 72 * 1024;
+
+    // Email attachments travel as base64 or escaped text. Only mail_send may use this bound.
+    private const int MaxMailBody = MailLimits.MaxRequestBytes;
 
     private sealed record Tool(string Scope, params string[] Arguments);
 
@@ -72,7 +76,11 @@ public static class McpAccess
     public static async Task Validate(HttpRequest request, CancellationToken ct)
     {
         var scopes = CheckBearer(request);
-        var limit = scopes.Contains(McpScopes.KnowledgeWrite) ? MaxQuestionBody : MaxBody;
+        // Authenticate before raising the bound. The tool named in the body must then fit its own bound.
+        var limit =
+            scopes.Contains(McpScopes.MailSend) ? MaxMailBody
+            : scopes.Contains(McpScopes.KnowledgeWrite) ? MaxQuestionBody
+            : MaxBody;
         if (
             request.QueryString.HasValue
             || request.Method != "POST"
@@ -104,11 +112,16 @@ public static class McpAccess
             throw new ApiErrorException("invalid_mcp", 400);
         }
         var action = root.TryGetProperty("params", out var parameters) ? Text(parameters, "name") : null;
-        if (
-            length > limit
-            || length > MaxBody
-                && (method != "tools/call" || action is not ("question_create" or "question_update"))
-        )
+        var allowed =
+            method != "tools/call"
+                ? MaxBody
+                : action switch
+                {
+                    "question_create" or "question_update" => MaxQuestionBody,
+                    "mail_send" => MaxMailBody,
+                    _ => MaxBody,
+                };
+        if (length > limit || length > allowed)
         {
             throw new ApiErrorException("invalid_mcp", 400);
         }

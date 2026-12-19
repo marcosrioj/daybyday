@@ -1,3 +1,4 @@
+using System.Globalization;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Mail.Business.Message.Abstractions;
@@ -49,7 +50,8 @@ internal sealed class SendMailCommandHandler(
             message.Cc,
             message.Bcc,
             message.Subject,
-            message.Body
+            message.Body,
+            message.Attachments
         );
         var sent = await gmail.Send(access.Token, raw, ct);
         var fields = new List<FieldChange>
@@ -61,6 +63,25 @@ internal sealed class SendMailCommandHandler(
             new("Subject", null, message.Subject),
             new("Body", null, message.Body.Length == 0 ? null : message.Body),
         };
+        if (message.Attachments.Length > 0)
+        {
+            // Record each file's name, type and size. Attachment content never enters the activity log.
+            fields.Add(
+                new(
+                    "Attachments",
+                    null,
+                    string.Join(
+                        "; ",
+                        message.Attachments.Select(file =>
+                            string.Create(
+                                CultureInfo.InvariantCulture,
+                                $"{file.FileName} ({file.ContentType}, {file.Data.Length:N0} bytes)"
+                            )
+                        )
+                    )
+                )
+            );
+        }
         if (linked != null)
         {
             fields.Add(linked);
