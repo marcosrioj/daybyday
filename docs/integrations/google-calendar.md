@@ -27,14 +27,14 @@ Initial setup and ordinary integration consent also request three optional Gmail
 
    ```text
    https://localhost:7443/api/session/google/callback
-   https://daybayday.marcoslima.ca/api/session/google/callback
+   https://daybyday.marcoslima.ca/api/session/google/callback
    ```
 
 3. For a new client, click **Create** and download the client JSON immediately. Google's [web server OAuth guide](https://developers.google.com/identity/protocols/oauth2/web-server) explains secret handling. Store the file privately outside the repository. Adding a redirect URI to an existing client requires no new JSON in DayByDay.
 
 ## First use and sign-in
 
-1. Open the installed app in a trusted browser at [localhost](https://localhost:7443/) or at [the public address](https://daybayday.marcoslima.ca/) after enabling web access. The development demo uses sample data.
+1. Open the installed app in a trusted browser at [localhost](https://localhost:7443/) or at [the public address](https://daybyday.marcoslima.ca/) after enabling web access. The development demo uses sample data.
 2. On a fresh installation, choose the downloaded file under **Web application client JSON**. The [browser](../../apps/web/src/platform/google.ts) extracts the ID and secret. Use only your own Google Cloud client. Anyone who can reach the page can propose one, but only the installed owner can complete the attempt.
 3. Select **Sign in with Google** and choose the configured Gmail account using its primary spelling, including dots. Approve both Tasks and Calendar. Gmail is optional. Enter your Google password only at Google. Return in the same browser within five minutes.
 4. Successful setup opens **Today**. Check a task and an event to verify live access. Use disposable records for any write rehearsal. If you cancel or authorization fails, start again. Each attempt has its own state and browser cookie. Only the first successful setup publishes credentials.
@@ -71,7 +71,7 @@ The [installer](../../devops/local/docker/cli.py) checks the local callback and 
 The standard Google Tasks connection works on its own. To read scheduled occurrences and available repeat rules, configure the optional [Google Tasks MCP service](https://developers.google.com/workspace/tasks/guides/configure-mcp-server). This outbound connection is independent of the [DayByDay MCP endpoint](mcp.md). It requires no tunnel or DayByDay access key.
 
 1. Connect Tasks and Calendar first. Enable the **Google Tasks MCP API** (`tasksmcp.googleapis.com`) in Google Cloud. Under **Data Access**, add `https://www.googleapis.com/auth/tasks.readonly` alongside the identity and email scopes.
-2. Create a separate OAuth **Web application** client. Select **Use this client for an AI-powered agent**. Register `https://localhost:7443/api/session/google/callback`. To start schedule consent through the tunnel, also register `https://daybayday.marcoslima.ca/api/session/google/callback` on this separate client. Keep the original client for standard Tasks and Calendar access.
+2. Create a separate OAuth **Web application** client. Select **Use this client for an AI-powered agent**. Register `https://localhost:7443/api/session/google/callback`. To start schedule consent through the tunnel, also register `https://daybyday.marcoslima.ca/api/session/google/callback` on this separate client. Keep the original client for standard Tasks and Calendar access.
 3. In **Settings → Google → Task schedules and repeats**, select the second file under **Task schedules client JSON**. Sign in with the same Google account. The host checks the verified subject against the original connection and rejects a reused client or broader scope.
 4. Choose **Check schedules** in **Today → Future tasks** or **Tasks**. Set the first date and a window of 1, 7, 30 or 62 days. **Today** selects only the current day. The search filters these results across lists, including completed tasks.
 

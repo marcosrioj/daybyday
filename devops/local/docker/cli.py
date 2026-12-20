@@ -24,7 +24,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 HOME = Path(os.getenv("DAY_HOME", Path.home() / ".local/share/daybyday"))
-DEFAULT_WEB_HOSTNAME = "daybayday.marcoslima.ca"
+DEFAULT_WEB_HOSTNAME = "daybyday.marcoslima.ca"
 
 
 def check(condition, message):

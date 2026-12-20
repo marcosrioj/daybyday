@@ -162,9 +162,9 @@ class InfrastructureTests(unittest.TestCase):
 
     def test_setup_defaults_to_browser_access_with_a_new_connector(self):
         with self.guided_setup():
-            self.assertEqual(self.install("--cloudflare"), "daybayday.marcoslima.ca")
+            self.assertEqual(self.install("--cloudflare"), "daybyday.marcoslima.ca")
             self.assertEqual(os.environ["DAY_MCP_HOSTNAME"], "mcp.example.com")
-            self.assertEqual(cli.read(cli.HOME / "tunnel-web-hostname"), b"daybayday.marcoslima.ca")
+            self.assertEqual(cli.read(cli.HOME / "tunnel-web-hostname"), b"daybyday.marcoslima.ca")
             cli.tunnel(cli.command_parser().parse_args(["tunnel", "web", "--disable"]))
             self.assertEqual(self.install(), "")
             self.assertEqual(os.environ["DAY_MCP_HOSTNAME"], "mcp.example.com")
@@ -199,7 +199,7 @@ class InfrastructureTests(unittest.TestCase):
                 self.install()
             self.assertFalse((cli.HOME / "tunnel-web-hostname").exists())
             build.side_effect = None
-            self.assertEqual(self.install(), "daybayday.marcoslima.ca")
+            self.assertEqual(self.install(), "daybyday.marcoslima.ca")
             self.assertEqual(os.environ["DAY_MCP_HOSTNAME"], "mcp.example.com")
             self.assertEqual(os.environ["DAY_MCP_PORT"], "8082")
             self.assertEqual(cli.read(cli.HOME / "tunnel-token").decode(), token)
@@ -207,7 +207,7 @@ class InfrastructureTests(unittest.TestCase):
                 render("config", "--format", "json", include_tunnel=True, capture=True)
             )
             app = graph["services"]["app"]
-            self.assertEqual(app["environment"]["DAY_WEB_HOSTNAME"], "daybayday.marcoslima.ca")
+            self.assertEqual(app["environment"]["DAY_WEB_HOSTNAME"], "daybyday.marcoslima.ca")
             self.assertEqual(app["environment"]["DAY_MCP_HOSTNAME"], "mcp.example.com")
             self.assertEqual(app["environment"]["DAY_MCP_PORT"], "8082")
             self.assertEqual({port["target"] for port in app["ports"]}, {1456, 8443})

@@ -1,6 +1,6 @@
 # DayByDay web interface
 
-Open [DayByDay on the host](https://localhost:7443/) or, after [enabling browser access through the tunnel](../integrations/cloudflare-tunnel.md), [the public address](https://daybayday.marcoslima.ca/). Only the Google account chosen during installation can enter the workspace. Each address has its own browser session. The [development demo](#debug-the-frontend) uses a simulated signed-in owner and sample data.
+Open [DayByDay on the host](https://localhost:7443/) or, after [enabling browser access through the tunnel](../integrations/cloudflare-tunnel.md), [the public address](https://daybyday.marcoslima.ca/). Only the Google account chosen during installation can enter the workspace. Each address has its own browser session. The [development demo](#debug-the-frontend) uses a simulated signed-in owner and sample data.
 
 ## First use
 

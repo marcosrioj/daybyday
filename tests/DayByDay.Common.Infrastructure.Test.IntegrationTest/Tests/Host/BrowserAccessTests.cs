@@ -20,7 +20,7 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Host;
 public sealed class BrowserAccessTests : IAsyncLifetime
 {
     private const string Local = "localhost:7443";
-    private const string Public = "daybayday.marcoslima.ca";
+    private const string Public = "daybyday.marcoslima.ca";
     private const string MachineHost = "mcp.example.test";
     private const string Session = "/api/session";
     private const string Private = "/api/unannotated";
@@ -107,14 +107,15 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         string? csrf = null,
         object? body = null,
         string method = "GET",
-        string? origin = null
+        string? origin = null,
+        string forwardedProto = "https"
     )
     {
         using var request = new HttpRequestMessage(new HttpMethod(method), path);
         request.Headers.Host = host;
         if (host != Local)
         {
-            request.Headers.Add("X-Forwarded-Proto", "https");
+            request.Headers.Add("X-Forwarded-Proto", forwardedProto);
             request.Headers.Add("CF-Connecting-IP", "192.0.2.1");
         }
         if (cookie != null)
@@ -147,6 +148,34 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Equal("no-store", response.Headers.GetValues("Cloudflare-CDN-Cache-Control").Single());
         return response;
+    }
+
+    [Fact]
+    public async Task OnlyTheBrowserEntryRedirectsFromHttpToTheConfiguredHttpsOrigin()
+    {
+        foreach (var method in new[] { "GET", "HEAD" })
+        {
+            using var redirect = await Send(
+                Public,
+                "/?next=https://other.example.com",
+                301,
+                method: method,
+                forwardedProto: "http"
+            );
+            Assert.Equal($"https://{Public}/", redirect.Headers.Location?.AbsoluteUri);
+            Assert.False(redirect.Headers.Contains("Set-Cookie"));
+            Assert.Empty(await redirect.Content.ReadAsByteArrayAsync());
+        }
+        await Send(MachineHost, "/", 403, forwardedProto: "http");
+        await Send("other.example.test", "/", 403, forwardedProto: "http");
+        await Send(Public, "/", 403, forwardedProto: "http,https");
+        await Send(Public, Session, 403, forwardedProto: "http");
+        await Send(Public, SessionCookies.Callback + "?code=fixture", 403, forwardedProto: "http");
+        foreach (var path in new[] { "/", "/api/mcp", "/api/mail/push" })
+        {
+            await Send(MachineHost, path, 403, method: "POST", forwardedProto: "http");
+            await Send(Public, path, 403, method: "POST", forwardedProto: "http");
+        }
     }
 
     private static string Cookie(HttpResponseMessage response, string name, int age)

@@ -2,6 +2,14 @@
 
 ## Owner sign-in and browser tunnel
 
+### Corrected hostname and HTTP entry
+
+Linux, 20 December 2026, after `a4ed68b`. The [current hostname](integrations/cloudflare-tunnel.md#correct-a-saved-browser-hostname) is `daybyday.marcoslima.ca`. The earlier spelling in the historical results below was incorrect. The published hostname matched the machine route while the saved browser setting and running app used the other spelling. A public HTTPS GET returned 403 `invalid_origin` before correcting the browser setting. Only the application container restarted. The existing connector and PostgreSQL remained running.
+
+- A regression test reproduced the remaining HTTP 403 before the [entry redirect](integrations/cloudflare-tunnel.md#use-standard-browser-ports) was implemented. The Release build, 548 integration and 33 CLI tests, the separate native HTTPS drill, 26 operations tests, 14 setup tests, OpenAPI, TypeScript and MCP contract checks passed. Both disposable Compose drills passed for HTTP and HTTPS, separate and shared hostnames, synthetic consent, protected APIs, MCP and signed pushes. The isolated export, restore and repeat migration passed. All 24 simulated sign-in browser cases passed. Formatting, guide and diff checks passed.
+- From the installed computer through the public Cloudflare route, HTTP returned 301 to the correct HTTPS root. HTTPS returned 200 and a fresh Chrome profile displayed **Sign in with Google**. The unauthenticated HTTPS questions API returned JSON 401, HTTP session access returned 403 and the MCP root POST returned its 401 Bearer challenge. Local HTTPS passed. Chrome blocked an analytics script and an embedded font under the existing content security policy. The sign-in control rendered.
+- The live checks stopped before Google authorization. A second network, the registered Google callback, authenticated use and live Pub/Sub delivery remain [pending](future/README.md).
+
 ### Guided setup defaults
 
 Linux, 20 December 2026. After changing the [installer default](operations/README.md#guided-production-installation), all 26 operations tests and 14 launcher tests passed. With synthetic installation files and simulated Docker operations, setup selected `daybayday.marcoslima.ca` for new and existing connectors. Local-only installs, explicit opt-outs, custom hostnames, recreation, cancellation, a failed build and an opt-out during a build were covered. Rendering the Compose configuration confirmed the existing machine hostname and private port were preserved. The native HTTPS drill, OpenAPI, TypeScript and MCP discovery checks passed. Documentation, formatting and diff checks passed for the changed files.

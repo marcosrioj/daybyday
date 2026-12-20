@@ -3,7 +3,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { fixtures } from "./fixtures";
 
 const local = "https://localhost:7443";
-const remote = "https://daybayday.marcoslima.ca";
+const remote = "https://daybyday.marcoslima.ca";
 const signIn = (page: Page) =>
   page.getByRole("button", { name: "Sign in with Google", exact: true });
 const continueAsOwner = (page: Page) => page.getByRole("link", { name: "Continue as demo owner" });

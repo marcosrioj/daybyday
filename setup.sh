@@ -45,7 +45,7 @@ while [ "$#" -gt 0 ]; do
                 'Run the local production release on Linux or macOS.' \
                 'Use --owner for the only Gmail address allowed to sign in and connect Google.' \
                 'Use --cloudflare to add a Docker connector for browser access, MCP and Gmail.' \
-                'With a connector, browser access defaults to https://daybayday.marcoslima.ca/.' \
+                'With a connector, browser access defaults to https://daybyday.marcoslima.ca/.' \
                 'Use --no-web to keep browser access local across updates. MCP and Gmail are unchanged.' \
                 'Saved connectors run only in Docker Compose and start automatically.' \
                 'Use --recreate to archive the previous installation and start a fresh database.' \

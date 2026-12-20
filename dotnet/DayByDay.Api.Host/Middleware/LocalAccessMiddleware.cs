@@ -19,7 +19,13 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
         var mcp = path.Equals(McpAccess.Path, StringComparison.Ordinal);
         var machineApi =
             request.Headers.ContainsKey("Authorization") && request.Path.StartsWithSegments("/api");
-        var connector = await ingress.Validate(context);
+        var route = await ingress.Validate(context);
+        if (route == IngressRoute.HttpsRedirect)
+        {
+            context.Response.Redirect($"https://{ingress.WebHostname}/", permanent: true);
+            return;
+        }
+        var connector = route == IngressRoute.Machine;
         if (!connector)
         {
             if (

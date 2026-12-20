@@ -1,26 +1,26 @@
 # Cloudflare Tunnel for MCP, Gmail and optional browser access
 
-Use a dedicated hostname with **Path left empty** in Cloudflare. In the external MCP client, enter the HTTPS hostname from **Settings → MCP access** without a path. Replace `mcp.example.com` below with your own hostname.
+Use one route per hostname with **Path left empty** in Cloudflare. Browsers and MCP clients can share the same hostname. In the external MCP client, enter the HTTPS hostname from **Settings → MCP access** without a path. Replace `mcp.example.com` below with your own hostname.
 
 | Where               | Address                                               | Request                                          |
 | ------------------- | ----------------------------------------------------- | ------------------------------------------------ |
 | External MCP client | `https://mcp.example.com`                             | `POST /`                                         |
 | Local MCP client    | `https://localhost:7443/api/mcp`                      | `POST /api/mcp`                                  |
 | Gmail Pub/Sub push  | `https://mcp.example.com/api/mail/push`               | `POST /api/mail/push` with a Google-signed token |
-| Optional browser    | `https://daybayday.marcoslima.ca/`                    | `GET /`, Google sign-in and owner API calls      |
+| Optional browser    | `https://daybyday.marcoslima.ca/`                     | `GET /`, Google sign-in and owner API calls      |
 | Docker origin       | `http://app:8081` or the configured `http://app:8082` | One private listener on the Docker network       |
 
 The MCP hostname also carries [Gmail notifications](gmail.md#receive-new-email). Enabling browser access preserves both machine routes. Keep the connector and server in the same Compose project. Never publish the Docker origin ports, database, development server, loopback HTTPS or ChatGPT callback. Cloudflare terminates HTTPS and can see browser data, session cookies, OAuth exchanges, MCP keys and Gmail notifications. Enable only the routes you need and protect the Cloudflare account and tunnel token.
 
 ## Enable browser access
 
-With an existing Docker connector, `./setup.sh` enables `daybayday.marcoslima.ca` by default. `./setup.sh --cloudflare` does the same when adding a connector. Setup keeps any saved browser hostname or explicit opt-out, including during recreation. Use `--no-web` to keep browser access local. Without a connector the app stays local.
+With an existing Docker connector, `./setup.sh` enables `daybyday.marcoslima.ca` by default. `./setup.sh --cloudflare` does the same when adding a connector. Setup keeps any saved browser hostname or explicit opt-out, including during recreation. Use `--no-web` to keep browser access local. Without a connector the app stays local.
 
 Setup configures the app only. Check the Cloudflare route, DNS and Google redirect before relying on remote sign-in. Run commands on the installed computer in the checkout root with the original `DAY_HOME`. For a custom hostname, substitute it throughout.
 
 1. Run `./daybyday tunnel status` and compare its saved hostname and origin with the published route in **Cloudflare → Networking → Tunnels**. Check the existing MCP route with `./daybyday tunnel check`. If there is no connector, [configure one](#configure-a-named-tunnel) first. Keep the current private port, MCP hostname, push audience and token.
-2. In **Google Cloud → Google Auth Platform → Clients**, edit the [existing Web application client](google-calendar.md#create-a-web-client). Keep `https://localhost:7443/api/session/google/callback` and add `https://daybayday.marcoslima.ca/api/session/google/callback` under **Authorized redirect URIs**. Save both on the same client with no trailing slash. For remote schedule consent, register both callbacks on its [separate schedule client](google-calendar.md#check-task-schedules) too. Complete [ChatGPT sign-in](chatgpt.md#connect-chatgpt-to-the-app) on the installed computer.
-3. Under **Caching → Cache Rules**, create a [cache bypass](https://developers.cloudflare.com/cache/how-to/cache-rules/create-dashboard/) for the entire browser hostname. Match `(http.host eq "daybayday.marcoslima.ca")`, choose **Cache eligibility → Bypass cache**, and ensure no other rule overrides it or browser cache headers. Disable logging of query strings, headers and bodies that could contain codes, cookies or keys. Require HTTPS at the edge and [redirect the HTTP entry page](#use-standard-browser-ports). Keep machine routes free of browser challenges, Access redirects, cookie requirements and rewrites.
+2. In **Google Cloud → Google Auth Platform → Clients**, edit the [existing Web application client](google-calendar.md#create-a-web-client). Keep `https://localhost:7443/api/session/google/callback` and add `https://daybyday.marcoslima.ca/api/session/google/callback` under **Authorized redirect URIs**. Save both on the same client with no trailing slash. For remote schedule consent, register both callbacks on its [separate schedule client](google-calendar.md#check-task-schedules) too. Complete [ChatGPT sign-in](chatgpt.md#connect-chatgpt-to-the-app) on the installed computer.
+3. Under **Caching → Cache Rules**, create a [cache bypass](https://developers.cloudflare.com/cache/how-to/cache-rules/create-dashboard/) for the entire browser hostname. Match `(http.host eq "daybyday.marcoslima.ca")`, choose **Cache eligibility → Bypass cache**, and ensure no other rule overrides it or browser cache headers. Disable logging of query strings, headers and bodies that could contain codes, cookies or keys. Require HTTPS at the edge and [redirect the HTTP entry page](#use-standard-browser-ports). Keep machine routes free of browser challenges, Access redirects, cookie requirements and rewrites.
 4. In the same tunnel, [publish an application](https://developers.cloudflare.com/tunnel/concepts/routing/) for the browser hostname if it differs from the MCP hostname. Leave **Path** empty, select **HTTP**, use the exact private service from step 1, such as `app:8082`, and leave **HTTP Host Header** unset. Check that the DNS entry targets this tunnel. Leave the existing machine route untouched. If the hostnames already match, use the existing empty-Path route without adding another one.
 5. Check the browser hostname in `./daybyday tunnel status`. If the app already serves the intended hostname, proceed to step 6. For an existing connector on a previous release with no saved browser choice, a [normal update](../operations/README.md#daily-operation) enables the default. The restart ends existing sessions.
 
@@ -32,30 +32,51 @@ Setup configures the app only. Check the Cloudflare route, DNS and Google redire
    ./daybyday tunnel check
    ```
 
-   To change the hostname or re-enable access after opting out, run `./daybyday tunnel web --hostname daybayday.marcoslima.ca` before the update. On the current release, apply that command with `./daybyday down` followed by `./daybyday up`. The launcher reads the private `tunnel-web-hostname` setting and supplies `DAY_WEB_HOSTNAME` through the tunnel overlay. If an older installation has no saved browser hostname, `./daybyday up` alone keeps browser access local.
+   To change the hostname or re-enable access after opting out, [set the browser hostname and restart](#correct-a-saved-browser-hostname). The launcher reads the private `tunnel-web-hostname` setting and supplies `DAY_WEB_HOSTNAME` through the tunnel overlay. If an older installation has no saved browser hostname, `./daybyday up` alone keeps browser access local.
 
-6. On another network, open `https://daybayday.marcoslima.ca/` in a private browser. Check for the setup form only on a new installation or **Sign in with Google** on a configured one. A signed-out visit to `https://daybayday.marcoslima.ca/api/questions` should return a JSON 401. Sign in as the owner, check the public callback returns to this hostname, then sign out. Confirm local sign-in still works separately. Verify machine access with [tool discovery](#give-a-client-access) and check Pub/Sub delivery independently. Connector health and a local probe alone cannot prove external browser access.
+6. On another network, open `https://daybyday.marcoslima.ca/` in a private browser. Check for the setup form only on a new installation or **Sign in with Google** on a configured one. A signed-out visit to `https://daybyday.marcoslima.ca/api/questions` should return a JSON 401. Sign in as the owner, check the public callback returns to this hostname, then sign out. Confirm local sign-in still works separately. Verify machine access with [tool discovery](#give-a-client-access) and check Pub/Sub delivery independently. Connector health and a local probe alone cannot prove external browser access.
 
 The [ingress](../../dotnet/DayByDay.Api.Host/Configuration/McpIngress.cs) checks the private port, original hostname, [Cloudflare headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/) and the Docker peer for browser traffic. On distinct hostnames the machine host rejects the dashboard and the browser host rejects MCP and push. On a shared hostname `GET /` opens the browser entry and exact `POST /` still reaches MCP. Both MCP paths and the Gmail push target keep their own credentials. Scoped REST scripts stay on localhost.
 
+## Correct a saved browser hostname
+
+A previous setup may have saved a misspelling. If `GET /` returns HTTP 403 with `invalid_origin`, run `./daybyday tunnel status` and compare **Saved browser route** with the address in the browser. Setup preserves saved hostnames across updates.
+
+1. Check the [Cloudflare route and Google Web client](#enable-browser-access). If the MCP hostname is already `daybyday.marcoslima.ca`, keep its single route with **Path** empty and **HTTP Host Header** unset. Leave the connector token, private port and Gmail push target unchanged.
+2. In Google Cloud, replace any misspelled redirect URI with `https://daybyday.marcoslima.ca/api/session/google/callback`. Keep the localhost redirect. Update the schedule client too if you use remote schedule consent.
+3. In the checkout on the installed computer, save the corrected browser hostname and restart. This ends browser sessions and briefly interrupts machine traffic.
+
+   ```sh
+   ./daybyday tunnel web --hostname daybyday.marcoslima.ca
+   ./daybyday down
+   ./daybyday up
+   ./daybyday doctor
+   ./daybyday tunnel status
+   ./daybyday tunnel check
+   ```
+
+4. Open [DayByDay](https://daybyday.marcoslima.ca/) in a private browser. On a shared hostname, `GET /` should show the sign-in or setup page. The anonymous `POST /` from `tunnel check` should still receive the MCP 401 Bearer challenge. Start a new sign-in and confirm the Google callback returns to the corrected hostname.
+
 ## Use standard browser ports
 
-Use `https://daybayday.marcoslima.ca/` on the internet. HTTPS defaults to port 443. Port 80 serves ordinary HTTP. Keep [both public ports at Cloudflare](https://developers.cloudflare.com/fundamentals/reference/network-ports/). The existing named tunnel still forwards to the private Docker service, such as `http://app:8082`. No router forwarding, public Docker port, certificate installation on another computer or port number in the browser address is needed.
+Use `https://daybyday.marcoslima.ca/` on the internet. HTTPS defaults to port 443. Port 80 serves ordinary HTTP. Keep [both public ports at Cloudflare](https://developers.cloudflare.com/fundamentals/reference/network-ports/). The existing named tunnel still forwards to the private Docker service, such as `http://app:8082`. No router forwarding, public Docker port, certificate installation on another computer or port number in the browser address is needed.
 
-For visitors who type `http://daybayday.marcoslima.ca/`, use a [Single Redirect](https://developers.cloudflare.com/rules/url-forwarding/single-redirects/create-dashboard/) in the Cloudflare zone. Under **Rules → Create rule → Redirect Rule**, select **Custom filter expression** and enter this expression.
+When the trusted connector forwards an HTTP visit to the browser hostname, DayByDay returns a **301** to `https://daybyday.marcoslima.ca/` for `GET /` and `HEAD /` only. The destination uses the saved hostname and drops the query string. The redirect sets no cookies. Other HTTP requests, including Google callbacks and machine POSTs, are rejected. Always use HTTPS for sign-in, APIs and machine clients.
+
+To handle the same redirect at the edge before the request enters the tunnel, optionally create a [Single Redirect](https://developers.cloudflare.com/rules/url-forwarding/single-redirects/create-dashboard/) in the Cloudflare zone. Under **Rules → Create rule → Redirect Rule**, select **Custom filter expression** and enter this expression.
 
 ```text
-(http.host eq "daybayday.marcoslima.ca" and not ssl and http.request.uri.path eq "/" and http.request.method in {"GET" "HEAD"})
+(http.host eq "daybyday.marcoslima.ca" and not ssl and http.request.uri.path eq "/" and http.request.method in {"GET" "HEAD"})
 ```
 
-Set a **Static** target of `https://daybayday.marcoslima.ca/`, status **301**, and leave **Preserve query string** off. Deploy the rule. It matches the browser entry alone and leaves machine POSTs and OAuth exchanges alone. Use only HTTPS for Google redirects, scripts and machine clients. The host rejects requests forwarded with an insecure scheme.
+Set a **Static** target of `https://daybyday.marcoslima.ca/`, status **301**, and leave **Preserve query string** off. Deploy the rule. It matches the browser entry alone and leaves machine POSTs and OAuth exchanges alone.
 
 From outside the host network, check the response without cookies. Expect a redirect to the exact HTTPS address on the first request, then a 200 entry page and a 401 on the private endpoint.
 
 ```sh
-curl --disable --silent --show-error --head http://daybayday.marcoslima.ca/
-curl --disable --silent --show-error --output /dev/null --write-out '%{http_code}\n' https://daybayday.marcoslima.ca/
-curl --disable --silent --show-error --output /dev/null --write-out '%{http_code}\n' https://daybayday.marcoslima.ca/api/questions
+curl --disable --silent --show-error --head http://daybyday.marcoslima.ca/
+curl --disable --silent --show-error --output /dev/null --write-out '%{http_code}\n' https://daybyday.marcoslima.ca/
+curl --disable --silent --show-error --output /dev/null --write-out '%{http_code}\n' https://daybyday.marcoslima.ca/api/questions
 ```
 
 ## Disable browser access only
@@ -144,7 +165,7 @@ If only the public check succeeds, review DNS caching and filtering on the clien
 - **502 or intermittent failures.** Check the [Cloudflare origin diagnostics](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/troubleshoot-tunnels/common-errors/). Ensure the app is running, the route matches the private port in `./daybyday tunnel status` and only the intended Docker connector is active. Within that container, `localhost` points to the connector itself. A second connector on Linux cannot resolve Docker's `app` service name. On a dedicated host, inspect `systemctl is-active cloudflared` and `systemctl is-enabled cloudflared`. Only if that service is an unwanted duplicate for this tunnel and serves nothing else, use `sudo systemctl disable --now cloudflared`.
 - **404 on a root POST.** Verify the dedicated hostname and [clear the Path field](#deliver-the-root-to-mcp). A healthy connector can still have a filter that excludes the root.
 - **Gmail notifications fail with 401 or 403.** Check that the push subscription uses the endpoint from **Settings → Mail** exactly, authentication with the saved service account and an empty audience. Pub/Sub retries rejected deliveries.
-- **403 or 404 on a GET.** Expected for a machine-only hostname. For browser access check the saved hostname, last restart, Docker connector, original Host header and HTTPS at the edge. For MCP, use the exact root POST without a query or cookies. An interactive Access redirect prevents the credential-free route check.
+- **403 or 404 on a GET.** Expected for a machine-only hostname. For `invalid_origin`, [check the saved browser hostname](#correct-a-saved-browser-hostname) and last restart. If the name is correct, verify that the Docker connector preserves the original Host header and supplies `X-Forwarded-Proto: https` and `CF-Connecting-IP`. For MCP, use the exact root POST without a query or cookies. An interactive Access redirect prevents the credential-free route check.
 - **401 on a client.** Check whether a key is active or has been rotated. The Cloudflare token cannot call tools. If a tool is missing, review its scopes.
 - **No remote endpoint.** Check `./daybyday tunnel status`. The hostname is supplied to the app at startup. Use `./daybyday down` then `./daybyday up` after changing it.
 

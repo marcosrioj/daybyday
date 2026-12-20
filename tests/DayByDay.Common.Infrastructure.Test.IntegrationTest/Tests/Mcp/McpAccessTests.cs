@@ -187,7 +187,7 @@ public sealed class McpAccessTests
         await McpIngress.RouteConnector(context, _ => Task.CompletedTask);
         Assert.Equal(McpAccess.Path, context.Request.Path.Value);
         Assert.Equal(target, context.Features.Get<IHttpRequestFeature>()!.RawTarget);
-        Assert.True(await new McpIngress(Host).Validate(context));
+        Assert.Equal(IngressRoute.Machine, await new McpIngress(Host).Validate(context));
         await Assert.ThrowsAsync<ApiErrorException>(async () => await new McpIngress(null).Validate(context));
         await Assert.ThrowsAsync<ApiErrorException>(async () =>
             await new McpIngress("other.example.com").Validate(context)

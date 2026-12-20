@@ -7,6 +7,13 @@ using Microsoft.AspNetCore.Http.Features;
 
 namespace DayByDay.Api.Host.Configuration;
 
+internal enum IngressRoute
+{
+    Browser,
+    Machine,
+    HttpsRedirect,
+}
+
 // Only the connector network uses this listener. Docker never publishes its port.
 public sealed class McpIngress(
     string? hostname,
@@ -95,9 +102,7 @@ public sealed class McpIngress(
             );
     }
 
-    // Return true only for validated machine traffic. Web requests use the same checks
-    // as localhost after the trusted connector has supplied the HTTPS boundary.
-    public async ValueTask<bool> Validate(HttpContext context)
+    internal async ValueTask<IngressRoute> Validate(HttpContext context)
     {
         var request = context.Request;
         var headers = request.Headers;
@@ -115,12 +120,19 @@ public sealed class McpIngress(
             {
                 throw InvalidOrigin();
             }
-            return false;
+            return IngressRoute.Browser;
         }
 
+        // An HTTP visit may only reach a fixed redirect after the browser host and peer checks.
+        var scheme = headers["X-Forwarded-Proto"].ToString();
+        var redirect =
+            scheme == "http"
+            && request.Method is "GET" or "HEAD"
+            && request.Path.Value == "/"
+            && context.Features.Get<IHttpRequestFeature>()?.RawTarget?.Split('?', 2)[0] == "/";
         if (
             port != null && port != context.Connection.LocalPort
-            || headers["X-Forwarded-Proto"].ToString() != "https"
+            || scheme != "https" && !redirect
             || !IPAddress.TryParse(headers["CF-Connecting-IP"].ToString(), out _)
         )
         {
@@ -138,7 +150,7 @@ public sealed class McpIngress(
             {
                 throw InvalidOrigin();
             }
-            return true;
+            return IngressRoute.Machine;
         }
 
         if (
@@ -154,9 +166,13 @@ public sealed class McpIngress(
         {
             throw InvalidOrigin();
         }
+        if (redirect)
+        {
+            return IngressRoute.HttpsRedirect;
+        }
         request.Host = new HostString(webHostname);
         request.Scheme = "https";
-        return false;
+        return IngressRoute.Browser;
     }
 
     private async ValueTask<bool> TrustedConnector(HttpContext context)

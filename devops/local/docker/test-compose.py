@@ -156,7 +156,7 @@ class Client:
                                 cookies[key] = cookie.value
                             else:
                                 cookies.pop(key, None)
-            if status == 302:
+            if status in (301, 302):
                 return response.getheader("Location")
             if response.getheader("Content-Type", "").startswith("text/html"):
                 return payload
@@ -235,6 +235,7 @@ def check_access(client):
     client.rpc("tools/list", {}, status=401, connector=True, path="/api/mcp")
     client.request("/", connector=True, status=403)
     client.request("/", connector=True, headers={"Host": WEB_HOST}, status=403)
+    client.request("/", connector=True, headers={"X-Forwarded-Proto": "http"}, status=403)
     first_id = client.issue(["planning:read", "activity:read"])
     client.request("/", {}, bearer=True, status=401)
     client.request("/api/activity", bearer=True)
@@ -404,6 +405,12 @@ def check_backup_restore(client, backup, question, tag_id):
 
 def check_web(home, client, web_host):
     remote = Client(home, web_host)
+    insecure = {"Host": web_host, "X-Forwarded-Proto": "http"}
+    for method in ("GET", "HEAD"):
+        location = remote.request("/", connector=True, headers=insecure, method=method, status=301)
+        cli.check(location == f"https://{web_host}/", "Invalid browser HTTPS redirect.")
+    for path in ("/", "/api/mcp", "/api/mail/push"):
+        client.request(path, {}, connector=True, headers={"X-Forwarded-Proto": "http"}, status=403)
     cli.check("<html" in remote.browser("/"), "Missing web entry.")
     remote.request(
         "/api/session", connector=True, headers={"Host": "wrong.example.com"}, status=403

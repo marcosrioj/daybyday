@@ -79,7 +79,7 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("setup.sh", result.stdout)
         self.assertIn("--prerequisites-only", result.stdout)
         self.assertIn("--cloudflare", result.stdout)
-        self.assertIn("daybayday.marcoslima.ca", result.stdout)
+        self.assertIn("daybyday.marcoslima.ca", result.stdout)
         self.assertIn("--no-web", result.stdout)
         for name in ("probes", "changes"):
             self.assertFalse((self.home / name).exists())
