@@ -582,7 +582,7 @@ test("questions, answers and tags work with Google disconnected", async ({ page,
   const input = (name: string) => page.getByLabel(name, { exact: true });
   await button("Questions").click();
   const title = "Which days are good for a workshop?";
-  const answer = "Allow <b>Tuesday</b> afternoons only.";
+  const answer = "Allow <b>Tuesday</b> afternoons only. Rooms: https://example.invalid/rooms.";
   await button("New question").press("Enter");
   await expect(input("Question")).toBeFocused();
   await input("Question").fill(title);
@@ -618,6 +618,11 @@ test("questions, answers and tags work with Google disconnected", async ({ page,
   await expect(button("Remove filter studio")).toBeVisible();
   await button(title).press("Enter");
   await expect(page.getByRole("dialog").getByText(answer, { exact: true })).toBeVisible();
+  const rooms = page
+    .getByRole("dialog")
+    .getByRole("link", { name: "https://example.invalid/rooms" });
+  await expect(rooms).toHaveAttribute("href", "https://example.invalid/rooms");
+  await expect(page.locator(".question-list a")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(button(title)).toBeFocused();
   await button(title).click();

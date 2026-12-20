@@ -1,5 +1,13 @@
 # Verification record
 
+## Links in descriptions and answers
+
+Linux x86-64, 19 December 2026, following `ff6ebfb`. This change affects the web interface only. Task and event descriptions and the full answer in **Questions** now show [web and email addresses as links](frontend/README.md#task-and-event-details). The saved text is unchanged.
+
+- The [component tests](../apps/web/tests/linked-text.test.tsx) check that the displayed text matches the input, sentence punctuation and an unmatched closing bracket stay outside a link, `www.` addresses open over HTTPS, email addresses use `mailto:`, and `javascript:`, `ftp:` and addresses with a user name stay plain text.
+- The [record checks](../apps/web/tests/record-details.spec.ts) open a synthetic task with a link in its description and confirm the address and new-tab target. The [question check](../apps/web/tests/web.spec.ts) saves an answer with a link and confirms it in the open answer while the list preview has none. Both passed in Chromium and Firefox. WebKit did not start because this machine lacks its system libraries.
+- Lint, Canadian English, type checking, 101 unit tests, the documentation check and the production build passed. The existing main bundle size warning remains. The record, web and editor browser specs passed in Chromium. The rest of the browser suite and WebKit were not run.
+
 ## Mail sorting keeps forwarded recruiter requests and shows why mail was not sorted
 
 Linux x86-64, 19 December 2026, following `de188af`. After the installed app moved to `mail_triage_v3`, a test with the sample recruiter email created no task. The installed app ran the new prompt. Its last review counted one message, no record and no failure, which could not tell a message skipped by the filters from one the model ignored, and nothing records the reason. Three paths fit that result: a test sent to one's own address is skipped before OpenAI; a recruiter's text sent from another account has a sender that does not fit the employer, which the identity rule ignored; and a forward puts the request in forwarded text. Which one happened was not determined.

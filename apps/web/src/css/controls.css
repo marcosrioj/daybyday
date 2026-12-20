@@ -72,6 +72,15 @@ button.inline-link:enabled:hover {
   width: 16px;
   height: 16px;
 }
+a.text-link {
+  color: var(--selected-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+a.text-link:hover {
+  color: var(--hover);
+}
 .danger,
 [role="alert"] {
   color: var(--risk);

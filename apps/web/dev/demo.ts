@@ -41,7 +41,7 @@ export function createDemo(today: string) {
       id: "route",
       title: "Map the waterfront walk",
       parentId: sample.id,
-      description: "Start at the public market.",
+      description: "Start at the public market. Route notes: https://example.invalid/waterfront",
       dueDate: today,
     },
     {

@@ -9,6 +9,7 @@ import { dayOf, when, shift } from "../../shared/lib/time";
 import type { Entry, Item, CalendarEvent } from "../../shared/types/contracts";
 import { Skeleton } from "../../shared/ui/controls";
 import { RouteLink } from "../../shared/ui/route-link";
+import { LinkedText } from "../../shared/ui/linked-text";
 import { RecordActivity } from "../activity/activity";
 import { isOverdue } from "./items";
 import { Editor } from "./editor";
@@ -148,7 +149,9 @@ function Description({ text }: { text: string }) {
   return (
     <div>
       <h3>Description</h3>
-      <p className="summary">{text}</p>
+      <p className="summary">
+        <LinkedText text={text} />
+      </p>
     </div>
   );
 }

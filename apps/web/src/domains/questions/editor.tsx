@@ -5,6 +5,7 @@ import { useRoute } from "../../shared/lib/route";
 import { useSession, useWrite } from "../../providers/session";
 import { Dialog, State } from "../../shared/ui/controls";
 import { ActionBar, Field, FormSection } from "../../shared/ui/form-fields";
+import { LinkedText } from "../../shared/ui/linked-text";
 import type { Question } from "../../shared/types/contracts";
 import { TagInput, useTagDraft } from "./tag-input";
 import { Revision } from "./revision";
@@ -13,7 +14,13 @@ function QuestionDetails({ item }: { item: Question }) {
   return (
     <div className="stack question-details">
       <h3>{item.question}</h3>
-      {item.answer ? <p>{item.answer}</p> : <span className="badge amber">Unanswered</span>}
+      {item.answer ? (
+        <p>
+          <LinkedText text={item.answer} />
+        </p>
+      ) : (
+        <span className="badge amber">Unanswered</span>
+      )}
       {item.tags.length > 0 && <small>{item.tags.map((tag) => "#" + tag).join(" · ")}</small>}
       <Revision item={item} />
     </div>

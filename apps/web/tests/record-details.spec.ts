@@ -33,7 +33,8 @@ test("task details use the exact list and return to the filtered page", async ({
     ...createItem(lists[0], "2026-12-19", "Workshop supplies"),
     id: "supplies",
     etag: '"v1"',
-    description: "Collect the drawing paper, charcoal and sketchbooks before the studio opens.",
+    description:
+      "Collect the drawing paper, charcoal and sketchbooks before the studio opens. List: https://example.invalid/supplies.",
     deadline: "2026-12-21",
   };
   const tasks = [
@@ -68,6 +69,9 @@ test("task details use the exact list and return to the filtered page", async ({
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Task details");
   await expect(page.getByRole("heading", { level: 2, name: task.title })).toBeVisible();
   await expect(page.getByText(task.description, { exact: true })).toBeVisible();
+  const notes = page.getByRole("link", { name: "https://example.invalid/supplies" });
+  await expect(notes).toHaveAttribute("href", "https://example.invalid/supplies");
+  await expect(notes).toHaveAttribute("target", "_blank");
   await expect(activity(page)).toContainText("Create task");
   await expect(activity(page)).not.toContainText("Update event");
   expect(targets).toContain("list=demo task=supplies");
