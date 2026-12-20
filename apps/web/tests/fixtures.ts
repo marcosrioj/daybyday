@@ -33,6 +33,8 @@ export async function fixtures(context: BrowserContext, connected = true, config
       return route.fulfill({ status: 403 });
     if (path === "/api/session")
       return ok({
+        authenticated: true,
+        expiresUtc: "2099-01-01T00:00:00Z",
         connected,
         configured,
         occurrencesConfigured,

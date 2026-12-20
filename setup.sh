@@ -34,21 +34,25 @@ wait_for_tool() {
 
 prerequisites_only=false
 cloudflare=false
+no_web=false
 recreate=false
 owner=''
 retry='./setup.sh'
 while [ "$#" -gt 0 ]; do
     case "$1" in
         -h|--help)
-            printf '%s\n' 'Usage: ./setup.sh [--cloudflare] [--owner EMAIL] [--recreate] | --prerequisites-only' \
+            printf '%s\n' 'Usage: ./setup.sh [--cloudflare] [--no-web] [--owner EMAIL] [--recreate] | --prerequisites-only' \
                 'Run the local production release on Linux or macOS.' \
-                'Use --owner for the Gmail address used for Calendar and Tasks.' \
-                'Use --cloudflare to add one Docker connector to a named tunnel.' \
+                'Use --owner for the only Gmail address allowed to sign in and connect Google.' \
+                'Use --cloudflare to add a Docker connector for browser access, MCP and Gmail.' \
+                'With a connector, browser access defaults to https://daybayday.marcoslima.ca/.' \
+                'Use --no-web to keep browser access local across updates. MCP and Gmail are unchanged.' \
                 'Saved connectors run only in Docker Compose and start automatically.' \
                 'Use --recreate to archive the previous installation and start a fresh database.' \
                 'Use --prerequisites-only to check host tools without starting DayByDay.'
             exit 0 ;;
         --cloudflare) cloudflare=true ;;
+        --no-web) no_web=true ;;
         --recreate) recreate=true ;;
         --owner) shift; owner=${1:?Supply the owner Gmail address} ;;
         --prerequisites-only) prerequisites_only=true; retry='./setup.sh --prerequisites-only' ;;
@@ -56,7 +60,9 @@ while [ "$#" -gt 0 ]; do
     esac
     shift
 done
-if [ "$prerequisites_only" = true ] && [ "$cloudflare$recreate$owner" != falsefalse ]; then
+if [ "$prerequisites_only" = true ] && {
+    [ "$cloudflare" = true ] || [ "$no_web" = true ] || [ "$recreate" = true ] || [ -n "$owner" ]
+}; then
     stop_setup 'Run --prerequisites-only separately. See ./setup.sh --help.'
 fi
 [ -t 0 ] && [ -t 1 ] || stop_setup 'Run ./setup.sh in a private interactive terminal.'
@@ -176,6 +182,7 @@ fi
 printf '%s\n' 'Host tools are ready. The installer will now check Docker Engine 28+ and your local installation.'
 set -- start
 if [ "$cloudflare" = true ]; then set -- "$@" --cloudflare; fi
+if [ "$no_web" = true ]; then set -- "$@" --no-web; fi
 if [ "$recreate" = true ]; then set -- "$@" --recreate; fi
 if [ -n "$owner" ]; then set -- "$@" --owner "$owner"; fi
 exec "$root/daybyday" "$@"

@@ -4,8 +4,15 @@ namespace DayByDay.Security.Business.Session.Abstractions;
 
 public interface ISessionService
 {
-    Task<SessionDto> Get(string csrf, CancellationToken ct);
-    Task<string> Begin(GoogleClientRequestDto client, string browser, CancellationToken ct);
-    Task<bool> Complete(string browser, string state, string code, CancellationToken ct);
+    Task<SessionDto> Get(string csrf, DateTimeOffset? expiresUtc, CancellationToken ct);
+    Task<string> Begin(
+        GoogleClientRequestDto client,
+        string browser,
+        string origin,
+        GooglePurpose purpose,
+        string? returnTo,
+        CancellationToken ct
+    );
+    Task<string> Complete(string browser, string origin, string state, string code, CancellationToken ct);
     Task<bool> Disconnect(CancellationToken ct);
 }

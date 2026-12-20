@@ -79,6 +79,8 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("setup.sh", result.stdout)
         self.assertIn("--prerequisites-only", result.stdout)
         self.assertIn("--cloudflare", result.stdout)
+        self.assertIn("daybayday.marcoslima.ca", result.stdout)
+        self.assertIn("--no-web", result.stdout)
         for name in ("probes", "changes"):
             self.assertFalse((self.home / name).exists())
 
@@ -134,6 +136,14 @@ class LauncherTests(unittest.TestCase):
         self.assertNotEqual(status, 0, output)
         self.assertNotIn("daybyday start", output)
 
+    def test_no_web_is_forwarded_only_when_requested(self):
+        status, output = self.launch("--cloudflare", "--no-web")
+        self.assertEqual(status, 0, output)
+        self.assertIn("daybyday start --cloudflare --no-web", output)
+        status, output = self.launch("--no-web", "--prerequisites-only")
+        self.assertNotEqual(status, 0, output)
+        self.assertNotIn("daybyday start", output)
+
     def test_linux_starts_from_another_directory(self):
         status, output = self.launch()
         self.assertEqual(status, 0, output)
@@ -142,6 +152,7 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("OpenSSL 3", output)
         self.assertIn("Docker Engine 28+", output)
         self.assertIn("daybyday start", output)
+        self.assertNotIn("daybyday start --no-web", output)
         probes = (self.home / "probes").read_text().splitlines()
         self.assertIn("docker compose version", probes)
         self.assertIn("docker buildx version", probes)

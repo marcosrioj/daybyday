@@ -86,7 +86,7 @@ On Linux use the prerequisites below, build **Debug**, then run `tests/native.sh
 
 ## Disposable native integration
 
-Use a non-root Linux account, the Release build, PostgreSQL 19 utilities (`initdb`, `pg_ctl`, `createdb`, `psql`, `pg_dump`, `pg_restore`), Python 3 and OpenSSL 3. The script also recognizes a local PostgreSQL distribution in `.tools/postgres`. Leave loopback port 17443 free. A private temporary socket directory isolates the database. Run `tests/native.sh` from the root. It tests clean and repeat migration, grants, HTTPS, CSRF, MCP scopes, key management, linked activity and the disconnected Gmail and ChatGPT routes with no Google account or installed configuration. It removes the temporary database on normal exit.
+Use a non-root Linux account, the Release build, PostgreSQL 19 utilities (`initdb`, `pg_ctl`, `createdb`, `psql`, `pg_dump`, `pg_restore`), Python 3 and OpenSSL 3. The script also recognizes a local PostgreSQL distribution in `.tools/postgres`. Leave loopback port 17443 free. A private temporary socket directory isolates the database. Run `tests/native.sh` from the root. The [native fixture](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Host/NativeHttpsTests.cs) starts the host pipeline with a synthetic Google HTTP handler. It tests clean and repeat migration, grants, HTTPS, first consent, later sign-in, logout, CSRF, MCP scopes, key management, linked activity and disconnected Gmail and ChatGPT routes. Run it via the script. The ordinary .NET suite skips that fixture outside its disposable database. It removes the temporary database on normal exit.
 
 ## Disposable Compose drill
 
@@ -98,4 +98,6 @@ python3 -B devops/local/docker/test-compose.py --origin-port 8082
 python3 -B devops/local/docker/test_restore.py
 ```
 
-The two runs of `test-compose.py` use temporary loopback bindings for HTTPS and a simulated connector. They check questions across a restart and deny remote REST access without starting cloudflared. The restore script checks a database export and an isolated restore with no web listener. These scripts use random project names and remove only their temporary volumes. See [local verification](quality/local-verification.md) for scanning. Never use personal data as a fixture.
+The two runs of `test-compose.py` use temporary loopback bindings for HTTPS and a [simulated connector and Google issuer](../devops/local/docker/test-connector.mjs). Docker may need to pull the pinned Node image. The test app runs on an internal network and trusts a temporary test certificate for the exchange. Neither run starts cloudflared or changes host trust. Both begin with browser tunnelling disabled, complete setup, disconnect Google and restart. Port 8081 then exercises separate browser and machine hostnames. Port 8082 exercises a shared hostname. Check sign-in on both origins, private routes, MCP and signed Gmail pushes after sign-out, and restored records.
+
+The restore script checks a database export and an isolated restore with no web listener. These scripts use random project names and remove only their temporary volumes. See [local verification](quality/local-verification.md) for scanning. Never use personal data as a fixture.

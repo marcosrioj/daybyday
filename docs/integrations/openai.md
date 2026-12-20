@@ -66,7 +66,7 @@ The installation's `openai` folder uses mode `0700` and holds three files with m
 
 The installer moves the `chatgpt` folder of an earlier installation to `openai` on the next start. The host reads the folder from `DAY_OPENAI_DIR`, which Compose sets to `/run/openai`.
 
-The local REST routes under `/api/openai` are listed in the [backend guide](../backend/README.md#response-contracts). Local HTTPS reads of status and models need no session cookie or CSRF token. Changes require the local origin, anti-forgery cookie and matching `X-CSRF` header. The tunnel and MCP keys do not grant access.
+All [OpenAI routes](../backend/README.md#response-contracts), including model lists and status, require an owner session. Writes also require the exact origin, anti-forgery cookie and matching `X-CSRF` header. A machine key grants no access. Complete [ChatGPT sign-in](chatgpt.md#connect-chatgpt-to-the-app) on the installed computer.
 
 ## Tests
 

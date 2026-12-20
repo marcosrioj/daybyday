@@ -10,6 +10,13 @@ public sealed class SessionsGetSessionQueryHandler(IGoogleConnection google)
     public Task<SessionDto> Handle(SessionsGetSessionQuery query, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        return Task.FromResult(google.Status(query.Csrf));
+        var authenticated = query.ExpiresUtc.HasValue;
+        return Task.FromResult(
+            google.Status(query.Csrf, authenticated) with
+            {
+                Authenticated = authenticated,
+                ExpiresUtc = query.ExpiresUtc,
+            }
+        );
     }
 }

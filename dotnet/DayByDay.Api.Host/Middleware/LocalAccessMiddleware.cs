@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using DayByDay.Api.Host.Configuration;
@@ -5,6 +6,7 @@ using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message;
 using DayByDay.Models.Security.Constants;
+using Microsoft.AspNetCore.Http.Features;
 
 namespace DayByDay.Api.Host.Middleware;
 
@@ -12,16 +14,35 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
 {
     public async Task InvokeAsync(HttpContext context)
     {
-        SetSecurityHeaders(context.Response);
         var request = context.Request;
         var path = request.Path.Value!;
         var mcp = path.Equals(McpAccess.Path, StringComparison.Ordinal);
         var machineApi =
             request.Headers.ContainsKey("Authorization") && request.Path.StartsWithSegments("/api");
-        var connector = ingress.Validate(context);
+        var connector = await ingress.Validate(context);
         if (!connector)
         {
-            ValidateOrigin(request, mcp || machineApi, "localhost:7443");
+            if (
+                request.Headers.ContainsKey("Origin")
+                    && request.Headers.Origin.ToString() != $"https://{request.Host.Value}"
+                || request.Headers["Sec-Fetch-Site"] == "cross-site" && !IsNavigation(request)
+            )
+            {
+                throw new ApiErrorException("invalid_origin", 403);
+            }
+        }
+
+        // MVC otherwise accepts case, escaping and trailing-slash variants of the redirect URI.
+        if (
+            request.Path.StartsWithSegments(SessionCookies.Callback)
+            && (
+                path != SessionCookies.Callback
+                || context.Features.Get<IHttpRequestFeature>()?.RawTarget?.Split('?', 2)[0]
+                    != SessionCookies.Callback
+            )
+        )
+        {
+            throw new ApiErrorException("invalid_origin", 403);
         }
 
         if (request.Path.StartsWithSegments(MailPush.Path, StringComparison.OrdinalIgnoreCase))
@@ -39,6 +60,7 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
         else if (mcp)
         {
             await McpAccess.Validate(request, context.RequestAborted);
+            context.User = new ClaimsPrincipal(new ClaimsIdentity("Mcp"));
         }
         else if (request.Path.StartsWithSegments(McpAccess.Path, StringComparison.OrdinalIgnoreCase))
         {
@@ -47,6 +69,7 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
         else if (machineApi)
         {
             AuthorizeLocalApi(request, LocalApiScope(path, request.Method));
+            context.User = new ClaimsPrincipal(new ClaimsIdentity("LocalScript"));
         }
 
         await next(context);
@@ -86,25 +109,26 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
         }
     }
 
-    private static void ValidateOrigin(HttpRequest request, bool machineRequest, string authority)
+    // Run after fallback authorization so an expired session gets a JSON 401 even on a write.
+    public static Task CheckBrowserWrite(HttpContext context, RequestDelegate next)
     {
-        var origin = request.Headers.Origin.ToString();
-        var mutate = request.Method is not ("GET" or "HEAD");
-        var requireOrigin = origin.Length > 0 || mutate && !machineRequest;
+        var request = context.Request;
         if (
-            !request.IsHttps
-            || request.Host.Value != authority
-            || requireOrigin && origin != $"https://{authority}"
-            || request.Headers["Sec-Fetch-Site"] == "cross-site" && !IsNavigation(request)
+            request.Method is not ("GET" or "HEAD")
+            && context.User.Identity?.AuthenticationType is not ("Mcp" or "LocalScript")
+            && request.Path.Value != MailPush.Path
         )
         {
-            throw new ApiErrorException("invalid_origin", StatusCodes.Status403Forbidden);
+            if (request.Headers.Origin.ToString() != $"https://{request.Host.Value}")
+            {
+                throw new ApiErrorException("invalid_origin", 403);
+            }
+            if (!ValidCsrf(request))
+            {
+                throw new ApiErrorException("csrf", 403);
+            }
         }
-
-        if (mutate && !machineRequest && !ValidCsrf(request))
-        {
-            throw new ApiErrorException("csrf", StatusCodes.Status403Forbidden);
-        }
+        return next(context);
     }
 
     private static bool ValidCsrf(HttpRequest request) =>
@@ -124,14 +148,18 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
         && request.Headers["Sec-Fetch-Mode"] == "navigate"
         && request.Headers["Sec-Fetch-Dest"] == "document";
 
-    private static void SetSecurityHeaders(HttpResponse response)
+    public static Task SetSecurityHeaders(HttpContext context, RequestDelegate next)
     {
+        var response = context.Response;
         response.Headers.CacheControl = "no-store";
+        response.Headers["Cloudflare-CDN-Cache-Control"] = "no-store";
+        response.Headers["CDN-Cache-Control"] = "no-store";
         response.Headers.ContentSecurityPolicy =
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
             + "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
         response.Headers["Referrer-Policy"] = "no-referrer";
         response.Headers.XContentTypeOptions = "nosniff";
         response.Headers.XFrameOptions = "DENY";
+        return next(context);
     }
 }

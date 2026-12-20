@@ -16,40 +16,50 @@ The default installation location is `$HOME/.local/share/daybyday`. For a differ
 ./setup.sh
 ```
 
-Enter the exact Gmail address for the optional Calendar and Tasks connection. For a new installation you may pass `--owner owner@gmail.com`. This restricts which Google account can be connected. The local application has no sign-in. The optional [Docker tunnel](../integrations/cloudflare-tunnel.md) accepts MCP requests with a Bearer key and [Gmail notifications](../integrations/gmail.md#receive-new-email) with a Google-signed token. The browser stays local. Skip the connector for a fully local setup.
+Enter the exact Gmail address of the one owner allowed to sign in and connect Google. For a new installation you may pass `--owner owner@gmail.com`. Keep the primary spelling of the address, including any dots. A normal update keeps the original owner. The browser cannot change it.
 
-Setup builds the production web bundle and .NET host, provisions a new PostgreSQL volume, applies [EF migrations and grants](../backend/tools/migration-tool.md) offline, starts the application and checks HTTPS. It starts a configured Docker connector last. If setup reports an incompatible installation, follow [recreation and rollback](recovery.md). Do not delete volumes to resolve an update error.
+Without a connector, the app runs locally. To add a [Docker tunnel](../integrations/cloudflare-tunnel.md#configure-a-named-tunnel), run `./setup.sh --cloudflare`, enter the public MCP hostname and paste the token at the hidden prompt. Setup reuses an existing connector automatically. The connector accepts MCP requests with a Bearer key and [Gmail notifications](../integrations/gmail.md#receive-new-email) with a Google-signed token.
+
+**With a connector, setup enables remote browser access by default.** On a new installation or an update with no saved browser choice, setup selects `daybayday.marcoslima.ca`. [Publish the route and register the Google callback](../integrations/cloudflare-tunnel.md#enable-browser-access) for that hostname. Setup leaves Cloudflare, DNS and Google settings unchanged. When updating with a connector, check the browser address or local-only setting in the terminal before confirming.
+
+For local browser access only, use `./setup.sh --no-web` or `./setup.sh --cloudflare --no-web` when adding the connector. Later setup runs, including `--recreate`, keep a saved browser hostname or an explicit decision to disable browser access.
+
+Setup builds the production web bundle and .NET host, provisions a PostgreSQL volume for new installations, applies [EF migrations and grants](../backend/tools/migration-tool.md) offline, starts the application and checks HTTPS. It starts a configured Docker connector last. If setup reports an incompatible installation, follow [recreation and rollback](recovery.md). Do not delete volumes to resolve an update error.
 
 ## Trust HTTPS
 
 1. Verify the CA path and SHA-256 fingerprint printed by setup on this computer. The file is `app/ca.crt` under the installation directory. Compare with `openssl x509 -in "${DAY_HOME:-$HOME/.local/share/daybyday}/app/ca.crt" -noout -fingerprint -sha256`.
 2. Import this public CA into the local browser's certificate authorities for websites. Firefox offers **Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import**. With a system trust store, use the operating system certificate manager, for example Keychain Access on macOS. Never import or copy `tls.key`. Only trust the verified CA on your own computer.
-3. Open [https://localhost:7443/](https://localhost:7443/). Use the exact hostname. Connect [Google Tasks and Calendar](../integrations/google-calendar.md) through Settings. The workspace opens even when Google is disconnected.
+3. Open [https://localhost:7443/](https://localhost:7443/). Use the exact hostname. On first use, choose the [Google Web client JSON](../integrations/google-calendar.md) and grant Tasks and Calendar access as the owner. When a client already exists, choose **Sign in with Google**. You can sign in even when planning access is disconnected. Use **Settings → Google** to reconnect it.
 
 Run `./daybyday renew` to replace an expired certificate, confirm the prompt and replace the old browser trust entry. Restart with `./daybyday down` and `./daybyday up`.
 
 ## Daily operation
 
-| Command                                | Effect                                                                                                   |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `./daybyday status`                    | Show this project's services.                                                                            |
-| `./daybyday doctor`                    | Check the local daemon and HTTPS response.                                                               |
-| `./daybyday down`                      | Stop the project and keep the database and private files.                                                |
-| `./daybyday up`                        | Start a stopped installation using existing images and reapply grants.                                   |
-| `./daybyday backup`                    | Export a private database dump from a running PostgreSQL service.                                        |
-| `./setup.sh`                           | Rebuild and update the current installation after confirmation.                                          |
-| `./daybyday tunnel status`             | Show the configured hostname, private origin and Docker connector state.                                 |
-| `./daybyday tunnel check`              | Verify the anonymous Bearer challenge at the public root using system DNS.                               |
-| `./daybyday tunnel check --public-dns` | Repeat the route check with [Cloudflare DNS](../integrations/cloudflare-tunnel.md#check-dns-separately). |
+| Command                                            | Effect                                                                                                                  |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `./daybyday status`                                | Show this project's services.                                                                                           |
+| `./daybyday doctor`                                | Check Docker and the anonymous sign-in status over trusted local HTTPS.                                                 |
+| `./daybyday down`                                  | Stop the project and keep the database and private files.                                                               |
+| `./daybyday up`                                    | Reapply grants and start with existing images and saved browser settings.                                               |
+| `./daybyday backup`                                | Export a private database dump from a running PostgreSQL service.                                                       |
+| `./setup.sh`                                       | Rebuild and update the current installation after confirmation.                                                         |
+| `./daybyday tunnel status`                         | Show the saved machine and browser routes, private origin and Docker connector state.                                   |
+| `./daybyday tunnel web --hostname web.example.com` | Save a [browser hostname](../integrations/cloudflare-tunnel.md#enable-browser-access) for the next start.               |
+| `./daybyday tunnel web --disable`                  | Keep [remote browser access off](../integrations/cloudflare-tunnel.md#disable-browser-access-only) from the next start. |
+| `./daybyday tunnel check`                          | Verify the anonymous Bearer challenge at the public root using system DNS.                                              |
+| `./daybyday tunnel check --public-dns`             | Repeat the route check with [Cloudflare DNS](../integrations/cloudflare-tunnel.md#check-dns-separately).                |
 
 If you changed only the tunnel's **Path** field, follow the [route check](../integrations/cloudflare-tunnel.md#deliver-the-root-to-mcp). The running connector receives that change without a rebuild.
 
 For a manual snapshot of application records and Mail and OpenAI settings, use [Settings → Backups](recovery.md#restore-from-settings). The installer provisions private `backups` and `openai` folders on first use or upgrade and mounts them writable only in the application. An earlier `chatgpt` folder is renamed to `openai` with its contents. The CLI keeps its PostgreSQL exports under `exports` separately.
 
-For a normal update, take a [database export](recovery.md), update the checkout and run `./setup.sh`. It builds first, then stops services, migrates and restarts. Older format 2 installations gain Questions or [convert existing tags](../backend/tools/migration-tool.md#convert-existing-question-tags) in place when needed. The [migration and grants](../backend/tools/migration-tool.md#upgrade-and-recovery-guarantees) preserve earlier data and restrict access to the current schemas. Do not pass `--recreate` for updates. The update grants the application permission to [rename shared tags](../backend/tools/migration-tool.md#shared-tag-privileges). Confirm `./daybyday doctor` and check **Questions**, **Tags**, **Activity** and the [active MCP permissions](../integrations/mcp.md#permission-scopes). An existing connector starts automatically. Use `./daybyday build` to prepare images without starting services.
+For a normal update, take a [database export](recovery.md), update the checkout and review the [browser defaults](#guided-production-installation) before running `./setup.sh`. It builds first, then stops services, migrates and restarts. Older format 2 installations gain Questions or [convert existing tags](../backend/tools/migration-tool.md#convert-existing-question-tags) in place when needed. The [migration and grants](../backend/tools/migration-tool.md#upgrade-and-recovery-guarantees) preserve earlier data and restrict access to the current schemas. Do not pass `--recreate` for updates. The update grants the application permission to [rename shared tags](../backend/tools/migration-tool.md#shared-tag-privileges). Confirm `./daybyday doctor` and check **Questions**, **Tags**, **Activity** and the [active MCP permissions](../integrations/mcp.md#permission-scopes). An existing connector starts automatically. Use `./daybyday build` to prepare images without starting services.
+
+Updates preserve the configured client, integration grants, connector settings and machine keys. The launcher records previous configuration in `google/.configured` even when a legacy client is damaged. Keep that marker and the Google directory intact. See [recovery](recovery.md) if sign-in fails. Restarting the app ends all browser sessions. Each device signs in again.
 
 ## Maintenance, incidents and removal
 
-The browser is available only on loopback. PostgreSQL uses a private Unix socket with peer authentication and no TCP listener. DBeaver TCP connections are unavailable. No database credentials are needed. Do not publish additional Docker ports.
+Only the two loopback ports are published. Remote browsers use the optional connector. Complete the separate [ChatGPT sign-in](../integrations/chatgpt.md#connect-chatgpt-to-the-app) in a browser on the installed computer. PostgreSQL uses a private Unix socket with peer authentication and no TCP listener. DBeaver TCP connections are unavailable. No database credentials are needed. Do not publish additional Docker ports.
 
 If startup fails, check free space, Docker context and file ownership, then `./daybyday status`. Treat logs as private. If the local app is unavailable during an incident, `./daybyday down` stops the connector too. For retirement, revoke Google and MCP access, remove any remote route and browser trust entry, then stop services. Private files and Docker volumes remain until you explicitly dispose of them. See [security](../security/README.md) and [rollback](recovery.md).

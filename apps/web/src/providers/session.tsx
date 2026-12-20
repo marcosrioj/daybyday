@@ -1,10 +1,14 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type PropsWithChildren,
+  type ReactNode,
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { State } from "../shared/ui/controls";
@@ -15,6 +19,7 @@ import type { Session } from "../shared/types/contracts";
 type Context = {
   api: Api;
   session: Session;
+  signOut: () => Promise<void>;
 };
 
 const Account = createContext<Context | null>(null);
@@ -51,28 +56,101 @@ export function useWrite() {
   return { api, busy, error: failure?.text ?? "", errorCode: failure?.code, write };
 }
 
-export function SessionProvider({ children }: PropsWithChildren) {
+const sessionKey = ["session"];
+export function SessionProvider({ children, entry }: PropsWithChildren<{ entry: ReactNode }>) {
   const queries = useQueryClient();
-  const session = useQuery({ queryKey: ["session"], queryFn: getSession });
+  const session = useQuery({ queryKey: sessionKey, queryFn: getSession });
   const csrf = session.data?.csrf;
-  const api = useMemo(
-    () =>
-      csrf
-        ? client(
-            { csrf },
-            () => void queries.invalidateQueries({ queryKey: ["session"] }),
-            () => toast.warning("Change saved. DayByDay could not confirm the activity log entry."),
-          )
-        : null,
-    [csrf, queries],
-  );
-  useEffect(() => () => api?.dispose(), [api]);
-  if (!session.data || !api) {
+  const denied = session.error instanceof ApiFailure && session.error.status === 401;
+  const authenticated = session.data?.authenticated === true && !denied;
+  const wasAuthenticated = useRef(false);
+  const expiresUtc = session.data?.expiresUtc;
+  const channel = useRef<BroadcastChannel | null>(null);
+  const reset = useCallback(() => {
+    // Cancel a stale in-flight status response before checking for a new CSRF cookie.
+    void queries.resetQueries({ queryKey: sessionKey });
+  }, [queries]);
+  const api = useMemo(() => {
+    if (!csrf) return null;
+    const instance = client(
+      { csrf },
+      (status) => {
+        if (authenticated && status === 401) {
+          instance.dispose();
+          reset();
+        } else void queries.invalidateQueries({ queryKey: sessionKey });
+      },
+      () => toast.warning("Change saved. DayByDay could not confirm the activity log entry."),
+    );
+    return instance;
+  }, [csrf, authenticated, queries, reset]);
+  useLayoutEffect(() => () => api?.dispose(), [api]);
+  useLayoutEffect(() => {
+    if (wasAuthenticated.current && !authenticated) {
+      queries.removeQueries({ predicate: (query) => query.queryKey[0] !== "session" });
+      toast.dismiss();
+      history.replaceState(null, "", "/");
+      document.title = "DayByDay";
+    }
+    wasAuthenticated.current = authenticated;
+  }, [authenticated, queries]);
+  useEffect(() => {
+    if (!authenticated || !expiresUtc || !api) return;
+    const expires = Date.parse(expiresUtc);
+    let timer: number;
+    function check() {
+      window.clearTimeout(timer);
+      const remaining = expires - Date.now();
+      if (remaining <= 0) {
+        api?.dispose();
+        reset();
+      } else {
+        // A 30-day timeout exceeds the browser timer limit.
+        timer = window.setTimeout(check, Math.min(remaining, 86_400_000));
+      }
+    }
+    check();
+    document.addEventListener("visibilitychange", check, true);
+    if (typeof BroadcastChannel !== "undefined") {
+      channel.current = new BroadcastChannel("daybyday-session");
+      channel.current.onmessage = () => {
+        api.dispose();
+        reset();
+      };
+    }
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check, true);
+      channel.current?.close();
+      channel.current = null;
+    };
+  }, [authenticated, expiresUtc, api, reset]);
+  async function signOut() {
+    if (!api || api.disposed()) return;
+    try {
+      if (!(await api.logout())) throw new Error();
+    } catch {
+      if (!api.disposed())
+        toast.error("Could not confirm sign-out. Keep this browser private and try again.");
+      return;
+    }
+    api.dispose();
+    channel.current?.postMessage("logout");
+    reset();
+  }
+  if (!session.data || !api || denied) {
     return (
       <main className="entry">
         <State pending={session.isPending} error={session.isError} retry={session.refetch} />
       </main>
     );
   }
-  return <Account.Provider value={{ api, session: session.data }}>{children}</Account.Provider>;
+  return (
+    <Account.Provider
+      key={authenticated ? "owner" : session.data.configured ? "login" : "setup"}
+      value={{ api, session: session.data, signOut }}
+    >
+      {authenticated ? children : entry}
+    </Account.Provider>
+  );
 }

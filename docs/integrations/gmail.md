@@ -1,6 +1,6 @@
 # Gmail through MCP and incoming email
 
-DayByDay uses the [Google connection](google-calendar.md) for Gmail too. Gmail access is optional during Google sign-in. Declining it keeps Tasks and Calendar working.
+DayByDay uses the [Google connection](google-calendar.md) for Gmail too. Gmail access is optional during first setup and later integration consent in Settings. Routine sign-in asks only for identity. Declining it keeps Tasks and Calendar working.
 
 With Gmail allowed:
 
@@ -22,7 +22,7 @@ DayByDay keeps no local mailbox. [Activity](#activity-and-linked-records) can re
 | `gmail.readonly`  | Search, read and attachments, the original message for replies and forwards, and sorting incoming mail. |
 | `gmail.modify`    | Optional. Drafts, labels, stars, archive, Trash and read status.                                        |
 
-`gmail.modify` cannot delete mail permanently, and DayByDay never asks for the full `https://mail.google.com/` scope. Mail moved to Trash stays there until Gmail empties it after 30 days. Sign-ins from before this permission existed keep working for reading and sending. Sign in again and tick the management permission to use the tools that need it. Without it, those tools fail with `gmail_modify_denied` before calling Gmail.
+`gmail.modify` cannot delete mail permanently, and DayByDay never asks for the full `https://mail.google.com/` scope. Mail moved to Trash stays there until Gmail empties it after 30 days. Sign-ins from before this permission existed keep working for reading and sending. Renew consent under **Settings → Google** and tick the management permission to use the tools that need it. Without it, those tools fail with `gmail_modify_denied` before calling Gmail.
 
 ## MCP permissions
 
@@ -235,7 +235,7 @@ Activity omits attachment contents. It can retain any quotes in the caller's own
 
 ## Receive new email
 
-Pub/Sub must reach DayByDay over public HTTPS. Configure the [Cloudflare tunnel](cloudflare-tunnel.md) first. The push endpoint uses the same hostname as remote MCP, for example `https://mcp.example.com/api/mail/push`. **Settings → Mail** shows the exact value.
+Pub/Sub must reach DayByDay over public HTTPS. Configure the [Cloudflare tunnel](cloudflare-tunnel.md) first. Keep the push target and audience unchanged when enabling a separate browser hostname. Browser sign-out leaves delivery active. The push endpoint uses the same hostname as remote MCP, for example `https://mcp.example.com/api/mail/push`. **Settings → Mail** shows the exact value.
 
 1. In Pub/Sub, create a topic such as `projects/my-project/topics/daybyday-mail`. Give `gmail-api-push@system.gserviceaccount.com` the **Pub/Sub Publisher** role on that topic.
 2. In IAM, create a service account for push authentication, such as `daybyday-push@my-project.iam.gserviceaccount.com`. It needs no key and no project role. For projects created before 8 April 2021, also give the Pub/Sub service agent the **Service Account Token Creator** role on it.

@@ -89,6 +89,7 @@ services:
       <<: *pg
       PGUSER: dayapp
       DAY_MCP_HOSTNAME: ""
+      DAY_WEB_HOSTNAME: ""
       DAY_CONFIG: /run/day
       DAY_BACKUP_DIR: /run/backups
       DAY_GOOGLE_DIR: /run/google

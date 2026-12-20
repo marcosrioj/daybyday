@@ -1,6 +1,6 @@
 # Architecture decisions
 
-DayByDay is a single-owner desktop browser application served by one .NET process. The [host](../../dotnet/DayByDay.Api.Host/Program.cs) serves the production React bundle, local JSON API and MCP transport. There is one local PostgreSQL database. There is no account catalogue, tenant routing or login screen.
+DayByDay is a single-owner desktop browser application served by one .NET process. The [host](../../dotnet/DayByDay.Api.Host/Program.cs) serves the production React bundle, local JSON API and MCP transport. There is one local PostgreSQL database. The installer's owner address and Google's verified subject identify the only user. There is no account catalogue or tenant routing.
 
 ## Ownership
 
@@ -27,7 +27,7 @@ The [web task outlook](../../apps/web/src/domains/planning/task-schedules.ts) sh
 
 Features send selected before and after values to [the change log](../../dotnet/DayByDay.Security.Business.Session/Activity/Service/ChangeLog.cs) after a successful write. The log removes equal values before filtering recognizable credentials. A deleted field has a null new value. No change values are added to diagnostic spans. A request-scoped handoff lets the MCP finish operation attach the changes to its existing entry. A local browser or API change gets one independent entry. The edit and history write have separate commits. A failure between them can leave a gap.
 
-The [query](../../dotnet/DayByDay.Security.Business.Session/Activity/Queries/GetActivity/GetActivityQueryHandler.cs) filters and pages summaries in PostgreSQL. Only the local browser detail projection reads the selected row's changes. The [viewer](../frontend/README.md#review-edits-and-deletions) compares lines on demand.
+The [query](../../dotnet/DayByDay.Security.Business.Session/Activity/Queries/GetActivity/GetActivityQueryHandler.cs) filters and pages summaries in PostgreSQL. Only the authenticated browser detail projection reads the selected row's changes. The [viewer](../frontend/README.md#review-edits-and-deletions) compares lines on demand.
 
 ## Knowledge and decisions
 
@@ -51,6 +51,10 @@ The server describes [decision guidance](../integrations/mcp.md#use-answers-to-m
 
 ## Trust boundaries
 
-The web app trusts local access to the machine. Local HTTPS is bound to IPv4 loopback in [Compose](../../devops/local/docker/compose.yml). The [middleware](../../dotnet/DayByDay.Api.Host/Middleware/LocalAccessMiddleware.cs) validates the browser origin and CSRF on changes. Google authorization is optional until planning is needed. The optional [dedicated hostname](../integrations/cloudflare-tunnel.md#deliver-the-root-to-mcp) uses an empty Path filter. Docker forwards requests to a private listener. [MCP ingress](../../dotnet/DayByDay.Api.Host/Configuration/McpIngress.cs) maps the exact root POST on that listener to the authenticated MCP handler before routing. It also accepts `POST /api/mcp` for older clients and the exact `POST /api/mail/push` for Gmail notifications, and checks the original target before dispatch. The push route skips the MCP key and instead requires a Google-signed token. Local browser navigation never uses this mapping. There is no remote dashboard.
+The [host](../../dotnet/DayByDay.Api.Host/Program.cs) validates ingress before serving the entry page or dispatching API calls. ASP.NET Core's [fallback policy](https://learn.microsoft.com/en-us/aspnet/core/security/authorization/secure-data?view=aspnetcore-10.0#require-authenticated-users) protects new endpoints as well as OpenAPI. [Session authentication](../../dotnet/DayByDay.Api.Host/Configuration/OwnerAuthentication.cs) holds opaque session digests by authority in one process. Restarting loses all sessions and pending OAuth attempts. This avoids storing browser credentials in the database, backups or shared browser storage. Do not run multiple application replicas.
+
+[GoogleConnection](../../dotnet/DayByDay.Api.Host/Configuration/GoogleConnection.cs) separates initial consent, identity-only sign-in and owner-driven changes. One-use attempts carry the client, nonce, S256 verifier, origin, redirect and destination. Setup publishes the primary client, verified subject and grant together by renaming a staged private directory. Legacy credentials remain in place. Disconnect removes grants and retains the owner binding. See [recovery](../operations/recovery.md#recover-google-sign-in).
+
+[Compose](../../devops/local/docker/compose.yml) publishes local HTTPS on IPv4 loopback. [McpIngress](../../dotnet/DayByDay.Api.Host/Configuration/McpIngress.cs) maps only the original root POST on the connector to MCP before routing. The machine hostname continues to accept exact MCP POST targets and signed Gmail pushes. Requests for the [browser hostname](../integrations/cloudflare-tunnel.md#enable-browser-access) must arrive from the Docker connector. The [middleware](../../dotnet/DayByDay.Api.Host/Middleware/LocalAccessMiddleware.cs) enforces scoped local alternatives and checks browser origin and anti-forgery tokens. See [permissions](../backend/README.md#owner-sessions).
 
 PostgreSQL authenticates separate runtime and migration identities on a Docker socket. The data volume has no network listener. Authorization files and database fields are plaintext. Restrict host and Docker access. See the [threat model](../security/daybyday-threat-model.md), [migration rules](../backend/tools/migration-tool.md), [recovery](../operations/recovery.md) and [reference map](reference-map.md).

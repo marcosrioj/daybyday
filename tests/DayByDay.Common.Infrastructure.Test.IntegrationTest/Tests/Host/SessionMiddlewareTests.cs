@@ -37,6 +37,9 @@ public sealed class SessionMiddlewareTests
     }
 
     [Theory]
+    [InlineData("/api/session/login", "POST")]
+    [InlineData("/api/session/setup", "POST")]
+    [InlineData("/api/session/logout", "POST")]
     [InlineData("/api/session/google", "POST")]
     [InlineData("/api/session/google", "DELETE")]
     [InlineData("/api/mcp-access", "POST")]
@@ -395,6 +398,7 @@ public sealed class SessionMiddlewareTests
         context.Request.Host = new HostString(Host);
         context.Request.Method = method;
         context.Request.Path = path;
+        context.Features.Get<IHttpRequestFeature>()!.RawTarget = path;
         if (path != "/")
         {
             context.SetEndpoint(new Endpoint(_ => Task.CompletedTask, null, "test"));
@@ -410,8 +414,11 @@ public sealed class SessionMiddlewareTests
 
     private async Task Invoke(HttpContext context)
     {
-        var middleware = new LocalAccessMiddleware(_ => Task.CompletedTask, ingress);
-        await middleware.InvokeAsync(context);
+        var middleware = new LocalAccessMiddleware(
+            c => LocalAccessMiddleware.CheckBrowserWrite(c, _ => Task.CompletedTask),
+            ingress
+        );
+        await LocalAccessMiddleware.SetSecurityHeaders(context, middleware.InvokeAsync);
         Assert.Equal("no-store", context.Response.Headers.CacheControl);
         Assert.Equal("no-referrer", context.Response.Headers["Referrer-Policy"]);
     }

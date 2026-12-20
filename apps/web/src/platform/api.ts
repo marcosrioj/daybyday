@@ -229,11 +229,25 @@ async function readBackup(response: Response) {
   if (!name) throw new ApiFailure(422, "invalid_backup");
   return { name, file: await response.blob() };
 }
-export const getSession = () =>
-  request("session", { signal: AbortSignal.timeout(8000) }).then(readJson<Session>);
+export async function getSession({ signal }: { signal?: AbortSignal } = {}) {
+  const timeout = AbortSignal.timeout(8000);
+  const response = await request("session", {
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  });
+  const data = await readJson<Session>(response);
+  if (
+    !data?.csrf ||
+    typeof data.authenticated !== "boolean" ||
+    typeof data.configured !== "boolean"
+  )
+    throw new ApiFailure(503);
+  if (data.authenticated && !(Date.parse(data.expiresUtc ?? "") > Date.now()))
+    throw new ApiFailure(401);
+  return data;
+}
 export function client(
   session: Pick<Session, "csrf">,
-  onDenied: () => void,
+  onDenied: (status: number) => void,
   onActivityWarning?: () => void,
 ) {
   const lifetime = new AbortController();
@@ -248,6 +262,7 @@ export function client(
   ) {
     const joined = AbortSignal.any([lifetime.signal, options.signal ?? AbortSignal.timeout(30000)]);
     try {
+      joined.throwIfAborted();
       const response = await request(path, { ...options, signal: joined });
       if (response.headers.get("DayByDay-Activity") === "unconfirmed") onActivityWarning?.();
       const result = await read(response);
@@ -259,7 +274,7 @@ export function client(
         [401, 403].includes(error.status) &&
         !lifetime.signal.aborted
       )
-        onDenied();
+        onDenied(error.status);
       throw error;
     }
   }
@@ -305,6 +320,9 @@ export function client(
   return {
     dispose: () => lifetime.abort(),
     disposed: () => lifetime.signal.aborted,
+    login: (data: Schema["LoginRequestDto"]) => send<string>("session/login", data),
+    setupGoogle: (data: GoogleClient) => send<string>("session/setup", data),
+    logout: () => send<boolean>("session/logout", undefined, "POST"),
     connectGoogle: (data: GoogleClient) => send<string>("session/google", data),
     disconnectGoogle: () => send<boolean>("session/google", undefined, "DELETE"),
     backups: (offset: number, limit: number, signal: AbortSignal) =>

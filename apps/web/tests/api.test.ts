@@ -221,3 +221,50 @@ describe("API contracts", () => {
     expect(api.disposed()).toBe(true);
   });
 });
+
+describe("owner session", () => {
+  it("never treats connected status or a malformed session as a login", async () => {
+    for (const status of [
+      session,
+      { ...session, authenticated: true, expiresUtc: null },
+      { ...session, authenticated: true, expiresUtc: "2000-01-01T00:00:00Z" },
+    ]) {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(status)));
+      await expect(getSession()).rejects.toBeInstanceOf(ApiFailure);
+    }
+  });
+  it("keeps login, setup, and logout requests separate and refuses to fetch after disposal", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json("auth"))
+      .mockResolvedValueOnce(Response.json("auth"))
+      .mockResolvedValueOnce(Response.json(true));
+    vi.stubGlobal("fetch", fetch);
+    const api = client(session, () => {});
+    const login = { returnTo: "/#/calendar/upcoming" };
+    const first = { clientId: "synthetic", clientSecret: "sample" };
+    await api.login(login);
+    await api.setupGoogle(first);
+    await api.logout();
+    for (const [path, data] of [
+      ["login", login],
+      ["setup", first],
+      ["logout", undefined],
+    ]) {
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/session/" + path,
+        expect.objectContaining({
+          method: "POST",
+          cache: "no-store",
+          credentials: "same-origin",
+          redirect: "error",
+          body: JSON.stringify(data),
+          headers: { "Content-Type": "application/json", "X-CSRF": session.csrf },
+        }),
+      );
+    }
+    api.dispose();
+    await expect(api.mcpAccess()).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+});

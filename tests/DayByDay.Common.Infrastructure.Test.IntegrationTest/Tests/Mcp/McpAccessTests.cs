@@ -187,13 +187,15 @@ public sealed class McpAccessTests
         await McpIngress.RouteConnector(context, _ => Task.CompletedTask);
         Assert.Equal(McpAccess.Path, context.Request.Path.Value);
         Assert.Equal(target, context.Features.Get<IHttpRequestFeature>()!.RawTarget);
-        Assert.True(new McpIngress(Host).Validate(context));
-        Assert.Throws<ApiErrorException>(() => new McpIngress(null).Validate(context));
-        Assert.Throws<ApiErrorException>(() => new McpIngress("other.example.com").Validate(context));
+        Assert.True(await new McpIngress(Host).Validate(context));
+        await Assert.ThrowsAsync<ApiErrorException>(async () => await new McpIngress(null).Validate(context));
+        await Assert.ThrowsAsync<ApiErrorException>(async () =>
+            await new McpIngress("other.example.com").Validate(context)
+        );
 
         context.Connection.LocalPort = 8443;
         context.Request.Host = new HostString("localhost", 7443);
-        Assert.Throws<ApiErrorException>(() => new McpIngress(Host).Validate(context));
+        await Assert.ThrowsAsync<ApiErrorException>(async () => await new McpIngress(Host).Validate(context));
     }
 
     [Theory]
@@ -225,7 +227,7 @@ public sealed class McpAccessTests
         await McpIngress.RouteConnector(context, _ => Task.CompletedTask);
 
         Assert.Equal(path, context.Request.Path.Value);
-        Assert.Throws<ApiErrorException>(() => new McpIngress(Host).Validate(context));
+        await Assert.ThrowsAsync<ApiErrorException>(async () => await new McpIngress(Host).Validate(context));
     }
 
     [Theory]

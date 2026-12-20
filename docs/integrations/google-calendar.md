@@ -1,6 +1,6 @@
 # Connect Google Tasks and Google Calendar
 
-DayByDay opens on [local HTTPS](https://localhost:7443/) without a login. Connecting Google is optional. To read or change tasks and events, open **Settings → Google** and authorize the Gmail account selected during installation. Your records stay in Google Tasks and the primary Google Calendar.
+Use the Gmail account chosen during installation to open [DayByDay locally](https://localhost:7443/) or through the [optional browser tunnel](cloudflare-tunnel.md). A first browser setup connects Google Tasks and the primary Google Calendar. Future sign-ins use the saved Web client and request only `openid email`. You can still sign in when the integration grant has expired or you have disconnected it. Your tasks and events stay at Google.
 
 ## Configure Google Cloud
 
@@ -18,49 +18,60 @@ Use a dedicated project in the [Google Cloud console](https://console.cloud.goog
 | `https://www.googleapis.com/auth/tasks`                 | [Google Tasks](https://developers.google.com/workspace/tasks/auth) allows reading lists and creating, editing, completing, reopening and deleting tasks.              |
 | `https://www.googleapis.com/auth/calendar.events.owned` | [Google Calendar](https://developers.google.com/workspace/calendar/api/auth) allows managing events on owned calendars. DayByDay only addresses the primary calendar. |
 
-The standard sign-in also requests three optional Gmail scopes. For [Gmail features](gmail.md#allow-gmail), enable the Gmail API and add the scopes under **Data Access**. DayByDay needs both `https://www.googleapis.com/auth/gmail.send` and `https://www.googleapis.com/auth/gmail.readonly` to send and read mail. Add `https://www.googleapis.com/auth/gmail.modify` for drafts, labels, read status, stars, archive and Trash. You can decline Gmail access and still connect Tasks and Calendar. The separate [task schedule grant](#check-task-schedules) requests no Gmail permissions.
+Initial setup and ordinary integration consent also request three optional Gmail scopes. For [Gmail features](gmail.md#allow-gmail), enable the Gmail API and add the scopes under **Data Access**. DayByDay needs both `https://www.googleapis.com/auth/gmail.send` and `https://www.googleapis.com/auth/gmail.readonly` to send and read mail. Add `https://www.googleapis.com/auth/gmail.modify` for drafts, labels, read status, stars, archive and Trash. You can decline Gmail access and still connect Tasks and Calendar. The separate [task schedule grant](#check-task-schedules) requests no Gmail permissions.
 
 ## Create a web client
 
 1. In **Google Auth Platform → Clients → Create Client**, select **Web application** and give it a name such as DayByDay. See [Create OAuth credentials](https://developers.google.com/workspace/guides/create-credentials).
-2. Under **Authorized redirect URIs → Add URI**, register exactly the callback below, with no trailing slash. Leave **Authorized JavaScript origins** empty. The local server handles the exchange.
+2. Under **Authorized redirect URIs → Add URI**, register the first address exactly, without a trailing slash. For [browser access through the tunnel](cloudflare-tunnel.md), add the second address to **the same Web application client**. To update an existing client, open it under **Clients**, keep the original URI, add the second URI and save. Leave **Authorized JavaScript origins** empty. DayByDay sends the callback for the origin that started the request in both OAuth steps.
 
-   `https://localhost:7443/api/session/google/callback`
+   ```text
+   https://localhost:7443/api/session/google/callback
+   https://daybayday.marcoslima.ca/api/session/google/callback
+   ```
 
-3. Click **Create** and download the client JSON immediately. Google's [web server OAuth guide](https://developers.google.com/identity/protocols/oauth2/web-server) explains why the secret is available only at creation. Store the file privately outside the repository. If you lost the file, create a new web client with the same callback and import its JSON.
+3. For a new client, click **Create** and download the client JSON immediately. Google's [web server OAuth guide](https://developers.google.com/identity/protocols/oauth2/web-server) explains secret handling. Store the file privately outside the repository. Adding a redirect URI to an existing client requires no new JSON in DayByDay.
+
+## First use and sign-in
+
+1. Open the installed app in a trusted browser at [localhost](https://localhost:7443/) or at [the public address](https://daybayday.marcoslima.ca/) after enabling web access. The development demo uses sample data.
+2. On a fresh installation, choose the downloaded file under **Web application client JSON**. The [browser](../../apps/web/src/platform/google.ts) extracts the ID and secret. Use only your own Google Cloud client. Anyone who can reach the page can propose one, but only the installed owner can complete the attempt.
+3. Select **Sign in with Google** and choose the configured Gmail account using its primary spelling, including dots. Approve both Tasks and Calendar. Gmail is optional. Enter your Google password only at Google. Return in the same browser within five minutes.
+4. Successful setup opens **Today**. Check a task and an event to verify live access. Use disposable records for any write rehearsal. If you cancel or authorization fails, start again. Each attempt has its own state and browser cookie. Only the first successful setup publishes credentials.
+5. On later visits and after updates, select **Sign in with Google**. The app returns you to the requested page. This flow requests identity alone, skips the forced consent prompt and leaves integration grants unchanged.
+
+Google's [Testing exception](https://support.google.com/cloud/answer/15549945?hl=en) allows identity-only authorization even for accounts outside the test user list. DayByDay always checks ownership itself. For an External app in Testing, broader integration consent still requires a test user and normally expires after seven days.
+
+The [connection service](../../dotnet/DayByDay.Api.Host/Configuration/GoogleConnection.cs) binds each request to its origin, exact callback, purpose, client and browser using single-use state, S256 PKCE and a nonce. The [identity verifier](../../dotnet/DayByDay.Api.Host/Configuration/GoogleIdentity.cs) validates the [Google signature and claims](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token), including issuer, audience, expiry, subject, nonce and verified email. The server checks the verified subject against the existing owner binding, including an earlier grant during upgrade.
 
 ## Connect from Settings
 
-1. On the host computer, open [https://localhost:7443/](https://localhost:7443/) with local HTTPS trusted. Use the installed release. The development demo uses sample data.
-2. Open **Settings → Google**. Under **Web application client JSON**, select the downloaded JSON. When a client is already saved, select **Use a different Google Cloud client** only if you intend to replace it. The [browser](../../apps/web/src/platform/google.ts) extracts the client ID and secret for the local server.
-3. Select **Sign in with Google**. Choose the configured Gmail account using its primary spelling, including any dots. Review and grant both planning permissions. The Gmail permissions are optional. Enter your Google password only at Google.
-4. Finish in the same browser within five minutes. After Google redirects you to Settings, check that **Connected** displays the correct address. This status confirms a saved grant. Check a task and an event in the app to verify live access.
-5. For a write rehearsal, use disposable records in an authorized test account. Confirm each change at Google before testing deletion.
-
-The [connection service](../../dotnet/DayByDay.Api.Host/Configuration/GoogleConnection.cs) uses a single-use state, S256 PKCE, a nonce and a short-lived browser cookie. The [identity verifier](../../dotnet/DayByDay.Api.Host/Configuration/GoogleIdentity.cs) checks the [Google signature and claims](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token), including issuer, audience, expiry, subject, nonce and verified email. Only the configured account can supply the Google connection. These checks do not restrict access to the local interface.
+Open **Settings → Google** after signing in. To renew access or connect after a terminal import, use the saved client and approve the planning permissions. To replace a client, choose **Use a different Google Cloud client** and select the new file. Check both redirect URIs first if you use the public hostname. After consent you return to Settings. Check the address and connection badge. A saved grant alone cannot confirm a live provider request.
 
 ### Optional terminal setup
 
-For a new installation, the first command selects the Gmail account permitted to connect. Replace the example address with your exact Gmail address. Skip this command if DayByDay is already installed.
+For a new installation, the first command selects the Gmail account permitted to sign in. Replace the example address with your exact Gmail address. Skip this command if DayByDay is already installed.
 
 ```sh
 ./setup.sh --owner owner@gmail.com
 ```
 
-To import the client from a private terminal instead of selecting the file in Settings, run this from the project root. Substitute the path of the downloaded Web application JSON outside the repository.
+To import a Web client from a trusted host terminal, schedule a brief outage for the app and connector. Run from the project root with the correct installation selected. Substitute the path of the downloaded JSON outside the repository. Import replaces the stored client. Keep the old client privately in case you need to repeat the import to roll back.
 
 ```sh
+./daybyday down
 ./daybyday google configure --client "$HOME/Downloads/client_secret.json"
+./daybyday up
 ```
 
-The [installer](../../devops/local/docker/cli.py) checks the callback and saves the client. Reload the page, then finish authorization under **Settings → Google**. A restart is unnecessary.
+The [installer](../../devops/local/docker/cli.py) checks the local callback and any configured browser callback. Sign in at [localhost](https://localhost:7443/), then complete integration consent under **Settings → Google**. The terminal import leaves the owner binding intact. See [local recovery](../operations/recovery.md) for damaged credentials.
 
 ## Check task schedules
 
 The standard Google Tasks connection works on its own. To read scheduled occurrences and available repeat rules, configure the optional [Google Tasks MCP service](https://developers.google.com/workspace/tasks/guides/configure-mcp-server). This outbound connection is independent of the [DayByDay MCP endpoint](mcp.md). It requires no tunnel or DayByDay access key.
 
 1. Connect Tasks and Calendar first. Enable the **Google Tasks MCP API** (`tasksmcp.googleapis.com`) in Google Cloud. Under **Data Access**, add `https://www.googleapis.com/auth/tasks.readonly` alongside the identity and email scopes.
-2. Create a separate OAuth **Web application** client. Select **Use this client for an AI-powered agent**. Register the same redirect URI, `https://localhost:7443/api/session/google/callback`. Keep the original client for standard Tasks and Calendar access.
+2. Create a separate OAuth **Web application** client. Select **Use this client for an AI-powered agent**. Register `https://localhost:7443/api/session/google/callback`. To start schedule consent through the tunnel, also register `https://daybayday.marcoslima.ca/api/session/google/callback` on this separate client. Keep the original client for standard Tasks and Calendar access.
 3. In **Settings → Google → Task schedules and repeats**, select the second file under **Task schedules client JSON**. Sign in with the same Google account. The host checks the verified subject against the original connection and rejects a reused client or broader scope.
 4. Choose **Check schedules** in **Today → Future tasks** or **Tasks**. Set the first date and a window of 1, 7, 30 or 62 days. **Today** selects only the current day. The search filters these results across lists, including completed tasks.
 
@@ -68,9 +79,15 @@ The [schedule reader](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/Go
 
 ## Disconnect and protect credentials
 
-Choose **Settings → Google → Disconnect Google** and confirm. This removes both local refresh grants, including optional schedule and Gmail access. Stop [Gmail notifications](gmail.md#receive-new-email) first. The client configuration remains available for reconnection. Existing Google tasks and events stay at Google. [MCP clients](mcp.md) lose Google access for subsequent requests. Closing a tab leaves the provider connected.
+Choose **Settings → Google → Disconnect Google** and confirm. This removes both local refresh grants, including optional schedule and Gmail access. Stop [Gmail notifications](gmail.md#receive-new-email) first. The client configuration remains available for reconnection. Existing Google tasks and events stay at Google. [MCP clients](mcp.md) lose Google access for subsequent requests. Closing a tab or choosing **Sign out** leaves the provider connected. Signing out ends only the current browser session at that origin.
 
-The host stores the permitted address in `DAY_HOME/app/owner-email`. The [grant store](../../dotnet/DayByDay.Api.Host/Configuration/GoogleGrantStore.cs) uses `DAY_HOME/google/google-client.json` for the client and `DAY_HOME/google/google-refresh.json` for the refresh token and account identifiers. Docker mounts this private folder at `/run/google`. Optional schedule access uses separate `google-occurrences-client.json` and `google-occurrences-refresh.json` files in that folder. The refresh grant records its granted scopes, and `gmail.json` holds mail settings without message content. **All credential files contain plaintext secrets.** Keep their permissions at `0600` and the directory at `0700`. Use disk encryption, keep the files out of cloud sync and never share a client JSON, callback URL, authorization code or token.
+The installation sets the permitted address in `DAY_HOME/app/owner-email`. Docker mounts `DAY_HOME/google` privately at `/run/google`. The [grant store](../../dotnet/DayByDay.Api.Host/Configuration/GoogleGrantStore.cs) uses these files outside database and Settings backups.
+
+- A fresh browser setup publishes `google-client.json`, `google-refresh.json` and `google-owner.json` together under `DAY_HOME/google/primary` by renaming a private staging directory. Unverified proposals stay in server memory.
+- Earlier installations and first terminal imports use the same filenames directly under `DAY_HOME/google`. A successful sign-in pins the owner subject in `google-owner.json` after checking any existing grant. Disconnect retains this binding and the client. The host also tries to write a `.configured` marker in `DAY_HOME/google` after setup. The installer ensures the marker exists on import or startup with existing credentials. Never delete these files to restart setup.
+- Optional schedule access uses `google-occurrences-client.json` and `google-occurrences-refresh.json` under `DAY_HOME/google`. The primary refresh grant records its scopes. `gmail.json` holds mail settings and progress.
+
+**Credential files contain plaintext secrets.** Keep their permissions at `0600` and directories at `0700`. Use disk encryption, keep files out of cloud sync and never share client JSON, callback URLs, authorization codes or tokens.
 
 To revoke access at Google, remove DayByDay from [Google Account connections](https://myaccount.google.com/connections). On suspected exposure, follow the [security guide](../security/README.md).
 
@@ -139,9 +156,9 @@ Google Calendar has no native DayByDay completion status. The marker belongs to 
 
 ## Troubleshooting
 
-- **Invalid client file.** Confirm the JSON came from a Web application client with the registered local callback. A separate desktop client cannot configure the web connection.
-- **`redirect_uri_mismatch`.** Check the exact protocol, hostname, port and path registered for this client. A root URL, tunnel hostname, Vite port, Docker address or additional trailing slash will fail.
-- **Google could not connect.** Check the permitted Gmail address, test-user list, enabled APIs, requested permissions, client secret and system clock. Start again in one tab. A new authorization attempt replaces the previous one.
+- **Invalid client file.** Confirm the JSON came from a Web application client with all required callbacks. A separate desktop client cannot configure the web connection.
+- **`redirect_uri_mismatch`.** Check the exact protocol, hostname, port and path registered for this client. A root URL, Vite port, Docker address or additional trailing slash will fail.
+- **Google could not connect.** Check the permitted Gmail address, test-user list, enabled APIs, requested permissions, client secret and system clock. Retry in the same browser. If another setup already succeeded, reload and use the saved client. For a damaged client follow [local recovery](../operations/recovery.md).
 - **Tasks or events stop loading.** Reauthorize from Settings. With an External project in Testing, [these refresh tokens expire after seven days](https://developers.google.com/identity/protocols/oauth2#expiration). Verify outbound HTTPS connectivity and the private file permissions if the issue persists.
 
 ## Optional read-only CLI diagnostics

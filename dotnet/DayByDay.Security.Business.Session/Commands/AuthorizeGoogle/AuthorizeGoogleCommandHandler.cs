@@ -9,6 +9,8 @@ public sealed class AuthorizeGoogleCommandHandler(IGoogleConnection google)
     public Task<string> Handle(AuthorizeGoogleCommand command, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        return Task.FromResult(google.Begin(command.Client, command.Browser));
+        return Task.FromResult(
+            google.Begin(command.Client, command.Browser, command.Origin, command.Purpose, command.ReturnTo)
+        );
     }
 }

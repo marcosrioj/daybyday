@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message;
@@ -7,46 +8,64 @@ using Microsoft.AspNetCore.Http.Features;
 namespace DayByDay.Api.Host.Configuration;
 
 // Only the connector network uses this listener. Docker never publishes its port.
-public sealed class McpIngress(string? hostname)
+public sealed class McpIngress(
+    string? hostname,
+    string? webHostname = null,
+    bool docker = false,
+    int? port = null
+)
 {
     public string? Hostname => hostname;
+    public string? WebHostname => webHostname;
 
     public static McpIngress Configure(WebApplicationBuilder builder)
     {
         var host = builder.Configuration["DAY_MCP_HOSTNAME"];
-        if (string.IsNullOrEmpty(host))
+        var web = builder.Configuration["DAY_WEB_HOSTNAME"];
+        if (string.IsNullOrEmpty(host) && string.IsNullOrEmpty(web))
         {
             return new McpIngress(null);
         }
-
-        if (Uri.CheckHostName(host) != UriHostNameType.Dns || !host.Contains('.') || host.EndsWith('.'))
+        if (!ValidHostname(host) || !string.IsNullOrEmpty(web) && !ValidHostname(web))
         {
-            throw new InvalidOperationException("Use a fully qualified MCP hostname.");
+            throw new InvalidOperationException("Use fully qualified tunnel hostnames.");
         }
-
         var local = builder.Configuration["urls"];
-        // Native tests bind both listeners to loopback. Containers use a private bridge.
         var address = local switch
         {
             "https://+:8443" => "+",
             "https://127.0.0.1:7443" => "127.0.0.1",
             _ => throw new InvalidOperationException("Unexpected local HTTPS binding for MCP."),
         };
-        // Some existing Docker routes still target the previous web port. Bind exactly
-        // one origin and restrict both choices to MCP and authenticated Gmail pushes.
         var port = builder.Configuration["DAY_MCP_PORT"] ?? "8081";
         if (port is not ("8081" or "8082"))
         {
             throw new InvalidOperationException("Unsupported private MCP port.");
         }
         builder.WebHost.UseUrls(local, $"http://{address}:{port}");
-        return new McpIngress(host);
+        return new McpIngress(
+            host!.ToLowerInvariant(),
+            string.IsNullOrEmpty(web) ? null : web.ToLowerInvariant(),
+            address == "+",
+            int.Parse(port)
+        );
     }
+
+    private static bool ValidHostname(string? value) =>
+        value is { Length: <= 253 }
+        && value.Contains('.')
+        && Uri.CheckHostName(value) == UriHostNameType.Dns
+        && value
+            .Split('.')
+            .All(part =>
+                part.Length is > 0 and <= 63
+                && part[0] != '-'
+                && part[^1] != '-'
+                && part.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')
+            );
 
     public static bool IsConnector(HttpContext context) => context.Connection.LocalPort is 8081 or 8082;
 
-    // The dedicated tunnel forwards the public hostname with an empty Path filter.
-    // Translate only the exact root POST on the private listener before ASP.NET picks a route.
     public static Task RouteConnector(HttpContext context, RequestDelegate next)
     {
         var request = context.Request;
@@ -62,49 +81,105 @@ public sealed class McpIngress(string? hostname)
         return next(context);
     }
 
-    public bool Validate(HttpContext context)
+    internal bool MachineTarget(HttpContext context)
+    {
+        var request = context.Request;
+        var raw = context.Features.Get<IHttpRequestFeature>()?.RawTarget;
+        return hostname != null
+            && request.Method == "POST"
+            && !request.QueryString.HasValue
+            && string.Equals(request.Host.Value, hostname, StringComparison.OrdinalIgnoreCase)
+            && (
+                raw is "/" or McpAccess.Path && request.Path.Value == McpAccess.Path
+                || raw == MailPush.Path && request.Path.Value == MailPush.Path
+            );
+    }
+
+    // Return true only for validated machine traffic. Web requests use the same checks
+    // as localhost after the trusted connector has supplied the HTTPS boundary.
+    public async ValueTask<bool> Validate(HttpContext context)
     {
         var request = context.Request;
         var headers = request.Headers;
         if (!IsConnector(context))
         {
-            // A misrouted tunnel must not turn the local UI into a public origin.
             if (
-                headers.ContainsKey("Forwarded")
-                || headers.Keys.Any(key => key.StartsWith("CF-", StringComparison.OrdinalIgnoreCase))
-                || headers.Keys.Any(key => key.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase))
+                !request.IsHttps
+                || request.Host.Value != "localhost:7443"
+                || headers.ContainsKey("Forwarded")
+                || headers.Keys.Any(key =>
+                    key.StartsWith("CF-", StringComparison.OrdinalIgnoreCase)
+                    || key.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase)
+                )
             )
             {
-                throw new ApiErrorException("invalid_origin", 403);
+                throw InvalidOrigin();
             }
-
             return false;
         }
 
-        // Check the original target before any static files, session exemptions or routing fallbacks.
-        // Only MCP and the Gmail Pub/Sub push target are public. Each has exactly one raw form.
-        var origin = headers.Origin.ToString();
-        var raw = context.Features.Get<IHttpRequestFeature>()?.RawTarget;
         if (
-            hostname == null
-            || request.Method != "POST"
-            || !(
-                raw is "/" or McpAccess.Path && request.Path == McpAccess.Path
-                || raw == MailPush.Path && request.Path == MailPush.Path
-            )
-            || request.QueryString.HasValue
-            || context.GetEndpoint() == null
-            || !string.Equals(request.Host.Value, hostname, StringComparison.OrdinalIgnoreCase)
+            port != null && port != context.Connection.LocalPort
             || headers["X-Forwarded-Proto"].ToString() != "https"
             || !IPAddress.TryParse(headers["CF-Connecting-IP"].ToString(), out _)
-            || headers.ContainsKey("Cookie")
-            || headers["Sec-Fetch-Site"] == "cross-site"
-            || (origin.Length != 0 && origin != $"https://{hostname}")
         )
         {
-            throw new ApiErrorException("invalid_origin", 403);
+            throw InvalidOrigin();
+        }
+        if (MachineTarget(context))
+        {
+            var origin = headers.Origin.ToString();
+            if (
+                context.GetEndpoint() == null
+                || headers.ContainsKey("Cookie")
+                || headers["Sec-Fetch-Site"] == "cross-site"
+                || origin.Length != 0 && origin != $"https://{hostname}"
+            )
+            {
+                throw InvalidOrigin();
+            }
+            return true;
         }
 
-        return true;
+        if (
+            webHostname == null
+            || !string.Equals(request.Host.Value, webHostname, StringComparison.OrdinalIgnoreCase)
+            || headers.ContainsKey("Forwarded")
+            || headers.ContainsKey("X-Forwarded-Host")
+            || headers.ContainsKey("Authorization")
+            || request.Path.StartsWithSegments(McpAccess.Path)
+            || request.Path.StartsWithSegments(MailPush.Path)
+            || !await TrustedConnector(context)
+        )
+        {
+            throw InvalidOrigin();
+        }
+        request.Host = new HostString(webHostname);
+        request.Scheme = "https";
+        return false;
     }
+
+    private async ValueTask<bool> TrustedConnector(HttpContext context)
+    {
+        if (context.Connection.RemoteIpAddress is not { } peer)
+        {
+            return false;
+        }
+        if (!docker)
+        {
+            return IPAddress.IsLoopback(peer);
+        }
+        try
+        {
+            // Resolve the Compose service on the private bridge. Its IP may change on restart.
+            var addresses = await Dns.GetHostAddressesAsync("tunnel", context.RequestAborted);
+            return addresses.Any(ip => ip.MapToIPv6().Equals(peer.MapToIPv6()));
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
+    }
+
+    private static ApiErrorException InvalidOrigin() => new("invalid_origin", 403);
 }

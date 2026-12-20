@@ -14,6 +14,7 @@ import {
   type OpenAiProvider,
 } from "../../platform/openai";
 import { useLocale } from "../../providers/preferences";
+import { localOrigin, onHost } from "../../shared/constants/app";
 import { useSession, useWrite } from "../../providers/session";
 import { useRoute } from "../../shared/lib/route";
 import type { OpenAiModel, OpenAiStatus } from "../../shared/types/contracts";
@@ -163,6 +164,7 @@ function ModelSection({ provider, status }: { provider: OpenAiProvider; status: 
 }
 
 function ChatGptPanel({ status }: { status: OpenAiStatus }) {
+  const local = onHost();
   const { api } = useSession();
   const { intl } = useLocale();
   const queries = useQueryClient();
@@ -173,7 +175,7 @@ function ChatGptPanel({ status }: { status: OpenAiStatus }) {
     !import.meta.env.DEV && plan.connected && path.length === 2 && path[1] === "disconnect";
   const close = () => navigate(["openai"], true);
   function connect() {
-    if (import.meta.env.DEV) return;
+    if (import.meta.env.DEV || !local) return;
     void write(
       async () => chatGptSignInUrl(await api.connectChatGpt()),
       (url) => {
@@ -231,10 +233,12 @@ function ChatGptPanel({ status }: { status: OpenAiStatus }) {
         ) : (
           <>
             <div className="actions">
-              <button className="primary" disabled={busy} onClick={connect}>
-                <Bot />
-                {plan.connected ? "Sign in again" : "Sign in with ChatGPT"}
-              </button>
+              {local && (
+                <button className="primary" disabled={busy} onClick={connect}>
+                  <Bot />
+                  {plan.connected ? "Sign in again" : "Sign in with ChatGPT"}
+                </button>
+              )}
               {plan.connected && (
                 <button
                   className="danger"
@@ -247,8 +251,8 @@ function ChatGptPanel({ status }: { status: OpenAiStatus }) {
               )}
             </div>
             <ContextHint>
-              Sign in from a browser on the host computer. ChatGPT returns to {chatGptCallback},
-              then to this page.
+              To sign in, open {localOrigin}/ on the host computer and choose Settings → OpenAI.
+              ChatGPT returns to {chatGptCallback} on that computer.
             </ContextHint>
           </>
         )}

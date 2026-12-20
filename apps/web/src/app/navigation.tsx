@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { useSession } from "../providers/session";
-import { pages, type Page } from "../shared/constants/app";
+import { pages, type Page, onHost } from "../shared/constants/app";
 import { IconButton, Mark } from "../shared/ui/controls";
 import { ShellMenu, UserMenu, Notifications, type Tools } from "./workspace-tools";
 
@@ -117,7 +117,7 @@ function Sidebar({ page, compact, go, toggle, settings, close }: Props & { close
               <span className="workspace-identity">
                 <span className="nav-label">Workspace</span>
                 <strong>Personal</strong>
-                <small>This computer</small>
+                <small>{!onHost() ? "Host computer" : "This computer"}</small>
               </span>
               <ChevronsUpDown />
             </>

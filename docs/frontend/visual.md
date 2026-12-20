@@ -4,7 +4,7 @@ The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production b
 
 | Scenario          | What the browser tests exercise                                                                                                                                                                                                                   |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Local entry       | Opens Today immediately. Disconnected users can reach Questions, Tags, Settings, Activity and MCP controls.                                                                                                                                       |
+| Owner entry       | Shows only setup or sign-in until the owner is authenticated. Signed-in owners can use Questions, Tags, Settings, Activity and MCP controls with the Google grant disconnected.                                                                   |
 | Google            | Web application client file validation, same-tab connection through a simulated Google page, callback status handling and confirmed disconnection.                                                                                                |
 | MCP               | Local and remote endpoint display, default scopes, confirmation, one-time copy fallback, key rotation and revocation.                                                                                                                             |
 | Backups           | Create, download, choose a file, upload, reject invalid files, paginate and review the restore confirmation. Check keyboard cancellation, the required confirmation text and the safety copy after restoration.                                   |
@@ -14,6 +14,8 @@ The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production b
 | Questions         | Tag suggestions and counts in search, browsing and editing, pasted lists, keyboard selection, phone layouts, unavailable suggestions, concurrent MCP changes and opt-in permissions with Google disconnected.                                     |
 | Activity          | Combined filters, changed lines, deletion on a narrow screen, keyboard return, pagination, linked details, preserving a rejected draft and displaying markup as plain text.                                                                       |
 | Appearance        | System, Light and Dark choices. An explicit choice survives reload. System removes the override. The [component tests](../../apps/web/tests/web.test.tsx) check 12 text and background combinations in both themes.                               |
+
+The [sign-in scenarios](../../apps/web/tests/sign-in.spec.ts) intercept requests to both HTTPS addresses and Google. They check first use, a rejected owner and retry, opening a bookmarked page, access before authentication, same-origin sign-out across tabs, HTTP 401, expiry, damaged credentials and ChatGPT setup guidance on the remote page. These are browser simulations.
 
 The [question and tag scenarios](../../apps/web/tests/knowledge-records.spec.ts) follow links between records and Activity. They check returning to filtered lists, editing from a row or details, a duplicate name and a phone confirmation that shows the number of questions that will keep their answers.
 
@@ -35,9 +37,13 @@ The [action scenarios](../../apps/web/tests/record-actions.spec.ts) cover select
 
 ## Chromium captures
 
+![First-use client form at the simulated public address on a phone](setup-mobile.png)
+
+![Sign-in with an existing client](sign-in.png)
+
 ![Google connection in Settings](google.png)
 
-![Today before connecting Google on a 360 pixel screen](start-mobile.png)
+![Today after signing in with Google integrations disconnected on a 360 pixel screen](start-mobile.png)
 
 ![First-use guidance for an empty Google Tasks list](welcome.png)
 

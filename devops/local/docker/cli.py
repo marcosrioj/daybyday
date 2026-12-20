@@ -24,6 +24,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 HOME = Path(os.getenv("DAY_HOME", Path.home() / ".local/share/daybyday"))
+DEFAULT_WEB_HOSTNAME = "daybayday.marcoslima.ca"
 
 
 def check(condition, message):
@@ -350,6 +351,15 @@ def configured_tunnel(home):
     return hostname
 
 
+def configured_web(home) -> str | None:
+    """Only guided setup may choose a default for an installation with no saved preference."""
+    path = home / "tunnel-web-hostname"
+    if not path.exists() and not path.is_symlink():
+        return None
+    value = read(path).decode("ascii")
+    return "" if value == "disabled" else tunnel_hostname(value)
+
+
 def mcp_challenge(hostname):
     client = http.client.HTTPSConnection(hostname, timeout=10, context=ssl.create_default_context())
     try:
@@ -462,10 +472,29 @@ def show_tunnel_routes(hostname):
     print("In the Cloudflare route, leave Path empty. MCP accepts POST / and POST /api/mcp.")
     print("Manage the MCP Bearer key and permissions in local Settings.")
     print("Gmail notifications use POST /api/mail/push with a Google-signed token.")
+    web = configured_web(HOME)
+    if web:
+        print(f"Saved browser route: https://{web}/ via http://app:{tunnel_port(HOME)}")
+    else:
+        print("Saved browser route: disabled. Local sign-in remains available.")
 
 
 def tunnel(args):
     marker, credential = HOME / "tunnel-hostname", HOME / "tunnel-token"
+    web = HOME / "tunnel-web-hostname"
+    if args.action == "web":
+        if args.disable:
+            replace_private(web, "disabled")
+            print("Browser access will stay local across updates. MCP and Gmail are unchanged.")
+        else:
+            hostname = configured_tunnel(HOME)
+            check(hostname, "Configure the Docker tunnel first.")
+            replace_private(web, tunnel_hostname(args.hostname))
+            show_tunnel_routes(hostname)
+        print(
+            "This takes effect only after an app restart. See docs/integrations/cloudflare-tunnel.md."
+        )
+        return
     if args.action == "origin":
         hostname = configured_tunnel(HOME)
         check(hostname, "Configure the Docker tunnel first.")
@@ -487,6 +516,7 @@ def tunnel(args):
         compose("rm", "--stop", "--force", "tunnel", include_tunnel=True)
         marker.unlink(missing_ok=True)
         credential.unlink(missing_ok=True)
+        web.unlink(missing_ok=True)
         (HOME / "tunnel-port").unlink(missing_ok=True)
         print(
             "Docker tunnel disabled and local token removed. Run ./daybyday down and ./daybyday up "
@@ -551,7 +581,14 @@ def add_tunnel_commands(command):
     command(
         "origin", "Match an existing Docker tunnel to its private MCP port.", group=actions
     ).add_argument("--port", choices=["8081", "8082"], required=True)
-    command("status", "Show the MCP address and Docker connector state.", group=actions)
+    web = command(
+        "web",
+        "Set the browser hostname for the next app start. Keep the MCP and Gmail routes.",
+        group=actions,
+    ).add_mutually_exclusive_group(required=True)
+    web.add_argument("--hostname", help="Public DNS name for browser sign-in.")
+    web.add_argument("--disable", action="store_true", help="Disable remote browser access alone.")
+    command("status", "Show saved routes and Docker connector state.", group=actions)
     probe = command("check", "Test POST / on the public MCP hostname without a key.", group=actions)
     probe.add_argument(
         "--public-dns",
@@ -573,6 +610,7 @@ def settings(home, project):
         DAY_UID=str(os.getuid()),
         DAY_GID=str(os.getgid()),
         DAY_MCP_HOSTNAME="",
+        DAY_WEB_HOSTNAME="",
         DAY_MCP_PORT="8081",
     )
     os.environ.pop("COMPOSE_PROFILES", None)
@@ -665,7 +703,31 @@ def create_installation(home, owner, previous=None):
     )
 
 
+def mark_google_configured(folder):
+    # A deleted client must never re-enable first use on an upgraded installation.
+    marker = folder / ".configured"
+    if not marker.exists():
+        write(marker, "true")
+
+
+def prepare_google(home):
+    folder = home / "google"
+    if folder.exists():
+        validate(folder)
+        previous = {
+            "primary",
+            "google-client.json",
+            "google-refresh.json",
+            "google-owner.json",
+            "google-occurrences-client.json",
+            "google-occurrences-refresh.json",
+        }
+        if any(item.name in previous for item in folder.iterdir()):
+            mark_google_configured(folder)
+
+
 def configure_google(path):
+    check("app" not in running_services(), "Run ./daybyday down before importing a Web client.")
     check(
         path.is_file()
         and not path.is_symlink()
@@ -685,17 +747,30 @@ def configure_google(path):
         and re.fullmatch(r"[!-~]{1,512}", secret),
         "Invalid Google Web application credentials.",
     )
-    callback = "https://localhost:7443/api/session/google/callback"
-    check(
-        isinstance(client.get("redirect_uris"), list) and callback in client["redirect_uris"],
-        f"Register {callback} and download the client again.",
-    )
-    validate(HOME / "google")
+    for authority in ("localhost:7443", configured_web(HOME)):
+        if authority:
+            callback = f"https://{authority}/api/session/google/callback"
+            check(
+                isinstance(client.get("redirect_uris"), list)
+                and callback in client["redirect_uris"],
+                f"Register {callback} and download the client again.",
+            )
+    folder = HOME / "google"
+    validate(folder)
+    # Browser setup publishes a directory in one rename. Legacy clients stay in place.
+    primary = folder / "primary"
+    if primary.exists() or primary.is_symlink():
+        validate(primary)
+    else:
+        primary = folder
     replace_private(
-        HOME / "google/google-client.json",
+        primary / "google-client.json",
         json.dumps({"web": {"client_id": identifier, "client_secret": secret}}),
     )
-    print("Google Web client saved. Connect Google in Settings at https://localhost:7443/.")
+    mark_google_configured(folder)
+    print(
+        "Google Web client saved. Run ./daybyday up, sign in locally and check Settings → Google."
+    )
 
 
 def wait_for_tls(home):
@@ -708,12 +783,16 @@ def wait_for_tls(home):
             if response.status == 200:
                 session = json.loads(response.read(4096))
                 if (
-                    type(session.get("connected")) is bool
+                    session.get("authenticated") is False
                     and type(session.get("configured")) is bool
+                    and isinstance(session.get("csrf"), str)
+                    and re.fullmatch("[a-fA-F0-9]{64}", session["csrf"])
                 ):
                     print("Local HTTPS ready at https://localhost:7443/")
                     if not session["configured"]:
-                        print("Open Settings to connect Google and manage MCP access.")
+                        print(
+                            "Choose the Google Web client JSON and sign in as the installation owner."
+                        )
                     return
         except ssl.SSLCertVerificationError:
             raise SystemExit("Verify the local certificate and port 7443.") from None
@@ -769,11 +848,14 @@ def check_mounts(home):
 
 def up():
     hostname = configured_tunnel(HOME)
+    web = configured_web(HOME) if hostname else None
     prepare_backups(HOME)
     prepare_openai(HOME)
     migrate()
     check_mounts(HOME)
+    prepare_google(HOME)
     os.environ["DAY_MCP_HOSTNAME"] = hostname
+    os.environ["DAY_WEB_HOSTNAME"] = web or ""
     os.environ["DAY_MCP_PORT"] = tunnel_port(HOME)
     compose("up", "-d", "--no-build", "app", include_tunnel=bool(hostname))
     wait_for_tls(HOME)
@@ -818,6 +900,19 @@ def guided_start(args):
     selected = None
     if not existing or args.recreate:
         selected = owner_address(args.owner or input("Only permitted Gmail address > "))
+    hostname = configured_tunnel(HOME) if existing else ""
+    saved_web = configured_web(HOME) if existing else None
+    web = "" if args.no_web else saved_web
+    if hostname or args.cloudflare:
+        if web is None:
+            web = DEFAULT_WEB_HOSTNAME
+        if web:
+            print(f"Browser access through the tunnel will use https://{web}/.")
+            print(
+                "Check the Google redirect and Cloudflare route. Use --no-web for local sign-in only."
+            )
+        else:
+            print("Browser access will stay local. MCP and Gmail can still use the tunnel.")
     if existing and args.recreate:
         archive = HOME.with_name(HOME.name + ".previous-" + previous["project"])
         check(not archive.exists() and not archive.is_symlink(), "An archive already exists.")
@@ -832,24 +927,27 @@ def guided_start(args):
         )
     elif existing and not confirm("Publish this release and restart the running services?"):
         return
-    hostname = configured_tunnel(HOME) if existing else ""
     connector = None
     if hostname:
         print("Reusing the saved Docker tunnel.")
     elif args.cloudflare:
-        connector = (tunnel_hostname(input("Public hostname > ").strip()), read_tunnel_token())
+        connector = (tunnel_hostname(input("Public MCP hostname > ").strip()), read_tunnel_token())
     # Finish staging and publication before stopping a running installation.
     HOME.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with tempfile.TemporaryDirectory(dir=HOME.parent) as staging:
         ready = Path(staging) / "new"
         if selected:
             create_installation(ready, selected, HOME if existing else None)
+            if web is not None:
+                write(ready / "tunnel-web-hostname", web or "disabled")
         else:
             prepare_backups(HOME)
         build()
         if existing:
             check(
-                load() == previous and configured_tunnel(HOME) == hostname,
+                load() == previous
+                and configured_tunnel(HOME) == hostname
+                and configured_web(HOME) == saved_web,
                 "Installation changed. Retry.",
             )
             check(
@@ -867,6 +965,12 @@ def guided_start(args):
                 not HOME.exists() or not any(HOME.iterdir()), "Choose an empty installation folder."
             )
             ready.rename(HOME)
+        elif web != saved_web:
+            # Never overwrite a choice made while setup was building the images.
+            if saved_web is None:
+                write(HOME / "tunnel-web-hostname", web or "disabled")
+            else:
+                replace_private(HOME / "tunnel-web-hostname", "disabled")
         if connector:
             save_tunnel(*connector)
     load()
@@ -965,9 +1069,16 @@ def command_parser():
         return group.add_parser(name, help=summary, description=summary)
 
     start = command("start", "Install or update using Docker Compose.")
-    start.add_argument("--owner", help="Gmail account permitted for Google Tasks and Calendar.")
+    start.add_argument(
+        "--owner", help="Only Gmail account permitted to sign in and connect Google."
+    )
     start.add_argument(
         "--cloudflare", action="store_true", help="Connect an existing named tunnel in Docker."
+    )
+    start.add_argument(
+        "--no-web",
+        action="store_true",
+        help=f"Keep browser access local. With a connector it defaults to {DEFAULT_WEB_HOSTNAME}.",
     )
     start.add_argument(
         "--recreate", action="store_true", help="Archive the previous setup and use a new database."
@@ -987,7 +1098,7 @@ def command_parser():
     restore_command.add_argument("--dump", type=Path, required=True)
     restore_command.add_argument("--owner", required=True)
     add_tunnel_commands(command)
-    google = command("google", "Set up the Google Tasks and Calendar connection.").add_subparsers(
+    google = command("google", "Manage the Google sign-in and integration client.").add_subparsers(
         dest="action", required=True
     )
     command(
@@ -1021,11 +1132,11 @@ def main():
             return
     conf = load()
     require_current(conf)
-    if cmd == "google":
-        return configure_google(args.client)
     if cmd == "renew":
         return renew_certificate()
     local_docker()
+    if cmd == "google":
+        return configure_google(args.client)
     if cmd == "tunnel":
         return tunnel(args)
     if cmd == "status":

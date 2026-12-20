@@ -42,7 +42,8 @@ public sealed class OpenApiTests
         Assert.Contains("/api/session", document.Paths.Keys);
         Assert.Contains("/api/session/google", document.Paths.Keys);
         Assert.Contains(SessionCookies.Callback, document.Paths.Keys);
-        Assert.DoesNotContain("/api/session/logout", document.Paths.Keys);
+        Assert.Contains("/api/session/login", document.Paths.Keys);
+        Assert.Contains("/api/session/logout", document.Paths.Keys);
         Assert.DoesNotContain(document.Paths.Keys, path =>
             path.StartsWith("/api/automation", StringComparison.Ordinal)
         );
@@ -59,7 +60,7 @@ public sealed class OpenApiTests
         Assert.Contains("/api/planning/google-tasks/{id}/complete-day", document.Paths.Keys);
         Assert.Contains("/api/planning/calendar", document.Paths.Keys);
         Assert.DoesNotContain("/api/session/unlock", document.Paths.Keys);
-        Assert.DoesNotContain("/api/session/setup", document.Paths.Keys);
+        Assert.Contains("/api/session/setup", document.Paths.Keys);
         Assert.DoesNotContain("/api/planning/google/connect", document.Paths.Keys);
         document.Servers = [new OpenApiServer { Url = "https://localhost:7443" }];
         var json = await document.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_2);

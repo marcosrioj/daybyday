@@ -114,6 +114,8 @@ export function createDemo(today: string) {
   const calendar = demoCalendar(today, activity.record);
   const questions = demoQuestions(today, activity.recordChange);
   const session: Session = {
+    authenticated: true,
+    expiresUtc: new Date(Date.now() + 86_400_000).toISOString(),
     connected: true,
     configured: true,
     occurrencesConnected: true,

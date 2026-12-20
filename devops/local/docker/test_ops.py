@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -49,6 +50,7 @@ class InfrastructureTests(unittest.TestCase):
         self.assertNotIn("DOCKER_CONTEXT", os.environ)
 
     def test_connector_has_only_its_token_and_isolated_networks(self):
+        os.environ["DAY_WEB_HOSTNAME"] = "untrusted.example.com"
         cli.settings(self.base, "daybyday-" + "1" * 16)
         os.environ["DAY_MCP_HOSTNAME"] = "mcp.example.com"
         graph = json.loads(
@@ -56,6 +58,7 @@ class InfrastructureTests(unittest.TestCase):
         )
         app, connector = graph["services"]["app"], graph["services"]["tunnel"]
         self.assertEqual(app["environment"]["DAY_MCP_HOSTNAME"], "mcp.example.com")
+        self.assertEqual(app["environment"]["DAY_WEB_HOSTNAME"], "")
         self.assertEqual(app["environment"]["ASPNETCORE_URLS"], "https://+:8443")
         self.assertEqual(
             {(port["target"], port["host_ip"], port["published"]) for port in app["ports"]},
@@ -80,6 +83,165 @@ class InfrastructureTests(unittest.TestCase):
         self.assertEqual(connector["command"][-3:], ["run", "--token-file", token["target"]])
         self.assertEqual(connector["healthcheck"]["test"][-2:], ["127.0.0.1:20241", "ready"])
         self.assertEqual(graph["services"]["postgres"]["network_mode"], "none")
+
+    def test_browser_tunnel_preserves_machine_host_port_and_token(self):
+        cli.settings(self.base, "daybyday-" + "1" * 16)
+        parser = cli.command_parser()
+        with (
+            patch.object(cli, "HOME", self.base),
+            patch("builtins.print") as output,
+            patch.object(cli, "migrate"),
+            patch.object(cli, "check_mounts"),
+            patch.object(cli, "wait_for_tls"),
+        ):
+            enable = parser.parse_args(["tunnel", "web", "--hostname", "WEB.example.com"])
+            disable = parser.parse_args(["tunnel", "web", "--disable"])
+            with self.assertRaisesRegex(SystemExit, "Configure the Docker tunnel"):
+                cli.tunnel(enable)
+            token = synthetic_tunnel_token()
+            cli.save_tunnel("mcp.example.com", token)
+            cli.replace_private(self.base / "tunnel-port", "8082")
+            for target in ("", "web.example.com", "mcp.example.com", ""):
+                if target:
+                    enable.hostname = target.upper()
+                    cli.tunnel(enable)
+                    self.assertEqual(cli.read(self.base / "tunnel-web-hostname").decode(), target)
+                    self.assertIn(f"https://{target}/", str(output.call_args_list))
+                else:
+                    cli.tunnel(disable)
+                with patch.object(cli, "compose"):
+                    cli.up()
+                graph = json.loads(
+                    cli.compose("config", "--format", "json", include_tunnel=True, capture=True)
+                )
+                app = graph["services"]["app"]
+                self.assertEqual(app["environment"]["DAY_WEB_HOSTNAME"], target)
+                self.assertEqual(app["environment"]["DAY_MCP_HOSTNAME"], "mcp.example.com")
+                self.assertEqual(app["environment"]["DAY_MCP_PORT"], "8082")
+                self.assertEqual({port["target"] for port in app["ports"]}, {1456, 8443})
+                self.assertEqual(cli.read(self.base / "tunnel-token").decode(), token)
+                self.assertNotIn(token, str(output.call_args_list))
+            enable.hostname = "https://localhost:7443/"
+            with self.assertRaises(SystemExit):
+                cli.tunnel(enable)
+            self.assertEqual(cli.configured_web(self.base), "")
+            cli.replace_private(self.base / "tunnel-web-hostname", "other.example.com:80")
+            with self.assertRaises(SystemExit):
+                cli.up()
+            cli.tunnel(disable)
+            self.assertEqual(cli.configured_web(self.base), "")
+
+    @contextmanager
+    def guided_setup(self):
+        # Run the real installer decisions and app environment setup without touching Docker.
+        with (
+            patch.object(cli, "HOME", self.base / "install"),
+            patch.object(cli, "prepare_docker"),
+            patch.object(cli, "database_volume_exists", return_value=True),
+            patch.object(cli, "running_services", return_value=set()),
+            patch.object(cli, "build") as build,
+            patch.object(cli, "issue"),
+            patch.object(cli, "show_certificate"),
+            patch.object(cli, "check_mounts"),
+            patch.object(cli, "migrate"),
+            patch.object(cli, "wait_for_tls"),
+            patch.object(cli, "compose"),
+            patch.object(cli, "confirm", return_value=True),
+            patch.object(cli, "read_tunnel_token", return_value=synthetic_tunnel_token()),
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stdout, "isatty", return_value=True),
+            patch("builtins.input", return_value="mcp.example.com"),
+            patch("builtins.print"),
+        ):
+            yield build
+
+    def install(self, *options):
+        args = cli.command_parser().parse_args(["start", "--owner", "owner@gmail.com", *options])
+        cli.guided_start(args)
+        return os.environ["DAY_WEB_HOSTNAME"]
+
+    def test_setup_defaults_to_browser_access_with_a_new_connector(self):
+        with self.guided_setup():
+            self.assertEqual(self.install("--cloudflare"), "daybayday.marcoslima.ca")
+            self.assertEqual(os.environ["DAY_MCP_HOSTNAME"], "mcp.example.com")
+            self.assertEqual(cli.read(cli.HOME / "tunnel-web-hostname"), b"daybayday.marcoslima.ca")
+            cli.tunnel(cli.command_parser().parse_args(["tunnel", "web", "--disable"]))
+            self.assertEqual(self.install(), "")
+            self.assertEqual(os.environ["DAY_MCP_HOSTNAME"], "mcp.example.com")
+            with patch("builtins.input", return_value="RECREATE"):
+                self.assertEqual(self.install("--recreate"), "")
+
+    def test_setup_respects_explicit_opt_out_and_custom_hostname(self):
+        with self.guided_setup():
+            self.assertEqual(self.install("--cloudflare", "--no-web"), "")
+            self.assertEqual(self.install(), "")
+            cli.tunnel(
+                cli.command_parser().parse_args(["tunnel", "web", "--hostname", "web.example.com"])
+            )
+            self.assertEqual(self.install(), "web.example.com")
+            with patch("builtins.input", return_value="RECREATE"):
+                self.assertEqual(self.install("--recreate"), "web.example.com")
+            self.assertEqual(self.install("--no-web"), "")
+            self.assertEqual(self.install(), "")
+
+    def test_only_setup_applies_the_default_for_an_existing_connector(self):
+        render = cli.compose
+        with self.guided_setup() as build:
+            self.assertEqual(self.install(), "")
+            self.assertFalse((cli.HOME / "tunnel-web-hostname").exists())
+            token = synthetic_tunnel_token()
+            cli.save_tunnel("mcp.example.com", token)
+            cli.write(cli.HOME / "tunnel-port", "8082")
+            cli.up()
+            self.assertEqual(os.environ["DAY_WEB_HOSTNAME"], "")
+            build.side_effect = OSError()
+            with self.assertRaises(OSError):
+                self.install()
+            self.assertFalse((cli.HOME / "tunnel-web-hostname").exists())
+            build.side_effect = None
+            self.assertEqual(self.install(), "daybayday.marcoslima.ca")
+            self.assertEqual(os.environ["DAY_MCP_HOSTNAME"], "mcp.example.com")
+            self.assertEqual(os.environ["DAY_MCP_PORT"], "8082")
+            self.assertEqual(cli.read(cli.HOME / "tunnel-token").decode(), token)
+            graph = json.loads(
+                render("config", "--format", "json", include_tunnel=True, capture=True)
+            )
+            app = graph["services"]["app"]
+            self.assertEqual(app["environment"]["DAY_WEB_HOSTNAME"], "daybayday.marcoslima.ca")
+            self.assertEqual(app["environment"]["DAY_MCP_HOSTNAME"], "mcp.example.com")
+            self.assertEqual(app["environment"]["DAY_MCP_PORT"], "8082")
+            self.assertEqual({port["target"] for port in app["ports"]}, {1456, 8443})
+
+    def test_setup_respects_cancellation_and_an_opt_out_during_build(self):
+        with self.guided_setup() as build:
+            self.install()
+            cli.save_tunnel("mcp.example.com", synthetic_tunnel_token())
+            with patch.object(cli, "confirm", return_value=False):
+                self.install()
+            self.assertFalse((cli.HOME / "tunnel-web-hostname").exists())
+            disable = cli.command_parser().parse_args(["tunnel", "web", "--disable"])
+            build.side_effect = lambda: cli.tunnel(disable)
+            with self.assertRaisesRegex(SystemExit, "Installation changed"):
+                self.install()
+            self.assertEqual(cli.configured_web(cli.HOME), "")
+            build.side_effect = None
+            self.assertEqual(self.install(), "")
+
+    def test_doctor_checks_anonymous_status_without_owner_information(self):
+        with (
+            patch.object(cli.ssl, "create_default_context"),
+            patch.object(cli.http.client, "HTTPSConnection") as connect,
+            patch("builtins.print") as output,
+        ):
+            response = connect.return_value.getresponse.return_value
+            response.status = 200
+            for configured in (False, True):
+                response.read.return_value = json.dumps(
+                    {"authenticated": False, "configured": configured, "csrf": "a" * 64}
+                )
+                cli.wait_for_tls(self.base)
+                connect.return_value.request.assert_called_with("GET", "/api/session")
+                self.assertNotIn("a" * 64, str(output.call_args_list))
 
     def test_tunnel_rejects_non_public_hostnames_and_invalid_credentials(self):
         for name in (
@@ -271,6 +433,7 @@ class InfrastructureTests(unittest.TestCase):
                 self.assertEqual(len(mounts), 1)
             if name == "app":
                 self.assertEqual(service["environment"]["DAY_MCP_HOSTNAME"], "")
+                self.assertEqual(service["environment"]["DAY_WEB_HOSTNAME"], "")
                 self.assertTrue(mounts["/run/day"]["read_only"])
                 self.assertEqual(service["environment"]["DAY_BACKUP_DIR"], "/run/backups")
                 backups = mounts["/run/backups"]
@@ -345,7 +508,15 @@ class InfrastructureTests(unittest.TestCase):
             "redirect_uris": ["https://localhost:7443/api/session/google/callback"],
         }
         saved = self.base / "google/google-client.json"
-        with patch.object(cli, "HOME", self.base), patch("builtins.print") as output:
+        with (
+            patch.object(cli, "HOME", self.base),
+            patch("builtins.print") as output,
+            patch.object(cli, "running_services", return_value={"app"}) as running,
+        ):
+            client_path.write_text(json.dumps({"web": client}))
+            with self.assertRaisesRegex(SystemExit, "daybyday down"):
+                cli.configure_google(client_path)
+            running.return_value = set()
             for invalid in (
                 {"installed": client},
                 {"web": {**client, "redirect_uris": []}},
@@ -356,8 +527,10 @@ class InfrastructureTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     cli.configure_google(client_path)
                 self.assertFalse(saved.exists())
+                self.assertFalse((saved.parent / ".configured").exists())
             client_path.write_text(json.dumps({"web": client}))
             cli.configure_google(client_path)
+            self.assertTrue((saved.parent / ".configured").exists())
             self.assertNotIn("synthetic", str(output.call_args_list))
             self.assertEqual(
                 json.loads(cli.read(saved)),
@@ -368,6 +541,44 @@ class InfrastructureTests(unittest.TestCase):
                     }
                 },
             )
+            # Recover the current layout without altering the account binding or grant.
+            primary = saved.parent / "primary"
+            cli.make_dir(primary)
+            saved.rename(primary / saved.name)
+            cli.replace_private(primary / saved.name, "damaged")
+            cli.write(primary / "google-owner.json", "binding")
+            cli.write(primary / "google-refresh.json", "grant")
+            cli.write(self.base / "tunnel-web-hostname", "web.example.com")
+            with self.assertRaisesRegex(SystemExit, "https://web.example.com"):
+                cli.configure_google(client_path)
+            client["redirect_uris"].append("https://web.example.com/api/session/google/callback")
+            client_path.write_text(json.dumps({"web": client}))
+            cli.configure_google(client_path)
+            self.assertFalse(saved.exists())
+            self.assertEqual(
+                json.loads(cli.read(primary / saved.name))["web"]["client_id"], client["client_id"]
+            )
+            self.assertEqual(cli.read(primary / "google-owner.json"), b"binding")
+            self.assertEqual(cli.read(primary / "google-refresh.json"), b"grant")
+
+    def test_up_remembers_damaged_legacy_configuration_after_removal(self):
+        google = self.base / "google"
+        cli.make_dir(google)
+        with (
+            patch.object(cli, "HOME", self.base),
+            patch.object(cli, "migrate"),
+            patch.object(cli, "check_mounts"),
+            patch.object(cli, "compose"),
+            patch.object(cli, "wait_for_tls"),
+        ):
+            cli.up()
+            self.assertEqual(list(google.iterdir()), [])
+            cli.write(google / "google-client.json", "unreadable")
+            cli.up()
+            self.assertEqual(cli.read(google / "google-client.json"), b"unreadable")
+            (google / "google-client.json").unlink()
+            cli.up()
+            self.assertTrue((google / ".configured").exists())
 
     def test_single_origin_setting_is_local_and_restricted(self):
         with patch.object(cli, "HOME", self.base), patch("builtins.print") as output:

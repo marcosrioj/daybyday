@@ -2,10 +2,11 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, ListChecks, Mail, Unplug } from "lucide-react";
 import googleSignIn from "../../assets/google-sign-in.png";
+import { localOrigin, onHost } from "../../shared/constants/app";
 import { useSession, useWrite } from "../../providers/session";
 import { googleConsentUrl, readGoogleClient, type GoogleResult } from "../../platform/google";
-import { useRoute } from "../../shared/lib/route";
-import { ContextHint, Dialog } from "../../shared/ui/controls";
+import { parseRoute, routeHash, useRoute } from "../../shared/lib/route";
+import { ContextHint, Dialog, Mark } from "../../shared/ui/controls";
 import { CopyRow } from "../../shared/ui/copy-row";
 import { stillReviewing } from "./settings-route";
 
@@ -24,6 +25,7 @@ function GoogleClientForm({
 }) {
   const { session } = useSession();
   const { navigate } = useRoute();
+  const remoteOrigin = !onHost();
   const [replace, setReplace] = useState(false);
   const configured = taskOccurrences ? session.occurrencesConfigured : session.configured;
   return (
@@ -33,7 +35,7 @@ function GoogleClientForm({
       onChange={clearError}
       autoComplete="off"
     >
-      {configured && (
+      {session.authenticated && configured && (
         <label className="check">
           <input
             type="checkbox"
@@ -52,23 +54,38 @@ function GoogleClientForm({
             {taskOccurrences ? (
               <p>
                 Enable the Google Tasks MCP API in Google Cloud. Create a separate OAuth web
-                application, select <strong>Use this client for an AI-powered agent</strong> and add
-                this exact redirect URI.
+                application, select <strong>Use this client for an AI-powered agent</strong> and add{" "}
+                {remoteOrigin ? "both redirect URIs" : "this exact redirect URI"}.
               </p>
             ) : (
               <>
-                <h3>Set up your Google Cloud client</h3>
+                {session.authenticated && <h3>Set up your Google Cloud client</h3>}
                 <p>
                   Enable the Google Tasks and Calendar APIs. For optional email features, also
-                  enable the Gmail API. Create an OAuth web application and add this exact redirect
-                  URI.
+                  enable the Gmail API. Create an OAuth web application and add{" "}
+                  {remoteOrigin ? "both redirect URIs" : "this exact redirect URI"}.
                 </p>
               </>
             )}
             <CopyRow
-              value="https://localhost:7443/api/session/google/callback"
+              value={localOrigin + "/api/session/google/callback"}
               label={taskOccurrences ? "task schedules redirect URI" : "Google redirect URI"}
             />
+            {remoteOrigin ? (
+              <CopyRow
+                value={location.origin + "/api/session/google/callback"}
+                label={
+                  taskOccurrences
+                    ? "public task schedules redirect URI"
+                    : "public Google redirect URI"
+                }
+              />
+            ) : (
+              <ContextHint>
+                For browser access through a tunnel, also register this path on the public HTTPS
+                address with the same client.
+              </ContextHint>
+            )}
           </div>
           <label>
             {taskOccurrences ? "Task schedules client JSON" : "Web application client JSON"}
@@ -81,8 +98,7 @@ function GoogleClientForm({
             />
           </label>
           <ContextHint>
-            Choose the file downloaded from Google Cloud. Only the client ID and secret go to the
-            local host.
+            Only the client ID and secret from the Google Cloud file go to the host computer.
           </ContextHint>
         </>
       )}
@@ -95,7 +111,7 @@ function GoogleClientForm({
         >
           <img src={googleSignIn} width="216" height="48" alt="Sign in with Google" />
         </button>
-        {!taskOccurrences && session.connected && (
+        {session.authenticated && !taskOccurrences && session.connected && (
           <button
             className="danger"
             type="button"
@@ -107,7 +123,7 @@ function GoogleClientForm({
           </button>
         )}
       </div>
-      {!taskOccurrences && (
+      {session.authenticated && !taskOccurrences && (
         <ContextHint>
           {session.connected ? "Sign in again if Google asks you to renew access. " : ""}
           Authorized MCP clients can use this connection while DayByDay is running.
@@ -118,21 +134,10 @@ function GoogleClientForm({
   );
 }
 
-export function GoogleSettings({
-  feedback,
-  dismiss,
-}: {
-  feedback: GoogleResult;
-  dismiss: () => void;
-}) {
+function useGoogleConnection(dismiss: () => void) {
   const { session } = useSession();
-  const { api, write, busy, error } = useWrite();
-  const queries = useQueryClient();
+  const { api, write, busy, error, errorCode } = useWrite();
   const [connectingSchedules, setConnectingSchedules] = useState(false);
-  const { path, navigate } = useRoute();
-  const confirming =
-    !import.meta.env.DEV && session.connected && path.length === 2 && path[1] === "disconnect";
-  const close = () => navigate(["google"], true);
   const [fileError, setFileError] = useState("");
   const [reading, setReading] = useState(false);
   const pending = busy || reading;
@@ -159,17 +164,72 @@ export function GoogleSettings({
       }
     }
     void write(
-      async () => googleConsentUrl(await api.connectGoogle(credentials)),
+      async () => {
+        if (session.authenticated) return googleConsentUrl(await api.connectGoogle(credentials));
+        if (!session.configured) return googleConsentUrl(await api.setupGoogle(credentials));
+        const { page, path } = parseRoute(location.hash);
+        return googleConsentUrl(await api.login({ returnTo: "/" + routeHash(page, path) }));
+      },
       (url) => location.assign(url),
       false,
     );
   }
-  function disconnect() {
-    if (!confirming || pending || !stillReviewing("google", "disconnect")) return;
-    close();
-    dismiss();
+  const form = { pending, connect, clearError: () => setFileError("") };
+  const clear = () => {
     setConnectingSchedules(false);
     setFileError("");
+  };
+  return { api, write, error, errorCode, fileError, form, clear, connectingSchedules };
+}
+
+export function GoogleEntry({ failed }: { failed: boolean }) {
+  const { session } = useSession();
+  const [showFailure, setShowFailure] = useState(failed);
+  const { form, fileError, error, errorCode } = useGoogleConnection(() => setShowFailure(false));
+  const login = session.configured;
+  const feedback = showFailure
+    ? "Google could not confirm sign-in. Use the account chosen during installation and try again."
+    : login && errorCode === "google_setup_invalid"
+      ? "Google sign-in is unavailable. Check the saved Google client on the host computer."
+      : fileError || error;
+  return (
+    <main className="entry">
+      <section className="panel stack" data-login={login}>
+        <h1>
+          <Mark />
+        </h1>
+        {!login && (
+          <div>
+            <h2>Connect Google</h2>
+            <p>Use the account chosen during installation and allow Tasks and Calendar access.</p>
+          </div>
+        )}
+        <GoogleClientForm {...form} error={feedback} />
+      </section>
+    </main>
+  );
+}
+
+export function GoogleSettings({
+  feedback,
+  dismiss,
+}: {
+  feedback: GoogleResult;
+  dismiss: () => void;
+}) {
+  const { session } = useSession();
+  const queries = useQueryClient();
+  const { api, write, error, fileError, form, clear, connectingSchedules } =
+    useGoogleConnection(dismiss);
+  const { path, navigate } = useRoute();
+  const confirming =
+    !import.meta.env.DEV && session.connected && path.length === 2 && path[1] === "disconnect";
+  const close = () => navigate(["google"], true);
+  function disconnect() {
+    if (!confirming || form.pending || !stillReviewing("google", "disconnect")) return;
+    close();
+    dismiss();
+    clear();
     void write(
       () => api.disconnectGoogle(),
       () => {
@@ -185,7 +245,6 @@ export function GoogleSettings({
       },
     );
   }
-  const form = { pending, connect, clearError: () => setFileError("") };
   return (
     <>
       {feedback === "connected" && (
@@ -273,14 +332,14 @@ export function GoogleSettings({
             DayByDay and MCP clients will lose access to your Google Tasks, Calendar and Gmail.
             {session.occurrencesConnected &&
               " This also disconnects task schedules and repeats."}{" "}
-            Your Google records will remain unchanged.
+            Your Google records will remain unchanged. You will stay signed in to DayByDay.
           </p>
           {error && <p role="alert">{error}</p>}
           <div className="actions mt-5">
             <button data-focus onClick={close}>
               Cancel
             </button>
-            <button className="danger" disabled={pending} onClick={disconnect}>
+            <button className="danger" disabled={form.pending} onClick={disconnect}>
               Confirm disconnection
             </button>
           </div>

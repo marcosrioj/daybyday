@@ -18,7 +18,7 @@ for tool in initdb pg_ctl createdb psql pg_dump pg_restore cmp openssl python3; 
  command -v "$tool" >/dev/null || { echo "Missing $tool on PATH." >&2; exit 1; }
 done
 tmp=$(mktemp -d /tmp/day-test.XXXXXXXX)
-unset PGHOSTADDR PGPASSWORD PGSERVICE PGOPTIONS DAY_MCP_HOSTNAME PGUSER PGPASSFILE
+unset PGHOSTADDR PGPASSWORD PGSERVICE PGOPTIONS DAY_WEB_HOSTNAME DAY_MCP_HOSTNAME PGUSER PGPASSFILE
 export PGHOST="$tmp" PGPORT=55439 PGUSER=postgres PGDATABASE=daybyday
 export DAY_CONFIG="$tmp/app" DAY_GOOGLE_DIR="$tmp/google"
 export DAY_MCP_DIR="$tmp/mcp" DAY_BACKUP_DIR="$tmp/backups" DAY_OPENAI_DIR="$tmp/openai"
@@ -43,7 +43,7 @@ with socket.socket() as sock:
     sock.bind(("127.0.0.1",17443))
 app=Path(sys.argv[1])/"app"
 cli.issue(app)
-cli.write(app/"owner-email","owner@gmail.com")
+cli.write(app/"owner-email","daybyday.test.fixture@gmail.com")
 PY
 initdb -D "$tmp/data" --username=postgres --auth-local=peer --auth-host=reject --locale=C -E UTF8 >/dev/null
 printf 'local all all peer map=fixture\n' > "$tmp/data/pg_hba.conf"
@@ -147,16 +147,26 @@ if [ "$grants" != t ]; then
  echo "Unexpected database restore permissions." >&2
  exit 1
 fi
-PGUSER=dayapp dotnet "$dll" > "$tmp/app.log" 2>&1 &
-pid=$!
+start_host(){
+ PGUSER=dayapp DAY_NATIVE_FIXTURE="$tmp" dotnet test tests/DayByDay.Common.Infrastructure.Test.IntegrationTest -c "$configuration" --no-build --filter FullyQualifiedName~NativeHttpsTests > "$tmp/$1.log" 2>&1 &
+ pid=$!
+ until test -s "$tmp/host.pid"; do
+  kill -0 "$pid" 2>/dev/null || { echo "Disposable HTTPS test host failed to start." >&2; exit 1; }
+  sleep 0.2
+ done
+}
+stop_host(){
+ rm -f "$tmp/host.pid"
+ wait "$pid"
+ pid=""
+}
+start_host app
 if test "$configuration" = Debug; then
- echo "Attach to process $pid. Press Return to run HTTP checks, q to quit."
+ echo "Attach to process $(cat "$tmp/host.pid"). Press Return to run HTTP checks, q to quit."
  while read -r line && test "$line" != q; do python3 -B tests/http_checks.py "$tmp"; done
 else
  python3 -B tests/http_checks.py "$tmp"
- kill "$pid"
- wait "$pid"
- pid=""
+ stop_host
 
  # Simulate a format 2 dump with retired records and runtime grants.
  PGUSER=migrator psql -Xqw -v ON_ERROR_STOP=1 <<'SQL'
@@ -193,7 +203,7 @@ SQL
   echo "Retired records must be preserved without runtime access." >&2
   exit 1
  fi
- PGUSER=dayapp dotnet "$dll" > "$tmp/upgrade.log" 2>&1 &
- pid=$!
+ start_host upgrade
  python3 -B tests/http_checks.py "$tmp" --upgraded
 fi
+stop_host

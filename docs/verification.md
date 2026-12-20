@@ -1,5 +1,24 @@
 # Verification record
 
+## Owner sign-in and browser tunnel
+
+### Guided setup defaults
+
+Linux, 20 December 2026. After changing the [installer default](operations/README.md#guided-production-installation), all 26 operations tests and 14 launcher tests passed. With synthetic installation files and simulated Docker operations, setup selected `daybayday.marcoslima.ca` for new and existing connectors. Local-only installs, explicit opt-outs, custom hostnames, recreation, cancellation, a failed build and an opt-out during a build were covered. Rendering the Compose configuration confirmed the existing machine hostname and private port were preserved. The native HTTPS drill, OpenAPI, TypeScript and MCP discovery checks passed. Documentation, formatting and diff checks passed for the changed files.
+
+Docker Desktop was stopped during this follow-up. Both Compose drills and the isolated restore stopped at the engine check. The earlier container runs below cover the application and connector before the setup default changed. No live installation or external settings changed during this follow-up.
+
+### Application and connector checks
+
+Linux, 20 December 2026. The [browser access tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Host/BrowserAccessTests.cs) exercise ASP.NET Core routing, synthetic signed Google responses, revocation, absolute expiry, both origins, the OpenAPI route inventory and an unannotated endpoint. [Google connection tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Host/GoogleConnectionTests.cs) cover identity, consent, concurrent attempts, corruption and legacy credentials. These are local simulations. [Live access checks](future/README.md) remain separate.
+
+- Locked restore, Release build, 547 integration tests and 33 CLI tests passed on .NET SDK 11.0.101. Both EF model checks passed. The [contract checks](quality/local-verification.md#documentation-and-contracts) passed for all 53 HTTP operations, generated TypeScript and MCP discovery. A regression test caught a trailing slash bypassing the login attempt limit. The limiter now uses the matched action.
+- The [native HTTPS drill](execution-guide.md#disposable-native-integration) ran the host fixture skipped by the ordinary suite. Fresh and repeat migrations, upgrades, database permissions, browser sign-in, scoped scripts, MCP, backups and recovery passed on disposable PostgreSQL. All 22 operations and 13 setup tests passed.
+- Both [Compose drills](execution-guide.md#disposable-compose-drill) and the isolated export and restore passed on Docker 29.8.2 and Compose 5.5.1. A disposable relay exercised distinct hostnames on 8081 and a shared hostname on 8082, with web access initially disabled. Synthetic owner sign-in, disconnect, restart, sign-out, machine challenges, scoped scripts and signed push checks passed without live credentials. The push used a synthetic subscription with no active watch.
+- On Node 24.15.0, lint, Canadian English, type checks, 138 unit tests and the production build passed. The existing JavaScript chunk warning above 500 kB remains. All 324 Playwright cases passed across the full run and a 39-case rerun after correcting a test fixture and retrying timeouts. The rerun included all 24 sign-in cases on Chromium, Firefox and WebKit with simulated local and public origins.
+- Trivy 0.77.0 passed the source secret scan. The offline scan with the local vulnerability database found no high or critical issues in the application image or frontend lockfile including development dependencies. The PostgreSQL image retained 73 high findings and one critical finding in `libxml2` with no fixed versions listed. Automatic approval review blocked the online npm audit because it would transmit dependency metadata to the registry.
+- Formatting, lint and diff checks passed. The offline documentation check covered 28 guides, 1,056 relative links and eight JSON examples. Public DNS returned `NXDOMAIN` for `daybayday.marcoslima.ca` at the time of the check. [Register the redirects, publish the hostname and verify from another network](integrations/cloudflare-tunnel.md#enable-browser-access). Live Google, Cloudflare routing, edge caching and Pub/Sub delivery remain unverified.
+
 ## Documentation and contract review
 
 Linux x86-64, 19–20 December 2026, following `66dbe5a`. The review compared the root instructions and 28 guides with the implementation, generated contracts and tests. Of 42 discrepancies, 23 needed only guide, example or screenshot updates. The other 19 also involved a defect, contract metadata, help text or a tool description. Existing planning, mail classification and history rules remain in effect. These are the decisions for the original review IDs.

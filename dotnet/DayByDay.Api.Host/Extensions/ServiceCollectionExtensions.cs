@@ -22,7 +22,10 @@ using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Controllers;
 using DayByDay.Security.Business.Session.Extensions;
 using DayByDay.Security.Common.Domain;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.RateLimiting;
 
 namespace DayByDay.Api.Host.Extensions;
@@ -81,6 +84,13 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddWebServices(this IServiceCollection services)
     {
         services.AddScoped<RequestCorrelation>();
+        services.AddSingleton<BrowserSessions>();
+        services
+            .AddAuthentication(OwnerAuthentication.Name)
+            .AddScheme<AuthenticationSchemeOptions, OwnerAuthentication>(OwnerAuthentication.Name, _ => { });
+        services.AddAuthorization(options =>
+            options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()
+        );
         services
             .AddControllers()
             .AddApplicationPart(typeof(BackupController).Assembly)
@@ -102,6 +112,7 @@ public static class ServiceCollectionExtensions
             );
         services.AddOpenApi(options =>
         {
+            options.AddDocumentTransformer(HttpContract.DescribeSecurity);
             options.AddOperationTransformer(BackupFileContract.Describe);
             options.AddOperationTransformer(HttpContract.DescribeOperation);
             options.AddSchemaTransformer(HttpContract.DescribeSchema);
@@ -117,19 +128,46 @@ public static class ServiceCollectionExtensions
                 );
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
                 RateLimitPartition.GetFixedWindowLimiter(
-                    context.Request.Path == MailPush.Path ? "push"
-                        : McpIngress.IsConnector(context)
-                        || context.Request.Path.StartsWithSegments(McpAccess.Path)
-                            ? "mcp"
-                        : "local",
+                    Partition(context),
                     name => new FixedWindowRateLimiterOptions
                     {
-                        PermitLimit = name == "local" ? 600 : 60,
+                        PermitLimit = name switch
+                        {
+                            "local" or "web" => 600,
+                            "local-entry" or "web-entry" => 30,
+                            _ => 60,
+                        },
                         Window = TimeSpan.FromMinutes(1),
                     }
                 )
             );
         });
+    }
+
+    private static string Partition(HttpContext context)
+    {
+        var remote = McpIngress.IsConnector(context);
+        if (remote && context.RequestServices.GetRequiredService<McpIngress>().MachineTarget(context))
+        {
+            return context.Request.Path == MailPush.Path ? "push" : "mcp";
+        }
+        if (!remote && context.Request.Path.Value == McpAccess.Path)
+        {
+            return "mcp";
+        }
+        // Use the matched action so MVC's trailing-slash and case variants share the same limit.
+        var action = context.GetEndpoint()?.Metadata.GetMetadata<ControllerActionDescriptor>();
+        if (
+            action?.ControllerTypeInfo.AsType() == typeof(SessionController)
+            && action.ActionName
+                is nameof(SessionController.Login)
+                    or nameof(SessionController.Setup)
+                    or nameof(SessionController.Callback)
+        )
+        {
+            return remote ? "web-entry" : "local-entry";
+        }
+        return remote ? "web" : "local";
     }
 
     private static ApiErrorResult Error(HttpContext context, string code) =>

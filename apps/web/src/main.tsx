@@ -2,14 +2,13 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Workspace } from "./app/workspace";
 import { UndoProvider } from "./domains/planning/undo";
+import { GoogleEntry } from "./domains/settings/google";
 import { PreferencesProvider } from "./providers/preferences";
 import { SessionProvider } from "./providers/session";
-import { visit } from "./shared/lib/route";
 import { consumeGoogleResult } from "./platform/google";
 import "./css/app.css";
 
 const googleResult = consumeGoogleResult();
-if (googleResult) visit("settings", ["google"], true);
 const queries = new QueryClient({
   defaultOptions: {
     queries: { retry: false, refetchInterval: 30_000, staleTime: 5000 },
@@ -19,7 +18,7 @@ const queries = new QueryClient({
 function App() {
   return (
     <QueryClientProvider client={queries}>
-      <SessionProvider>
+      <SessionProvider entry={<GoogleEntry failed={googleResult === "failed"} />}>
         <UndoProvider>
           <Workspace googleResult={googleResult} />
         </UndoProvider>
@@ -28,8 +27,20 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(
+const root = createRoot(document.getElementById("root")!);
+root.render(
   <PreferencesProvider>
     <App />
   </PreferencesProvider>,
 );
+
+// A history snapshot must never restore a private workspace after this browser signed out.
+window.addEventListener("pagehide", (event) => {
+  if (event.persisted) {
+    root.unmount();
+    queries.clear();
+  }
+});
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) location.reload();
+});

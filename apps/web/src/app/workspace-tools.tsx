@@ -11,12 +11,14 @@ import {
 import {
   Bell,
   ChevronDown,
+  LogOut,
   Moon,
   Search,
   Settings2,
   SlidersHorizontal,
   UserRound,
 } from "lucide-react";
+import { onHost } from "../shared/constants/app";
 import { useSession } from "../providers/session";
 import { usePreferences } from "../providers/preferences";
 import { IconButton } from "../shared/ui/controls";
@@ -97,11 +99,12 @@ export function ShellMenu({
 }
 
 export function UserMenu({ settings }: Pick<Tools, "settings">) {
-  const { session } = useSession();
+  const { session, signOut } = useSession();
   const { theme, setTheme } = usePreferences();
   const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
   const dark = theme === "dark" || (theme === "system" && systemDark);
   const email = session.connected ? session.email : null;
+  const name = email || (!onHost() ? "Personal workspace" : "Local workspace");
   return (
     <ShellMenu
       className="user-menu"
@@ -113,7 +116,7 @@ export function UserMenu({ settings }: Pick<Tools, "settings">) {
           </span>
           <span className="owner-name">
             <strong>Owner</strong>
-            <small>{email || "Local workspace"}</small>
+            <small>{name}</small>
           </span>
           <ChevronDown />
         </>
@@ -121,7 +124,7 @@ export function UserMenu({ settings }: Pick<Tools, "settings">) {
     >
       <div className="owner-details">
         <strong>Workspace owner</strong>
-        <p>{email || "Local workspace"}</p>
+        <p>{name}</p>
       </div>
       <button onClick={() => settings("google")}>
         <Settings2 /> Google settings
@@ -137,6 +140,11 @@ export function UserMenu({ settings }: Pick<Tools, "settings">) {
       >
         <Moon /> Dark mode <span className="theme-switch" />
       </button>
+      {!import.meta.env.DEV && (
+        <button onClick={signOut}>
+          <LogOut /> Sign out
+        </button>
+      )}
     </ShellMenu>
   );
 }

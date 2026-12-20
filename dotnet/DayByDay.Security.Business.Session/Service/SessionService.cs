@@ -11,22 +11,35 @@ namespace DayByDay.Security.Business.Session.Service;
 
 public sealed class SessionService(ISender sender) : ISessionService
 {
-    public async Task<SessionDto> Get(string csrf, CancellationToken ct)
+    public async Task<SessionDto> Get(string csrf, DateTimeOffset? expiresUtc, CancellationToken ct)
     {
         using var activity = FeatureTelemetry.Start("Session.Get");
-        return await sender.Send(new SessionsGetSessionQuery(csrf), ct);
+        return await sender.Send(new SessionsGetSessionQuery(csrf, expiresUtc), ct);
     }
 
-    public async Task<string> Begin(GoogleClientRequestDto client, string browser, CancellationToken ct)
+    public async Task<string> Begin(
+        GoogleClientRequestDto client,
+        string browser,
+        string origin,
+        GooglePurpose purpose,
+        string? returnTo,
+        CancellationToken ct
+    )
     {
         using var activity = FeatureTelemetry.Start("Google.Authorize");
-        return await sender.Send(new AuthorizeGoogleCommand(client, browser), ct);
+        return await sender.Send(new AuthorizeGoogleCommand(client, browser, origin, purpose, returnTo), ct);
     }
 
-    public async Task<bool> Complete(string browser, string state, string code, CancellationToken ct)
+    public async Task<string> Complete(
+        string browser,
+        string origin,
+        string state,
+        string code,
+        CancellationToken ct
+    )
     {
         using var activity = FeatureTelemetry.Start("Google.Connect");
-        return await sender.Send(new ConnectGoogleCommand(browser, state, code), ct);
+        return await sender.Send(new ConnectGoogleCommand(browser, origin, state, code), ct);
     }
 
     public async Task<bool> Disconnect(CancellationToken ct)

@@ -204,6 +204,7 @@ test("mail settings explain failures with an action and link each message to Gma
   );
 
   status.lastError = "openai_timeout";
+  await page.route("**/api/openai", (route) => route.fulfill({ json: openAiStatus() }));
   await page.reload();
   await page
     .getByRole("alert")
@@ -211,6 +212,7 @@ test("mail settings explain failures with an action and link each message to Gma
     .getByRole("button", { name: "Open OpenAI settings" })
     .click();
   await expect(page).toHaveURL(/#\/settings\/openai$/);
+  await expect(page.getByRole("region", { name: "OpenAI connection" })).toBeVisible();
 });
 
 function openAiStatus(): OpenAiStatus {

@@ -2,6 +2,7 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Models.Mail.Constants;
 using DayByDay.Models.Mail.Dtos.Mail;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
@@ -35,6 +36,7 @@ public sealed class MailController(IMailService service) : ControllerBase
     public Task<bool> StopWatch(CancellationToken ct) => service.StopWatch(ct);
 
     // Reached only through the private connector. The service verifies the Pub/Sub OIDC token.
+    [AllowAnonymous]
     [HttpPost("push")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status401Unauthorized, "application/json")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status403Forbidden, "application/json")]

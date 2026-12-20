@@ -2,7 +2,52 @@
   min-height: 100svh;
   display: grid;
   place-items: center;
-  padding: 32px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: clamp(12px, 4vw, 32px);
+  background: var(--soft);
+}
+.entry .panel {
+  width: min(100%, 34rem);
+  padding: clamp(18px, 4vw, 36px);
+  --section-gap: 20px;
+}
+.entry h1 {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 6px;
+}
+.entry .mark {
+  font-size: 1.7rem;
+}
+.entry .mark img {
+  width: 44px;
+  height: 44px;
+}
+.entry .actions {
+  justify-content: center;
+}
+.entry .copy-row {
+  gap: 8px;
+}
+.entry .copy-row code {
+  flex-basis: 9rem;
+  font-size: 0.79rem;
+}
+.entry .copy-row button {
+  padding-inline: 10px;
+}
+.entry input::file-selector-button {
+  color: var(--selected-ink);
+  background: var(--selected);
+  padding: 3px 8px;
+  margin-right: 10px;
+  font-weight: 700;
+  border-radius: 4px;
+}
+.entry [data-login="true"] {
+  width: min(100%, 23rem);
+  text-align: center;
+  padding-block: 44px;
 }
 button.google-sign-in {
   padding: 0;

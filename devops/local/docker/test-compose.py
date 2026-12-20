@@ -1,6 +1,7 @@
 """Exercise the built images using one temporary Compose project and synthetic credentials."""
 
 import argparse
+import base64
 import http.client
 import json
 import os
@@ -8,7 +9,9 @@ import ssl
 import tempfile
 import time
 import uuid
+from http.cookies import SimpleCookie
 from pathlib import Path
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import cli
 
@@ -16,35 +19,81 @@ PORT = 17443
 AUTHORITY = "localhost:7443"
 MCP_PORT = 18081
 MCP_HOST = "mcp.example.com"
+WEB_HOST = "web.example.com"
 SCOPES = tuple(
     f"{name}:{mode}" for name in ("planning", "activity", "knowledge") for mode in ("read", "write")
 )
 
 
 class Client:
-    def __init__(self, home):
+    def __init__(self, home, host=AUTHORITY):
         self.tls = ssl.create_default_context(cafile=str(home / "app/ca.crt"))
+        self.host = host
+        self.cookies = {}
         self.key = None
-        self.csrf = None
 
     def browser(self, path, body=None, *, method=None, status=200):
+        headers = {"Host": self.host}
+        if method or body is not None:
+            headers["Origin"] = "https://" + self.host
+            headers["X-CSRF"] = self.cookies["__Host-Anti"]
         return self.request(
             path,
             body,
             method=method,
             status=status,
-            headers={
-                "Origin": f"https://{AUTHORITY}",
-                "Cookie": "__Host-Anti=" + self.csrf,
-                "X-CSRF": self.csrf,
-            },
+            headers=headers,
+            connector=self.host != AUTHORITY,
+            cookies=self.cookies,
         )
 
+    def sign_in(self, *, setup=False):
+        state = self.browser("/api/session")
+        cli.check(
+            state["authenticated"] is False
+            and state["configured"] is not setup
+            and not state["email"]
+            and state["csrf"] == self.cookies["__Host-Anti"],
+            "Unexpected anonymous session.",
+        )
+        self.browser("/api/questions", status=401)
+        self.browser("/api/backups", status=401)
+        self.browser("/api/openapi/v1.json", status=401)
+        self.browser("/api/mcp-access", {}, status=401)
+        if setup:
+            url = self.browser(
+                "/api/session/setup",
+                {
+                    "clientId": "fixture-2026.apps.googleusercontent.com",
+                    "clientSecret": "synthetic",
+                },
+            )
+            destination = "/#/today"
+        else:
+            destination = "/#/questions"
+            url = self.browser("/api/session/login", {"returnTo": destination})
+        query = parse_qs(urlsplit(url).query)
+        cli.check(
+            query["redirect_uri"] == [f"https://{self.host}/api/session/google/callback"]
+            and query["code_challenge_method"] == ["S256"]
+            and (setup or query["scope"] == ["openid email"]),
+            "Unexpected Google redirect, scope or PKCE method.",
+        )
+        code = "~".join((query["nonce"][0], query["code_challenge"][0], self.host))
+        callback = "/api/session/google/callback?" + urlencode(
+            {"state": query["state"][0], "code": code}
+        )
+        cli.check(self.browser(callback, status=302) == destination, "Synthetic sign-in failed.")
+        cli.check(self.browser("/api/session")["authenticated"], "Missing browser session.")
+        if setup:
+            self.browser("/api/session/google", method="DELETE")
+        cli.check(not self.browser("/api/session")["connected"], "Unexpected integration grant.")
+
     def issue(self, scopes):
-        previous = self.request("/api/mcp-access")
+        previous = self.browser("/api/mcp-access")
         draft = {"scopes": scopes, "expectedKeyId": previous["keyId"]}
         self.key = self.browser("/api/mcp-access", draft)
-        status = self.request("/api/mcp-access")
+        status = self.browser("/api/mcp-access")
         cli.check(
             status["enabled"]
             and sorted(status["scopes"]) == sorted(scopes)
@@ -65,6 +114,7 @@ class Client:
         headers=None,
         bearer=False,
         connector=False,
+        cookies=None,
     ):
         # The test connector is a second local loopback socket. No external DNS or Cloudflare calls.
         if connector:
@@ -80,6 +130,8 @@ class Client:
             )
             request_headers = {"Host": AUTHORITY}
         try:
+            if cookies:
+                request_headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
             if body is not None:
                 request_headers["Content-Type"] = "application/json"
             if bearer and self.key:
@@ -93,8 +145,21 @@ class Client:
             response = connection.getresponse()
             payload = response.read().decode()
             cli.check(
-                response.status == status, f"{path} returned {response.status}, expected {status}."
+                response.status in (status if isinstance(status, tuple) else (status,)),
+                f"{path.split('?')[0]} returned {response.status}, expected {status}.",
             )
+            if cookies is not None:
+                for name, value in response.getheaders():
+                    if name.lower() == "set-cookie":
+                        for key, cookie in SimpleCookie(value).items():
+                            if cookie.value:
+                                cookies[key] = cookie.value
+                            else:
+                                cookies.pop(key, None)
+            if status == 302:
+                return response.getheader("Location")
+            if response.getheader("Content-Type", "").startswith("text/html"):
+                return payload
             if (path == "/api/mcp" or (connector and path == "/")) and response.status == 401:
                 cli.check(
                     response.getheader("WWW-Authenticate") == 'Bearer realm="DayByDay"',
@@ -111,12 +176,7 @@ class Client:
     def wait(self):
         for _ in range(60):
             try:
-                state = self.request("/api/session")
-                self.csrf = state["csrf"]
-                cli.check(
-                    state["configured"] is False and state["connected"] is False,
-                    "Expected a fresh installation with no Google credentials.",
-                )
+                self.request("/api/session")
                 return
             except ssl.SSLCertVerificationError:
                 raise SystemExit("Unexpected TLS certificate.") from None
@@ -156,7 +216,7 @@ class Client:
 def check_access(client):
     client.request("/api/session", status=403, headers={"Host": "untrusted.example"})
     client.request("/api/session", status=403, headers={"X-Forwarded-Proto": "https"})
-    initial = client.request("/api/mcp-access")
+    initial = client.browser("/api/mcp-access")
     cli.check(
         initial
         == {
@@ -167,14 +227,16 @@ def check_access(client):
         },
         "Expected no initial key and a configured test endpoint.",
     )
-    client.request("/api/mcp-access", {}, status=403)
+    client.request("/api/mcp-access", {}, status=401)
+    client.request("/api/mcp-access", {}, cookies=client.cookies, status=403)
     client.browser("/api/mcp-access", {"scopes": [], "expectedKeyId": None}, status=422)
     client.rpc("tools/list", {}, status=401)
     client.rpc("tools/list", {}, status=401, connector=True)
     client.rpc("tools/list", {}, status=401, connector=True, path="/api/mcp")
     client.request("/", connector=True, status=403)
+    client.request("/", connector=True, headers={"Host": WEB_HOST}, status=403)
     first_id = client.issue(["planning:read", "activity:read"])
-    client.request("/", {}, bearer=True, status=403)
+    client.request("/", {}, bearer=True, status=401)
     client.request("/api/activity", bearer=True)
     client.request("/api/activity", {}, bearer=True, status=403)
     client.request(
@@ -308,15 +370,15 @@ def check_backup_restore(client, backup, question, tag_id):
     restore = f"/api/backups/{backup}/restore"
     confirmation = {"confirmation": "RESTORE"}
     client.request(restore, confirmation, bearer=True, connector=True, status=403)
-    saved = client.request("/api/backups")["items"][0]
+    saved = client.browser("/api/backups")["items"][0]
     cli.check(
         saved["id"] == backup and saved["questions"] == 1,
         "Settings backup did not survive restart.",
     )
     client.browser(f"/api/questions/{question}?version=1", method="DELETE")
-    client.request("/api/questions/" + question, status=404)
+    client.browser("/api/questions/" + question, status=404)
     safety = client.browser(restore, confirmation)
-    copies = client.request("/api/backups")["items"]
+    copies = client.browser("/api/backups")["items"]
     cli.check(
         copies[0]["id"] == safety and copies[0]["source"] == "safety" and len(copies) == 2,
         "Missing safety copy.",
@@ -330,20 +392,127 @@ def check_backup_restore(client, backup, question, tag_id):
     )
     tag_path = "/api/questions/tags/" + tag_id
     client.request(tag_path, bearer=True, connector=True, status=403)
-    rename = {"tag": "weekly", "revision": client.request(tag_path)["revision"]}
+    rename = {"tag": "weekly", "revision": client.browser(tag_path)["revision"]}
     client.request(tag_path, rename, method="PUT", bearer=True, connector=True, status=403)
     client.browser(tag_path, rename, method="PUT")
-    updated = client.request("/api/questions/" + question)
+    updated = client.browser("/api/questions/" + question)
     cli.check(
         updated["tagIds"] == [tag_id] and updated["tags"] == ["weekly"] and updated["version"] == 2,
         "A shared tag could not be renamed after restore.",
     )
 
 
+def check_web(home, client, web_host):
+    remote = Client(home, web_host)
+    cli.check("<html" in remote.browser("/"), "Missing web entry.")
+    remote.request(
+        "/api/session", connector=True, headers={"Host": "wrong.example.com"}, status=403
+    )
+    remote.request(
+        "/api/session",
+        connector=True,
+        headers={"Host": web_host, "X-Forwarded-Proto": "http"},
+        status=403,
+    )
+    remote.request(
+        "/api/questions",
+        connector=True,
+        headers={"Host": web_host},
+        cookies=client.cookies.copy(),
+        status=401,
+    )
+    client.request(
+        "/api/questions", connector=True, headers={"Host": web_host}, bearer=True, status=403
+    )
+    if web_host != MCP_HOST:
+        client.request("/", connector=True, status=403)
+        client.request("/", {}, connector=True, headers={"Host": web_host}, bearer=True, status=403)
+    remote.sign_in()
+    remote.browser("/api/questions")
+    remote.browser("/api/session/logout", method="POST")
+    remote.browser("/api/questions", status=401)
+    client.browser("/api/questions")
+    # Exhaust only the anonymous entry limit. Machine credentials must still work.
+    for _ in range(31):
+        result = remote.request(
+            "/api/session/login", {}, connector=True, headers={"Host": web_host}, status=(403, 429)
+        )
+        if result["errorCode"] == "rate_limit":
+            break
+    else:
+        raise SystemExit("Expected anonymous login attempts to be limited.")
+    client.rpc("tools/list", {}, connector=True)
+    client.rpc("tools/list", {}, connector=True, path="/api/mcp")
+    client.request("/api/activity", bearer=True)
+
+
+def check_push(client, web_host, token):
+    path = "/api/mail/push"
+    settings = {
+        "topic": "projects/sample-project/topics/daybyday-mail",
+        "subscription": "projects/sample-project/subscriptions/daybyday-push",
+        "serviceAccount": "daybyday-push@sample-project.iam.gserviceaccount.com",
+        "triageEnabled": False,
+        "taskListId": None,
+        "zone": "UTC",
+    }
+    client.browser("/api/mail/settings", settings, method="PUT")
+    cli.check(
+        client.browser("/api/mail")["pushEndpoint"] == f"https://{MCP_HOST}{path}",
+        "The web hostname changed the push audience.",
+    )
+    notice = {"emailAddress": "daybyday.fixture@gmail.com", "historyId": 1}
+    push = {
+        "message": {"data": base64.b64encode(json.dumps(notice).encode()).decode()},
+        "subscription": settings["subscription"],
+    }
+    headers = {"Authorization": "Bearer " + token}
+    client.request(path, push, connector=True, status=401)
+    client.request(path, push, connector=True, bearer=True, status=401)
+    client.request(path + "/", push, connector=True, headers=headers, status=403)
+    if web_host != MCP_HOST:
+        client.request(
+            path, push, connector=True, headers={**headers, "Host": web_host}, status=403
+        )
+    client.request(
+        path, {**push, "subscription": "wrong"}, connector=True, headers=headers, status=403
+    )
+    # Valid and signed, no browser cookies. With no active watch this is acknowledged without work.
+    cli.check(client.request(path, push, connector=True, headers=headers) is True, "Push rejected.")
+
+
+def fixture(home):
+    # Trust this certificate in the isolated test app only. The app has no egress
+    # and its only peer handles both token exchange and signature verification keys.
+    folder = home / "fixture"
+    cli.make_dir(folder)
+    cli.openssl(
+        "req",
+        "-new",
+        "-x509",
+        "-nodes",
+        "-newkey",
+        "rsa:2048",
+        "-subj",
+        "/CN=Disposable test fixture",
+        "-days",
+        "1",
+        "-addext",
+        "subjectAltName=DNS:oauth2.googleapis.com,DNS:www.googleapis.com",
+        "-keyout",
+        folder / "tls.key",
+        "-out",
+        folder / "tls.crt",
+    )
+    cli.write(folder / "connector.mjs", (cli.HERE / "test-connector.mjs").read_bytes())
+    return folder
+
+
 def run(home, *, database_only, origin_port):
     cli.create_installation(home, "daybyday.fixture@gmail.com")
     project = json.loads(cli.read(home / "config.json"))["project"]
     cli.settings(home, project)
+    folder = fixture(home)
     overlay = home / "test-ports.yml"
     cli.write(
         overlay,
@@ -352,7 +521,33 @@ def run(home, *, database_only, origin_port):
     environment:
       DAY_MCP_HOSTNAME: "{MCP_HOST}"
       DAY_MCP_PORT: "{origin_port}"
-    ports: !override ["127.0.0.1:{PORT}:8443", "127.0.0.1:{MCP_PORT}:{origin_port}"]
+      DAY_WEB_HOSTNAME: "${{DAY_WEB_HOSTNAME:-}}"
+      SSL_CERT_FILE: /run/fixture.crt
+    volumes:
+      - "{folder}/tls.crt:/run/fixture.crt:ro"
+    networks: !override [fixture]
+    ports: !override []
+  tunnel:
+    image: node:24.15.0-bookworm-slim@sha256:4e6b70dd6cbfc88c8157ba19aa3d9f9cce6ba4703576d55459e45efcbc9c5f5d
+    user: "{os.getuid()}:{os.getgid()}"
+    command: ["node", "/fixture/connector.mjs"]
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=1m,nosuid,nodev,noexec,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      DAY_MCP_PORT: "{origin_port}"
+    volumes:
+      - "{folder}:/fixture:ro"
+    networks:
+      web: {{}}
+      fixture:
+        aliases: [oauth2.googleapis.com, www.googleapis.com]
+    ports: ["127.0.0.1:{PORT}:17443", "127.0.0.1:{MCP_PORT}:18081"]
+networks:
+  fixture:
+    internal: true
 """,
     )
 
@@ -360,9 +555,13 @@ def run(home, *, database_only, origin_port):
         return cli.compose("-f", overlay, *args, **options)
 
     config = json.loads(compose("config", "--format", "json", capture=True))
-    ports = config["services"]["app"]["ports"]
+    app = config["services"]["app"]
+    ports = config["services"]["tunnel"]["ports"]
     cli.check(
         config["name"] == project
+        and not app.get("ports")
+        and set(app["networks"]) == {"fixture"}
+        and config["networks"]["fixture"]["internal"]
         and len(ports) == 2
         and all(port["host_ip"] == "127.0.0.1" for port in ports)
         and {int(port["published"]) for port in ports} == {PORT, MCP_PORT}
@@ -378,9 +577,10 @@ def run(home, *, database_only, origin_port):
             return
         for service in ("migrate", "permissions"):
             compose("run", "--rm", "--no-deps", "-T", service)
-        compose("up", "-d", "--no-build", "--no-deps", "app")
+        compose("up", "-d", "--no-build", "--no-deps", "app", "tunnel")
         client = Client(home)
         client.wait()
+        client.sign_in(setup=True)
         check_access(client)
         interaction = check_planning_and_activity(client)
         entry = {
@@ -402,8 +602,14 @@ def run(home, *, database_only, origin_port):
         backup = client.browser("/api/backups", method="POST", status=201)
         compose("stop", "app")
         compose("run", "--rm", "--no-deps", "-T", "migrate")
-        compose("start", "app")
+        web_host = WEB_HOST if origin_port == "8081" else MCP_HOST
+        os.environ["DAY_WEB_HOSTNAME"] = web_host
+        compose("up", "-d", "--no-build", "--no-deps", "app")
         client.wait()
+        client.sign_in()
+        check_web(home, client, web_host)
+        token = compose("exec", "-T", "tunnel", "cat", "/tmp/push", capture=True).decode()
+        check_push(client, web_host, token)
         rows, _ = client.tool("activity_list", interactionId=interaction, limit=1, offset=3)
         cli.check(
             len(rows) == 1 and rows[0]["id"] == interaction, "Activity did not survive restart."
@@ -415,7 +621,7 @@ def run(home, *, database_only, origin_port):
         )
         check_backup_restore(client, backup, question, saved["tagIds"][0])
         print("Checking key removal.")
-        key_id = client.request("/api/mcp-access")["keyId"]
+        key_id = client.browser("/api/mcp-access")["keyId"]
         client.browser("/api/mcp-access?expectedKeyId=" + key_id, method="DELETE")
         client.request("/api/activity", bearer=True, status=401)
         client.rpc("tools/list", {}, status=401, connector=True)
@@ -423,8 +629,8 @@ def run(home, *, database_only, origin_port):
     finally:
         compose("down", "--volumes", "--timeout", "15")
     print(
-        "Disposable HTTPS, peer authentication, migration, Settings backup, activity and MCP "
-        "checks passed."
+        "Disposable HTTPS, Google sign-in, peer authentication, migration, Settings backup, "
+        "activity, MCP and signed Gmail push checks passed."
     )
 
 

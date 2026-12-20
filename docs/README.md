@@ -4,6 +4,8 @@ Start with the [project overview](../README.md) and [agent instructions](../AGEN
 
 ## Use and operate
 
+- [Owner sign-in and sign-out](frontend/README.md#sign-in-and-sign-out), [first Google setup](integrations/google-calendar.md#first-use-and-sign-in), [recover sign-in](operations/recovery.md#recover-google-sign-in) and [session and API permissions](backend/README.md#owner-sessions)
+- [Browser defaults and `--no-web`](operations/README.md#guided-production-installation), [publish the browser hostname](integrations/cloudflare-tunnel.md#enable-browser-access), [use standard ports 80 and 443](integrations/cloudflare-tunnel.md#use-standard-browser-ports), [disable web access alone](integrations/cloudflare-tunnel.md#disable-browser-access-only) and [verify browser and machine access](verification.md#owner-sign-in-and-browser-tunnel)
 - [Questions and answers](business/questions.md), [question and tag details, editing and history](frontend/README.md#question-and-tag-details), [managing shared tags](business/questions.md#share-a-tag-across-questions), [local REST API](business/questions.md#use-the-local-rest-api) and [how assistants use answers](integrations/mcp.md#use-answers-to-make-decisions)
 - [Today and upcoming events](frontend/README.md#today-and-upcoming-events), [Next 7 days and scheduled repeats](frontend/README.md#find-a-future-task), [completing one date](frontend/README.md#complete-one-date), [bulk changes](frontend/README.md#review-several-records) and [frontend routes](frontend/README.md#local-routes)
 - [Daily workflow](business/README.md), [selection](business/README.md#browse-long-lists), [page sizes and navigation](frontend/README.md#page-through-results) and [implemented features](implementation-status.md)
@@ -16,7 +18,7 @@ Start with the [project overview](../README.md) and [agent instructions](../AGEN
 - [MCP tools, permissions and activity history](integrations/mcp.md) and [Docker tunnel with an empty Path](integrations/cloudflare-tunnel.md#deliver-the-root-to-mcp) and [DNS checks](integrations/cloudflare-tunnel.md#check-dns-separately)
 - [Gmail through MCP: search, read, send, reply, forward, drafts, labels and mailbox changes](integrations/gmail.md), [incoming email sorted into tasks and events](integrations/gmail.md#how-daybyday-sorts-a-message), [Pub/Sub setup](integrations/gmail.md#receive-new-email), [redelivery](integrations/gmail.md#notification-handling) and [mail history](integrations/gmail.md#activity-and-linked-records)
 - [OpenAI through the ChatGPT plan or a Platform API key](integrations/openai.md), with [model choice](integrations/openai.md#choose-the-connection), [ChatGPT sign-in](integrations/chatgpt.md#connect-chatgpt-to-the-app) and the [optional ChatGPT CLI experiment](integrations/chatgpt.md#test-your-account-on-the-host)
-- [Local access and secrets](security/README.md), [data sent to providers and retained locally](security/README.md#what-remains-visible) and [threat model](security/daybyday-threat-model.md)
+- [Owner access and secrets](security/README.md), [data sent to providers and retained locally](security/README.md#what-remains-visible) and [threat model](security/daybyday-threat-model.md)
 
 ## Develop and verify
 

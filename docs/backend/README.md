@@ -1,13 +1,31 @@
 # HTTP and backend
 
-The [host](../../dotnet/DayByDay.Api.Host/Program.cs) serves the local browser and controllers on `https://localhost:7443`. Open the [checked-in OpenAPI contract](openapi.json) or the [local schema](https://localhost:7443/api/openapi/v1.json). Google OAuth authorizes a provider connection. Opening the application requires no identity exchange.
+The [host](../../dotnet/DayByDay.Api.Host/Program.cs) serves the local browser and controllers on `https://localhost:7443`. Open the [checked-in OpenAPI contract](openapi.json) or the [local schema](https://localhost:7443/api/openapi/v1.json). Sign in to view the live schema.
+
+## Owner sessions
+
+The ASP.NET Core fallback policy requires authentication for every endpoint, including new routes. Only the entry shell, its assets, minimum session status and the exact entry actions below are public to browsers. Browser writes require an exact HTTPS Origin and the current `X-CSRF` value with its `__Host-Anti` cookie, even for setup and login. Refresh status after sign-in or sign-out. Local and public browser sessions are independent. A missing, revoked or expired session returns a JSON 401. A rejected origin, CSRF check or insufficient scope returns 403. OAuth callbacks return a local redirect with no credentials.
+
+Local scripts can omit cookies and Origin and use a scoped Bearer key for the following operations only. Query strings used for filters and revisions do not expand access.
+
+| Paths                                                                   | Methods and scopes                                                                                                              |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/questions`, `/api/questions/tags` and either collection's `/{id}` | GET requires `knowledge:read`. POST to create a question and PUT or DELETE on a question or tag UUID require `knowledge:write`. |
+| `/api/activity`                                                         | GET requires `activity:read` and POST requires `activity:write`.                                                                |
+| `/api/mail/messages`                                                    | POST requires `mail:send`.                                                                                                      |
+
+[MCP](../integrations/mcp.md) uses its own Bearer checks. The [Gmail push handler](../integrations/gmail.md#notification-handling) verifies Pub/Sub credentials and subscription. Neither accepts an owner session as authorization. The [optional browser hostname](../integrations/cloudflare-tunnel.md#enable-browser-access) grants no machine permissions.
 
 ## Response contracts
 
 | Route                                                                                         | Behaviour                                                                                                                                           |
 | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/session`                                                                            | Local CSRF token and Google connection status. No login is required.                                                                                |
-| `POST /api/session/google`                                                                    | Begin authorization with the saved Web client or supplied client ID and secret. Only the localhost callback completes consent.                      |
+| `GET /api/session`                                                                            | Anonymous. Returns CSRF and the entry mode. Only authenticated requests see actual grant status, account and absolute session expiry.               |
+| `POST /api/session/setup`                                                                     | First use only. Accepts a proposed Web client ID and secret for required consent. Rejects schedule setup and further attempts after configuration.  |
+| `POST /api/session/login`                                                                     | Starts identity-only sign-in with the saved client. Supply `{}` or an internal fragment such as `{"returnTo":"/#/questions"}`.                      |
+| `GET /api/session/google/callback`                                                            | Requires one valid state and its browser binding. A successful first setup or login issues a session. Settings consent returns to Settings.         |
+| `POST /api/session/logout`                                                                    | Revoke the current owner session and rotate the anti-forgery cookie.                                                                                |
+| `POST /api/session/google`                                                                    | Owner only. Begin integration consent with the saved or a replacement client. The initiating origin determines the exact callback.                  |
 | `DELETE /api/session/google`                                                                  | Disconnect Google locally.                                                                                                                          |
 | `GET /api/mcp-access`                                                                         | Return enabled state, scopes, key identifier and optional public endpoint. Never return the active key.                                             |
 | `POST /api/mcp-access`                                                                        | Issue or replace a key using scopes and the expected key identifier. Return the new secret once.                                                    |
@@ -25,13 +43,13 @@ The [host](../../dotnet/DayByDay.Api.Host/Program.cs) serves the local browser a
 | `POST /api/openai/chatgpt/connect`, `DELETE /api/openai/chatgpt`                              | Start a ChatGPT sign-in and return the provider URL, or revoke and remove the plan tokens. `false` means revocation was not confirmed.              |
 | `PUT /api/openai/platform/key`, `DELETE /api/openai/platform/key`                             | Check a Platform API key with OpenAI and save it, or remove the local copy. The key is never returned.                                              |
 
-Use the exact local HTTPS authority. The [public MCP URL](../integrations/cloudflare-tunnel.md) is the bare HTTPS hostname. The private Docker listener maps an incoming root POST to the same authenticated MCP handler. For local browser writes, keep the anti-forgery cookie returned by `GET /api/session`, send the matching `X-CSRF` header and supply the local origin. A local program may alternatively send a scoped Bearer header to the activity or questions API, or to `POST /api/mail/messages`, without cookies or Origin. No other REST route accepts this credential. Only MCP and the Gmail push target are accepted through [the connector](../integrations/cloudflare-tunnel.md).
+The [public MCP URL](../integrations/cloudflare-tunnel.md) is the bare HTTPS hostname. The private Docker listener maps an incoming root POST to the same authenticated MCP handler. The legacy POST path still works.
 
 The [HTTP contract](../../dotnet/DayByDay.Api.Host/Configuration/HttpContract.cs) describes required query and header inputs, selected operation errors and the default JSON error body. The application returns `errorCode`, `messageError` and `data` with a correlation ID. Clients should handle other HTTP failures too, including an empty response from a network intermediary. On conflict, refresh the record or key state before trying again. After an uncertain remote write check the original record at Google. Keep provider errors, keys and raw requests out of diagnostics. See [conventions](patterns.md) for additions.
 
 ## Read a record and its history
 
-The local browser can fetch one Google record without loading its list or searching a calendar date range. Both reads use the same per-record projection as a list entry. Calendar lists also check the page’s access role. A direct read assumes the owner's primary calendar is writable and applies the per-event checks. Google can still reject a write. They require the owner's Google connection. A machine Bearer token cannot access these routes.
+The signed-in browser can fetch one Google record without loading its list or searching a calendar date range. Both reads use the same per-record projection as a list entry. Calendar lists also check the page’s access role. A direct read assumes the owner's primary calendar is writable and applies the per-event checks. Google can still reject a write. They require the owner's Google connection. A machine Bearer token cannot access these routes.
 
 - `GET /api/planning/google-tasks/task42?listId=personal` returns a [Google task](../../dotnet/DayByDay.Models.Planning/Dtos/GoogleTask/GoogleTaskDto.cs). Use the original list ID and a regular task ID. A schedule-only date has no writable task ID.
 - `GET /api/planning/calendar/workshop_20261218T180000Z` returns a [primary calendar event](../../dotnet/DayByDay.Models.Planning/Dtos/Calendar/CalendarEventDto.cs). An occurrence has its own ID. A whole series is read-only.
@@ -56,7 +74,7 @@ Use concrete list IDs for consistent history. An earlier entry that used the `@d
 
 ## Activity changes
 
-Use `GET /api/activity?changesOnly=true` to filter before pagination. Summaries expose `hasChanges`. A local browser request such as `GET /api/activity?interactionId=20f6b4d7-8cfb-4776-8e20-3a2012076d10` can also return `changes` on the original entry. Each field supplies `field`, `before` and `after`. Null identifies an absent value. [Bearer clients and MCP](../integrations/mcp.md#activity-history) receive summaries and submitted details only.
+Use `GET /api/activity?changesOnly=true` to filter before pagination. Summaries expose `hasChanges`. An authenticated browser request such as `GET /api/activity?interactionId=20f6b4d7-8cfb-4776-8e20-3a2012076d10` can also return `changes` on the original entry. Each field supplies `field`, `before` and `after`. Null identifies an absent value. [Bearer clients and MCP](../integrations/mcp.md#activity-history) receive summaries and submitted details only.
 
 If a web or REST change commits but its log insert cannot be confirmed, the successful receipt carries `DayByDay-Activity: unconfirmed`. The browser warns the owner. Do not retry a committed edit to replace its history.
 
@@ -72,7 +90,7 @@ Use `GET /api/planning/google-tasks/occurrences?from=2026-12-17&to=2026-12-18` f
 - `PUT /api/planning/calendar/{id}/completion` requires `etag` and `completed`. Use the expanded occurrence ID. A series ID is ineligible. Read [how completion is stored](../integrations/google-calendar.md#complete-one-event).
 - Both return the confirmed ID. Pass `false` to reopen one record. On a version or date conflict, reload and verify the specific record again.
 
-The local browser can also send `POST /api/planning/google-tasks/{id}/complete-day` with `{"etag":"v1","listId":"personal","dueDate":"2026-12-18","nextDate":"2026-12-25"}`. Use the original REST ID and version. This action requires an open, editable, top-level repeating task with a scheduled date and no separate deadline. Take the proposed `nextDate` from the linked schedule. The server [checks the native schedule on both dates](../integrations/google-calendar.md#verify-the-next-task-before-completing-this-day), changes only the original status and returns the confirmed original ID. An uncertain PATCH triggers one read of the original record. Never replay the request automatically.
+The signed-in browser can also send `POST /api/planning/google-tasks/{id}/complete-day` with `{"etag":"v1","listId":"personal","dueDate":"2026-12-18","nextDate":"2026-12-25"}`. Use the original REST ID and version. This action requires an open, editable, top-level repeating task with a scheduled date and no separate deadline. Take the proposed `nextDate` from the linked schedule. The server [checks the native schedule on both dates](../integrations/google-calendar.md#verify-the-next-task-before-completing-this-day), changes only the original status and returns the confirmed original ID. An uncertain PATCH triggers one read of the original record. Never replay the request automatically.
 
 | HTTP result                                                                                             | Meaning                                                                                                                                              |
 | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -86,7 +104,7 @@ The [browser batch runner](../../apps/web/src/shared/lib/batch.ts) sends one req
 
 ## Database backups
 
-The [backup controller](../../dotnet/DayByDay.Operations.Business.Backup/Controllers/BackupController.cs) uses local HTTPS. Writes require the local browser origin, anti-forgery cookie and `X-CSRF` header. A Bearer key cannot access any backup operation. The connector rejects these routes. See the [recovery workflow](../operations/recovery.md#restore-from-settings) before testing a restore.
+The [backup controller](../../dotnet/DayByDay.Operations.Business.Backup/Controllers/BackupController.cs) requires the signed-in owner on either configured HTTPS origin. Writes also require the matching browser origin, anti-forgery cookie and `X-CSRF` header. A Bearer key cannot access any backup operation. See the [recovery workflow](../operations/recovery.md#restore-from-settings) before testing a restore.
 
 | Request                              | Result                                                                                                                                                                                          |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

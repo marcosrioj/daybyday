@@ -4,11 +4,11 @@ using MediatR;
 namespace DayByDay.Security.Business.Session.Commands.ConnectGoogle;
 
 public sealed class ConnectGoogleCommandHandler(IGoogleConnection google)
-    : IRequestHandler<ConnectGoogleCommand, bool>
+    : IRequestHandler<ConnectGoogleCommand, string>
 {
-    public Task<bool> Handle(ConnectGoogleCommand command, CancellationToken ct)
+    public Task<string> Handle(ConnectGoogleCommand command, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        return google.Complete(command.Browser, command.State, command.Code, ct);
+        return google.Complete(command.Browser, command.Origin, command.State, command.Code, ct);
     }
 }

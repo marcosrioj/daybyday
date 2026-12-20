@@ -4,7 +4,7 @@ The app can sign in with ChatGPT to [sort incoming Gmail](gmail.md#how-daybyday-
 
 ## Connect ChatGPT to the app
 
-1. Open **Settings → OpenAI** in a browser on the host computer, select **ChatGPT plan** and choose **Sign in with ChatGPT**.
+1. Sign in to [localhost](https://localhost:7443/) as the owner and open **Settings → OpenAI** on the host computer, select **ChatGPT plan** and choose **Sign in with ChatGPT**.
 2. [Dynamic registration](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) takes place on the OpenAI site. The first attempt uses `dynamic_agent_client` and the name DayByDay. Later attempts use the client ID issued for the chosen account. The installation keeps one opaque `ext_agent_host_id`. Each attempt has a fresh state, nonce and PKCE S256 challenge and expires after five minutes.
 3. Confirm the account, workspace and permissions. DayByDay requests `openid profile email offline_access resource.invoke chatgpt.tokens.use.direct` for the resource `https://api.openai.com/v1`.
 4. ChatGPT returns to `http://127.0.0.1:1456/auth/callback`. The host accepts one matching callback for the attempt, checks the ID token signature, issuer, audience, lifetime and nonce, then returns the browser to Settings.

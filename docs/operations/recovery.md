@@ -1,5 +1,22 @@
 # Exports, recreation and rollback
 
+## Recover Google sign-in
+
+A revoked or expired integration grant needs only **Sign in with Google** and renewed consent in **Settings → Google**. Signing out or disconnecting leaves the Web client and verified owner binding in place. The installer fixes the permitted Gmail address. An unreadable client or identity record must never be repaired through anonymous setup.
+
+1. On the trusted host, use the original checkout and installation directory. If remote access is suspect, first [disable the browser route](../integrations/cloudflare-tunnel.md#disable-browser-access-only). Stop the services with `./daybyday down`. This briefly interrupts machine access and ends all browser sessions.
+2. Preserve the originals privately. Check ownership, permissions and disk space. Directories should be `0700` and files `0600`. Keep `app/owner-email`, `google/.configured`, the entire Google directory and the existing subject binding. Browser setup stores `google-client.json`, `google-owner.json` and the refresh grant under `google/primary/`. Older installations and initial terminal imports use `google/`. Avoid editing JSON or deleting markers to force first use.
+3. For a damaged client, obtain a trusted [Google Web client JSON](../integrations/google-calendar.md#create-a-web-client) outside the checkout. Prefer the same client. Register both redirect URIs when a public browser hostname is saved. Replace only the client using the following commands from the repository root.
+
+   ```sh
+   ./daybyday google configure --client "$HOME/Downloads/client_secret.json"
+   ./daybyday up
+   ./daybyday doctor
+   ```
+
+4. Sign in on [localhost](https://localhost:7443/) with the original owner. Reconnect planning and optional Gmail or schedules in Settings when required. Verify the account, active watches and [machine routes](../integrations/cloudflare-tunnel.md#give-a-client-access) before resuming remote access. If the wrong client was imported, stop the services and repeat the import with the preserved original Web client download.
+5. If the owner file, subject binding, primary directory or legacy grant needed to identify the owner is damaged, keep the service offline. Restore the matching private originals from trusted storage with the same ownership and permissions. Database exports and Settings archives cannot recover credentials. If no trusted copy exists, retain the original installation and use an [isolated restore](#isolated-restore-drill) with the original owner. Reconfigure integrations there before switching over. Never expose an incomplete installation as a new setup.
+
 ## Choose a backup
 
 | Goal                                                                                    | Create                                                                             | Restore                                                                                      |
@@ -66,7 +83,7 @@ For a previous release that used a passphrase, first use that release's backup a
 ./setup.sh --recreate
 ```
 
-Enter the Google owner address, review the prompt and type `RECREATE` only when you intend to start fresh. The installer stages a private configuration and builds both images before stopping services. It renames the old configuration to a sibling folder with suffix `.previous-<old-project>`, keeps the old PostgreSQL volume offline and creates a new Compose project. Only the local HTTPS files and a configured Docker connector carry over. Settings backups stay in the archived installation directory. Download any required copies before recreation. **No MCP key is issued automatically.** Open local Settings to reconnect Google and enable the needed MCP scopes.
+Enter the Google owner address, review the prompt and type `RECREATE` only when you intend to start fresh. The installer stages a private configuration and builds both images before stopping services. It renames the old configuration to a sibling folder with suffix `.previous-<old-project>`, keeps the old PostgreSQL volume offline and creates a new Compose project. Setup carries over local HTTPS files, the configured Docker connector and your saved browser choice. If the connector has no saved browser choice, the [setup default](README.md#guided-production-installation) applies. Use `./setup.sh --recreate --no-web` to keep the new browser setup local. Settings backups stay in the archived installation directory. Download any required copies before recreation. **No MCP key is issued automatically.** Complete owner sign-in and first setup locally, then enable the needed MCP scopes in Settings.
 
 After a normal installation, use `./setup.sh` without recreation for subsequent updates. A missing volume can mean the wrong Docker context. Check `docker context show` and the original installation location before continuing. Never run `docker volume prune` during recovery.
 
@@ -89,10 +106,10 @@ export DAY_HOME="$HOME/.local/share/daybyday-restored"
 
 The restore command refuses an existing destination. It initializes a separate project, restores in a single transaction, applies the restricted EF migration and grants, stops the database and prints the new local CA fingerprint. No app, credentials or connector are activated. For a synthetic rehearsal use [the local drill](../execution-guide.md#disposable-compose-drill).
 
-Before using the restored installation, stop the original project from a shell with the original `DAY_HOME`. In the new shell run `./daybyday up`, [trust its CA](README.md#trust-https) and check **Questions** and **Activity** locally before connecting Google. Generate a new MCP key only when needed. Set the chosen `DAY_HOME` in future shells. To switch back, run `./daybyday down` in the restored shell before restarting the original project.
+Before using the restored installation, stop the original project from a shell with the original `DAY_HOME`. In the new shell run `./daybyday up`, [trust its CA](README.md#trust-https) and complete [owner setup](../integrations/google-calendar.md#first-use-and-sign-in) locally. Check **Questions** and **Activity**. Generate a new MCP key only when needed. Set the chosen `DAY_HOME` in future shells. To switch back, run `./daybyday down` in the restored shell before restarting the original project.
 
 ## Return to the previous release
 
-Stop the upgraded services and use the checkout and build that created the pre-upgrade export to [restore it separately](#isolated-restore-drill). For example, use `92c1e8b` for an export from that array-based Questions release. Changes since that export will be absent. Do not run earlier binaries on the upgraded volume.
+[Disable browser access](../integrations/cloudflare-tunnel.md#disable-browser-access-only) before reverting to a release without sign-in. Stop the upgraded services and use the checkout and build that created the pre-upgrade export to [restore it separately](#isolated-restore-drill). For example, use `92c1e8b` for an export from that array-based Questions release. Changes since that export will be absent. Do not run earlier binaries on the upgraded volume.
 
 For rollback after a full recreation, stop the new project first. Preserve its directory under a different name. Return the archived configuration to its original path, including its original project name. Use the matching earlier checkout, tools and images to start the previous database. The earlier release may require its original credentials. Never attach the new application to the old volume or import old dumps into the new schema. After rollback, check whether external services still reflect actions taken by the newer release. An offline volume and its matching configuration are sensitive. Keep them private until you have confirmed which installation to retain.

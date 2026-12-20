@@ -16,6 +16,8 @@ test("schedules distinguish dates, never write a preview ID and only toggle the 
   await page.route("**/api/session", (route) =>
     route.fulfill({
       json: {
+        authenticated: true,
+        expiresUtc: "2099-01-01T00:00:00Z",
         configured: true,
         connected: true,
         csrf: "unit-test",

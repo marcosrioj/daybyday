@@ -7,5 +7,7 @@ public sealed record SessionDto(
     string? Email,
     bool OccurrencesConfigured = false,
     bool OccurrencesConnected = false,
-    bool MailConnected = false
+    bool MailConnected = false,
+    bool Authenticated = false,
+    DateTimeOffset? ExpiresUtc = null
 );

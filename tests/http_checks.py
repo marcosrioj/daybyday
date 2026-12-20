@@ -1,4 +1,4 @@
-"""Exercise a disposable host with no configured Google account."""
+"""Exercise a disposable host with synthetic Google HTTP responses."""
 
 import base64
 import http.client
@@ -8,7 +8,9 @@ import ssl
 import sys
 import time
 import uuid
+from http.cookies import SimpleCookie
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 from backup_checks import check_backups
 from question_checks import check_questions
@@ -21,6 +23,7 @@ if (
     raise SystemExit("Expected the isolated test harness.")
 tls = ssl.create_default_context(cafile=str(root / "app/ca.crt"))
 key = None
+cookies = {}
 
 
 def request(
@@ -38,6 +41,8 @@ def request(
     }
     if "Authorization" in headers:
         del headers["Origin"]
+    elif cookies:
+        headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in cookies.items())
     client = http.client.HTTPSConnection("localhost", 17443, context=tls, timeout=600)
     try:
         client.request(
@@ -48,7 +53,16 @@ def request(
         )
         response = client.getresponse()
         raw = response.read()
-        assert response.status == status, (path, response.status, status)
+        assert response.status == status, (path.split("?")[0], response.status, status)
+        for name, value in response.getheaders():
+            if name.lower() == "set-cookie":
+                for k, morsel in SimpleCookie(value).items():
+                    if morsel.value:
+                        cookies[k] = morsel.value
+                    else:
+                        cookies.pop(k, None)
+        if status == 302:
+            return response.getheader("Location")
         assert not key or key.encode() not in raw
         assert response.getheader("DayByDay-Activity") == ("unconfirmed" if log_warning else None)
         if download:
@@ -84,7 +98,28 @@ for attempt in range(80):
             raise
         time.sleep(0.25)
 
-assert not session["connected"] and not session["configured"]
+assert not session["connected"] and not session["authenticated"] and not session["email"]
+request("questions", 401)
+request("openapi/v1.json", 401)
+request("session/google", 401, {})
+csrf_header = {"X-CSRF": session["csrf"]}
+if session["configured"]:
+    url = request("session/login", 200, {"returnTo": "/#/today"}, **csrf_header)
+else:
+    url = request(
+        "session/setup",
+        200,
+        {"clientId": "fixture-2026.apps.googleusercontent.com", "clientSecret": "fixture-secret"},
+        **csrf_header,
+    )
+state = parse_qs(urlsplit(url).query)["state"][0]
+assert request(f"session/google/callback?state={state}&code={state}", 302) == "/#/today"
+session = request("session")
+assert session["authenticated"] and session["configured"]
+if session["connected"]:
+    assert request("session/google", method="DELETE", **{"X-CSRF": session["csrf"]})
+    session = request("session")
+assert not session["connected"]
 assert not session["occurrencesConfigured"] and not session["occurrencesConnected"]
 assert not session["mailConnected"]
 previous = root / "interaction"
@@ -94,7 +129,7 @@ if sys.argv[2:] == ["--upgraded"]:
     assert request("questions") == {"items": [], "hasMore": False}
     print("Existing activity survived the upgrade.")
 csrf = session["csrf"]
-local = {"Cookie": "__Host-Anti=" + csrf, "X-CSRF": csrf}
+local = {"X-CSRF": csrf}
 for route in (
     "planning/calendar?from=2026-01-01&to=2026-01-02&zone=UTC",
     "planning/google-tasks",
@@ -261,4 +296,7 @@ assert event_row["id"] == event["_meta"]["interactionId"]
 assert mail_row["action"] == "mail_send" and mail_row["source"] == "mcp"
 assert mail_row["id"] == sent["_meta"]["interactionId"]
 assert not request("activity?source=gmail")
-print("Direct local access, CSRF, scoped MCP, key revocation and persistent activity passed.")
+assert request("session/logout", 200, {}, **local)
+request("activity", 401)
+assert request("session")["configured"]
+print("Synthetic owner login, CSRF, scoped MCP, revocation, activity and logout passed.")

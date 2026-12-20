@@ -36,6 +36,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -46,7 +52,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
       }
     },
     "/api/openai/models": {
@@ -94,6 +105,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -104,7 +121,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
       }
     },
     "/api/openai/settings": {
@@ -153,6 +175,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -163,7 +191,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/openai/chatgpt/connect": {
@@ -182,6 +216,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -192,7 +232,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/openai/chatgpt": {
@@ -221,6 +267,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -231,7 +283,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/openai/platform/key": {
@@ -280,6 +338,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -290,7 +354,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -317,6 +387,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -327,7 +403,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/questions": {
@@ -414,6 +496,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -424,7 +512,15 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          },
+          {
+            "LocalScript": [ ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -494,6 +590,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -504,7 +606,16 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          },
+          {
+            "LocalScript": [ ]
+          }
+        ]
       }
     },
     "/api/questions/tags": {
@@ -568,6 +679,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -578,7 +695,15 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          },
+          {
+            "LocalScript": [ ]
+          }
+        ]
       }
     },
     "/api/questions/tags/{id}": {
@@ -618,6 +743,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -628,7 +759,15 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          },
+          {
+            "LocalScript": [ ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -716,6 +855,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -726,7 +871,16 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          },
+          {
+            "LocalScript": [ ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -802,6 +956,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -812,7 +972,16 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          },
+          {
+            "LocalScript": [ ]
+          }
+        ]
       }
     },
     "/api/questions/{id}": {
@@ -852,6 +1021,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -862,7 +1037,15 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          },
+          {
+            "LocalScript": [ ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -950,6 +1133,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -960,7 +1149,16 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          },
+          {
+            "LocalScript": [ ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -1041,6 +1239,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -1051,7 +1255,16 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          },
+          {
+            "LocalScript": [ ]
+          }
+        ]
       }
     },
     "/api/mail": {
@@ -1080,6 +1293,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -1090,7 +1309,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
       }
     },
     "/api/mail/messages": {
@@ -1129,6 +1353,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -1139,7 +1369,16 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          },
+          {
+            "LocalScript": [ ]
+          }
+        ]
       }
     },
     "/api/mail/settings": {
@@ -1188,6 +1427,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -1198,7 +1443,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/mail/watch": {
@@ -1227,6 +1478,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -1237,7 +1494,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -1264,6 +1527,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -1274,7 +1543,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/mail/push": {
@@ -1363,7 +1638,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "GooglePush": [ ]
+          }
+        ]
       }
     },
     "/api/backups": {
@@ -1420,6 +1700,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -1430,7 +1716,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -1500,6 +1791,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -1510,7 +1807,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/backups/upload": {
@@ -1594,6 +1897,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -1604,7 +1913,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/backups/{id}/download": {
@@ -1635,6 +1950,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -1645,7 +1966,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
       }
     },
     "/api/backups/{id}/restore": {
@@ -1758,6 +2084,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -1768,7 +2100,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/planning/calendar": {
@@ -1825,6 +2163,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -1835,7 +2179,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -1872,6 +2221,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -1882,7 +2237,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/planning/calendar/{id}": {
@@ -1921,6 +2282,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -1931,7 +2298,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -1978,6 +2350,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -1988,7 +2366,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -2053,6 +2437,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -2063,7 +2453,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/planning/calendar/{id}/completion": {
@@ -2132,6 +2528,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -2142,7 +2544,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/planning/google-tasks": {
@@ -2171,6 +2579,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -2181,7 +2595,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -2218,6 +2637,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -2228,7 +2653,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/planning/google-tasks/occurrences": {
@@ -2277,6 +2708,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -2287,7 +2724,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
       }
     },
     "/api/planning/google-tasks/{id}": {
@@ -2334,6 +2776,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -2344,7 +2792,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -2391,6 +2844,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -2401,7 +2860,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -2474,6 +2939,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -2484,7 +2955,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/planning/google-tasks/{id}/completion": {
@@ -2553,6 +3030,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -2563,7 +3046,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/planning/google-tasks/{id}/complete-day": {
@@ -2652,6 +3141,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -2662,7 +3157,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/session": {
@@ -2691,6 +3192,9 @@
               }
             }
           },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -2701,7 +3205,125 @@
               }
             }
           }
-        }
+        },
+        "security": [ ]
+      }
+    },
+    "/api/session/login": {
+      "post": {
+        "tags": [
+          "Session"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/session/setup": {
+      "post": {
+        "tags": [
+          "Session"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleClientRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleClientRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleClientRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/session/google": {
@@ -2740,6 +3362,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -2750,7 +3378,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -2777,27 +3411,11 @@
               }
             }
           },
-          "default": {
-            "description": "Application error with a stable code and correlation ID.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResult"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/session/google/callback": {
-      "get": {
-        "tags": [
-          "Session"
-        ],
-        "responses": {
-          "302": {
-            "description": "Found"
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
           },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
@@ -2809,7 +3427,90 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/session/google/callback": {
+      "get": {
+        "tags": [
+          "Session"
+        ],
+        "responses": {
+          "302": {
+            "description": "Found"
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [ ]
+      }
+    },
+    "/api/session/logout": {
+      "post": {
+        "tags": [
+          "Session"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/activity": {
@@ -2919,6 +3620,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -2929,7 +3636,15 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          },
+          {
+            "LocalScript": [ ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -2979,6 +3694,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -2989,7 +3710,16 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          },
+          {
+            "LocalScript": [ ]
+          }
+        ]
       }
     },
     "/api/mcp-access": {
@@ -3018,6 +3748,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -3028,7 +3764,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -3065,6 +3806,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -3075,7 +3822,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -3112,6 +3865,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
           "default": {
             "description": "Application error with a stable code and correlation ID.",
             "content": {
@@ -3122,7 +3881,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     }
   },
@@ -4221,6 +4986,17 @@
           }
         }
       },
+      "LoginRequestDto": {
+        "type": "object",
+        "properties": {
+          "returnTo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "MailAttachmentDto": {
         "required": [
           "fileName"
@@ -4968,7 +5744,9 @@
           "configured",
           "connected",
           "csrf",
-          "email"
+          "email",
+          "authenticated",
+          "expiresUtc"
         ],
         "type": "object",
         "properties": {
@@ -4998,8 +5776,43 @@
           "mailConnected": {
             "type": "boolean",
             "default": false
+          },
+          "authenticated": {
+            "type": "boolean",
+            "default": false
+          },
+          "expiresUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
+      }
+    },
+    "securitySchemes": {
+      "Owner": {
+        "type": "apiKey",
+        "description": "Revocable owner session for this HTTPS origin.",
+        "name": "__Host-DayByDay",
+        "in": "cookie"
+      },
+      "Csrf": {
+        "type": "apiKey",
+        "description": "Token from GET /api/session with its matching cookie and exact Origin.",
+        "name": "X-CSRF",
+        "in": "header"
+      },
+      "LocalScript": {
+        "type": "http",
+        "description": "Local scripts only. Requires the corresponding activity or knowledge read/write scope, or mail:send.",
+        "scheme": "bearer"
+      },
+      "GooglePush": {
+        "type": "http",
+        "description": "Google-signed Pub/Sub token for the configured service account and audience. Connector only.",
+        "scheme": "bearer"
       }
     }
   },

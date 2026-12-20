@@ -1,6 +1,6 @@
 # MCP access and interaction history
 
-The DayByDay host starts its Model Context Protocol (MCP) endpoint with the app. No key exists by default. The local web interface opens without a login. Anyone who can use the computer’s local interface can manage keys and see the activity history. Use a trusted computer account and keep the browser listener local.
+The DayByDay host starts its Model Context Protocol (MCP) endpoint with the app. No key exists by default. [Sign in as the owner](../frontend/README.md#sign-in-and-sign-out) to manage keys or browse activity. Signing out leaves issued keys active.
 
 The [Google connection](google-calendar.md) must be configured before a client can read or change Google Tasks and the primary Calendar. An issued key can work while the local browser is closed.
 
@@ -15,7 +15,7 @@ The host maintains a single private file at `mcp/mcp.json` under the installatio
 ## Choose an endpoint
 
 - **Local client.** Use `https://localhost:7443/api/mcp` and [trust the local CA](../operations/README.md#trust-https). Keep TLS verification enabled.
-- **Remote client.** Use the HTTPS hostname shown in Settings, for example `https://mcp.example.com`. Leave [Path empty in Cloudflare](cloudflare-tunnel.md#deliver-the-root-to-mcp). Cloudflare forwards the client's `POST /` to the Docker connector. Run `./daybyday tunnel check` to verify the route. When switching an existing client, remove the `/api/mcp` suffix from its remote URL and keep its key. Cloudflare terminates HTTPS and can see the Bearer key, requests and responses. The public listener also accepts [Gmail pushes](gmail.md#notification-handling) with separate Google authentication. Browser access, key management and the rest of the REST API stay on localhost.
+- **Remote client.** Use the HTTPS hostname shown in Settings, for example `https://mcp.example.com`. Leave [Path empty in Cloudflare](cloudflare-tunnel.md#deliver-the-root-to-mcp). Cloudflare forwards the client's `POST /` to the Docker connector. Run `./daybyday tunnel check` to verify the route. When switching an existing client, remove the `/api/mcp` suffix from its remote URL and keep its key. Cloudflare terminates HTTPS and can see the Bearer key, requests and responses. The public listener also accepts [Gmail pushes](gmail.md#notification-handling) with separate Google authentication. Setup enables the [browser hostname](cloudflare-tunnel.md#enable-browser-access) by default with a connector. Browser key management and other private operations require an owner session. Keep browser cookies out of machine requests.
 
 ## Configure a client
 
@@ -65,7 +65,7 @@ Formatting only affects the DayByDay browser. Other clients can show the literal
 
 ## Use answers to make decisions
 
-In **Settings → MCP access**, select **Read questions, answers and tags for decisions** and generate or rotate the key. Update the client and rediscover its tools. An update never grants a key additional permissions. The [Questions area and local API](../business/questions.md) work without Google. The same key scopes also apply to local scripts using the questions API.
+In **Settings → MCP access**, select **Read questions, answers and tags for decisions** and generate or rotate the key. Update the client and rediscover its tools. An update never grants a key additional permissions. The [Questions area and local API](../business/questions.md) work even when the integration is disconnected. The same key scopes also apply to local scripts using the questions API.
 
 The server teaches clients this workflow during initialization and in the [tool descriptions](../../dotnet/DayByDay.Api.Mcp/QuestionTools.cs). The client decides when to consult an answer. The server enforces permissions and required details, but cannot verify that a client followed the guidance.
 
@@ -104,7 +104,7 @@ Use a question of 1–500 characters and an answer of up to 8,000 characters. Su
 Use a disposable Google account for a write rehearsal. Read the latest record and confirm the intended change. The [planning tools](../../dotnet/DayByDay.Api.Mcp/PlanningTools.cs) accept the corresponding [REST request fields](../backend/openapi.json).
 
 - `tasks_list` accepts an optional `listId`. `events_list` takes an inclusive `from`, exclusive `to` and IANA `zone` for up to 62 days. Both accept `offset` and `limit` and return `hasMore`. Pages default to 50 records with a maximum of 100.
-- `task_occurrences` reads [task schedules](google-calendar.md#check-task-schedules) with the same date bounds and pagination, without a zone. Check `connected`, `hasMore` and each returned `scheduledDate`. The calculated `nextDate` does not guarantee that a task exists. Only the local [day completion action](google-calendar.md#verify-the-next-task-before-completing-this-day) can check the next scheduled occurrence and conditionally complete the selected task together. It never creates a separate task. Treat every `mcp/` ID as read-only. Never derive a writable ID or match a task by title alone.
+- `task_occurrences` reads [task schedules](google-calendar.md#check-task-schedules) with the same date bounds and pagination, without a zone. Check `connected`, `hasMore` and each returned `scheduledDate`. The calculated `nextDate` does not guarantee that a task exists. Only the browser [day completion action](google-calendar.md#verify-the-next-task-before-completing-this-day) can check the next scheduled occurrence and conditionally complete the selected task together. It never creates a separate task. Treat every `mcp/` ID as read-only. Never derive a writable ID or match a task by title alone.
 - For completion calls include `id`, a nested `completion` and a non-empty `detail`. Use `task_completion` with the selected `tasks_list` ID and its `listId`, exact `dueDate` (including null), `etag` and `completed` inside `completion`. For `event_completion`, use the `events_list` occurrence ID and include only `etag` and `completed` inside `completion`. Set `completed` to false to reopen. Never use a series ID.
 - `task_create` takes a nested `task` and accepts `task.parentId` for a subtask. `task_update` takes `id` and a complete `task` with the latest `etag` and original `listId`. A null `dueDate` clears the scheduled date. Omit an unchanged [deadline](google-calendar.md#schedule-a-task-and-set-a-deadline) or pass `clearDeadline: true` to remove it. Use the separate read below to check repeats. Never infer a repeat rule or duplicate occurrences. `task_delete` takes `id`, `listId` and `etag`.
 - `event_create` takes an `event` with a fresh UUID formatted as 32 lowercase hexadecimal characters without dashes. It accepts [repeat options](google-calendar.md#plan-recurring-events). Google uses an exclusive end date for all-day events. `event_update` takes the selected occurrence's `id` and `etag` inside the `event`. Preserve the schedule, omit unchanged optional settings and leave visibility alone on recurring events. `event_delete` takes `id` and `etag`. Use `seriesId` only to group occurrences.
@@ -145,10 +145,10 @@ Use the following arguments with `activity_append`, replacing the sample UUID wi
 }
 ```
 
-The [activity API](../../dotnet/DayByDay.Security.Business.Session/Activity/Controllers/ActivityController.cs) is available from the local [Activity view](../frontend/README.md#activity) and to scripts on the same computer.
+The [activity API](../../dotnet/DayByDay.Security.Business.Session/Activity/Controllers/ActivityController.cs) is available from the signed-in [Activity view](../frontend/README.md#activity) and to scripts on the same computer.
 
 - `GET /api/activity` and `activity_list` share several filters. Use `source` (`web`, `api`, `mcp` or `gmail`), exact `action`, `status` or `interactionId`. The last filter includes the original row and its direct details. Results are newest first. Use a nonnegative `offset` and `limit` from 1 to 100, default 50.
-- HTTP also accepts `changesOnly=true`. A successful MCP edit or deletion carries its own `hasChanges` flag. Field values are available only in the [local interaction view](../frontend/README.md#review-edits-and-deletions). Neither a Bearer request nor `activity_list` returns these values, even with the interaction ID.
+- HTTP also accepts `changesOnly=true`. A successful MCP edit or deletion carries its own `hasChanges` flag. Field values are available only in the [owner interaction view](../frontend/README.md#review-edits-and-deletions). Neither a Bearer request nor `activity_list` returns these values, even with the interaction ID.
 - `POST /api/activity` accepts the same JSON as `activity_append` above and returns the new UUID. For browser writes, supply the anti-forgery cookie, matching origin and `X-CSRF` token from `GET /api/session`. Details must refer to the original interaction.
 - The local database stores source, action, status, target identifiers, caller detail, outcome and UTC timestamps. The server keeps the MCP key, full request bodies and raw provider responses out of these records. Details and identifiers remain visible to clients with activity read permission and to administrators of the local database.
 
@@ -181,7 +181,7 @@ A successful append records the source as `api` for a Bearer request, `web` for 
 
 Open **Settings → MCP access**. Choose **Rotate key** to replace a lost or exposed key, or **Revoke key** to disable all clients. Update every client that used it. Revoking the key stops subsequent calls. Revocation does not undo completed writes.
 
-The local [key controller](../../dotnet/DayByDay.Security.Business.Session/Activity/Controllers/McpAccessController.cs) requires the browser's same-origin and anti-forgery protections for changes. `GET /api/mcp-access` returns `enabled`, `scopes`, the configured `remoteEndpoint` when present and the current `keyId`. It never returns a credential. `POST /api/mcp-access` takes `scopes` and `expectedKeyId` (null on first issuance) and returns the new key once. `DELETE /api/mcp-access?expectedKeyId=...` revokes the matching key. On HTTP 409 refresh the settings before making another change.
+The owner-only [key controller](../../dotnet/DayByDay.Security.Business.Session/Activity/Controllers/McpAccessController.cs) requires the browser's same-origin and anti-forgery protections for changes. `GET /api/mcp-access` returns `enabled`, `scopes`, the configured `remoteEndpoint` when present and the current `keyId`. It never returns a credential. `POST /api/mcp-access` takes `scopes` and `expectedKeyId` (null on first issuance) and returns the new key once. `DELETE /api/mcp-access?expectedKeyId=...` revokes the matching key. On HTTP 409 refresh the settings before making another change.
 
 ## Troubleshooting and limits
 

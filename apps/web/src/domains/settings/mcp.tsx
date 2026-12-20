@@ -243,7 +243,7 @@ export function McpSettings() {
               </div>
               <ContextHint>
                 The tunnel accepts MCP requests and Gmail notifications. Gmail uses separate Google
-                authentication. The dashboard and other API routes stay local.
+                authentication. Browser access through the tunnel is configured separately.
               </ContextHint>
             </section>
             <section className="panel stack">

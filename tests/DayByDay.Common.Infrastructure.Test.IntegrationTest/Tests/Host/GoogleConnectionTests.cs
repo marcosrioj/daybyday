@@ -8,11 +8,8 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.Session;
 using DayByDay.Security.Business.Session.Abstractions;
-using DayByDay.Security.Business.Session.Controllers;
 using DayByDay.Security.Business.Session.Extensions;
 using DayByDay.Security.Common.Domain;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -23,15 +20,18 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Host;
 
 public sealed class GoogleConnectionTests : IDisposable
 {
-    private const string Client = "fixture-2026.apps.googleusercontent.com";
+    internal const string Client = "fixture-2026.apps.googleusercontent.com";
     private const string OccurrenceClient = "fixture-occurrences.apps.googleusercontent.com";
     private const string OccurrenceScope = "https://www.googleapis.com/auth/tasks.readonly";
-    private const string Email = "daybyday.test.fixture@gmail.com";
+    internal const string Email = "daybyday.test.fixture@gmail.com";
     private const string Scopes = GoogleCalendarGrant.Scope + " " + GoogleCalendarGrant.TasksScope;
     private const string MailScopes =
         GoogleCalendarGrant.MailSendScope + " " + GoogleCalendarGrant.MailReadScope;
     private const string ManagedMailScopes = MailScopes + " " + GoogleCalendarGrant.MailModifyScope;
-    private const string Local = "localhost:7443";
+    private const string Local = "https://localhost:7443";
+    private const string Remote = "https://web.example.test";
+    private const string Today = "/#/today";
+    private const string Connected = "/?google=connected";
     private readonly string folder = Directory.CreateTempSubdirectory().FullName;
     private readonly Clock clock = new();
     private readonly Provider provider = new();
@@ -49,8 +49,8 @@ public sealed class GoogleConnectionTests : IDisposable
         ClientId = OccurrenceClient,
         ClientSecret = "occurrence-fixture-secret",
     };
-    private string GrantPath => Path.Combine(folder, GoogleCalendarGrant.FileName);
-    private string ClientPath => Path.Combine(folder, "google-client.json");
+    private string GrantPath => Path.Combine(folder, "primary", GoogleCalendarGrant.FileName);
+    private string ClientPath => Path.Combine(folder, "primary", "google-client.json");
     private string OccurrenceGrantPath => Path.Combine(folder, "google-occurrences-refresh.json");
     private string OccurrenceClientPath => Path.Combine(folder, "google-occurrences-client.json");
 
@@ -71,18 +71,27 @@ public sealed class GoogleConnectionTests : IDisposable
     }
 
     [Fact]
-    public async Task WorkspaceOpensWithoutGoogleConfigurationOrProviderCalls()
+    public async Task FirstVisitShowsOnlySetupWithoutProviderCalls()
     {
-        var before = await session.Get("token", default);
+        var before = await session.Get("token", null, default);
         Assert.False(before.Connected);
         Assert.False(before.Configured);
         Assert.False(before.OccurrencesConfigured);
         Assert.False(before.OccurrencesConnected);
         Assert.Null(before.Email);
         Assert.Equal("token", before.Csrf);
-        await Assert.ThrowsAsync<ApiErrorException>(() => session.Begin(new(), "browser", default));
         await Assert.ThrowsAsync<ApiErrorException>(() =>
-            session.Begin(new GoogleClientRequestDto { ClientId = Client }, "browser", default)
+            session.Begin(new(), "browser", Local, GooglePurpose.Setup, null, default)
+        );
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
+            session.Begin(
+                new GoogleClientRequestDto { ClientId = Client },
+                "browser",
+                Local,
+                GooglePurpose.Setup,
+                null,
+                default
+            )
         );
         Assert.Equal(0, provider.Exchanges);
     }
@@ -92,7 +101,7 @@ public sealed class GoogleConnectionTests : IDisposable
     {
         await InvalidOccurrenceClient(occurrenceRequest);
         var first = await Begin();
-        Assert.True(await session.Complete("browser", first, first, default));
+        Assert.Equal(Today, await session.Complete("browser", Local, first, first, default));
         var primary = await File.ReadAllTextAsync(GrantPath);
         await InvalidOccurrenceClient(
             new GoogleClientRequestDto
@@ -105,7 +114,7 @@ public sealed class GoogleConnectionTests : IDisposable
         var state = await Begin(occurrenceRequest);
         Assert.False(File.Exists(OccurrenceClientPath));
         await Denied(state, "other-browser");
-        Assert.True(await session.Complete("browser", state, state, default));
+        Assert.Equal(Connected, await session.Complete("browser", Local, state, state, default));
         await Denied(state);
         await InvalidOccurrenceClient(
             new GoogleClientRequestDto
@@ -116,7 +125,7 @@ public sealed class GoogleConnectionTests : IDisposable
         );
         Assert.Equal(2, provider.Exchanges);
         Assert.Equal(primary, await File.ReadAllTextAsync(GrantPath));
-        var status = await session.Get("csrf", default);
+        var status = await session.Get("csrf", clock.GetUtcNow().AddDays(1), default);
         Assert.True(status.Connected);
         Assert.True(status.OccurrencesConfigured);
         Assert.True(status.OccurrencesConnected);
@@ -136,11 +145,11 @@ public sealed class GoogleConnectionTests : IDisposable
         Assert.Equal(Email, grant.Email);
         Assert.Equal("occurrence-fixture-refresh", grant.RefreshToken);
         var reconnect = await Begin(new() { TaskOccurrences = true });
-        Assert.True(await session.Complete("browser", reconnect, reconnect, default));
+        Assert.Equal(Connected, await session.Complete("browser", Local, reconnect, reconnect, default));
         Assert.True(await session.Disconnect(default));
         Assert.False(File.Exists(GrantPath));
         Assert.False(File.Exists(OccurrenceGrantPath));
-        var after = await session.Get("csrf", default);
+        var after = await session.Get("csrf", clock.GetUtcNow().AddDays(1), default);
         Assert.False(after.Connected);
         Assert.False(after.OccurrencesConnected);
         Assert.True(after.Configured);
@@ -159,7 +168,7 @@ public sealed class GoogleConnectionTests : IDisposable
     public async Task RejectedOccurrenceConsentPreservesThePrimaryConnection(string error)
     {
         var first = await Begin();
-        Assert.True(await session.Complete("browser", first, first, default));
+        Assert.Equal(Today, await session.Complete("browser", Local, first, first, default));
         var client = await File.ReadAllTextAsync(ClientPath);
         var grant = await File.ReadAllTextAsync(GrantPath);
         provider.Error = error;
@@ -168,7 +177,7 @@ public sealed class GoogleConnectionTests : IDisposable
         Assert.Equal(grant, await File.ReadAllTextAsync(GrantPath));
         Assert.False(File.Exists(OccurrenceClientPath));
         Assert.False(File.Exists(OccurrenceGrantPath));
-        var status = await session.Get("csrf", default);
+        var status = await session.Get("csrf", clock.GetUtcNow().AddDays(1), default);
         Assert.True(status.Connected);
         Assert.False(status.OccurrencesConnected);
         Assert.False(status.OccurrencesConfigured);
@@ -180,19 +189,19 @@ public sealed class GoogleConnectionTests : IDisposable
     public async Task CorruptOccurrenceFilesLeaveThePrimaryConnectionUsable(bool client)
     {
         var first = await Begin();
-        Assert.True(await session.Complete("browser", first, first, default));
+        Assert.Equal(Today, await session.Complete("browser", Local, first, first, default));
         var extra = await Begin(occurrenceRequest);
-        Assert.True(await session.Complete("browser", extra, extra, default));
+        Assert.Equal(Connected, await session.Complete("browser", Local, extra, extra, default));
         await File.WriteAllTextAsync(client ? OccurrenceClientPath : OccurrenceGrantPath, "{");
-        var status = await session.Get("csrf", default);
+        var status = await session.Get("csrf", clock.GetUtcNow().AddDays(1), default);
         Assert.True(status.Connected);
         Assert.Equal(Email, status.Email);
         Assert.False(status.OccurrencesConnected);
         Assert.Equal(!client, status.OccurrencesConfigured);
         var primary = await File.ReadAllTextAsync(GrantPath);
         var repair = await Begin(client ? occurrenceRequest : new() { TaskOccurrences = true });
-        Assert.True(await session.Complete("browser", repair, repair, default));
-        Assert.True((await session.Get("csrf", default)).OccurrencesConnected);
+        Assert.Equal(Connected, await session.Complete("browser", Local, repair, repair, default));
+        Assert.True((await session.Get("csrf", clock.GetUtcNow().AddDays(1), default)).OccurrencesConnected);
         Assert.Equal(primary, await File.ReadAllTextAsync(GrantPath));
         Assert.True(await session.Disconnect(default));
         Assert.False(File.Exists(OccurrenceGrantPath));
@@ -202,7 +211,7 @@ public sealed class GoogleConnectionTests : IDisposable
     public async Task OccurrenceCredentialsNeverUseThePrimaryTokenAndRecheckThePrimaryGrant()
     {
         var first = await Begin();
-        Assert.True(await session.Complete("browser", first, first, default));
+        Assert.Equal(Today, await session.Complete("browser", Local, first, first, default));
         using var credentials = new GoogleOccurrenceCredentials(
             grants,
             clock,
@@ -211,7 +220,7 @@ public sealed class GoogleConnectionTests : IDisposable
         Assert.Null(await credentials.GetAccessToken(default));
         Assert.Equal(0, provider.Refreshes);
         var extra = await Begin(occurrenceRequest);
-        Assert.True(await session.Complete("browser", extra, extra, default));
+        Assert.Equal(Connected, await session.Complete("browser", Local, extra, extra, default));
         Assert.Equal("occurrence-fixture-access", await credentials.GetAccessToken(default));
         Assert.Equal("occurrence-fixture-access", await credentials.GetAccessToken(default));
         Assert.Equal(1, provider.Refreshes);
@@ -224,7 +233,7 @@ public sealed class GoogleConnectionTests : IDisposable
     public async Task DisconnectDuringOccurrenceConsentCannotResurrectAccess()
     {
         var first = await Begin();
-        Assert.True(await session.Complete("browser", first, first, default));
+        Assert.Equal(Today, await session.Complete("browser", Local, first, first, default));
         var extra = await Begin(occurrenceRequest);
         provider.BeforeResponse = async () =>
         {
@@ -246,8 +255,8 @@ public sealed class GoogleConnectionTests : IDisposable
     {
         provider.Mail = mail;
         var state = await Begin();
-        Assert.True(await session.Complete("browser", state, state, default));
-        var status = await session.Get("csrf", default);
+        Assert.Equal(Today, await session.Complete("browser", Local, state, state, default));
+        var status = await session.Get("csrf", clock.GetUtcNow().AddDays(1), default);
         Assert.True(status.Connected);
         Assert.Equal(connected, status.MailConnected);
         var grant = JsonSerializer.Deserialize<GoogleCalendarGrant>(await File.ReadAllTextAsync(GrantPath))!;
@@ -270,10 +279,10 @@ public sealed class GoogleConnectionTests : IDisposable
         await Denied(state, "other-browser");
         await Denied("wrong");
         Assert.Equal(0, provider.Exchanges);
-        Assert.True(await session.Complete("browser", state, state, default));
+        Assert.Equal(Today, await session.Complete("browser", Local, state, state, default));
         await Denied(state);
         Assert.Equal(1, provider.Exchanges);
-        var status = await session.Get("csrf", default);
+        var status = await session.Get("csrf", clock.GetUtcNow().AddDays(1), default);
         Assert.True(status.Connected);
         Assert.True(status.Configured);
         Assert.Equal(Email, status.Email);
@@ -295,28 +304,28 @@ public sealed class GoogleConnectionTests : IDisposable
 
         Assert.True(await session.Disconnect(default));
         Assert.False(File.Exists(GrantPath));
-        var after = await session.Get("csrf", default);
+        var after = await session.Get("csrf", clock.GetUtcNow().AddDays(1), default);
         Assert.False(after.Connected);
         Assert.True(after.Configured);
         Assert.Null(after.Email);
         var reconnect = await Begin(new());
-        Assert.True(await session.Complete("browser", reconnect, reconnect, default));
+        Assert.Equal(Connected, await session.Complete("browser", Local, reconnect, reconnect, default));
     }
 
     [Fact]
-    public async Task ExpiredCancelledAndReplacedAttemptsCannotBeReused()
+    public async Task ExpiryAndCancellationAffectOnlyTheIndividualAttempt()
     {
         var expired = await Begin();
         clock.Advance(TimeSpan.FromMinutes(5));
         await Denied(expired);
-        var replaced = await Begin();
+        var independent = await Begin();
         var cancelled = await Begin();
-        await Denied(replaced);
         await Assert.ThrowsAsync<ApiErrorException>(() =>
-            session.Complete("browser", cancelled, "", default)
+            session.Complete("browser", Local, cancelled, "", default)
         );
         await Denied(cancelled);
         Assert.Equal(0, provider.Exchanges);
+        Assert.Equal(Today, await session.Complete("browser", Local, independent, independent, default));
     }
 
     [Fact]
@@ -362,7 +371,7 @@ public sealed class GoogleConnectionTests : IDisposable
     public async Task AChangedSubjectWithTheSameEmailCannotReplaceTheActiveGrant()
     {
         var first = await Begin();
-        await session.Complete("browser", first, first, default);
+        await session.Complete("browser", Local, first, first, default);
         var saved = await File.ReadAllTextAsync(GrantPath);
         provider.Error = "subject-change";
         var second = await Begin(new());
@@ -370,54 +379,292 @@ public sealed class GoogleConnectionTests : IDisposable
         Assert.Equal(saved, await File.ReadAllTextAsync(GrantPath));
     }
 
-    [Fact]
-    public async Task BrowserUsesOnlyCsrfAndShortLivedConsentCookies()
+    private async Task<string> Login(string origin = Local, string? returnTo = null)
     {
-        var start = Controller();
-        var initial = await start.Session(default);
-        Assert.False(initial.Connected);
-        var result = await start.Google(request, default);
-        var state = provider.Record(Assert.IsType<string>(result.Value), Local);
-        var cookies = start.Response.Headers.SetCookie;
-        Assert.Equal(2, cookies.Count);
-        var anti = cookies.Single(value => value!.StartsWith(SessionCookies.Anti, StringComparison.Ordinal))!;
-        Assert.Contains("samesite=strict", anti);
-        var cookie = cookies.Single(value =>
-            value!.StartsWith(SessionCookies.Google, StringComparison.Ordinal)
-        )!;
-        Assert.Contains("samesite=lax", cookie);
-        Assert.Contains("httponly", cookie);
-        Assert.Contains("secure", cookie);
-        var callback = Controller();
-        callback.Request.Headers.Cookie = cookie.Split(';')[0];
-        callback.Request.QueryString = new QueryString($"?code={state}&state={state}");
-        Assert.Equal("/?google=connected", (await callback.Callback(default)).Url);
-        Assert.Single(callback.Response.Headers.SetCookie);
-        Assert.Contains(SessionCookies.Google, callback.Response.Headers.SetCookie.ToString());
-        Assert.Equal("/?google=failed", (await callback.Callback(default)).Url);
-        Assert.True(await callback.Disconnect(default));
+        var url = await session.Begin(new(), "browser", origin, GooglePurpose.Login, returnTo, default);
+        Assert.DoesNotContain("questions", url);
+        return provider.Record(url, origin, login: true);
     }
 
-    private SessionController Controller()
+    [Fact]
+    public async Task RemoteSetupChecksTheExactOriginAndPublishesOnlyTheFirstSuccess()
     {
-        var context = new DefaultHttpContext();
-        context.Request.Host = new HostString(Local);
-        return new SessionController(session)
+        var remote = provider.Record(
+            await session.Begin(request, "second", Remote, GooglePurpose.Setup, null, default),
+            Remote
+        );
+        var local = await Begin();
+        Assert.False((await session.Get("token", null, default)).Configured);
+        Assert.False(Directory.Exists(Path.Combine(folder, "primary")));
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
+            session.Complete("second", Local, remote, remote, default)
+        );
+        Assert.Equal(0, provider.Exchanges);
+        Assert.Equal(Today, await session.Complete("second", Remote, remote, remote, default));
+        var saved = await File.ReadAllTextAsync(GrantPath);
+        await Denied(local);
+        Assert.Equal(1, provider.Exchanges);
+        await Assert.ThrowsAsync<ApiErrorException>(() => Begin());
+        Assert.Equal(saved, await File.ReadAllTextAsync(GrantPath));
+        var status = await session.Get("token", null, default);
+        Assert.True(status.Configured);
+        Assert.False(status.Connected);
+        Assert.False(status.Authenticated);
+        Assert.Null(status.Email);
+    }
+
+    [Fact]
+    public async Task SuccessfulSetupDuringAnExchangeCannotBeReplaced()
+    {
+        var first = await Begin();
+        var second = await Begin();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        provider.BeforeResponse = () =>
         {
-            ControllerContext = new ControllerContext { HttpContext = context },
+            started.SetResult();
+            return resume.Task;
         };
+        var slower = Denied(first);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        provider.BeforeResponse = null;
+        Assert.Equal(Today, await session.Complete("browser", Local, second, second, default));
+        var saved = await File.ReadAllTextAsync(GrantPath);
+        resume.SetResult();
+        await slower;
+        Assert.Equal(saved, await File.ReadAllTextAsync(GrantPath));
+        Assert.Equal(2, provider.Exchanges);
+    }
+
+    [Fact]
+    public async Task FailedAttemptLeavesAnotherBrowserAndTheInstallationUntouched()
+    {
+        var first = await Begin();
+        var second = provider.Record(
+            await session.Begin(request, "second", Local, GooglePurpose.Setup, null, default),
+            Local
+        );
+        provider.Error = "other-email";
+        await Denied(second, "second");
+        Assert.False(Directory.Exists(Path.Combine(folder, "primary")));
+        provider.Error = null;
+        Assert.Equal(Today, await session.Complete("browser", Local, first, first, default));
+    }
+
+    [Fact]
+    public async Task LoginDoesNotRequireOrReplaceAnyGrantAndRemainsBoundAfterDisconnect()
+    {
+        var first = await Begin();
+        Assert.Equal(Today, await session.Complete("browser", Local, first, first, default));
+        var saved = await File.ReadAllTextAsync(GrantPath);
+        const string destination = "/#/questions/42";
+        var state = await Login(Remote, destination);
+        await Denied(state);
+        provider.Error = "missing-refresh";
+        Assert.Equal(destination, await session.Complete("browser", Remote, state, state, default));
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
+            session.Complete("browser", Remote, state, state, default)
+        );
+        Assert.Equal(saved, await File.ReadAllTextAsync(GrantPath));
+        Assert.True(await session.Disconnect(default));
+        Assert.False(File.Exists(GrantPath));
+        await Assert.ThrowsAsync<ApiErrorException>(() => Begin());
+        var again = await Login();
+        Assert.Equal(Today, await session.Complete("browser", Local, again, again, default));
+        Assert.False(File.Exists(GrantPath));
+        provider.Error = "subject-change";
+        await Denied(await Login());
+        await Denied(await Begin(new()));
+        Assert.False(File.Exists(GrantPath));
+    }
+
+    [Fact]
+    public async Task ExpiredGrantDoesNotBlockLoginOrReopenSetup()
+    {
+        var first = await Begin();
+        await session.Complete("browser", Local, first, first, default);
+        var saved = await File.ReadAllTextAsync(GrantPath);
+        using var credentials = new GoogleCalendarCredentials(
+            grants,
+            clock,
+            new HttpClient(provider, disposeHandler: false)
+        );
+        provider.Error = "expired-grant";
+        var expired = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            credentials.GetAccessToken(default).AsTask()
+        );
+        Assert.Equal("google_reconnect", expired.Message);
+        await Assert.ThrowsAsync<ApiErrorException>(() => Begin());
+        var state = await Login();
+        Assert.Equal(Today, await session.Complete("browser", Local, state, state, default));
+        Assert.Equal(1, provider.Refreshes);
+        Assert.Equal(saved, await File.ReadAllTextAsync(GrantPath));
+    }
+
+    [Fact]
+    public async Task LostCredentialDirectoryCannotReopenSetupEvenAfterARestart()
+    {
+        var first = await Begin();
+        await session.Complete("browser", Local, first, first, default);
+        Directory.Delete(Path.Combine(folder, "primary"), recursive: true);
+        Assert.True((await session.Get("token", null, default)).Configured);
+        await Assert.ThrowsAsync<ApiErrorException>(() => Begin());
+        using var restarted = new GoogleConnection(
+            new GoogleGrantStore(new Machine(folder), folder),
+            clock,
+            new HttpClient(provider, disposeHandler: false)
+        );
+        Assert.True(restarted.Status("token", false).Configured);
+        Assert.Throws<ApiErrorException>(() =>
+            restarted.Begin(request, "browser", Local, GooglePurpose.Setup, null)
+        );
+    }
+
+    [Fact]
+    public async Task MissingOwnerBindingFailsClosedEvenWithAValidClient()
+    {
+        var first = await Begin();
+        await session.Complete("browser", Local, first, first, default);
+        File.Delete(Path.Combine(folder, "primary", "google-owner.json"));
+        Assert.True((await session.Get("token", null, default)).Configured);
+        await Assert.ThrowsAsync<ApiErrorException>(() => Begin());
+        await Denied(await Login());
+    }
+
+    [Fact]
+    public async Task ConcurrentLoginAttemptsAreIndependentOfIntegrationDisconnect()
+    {
+        var first = await Begin();
+        await session.Complete("browser", Local, first, first, default);
+        var a = await Login(Local);
+        var b = await Login(Remote);
+        await session.Disconnect(default);
+        Assert.Equal(Today, await session.Complete("browser", Remote, b, b, default));
+        Assert.Equal(Today, await session.Complete("browser", Local, a, a, default));
+        Assert.False(File.Exists(GrantPath));
+    }
+
+    [Theory]
+    [InlineData("signature")]
+    [InlineData("issuer")]
+    [InlineData("audience")]
+    [InlineData("presenter")]
+    [InlineData("expired")]
+    [InlineData("missing-subject")]
+    [InlineData("nonce")]
+    [InlineData("unverified")]
+    [InlineData("other-email")]
+    [InlineData("gmail-alias")]
+    public async Task NoExistingGrantCanSubstituteForAnOwnerIdToken(string error)
+    {
+        var first = await Begin();
+        await session.Complete("browser", Local, first, first, default);
+        provider.Error = error;
+        var state = await Login();
+        await Denied(state);
+        await Denied(state);
+        Assert.Equal(2, provider.Exchanges);
+    }
+
+    [Theory]
+    [InlineData("https://example.test/")]
+    [InlineData("//example.test/")]
+    [InlineData("/api/session")]
+    [InlineData("/#//example.test")]
+    [InlineData("/#/today\\escape")]
+    [InlineData("/#/today\r\nLocation: https://example.test/")]
+    [InlineData("/#/today%0D%0A")]
+    [InlineData("/#/not-a-page")]
+    public async Task LoginRejectsUnsafeReturnDestinations(string destination)
+    {
+        var first = await Begin();
+        await session.Complete("browser", Local, first, first, default);
+        await Assert.ThrowsAsync<ApiErrorException>(() => Login(Local, destination));
+    }
+
+    [Theory]
+    [InlineData("google-client.json")]
+    [InlineData("google-refresh.json")]
+    [InlineData("google-owner.json")]
+    [InlineData("google-occurrences-client.json")]
+    [InlineData(".configured")]
+    [InlineData("primary")]
+    public async Task DamagedOrIncompleteConfigurationNeverReopensSetup(string name)
+    {
+        await File.WriteAllTextAsync(Path.Combine(folder, name), "{");
+        Assert.True((await session.Get("token", null, default)).Configured);
+        await Assert.ThrowsAsync<ApiErrorException>(() => Begin());
+        await Assert.ThrowsAsync<ApiErrorException>(() => Login());
+        Assert.Equal(0, provider.Exchanges);
+    }
+
+    [Fact]
+    public async Task ExistingClientAndGrantAreReusedAndTheSubjectIsPinnedOnUpgrade()
+    {
+        var first = await Begin();
+        await session.Complete("browser", Local, first, first, default);
+        var client = Path.Combine(folder, "google-client.json");
+        var grant = Path.Combine(folder, "google-refresh.json");
+        File.Move(ClientPath, client);
+        File.Move(GrantPath, grant);
+        Directory.Delete(Path.Combine(folder, "primary"), recursive: true);
+        var saved = await File.ReadAllTextAsync(grant);
+        Assert.True((await session.Get("token", null, default)).Configured);
+        await Assert.ThrowsAsync<ApiErrorException>(() => Begin());
+        provider.Error = "subject-change";
+        await Denied(await Login());
+        provider.Error = "missing-refresh";
+        var state = await Login();
+        Assert.Equal(Today, await session.Complete("browser", Local, state, state, default));
+        Assert.Equal(saved, await File.ReadAllTextAsync(grant));
+        Assert.True(await session.Disconnect(default));
+        Assert.False(File.Exists(grant));
+        provider.Error = "subject-change";
+        await Denied(await Login());
+        File.Delete(client);
+        await Assert.ThrowsAsync<ApiErrorException>(() => Begin());
+    }
+
+    [Fact]
+    public async Task LoginRejectsClientReplacementDuringExchange()
+    {
+        var first = await Begin();
+        await session.Complete("browser", Local, first, first, default);
+        var state = await Login();
+        provider.BeforeResponse = () => File.WriteAllTextAsync(ClientPath, "{");
+        await Denied(state);
+        await Assert.ThrowsAsync<ApiErrorException>(() => Begin());
+    }
+
+    [Fact]
+    public async Task AnonymousRequestsCannotSupplyALoginClientOrStartScheduleConsent()
+    {
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
+            session.Begin(request, "browser", Local, GooglePurpose.Login, null, default)
+        );
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
+            session.Begin(occurrenceRequest, "browser", Local, GooglePurpose.Setup, null, default)
+        );
+        Assert.Equal(0, provider.Exchanges);
     }
 
     private async Task<string> Begin(GoogleClientRequestDto? client = null)
     {
-        var url = await session.Begin(client ?? request, "browser", default);
+        var url = await session.Begin(
+            client ?? request,
+            "browser",
+            Local,
+            client == null ? GooglePurpose.Setup : GooglePurpose.Integration,
+            null,
+            default
+        );
         return provider.Record(url, Local, client?.TaskOccurrences == true);
     }
 
     private async Task InvalidOccurrenceClient(GoogleClientRequestDto client)
     {
         var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            session.Begin(client, "browser", default)
+            session.Begin(client, "browser", Local, GooglePurpose.Integration, null, default)
         );
         Assert.Equal("google_occurrence_client_invalid", error.Message);
     }
@@ -425,7 +672,7 @@ public sealed class GoogleConnectionTests : IDisposable
     private async Task Denied(string state, string browser = "browser")
     {
         var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            session.Complete(browser, state, state, default)
+            session.Complete(browser, Local, state, state, default)
         );
         Assert.Equal("google_consent_invalid", error.Message);
     }
@@ -439,7 +686,7 @@ public sealed class GoogleConnectionTests : IDisposable
         public void Advance(TimeSpan elapsed) => now += elapsed;
     }
 
-    private sealed class Provider : HttpMessageHandler
+    internal sealed class Provider : HttpMessageHandler
     {
         private readonly RSA key = RSA.Create(2048);
         private readonly Dictionary<
@@ -452,7 +699,7 @@ public sealed class GoogleConnectionTests : IDisposable
         public int Exchanges { get; private set; }
         public int Refreshes { get; private set; }
 
-        public string Record(string url, string host, bool occurrences = false)
+        public string Record(string url, string origin, bool occurrences = false, bool login = false)
         {
             Assert.DoesNotContain("fixture-secret", url);
             Assert.DoesNotContain(Email, url);
@@ -462,16 +709,25 @@ public sealed class GoogleConnectionTests : IDisposable
                 destination.GetLeftPart(UriPartial.Path)
             );
             var query = QueryHelpers.ParseQuery(destination.Query);
-            var redirect = $"https://{host}{SessionCookies.Callback}";
+            var redirect = origin + SessionCookies.Callback;
             Assert.Equal(redirect, query["redirect_uri"].ToString());
             var client = occurrences ? OccurrenceClient : Client;
             Assert.Equal(client, query["client_id"].ToString());
             Assert.Equal("S256", query["code_challenge_method"].ToString());
-            Assert.Equal("offline", query["access_type"].ToString());
-            Assert.Equal(
-                "openid email " + (occurrences ? OccurrenceScope : Scopes + " " + ManagedMailScopes),
-                query["scope"].ToString()
-            );
+            if (login)
+            {
+                Assert.Equal("openid email", query["scope"].ToString());
+                Assert.False(query.ContainsKey("access_type"));
+                Assert.False(query.ContainsKey("prompt"));
+            }
+            else
+            {
+                Assert.Equal("offline", query["access_type"].ToString());
+                Assert.Equal(
+                    "openid email " + (occurrences ? OccurrenceScope : Scopes + " " + ManagedMailScopes),
+                    query["scope"].ToString()
+                );
+            }
             var state = query["state"].ToString();
             Assert.Equal(64, state.Length);
             pending.Add(
@@ -512,6 +768,11 @@ public sealed class GoogleConnectionTests : IDisposable
             if (form["grant_type"] == "refresh_token")
             {
                 Refreshes++;
+                if (Error == "expired-grant")
+                {
+                    Assert.Equal(Client, form["client_id"].ToString());
+                    return new HttpResponseMessage(HttpStatusCode.BadRequest);
+                }
                 Assert.Equal(OccurrenceClient, form["client_id"].ToString());
                 Assert.Equal("occurrence-fixture-secret", form["client_secret"].ToString());
                 Assert.Equal("occurrence-fixture-refresh", form["refresh_token"].ToString());

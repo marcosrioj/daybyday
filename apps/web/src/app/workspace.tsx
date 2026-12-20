@@ -89,6 +89,9 @@ function useWorkspaceData() {
 }
 
 export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
+  useLayoutEffect(() => {
+    if (googleResult) visit("settings", ["google"], true);
+  }, [googleResult]);
   const [compact, setCompact] = useState(sidebarPreference);
   function toggleSidebar() {
     setCompact(!compact);

@@ -23,6 +23,9 @@ outputs/
 client_secret*.json
 google-client.json
 google-refresh.json
+google-owner.json
+google-occurrences-client.json
+google-occurrences-refresh.json
 mcp.json
 tunnel-token
 .env*

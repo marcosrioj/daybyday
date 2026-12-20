@@ -56,6 +56,8 @@ test.beforeEach(async ({ context, page }) => {
   await page.route("**/api/session", (route) =>
     route.fulfill({
       json: {
+        authenticated: true,
+        expiresUtc: "2099-01-01T00:00:00Z",
         configured: true,
         connected: true,
         occurrencesConfigured: true,

@@ -44,17 +44,33 @@ internal static class Program
 
         var app = builder.Build();
 
+        ConfigurePipeline(app);
+        await app.RunAsync();
+    }
+
+    internal static void ConfigurePipeline(WebApplication app)
+    {
         app.Use(McpIngress.RouteConnector);
         app.UseRouting();
         app.UseMiddleware<ApiErrorHandlingMiddleware>();
+        app.Use(LocalAccessMiddleware.SetSecurityHeaders);
         app.UseRateLimiter();
         app.UseMiddleware<LocalAccessMiddleware>();
+        app.UseWhen(
+            context =>
+                context.GetEndpoint() == null
+                && (
+                    context.Request.Path.Value is "/" or "/index.html" or "/theme.js" or "/day.svg"
+                    || context.Request.Path.StartsWithSegments("/assets")
+                ),
+            files => files.UseDefaultFiles().UseStaticFiles()
+        );
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.Use(LocalAccessMiddleware.CheckBrowserWrite);
         app.UseMiddleware<DatabaseAccessMiddleware>();
-        app.UseDefaultFiles();
-        app.UseStaticFiles();
         app.MapControllers();
         app.MapOpenApi("/api/openapi/{documentName}.json");
         app.MapMcp(McpAccess.Path);
-        await app.RunAsync();
     }
 }

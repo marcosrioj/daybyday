@@ -1,6 +1,6 @@
 # Daily planning
 
-Open [DayByDay on this computer](https://localhost:7443/) to go straight to **Today**. You can save [questions and answers](questions.md) and review the activity log immediately. To work with real tasks and appointments, [connect Google Tasks and Google Calendar](../integrations/google-calendar.md) in **Settings → Google**. Changes go directly to Google. If the account is disconnected, DayByDay cannot save or queue changes.
+[Sign in](../frontend/README.md#sign-in-and-sign-out) to open **Today** or return to a bookmarked view. After sign-in you can save [questions and answers](questions.md) and review activity even with a disconnected integration. To work with tasks and appointments, [connect Google Tasks and Google Calendar](../integrations/google-calendar.md) in **Settings → Google** if needed. Changes go directly to Google. With the integration disconnected, DayByDay cannot save or queue them.
 
 In [Today](../frontend/README.md), enter a title and press Enter to schedule a task for the displayed day. Quick capture in **Inbox** or **Tasks** creates an undated task. Choose a list when creating a task. Choose the pencil on a task to edit its title, description, scheduled date or deadline on a separate page. The [dashboard](../frontend/README.md#today-and-upcoming-events) uses the earlier of the two dates. A deadline alone counts. Assigned tasks are read-only. **Delete** removes the task from Google Tasks after confirmation.
 

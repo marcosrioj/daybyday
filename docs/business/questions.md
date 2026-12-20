@@ -1,6 +1,6 @@
 # Questions and answers
 
-**Questions** is the owner's local reference for decisions. Save a preference once and make it available to authorized assistants. It works without a Google connection. Saving an answer never creates a task or books an appointment.
+**Questions** is the owner's local reference for decisions. Save a preference once and make it available to authorized assistants. After sign-in it works even when the Google integration is disconnected. Saving an answer never creates a task or books an appointment.
 
 ## Build a useful reference
 
@@ -32,7 +32,7 @@ Grant `knowledge:write` only for intentional changes to the reference. The permi
 
 ## Use the local REST API
 
-Use `https://localhost:7443` and [trust the local certificate](../operations/README.md#trust-https). The browser makes same-origin requests and sends its CSRF cookie and header on writes. A local program can instead supply `Authorization: Bearer <key>` with the corresponding knowledge scope and no Origin or Cookie. A key with only write permission cannot perform authenticated reads. The local interface itself has no login. Anyone who can reach it locally can read the collection or manage the key. The [Docker tunnel](../integrations/cloudflare-tunnel.md) accepts MCP and verified Gmail pushes. The Questions REST API stays local.
+Use `https://localhost:7443` and [trust the local certificate](../operations/README.md#trust-https). The browser makes same-origin requests and sends its CSRF cookie and header on writes. A local program can instead supply `Authorization: Bearer <key>` with the corresponding knowledge scope and no Origin or Cookie. A key with only write permission cannot perform authenticated reads. Browser requests require an [owner session](../backend/README.md#owner-sessions) locally and on the optional [browser hostname](../integrations/cloudflare-tunnel.md). Only local scripts can use a scoped key with these REST routes.
 
 | Method and route                             | Inputs                                                                | Success                                                  |
 | -------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------- |
@@ -50,10 +50,10 @@ The single-question response includes `tagIds` in the same order as `tags`. The 
 
 Read the tag and review its linked questions before a shared change. For a rename, send `{"tag":"workshops","revision":"<current revision>"}` with the opaque value from the tag read. For deletion, URL-encode that value in the query. HTTP 409 `revision_conflict` requires another review of the tag and its questions. HTTP 409 `tag_exists` means another tag already uses that name. These local writes require the usual browser protection or `knowledge:write`. The MCP tools continue to change tags through individual questions.
 
-A local read with the sample tag uses no credential. It needs a running installation and a trusted local CA. The response may contain private text.
+To run a local read, save an `Authorization: Bearer <key>` header with a `knowledge:read` key in a private file outside the checkout. Set `DAY_HEADER_FILE` to its path. The response may contain private text.
 
 ```sh
-curl --fail --silent --show-error \
+curl --disable --fail --silent --show-error --header "@${DAY_HEADER_FILE:?Set the private header file path}" \
   --cacert "${DAY_HOME:-$HOME/.local/share/daybyday}/app/ca.crt" \
   'https://localhost:7443/api/questions?tag=meetings&search=calls&limit=10'
 ```
@@ -78,4 +78,4 @@ For creation, submit JSON like the following through a local browser session or 
 
 The local database and [database exports](../operations/recovery.md) contain plaintext questions and answers. Do not store tokens, passwords or other secrets. Tags filter results and grant no access restrictions. A client with read access can read the whole collection.
 
-Run the [native integration checks](../execution-guide.md#disposable-native-integration) to exercise [browser, API and MCP operations](../../tests/question_checks.py) on synthetic records. The [Compose drill](../execution-guide.md#disposable-compose-drill) also checks persistence across a restart and rejection of REST requests through the connector.
+Run the [native integration checks](../execution-guide.md#disposable-native-integration) to exercise [browser, API and MCP operations](../../tests/question_checks.py) on synthetic records. The [Compose drill](../execution-guide.md#disposable-compose-drill) also checks persistence across a restart and rejection of anonymous and script access to private browser operations through the connector.
