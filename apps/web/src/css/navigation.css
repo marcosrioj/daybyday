@@ -55,7 +55,7 @@
   }
 }
 
-/* Workspace identity and primary navigation */
+/* Primary navigation */
 .sidebar {
   min-width: 0;
   height: 100%;
@@ -109,7 +109,6 @@ button.brand:enabled:hover {
 }
 .mark > span,
 .owner-name small,
-.workspace-identity > *,
 .toolbar-inner nav > span,
 .toolbar-inner h1 {
   overflow: hidden;
@@ -124,7 +123,6 @@ button.brand:enabled:hover {
 .sidebar nav {
   flex: 1;
   min-height: 0;
-  margin-top: 24px;
   overflow-y: auto;
   padding: 4px 14px;
 }
@@ -168,7 +166,7 @@ button.brand:enabled:hover {
   width: 20px;
   height: 20px;
 }
-.shell-menu .lucide,
+.user-menu .lucide,
 .command-search .lucide,
 .page-launcher .lucide {
   color: var(--muted);
@@ -208,6 +206,9 @@ button.brand:enabled:hover {
 .sidebar[data-compact="true"] .mark > span {
   display: none;
 }
+.sidebar[data-compact="true"] nav {
+  margin-top: 24px;
+}
 .sidebar[data-compact="true"] nav button,
 .sidebar[data-compact="true"] footer button {
   min-height: 44px;
@@ -223,10 +224,7 @@ button.brand:enabled:hover {
   .brand-row {
     min-height: 68px;
   }
-  .sidebar .workspace-menu > button {
-    padding-block: 6px;
-  }
-  .sidebar nav {
+  .sidebar[data-compact="true"] nav {
     margin-top: 12px;
   }
   .sidebar nav button {
@@ -241,15 +239,15 @@ button.brand:enabled:hover {
   }
 }
 
-/* Menus */
-.shell-menu {
+/* Owner menu */
+.user-menu {
   position: relative;
   min-width: 0;
 }
-.workspace-menu {
-  margin: 4px 14px 0;
-}
-.shell-menu > button {
+.user-menu > button {
+  padding: 4px 12px;
+  min-height: 44px;
+  border-radius: 999px;
   max-width: 100%;
   gap: 12px;
   background: var(--surface);
@@ -257,69 +255,41 @@ button.brand:enabled:hover {
   text-align: left;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
 }
-.workspace-menu > button {
-  width: 100%;
-  justify-content: flex-start;
-  border-radius: 12px;
-  padding: 10px 12px;
-}
-.workspace-identity,
 .owner-name {
   display: grid;
   min-width: 0;
+  max-width: 11rem;
   flex: 1;
-  gap: 2px;
   color: var(--ink);
 }
-.workspace-identity strong,
 .owner-name strong {
   font-size: 0.875rem;
   font-weight: 600;
 }
-.workspace-identity .nav-label {
-  font-size: 0.75rem;
-}
-.shell-menu small,
+.user-menu small,
 .owner-details p {
   font-size: 0.75rem;
   font-weight: 540;
 }
-.workspace-symbol,
-.owner-avatar {
-  width: 36px;
-  height: 36px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-  border: 1px solid color-mix(in oklab, var(--brand) 16%, transparent);
-  background: color-mix(in oklab, var(--brand) 10%, transparent);
-  color: var(--accent);
-}
-.workspace-symbol .lucide {
-  color: inherit;
-}
 .owner-avatar {
   width: 32px;
   height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
   border-radius: 50%;
+  border: 1px solid color-mix(in oklab, var(--brand) 16%, transparent);
+  background: color-mix(in oklab, var(--brand) 10%, transparent);
+  color: var(--accent);
   font-size: 0.75rem;
   font-weight: 600;
-}
-.user-menu > button {
-  padding: 4px 12px;
-  min-height: 44px;
-  border-radius: 999px;
-}
-.owner-name {
-  max-width: 11rem;
-  gap: 0;
 }
 .shell-popover {
   display: grid;
   position: absolute;
   top: calc(100% + 8px);
-  inset-inline: 0;
+  right: 0;
+  width: min(288px, calc(100vw - 88px));
   z-index: 30;
   padding: 6px;
   background: var(--surface);
@@ -328,10 +298,6 @@ button.brand:enabled:hover {
   box-shadow: var(--shadow-premium-elevated);
   max-height: 55dvh;
   overflow-y: auto;
-}
-.user-menu .shell-popover {
-  left: auto;
-  width: min(288px, calc(100vw - 88px));
 }
 .owner-details {
   border-bottom: 1px solid var(--line);

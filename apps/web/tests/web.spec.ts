@@ -6,7 +6,7 @@ import { fixtures, lists } from "./fixtures";
 const sentinel = "Prepare review <script>oops()</script>";
 const signIn = (page: Page) => page.getByRole("button", { name: "Sign in with Google" });
 for (const width of [360, 768, 1440]) {
-  test("local workspace and Google settings " + width, async ({ context, page }, info) => {
+  test("navigation and Google settings " + width, async ({ context, page }, info) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.name));
     await fixtures(context, false);
@@ -84,7 +84,7 @@ for (const width of [360, 768, 1440]) {
     async function go(name: string) {
       if (width < 1280) await page.getByRole("button", { name: "Menu", exact: true }).click();
       await page
-        .getByRole("navigation", { name: "Workspace" })
+        .getByRole("navigation", { name: "Main" })
         .getByRole("button", { name, exact: true })
         .click();
     }
@@ -199,7 +199,7 @@ test("mobile navigation and calendar views work by keyboard", async ({ page, con
   await page.goto("/");
   const menu = page.getByRole("button", { name: "Menu", exact: true });
   await menu.press("Enter");
-  await expect(page.getByRole("dialog", { name: "Workspace navigation" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Navigation" })).toBeVisible();
   await expect(page.locator('[aria-controls="drawer"]')).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Escape");
@@ -980,7 +980,7 @@ test("MCP permissions, key rotation and revocation work without Google", async (
   await expect(page.getByText("No active key")).toBeVisible();
 });
 
-test("workspace search opens questions by tag from any page", async ({ page, context }) => {
+test("global search opens questions by tag from any page", async ({ page, context }) => {
   await fixtures(context, false);
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Questions", exact: true })).toBeVisible();

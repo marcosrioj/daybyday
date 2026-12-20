@@ -2,9 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import {
   Activity,
   CalendarDays,
-  ChevronsUpDown,
   Inbox,
-  Laptop,
   ListChecks,
   Menu,
   MessagesSquare,
@@ -16,9 +14,9 @@ import {
   X,
 } from "lucide-react";
 import { useSession } from "../providers/session";
-import { pages, type Page, onHost } from "../shared/constants/app";
+import { pages, type Page } from "../shared/constants/app";
 import { IconButton, Mark } from "../shared/ui/controls";
-import { ShellMenu, UserMenu, Notifications, type Tools } from "./workspace-tools";
+import { UserMenu, Notifications, type Tools } from "./workspace-tools";
 
 export const screens = {
   today: {
@@ -105,30 +103,7 @@ function Sidebar({ page, compact, go, toggle, settings, close }: Props & { close
           </IconButton>
         )}
       </div>
-      {!compact && (
-        <ShellMenu
-          className="workspace-menu"
-          label="Workspace menu"
-          trigger={
-            <>
-              <span className="workspace-symbol">
-                <Laptop />
-              </span>
-              <span className="workspace-identity">
-                <span className="nav-label">Workspace</span>
-                <strong>Personal</strong>
-                <small>{!onHost() ? "Host computer" : "This computer"}</small>
-              </span>
-              <ChevronsUpDown />
-            </>
-          }
-        >
-          <button onClick={() => settings("google")}>Google connection</button>
-          <button onClick={() => settings("mcp")}>MCP access</button>
-          <button onClick={() => settings("backups")}>Workspace backups</button>
-        </ShellMenu>
-      )}
-      <nav aria-label="Workspace">
+      <nav aria-label="Main">
         {groups.map((group) => (
           <div key={group} role="group" aria-label={group}>
             {!compact && <div className="nav-label">{group}</div>}
@@ -200,7 +175,7 @@ function Drawer(props: Props) {
         <dialog
           className="drawer"
           id="drawer"
-          aria-label="Workspace navigation"
+          aria-label="Navigation"
           ref={drawer}
           onCancel={(event) => {
             event.preventDefault();

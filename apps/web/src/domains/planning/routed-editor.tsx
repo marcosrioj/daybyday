@@ -27,7 +27,7 @@ function Snapshot({ entry, ...props }: Props & { entry?: Entry }) {
 function Missing({ open, connect }: Props) {
   return (
     <Dialog title="Item unavailable" close={() => open(null)}>
-      <p>Check your Google connection or find the latest item in the workspace.</p>
+      <p>Check your Google connection or search for the item in DayByDay.</p>
       <button className="inline-link" onClick={connect}>
         Google settings
       </button>

@@ -1,6 +1,6 @@
 # DayByDay web interface
 
-Open [DayByDay on the host](https://localhost:7443/) or, after [enabling browser access through the tunnel](../integrations/cloudflare-tunnel.md), [the public address](https://daybyday.marcoslima.ca/). Only the Google account chosen during installation can enter the workspace. Each address has its own browser session. The [development demo](#debug-the-frontend) uses a simulated signed-in owner and sample data.
+Open [DayByDay on the host](https://localhost:7443/) or, after [enabling browser access through the tunnel](../integrations/cloudflare-tunnel.md), [the public address](https://daybyday.marcoslima.ca/). Only the Google account chosen during installation can sign in. Each address has its own browser session. The [development demo](#debug-the-frontend) uses a simulated signed-in owner and sample data.
 
 ## First use
 
@@ -13,7 +13,7 @@ Open [DayByDay on the host](https://localhost:7443/) or, after [enabling browser
 
 With a saved client, including after an upgrade, choose **Sign in with Google**. Routine sign-in checks identity and email and returns you to the requested page. No JSON file is needed. If the client is damaged, follow [host recovery](../operations/recovery.md#recover-google-sign-in) before retrying.
 
-Save any drafts, open the owner menu in the header and choose **Sign out**. Sign-out ends the session for this address in the current browser. The workspace also closes on expiry. Sessions last up to 30 days. Restarting the app on the host ends all browser sessions. Signing out clears the active page, private queries and unsaved changes. Other devices, Google integrations, MCP, Gmail notifications and the Google account’s own browser session are unaffected. Keep downloaded files and browser history private. If the app cannot confirm sign-out, keep the browser private, restore connectivity and try again.
+Save any drafts, open the owner menu in the header and choose **Sign out**. Sign-out ends the session for this address in the current browser. Sessions last up to 30 days. Restarting the app on the host ends all browser sessions. Sign-out or session expiry clears the active page, private queries and unsaved changes. Other devices, Google integrations, MCP, Gmail notifications and the Google account’s own browser session are unaffected. Keep downloaded files and browser history private. If the app cannot confirm sign-out, keep the browser private, restore connectivity and try again.
 
 Use **Settings → Google** to renew integration access or choose a different Google Cloud client. **Disconnect Google** asks for confirmation before removing the connections to Tasks, Calendar, Gmail and task schedules. It leaves the Google records, primary client and DayByDay sign-in in place. An expired or disconnected grant still permits sign-in. You can use **Questions**, **Activity**, **Settings** and other local features while disconnected.
 
@@ -31,10 +31,10 @@ In [Calendar](https://localhost:7443/#/calendar), use **Upcoming** to skip finis
 
 ## Task and event details
 
-Select a saved task or event in Today, Inbox, Tasks, Calendar or workspace search to open its details and activity. Choose the eye icon for the same destination. Checkboxes select rows independently. Hover over an [action icon](task-actions.png), focus it with Tab or press and hold on a touch screen to read its explanation. Escape dismisses the tip.
+Select a saved task or event in Today, Inbox, Tasks, Calendar or the [search results](#navigation-and-themes) to open its details and activity. Choose the eye icon for the same destination. Checkboxes select rows independently. Hover over an [action icon](task-actions.png), focus it with Tab or press and hold on a touch screen to read its explanation. Escape dismisses the tip.
 
 - **Task details** shows the list, scheduled date, deadline and any description, resources or related tasks. Follow a parent or subtask to see its own history. A verified repeating task can also show the [day completion action](#complete-one-date). Schedule previews without a saved task still open in Google Tasks.
-- **Event details** shows the selected date or time range, location, availability, visibility and reminders. Times use the workspace time zone. An all-day event shows the last included date. Use **View day** or **View series** to browse related dates. An occurrence keeps its own history.
+- **Event details** shows the selected date or time range, location, availability, visibility and reminders. Times use the time zone set in **Preferences**. An all-day event shows the last included date. Use **View day** or **View series** to browse related dates. An occurrence keeps its own history.
 - [Read a formatted description](#read-formatted-descriptions-and-answers), follow a web or email link, or copy the original text.
 - **Activity** lists interactions for the [exact record](../backend/README.md#read-a-record-and-its-history), newest first. On smaller screens, select **Activity** to jump there. Open an entry to compare changed fields or add a note. Closing it returns to the same record. The history starts at five entries per page.
 
@@ -121,7 +121,7 @@ If the editor reports a problem, check the selected date under **Open Google Tas
 
 On **Today**, select [Next 7 days](https://localhost:7443/#/tasks/next) to see open tasks from tomorrow through the seventh day. For example, on 17 December, this covers 18 to 24 December inclusive. **Future tasks** previews the first three open tasks in date order. Choose **View all** or open [Tasks → All future](https://localhost:7443/#/tasks/future) for later dates too. Both views use the earlier of a task’s scheduled date and deadline.
 
-With [task schedules connected](../integrations/google-calendar.md#check-task-schedules), **Today**, **Tasks** and workspace search include open dates from Google’s schedule for 62 days starting today. Regular tasks remain visible beyond that window. The [combined list](scheduled-items.png) counts the same task link and date once. A date that only appears in the schedule has a **Read-only** label and **Open Google Tasks** link. If DayByDay cannot identify a list, that date appears under **All lists** only. If the schedule lookup fails, regular tasks stay available. Choose **Retry schedules** to check again.
+With [task schedules connected](../integrations/google-calendar.md#check-task-schedules), **Today**, **Tasks** and **Search DayByDay** include open dates from Google’s schedule for 62 days starting today. Regular tasks remain visible beyond that window. The [combined list](scheduled-items.png) counts the same task link and date once. A date that only appears in the schedule has a **Read-only** label and **Open Google Tasks** link. If DayByDay cannot identify a list, that date appears under **All lists** only. If the schedule lookup fails, regular tasks stay available. Choose **Retry schedules** to check again.
 
 To look up repeats, [connect task schedules](../integrations/google-calendar.md#check-task-schedules) in **Settings → Google**. Select **Check schedules** in **Today → Future tasks**, **Tasks** or **Inbox**. Choose a starting date and window, or choose **Today** for one day. The search covers all lists, including completed tasks. With more than five dates, use **Rows per page** to change how many appear at once. A schedule without a unique matching editable record is read-only. Use **Open Google Tasks** to check it at Google.
 
@@ -131,7 +131,7 @@ For example, search **Tasks** for “club dues”. If the active view is empty, 
 
 Use **Rows per page** to set the size separately for each list. The [page controls](../../apps/web/src/shared/ui/pagination.tsx) show the current range, page number and nearby pages. The browser remembers the size, including after reload, when local storage is available. Search and selection stay out of storage. A filter change or new page size starts at page one.
 
-- Tasks, Inbox, Calendar, workspace search, Questions and Tags start at 25 rows. Linked questions on a tag start at 5. The Today queue, tag directory and backups start at 10. The Today agenda and **Check schedules** start at 5.
+- Tasks, Inbox, Calendar, **Search DayByDay**, Questions and Tags start at 25 rows. Linked questions on a tag start at 5. The Today queue, tag directory and backups start at 10. The Today agenda and **Check schedules** start at 5.
 - Choose 5, 10, 25, 50 or 100 rows. **Check schedules** also offers 20. Activity and interaction history start at 25 and allow up to 50.
 - Lists with a known total include a last-page button. When there are more than five pages, enter a number in **Go to page** and press Enter. For server results with no total, use the first, previous and next controls or choose a known page.
 - **Future tasks** and **Coming up** on Today preview a few items. Follow their links to browse the full lists.
@@ -240,15 +240,17 @@ DayByDay records confirmed edits and deletions made through this installation, i
 
 Values are visible to the signed-in owner and remain in the database and [private backups](../operations/recovery.md#choose-a-backup) after deletion. Keep credentials out of free text. Some values appear as `[redacted]` or `[value too long]`. If the app reports an unconfirmed log entry after saving, refresh the item before taking any further action.
 
-## Workspace and themes
+## Navigation and themes
 
-The [workspace](../../apps/web/src/app/navigation.tsx) groups pages under **Modules**, **Administration** and **Account**. At 1280 px and above, collapse the sidebar for more space or expand it to open the personal workspace menu. That menu links to Google, MCP access and backups. Below 1280 px, **Menu** opens a drawer. Escape closes it and returns focus to its button. The toolbar and panels share the available width with 12–32 px side margins. The toolbar shows the current page and a help button. [Record details](#task-and-event-details) include a return link for the originating view. Open the owner menu to switch themes or choose **Preferences** to search for a time zone.
+The [main navigation](../../apps/web/src/app/navigation.tsx) groups pages under **Modules**, **Administration** and **Account**. Open **Settings** under **Account** to manage **Google**, **Mail**, **OpenAI**, **MCP access**, **Backups** and **Preferences**. At 1280 px and above, collapse the sidebar for more space or expand it to see page names. Below 1280 px, **Menu** opens the same navigation in a drawer. Escape closes it and returns focus to **Menu**.
+
+The toolbar and panels share the available width with 12–32 px side margins. The toolbar shows the current page and a help button. [Record details](#task-and-event-details) include a return link for the originating view. Open the owner menu to toggle **Dark mode** or choose **Preferences** to search for a time zone.
 
 In **Refine view**, search stays visible. Choose **Filters** for secondary controls. The count beside **Filters** covers the secondary choices. **Clear filters** also clears the search. Below desktop width, labelled cards replace aligned columns. Searchable lists accept part of a name. Use the arrow keys and Enter to select a match. Escape closes the choices and keeps the previous value.
 
-- Press Ctrl + K or Command + K on any page to search pages, loaded tasks, the next 30 days of events and question tags. Type `#` to see only tag suggestions. Choose a tag to open [Questions](#questions) with that filter applied. Try `calls #wor` and choose `work` to keep “calls” as a text filter. Suggestions use the local tag API, and your search stays out of the browser address bar.
+- Choose **Search DayByDay** in the toolbar or press Ctrl + K or Command + K to find pages, loaded tasks, the next 30 days of events and question tags. On a phone, look for the magnifying glass. Type `#` to see only tag suggestions. Choose a tag to open [Questions](#questions) with that filter applied. Try `calls #wor` and choose `work` to keep “calls” as a text filter. Suggestions use the local tag API, and your search stays out of the browser address bar.
 - **Notifications** links to overdue tasks from the loaded Google lists. If a task read fails, the bell opens a message about the unavailable data. This is an in-app indicator.
-- **System** follows the browser colour scheme. **Light** and **Dark** override it for this browser. The [startup script](../../apps/web/public/theme.js) applies the saved choice before rendering.
+- In **Settings**, choose **System** to follow the browser colour scheme. **Light** and **Dark** override it for this browser. The [startup script](../../apps/web/public/theme.js) applies the saved choice before rendering.
 - The [preferences provider](../../apps/web/src/providers/preferences.tsx) uses Canadian English and defaults to `America/Vancouver`. Web Storage holds the time zone, appearance override, sidebar preference, checklist completion preference and row counts for each list. Records and search text stay out of Web Storage.
 
 ## Implementation and maintenance

@@ -3,7 +3,7 @@ import { createItem } from "../src/domains/planning/items";
 import { fixtures, lists } from "./fixtures";
 import { backupFixture } from "./backup-fixture";
 
-test("desktop navigation, the page trail and commands share one workspace", async ({
+test("desktop navigation opens settings directly and search preserves the page trail", async ({
   page,
   context,
 }) => {
@@ -13,11 +13,12 @@ test("desktop navigation, the page trail and commands share one workspace", asyn
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  const nav = page.getByRole("navigation", { name: "Workspace" });
+  const nav = page.getByRole("navigation", { name: "Main" });
   const trail = page.getByRole("navigation", { name: "Breadcrumb" });
+  await expect(button("Google connected")).toBeVisible();
+  await expect(page.getByRole("button", { name: /workspace/i })).toHaveCount(0);
   await expect(nav.getByRole("group")).toHaveCount(3);
   await expect(nav.getByRole("button", { name: "Today" })).toHaveAttribute("aria-current", "page");
-  await expect(button("Google connected")).toBeVisible();
   await button("Collapse sidebar").click();
   await page.reload();
   await expect(button("Expand sidebar")).toBeVisible();
@@ -28,12 +29,19 @@ test("desktop navigation, the page trail and commands share one workspace", asyn
   await expect(page.getByRole("tooltip")).toContainText("MCP");
   await page.keyboard.press("Escape");
   await button("Expand sidebar").click();
-  await button("Workspace menu").click();
-  await button("Workspace backups").click();
+  await nav.getByRole("button", { name: "Settings" }).click();
+  const settings = page.getByRole("navigation", { name: "Settings" });
+  await expect(settings.getByRole("button", { name: "Google" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await settings.getByRole("button", { name: "MCP access" }).click();
+  await expect(page).toHaveURL(/#\/settings\/mcp$/);
+  await settings.getByRole("button", { name: "Backups" }).click();
   await expect(page).toHaveURL(/#\/settings\/backups$/);
   await expect(trail).toContainText("Account");
   await expect(page).toHaveTitle("Settings | DayByDay");
-  await button("Search workspace").click();
+  await button("Search DayByDay").click();
   const search = page.getByRole("dialog", { name: "Search" });
   await search.getByRole("combobox").fill("acti");
   await search.getByRole("button", { name: "Activity" }).click();
@@ -54,6 +62,8 @@ test("the drawer yields to desktop navigation and account actions remain availab
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Open user menu").click();
+  await expect(page.getByText("Owner", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(/workspace/i)).toHaveCount(0);
   const toggle = page.getByRole("switch", { name: "Toggle dark mode" });
   await toggle.click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -72,8 +82,9 @@ test("the drawer yields to desktop navigation and account actions remain availab
     );
   }
   await button("Menu").click();
-  const drawer = page.getByRole("dialog", { name: "Workspace navigation" });
+  const drawer = page.getByRole("dialog", { name: "Navigation" });
   await expect(drawer.getByRole("button", { name: "Google settings" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: /workspace/i })).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 640 });
   await expect(drawer).toHaveCount(0);
   await expect(button("Menu")).toHaveCount(0);

@@ -1,5 +1,12 @@
 # Verification record
 
+## Direct navigation for one owner
+
+Linux, 20 December 2026, after `f99cdcb`. The [navigation tests](../apps/web/tests/shell.spec.ts) detected the old workspace controls before their removal. The sidebar and mobile drawer now lead directly to [Settings](frontend/README.md#navigation-and-themes). Checks covered Google, MCP access, backups, the disconnected owner menu, search and Back. The local demo also opened Google settings from an unavailable task list. The [updated captures](frontend/visual.md#chromium-captures) use synthetic records.
+
+- Lint, Canadian English, TypeScript, 178 unit tests and the production build passed on Node 24.15.0. The main JavaScript chunk still exceeds 500 kB. The OpenAPI, generated TypeScript and MCP scope checks passed. The local Trivy source secret scan and offline frontend check for high and critical vulnerabilities passed.
+- All 351 Playwright cases passed with simulated providers. Chromium and Firefox ran against an isolated loopback preview. WebKit initially failed to launch because it could not load a shared library. All 117 WebKit cases passed on a separate preview with temporary local libraries.
+
 ## Checkboxes in table cells
 
 Linux, 20 December 2026, after `dbc4716`. Three [table regression tests](../apps/web/tests/reading-table.test.tsx) reproduced the missing controls and incomplete progress count. The [formatted text guide](frontend/README.md#edit-formatted-text) now includes a mixed list and table example. Checks cover formatting, quoted CSV and TSV cells, uppercase markers, filtered and sorted writes, read-only controls, rejected changes, undo and the distinction between checkboxes, code and links.

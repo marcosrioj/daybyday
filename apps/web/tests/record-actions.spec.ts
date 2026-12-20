@@ -184,7 +184,7 @@ test("a bookmarked editor can cancel after declining to discard a draft", async 
     await dialog.dismiss();
   });
   await page
-    .getByRole("navigation", { name: "Workspace" })
+    .getByRole("navigation", { name: "Main" })
     .getByRole("button", { name: "Calendar" })
     .click();
   await expect(title).toHaveValue("Draft for the weekend");

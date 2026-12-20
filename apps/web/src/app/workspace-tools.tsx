@@ -18,13 +18,12 @@ import {
   SlidersHorizontal,
   UserRound,
 } from "lucide-react";
-import { onHost } from "../shared/constants/app";
 import { useSession } from "../providers/session";
 import { usePreferences } from "../providers/preferences";
 import { IconButton } from "../shared/ui/controls";
 
 export type Tools = {
-  settings: (tab: "google" | "mcp" | "backups" | "preferences") => void;
+  settings: (tab: "google" | "preferences") => void;
   open: (dialog: "search" | "alerts") => void;
   alert: boolean;
   mobile: boolean;
@@ -39,12 +38,7 @@ export function useMediaQuery(query: string) {
   return useSyncExternalStore(subscribe, () => media.matches);
 }
 
-export function ShellMenu({
-  className,
-  label,
-  trigger,
-  children,
-}: PropsWithChildren<{ className: string; label: string; trigger: ReactNode }>) {
+function UserPopover({ trigger, children }: PropsWithChildren<{ trigger: ReactNode }>) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -69,10 +63,10 @@ export function ShellMenu({
     };
   }, [expanded]);
   return (
-    <div ref={root} className={"shell-menu " + className}>
+    <div ref={root} className="user-menu">
       <button
         type="button"
-        aria-label={label}
+        aria-label="Open user menu"
         aria-expanded={expanded}
         aria-controls={expanded ? id : undefined}
         onClick={() => setExpanded(!expanded)}
@@ -104,11 +98,8 @@ export function UserMenu({ settings }: Pick<Tools, "settings">) {
   const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
   const dark = theme === "dark" || (theme === "system" && systemDark);
   const email = session.connected ? session.email : null;
-  const name = email || (!onHost() ? "Personal workspace" : "Local workspace");
   return (
-    <ShellMenu
-      className="user-menu"
-      label="Open user menu"
+    <UserPopover
       trigger={
         <>
           <span className="owner-avatar">
@@ -116,15 +107,15 @@ export function UserMenu({ settings }: Pick<Tools, "settings">) {
           </span>
           <span className="owner-name">
             <strong>Owner</strong>
-            <small>{name}</small>
+            {email && <small>{email}</small>}
           </span>
           <ChevronDown />
         </>
       }
     >
       <div className="owner-details">
-        <strong>Workspace owner</strong>
-        <p>{name}</p>
+        <strong>Owner</strong>
+        {email && <p>{email}</p>}
       </div>
       <button onClick={() => settings("google")}>
         <Settings2 /> Google settings
@@ -145,7 +136,7 @@ export function UserMenu({ settings }: Pick<Tools, "settings">) {
           <LogOut /> Sign out
         </button>
       )}
-    </ShellMenu>
+    </UserPopover>
   );
 }
 
@@ -166,11 +157,11 @@ export function ToolbarActions(props: Tools) {
         className="command-search"
         onClick={() => props.open("search")}
         aria-keyshortcuts="Control+k Meta+k"
-        aria-label="Search workspace"
+        aria-label="Search DayByDay"
         title="Search (Ctrl + K)"
       >
         <Search />
-        <span>Search workspace</span>
+        <span>Search DayByDay</span>
         <kbd>Ctrl K</kbd>
       </button>
       {!props.mobile && <UserMenu settings={props.settings} />}
