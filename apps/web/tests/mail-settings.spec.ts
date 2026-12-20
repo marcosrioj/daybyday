@@ -66,7 +66,7 @@ test("mail settings save Pub/Sub names and stop notifications only after review"
   await fixtures(context);
   const writes: { method: string; path: string; body?: unknown }[] = [];
   const status = mailStatus();
-  await page.route("**/api/mail**", async (route) => {
+  await page.route(/\/api\/mail(?:\/(?:settings|watch))?$/, async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (request.method() === "GET") return route.fulfill({ json: status });

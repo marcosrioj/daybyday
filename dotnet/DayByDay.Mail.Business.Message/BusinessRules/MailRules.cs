@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Mail.Constants;
 using DayByDay.Models.Mail.Dtos.Mail;
+using DayByDay.Security.Business.Session.Activity;
 using Microsoft.AspNetCore.StaticFiles;
 
 namespace DayByDay.Mail.Business.Message.BusinessRules;
@@ -258,7 +259,7 @@ internal static partial class MailRules
             request.Topic != null && !Topic().IsMatch(request.Topic)
             || request.Subscription != null && !Subscription().IsMatch(request.Subscription)
             || request.ServiceAccount != null && !ServiceAccount().IsMatch(request.ServiceAccount)
-            || request.TaskListId != null && !ValidListId(request.TaskListId)
+            || request.TaskListId != null && !ValidTaskId(request.TaskListId)
             || request.TriageEnabled && request.TaskListId == null
             || !ValidZone(request.Zone)
         )
@@ -272,10 +273,29 @@ internal static partial class MailRules
         && TimeZoneInfo.TryFindSystemTimeZoneById(zone, out var found)
         && (found.HasIanaId || zone == "UTC");
 
-    // Use a concrete list ID so that each created task links to its own history.
-    private static bool ValidListId(string id) =>
+    // The same rules apply to task IDs and concrete task list IDs.
+    internal static bool ValidTaskId(string? id) =>
         id is { Length: > 0 and <= 512 }
         && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or ':' or '=');
+
+    internal static bool ValidNotification(MailNotificationDto? item) =>
+        item != null
+        && item.Id != Guid.Empty
+        && item.CreatedUtc != default
+        && item.CreatedUtc.Offset == TimeSpan.Zero
+        && item.Title is { Length: > 0 and <= 200 }
+        && ActivityDetail.Valid(item.Title)
+        && !item.Title.Any(char.IsControl)
+        && (
+            item.Kind switch
+            {
+                "task" => ValidTaskId(item.ListId) && ValidTaskId(item.RecordId),
+                "event" => item.ListId == null
+                    && item.RecordId is { Length: 32 }
+                    && item.RecordId.All(char.IsAsciiHexDigitLower),
+                _ => false,
+            }
+        );
 
     internal static ApiErrorException Invalid() => new("invalid_mail");
 

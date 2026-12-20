@@ -26,6 +26,8 @@ A revoked or expired integration grant needs only **Sign in with Google** and re
 
 Both formats contain private plaintext. Keep a copy on a separate private device. Activity can include edited or removed Google task and calendar fields and deleted answers. Neither format includes live Google records, Google credentials, ChatGPT sign-in tokens, the OpenAI Platform key, the MCP key and its permissions, the Gmail watch cursor and reviewed message IDs, the tunnel token, browser preferences such as theme and page sizes, or local certificates. Only Settings backups include the [mail and OpenAI settings](#settings-in-a-backup). A restore cannot reverse actions at Google. Downloading an existing Settings backup does not refresh its contents.
 
+Both formats exclude [in-app notifications](../frontend/README.md#notifications) and their read status. Restoring Activity leaves the current notification list unchanged.
+
 ## Restore from Settings
 
 Use the [installed workspace](https://localhost:7443/) with Docker running. The Vite demo has no database. Open **Settings → Backups**. Choose **Create backup**, then **Download** on the new row. This saves versioned questions and answers, tags, their order on each question, the activity log with linked details and the [mail and OpenAI settings](#settings-in-a-backup). The activity log includes every source: web, local API, MCP and Gmail sorting. The database schema, grants and migration history stay with the installation.

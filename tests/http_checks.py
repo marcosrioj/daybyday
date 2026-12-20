@@ -100,6 +100,7 @@ for attempt in range(80):
 
 assert not session["connected"] and not session["authenticated"] and not session["email"]
 request("questions", 401)
+request("mail/notifications", 401)
 request("openapi/v1.json", 401)
 request("session/google", 401, {})
 csrf_header = {"X-CSRF": session["csrf"]}
@@ -163,6 +164,13 @@ request(complete_day, 400, {k: v for k, v in day.items() if k != "nextDate"}, **
 request(complete_day, 422, day, **local)
 mail = request("mail")
 assert not mail["connected"] and not mail["watching"] and not mail["triageEnabled"]
+assert request("mail/notifications") == []
+mark_read = "mail/notifications/read"
+selection = {"ids": [str(uuid.uuid4())]}
+request(mark_read, 403, selection, method="PUT")
+request(mark_read, 422, {"ids": []}, method="PUT", **local)
+assert request(mark_read, 200, selection, method="PUT", **local)
+assert request("mail/notifications") == []
 openai = request("openai")
 assert openai["provider"] == "chatgpt" and not openai["ready"]
 assert openai["problem"] == "chatgpt_disconnected" and openai["chatGpt"]["signIn"] == "idle"

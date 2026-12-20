@@ -93,7 +93,7 @@ test("the drawer yields to desktop navigation and account actions remain availab
   await expect(page).toHaveURL(/#\/settings\/google$/);
 });
 
-test("notifications open overdue tasks with earlier deadlines and skip completed items", async ({
+test("Today keeps overdue tasks separate from Gmail notifications and skips completed items", async ({
   context,
   page,
 }) => {
@@ -108,20 +108,18 @@ test("notifications open overdue tasks with earlier deadlines and skip completed
     route.fulfill({ json: { connected: true, lists, tasks } }),
   );
   await page.goto("/");
+  const review = page.getByRole("button", { name: "Review overdue" });
+  await expect(review).toBeVisible();
   await page.getByRole("button", { name: "Notifications" }).click();
   const notice = page.getByRole("dialog", { name: "Notifications" });
-  await notice.getByRole("button", { name: "Review 1 overdue task" }).click();
+  await expect(notice).toContainText("No notifications.");
+  await expect(notice).not.toContainText("Return books");
+  await page.keyboard.press("Escape");
+  await review.click();
   await expect(page).toHaveURL(/#\/tasks\/overdue$/);
   const entries = page.getByRole("list", { name: "Tasks" }).getByRole("listitem");
   await expect(entries).toHaveCount(1);
   await expect(entries.first()).toContainText("Return books");
-  await page.getByRole("textbox", { name: "Filter" }).fill("Print pictures");
-  await expect(entries).toHaveCount(0);
-  await page.getByRole("button", { name: "Notifications" }).click();
-  await notice.getByRole("button", { name: "Review 1 overdue task" }).click();
-  await expect(entries).toHaveCount(1);
-  await expect(page.getByRole("textbox", { name: "Filter" })).toHaveValue("");
-  await page.goBack();
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
 });

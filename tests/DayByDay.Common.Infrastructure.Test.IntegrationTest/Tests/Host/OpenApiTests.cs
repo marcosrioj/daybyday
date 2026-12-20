@@ -86,6 +86,14 @@ public sealed class OpenApiTests
         }
         Assert.NotNull(paths["/api/backups/{id}/restore"]!["post"]!["responses"]!["422"]);
         Assert.NotNull(paths["/api/mail/push"]!["post"]!["responses"]!["503"]);
+        var notifications = paths["/api/mail/notifications"]!["get"]!;
+        Assert.NotNull(notifications["responses"]!["503"]);
+        Assert.NotNull(Assert.Single(notifications["security"]!.AsArray())!["Owner"]);
+        var markRead = paths["/api/mail/notifications/read"]!["put"]!;
+        Assert.NotNull(markRead["responses"]!["422"]);
+        var ownerWrite = Assert.Single(markRead["security"]!.AsArray())!;
+        Assert.NotNull(ownerWrite["Owner"]);
+        Assert.NotNull(ownerWrite["Csrf"]);
         var completion = paths["/api/planning/google-tasks/{id}/complete-day"]!["post"]!["responses"]!;
         Assert.NotNull(completion["409"]);
         Assert.NotNull(completion["502"]);

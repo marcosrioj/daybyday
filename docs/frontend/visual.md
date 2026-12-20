@@ -21,13 +21,13 @@ The [question and tag scenarios](../../apps/web/tests/knowledge-records.spec.ts)
 
 The [dashboard tests](../../apps/web/tests/outlook.spec.ts) check future tasks across years, completed matches, date and series navigation, agenda copying, locked rows and partial failures. The [editor tests](../../apps/web/tests/planning-editors.spec.ts) cover weekly rules and subtasks. The [admin scenarios](../../apps/web/tests/admin-operations.spec.ts) exercise tag changes and selection resets. The [Settings link tests](../../apps/web/tests/settings-routes.spec.ts) reopen MCP and backup reviews without replaying a write. [OpenAI reviews](README.md#local-routes) depend on the panel shown.
 
-The [Mail and OpenAI scenarios](../../apps/web/tests/mail-settings.spec.ts) check a failed refresh followed by a successful retry with an unsaved draft, notification controls, failure cards, model selection, key removal and both outcomes of ChatGPT revocation. The [link checks](../../apps/web/tests/linked-text.test.tsx) keep unsupported addresses such as `ftp://www.example.invalid` intact as plain text.
+The [Mail and OpenAI scenarios](../../apps/web/tests/mail-settings.spec.ts) check a failed refresh followed by a successful retry with an unsaved draft, Gmail watch controls, failure cards, model selection, key removal and both outcomes of ChatGPT revocation. The [link checks](../../apps/web/tests/linked-text.test.tsx) keep unsupported addresses such as `ftp://www.example.invalid` intact as plain text.
 
 The [task schedule scenarios](../../apps/web/tests/task-occurrences.spec.ts) distinguish occurrences with identical titles and verify that unmatched dates are read-only. They check the separate day action, unsaved edits, refresh of both sources, failed verification and the open schedule on the next date. The [event completion tests](../../apps/web/tests/event-completion.spec.ts) check the selected ID, stale versions, reopening and the remaining series. The [schedule connection tests](../../apps/web/tests/google-settings.spec.ts) exercise a second client with intercepted consent.
 
 The [combined task scenarios](../../apps/web/tests/scheduled-items.spec.ts) compare the dashboard with **Next 7 days** and **All future**, check read-only dates and recovery after a failed schedule read, and open an overdue task from **Today** on a narrow screen. They also cover a lost response, stale edits and the review hint for a separate task beside a repeat.
 
-The [Querify comparison](querify.md) explains how the shell and shared controls map to daily work. The [shell tests](../../apps/web/tests/shell.spec.ts) check the sidebar and drawer, access to MCP and backups through Settings, the page trail, help, search, notifications and the overdue task link. The [list scenarios](../../apps/web/tests/list-controls.spec.ts) check 320, 360, 375, 414, 768, 1024, 1279, 1280 and 1440 px, including an unbroken value and browser history. [Form tests](../../apps/web/tests/form-fields.test.tsx) cover searchable options, help associations and required fields.
+The [Querify comparison](querify.md) explains how the shell and shared controls map to daily work. The [shell tests](../../apps/web/tests/shell.spec.ts) check the sidebar and drawer, access to MCP and backups through Settings, the page trail, help, search and the separate overdue task link on Today. The [notification tests](../../apps/web/tests/notifications.spec.ts) cover incoming tasks and events, record links, read status, retries and titles containing HTML. They simulate permission decisions and system alerts, register the mobile worker and check that opening an alert preserves a draft. The [list scenarios](../../apps/web/tests/list-controls.spec.ts) check 320, 360, 375, 414, 768, 1024, 1279, 1280 and 1440 px, including an unbroken value and browser history. [Form tests](../../apps/web/tests/form-fields.test.tsx) cover searchable options, help associations and required fields.
 
 The [pagination scenarios](../../apps/web/tests/pagination.spec.ts) check separate sizes for each list, saved preferences, keyboard focus, jumping on a 320 px phone and the last page after results shrink. They also cover agenda selection across pages, independent activity and detail lists and the position of the restore button when the last page has a single backup.
 
@@ -48,6 +48,10 @@ The [action scenarios](../../apps/web/tests/record-actions.spec.ts) cover select
 ![First-use guidance for an empty Google Tasks list](welcome.png)
 
 ![Planning totals, future tasks, Google Calendar and upcoming events in Today](today.png)
+
+![The Notifications bell with two unread Gmail creations and links to their records](notifications.png)
+
+![An event and a task in the notification list on a phone in dark mode](notifications-mobile.png)
 
 ![Task actions with the destination date visible in a tooltip](task-actions.png)
 

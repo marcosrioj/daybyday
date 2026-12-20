@@ -1317,6 +1317,166 @@
         ]
       }
     },
+    "/api/mail/notifications": {
+      "get": {
+        "tags": [
+          "Mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MailNotificationDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MailNotificationDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MailNotificationDto"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
+      }
+    },
+    "/api/mail/notifications/read": {
+      "put": {
+        "tags": [
+          "Mail"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailNotificationsReadRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailNotificationsReadRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailNotificationsReadRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
     "/api/mail/messages": {
       "post": {
         "tags": [
@@ -5043,6 +5203,61 @@
           },
           "code": {
             "type": "string"
+          }
+        }
+      },
+      "MailNotificationDto": {
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "recordId",
+          "listId",
+          "createdUtc",
+          "read"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "recordId": {
+            "type": "string"
+          },
+          "listId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "read": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MailNotificationsReadRequestDto": {
+        "required": [
+          "ids"
+        ],
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },

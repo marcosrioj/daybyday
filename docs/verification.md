@@ -1,5 +1,17 @@
 # Verification record
 
+## Notifications for tasks and events created from Gmail
+
+Linux, 20 December 2026, after `643a528`. The [notification guide](frontend/README.md#notifications) and [API guide](backend/README.md#mail-notifications) describe the new bell, browser permission and shared read status.
+
+- The Release build, 563 integration tests and 33 CLI tests passed. The separate [native HTTPS drill](execution-guide.md#disposable-native-integration) passed with fresh and upgraded databases. Both EF models, the OpenAPI export, generated client and MCP scope checks passed. The [mail tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Mail/MailReceiveTests.cs) exercise duplicate delivery, a failed write, an existing event, a damaged notification file, retention and a concurrent arrival during a read.
+- Lint, TypeScript, Canadian English, 178 frontend unit tests and the production build passed. The main JavaScript bundle still exceeds 500 kB. Formatting, documentation and whitespace checks passed.
+- A [browser regression test](../apps/web/tests/notifications.spec.ts) reproduced a system alert opening a second dialog over a creation draft. Selecting an alert now preserves the current dialog. The tests simulate permission decisions, visibility and system delivery, register the mobile worker and check the rendered [desktop and phone layouts](frontend/visual.md#chromium-captures). The reload test now checks the restored dialog directly.
+- An earlier run missed a checklist reorder and timed out waiting for tag suggestions in WebKit. Both passed in the final run of all 381 Playwright cases across Chromium, Firefox and WebKit, including 30 notification cases. The preview used an isolated loopback port and temporary local WebKit libraries.
+- The 26 operations and 14 launcher tests, both disposable Compose configurations and the isolated backup and restore drill passed. The source secret scan and offline Trivy checks found no secrets or high or critical findings in frontend dependencies or the application image. The PostgreSQL image retained 73 high findings and one critical finding in `libxml2`. Results reflect the local vulnerability database.
+
+Live Gmail delivery, OpenAI review, Google writes and on-device alerts with real permissions remain [separate checks](future/README.md).
+
 ## Direct navigation for one owner
 
 Linux, 20 December 2026, after `f99cdcb`. The [navigation tests](../apps/web/tests/shell.spec.ts) detected the old workspace controls before their removal. The sidebar and mobile drawer now lead directly to [Settings](frontend/README.md#navigation-and-themes). Checks covered Google, MCP access, backups, the disconnected owner menu, search and Back. The local demo also opened Google settings from an unavailable task list. The [updated captures](frontend/visual.md#chromium-captures) use synthetic records.

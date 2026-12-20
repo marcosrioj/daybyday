@@ -25,7 +25,7 @@ import { IconButton } from "../shared/ui/controls";
 export type Tools = {
   settings: (tab: "google" | "preferences") => void;
   open: (dialog: "search" | "alerts") => void;
-  alert: boolean;
+  unread: number;
   mobile: boolean;
 };
 
@@ -140,11 +140,21 @@ export function UserMenu({ settings }: Pick<Tools, "settings">) {
   );
 }
 
-export function Notifications({ open, alert }: Pick<Tools, "open" | "alert">) {
+export function Notifications({ open, unread }: Pick<Tools, "open" | "unread">) {
+  const count = unread + (unread === 1 ? " unread notification" : " unread notifications");
   return (
-    <IconButton label="Notifications" onClick={() => open("alerts")}>
-      <Bell />
-      {alert && <span className="alert-dot" aria-label="New notifications" />}
+    <IconButton
+      label="Notifications"
+      aria-description={count}
+      aria-haspopup="dialog"
+      onClick={() => open("alerts")}
+    >
+      <Bell aria-hidden />
+      {unread > 0 && (
+        <span className="notification-count" aria-label={count}>
+          {unread}
+        </span>
+      )}
     </IconButton>
   );
 }

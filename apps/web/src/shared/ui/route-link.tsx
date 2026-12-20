@@ -7,10 +7,11 @@ type Props = Omit<ComponentPropsWithoutRef<"a">, "href" | "onClick"> & {
   path: string[];
   replace?: boolean;
   back?: boolean;
+  onNavigate?: () => void;
 };
 
 // Preserve normal link behaviour for copy, new tabs and modified clicks.
-export function RouteLink({ page, path, replace, back, ...props }: Props) {
+export function RouteLink({ page, path, replace, back, onNavigate, ...props }: Props) {
   const href = routeHash(page, path);
   return (
     <a
@@ -21,6 +22,7 @@ export function RouteLink({ page, path, replace, back, ...props }: Props) {
           return;
         event.preventDefault();
         if (!canLeaveDraft()) return;
+        onNavigate?.();
         if (back && history.state?.parent === href) history.back();
         else visit(page, path, replace);
       }}

@@ -5,6 +5,8 @@ namespace DayByDay.Mail.Business.Message.Abstractions;
 public interface IMailService
 {
     Task<MailStatusDto> Status(CancellationToken ct);
+    Task<MailNotificationDto[]> Notifications(CancellationToken ct);
+    Task<bool> MarkNotificationsRead(MailNotificationsReadRequestDto request, CancellationToken ct);
     Task<string> SendMessage(MailSendRequestDto request, CancellationToken ct);
     Task<bool> Configure(MailSettingsRequestDto request, CancellationToken ct);
     Task<bool> Watch(CancellationToken ct);

@@ -6,6 +6,7 @@ using DayByDay.Mail.Business.Message.Commands.CreateMailLabel;
 using DayByDay.Mail.Business.Message.Commands.DeleteMailDraft;
 using DayByDay.Mail.Business.Message.Commands.DeleteMailLabel;
 using DayByDay.Mail.Business.Message.Commands.ForwardMail;
+using DayByDay.Mail.Business.Message.Commands.MarkMailNotificationsRead;
 using DayByDay.Mail.Business.Message.Commands.ModifyMail;
 using DayByDay.Mail.Business.Message.Commands.ReceiveMail;
 using DayByDay.Mail.Business.Message.Commands.ReplyMail;
@@ -23,6 +24,7 @@ using DayByDay.Mail.Business.Message.Queries.GetMailStatus;
 using DayByDay.Mail.Business.Message.Queries.GetMailThread;
 using DayByDay.Mail.Business.Message.Queries.ListMailDrafts;
 using DayByDay.Mail.Business.Message.Queries.ListMailLabels;
+using DayByDay.Mail.Business.Message.Queries.ListMailNotifications;
 using DayByDay.Mail.Business.Message.Queries.SearchMail;
 using DayByDay.Models.Mail.Dtos.Mail;
 using MediatR;
@@ -35,6 +37,22 @@ public sealed class MailService(ISender sender) : IMailService
     {
         using var activity = FeatureTelemetry.Start("Mail.Status");
         return await sender.Send(new GetMailStatusQuery(), ct);
+    }
+
+    public async Task<MailNotificationDto[]> Notifications(CancellationToken ct)
+    {
+        using var activity = FeatureTelemetry.Start("Mail.Notifications");
+        return await sender.Send(new ListMailNotificationsQuery(), ct);
+    }
+
+    public async Task<bool> MarkNotificationsRead(
+        MailNotificationsReadRequestDto request,
+        CancellationToken ct
+    )
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var activity = FeatureTelemetry.Start("Mail.MarkNotificationsRead");
+        return await sender.Send(new MarkMailNotificationsReadCommand(request), ct);
     }
 
     public async Task<string> SendMessage(MailSendRequestDto request, CancellationToken ct)

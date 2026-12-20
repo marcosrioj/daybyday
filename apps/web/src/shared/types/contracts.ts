@@ -9,6 +9,7 @@ export type Backup = Schema["BackupDto"];
 export type BackupPage = Schema["BackupPageDto"];
 export type Activity = Schema["ActivityDto"];
 export type MailStatus = Schema["MailStatusDto"];
+export type MailNotification = Schema["MailNotificationDto"];
 export type MailSettings = Schema["MailSettingsRequestDto"];
 export type MailFailure = Schema["MailFailureDto"];
 export type OpenAiStatus = Schema["OpenAiStatusDto"];

@@ -8,7 +8,7 @@ using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
 
-public sealed class MailTriageTests
+public sealed class MailTriageTests : IDisposable
 {
     private static readonly DateOnly Today = new(2026, 12, 18);
     private static readonly GoogleMailAccess Access = new("owner@example.test", "fixture-token");
@@ -24,9 +24,20 @@ public sealed class MailTriageTests
     private readonly OpenAiFake openai = new();
     private readonly PlannerFake planner = new();
     private readonly ActivityFake activity = new();
+    private readonly string folder = Directory.CreateTempSubdirectory().FullName;
+
+    public void Dispose() => Directory.Delete(folder, true);
 
     private MailTriage Triage() =>
-        new(new GoogleMail(gmail.CreateClient("")), openai, planner, planner, activity, clock);
+        new(
+            new GoogleMail(gmail.CreateClient("")),
+            openai,
+            planner,
+            planner,
+            activity,
+            new MailStore(folder),
+            clock
+        );
 
     private static string Output(
         string decision,
@@ -101,6 +112,39 @@ public sealed class MailTriageTests
             new DateTimeOffset(2026, 12, 21, 14, 30, 0, TimeSpan.Zero),
             MailTriage.Instant(new DateOnly(2026, 12, 21), new TimeOnly(9, 30), zone)
         );
+    }
+
+    [Fact]
+    public async Task NotificationTitlesAreBoundedAndCredentialLikeTitlesAreRedacted()
+    {
+        gmail.Messages["m1"] = GmailFake.Message("m1", "desk@example.test", "Request", "Please reply.");
+        gmail.Messages["m2"] = GmailFake.Message("m2", "desk@example.test", "Request", "Please review.");
+        openai.Outputs.Enqueue(Output("task", "Reply\n" + new string('x', 300)));
+        openai.Outputs.Enqueue(Output("task", "Review password: sample"));
+        await Triage().Handle(Access, "m1", Settings, "sample-model", default);
+        await Triage().Handle(Access, "m2", Settings, "sample-model", default);
+
+        var receipts = new MailStore(folder).Notifications();
+        Assert.Equal(["[redacted]", "Reply " + new string('x', 194)], receipts.Select(item => item.Title));
+    }
+
+    [Theory]
+    [InlineData("task", "")]
+    [InlineData("task", "bad/id")]
+    [InlineData("event", "")]
+    [InlineData("event", "0123456789abcdef0123456789abcdef")]
+    public async Task MissingOrInvalidGoogleConfirmationNeverGeneratesANotification(string kind, string id)
+    {
+        planner.CreationId = id;
+        gmail.Messages["m1"] = GmailFake.Message("m1", "desk@example.test", "Visit", "Details");
+        openai.Outputs.Enqueue(Output(kind, "Visit", "2026-12-21"));
+
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            Triage().Handle(Access, "m1", Settings, "sample-model", default)
+        );
+        Assert.Equal("mail_triage_failed", error.Message);
+        Assert.Equal("failed", Assert.Single(activity.Entries).Status);
+        Assert.Empty(new MailStore(folder).Notifications());
     }
 
     [Fact]

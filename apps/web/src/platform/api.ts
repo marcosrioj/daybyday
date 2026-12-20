@@ -20,6 +20,7 @@ import type {
   CalendarWrite,
   TaskPage,
   MailStatus,
+  MailNotification,
   MailSettings,
   OpenAiStatus,
   OpenAiModel,
@@ -502,6 +503,19 @@ export function client(
       draft.etag
         ? send<string>("planning/calendar/" + encodeURIComponent(draft.id), draft, "PUT")
         : send<string>("planning/calendar", draft),
+    mailNotifications: (signal: AbortSignal) =>
+      send<MailNotification[]>(
+        "mail/notifications",
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      ),
+    markNotificationsRead: (ids: string[]) =>
+      send<boolean>(
+        "mail/notifications/read",
+        { ids } satisfies Schema["MailNotificationsReadRequestDto"],
+        "PUT",
+      ),
     mailStatus: (signal: AbortSignal) =>
       send<MailStatus>(
         "mail",

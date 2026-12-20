@@ -21,7 +21,7 @@ The `Api` folder also contains [DayByDay.Api.Mcp](../../dotnet/DayByDay.Api.Mcp)
 
 Within a module, `Common/Domain` holds shared rules and `Common/Persistence` owns the EF Core context, entities, configurations, migrations and model snapshot. [Common/EntityFramework/Core](../../dotnet/DayByDay.Common.EntityFramework.Core) holds the shared context base and PostgreSQL function mappings. The top-level `Models` folder groups contracts by module. `Common/Infrastructure` contains shared error handling and telemetry. [DayByDay.Common.Infrastructure.Test.IntegrationTest](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest) lives in `Common/Infrastructure/Test/IntegrationTest` and [DayByDay.Tools.Test.Integrations](../../tests/DayByDay.Tools.Test.Integrations) lives in `Tools/Test`. `Solution Items` exposes shared build files, Docker configuration and documentation.
 
-Mail and Assistant keep no database state. Their private files, `google/gmail.json` and the `openai` folder's `chatgpt.json`, `platform.json` and `openai.json`, are written atomically under a lock with mode `0600`. A provider callback or push runs inside the request. Do not add a hosted service for them.
+Mail and Assistant keep no database state. Their private files, `google/gmail.json`, [`google/notifications.json`](README.md#mail-notifications) and the `openai` folder's `chatgpt.json`, `platform.json` and `openai.json`, are written atomically under a lock with mode `0600`. A provider callback or push runs inside the request. Do not add a hosted service for them.
 
 [Migration](../../dotnet/DayByDay.Tools.Migration) manages offline schema updates. [Provider integrations](../../dotnet/DayByDay.Tools.Integrations) run separately from the web host.
 

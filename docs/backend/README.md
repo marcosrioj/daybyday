@@ -38,6 +38,8 @@ Local scripts can omit cookies and Origin and use a scoped Bearer key for the fo
 | `POST /api/mail/watch` and `DELETE /api/mail/watch`                                           | Start or renew, or stop, Gmail notifications.                                                                                                       |
 | `POST /api/mail/messages`                                                                     | Send one plain-text email with optional attachments and return the Gmail message ID. Accepts a Bearer key with `mail:send` and bodies up to 16 MiB. |
 | `POST /api/mail/push`                                                                         | Pub/Sub push through the connector only. Requires a Google-signed token. Answers 503 to ask for redelivery.                                         |
+| `GET /api/mail/notifications`                                                                 | Owner only. List [mail notifications](#mail-notifications) with read status.                                                                        |
+| `PUT /api/mail/notifications/read`                                                            | Owner only. Mark selected notifications as read.                                                                                                    |
 | `GET /api/openai`, `GET /api/openai/models?provider=`                                         | The connection in use, whether it is ready, both connections' state and a connection's model list. See [OpenAI](../integrations/openai.md).         |
 | `PUT /api/openai/settings`                                                                    | Save `provider`, `model` and `effort`, and use that connection. A Platform model is checked with one short request first.                           |
 | `POST /api/openai/chatgpt/connect`, `DELETE /api/openai/chatgpt`                              | Start a ChatGPT sign-in and return the provider URL, or revoke and remove the plan tokens. `false` means revocation was not confirmed.              |
@@ -46,6 +48,20 @@ Local scripts can omit cookies and Origin and use a scoped Bearer key for the fo
 The [public MCP URL](../integrations/cloudflare-tunnel.md) is the bare HTTPS hostname. The private Docker listener maps an incoming root POST to the same authenticated MCP handler. The legacy POST path still works.
 
 The [HTTP contract](../../dotnet/DayByDay.Api.Host/Configuration/HttpContract.cs) describes required query and header inputs, selected operation errors and the default JSON error body. The application returns `errorCode`, `messageError` and `data` with a correlation ID. Clients should handle other HTTP failures too, including an empty response from a network intermediary. On conflict, refresh the record or key state before trying again. After an uncertain remote write check the original record at Google. Keep provider errors, keys and raw requests out of diagnostics. See [conventions](patterns.md) for additions.
+
+## Mail notifications
+
+Both routes require an [owner session](#owner-sessions). They read and update local state even when Google is disconnected. No Bearer scope grants access.
+
+`GET /api/mail/notifications` returns a JSON array of up to 100 [confirmed creations](../integrations/gmail.md#notification-handling), newest first. Each entry has an `id` (the Activity UUID), `kind` (`task` or `event`), the [saved title](../security/README.md#what-remains-visible) (`title`), the Google `recordId`, the task `listId` (`null` for events), `createdUtc` and a `read` flag. An empty array means there are no saved notifications.
+
+Send `PUT /api/mail/notifications/read` with the browser's Origin, cookie and `X-CSRF` header. Pass 1–100 notification IDs from the list.
+
+```json
+{ "ids": ["1601a89b-b6bb-410f-b296-078bc2835926"] }
+```
+
+The response is `200` with `true`. Already read and unknown IDs have no effect. An empty list, more than 100 IDs or an all-zero UUID returns 422 (`invalid_notification_ids`). A missing file gives an empty list. An unreadable or invalid file returns 503 (`mail_unavailable`).
 
 ## Read a record and its history
 

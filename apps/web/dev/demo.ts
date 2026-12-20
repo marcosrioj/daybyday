@@ -2,7 +2,13 @@ import { demoQuestions } from "./questions";
 import { demoActivity } from "./activity";
 import { shift } from "../src/shared/lib/time";
 import { demoCalendar } from "./calendar";
-import type { TaskRecord, Session, MailStatus, OpenAiStatus } from "../src/shared/types/contracts";
+import type {
+  TaskRecord,
+  Session,
+  MailStatus,
+  MailNotification,
+  OpenAiStatus,
+} from "../src/shared/types/contracts";
 
 // No Google requests leave the demo. Each full reload starts a new sample session.
 export function createDemo(today: string) {
@@ -78,6 +84,26 @@ export function createDemo(today: string) {
     },
   ];
   const records = new Map(examples.map((task) => [task.id, task]));
+  const notifications: MailNotification[] = [
+    {
+      id: crypto.randomUUID(),
+      kind: "event",
+      title: "Art supply delivery",
+      recordId: "delivery",
+      listId: null,
+      createdUtc: today + "T16:00:00Z",
+      read: false,
+    },
+    {
+      id: crypto.randomUUID(),
+      kind: "task",
+      title: sample.title,
+      recordId: sample.id,
+      listId: sample.listId,
+      createdUtc: today + "T15:30:00Z",
+      read: true,
+    },
+  ];
   // The demo schedule has a second chapter date even before completion.
   // Only the first date has a writable Google Tasks record.
   function schedule() {
@@ -128,6 +154,13 @@ export function createDemo(today: string) {
     const url = new URL(request.url);
     const path = url.pathname;
     if (path === "/api/session") return Response.json(session);
+    if (path === "/api/mail/notifications" && request.method === "GET")
+      return Response.json(notifications);
+    if (path === "/api/mail/notifications/read" && request.method === "PUT") {
+      const { ids } = await request.json();
+      for (const notice of notifications) if (ids.includes(notice.id)) notice.read = true;
+      return Response.json(true);
+    }
     if (path === "/api/mcp-access" && request.method === "GET")
       return Response.json({ enabled: false, scopes: [], remoteEndpoint: null, keyId: null });
     if (path === "/api/mail" && request.method === "GET")

@@ -248,6 +248,7 @@ public sealed class MailReceiveTests : IDisposable
         Assert.True(await service.Receive(Push(110, "someone@example.test"), Token(), default));
         Assert.True(await service.Receive(Push(90), Token(), default));
         Assert.DoesNotContain(gmail.Calls, call => call.Contains("/history", StringComparison.Ordinal));
+        Assert.Empty(await service.Notifications(default));
     }
 
     [Fact]
@@ -315,6 +316,11 @@ public sealed class MailReceiveTests : IDisposable
         // Each reviewed message is skipped, ignored, created from or failed.
         Assert.Equal((3, 1, 1, 1, 0, (string?)null), Review(status));
         Assert.Equal(130UL, store.Read().HistoryId);
+        var receipt = Assert.Single(await service.Notifications(default));
+        Assert.Equal(("task", "sample-list", "task-1"), (receipt.Kind, receipt.ListId, receipt.RecordId));
+        Assert.Equal("Pay the sample invoice", receipt.Title);
+        Assert.Equal(reviewed, receipt.CreatedUtc);
+        Assert.False(receipt.Read);
         Assert.DoesNotContain(
             "Pay the sample invoice",
             await File.ReadAllTextAsync(Path.Combine(folder, "gmail.json"))
@@ -326,6 +332,192 @@ public sealed class MailReceiveTests : IDisposable
                 File.GetUnixFileMode(Path.Combine(folder, "gmail.json"))
             );
         }
+    }
+
+    [Fact]
+    public async Task ConfirmedCreationsRetainReadStateEvenAfterDisconnection()
+    {
+        await Configure();
+        Assert.Empty(await service.Notifications(default));
+        gmail.Messages["visit"] = GmailFake.Message("visit", "desk@example.test", "Appointment", "Details");
+        gmail.Messages["reply"] = GmailFake.Message("reply", "desk@example.test", "Reply", "Details");
+        openai.Outputs.Enqueue(
+            """{"decision":"event","reason":"Confirmed","title":"Studio visit","notes":"Private notes","date":"2026-12-22","start_time":null,"end_time":null,"location":null}"""
+        );
+        openai.Outputs.Enqueue(
+            """{"decision":"task","reason":"Request","title":"Reply to Sam","notes":"Private notes","date":null,"start_time":null,"end_time":null,"location":null}"""
+        );
+        History("visit", "reply", "visit");
+        Assert.True(await service.Receive(Push(120), Token(), default));
+        Assert.True(await service.Receive(Push(120), Token(), default));
+        credentials.Email = null;
+
+        var receipts = await service.Notifications(default);
+        Assert.Equal(["Reply to Sam", "Studio visit"], receipts.Select(item => item.Title));
+        var visit = receipts[1];
+        Assert.Equal(("event", MailTriage.EventId("visit")), (visit.Kind, visit.RecordId));
+        Assert.Null(visit.ListId);
+        Assert.NotEqual(Guid.Empty, visit.Id);
+        Assert.NotEqual(receipts[0].Id, visit.Id);
+        Assert.All(receipts, item => Assert.False(item.Read));
+        var calls = gmail.Calls.Count;
+        var read = new MailNotificationsReadRequestDto([visit.Id, visit.Id, Guid.NewGuid()]);
+        Assert.True(await service.MarkNotificationsRead(read, default));
+        Assert.True(await service.MarkNotificationsRead(read, default));
+        var updated = new MailStore(folder).Notifications();
+        Assert.Equal([receipts[0], visit with { Read = true }], updated);
+        Assert.Equal(calls, gmail.Calls.Count);
+        Assert.Equal(2, openai.Prompts.Count);
+        Assert.Equal(2, activity.Entries.Count);
+        var path = Path.Combine(folder, "notifications.json");
+        var stored = await File.ReadAllTextAsync(path);
+        Assert.DoesNotContain("desk@example.test", stored);
+        Assert.DoesNotContain("Private notes", stored);
+        Assert.DoesNotContain("Appointment", stored);
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+        }
+    }
+
+    [Theory]
+    [InlineData(409)]
+    [InlineData(503)]
+    public async Task ExistingOrFailedCalendarEventsNeverGenerateANewCreationNotification(int status)
+    {
+        await Configure();
+        gmail.Messages["visit"] = GmailFake.Message("visit", "desk@example.test", "Appointment", "Details");
+        openai.Outputs.Enqueue(
+            """{"decision":"event","reason":"Confirmed","title":"Studio visit","notes":"","date":"2026-12-22","start_time":null,"end_time":null,"location":null}"""
+        );
+        History("visit");
+        planner.EventFailure = new ApiErrorException("calendar_problem", status);
+        Assert.True(await service.Receive(Push(120), Token(), default));
+        Assert.Single(planner.CreatedEvents);
+        Assert.Empty(await service.Notifications(default));
+        Assert.Equal(status == 409 ? "succeeded" : "failed", Assert.Single(activity.Entries).Status);
+    }
+
+    [Fact]
+    public async Task ReadingNotificationsRequiresExplicitBoundedIdsAndHonoursCancellation()
+    {
+        Guid[][] invalid = [null!, [], [Guid.Empty], Enumerable.Repeat(Guid.NewGuid(), 101).ToArray()];
+        foreach (var ids in invalid)
+        {
+            var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
+                service.MarkNotificationsRead(new(ids), default)
+            );
+            Assert.Equal((422, "invalid_notification_ids"), (error.Status, error.Message));
+        }
+        var cancelled = new CancellationToken(canceled: true);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.Notifications(cancelled));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            service.MarkNotificationsRead(new([Guid.NewGuid()]), cancelled)
+        );
+        Assert.Empty(Directory.GetFiles(folder));
+    }
+
+    [Fact]
+    public async Task OnlyTheLatestHundredDistinctCreationsRemainAndAnOlderReadCannotClearANewArrival()
+    {
+        var first = new MailNotificationDto(
+            Guid.NewGuid(),
+            "task",
+            "Sample",
+            "task-1",
+            "list",
+            clock.Now,
+            false
+        );
+        store.Notify(first);
+        for (var i = 2; i <= 100; i++)
+        {
+            store.Notify(first with { Id = Guid.NewGuid(), RecordId = $"task-{i}" });
+        }
+        var opened = await service.Notifications(default);
+        Assert.Equal(100, opened.Length);
+        var arrival = first with { Id = Guid.NewGuid(), RecordId = "task-101" };
+        store.Notify(arrival);
+        Assert.True(
+            await service.MarkNotificationsRead(new(opened.Select(item => item.Id).ToArray()), default)
+        );
+        // A duplicate target or activity must never change what is unread.
+        store.Notify(opened[0] with { Id = Guid.NewGuid() });
+        store.Notify(arrival with { RecordId = "another-task" });
+        var current = await service.Notifications(default);
+        Assert.Equal(100, current.Length);
+        Assert.Equal(arrival, current[0]);
+        Assert.All(current.Skip(1), item => Assert.True(item.Read));
+        Assert.DoesNotContain(current, item => item.Id == first.Id);
+    }
+
+    [Fact]
+    public async Task InvalidOrUnprotectedNotificationFilesAreNeverExposed()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        var path = Path.Combine(folder, "notifications.json");
+        var item = new MailNotificationDto(
+            Guid.NewGuid(),
+            "task",
+            "Sample",
+            "task-1",
+            "list",
+            clock.Now,
+            false
+        );
+        await File.WriteAllTextAsync(path, "[]");
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.OtherRead);
+        await Assert.ThrowsAsync<ApiErrorException>(() => service.Notifications(default));
+
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        string[] invalid =
+        [
+            "[null]",
+            "[]" + new string(' ', 512 * 1024),
+            JsonSerializer.Serialize(Enumerable.Repeat(item, 101)),
+            JsonSerializer.Serialize(new[] { item with { ListId = "@default" } }),
+            JsonSerializer.Serialize(new[] { item with { Title = new string('x', 201) } }),
+        ];
+        foreach (var json in invalid)
+        {
+            await File.WriteAllTextAsync(path, json);
+            var error = await Assert.ThrowsAsync<ApiErrorException>(() => service.Notifications(default));
+            Assert.Equal((503, "mail_unavailable"), (error.Status, error.Message));
+        }
+    }
+
+    [Fact]
+    public async Task UnavailableNotificationStorageCannotTurnAConfirmedCreationIntoARetry()
+    {
+        await Configure();
+        var path = Path.Combine(folder, "notifications.json");
+        await File.WriteAllTextAsync(path, "damaged");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+        gmail.Messages["reply"] = GmailFake.Message("reply", "desk@example.test", "Reply", "Details");
+        openai.Outputs.Enqueue(
+            """{"decision":"task","reason":"Request","title":"Reply to Sam","notes":"","date":null,"start_time":null,"end_time":null,"location":null}"""
+        );
+        History("reply");
+        Assert.True(await service.Receive(Push(120), Token(), default));
+        Assert.True(await service.Receive(Push(120), Token(), default));
+        Assert.Single(planner.CreatedTasks);
+        Assert.Equal((1, 0, 0, 1, 0, (string?)null), Review(await service.Status(default)));
+        var creation = Assert.Single(activity.Entries);
+        Assert.Equal("succeeded", creation.Status);
+        Assert.Contains("notification could not be saved", creation.Outcome);
+        var unavailable = await Assert.ThrowsAsync<ApiErrorException>(() => service.Notifications(default));
+        Assert.Equal((503, "mail_unavailable"), (unavailable.Status, unavailable.Message));
+        var update = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            service.MarkNotificationsRead(new([Guid.NewGuid()]), default)
+        );
+        Assert.Equal(503, update.Status);
+        Assert.Equal("damaged", await File.ReadAllTextAsync(path));
     }
 
     [Fact]
@@ -381,6 +573,10 @@ public sealed class MailReceiveTests : IDisposable
         Assert.Equal(["", "second", "last"], pages);
         Assert.Equal(ids, store.Read().Handled);
         Assert.Equal(["First task", "Last task"], planner.CreatedTasks.Select(task => task.Title));
+        Assert.Equal(
+            ["Last task", "First task"],
+            (await service.Notifications(default)).Select(item => item.Title)
+        );
         Assert.Equal(320UL, store.Read().HistoryId);
         Assert.Null(store.Read().Progress);
     }
@@ -572,6 +768,7 @@ public sealed class MailReceiveTests : IDisposable
         Assert.True(await service.Receive(Push(120), Token(), default));
         Assert.Equal("openai_key_required", (await service.Status(default)).LastError);
         Assert.DoesNotContain("GET /messages/m8", gmail.Calls);
+        Assert.Empty(await service.Notifications(default));
     }
 
     [Fact]

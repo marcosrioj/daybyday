@@ -7,7 +7,9 @@ using System.Text.Json.Nodes;
 using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message.Abstractions;
+using DayByDay.Mail.Business.Message.BusinessRules;
 using DayByDay.Mail.Business.Message.Google;
+using DayByDay.Models.Mail.Dtos.Mail;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
@@ -30,6 +32,7 @@ internal sealed class MailTriage(
     IGoogleTasksService tasks,
     ICalendarService calendar,
     IActivityService activity,
+    MailStore store,
     TimeProvider clock
 )
 {
@@ -259,6 +262,7 @@ internal sealed class MailTriage(
         var notes = Description(decision, source, zone, owner);
         string action;
         string target;
+        string? eventId = null;
         Func<Task<string>> create;
         if (decision.Kind == "task")
         {
@@ -278,9 +282,9 @@ internal sealed class MailTriage(
         }
         else
         {
-            var id = EventId(source.Id);
+            eventId = EventId(source.Id);
             action = "event_create";
-            target = $"primary event={id}";
+            target = $"primary event={eventId}";
             CalendarCreateRequestDto draft;
             if (decision.Start is { } start)
             {
@@ -290,7 +294,7 @@ internal sealed class MailTriage(
                         ? Instant(decision.Date.Value, end, zone)
                         : begin.AddHours(1);
                 draft = new CalendarCreateRequestDto(
-                    id,
+                    eventId,
                     decision.Title,
                     notes,
                     settings.Zone,
@@ -302,7 +306,7 @@ internal sealed class MailTriage(
             else
             {
                 draft = new CalendarCreateRequestDto(
-                    id,
+                    eventId,
                     decision.Title,
                     notes,
                     settings.Zone,
@@ -326,6 +330,10 @@ internal sealed class MailTriage(
         try
         {
             var created = await create();
+            if (eventId == null ? !MailRules.ValidTaskId(created) : created != eventId)
+            {
+                throw new ApiErrorException("mail_triage_failed", 502);
+            }
             status = "succeeded";
             if (decision.Kind == "task")
             {
@@ -335,6 +343,24 @@ internal sealed class MailTriage(
             else
             {
                 outcome = "Google event created from Gmail.";
+            }
+            // A confirmed write must never be repeated because the local notification failed.
+            var receipt = new MailNotificationDto(
+                entry,
+                decision.Kind,
+                ActivityDetail.Valid(decision.Title) ? decision.Title : "[redacted]",
+                created,
+                decision.Kind == "task" ? settings.TaskListId : null,
+                clock.GetUtcNow(),
+                Read: false
+            );
+            try
+            {
+                store.Notify(receipt);
+            }
+            catch (ApiErrorException error) when (error.Message == "mail_unavailable")
+            {
+                outcome += " The notification could not be saved.";
             }
         }
         catch (ApiErrorException error) when (decision.Kind == "event" && error.Status == 409)

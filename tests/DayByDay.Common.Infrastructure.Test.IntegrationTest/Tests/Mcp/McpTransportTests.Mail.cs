@@ -401,6 +401,14 @@ public sealed partial class McpTransportTests
 
         public Task<MailStatusDto> Status(CancellationToken ct) => throw new NotSupportedException();
 
+        public Task<MailNotificationDto[]> Notifications(CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<bool> MarkNotificationsRead(
+            MailNotificationsReadRequestDto request,
+            CancellationToken ct
+        ) => throw new NotSupportedException();
+
         public Task<bool> Configure(MailSettingsRequestDto request, CancellationToken ct) =>
             throw new NotSupportedException();
 

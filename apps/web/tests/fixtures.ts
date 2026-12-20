@@ -7,7 +7,15 @@ export const lists = [
   { id: "demo", title: "Workshop" },
   { id: "books", title: "Reading" },
 ];
-export async function fixtures(context: BrowserContext, connected = true, configured = true) {
+export async function fixtures(
+  context: BrowserContext,
+  connected = true,
+  configured = true,
+  { browserNotifications = false } = {},
+) {
+  // Keep native permission prompts out of unrelated scenarios and visual captures.
+  if (!browserNotifications)
+    await context.addInitScript(() => Reflect.deleteProperty(window, "Notification"));
   const activity = demoActivity("2026-12-17");
   const questions = demoQuestions("2026-12-17", activity.recordChange);
   const items: TaskRecord[] = [];
@@ -93,6 +101,10 @@ export async function fixtures(context: BrowserContext, connected = true, config
         }),
       );
       return route.fulfill({ status: response.status, json: await response.json() });
+    }
+    if (path === "/api/mail/notifications") {
+      expect(req.method()).toBe("GET");
+      return ok([]);
     }
     if (path === "/api/planning/calendar") return ok({ connected, events: [] });
     if (path === "/api/planning/google-tasks/occurrences")

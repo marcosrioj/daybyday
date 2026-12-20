@@ -85,7 +85,7 @@ The installation sets the permitted address in `DAY_HOME/app/owner-email`. Docke
 
 - A fresh browser setup publishes `google-client.json`, `google-refresh.json` and `google-owner.json` together under `DAY_HOME/google/primary` by renaming a private staging directory. Unverified proposals stay in server memory.
 - Earlier installations and first terminal imports use the same filenames directly under `DAY_HOME/google`. A successful sign-in pins the owner subject in `google-owner.json` after checking any existing grant. Disconnect retains this binding and the client. The host also tries to write a `.configured` marker in `DAY_HOME/google` after setup. The installer ensures the marker exists on import or startup with existing credentials. Never delete these files to restart setup.
-- Optional schedule access uses `google-occurrences-client.json` and `google-occurrences-refresh.json` under `DAY_HOME/google`. The primary refresh grant records its scopes. `gmail.json` holds mail settings and progress.
+- Optional schedule access uses `google-occurrences-client.json` and `google-occurrences-refresh.json` under `DAY_HOME/google`. The primary refresh grant records its scopes. `gmail.json` holds mail settings and progress. `notifications.json` holds [confirmed creations and read status](../security/README.md#what-remains-visible).
 
 **Credential files contain plaintext secrets.** Keep their permissions at `0600` and directories at `0700`. Use disk encryption, keep files out of cloud sync and never share client JSON, callback URLs, authorization codes or tokens.
 

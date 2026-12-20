@@ -15,6 +15,20 @@ public sealed class MailController(IMailService service) : ControllerBase
     [HttpGet]
     public Task<MailStatusDto> Status(CancellationToken ct) => service.Status(ct);
 
+    [HttpGet("notifications")]
+    [ProducesResponseType<MailNotificationDto[]>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status503ServiceUnavailable, "application/json")]
+    public Task<MailNotificationDto[]> Notifications(CancellationToken ct) => service.Notifications(ct);
+
+    [HttpPut("notifications/read")]
+    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status422UnprocessableEntity, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status503ServiceUnavailable, "application/json")]
+    public Task<bool> MarkNotificationsRead(
+        [FromBody] MailNotificationsReadRequestDto request,
+        CancellationToken ct
+    ) => service.MarkNotificationsRead(request, ct);
+
     [HttpPost("messages")]
     [RequestSizeLimit(MailLimits.MaxRequestBytes)]
     [Produces("application/json")]

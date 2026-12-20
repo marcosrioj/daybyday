@@ -183,15 +183,12 @@ button.brand:enabled:hover {
 .sidebar footer button {
   color: var(--muted);
 }
-.connection-dot,
-.alert-dot {
+.connection-dot {
   display: inline-block;
   flex: none;
   border-radius: 50%;
   width: 8px;
   height: 8px;
-}
-.connection-dot {
   background: var(--muted);
   margin-inline: 4px;
 }
@@ -376,11 +373,82 @@ button.brand:enabled:hover {
   width: 44px;
   min-height: 44px;
 }
-.alert-dot {
+.notification-count {
   position: absolute;
-  right: 9px;
-  top: 8px;
-  background: var(--risk);
+  right: -4px;
+  top: -4px;
+  min-width: 20px;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-ink);
+  font-size: 0.73rem;
+  line-height: 16px;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.notification-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: -12px;
+}
+.notification-bar strong {
+  margin-right: auto;
+}
+.notification-permission {
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.notification-list {
+  list-style: none;
+  padding: 0;
+  margin-top: 8px;
+}
+.notification-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border-radius: 10px;
+  padding: 12px 6px 12px 12px;
+}
+.notification-list [data-unread="true"] {
+  background: var(--soft);
+}
+.notification-icon {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--muted);
+  background: var(--soft);
+}
+[data-unread="true"] .notification-icon {
+  color: var(--selected-ink);
+  background: var(--selected);
+}
+.notification-list a {
+  font-weight: 730;
+  color: var(--ink);
+}
+.notification-list a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.notification-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+[data-unread="true"] .notification-meta span {
+  color: var(--selected-ink);
+  font-weight: 720;
 }
 .command-search {
   background: var(--surface);

@@ -172,17 +172,18 @@ internal sealed class PlannerFake : IGoogleTasksService, ICalendarService
     public List<GoogleTaskCreateRequestDto> CreatedTasks { get; } = [];
     public List<CalendarCreateRequestDto> CreatedEvents { get; } = [];
     public ApiErrorException? EventFailure { get; set; }
+    public string? CreationId { get; set; }
 
     public Task<string> Create(GoogleTaskCreateRequestDto request, CancellationToken ct)
     {
         CreatedTasks.Add(request);
-        return Task.FromResult($"task-{CreatedTasks.Count}");
+        return Task.FromResult(CreationId ?? $"task-{CreatedTasks.Count}");
     }
 
     public Task<string> Create(CalendarCreateRequestDto request, CancellationToken ct)
     {
         CreatedEvents.Add(request);
-        return EventFailure is { } failure ? throw failure : Task.FromResult(request.Id);
+        return EventFailure is { } failure ? throw failure : Task.FromResult(CreationId ?? request.Id);
     }
 
     // Mail actions read the linked task or event for its title before changing anything at Gmail.
