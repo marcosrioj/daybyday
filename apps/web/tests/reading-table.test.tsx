@@ -15,6 +15,97 @@ const visible = () =>
     .slice(1)
     .map((row) => (row as HTMLTableRowElement).cells[0].textContent);
 
+it("checks the original row behind a sort and filter and undoes that exact edit", async () => {
+  const original = [
+    "- [x] Book the room",
+    "",
+    "| Supply | Ready |",
+    "| --- | :---: |",
+    "| Tape |  [X]  |",
+    "| Card |  - [ ] **Pack** \\| label  |",
+  ].join("\r\n");
+  const updated = original.replace("[ ]", "[x]");
+  const onSave = vi.fn(async () => 2);
+  const { rerender } = render(<FormattedText text={original} revision={1} onSave={onSave} />);
+  expect(screen.getByText("2 of 3 done")).toBeTruthy();
+  fireEvent.click(button("Sort by Supply"));
+  fireEvent.change(box("Filter rows"), { target: { value: "card" } });
+  const grid = within(screen.getByRole("table"));
+  const checkbox = grid.getByRole("checkbox");
+  expect(checkbox.getAttribute("aria-label")).toContain("Ready");
+  expect(grid.getByText("Pack").tagName).toBe("STRONG");
+  await act(async () => fireEvent.click(checkbox));
+  expect(onSave).toHaveBeenCalledExactlyOnceWith(updated, true);
+  rerender(<FormattedText text={updated} revision={2} onSave={onSave} />);
+  expect(screen.getByText("3 of 3 done")).toBeTruthy();
+  expect((grid.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
+  fireEvent.change(box("Filter rows"), { target: { value: "" } });
+  expect(visible()).toEqual(["Card", "Tape"]);
+  await act(async () => fireEvent.click(button("Undo text change")));
+  expect(onSave).toHaveBeenLastCalledWith(original, false);
+});
+
+it("unchecks a single cell and leaves headers, links, code and escaped markers alone", async () => {
+  const original = [
+    "| [x] | Ready |",
+    "| --- | --- |",
+    "| [x](https://example.org/) | [X] |",
+    "| `[ ]` | \\[x] |",
+    "| [x] | [ ] |",
+  ].join("\n");
+  const onSave = vi.fn(async () => false);
+  render(<FormattedText text={original} onSave={onSave} />);
+  expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+  expect(screen.getByRole("link").getAttribute("href")).toContain("example.org");
+  const first = screen.getAllByRole("checkbox")[0] as HTMLInputElement;
+  await act(async () => fireEvent.click(first));
+  expect(onSave).toHaveBeenCalledExactlyOnceWith(original.replace("[X]", "[ ]"), false);
+  expect(first.checked).toBe(true);
+  expect(screen.queryByRole("button", { name: "Undo text change" })).toBeNull();
+});
+
+it("locks table checks while read-only, saving or editing a cell", () => {
+  const text = "Item | Ready\n--- | ---\nPaper | [ ]";
+  const onSave = vi.fn(async () => true);
+  const { rerender } = render(<FormattedText text={text} />);
+  const checkbox = () => screen.getByRole("checkbox") as HTMLInputElement;
+  expect(checkbox().disabled).toBe(true);
+  rerender(<FormattedText text={text} onSave={onSave} busy />);
+  expect(checkbox().disabled).toBe(true);
+  rerender(<FormattedText text={text} onSave={onSave} />);
+  expect(checkbox().disabled).toBe(false);
+  fireEvent.doubleClick(checkbox());
+  expect(screen.queryByRole("textbox", { name: "Ready, row 1" })).toBeNull();
+  fireEvent.doubleClick(screen.getByText("Paper"));
+  expect(checkbox().disabled).toBe(true);
+  expect(onSave).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["csv", ","],
+  ["tsv", "\t"],
+])(
+  "toggles a quoted %s check without rewriting other fields or code",
+  async (format, separator) => {
+    const original = [
+      "~~~text",
+      "Paper, [ ]",
+      "~~~",
+      "",
+      "~~~" + format,
+      "Item" + separator + "Ready",
+      "Paper" + separator + '" [ ] Pack ""now"""',
+      "Tape" + separator + "[x]",
+      "~~~",
+    ].join("\r\n");
+    const onSave = vi.fn(async () => true);
+    render(<FormattedText text={original} onSave={onSave} />);
+    expect(screen.getByText("1 of 2 done")).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getAllByRole("checkbox")[0]));
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(original.replace("[ ] Pack", "[x] Pack"), true);
+  },
+);
+
 it("sorts numerically and filters on screen, including on a read-only table", () => {
   render(<FormattedText text={table} />);
   const sort = button("Sort by Count");

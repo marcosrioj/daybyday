@@ -19,12 +19,13 @@ function writesOn(page: Page) {
   return writes;
 }
 
-async function taskFixture(page: Page) {
+async function taskFixture(page: Page, text = description) {
+  let version = 1;
   const task = {
     ...createItem(lists[0], day, "Prepare the workshop"),
     id: "chalk",
     etag: '"v1"',
-    description,
+    description: text,
     deadline: "2026-12-20",
   };
   const other = {
@@ -42,7 +43,7 @@ async function taskFixture(page: Page) {
     const body = route.request().postDataJSON();
     expect(body.etag).toEqual(task.etag);
     task.description = body.description;
-    task.etag = '"v2"';
+    task.etag = `"v${++version}"`;
     return route.fulfill({ json: task.id });
   });
   await page.goto("/#/tasks/view/demo/chalk");
@@ -91,6 +92,48 @@ test("checking the last item only offers completion until explicitly accepted", 
   await expect(last(page)).toBeChecked();
   await expect(finish).toHaveCount(0);
   expect(writes).toHaveLength(2);
+});
+
+test("table checks update the source row after sorting and filtering", async ({
+  context,
+  page,
+}) => {
+  await fixtures(context);
+  const writes = writesOn(page);
+  const source = [
+    "- [x] Reserve a table",
+    "",
+    "| Material | Ready |",
+    "| --- | --- |",
+    "| Paper | [x] |",
+    "| Chalk | [ ] |",
+  ].join("\r\n");
+  const done = source.replace("[ ]", "[x]");
+  await taskFixture(page, source);
+  const record = article(page);
+  const rows = record.getByRole("row");
+  const box = rows.filter({ hasText: "Chalk" }).getByRole("checkbox");
+  const finish = record.getByRole("button", { name: "Complete this task" });
+  await expect(record).toContainText("2 of 3 done");
+  await record.getByRole("button", { name: "Sort by Material" }).click();
+  await expect(rows.nth(1)).toContainText("Chalk");
+  await record.getByRole("textbox", { name: "Filter rows" }).fill("Chalk");
+  await expect(rows).toHaveCount(2);
+  expect(writes).toHaveLength(0);
+  await box.click();
+  await expect(finish).toBeEnabled();
+  await expect(box).toBeChecked();
+  await expect(record).toContainText("3 of 3 done");
+  expect(writes).toHaveLength(1);
+  await box.press("Space");
+  await expect(record).toContainText("2 of 3 done");
+  await expect(box).not.toBeChecked();
+  await expect(finish).toHaveCount(0);
+  await undo(page).click();
+  await expect(box).toBeChecked();
+  await expect(undo(page)).toHaveCount(0);
+  await expect(finish).toHaveCount(0);
+  expect(writes.map((request) => request.postDataJSON().description)).toEqual([done, source, done]);
 });
 
 test("a changed date in the refresh prevents automatic completion", async ({ context, page }) => {

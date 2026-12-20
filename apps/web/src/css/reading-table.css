@@ -47,6 +47,19 @@
 .reading-table :focus-visible {
   outline-offset: 1px;
 }
+.reading-table .table-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  min-width: 32px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.reading-table .table-check:has(:disabled),
+.reading-table .table-check input:disabled {
+  cursor: default;
+}
 .reading-table:has(.table-sort) :is(th, td) {
   padding: 6px 10px;
   vertical-align: middle;
@@ -87,6 +100,7 @@
   margin-bottom: 6px;
 }
 @media (pointer: coarse) {
+  .reading-table .table-check,
   .reading-table button.icon {
     width: 44px;
     min-height: 44px;

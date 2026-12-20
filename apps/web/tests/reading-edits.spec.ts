@@ -19,8 +19,8 @@ test("edit dates, JSON, table rows and checklist order in a local answer on a ph
     "",
     "| Material | Delivery |",
     "| --- | --- |",
-    "| Paper | 2026-12-19 |",
-    "| Clay | 2026-12-20 |",
+    "| [ ] Paper | 2026-12-19 |",
+    "| [ ] Clay | 2026-12-20 |",
     "",
     'Order {"ref":9007199254740993,"count":2}',
   ].join("\n");
@@ -45,6 +45,10 @@ test("edit dates, JSON, table rows and checklist order in a local answer on a ph
   await expect(grip).toBeEnabled();
   await grip.press("ArrowDown");
   await expect(record.getByRole("listitem").first()).toContainText("Reserve a table");
+  const paper = record.getByRole("checkbox", { name: /Paper/ });
+  await paper.click();
+  await expect(paper).toBeChecked();
+  await expect(record.getByText("2 of 4 done")).toBeVisible();
   const filter = record.getByRole("textbox", { name: "Filter rows" });
   await filter.fill("Clay");
   await expect(record.getByRole("row")).toHaveCount(2);
@@ -72,9 +76,10 @@ test("edit dates, JSON, table rows and checklist order in a local answer on a ph
   const updated = original
     .replace("12-21", "12-23")
     .replace("12-20", "12-22")
+    .replace("[ ] Paper", "[x] Paper")
     .replace("- [ ] Bring chalk\n- [x] Reserve a table", "- [x] Reserve a table\n- [ ] Bring chalk")
     .replace('"count":2', '"count":8');
-  expect(writes).toHaveLength(6);
+  expect(writes).toHaveLength(7);
   expect(writes.at(-1)).toBe(updated);
   await page.evaluate(() => document.fonts.ready);
   expect(
@@ -86,7 +91,8 @@ test("edit dates, JSON, table rows and checklist order in a local answer on a ph
   await button("Show original").click();
   await expect(record.getByLabel("Original text")).toHaveText(updated);
   await page.reload();
+  await expect(paper).toBeChecked();
   await expect(record.getByLabel("JSON data")).toContainText('"count": 8');
   await expect(button("Undo text change")).toHaveCount(0);
-  expect(writes).toHaveLength(6);
+  expect(writes).toHaveLength(7);
 });

@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState, useRef, useSyncExternalStore, type ReactNo
 import { Braces, ChevronRight, CodeXml, Text, Undo2 } from "lucide-react";
 import type { MarkedToken, Token, Tokens } from "marked";
 import { delimitedFormat, delimitedRows } from "../lib/delimited-text";
-import { fieldRows } from "../lib/description-tokens";
+import { fieldRows, tableCheckbox } from "../lib/description-tokens";
 import { jsonPrefix, prettyJson } from "../lib/embedded-json";
 import {
   quoteSource,
@@ -64,7 +64,12 @@ function dataTable(
       format={format}
       values={rows}
       pasted={pasted}
-      cells={rows.map((row) => row.map((value) => <LinkedText text={value} />))}
+      cells={rows.map((row, index) =>
+        row.map((value) => {
+          const check = index && !pasted ? tableCheckbox(value) : undefined;
+          return { check, content: <LinkedText text={check?.label ?? value} /> };
+        }),
+      )}
       onChange={source?.change}
       busy={busy}
     />
@@ -281,7 +286,12 @@ function renderToken(
           format="markdown"
           values={rows.map((row) => row.map((cell) => cell.text))}
           labels={rows.map((row) => row.map((cell) => tableLabel(cell.tokens)))}
-          cells={rows.map((row) => row.map((cell) => renderTokens(cell.tokens)))}
+          cells={rows.map((row, index) =>
+            row.map((cell) => {
+              const check = index ? tableCheckbox(cell.text, cell.tokens) : undefined;
+              return { check, content: renderTokens(check?.tokens ?? cell.tokens) };
+            }),
+          )}
           align={token.align}
           onChange={source?.change}
           busy={busy}

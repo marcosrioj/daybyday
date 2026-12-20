@@ -1,5 +1,12 @@
 # Verification record
 
+## Checkboxes in table cells
+
+Linux, 20 December 2026, after `dbc4716`. Three [table regression tests](../apps/web/tests/reading-table.test.tsx) reproduced the missing controls and incomplete progress count. The [formatted text guide](frontend/README.md#edit-formatted-text) now includes a mixed list and table example. Checks cover formatting, quoted CSV and TSV cells, uppercase markers, filtered and sorted writes, read-only controls, rejected changes, undo and the distinction between checkboxes, code and links.
+
+- All 178 frontend unit tests, lint, Canadian English, TypeScript and the production build passed. The main JavaScript chunk still exceeds 500 kB. The 72 selected Release tests passed, including OpenAPI, MCP scope discovery, Google Tasks, Calendar and question rules. The TypeScript contract check and Trivy source secret scan passed.
+- All 351 Playwright cases passed in Chromium, Firefox and WebKit with simulated providers. A [task test](../apps/web/tests/reading-writes.spec.ts) checked, unchecked and reversed an edit on a sorted and filtered table. A [mobile answer test](../apps/web/tests/reading-edits.spec.ts) confirmed that the check survived reloading at 360 px. The guide, formatting and diff checks passed.
+
 ## Interactive descriptions and answers
 
 Linux, 20 December 2026. The [formatted text guide](frontend/README.md#edit-formatted-text) describes editing the original task description, event description or local answer. [Mobile editing tests](../apps/web/tests/reading-edits.spec.ts) exercise dates, JSON, keyboard reordering, filtered cells and row changes. [Write tests](../apps/web/tests/reading-writes.spec.ts) cover read-only tasks, shared occurrences, revision conflicts, delayed responses, optional completion and undo. Browser tests use simulated HTTP responses. [Live Google and physical phone checks](future/README.md) remain open.

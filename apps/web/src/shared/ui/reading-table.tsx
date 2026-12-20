@@ -2,14 +2,15 @@ import { useContext, useId, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import type { Tokens } from "marked";
 import { changeTable, compareCells, type TableBlock, type TableChange } from "../lib/reading-table";
+import type { ChangeText } from "../lib/reading-source";
 import { IconButton, SearchField } from "./controls";
 import { DatePicker, ReadingRevision } from "./reading-editor";
 
 type TableProps = TableBlock & {
-  cells: ReactNode[][];
+  cells: { content: ReactNode; check?: { offset: number; checked: boolean; label: string } }[][];
   labels?: string[][];
   align?: Tokens.Table["align"];
-  onChange?: (next: string) => Promise<boolean>;
+  onChange?: ChangeText;
   busy: boolean;
 };
 
@@ -147,7 +148,7 @@ export function ReadingTable(props: TableProps) {
     }
   }
 
-  async function save(next: TableChange) {
+  async function save(next: TableChange, checkbox = false) {
     if (!onChange || busy || saving.current || stale) return;
     const updated = changeTable(props, next);
     if (updated === null) {
@@ -156,9 +157,10 @@ export function ReadingTable(props: TableProps) {
     }
     saving.current = true;
     try {
-      if (updated === source || (await onChange(updated))) {
+      if (updated === source || (await onChange(updated, checkbox))) {
         edit();
-        if (updated !== source) setOrder(undefined);
+        if (updated !== source)
+          setOrder(checkbox && sort ? { ...sort, source: updated } : undefined);
         if (next.kind === "add") setQuery("");
       }
     } finally {
@@ -170,6 +172,7 @@ export function ReadingTable(props: TableProps) {
     const field = header[column] || "Column " + (column + 1);
     const name = row ? field + ", row " + row : "column " + (column + 1) + " heading";
     const value = values[row][column];
+    const { content, check } = cells[row][column];
     const start = () => edit({ kind: "cell", row, column, value });
     const active = sort?.column === column;
     const SortIcon = active ? (sort.descending ? ArrowDown : ArrowUp) : ArrowUpDown;
@@ -196,7 +199,12 @@ export function ReadingTable(props: TableProps) {
             cycle();
         }}
         onDoubleClick={(event) => {
-          if (onChange && row && !locked && !(event.target as Element).closest("a, button"))
+          if (
+            onChange &&
+            row &&
+            !locked &&
+            !(event.target as Element).closest("a, button, input, label, textarea")
+          )
             start();
         }}
       >
@@ -212,7 +220,28 @@ export function ReadingTable(props: TableProps) {
           />
         ) : (
           <>
-            {cells[row][column]}
+            {check && (
+              <label className="table-check">
+                <input
+                  type="checkbox"
+                  aria-label={check.label.trim() ? check.label.trim() + ", " + name : name}
+                  checked={check.checked}
+                  disabled={!onChange || locked}
+                  onChange={async ({ currentTarget }) => {
+                    const next =
+                      value.slice(0, check.offset) +
+                      (currentTarget.checked ? "x" : " ") +
+                      value.slice(check.offset + 1);
+                    await save({ kind: "cell", row, column, value: next }, true);
+                    requestAnimationFrame(() => {
+                      if (document.activeElement === document.body)
+                        currentTarget.focus({ preventScroll: true });
+                    });
+                  }}
+                />
+              </label>
+            )}
+            {content}
             {!row && (
               <IconButton
                 label={"Sort by " + field}

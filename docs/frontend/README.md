@@ -58,10 +58,10 @@ Contact: studio@example.invalid
 - [x] Reserve the room
 - [ ] Bring **drawing paper**
 
-| Material | Quantity |
-| --- | ---: |
-| Paper | 12 |
-| Pencils | 3 |
+| Material | Quantity | Packed |
+| --- | ---: | :---: |
+| Paper | 12 | [x] |
+| Pencils | 3 | [ ] |
 
 Order {"reference":9007199254740993,"items":["paper","charcoal"],"total":42.50}
 ```
@@ -77,7 +77,8 @@ The [reader](../../apps/web/src/shared/ui/formatted-text.tsx) formats the source
 
 Open the details of an editable task, event or question. Changes to a description go to Google Tasks or the selected Google Calendar occurrence. Changes to an answer stay in the local question, with its tags. Events with guests ask for confirmation because Google may notify them. Assigned tasks, schedule previews, locked events and the saved answer shown during conflict review stay read-only.
 
-- Select a checkbox to save its new state immediately. In the example above, checking **Bring drawing paper** takes progress from 50% to 100%.
+- Select a checkbox or focus it and press Space to save its new state immediately. In the example above, checking **Packed** for **Pencils** takes progress from 50% to 75%. Checking **Bring drawing paper** brings it to 100%.
+- Start a table cell with `[ ]`, `[x]` or `[X]`. Use the marker alone or add a space and a label, as in `- [ ] Pack chalk`. This works in Markdown data rows and in tables inside `csv` and `tsv` fences. Headers, links and inline code stay unchanged. The progress bar counts all boxes in lists and tables, including filtered rows. Checking a box preserves the current sort and filter and updates the corresponding source row.
 - Drag the grip beside a list item to move it with its children. You can also select the grip to show the move buttons or focus it and use the up and down arrow keys. Moving an item saves the new order.
 - Double-click a paragraph, heading, list item or field value, or choose its pencil. On desktop, point to the text or use Tab to find the pencil. Choose **Save changes** or press Ctrl+Enter or Command+Enter. Enter also saves single-line values. Escape in the text box cancels. Use the full record editor to clear an answer or change complex formatting.
 - Choose **Change date** when editing text or a cell with a valid date such as `2026-12-21` or local date and time such as `2026-12-21 14:30`. Select the date first if there are several. Dates with explicit time zone offsets remain text. This changes the written value only. Use the record editor to reschedule or change a deadline.

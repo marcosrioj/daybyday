@@ -1,4 +1,5 @@
-import { Marked, type Token } from "marked";
+import { Marked, type Token, type Tokens } from "marked";
+import { delimitedRows } from "./delimited-text";
 import { jsonPrefix } from "./embedded-json";
 
 // Use the lexer only. The browser renders a small set of React elements and
@@ -112,13 +113,55 @@ export function fieldRows(tokens: Token[]) {
   return rows;
 }
 
+// A cell is inline Markdown. Marked treats [x] as text and our JSON extension
+// can read [ ] as an empty array. Only consume a leading, standalone marker.
+export function tableCheckbox(value: string, tokens?: Token[]) {
+  const prefix = /^[ \t]*(?:[-+*•][ \t]+)?\[[ xX]\](?=[ \t]|$)/.exec(value)?.[0];
+  if (!prefix) return;
+  const offset = prefix.length - 2;
+  const checked = value[offset] !== " ";
+  const label = value.slice(prefix.length);
+  if (!tokens) return { checked, offset, label };
+
+  // Keep the original label tokens, including formatting and reference links.
+  let remaining = prefix.length;
+  const tail = tokens.slice();
+  while (remaining) {
+    const token = tail.shift();
+    if (!token || (token.type !== "text" && token.type !== "json")) return;
+    if (token.raw.length > remaining) {
+      if (token.type !== "text") return;
+      const raw = token.raw.slice(remaining);
+      tail.unshift({ type: "text", raw, text: token.text.slice(remaining) });
+      break;
+    }
+    remaining -= token.raw.length;
+  }
+  return { checked, offset, label, tokens: tail };
+}
+
 export function checklistProgress(tokens: Token[]) {
   let checked = 0;
   let total = 0;
-  markdown.walkTokens(tokens, (token) => {
-    if (token.type === "checkbox") {
+  function count(check?: { checked: boolean }) {
+    if (check) {
       total++;
-      if (token.checked) checked++;
+      if (check.checked) checked++;
+    }
+  }
+  markdown.walkTokens(tokens, (token) => {
+    if (token.type === "checkbox") count(token as Tokens.Checkbox);
+    if (token.type === "table") {
+      for (const row of (token as Tokens.Table).rows)
+        for (const cell of row) count(tableCheckbox(cell.text, cell.tokens));
+    }
+    if (token.type === "code") {
+      const language = token.lang?.split(/\s/)[0].toLowerCase();
+      if (language === "csv" || language === "tsv") {
+        const rows = delimitedRows(token.text, language);
+        for (const row of rows?.slice(1) ?? [])
+          for (const value of row) count(tableCheckbox(value));
+      }
     }
   });
   return { checked, total };
