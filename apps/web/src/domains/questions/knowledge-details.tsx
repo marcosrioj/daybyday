@@ -4,6 +4,7 @@ import { ChevronRight, Hash, MessagesSquare, RefreshCw, Tags } from "lucide-reac
 import { useSession } from "../../providers/session";
 import { useLocale } from "../../providers/preferences";
 import { ApiFailure, message } from "../../platform/api";
+import { useReadingWrite } from "../../shared/lib/reading-write";
 import { useCloseEditor, useRoute } from "../../shared/lib/route";
 import type { Question, TagDetails } from "../../shared/types/contracts";
 import { Skeleton, State } from "../../shared/ui/controls";
@@ -21,7 +22,6 @@ function QuestionFacts({ item, route }: { item: Question; route: KnowledgeRoute 
   const { stamp } = useLocale();
   return (
     <>
-      {item.answer && <FormattedText title="Answer" text={item.answer} />}
       {!!item.tags.length && (
         <div>
           <h3>Tags</h3>
@@ -127,13 +127,28 @@ function Overview({
   item,
   route,
   fetching,
+  refresh,
 }: {
   item: Question | TagDetails;
   route: KnowledgeRoute;
   fetching: boolean;
+  refresh: () => Promise<Question | undefined>;
 }) {
+  const { busy, error, save } = useReadingWrite(refresh);
   const question = "question" in item;
   const Icon = question ? MessagesSquare : Tags;
+  async function saveAnswer(answer: string) {
+    if (!question || fetching || busy || !item.answer || answer === item.answer) return false;
+    const result = await save(true, (api) =>
+      api.updateQuestion(item, { question: item.question, tags: item.tags, answer }),
+    );
+    if (typeof result === "boolean") return result;
+    return result.id === item.id &&
+      result.answer === answer &&
+      Number(result.version) === Number(item.version) + 1
+      ? result.version
+      : true;
+  }
   return (
     <>
       <div className="record-heading">
@@ -151,7 +166,19 @@ function Overview({
           <h2>{question ? item.question : "#" + item.tag}</h2>
         </div>
       </div>
-      <KnowledgeActions item={item} route={route} fetching={fetching} />
+      <KnowledgeActions item={item} route={route} fetching={fetching || busy} />
+      {question && item.answer && (
+        <FormattedText
+          key={item.id}
+          title="Answer"
+          text={item.answer}
+          revision={item.version}
+          onSave={saveAnswer}
+          busy={busy || fetching}
+          maxLength={8000}
+        />
+      )}
+      {error && <p role="alert">{error}</p>}
       {question ? (
         <QuestionFacts item={item} route={route} />
       ) : (
@@ -192,7 +219,15 @@ export default function KnowledgeDetails({ route }: { route: KnowledgeRoute }) {
             {query.isPending ? (
               <Skeleton label={"Loading " + kind + "…"} />
             ) : query.isSuccess ? (
-              <Overview item={query.data} route={route} fetching={query.isFetching} />
+              <Overview
+                item={query.data}
+                route={route}
+                fetching={query.isFetching}
+                refresh={async () => {
+                  const latest = await query.refetch({ cancelRefetch: false });
+                  if (latest.isSuccess && "question" in latest.data) return latest.data;
+                }}
+              />
             ) : (
               <>
                 <h2>{kind === "question" ? "Question" : "Tag"} unavailable</h2>

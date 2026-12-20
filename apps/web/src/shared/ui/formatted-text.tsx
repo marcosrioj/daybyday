@@ -1,9 +1,25 @@
-import { Fragment, useMemo, useState, type ReactNode } from "react";
-import { Braces, ChevronRight, CodeXml, Text } from "lucide-react";
+import { Fragment, useMemo, useState, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { Braces, ChevronRight, CodeXml, Text, Undo2 } from "lucide-react";
 import type { MarkedToken, Token, Tokens } from "marked";
-import { delimitedRows } from "../lib/delimited-text";
-import { descriptionTokens, fieldRows } from "../lib/description-tokens";
+import { delimitedFormat, delimitedRows } from "../lib/delimited-text";
+import { fieldRows } from "../lib/description-tokens";
 import { jsonPrefix, prettyJson } from "../lib/embedded-json";
+import {
+  quoteSource,
+  readDescription,
+  sourceMap,
+  type Source,
+  type ChangeText,
+} from "../lib/reading-source";
+import {
+  autoCompleteChecklist,
+  setAutoCompleteChecklist,
+  watchChecklistPreference,
+} from "../lib/checklist-preference";
+import { ReadingList } from "./reading-list";
+import { ReadingTable } from "./reading-table";
+import { tableLabel } from "../lib/reading-table";
+import { EditableBlock, ReadingRevision } from "./reading-editor";
 import { CopyButton } from "./copy-row";
 import { LinkedText, linkTarget, TextLink } from "./linked-text";
 
@@ -34,90 +50,137 @@ function JsonBlock({ raw }: { raw: string }) {
   );
 }
 
-function table([header, ...rows]: ReactNode[][], align?: Tokens.Table["align"]) {
+function dataTable(
+  rows: string[][],
+  format: "csv" | "tsv",
+  text: string,
+  busy: boolean,
+  source?: Source,
+  pasted = false,
+) {
   return (
-    <div className="reading-table" tabIndex={0} role="region" aria-label="Data table">
-      <table>
-        <thead>
-          <tr>
-            {header.map((cell, index) => (
-              <th key={index} scope="col" data-align={align?.[index]}>
-                {cell}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, index) => (
-            <tr key={index}>
-              {row.map((cell, column) => (
-                <td key={column} data-align={align?.[column]}>
-                  {cell}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <ReadingTable
+      source={source?.raw ?? text}
+      format={format}
+      values={rows}
+      pasted={pasted}
+      cells={rows.map((row) => row.map((value) => <LinkedText text={value} />))}
+      onChange={source?.change}
+      busy={busy}
+    />
   );
 }
 
-function dataTable(rows: string[][]) {
-  return table(rows.map((row) => row.map((value) => <LinkedText text={value} />)));
-}
-
-function codeBlock({ text, lang }: Tokens.Code) {
+function codeBlock({ text, lang }: Tokens.Code, busy: boolean, source?: Source) {
   const language = lang?.split(/\s/)[0].toLowerCase();
+  const map = source && sourceMap(source);
+  const start = map?.normalized.match(/^ {0,3}(?:`{3,}|~{3,})[^\n]*\n/)?.[0].length ?? 0;
+  const body = map?.range(start, text);
   if (language === "csv" || language === "tsv") {
     const rows = delimitedRows(text, language);
-    if (rows) return dataTable(rows);
+    if (rows) return dataTable(rows, language, text, busy, body);
   }
   if (!language || language === "json") {
     const raw = text.trim();
-    if (jsonPrefix(raw) === raw) return <JsonBlock raw={raw} />;
+    if (jsonPrefix(raw) === raw) {
+      const json = map?.range(start + text.indexOf(raw), raw);
+      return (
+        <EditableBlock label="JSON" kind="json" source={json} busy={busy}>
+          <JsonBlock raw={raw} />
+        </EditableBlock>
+      );
+    }
   }
   return (
-    <pre tabIndex={0} aria-label="Code block">
-      <code>{text}</code>
-    </pre>
+    <EditableBlock label="code" source={body} busy={busy}>
+      <pre tabIndex={0} aria-label="Code block">
+        <code>{text}</code>
+      </pre>
+    </EditableBlock>
   );
 }
 
-function paragraph({ text, tokens }: Tokens.Paragraph) {
+function paragraph({ text, tokens }: Tokens.Paragraph, busy: boolean, source?: Source) {
+  const body = source && sourceMap(source).range(0, text);
   const rows = delimitedRows(text);
-  if (rows) return dataTable(rows);
+  if (rows) return dataTable(rows, delimitedFormat(text), text, busy, body, true);
   const fields = fieldRows(tokens);
-  if (fields)
+  if (fields) {
+    const map = body && sourceMap(body);
+    const lines = text.split("\n");
+    let offset = 0;
     return (
       <dl className="reading-fields">
-        {fields.map(({ name, tokens }, index) => (
-          <div key={index}>
-            <dt>{name}</dt>
-            <dd>{prose(tokens)}</dd>
-          </div>
-        ))}
+        {fields.map(({ name, tokens }, index) => {
+          const line = lines[index] ?? "";
+          const prefix = line.match(/^[^:=]+(?:: +| *= *)/)?.[0];
+          const value =
+            prefix && lines.length === fields.length
+              ? map?.range(offset + prefix.length, line.slice(prefix.length))
+              : undefined;
+          offset += line.length + 1;
+          return (
+            <div key={index}>
+              <dt>{name}</dt>
+              <dd>
+                {value && tokens.length === 1 && tokens[0].type === "json" ? (
+                  prose(tokens, busy, value)
+                ) : (
+                  <EditableBlock label={name} context={text} kind="line" source={value} busy={busy}>
+                    {prose(tokens)}
+                  </EditableBlock>
+                )}
+              </dd>
+            </div>
+          );
+        })}
       </dl>
     );
-
-  return prose(tokens);
+  }
+  return prose(tokens, busy, body);
 }
 
-// A JSON panel between two pieces of prose must sit outside both paragraphs.
-function prose(tokens: Token[]) {
+// Only expose a replacement if inline tokens still match the original block.
+function prose(tokens: Token[], busy = false, source?: Source) {
   const blocks: ReactNode[] = [];
-  let start = 0;
+  const map = source && sourceMap(source);
+  const exact = map?.normalized === tokens.map((token) => token.raw).join("");
+  let first = 0;
+  let offset = 0;
   function addParagraph(end: number) {
-    const part = tokens.slice(start, end);
-    if (part[0]?.type === "br") part.shift();
-    if (part.at(-1)?.type === "br") part.pop();
-    if (part.length) blocks.push(<p key={start}>{renderTokens(part)}</p>);
+    const part = tokens.slice(first, end);
+    if (part[0]?.type === "br") offset += part.shift()!.raw.length;
+    const trailing = part.at(-1)?.type === "br" ? part.pop()!.raw.length : 0;
+    const raw = part.map((token) => token.raw).join("");
+    if (part.length)
+      blocks.push(
+        <EditableBlock
+          key={first}
+          label="paragraph"
+          source={exact ? map?.range(offset, raw) : undefined}
+          busy={busy}
+        >
+          <p>{renderTokens(part)}</p>
+        </EditableBlock>,
+      );
+    offset += raw.length + trailing;
   }
   for (const [index, token] of tokens.entries()) {
     if (token.type !== "json") continue;
     addParagraph(index);
-    blocks.push(<JsonBlock key={index} raw={token.raw} />);
-    start = index + 1;
+    blocks.push(
+      <EditableBlock
+        key={index}
+        label="JSON"
+        kind="json"
+        source={exact ? map?.range(offset, token.raw) : undefined}
+        busy={busy}
+      >
+        <JsonBlock raw={token.raw} />
+      </EditableBlock>,
+    );
+    offset += token.raw.length;
+    first = index + 1;
   }
   addParagraph(tokens.length);
   return blocks;
@@ -131,7 +194,12 @@ function renderTokens(tokens: Token[], inLink = false): ReactNode {
   ));
 }
 
-function renderToken(token: ReadingToken, inLink: boolean): ReactNode {
+function renderToken(
+  token: ReadingToken,
+  inLink: boolean,
+  busy = false,
+  source?: Source,
+): ReactNode {
   switch (token.type) {
     case "space":
       return null;
@@ -148,14 +216,35 @@ function renderToken(token: ReadingToken, inLink: boolean): ReactNode {
       return <Heading>{renderTokens(token.tokens)}</Heading>;
     }
     case "paragraph":
-      return paragraph(token);
-    case "blockquote":
-      return <blockquote>{renderTokens(token.tokens)}</blockquote>;
+      return paragraph(token, busy, source);
+    case "blockquote": {
+      const quote = source?.change && quoteSource(source, token.tokens);
+      if (quote) return <blockquote>{renderBlocks(token.tokens, quote, busy)}</blockquote>;
+      return (
+        <EditableBlock
+          label="quote"
+          source={source && sourceMap(source).range(0, token.raw.trimEnd())}
+          busy={busy}
+        >
+          <blockquote>{renderTokens(token.tokens)}</blockquote>
+        </EditableBlock>
+      );
+    }
     case "hr":
       return <hr />;
     case "br":
       return <br />;
     case "list": {
+      if (source?.change)
+        return (
+          <ReadingList
+            source={source.raw}
+            token={token}
+            renderTokens={renderTokens}
+            onChange={source.change}
+            busy={busy}
+          />
+        );
       const items = renderTokens(token.items);
       return token.ordered ? <ol start={Number(token.start)}>{items}</ol> : <ul>{items}</ul>;
     }
@@ -173,7 +262,7 @@ function renderToken(token: ReadingToken, inLink: boolean): ReactNode {
         />
       );
     case "code":
-      return codeBlock(token);
+      return codeBlock(token, busy, source);
     case "json":
       return <code>{token.raw}</code>;
     case "codespan":
@@ -184,11 +273,21 @@ function renderToken(token: ReadingToken, inLink: boolean): ReactNode {
       return <em>{renderTokens(token.tokens, inLink)}</em>;
     case "del":
       return <del>{renderTokens(token.tokens, inLink)}</del>;
-    case "table":
-      return table(
-        [token.header, ...token.rows].map((row) => row.map((cell) => renderTokens(cell.tokens))),
-        token.align,
+    case "table": {
+      const rows = [token.header, ...token.rows];
+      return (
+        <ReadingTable
+          source={source?.raw ?? token.raw}
+          format="markdown"
+          values={rows.map((row) => row.map((cell) => cell.text))}
+          labels={rows.map((row) => row.map((cell) => tableLabel(cell.tokens)))}
+          cells={rows.map((row) => row.map((cell) => renderTokens(cell.tokens)))}
+          align={token.align}
+          onChange={source?.change}
+          busy={busy}
+        />
       );
+    }
     case "link": {
       const target = !inLink && linkTarget(token.href);
       return target ? (
@@ -209,46 +308,274 @@ function renderToken(token: ReadingToken, inLink: boolean): ReactNode {
   }
 }
 
-function format(text: string) {
-  // Provider reads may exceed the editor limits. Bound parsing and preserve
-  // a readable fallback for oversized or excessively nested input.
-  if (text.length > 16_384) return null;
-  try {
-    const tokens = descriptionTokens(text);
-    return tokens && renderTokens(tokens);
-  } catch {
-    return null;
-  }
+function Section({
+  heading,
+  source,
+  busy,
+  children,
+}: {
+  heading: Tokens.Heading;
+  source?: Source;
+  busy: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(true);
+  const start = heading.raw.match(/^ {0,3}#{1,6}[ \t]+/)?.[0].length ?? 0;
+  const value = source && sourceMap(source).range(start, heading.text);
+  return (
+    <div className="reading-section">
+      <div className="reading-heading">
+        <button
+          type="button"
+          className="icon"
+          aria-expanded={open}
+          aria-label={(open ? "Collapse " : "Expand ") + heading.text}
+          onClick={() => setOpen(!open)}
+        >
+          <ChevronRight aria-hidden />
+        </button>
+        <EditableBlock label="heading" kind="line" source={value} busy={busy}>
+          {renderToken(heading, false)}
+        </EditableBlock>
+      </div>
+      <div hidden={!open}>{children}</div>
+    </div>
+  );
 }
 
-export function FormattedText({ text, title }: { text: string; title?: string }) {
-  const formatted = useMemo(() => format(text), [text]);
-  const [original, setOriginal] = useState(false);
-  if (!formatted)
-    return (
+function renderBlocks(tokens: Token[], source: Source, busy: boolean) {
+  const map = sourceMap(source);
+  let index = 0;
+  let offset = 0;
+  // A section ends at the next heading of equal or higher rank.
+  function section(depth: number): ReactNode[] {
+    const result: ReactNode[] = [];
+    while (index < tokens.length) {
+      const token = tokens[index] as ReadingToken;
+      if (token.type === "heading" && token.depth <= depth) break;
+      const block = map.range(offset, token.raw);
+      const key = index++;
+      offset += token.raw.length;
+      if (token.type === "heading") {
+        result.push(
+          <Section key={key} heading={token} source={block} busy={busy}>
+            {section(token.depth)}
+          </Section>,
+        );
+      } else {
+        result.push(<Fragment key={key}>{renderToken(token, false, busy, block)}</Fragment>);
+      }
+    }
+    return result;
+  }
+  return section(0);
+}
+
+function Progress({
+  checked,
+  total,
+  allowAutoComplete,
+  busy,
+}: {
+  checked: number;
+  total: number;
+  allowAutoComplete: boolean;
+  busy: boolean;
+}) {
+  const enabled = useSyncExternalStore(watchChecklistPreference, autoCompleteChecklist);
+  return (
+    <div className="reading-progress">
       <div>
+        <span>
+          {checked} of {total} done
+        </span>
+        <progress aria-label="Checklist progress" value={checked} max={total} />
+        <span>{checked === total ? 100 : Math.min(99, Math.round((checked * 100) / total))}%</span>
+      </div>
+      {allowAutoComplete && (
+        <label>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={enabled}
+            disabled={busy}
+            onChange={(e) => setAutoCompleteChecklist(e.target.checked)}
+          />
+          Auto-complete tasks and events on this browser when I check the last item
+        </label>
+      )}
+    </div>
+  );
+}
+
+type Revision = string | number;
+type FormattedTextProps = {
+  text: string;
+  title?: string;
+  busy?: boolean;
+  revision?: Revision;
+  maxLength?: number;
+  allowAutoComplete?: boolean;
+  onSave?: (next: string, completedChecklist: boolean) => Promise<boolean | Revision>;
+};
+
+export function FormattedText(props: FormattedTextProps) {
+  return (
+    <ReadingRevision value={props.revision}>
+      <Reader {...props} />
+    </ReadingRevision>
+  );
+}
+
+function Reader({
+  text,
+  title,
+  busy = false,
+  onSave,
+  revision,
+  maxLength = 16_384,
+  allowAutoComplete = false,
+}: FormattedTextProps) {
+  const document = useMemo(() => readDescription(text), [text]);
+  const [original, setOriginal] = useState(false);
+  const [undo, setUndo] = useState<{ before: string; after: string; revision?: Revision }>();
+  const [saving, setSaving] = useState(false);
+  const [validation, setValidation] = useState("");
+  const pending = useRef(false);
+  const root = useRef<HTMLDivElement>(null);
+  const locked = busy || saving;
+  const canUndo = onSave && undo?.after === text && undo.revision === revision;
+  async function save(next: string, checkbox = false, reverting = false) {
+    if (!onSave || pending.current || busy || !next.trim()) return false;
+    if (
+      reverting &&
+      root.current?.querySelector("[data-unsaved]") &&
+      !window.confirm("Discard unsaved edits and undo the last text change?")
+    )
+      return false;
+    if (next.length > maxLength) {
+      setValidation(
+        "Use at most " +
+          maxLength.toLocaleString("en-CA") +
+          " characters. Your edit has not been saved.",
+      );
+      return false;
+    }
+    setValidation("");
+    if (next === text) return true;
+    const before = document?.progress;
+    const after = checkbox && readDescription(next)?.progress;
+    const complete = !!(
+      before &&
+      after &&
+      before.checked < before.total &&
+      after.total === before.total &&
+      after.checked === after.total
+    );
+    pending.current = true;
+    setSaving(true);
+    try {
+      const result = await onSave(next, complete);
+      if (result === false) return false;
+      // Undo is a new conditional text edit. Never restore over a different revision.
+      setUndo(
+        reverting || (result === true && revision !== undefined)
+          ? undefined
+          : { before: text, after: next, revision: result === true ? undefined : result },
+      );
+      return true;
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
+  }
+
+  const change: ChangeText | undefined = onSave && text.length <= 16_384 ? save : undefined;
+  let formatted: ReactNode;
+  if (document && !original) {
+    try {
+      formatted = renderBlocks(
+        document.tokens,
+        { raw: text, change: document.mapped ? change : undefined },
+        locked,
+      );
+    } catch {
+      // Extremely deep or malformed input is still readable as plain text.
+      formatted = null;
+    }
+  }
+  const plain = (
+    <p className="summary">
+      <LinkedText text={text} />
+    </p>
+  );
+  if (!document && !canUndo)
+    return (
+      <div className={change ? "reading" : undefined}>
         {title && <h3>{title}</h3>}
-        <p className="summary">
-          <LinkedText text={text} />
-        </p>
+        {validation && <p role="alert">{validation}</p>}
+        <EditableBlock
+          label={title?.toLowerCase() ?? "answer"}
+          busy={locked}
+          source={{ raw: text, change }}
+        >
+          {plain}
+        </EditableBlock>
       </div>
     );
+
+  function showSource(next: boolean) {
+    if (
+      next &&
+      root.current?.querySelector("[data-unsaved]") &&
+      !window.confirm("Discard unsaved edits and show the original text?")
+    )
+      return;
+    setOriginal(next);
+  }
   return (
-    <div className="reading">
+    <div className="reading" ref={root} aria-busy={locked}>
       <div className="reading-tools">
         <h3>{title ?? "Answer"}</h3>
-        <button type="button" onClick={() => setOriginal(!original)}>
+        {saving && <small role="status">Saving…</small>}
+        {canUndo && (
+          <button
+            type="button"
+            disabled={locked}
+            onClick={() => void save(undo.before, false, true)}
+          >
+            <Undo2 aria-hidden />
+            Undo text change
+          </button>
+        )}
+        <button type="button" disabled={locked} onClick={() => showSource(!original)}>
           {original ? <Text aria-hidden /> : <CodeXml aria-hidden />}
           {original ? "Show formatted" : "Show original"}
         </button>
-        <CopyButton label="original" value={text} showLabel onBlocked={() => setOriginal(true)} />
+        <CopyButton label="original" value={text} showLabel onBlocked={() => showSource(true)} />
       </div>
+      {validation && <p role="alert">{validation}</p>}
       {original ? (
         <pre tabIndex={0} aria-label="Original text">
           {text}
         </pre>
       ) : (
-        <div className="reading-body">{formatted}</div>
+        <>
+          {document && document.progress.total > 0 && (
+            <Progress
+              {...document.progress}
+              busy={locked}
+              allowAutoComplete={!!change && document.mapped && allowAutoComplete}
+            />
+          )}
+          <div className="reading-body">
+            {formatted ?? (
+              <EditableBlock label="text" source={{ raw: text, change }} busy={locked}>
+                {plain}
+              </EditableBlock>
+            )}
+          </div>
+        </>
       )}
     </div>
   );

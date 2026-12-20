@@ -52,20 +52,46 @@ For example, try this text in the [local demo](#debug-the-frontend).
 ## Before the workshop
 
 Room: Cedar
+Start: 2026-12-21
 Contact: studio@example.invalid
 
 - [x] Reserve the room
 - [ ] Bring **drawing paper**
 
+| Material | Quantity |
+| --- | ---: |
+| Paper | 12 |
+| Pencils | 3 |
+
 Order {"reference":9007199254740993,"items":["paper","charcoal"],"total":42.50}
 ```
 
-- Use Markdown headings, blank lines between paragraphs, numbered or bulleted lists, checklists, quotes, emphasis, strikethrough, dividers, inline code and fenced code blocks. A single line break stays visible. Pasted lines starting with `•`, `[ ]` or `[x]` followed by a space and text also form lists. Checkboxes show the recorded state. Edit the text to change it.
+- Use Markdown headings, blank lines between paragraphs, numbered or bulleted lists, checklists, quotes, emphasis, strikethrough, dividers, inline code and fenced code blocks. A single line break stays visible. Pasted lines starting with `•`, `[ ]` or `[x]` followed by a space and text also form lists. The progress bar counts checks across the text. [Check or move an item](#edit-formatted-text) in an editable record.
 - Expand or collapse **JSON** to read objects and arrays, including values embedded in prose. The browser indents the data and highlights keys. It preserves number spelling, field order and repeated keys. Use a `json` fence to make the boundaries explicit. Invalid fenced JSON stays code.
 - Separate a group of two or more `Name: Value` or `key=value` lines from other paragraphs with blank lines. Use a Markdown pipe table for comparisons. A `csv` or `tsv` fence accepts a header and one or more rows of the same width. Pasted data without a fence needs named columns, at least two data rows and a consistent pattern. Wide tables scroll within the description.
 - Web addresses, including `www.`, open in a new tab. Email addresses open your mail app. Markdown links accept HTTP, HTTPS and simple email addresses. Other schemes and web addresses with credentials stay plain text. HTML and image syntax stay inert. Code and JSON do not activate links.
 
-The [reader](../../apps/web/src/shared/ui/formatted-text.tsx) works locally. It never saves its output. Editors, list previews, search, history and [MCP clients](../integrations/mcp.md#write-for-the-browser) continue to use the original text. Other apps may show Markdown literally. Detection can be ambiguous, especially for numeric references and prose with commas. The reader limits tables to 20 columns and 1,000 cells. For input over 16,384 characters or a parsing failure, it displays the text with automatic links.
+The [reader](../../apps/web/src/shared/ui/formatted-text.tsx) formats the source in the browser. Expand or collapse a heading, filter rows or change the view without saving. Edits update the source text that editors, list previews, search, history and [MCP clients](../integrations/mcp.md#write-for-the-browser) use. Other apps may show Markdown literally. Detection can be ambiguous, especially for numeric references and prose with commas. The reader limits tables to 20 columns and 1,000 cells. For input over 16,384 characters or a parsing failure, it displays the text with automatic links.
+
+### Edit formatted text
+
+Open the details of an editable task, event or question. Changes to a description go to Google Tasks or the selected Google Calendar occurrence. Changes to an answer stay in the local question, with its tags. Events with guests ask for confirmation because Google may notify them. Assigned tasks, schedule previews, locked events and the saved answer shown during conflict review stay read-only.
+
+- Select a checkbox to save its new state immediately. In the example above, checking **Bring drawing paper** takes progress from 50% to 100%.
+- Drag the grip beside a list item to move it with its children. You can also select the grip to show the move buttons or focus it and use the up and down arrow keys. Moving an item saves the new order.
+- Double-click a paragraph, heading, list item or field value, or choose its pencil. On desktop, point to the text or use Tab to find the pencil. Choose **Save changes** or press Ctrl+Enter or Command+Enter. Enter also saves single-line values. Escape in the text box cancels. Use the full record editor to clear an answer or change complex formatting.
+- Choose **Change date** when editing text or a cell with a valid date such as `2026-12-21` or local date and time such as `2026-12-21 14:30`. Select the date first if there are several. Dates with explicit time zone offsets remain text. This changes the written value only. Use the record editor to reschedule or change a deadline.
+- Choose the pencil beside a **JSON** block. Select a property to highlight its value, or edit the object or array directly. Check the quotation marks and choose **Save changes**. The editor validates the JSON before saving. Other numbers and repeated keys keep their original spelling.
+- Choose a column heading to cycle through ascending, descending and original order. **Filter rows** narrows the visible rows. Clear the filter and choose **Save order** to write the visible order. Sorting and filtering alone leave the original untouched. Edits in a filtered or sorted table target the corresponding source row.
+- Double-click a cell or choose **Edit table** and its pencil. Press Enter, choose **Save cell** or leave the cell editor to save. Escape cancels. Use **Add row → Save row** to append a row. Under **Edit table**, choose the row's trash icon and **Confirm removal**. A CSV or TSV fence needs at least one data row. Unfenced data needs at least two. The reader rejects edits that would break the table.
+
+**Undo text change** reverses the latest confirmed inline edit while the same revision remains open. It saves another edit and leaves the completion status alone. Reloading or receiving a newer revision clears the option. If a save fails or the record changes, review the latest version and copy any remaining draft before cancelling. Check an uncertain Google edit at Google before trying again. [Activity](#review-edits-and-deletions) shows recorded changes. Where the reader cannot match the source reliably, use the full editor.
+
+### Complete from a checklist
+
+Checking the last open item in a task or event offers to complete the record or **Keep open**. To complete automatically, turn on **Auto-complete tasks and events** beside the progress bar. This preference starts off and applies to both types of record in this browser. Questions have no completion action. Opening a completed checklist, editing the text or receiving a change from another client never triggers completion.
+
+The app saves the text first, refreshes the record and uses the new revision for [ordinary completion](#complete-one-date). It targets the displayed task or event occurrence. For a repeating task this action does not verify the next date. If the refresh or status update fails, the checklist may already be saved. Review the record before using the separate completion control. Unchecking a box keeps a completed record completed. Use the record's **Reopen** action to change that status.
 
 ### Edit, defer or delete
 
@@ -222,7 +248,7 @@ In **Refine view**, search stays visible. Choose **Filters** for secondary contr
 - Press Ctrl + K or Command + K on any page to search pages, loaded tasks, the next 30 days of events and question tags. Type `#` to see only tag suggestions. Choose a tag to open [Questions](#questions) with that filter applied. Try `calls #wor` and choose `work` to keep “calls” as a text filter. Suggestions use the local tag API, and your search stays out of the browser address bar.
 - **Notifications** links to overdue tasks from the loaded Google lists. If a task read fails, the bell opens a message about the unavailable data. This is an in-app indicator.
 - **System** follows the browser colour scheme. **Light** and **Dark** override it for this browser. The [startup script](../../apps/web/public/theme.js) applies the saved choice before rendering.
-- The [preferences provider](../../apps/web/src/providers/preferences.tsx) uses Canadian English and defaults to `America/Vancouver`. Web Storage holds the time zone, appearance override, sidebar preference and row counts for each list. Records and search text stay out of Web Storage.
+- The [preferences provider](../../apps/web/src/providers/preferences.tsx) uses Canadian English and defaults to `America/Vancouver`. Web Storage holds the time zone, appearance override, sidebar preference, checklist completion preference and row counts for each list. Records and search text stay out of Web Storage.
 
 ## Implementation and maintenance
 

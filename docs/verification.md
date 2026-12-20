@@ -1,5 +1,23 @@
 # Verification record
 
+## Interactive descriptions and answers
+
+Linux, 20 December 2026. The [formatted text guide](frontend/README.md#edit-formatted-text) describes editing the original task description, event description or local answer. [Mobile editing tests](../apps/web/tests/reading-edits.spec.ts) exercise dates, JSON, keyboard reordering, filtered cells and row changes. [Write tests](../apps/web/tests/reading-writes.spec.ts) cover read-only tasks, shared occurrences, revision conflicts, delayed responses, optional completion and undo. Browser tests use simulated HTTP responses. [Live Google and physical phone checks](future/README.md) remain open.
+
+- A bookmarked editor opened the details page in WebKit. A [regression test](../apps/web/tests/record-details.test.tsx) reproduced a task query resolving before the workspace updated its list. The editor now reads the task, siblings and loading state from the same query result.
+- An earlier browser run passed 347 of 348 cases. In Chromium the phone test pressed an arrow key while the previous save still disabled the reorder button. The test now waits for the button to be enabled. The phone and bookmark scenarios each passed three consecutive runs in Chromium, Firefox and WebKit, for 18 passes.
+- Lint, Canadian English, TypeScript, 173 unit tests and the production build passed. The main JavaScript chunk still exceeds 500 kB. All 72 selected Release tests passed for Google Tasks, Calendar, question rules, OpenAPI and MCP scope discovery. The TypeScript contract check, npm audit and Trivy source secret scan passed. The offline guide check, formatting checks for changed files and diff check passed.
+
+### Installed release
+
+Linux, 20 December 2026, after `e118a67`. The [normal update](operations/README.md#daily-operation) followed a private database export with a catalogue check. Setup rebuilt the images and restarted the existing installation. The local HTTPS check passed. PostgreSQL and the Docker connector reported healthy.
+
+- The final full Playwright run passed all 348 cases across Chromium, Firefox and WebKit. All 173 frontend unit tests passed again, including the TypeScript contract check.
+- Local and public HTTPS served the tested entry page and identical copies of the main JavaScript, CSS, formatted text, planning details and question details bundles. Both questions endpoints rejected unauthenticated reads with HTTP 401. Public HTTP redirected to HTTPS with 301. A clean Chromium profile displayed the enabled Google sign-in button. The public MCP root returned its 401 Bearer challenge. These checks used the installed computer and stopped before Google sign-in.
+- The existing Release build passed 548 integration tests and 33 CLI tests. The [disposable native HTTPS drill](execution-guide.md#disposable-native-integration) ran the separate host fixture, including migrations, sign-in, scoped access and recovery. All 26 operations tests and 14 installer tests passed.
+- Both [disposable Compose drills](execution-guide.md#disposable-compose-drill) passed with synthetic sign-in and signed pushes on separate and shared hostnames. The isolated export, restore and repeat migration passed with synthetic records. The installation's private export stayed offline.
+- The offline Trivy image scan reported no high or critical findings in the application. The PostgreSQL image retained 73 high findings and one critical finding in `libxml2`. The local vulnerability database listed no fixed versions for those findings.
+
 ## Owner sign-in and browser tunnel
 
 ### Corrected hostname and HTTP entry

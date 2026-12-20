@@ -221,3 +221,142 @@
     gap: 1px;
   }
 }
+
+.reading-section > div:last-child > * + * {
+  margin-top: 0.7em;
+}
+.reading-heading,
+.reading-editable {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.reading-heading {
+  margin-block: 6px;
+}
+.reading-editable > div:first-child,
+.reading-heading > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+.reading :is(.reading-heading, .reading-editable) button.icon {
+  width: 34px;
+  min-height: 34px;
+  padding: 6px;
+}
+.reading-pencil .lucide {
+  width: 15px;
+  height: 15px;
+}
+.reading-heading [aria-expanded="true"] .lucide {
+  transform: rotate(90deg);
+}
+.reading-editable .reading-pencil {
+  align-self: flex-start;
+}
+@media (hover: hover) and (pointer: fine) {
+  .reading-editable:not(:hover, :focus-within) > .reading-pencil {
+    opacity: 0;
+  }
+}
+@media (pointer: coarse) {
+  .reading :is(.reading-heading, .reading-editable) button.icon {
+    width: 44px;
+    min-height: 44px;
+  }
+}
+.reading-editor {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.reading-editor textarea {
+  font:
+    0.9rem/1.55 ui-monospace,
+    monospace;
+}
+.reading-progress {
+  margin-block: 12px 18px;
+  font-size: 0.8125rem;
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
+}
+.reading-progress > div,
+.reading-progress label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.reading-progress label {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 580;
+  cursor: pointer;
+  min-height: 32px;
+}
+.reading-progress progress {
+  flex: 1;
+  min-width: 40px;
+  height: 8px;
+  border: none;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--line);
+  accent-color: var(--primary);
+}
+.reading-progress progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.reading-progress progress::-webkit-progress-value {
+  background: var(--primary);
+}
+.reading-dates {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.reading-dates > * {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.reading-dates input {
+  max-width: 100%;
+}
+.reading-fields > div:has(.reading-editor) {
+  grid-template-columns: 1fr;
+}
+@container (max-width: 24rem) {
+  .reading-editable:not(:hover, :focus-within) > .reading-pencil {
+    opacity: 1;
+  }
+}
+@media (forced-colors: none) {
+  .reading-progress input[role="switch"] {
+    appearance: none;
+    width: 34px;
+    height: 20px;
+    border-radius: 10px;
+    border: 1px solid var(--muted);
+    background: var(--field);
+    padding: 2px;
+  }
+  .reading-progress input[role="switch"]::before {
+    content: "";
+    display: block;
+    width: 14px;
+    height: 14px;
+    background: var(--muted);
+    border-radius: 50%;
+  }
+  .reading-progress input[role="switch"]:checked {
+    background: var(--primary);
+    border-color: var(--primary);
+  }
+  .reading-progress input[role="switch"]:checked::before {
+    margin-inline-start: auto;
+    background: white;
+  }
+}

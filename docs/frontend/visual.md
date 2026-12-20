@@ -59,11 +59,13 @@ The [action scenarios](../../apps/web/tests/record-actions.spec.ts) cover select
 
 ![Task details alongside matching activity and a return link to Next 7 days](task-details.png)
 
-The [formatted text checks](../../apps/web/tests/record-details.spec.ts) compare the task description with the original clipboard and editor values and check a narrow event table. The [question check](../../apps/web/tests/web.spec.ts) keeps the preview plain and blocks image requests in the full answer.
+The [formatted text checks](../../apps/web/tests/record-details.spec.ts) compare the task description with the original clipboard and editor values and check a narrow event table. The [question check](../../apps/web/tests/web.spec.ts) keeps the preview plain and blocks image requests in the full answer. The [inline edit checks](../../apps/web/tests/reading-edits.spec.ts) use a 360 px viewport to edit a date, reorder a list, filter and change a table, and update JSON. [Write checks](../../apps/web/tests/reading-writes.spec.ts) exercise completion, conflicts, guest confirmation and undo with simulated providers.
 
 ![A formatted task with a checklist, an expanded JSON object and the original text controls](formatted-task.png)
 
 ![An agenda table, quote and long reference on a 320 pixel screen in dark mode](formatted-event-mobile.png)
+
+![An edited answer with dates, checklist progress, table controls and undo on a phone](reading-answer-mobile.png)
 
 ![Event facts and the related change log on a 360 px phone](event-details-mobile.png)
 

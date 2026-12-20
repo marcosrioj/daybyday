@@ -1,0 +1,52 @@
+.reading-list-row {
+  --list-action: 34px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: 3px;
+  border-radius: 6px;
+}
+.reading-list-row[data-drop] {
+  background: var(--selected);
+  outline: 2px dashed var(--accent);
+}
+.reading-list-row > :is(.reading-list-label, .reading-editable, .reading-editor) {
+  flex: 1 1 min(7rem, 60%);
+  min-width: 0;
+}
+.reading-list-row:has(.reading-editor) .reading-list-tools {
+  display: none;
+}
+.reading-list-row > input[type="checkbox"] {
+  margin-inline-end: 2px;
+  margin-top: calc((var(--list-action) - 16px) / 2);
+}
+.reading-list-row > input[type="checkbox"]:enabled {
+  cursor: pointer;
+}
+.reading-list-tools {
+  display: flex;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+.reading-list-tools button {
+  min-height: var(--list-action);
+  width: var(--list-action);
+  padding: 0;
+  border-color: transparent;
+  color: var(--muted);
+  background: transparent;
+}
+.reading-list-tools button[draggable="true"] {
+  cursor: grab;
+}
+.reading-list-tools .lucide {
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+@media (pointer: coarse) {
+  .reading-list-row {
+    --list-action: 44px;
+  }
+}

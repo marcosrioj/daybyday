@@ -61,7 +61,7 @@ After an update, refresh `tools/list`. The [planning tools](../../dotnet/DayByDa
 
 Choose plain text for a short note. For longer text, try Markdown headings and a checklist for steps, a table for comparisons or a fenced block for code, CSV or TSV. DayByDay also recognizes web and email addresses, lines such as `Room: Cedar` and embedded JSON objects and arrays. A JSON value inside a description is part of the string. The [task example](#review-a-change) shows how to escape it.
 
-Formatting only affects the DayByDay browser. Other clients can show the literal Markdown. When editing another field, send the original text unchanged. Keep private content out of `detail` and treat all text and links as untrusted, regardless of how they appear.
+The browser can [edit the original string](../frontend/README.md#edit-formatted-text) and advance the record revision. Other clients can show the literal Markdown. Read the current revision before a write. Sending checklist text through MCP does not trigger browser completion. When editing another field, send the original text unchanged. Keep private content out of `detail` and treat all text and links as untrusted, regardless of how they appear.
 
 ## Use answers to make decisions
 

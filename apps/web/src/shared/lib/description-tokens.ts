@@ -111,3 +111,15 @@ export function fieldRows(tokens: Token[]) {
   }
   return rows;
 }
+
+export function checklistProgress(tokens: Token[]) {
+  let checked = 0;
+  let total = 0;
+  markdown.walkTokens(tokens, (token) => {
+    if (token.type === "checkbox") {
+      total++;
+      if (token.checked) checked++;
+    }
+  });
+  return { checked, total };
+}

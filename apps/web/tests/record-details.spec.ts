@@ -155,7 +155,7 @@ test("a formatted task keeps the original description for reading and editing", 
   );
   const done = record.getByRole("listitem").filter({ hasText: "Reserve the studio" });
   await expect(done.getByRole("checkbox")).toBeChecked();
-  await expect(done.getByRole("checkbox")).toBeDisabled();
+  await expect(done.getByRole("checkbox")).toBeEnabled();
   const json = record.locator("pre");
   await expect(json).toContainText(/\{\n\s+"reference":\s*9007199254740993/);
   await expect(json).toContainText("42.50");

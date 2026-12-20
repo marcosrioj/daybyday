@@ -1,4 +1,11 @@
-import { Activity as PreservedView, Fragment, useEffect, useState, type ReactNode } from "react";
+import {
+  Activity as PreservedView,
+  Fragment,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, ChevronRight, ListChecks, RefreshCw, Repeat2 } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
@@ -9,22 +16,22 @@ import { dayOf, when, shift } from "../../shared/lib/time";
 import type { Entry, Item, CalendarEvent } from "../../shared/types/contracts";
 import { Skeleton } from "../../shared/ui/controls";
 import { RouteLink } from "../../shared/ui/route-link";
-import { FormattedText } from "../../shared/ui/formatted-text";
 import { ActivityJump, RecordActivity } from "../activity/activity";
-import { isOverdue } from "./items";
+import { isOverdue, taskItems } from "./items";
 import { Editor } from "./editor";
 import { ProviderLink } from "./editor-controls";
 import { useTasks } from "./google-tasks";
 import { useTaskRepeat } from "./task-schedules";
 import { RecordActions } from "./record-actions";
+import { useDescription } from "./description";
 import { recordDestination, type RecordRoute } from "./record-route";
 import type { PlanningProps } from "./rows";
 
-type Props = PlanningProps & { route: RecordRoute };
+type Props = Pick<PlanningProps, "today" | "connect" | "open"> & { route: RecordRoute };
 
 // The workspace already loads all ordinary tasks. Aliases and accounts above the
 // list limit need an exact read. An event may be well outside the visible month.
-function useRecord({ route: { ref }, items }: Props) {
+function useRecord({ route: { ref } }: Props) {
   const { api, session } = useSession();
   const tasks = useTasks();
   const direct =
@@ -54,19 +61,30 @@ function useRecord({ route: { ref }, items }: Props) {
   });
   const read = direct ? query : tasks;
   const disconnected = !session.connected || (!direct && tasks.isSuccess && !tasks.data.connected);
-  const item = direct
-    ? query.data
-    : ref.kind === "task"
-      ? items.find((t) => t.id === ref.id && t.listId === ref.listId)
-      : undefined;
+  // The workspace can still be rendering the previous page when this observer
+  // resolves. Read the revision, siblings and loading state from one snapshot.
+  const page = !direct && tasks.isSuccess && tasks.data.connected ? tasks.data : undefined;
+  const items = useMemo(() => (page ? taskItems(page) : []), [page]);
+  function selected(rows: Item[]) {
+    if (ref.kind === "task") return rows.find((t) => t.id === ref.id && t.listId === ref.listId);
+  }
+  const item = direct ? query.data : selected(items);
   return {
     item: disconnected || read.isError ? undefined : item,
+    items,
+    lists: page?.lists ?? [],
     disconnected,
     direct,
     pending: !disconnected && read.isPending,
     fetching: read.isFetching,
     error: read.error,
     retry: () => void read.refetch(),
+    async refresh(): Promise<Entry | undefined> {
+      const latest = await read.refetch({ cancelRefetch: false });
+      if (!latest.isSuccess) return;
+      if ("kind" in latest.data) return latest.data;
+      if (latest.data.connected) return selected(taskItems(latest.data));
+    },
   };
 }
 
@@ -88,7 +106,15 @@ function Day({ value }: { value: string }) {
   );
 }
 
-function TaskFacts({ item, items }: { item: Item; items: Item[] }) {
+function TaskFacts({
+  item,
+  items,
+  description,
+}: {
+  item: Item;
+  items: Item[];
+  description: ReactNode;
+}) {
   const { stamp } = useLocale();
   const { page, path } = useRoute();
   const siblings = items.filter((t) => t.listId === item.listId);
@@ -105,7 +131,7 @@ function TaskFacts({ item, items }: { item: Item; items: Item[] }) {
         {item.updatedUtc && <Fact name="Last updated">{stamp(item.updatedUtc)}</Fact>}
         {item.completedUtc && <Fact name="Completed">{stamp(item.completedUtc)}</Fact>}
       </dl>
-      {item.description && <FormattedText title="Description" text={item.description} />}
+      {description}
       {parent && (
         <div>
           <h3>Parent task</h3>
@@ -144,7 +170,7 @@ function TaskFacts({ item, items }: { item: Item; items: Item[] }) {
   );
 }
 
-function EventFacts({ item }: { item: CalendarEvent }) {
+function EventFacts({ item, description }: { item: CalendarEvent; description: ReactNode }) {
   const { zone, time } = useLocale();
   const day = when(item, zone);
   const end = item.endDate && shift(item.endDate, -1);
@@ -211,7 +237,7 @@ function EventFacts({ item }: { item: CalendarEvent }) {
         </Fact>
         <Fact name="Reminders">{reminderText}</Fact>
       </dl>
-      {item.description && <FormattedText title="Description" text={item.description} />}
+      {description}
       <div className="actions">
         <ProviderLink href={item.meetingLink}>Join Google Meet</ProviderLink>
         {day && (
@@ -259,13 +285,16 @@ function RecordBody({
   today,
   fetching,
   direct,
+  refresh,
 }: {
   item: Entry;
   items: Item[];
   today: string;
   fetching: boolean;
   direct: boolean;
+  refresh: () => Promise<Entry | undefined>;
 }) {
+  const { busy, description } = useDescription(item, fetching, refresh);
   const task = item.kind === "task";
   const Icon = task ? ListChecks : CalendarDays;
   const recurring = !task && item.recurring;
@@ -287,10 +316,14 @@ function RecordBody({
           <h2>{item.title || "Untitled " + item.kind}</h2>
         </div>
       </div>
-      <RecordActions item={item} today={today} details fetching={fetching} direct={direct}>
+      <RecordActions item={item} today={today} details fetching={fetching || busy} direct={direct}>
         <ActivityJump />
       </RecordActions>
-      {task ? <TaskFacts item={item} items={items} /> : <EventFacts item={item} />}
+      {task ? (
+        <TaskFacts item={item} items={items} description={description} />
+      ) : (
+        <EventFacts item={item} description={description} />
+      )}
       {task && !direct && <Repeat item={item} items={items} />}
       <ProviderLink href={item.webLink}>
         {task ? "Open Google Tasks" : "Open Google Calendar"}
@@ -320,10 +353,11 @@ function RecordEditor({
 }
 
 export default function RecordDetails(props: Props) {
-  const { route, connect, items, today, lists, open } = props;
+  const { route, connect, today, open } = props;
   const { navigate } = useRoute();
   const closeEditor = useCloseEditor(route);
-  const { item, disconnected, pending, fetching, error, retry, direct } = useRecord(props);
+  const { item, items, lists, disconnected, pending, fetching, error, retry, direct, refresh } =
+    useRecord(props);
   const kind = route.ref.kind;
   const editing = route.tail[0] === "edit";
   const directTask = direct && item?.kind === "task" ? item : null;
@@ -341,6 +375,7 @@ export default function RecordDetails(props: Props) {
                 today={today}
                 fetching={fetching}
                 direct={direct}
+                refresh={refresh}
               />
             ) : (
               <>

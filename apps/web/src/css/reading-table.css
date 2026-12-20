@@ -1,0 +1,94 @@
+.reading-grid {
+  min-width: 0;
+}
+.reading-grid > * + * {
+  margin-top: 8px;
+}
+.table-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.table-controls button {
+  min-height: 36px;
+  font-size: 0.8125rem;
+  padding: 6px 10px;
+  gap: 6px;
+}
+.table-controls .search-box {
+  flex: 1 1 9rem;
+}
+.table-controls .search-box input {
+  min-height: 36px;
+  padding-block: 6px;
+}
+.table-controls svg.lucide,
+.reading-table svg.lucide {
+  width: 16px;
+  height: 16px;
+}
+.reading-table th:has(.table-sort:enabled) {
+  cursor: pointer;
+}
+.reading-table th {
+  z-index: 1;
+}
+.reading-table th[aria-sort] {
+  color: var(--selected-ink);
+  background: var(--selected);
+}
+.reading-table button.icon {
+  width: 30px;
+  min-height: 30px;
+  padding: 4px;
+  vertical-align: middle;
+}
+.reading-table :focus-visible {
+  outline-offset: 1px;
+}
+.reading-table:has(.table-sort) :is(th, td) {
+  padding: 6px 10px;
+  vertical-align: middle;
+  min-width: 7.5rem;
+}
+.table-cell-editor {
+  min-width: 10rem;
+  text-align: right;
+}
+.table-add {
+  display: grid;
+  align-items: end;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  background: var(--soft);
+  border-radius: 10px;
+  padding: 12px;
+}
+.table-add .table-controls {
+  grid-column: 1 / -1;
+}
+.table-empty {
+  color: var(--muted);
+  text-align: center;
+  padding: 12px;
+}
+@container (max-width: 24rem) {
+  .reading-grid > .table-controls .search-box {
+    flex-basis: 100%;
+  }
+  .reading-grid > .table-controls button {
+    flex: 1 1 auto;
+  }
+}
+.table-cell-editor .reading-dates {
+  min-width: 13rem;
+  text-align: start;
+  margin-bottom: 6px;
+}
+@media (pointer: coarse) {
+  .reading-table button.icon {
+    width: 44px;
+    min-height: 44px;
+  }
+}
