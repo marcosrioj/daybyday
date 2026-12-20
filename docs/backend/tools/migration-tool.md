@@ -67,9 +67,13 @@ Use the [normal update](../../operations/README.md#daily-operation) after a priv
 
 1. `AddRelatedTags` creates `knowledge.tags` and `knowledge.question_tags` alongside the earlier array.
 2. The [offline conversion](../../../dotnet/DayByDay.Tools.Migration/Runners/QuestionTagUpgrade.cs) reads at most 200 questions at a time, reuses tag IDs across batches and saves the position of each name. It shares the deployment transaction. A failure rolls back the changes.
-3. `RemoveQuestionTagArrays` removes the old index and column. A fresh database has no rows to copy. Repeat updates skip the conversion. The [grants](../../../devops/local/docker/permissions.sql) allow the runtime to read, insert and delete tags and links without renaming shared tags.
+3. `RemoveQuestionTagArrays` removes the old index and column. A fresh database has no rows to copy. Repeat updates skip the conversion. The [grants](../../../devops/local/docker/permissions.sql) allow the runtime to read, insert and delete tags and links.
 
 **Use the deployment runner for upgrades.** The review script shows schema changes only. Running it directly would drop the array without copying the data. To roll back, restore the pre-upgrade export with its matching checkout following the [recovery guide](../../operations/recovery.md#return-to-the-previous-release). The [native drill](../../../tests/native.sh) reconstructs the previous projection from the new links and compares it with synthetic originals.
+
+### Shared tag privileges
+
+[Renaming a tag](../../business/questions.md#share-a-tag-across-questions) requires the column grant `UPDATE (name)` on `knowledge.tags`. Apply the [normal update](../../operations/README.md#daily-operation) to run the permissions step. No schema migration or new backup format is required. The runtime cannot update tag IDs or link columns. The [native checks](../../../tests/native.sh) verify the grant on fresh and upgraded databases.
 
 ## Activity changes
 

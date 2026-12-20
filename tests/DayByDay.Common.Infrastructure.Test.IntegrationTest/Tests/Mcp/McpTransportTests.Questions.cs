@@ -245,7 +245,8 @@ public sealed partial class McpTransportTests
             bool unanswered,
             int offset,
             int limit,
-            CancellationToken ct
+            CancellationToken ct,
+            Guid? tagId = null
         )
         {
             Calls.Add("list");
@@ -257,8 +258,23 @@ public sealed partial class McpTransportTests
         {
             Calls.Add("tags");
             Assert.Equal(("private", 0, 3), (search, offset, limit));
-            return Task.FromResult(new QuestionTagPageDto([new(Entry!.Tags.Single(), 1)], false));
+            return Task.FromResult(
+                new QuestionTagPageDto([new(Guid.NewGuid(), Entry!.Tags.Single(), 1)], false)
+            );
         }
+
+        public Task<QuestionTagDetailDto> GetTag(Guid id, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<bool> UpdateTag(
+            Guid id,
+            QuestionTagUpdateRequestDto request,
+            string source,
+            CancellationToken ct
+        ) => throw new NotSupportedException();
+
+        public Task<bool> DeleteTag(Guid id, string revision, string source, CancellationToken ct) =>
+            throw new NotSupportedException();
 
         public Task<QuestionDto> Get(Guid id, CancellationToken ct)
         {

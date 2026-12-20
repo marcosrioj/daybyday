@@ -12,6 +12,7 @@ import {
   PanelLeftOpen,
   Settings2,
   Sun,
+  Tags,
   X,
 } from "lucide-react";
 import { useSession } from "../providers/session";
@@ -49,6 +50,12 @@ export const screens = {
     icon: MessagesSquare,
     group: "Modules",
     detail: "Keep answers that help MCP clients make decisions.",
+  },
+  tags: {
+    title: "Tags",
+    icon: Tags,
+    group: "Modules",
+    detail: "Browse shared tags, review linked questions and rename or delete a tag.",
   },
   activity: {
     title: "Activity",

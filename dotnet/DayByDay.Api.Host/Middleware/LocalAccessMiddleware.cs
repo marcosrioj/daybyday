@@ -56,9 +56,10 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
     private static string LocalApiScope(string path, string method)
     {
         const string questions = "/api/questions";
-        var item =
-            path.StartsWith(questions + "/", StringComparison.Ordinal)
-            && Guid.TryParseExact(path.AsSpan(questions.Length + 1), "D", out _);
+        var item = IsRecord(questions + "/") || IsRecord(questions + "/tags/");
+        bool IsRecord(string prefix) =>
+            path.StartsWith(prefix, StringComparison.Ordinal)
+            && Guid.TryParseExact(path.AsSpan(prefix.Length), "D", out _);
         return (path, method) switch
         {
             ("/api/activity", "GET") => McpScopes.ActivityRead,

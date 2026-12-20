@@ -29,7 +29,7 @@ export function TagInput({
   selectionTags,
 }: {
   draft: ReturnType<typeof useTagDraft>;
-  selectionTags?: QuestionTagPage["items"];
+  selectionTags?: Pick<QuestionTagPage["items"][number], "tag" | "count">[];
 }) {
   const { tags, setTags, pending, setPending, tagError, setTagError, addTags, prefix, term } =
     draft;

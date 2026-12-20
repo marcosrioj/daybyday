@@ -35,6 +35,8 @@ internal static class SnapshotRules
         "event_completion",
         "question_update",
         "question_delete",
+        "tag_update",
+        "tag_delete",
         "mail_send",
         "mail_reply",
         "mail_forward",
@@ -85,7 +87,7 @@ internal static class SnapshotRules
                 Require(
                     entry.Source is "mcp" or "gmail"
                         || entry.ChangesJson != null
-                        || entry.Action is "task_create" or "event_create"
+                        || entry.Action is "task_create" or "event_create" or "question_create"
                 );
                 interactions.Add(entry.Id);
             }

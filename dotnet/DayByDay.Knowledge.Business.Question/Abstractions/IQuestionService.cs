@@ -10,10 +10,17 @@ public interface IQuestionService
         bool unanswered,
         int offset,
         int limit,
-        CancellationToken ct
+        CancellationToken ct,
+        Guid? tagId = null
     );
 
     Task<QuestionTagPageDto> Tags(string? search, int offset, int limit, CancellationToken ct);
+
+    Task<QuestionTagDetailDto> GetTag(Guid id, CancellationToken ct);
+
+    Task<bool> UpdateTag(Guid id, QuestionTagUpdateRequestDto request, string source, CancellationToken ct);
+
+    Task<bool> DeleteTag(Guid id, string revision, string source, CancellationToken ct);
 
     Task<QuestionDto> Get(Guid id, CancellationToken ct);
 

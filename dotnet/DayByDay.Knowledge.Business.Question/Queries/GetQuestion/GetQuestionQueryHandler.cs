@@ -11,6 +11,10 @@ internal sealed class GetQuestionQueryHandler(KnowledgeDbContext db)
     : IRequestHandler<GetQuestionQuery, QuestionDto>
 {
     public async Task<QuestionDto> Handle(GetQuestionQuery query, CancellationToken ct) =>
-        await db.Questions.AsNoTracking().Where(row => row.Id == query.Id).Project().SingleOrDefaultAsync(ct)
+        await db
+            .Questions.AsNoTracking()
+            .Where(row => row.Id == query.Id)
+            .Project(includeTagIds: true)
+            .SingleOrDefaultAsync(ct)
         ?? throw new ApiErrorException("question_not_found", 404);
 }

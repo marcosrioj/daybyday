@@ -12,6 +12,8 @@ import {
   CalendarDays,
   ChevronRight,
   Diff,
+  History,
+  Tags,
   ListChecks,
   MessageSquareText,
   MessagesSquare,
@@ -33,6 +35,8 @@ import {
 } from "../../shared/ui/controls";
 import { RouteLink } from "../../shared/ui/route-link";
 import { activityRecord, recordDestination } from "../planning/record-route";
+import { ActionIcon } from "../../shared/ui/action-icon";
+import { knowledgeActivity } from "../questions/knowledge-route";
 import { ActivityDiff } from "./activity-diff";
 
 const actions = new Map([
@@ -54,6 +58,8 @@ const actions = new Map([
   ["question_create", "Create question"],
   ["question_update", "Update question"],
   ["question_delete", "Delete question"],
+  ["tag_update", "Update tag"],
+  ["tag_delete", "Delete tag"],
   ["activity_list", "Read activity"],
   ["activity_append", "Add details"],
   ["mail_send", "Send email"],
@@ -121,7 +127,9 @@ function Summary({ entry }: { entry: Activity }) {
       ? CalendarDays
       : entry.action.startsWith("question")
         ? MessagesSquare
-        : MessageSquareText;
+        : entry.action.startsWith("tag_")
+          ? Tags
+          : MessageSquareText;
   return (
     <span className="activity-summary">
       <span className="icon-block">
@@ -448,6 +456,19 @@ export function ActivityPage() {
 }
 
 function RelatedRecord({ entry, interactionId }: { entry: Activity; interactionId: string }) {
+  const linked = knowledgeActivity(entry);
+  if (linked) {
+    const Icon = linked.kind === "question" ? MessagesSquare : Tags;
+    return (
+      <RouteLink
+        page="activity"
+        path={["view", interactionId, linked.kind, "view", linked.id]}
+        className="record-link"
+      >
+        <Icon aria-hidden /> View {linked.kind} <ChevronRight aria-hidden />
+      </RouteLink>
+    );
+  }
   const ref = activityRecord(entry);
   if (!ref) return null;
   const destination = recordDestination("activity", ["view", interactionId], ref);
@@ -527,5 +548,22 @@ export function RecordActivity({
         <Interaction key={id} target={target} root={root} interactionId={id} />
       )}
     </section>
+  );
+}
+
+export function ActivityJump() {
+  return (
+    <ActionIcon
+      label="Activity"
+      hint="Jump to activity for this item"
+      className="history-jump"
+      onClick={() => {
+        const panel = document.querySelector<HTMLElement>(".record-history");
+        panel?.focus({ preventScroll: true });
+        panel?.scrollIntoView({ block: "start" });
+      }}
+    >
+      <History aria-hidden />
+    </ActionIcon>
   );
 }

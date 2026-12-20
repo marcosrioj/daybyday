@@ -1,5 +1,17 @@
 # Verification record
 
+## Question and tag navigation
+
+Linux x86-64, 19 December 2026, following `421bc82`. [Questions and Tags](frontend/README.md#question-and-tag-details) share the task and event pattern for lists, details, editing, deletion reviews and linked activity. [Shared tag changes](business/questions.md#share-a-tag-across-questions) appear on the tag and each affected question. Changes to one question’s own tag list appear on that question.
+
+- The locked .NET Release build, 492 integration tests, 33 tool tests, both EF model checks and migration script exports passed. The [disposable database drill](execution-guide.md#disposable-native-integration) covered fresh and upgraded PostgreSQL databases, the name-only update grant, scoped HTTP access, stale revisions, tag order, linked activity and backup restoration. No schema migration was needed.
+- The Docker images built locally. Both [Compose runs](../devops/local/docker/test-compose.py) on ports 8081 and 8082, the isolated restore, 19 operations tests and 13 setup tests passed. The Compose runs checked renaming a restored tag and blocking remote REST access.
+- With Node 24.15.0, lint, Canadian English, TypeScript, 133 unit tests and the production build passed. The existing main bundle size warning remains. The [browser scenarios](../apps/web/tests/knowledge-records.spec.ts) cover row actions, filtered returns, linked records and notes, concurrent edits, duplicate names and deletion on a narrow screen. The [captures](frontend/visual.md#chromium-captures) use synthetic records.
+- In an initial Firefox run a previous save notice intercepted a click on **Delete** after immediately reopening the task editor. Notifications now appear at the top while editing a record. All 288 cases passed on the final build across Chromium, Firefox and WebKit, including the immediate return to the editor. The suite used a temporary loopback port and local Playwright libraries for WebKit. Repository formatting and documentation checks passed.
+- The npm audit and Trivy 0.77.0 source secret scan passed. With the refreshed vulnerability database, Trivy found no high or critical issues in the host image. The PostgreSQL image failed this check with 73 high findings and one critical finding in `libxml2`. The scanner listed no fixed versions for these findings.
+
+The checks used disposable data and simulated providers. They did not exercise a personal installation, a physical phone or tags used by a very large collection.
+
 ## Formatted descriptions and answers
 
 Linux x86-64, 19 December 2026, following `43154d0`. The [browser reader](frontend/README.md#read-formatted-descriptions-and-answers) formats existing text locally. [MCP guidance](integrations/mcp.md#write-for-the-browser) describes the choices for new text. No storage, HTTP or MCP input schema changed.

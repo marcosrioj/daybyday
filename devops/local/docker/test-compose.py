@@ -301,7 +301,7 @@ def check_planning_and_activity(client):
     return interaction
 
 
-def check_backup_restore(client, backup, question):
+def check_backup_restore(client, backup, question, tag_id):
     for path in ("/api/backups", f"/api/backups/{backup}/download"):
         client.request(path, bearer=True, status=401)
         client.request(path, bearer=True, connector=True, status=403)
@@ -323,8 +323,20 @@ def check_backup_restore(client, backup, question):
     )
     restored, _ = client.tool("question_get", id=question)
     cli.check(
-        restored["answer"] == "Friday" and restored["tags"] == ["planning"],
+        restored["answer"] == "Friday"
+        and restored["tags"] == ["planning"]
+        and restored["tagIds"] == [tag_id],
         "Missing restored question or its tag.",
+    )
+    tag_path = "/api/questions/tags/" + tag_id
+    client.request(tag_path, bearer=True, connector=True, status=403)
+    rename = {"tag": "weekly", "revision": client.request(tag_path)["revision"]}
+    client.request(tag_path, rename, method="PUT", bearer=True, connector=True, status=403)
+    client.browser(tag_path, rename, method="PUT")
+    updated = client.request("/api/questions/" + question)
+    cli.check(
+        updated["tagIds"] == [tag_id] and updated["tags"] == ["weekly"] and updated["version"] == 2,
+        "A shared tag could not be renamed after restore.",
     )
 
 
@@ -401,7 +413,7 @@ def run(home, *, database_only, origin_port):
             saved["answer"] == "Friday" and saved["version"] == 1,
             "Question did not survive restart.",
         )
-        check_backup_restore(client, backup, question)
+        check_backup_restore(client, backup, question, saved["tagIds"][0])
         print("Checking key removal.")
         key_id = client.request("/api/mcp-access")["keyId"]
         client.browser("/api/mcp-access?expectedKeyId=" + key_id, method="DELETE")

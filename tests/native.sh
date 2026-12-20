@@ -130,6 +130,9 @@ SELECT bool_and(
     has_table_privilege(relation, 'DELETE') = editable
     AND NOT has_table_privilege(relation, 'TRUNCATE')
 ) AND to_regnamespace('automation') IS NULL
+  AND has_column_privilege('knowledge.tags', 'name', 'UPDATE')
+  AND NOT has_column_privilege('knowledge.tags', 'id', 'UPDATE')
+  AND NOT has_table_privilege('knowledge.question_tags', 'UPDATE')
   AND has_column_privilege('security.activity', 'changes_json', 'UPDATE')
   AND NOT has_column_privilege('security.activity', 'detail', 'UPDATE')
 FROM (VALUES

@@ -16,7 +16,7 @@ type TagLookupProps = {
   select: (tag: string) => void;
   selected?: string;
   exclude?: string[];
-  selectionTags?: QuestionTagPage["items"];
+  selectionTags?: Pick<QuestionTagPage["items"][number], "tag" | "count">[];
   error?: string;
   add?: () => void;
 };

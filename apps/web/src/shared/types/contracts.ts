@@ -31,8 +31,9 @@ export type QuestionDraft = Schema["QuestionCreateRequestDto"];
 export type Question = Schema["QuestionDto"];
 export type QuestionPage = Schema["QuestionPageDto"];
 export type QuestionTagPage = Schema["QuestionTagPageDto"];
+export type TagDetails = Schema["QuestionTagDetailDto"];
 export type TagFilters = { offset: number; limit: number; search?: string };
-export type QuestionFilters = TagFilters & { tag?: string; unanswered?: boolean };
+export type QuestionFilters = TagFilters & { tag?: string; tagId?: string; unanswered?: boolean };
 
 export type TaskList = Schema["GoogleTaskListDto"];
 export type TaskRecord = Schema["GoogleTaskDto"];

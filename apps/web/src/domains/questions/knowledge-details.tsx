@@ -1,0 +1,221 @@
+import { Activity as PreservedView, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ChevronRight, Hash, MessagesSquare, RefreshCw, Tags } from "lucide-react";
+import { useSession } from "../../providers/session";
+import { useLocale } from "../../providers/preferences";
+import { ApiFailure, message } from "../../platform/api";
+import { useCloseEditor, useRoute } from "../../shared/lib/route";
+import type { Question, TagDetails } from "../../shared/types/contracts";
+import { Skeleton, State } from "../../shared/ui/controls";
+import { FormattedText } from "../../shared/ui/formatted-text";
+import { ListPagination, usePageSize, usePageTarget } from "../../shared/ui/pagination";
+import { RouteLink } from "../../shared/ui/route-link";
+import { RecordActivity } from "../activity/activity";
+import { QuestionEditor, TagEditor } from "./editor";
+import { KnowledgeActions, questionCount } from "./knowledge-actions";
+import { relatedDestination, type KnowledgeRoute } from "./knowledge-route";
+import { sourceLabel } from "./revision";
+
+function QuestionFacts({ item, route }: { item: Question; route: KnowledgeRoute }) {
+  const { page } = useRoute();
+  const { stamp } = useLocale();
+  return (
+    <>
+      {item.answer && <FormattedText title="Answer" text={item.answer} />}
+      {!!item.tags.length && (
+        <div>
+          <h3>Tags</h3>
+          <div className="question-tags">
+            {item.tags.map((tag, index) => {
+              const id = item.tagIds?.[index];
+              return id ? (
+                <RouteLink
+                  key={id}
+                  className="record-link"
+                  {...relatedDestination(page, route, "tag", id)}
+                >
+                  <span>
+                    <Hash aria-hidden />
+                    {tag}
+                  </span>
+                </RouteLink>
+              ) : (
+                <span key={tag}>#{tag}</span>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      <dl className="data record-fields question-facts">
+        <div>
+          <dt>Created</dt>
+          <dd>
+            <time dateTime={item.createdUtc}>{stamp(item.createdUtc)}</time>
+          </dd>
+        </div>
+        <div>
+          <dt>Last updated</dt>
+          <dd>
+            <time dateTime={item.updatedUtc}>{stamp(item.updatedUtc)}</time>
+          </dd>
+        </div>
+        <div>
+          <dt>Updated via</dt>
+          <dd>{sourceLabel(item.source)}</dd>
+        </div>
+        <div>
+          <dt>Revision</dt>
+          <dd>{item.version}</dd>
+        </div>
+      </dl>
+    </>
+  );
+}
+
+function LinkedQuestions({ tag, route }: { tag: TagDetails; route: KnowledgeRoute }) {
+  const { api } = useSession();
+  const { page } = useRoute();
+  const [index, setIndex] = useState(0);
+  const preference = usePageSize("linkedQuestions");
+  const results = usePageTarget<HTMLDivElement>((next) => setIndex(next - 1));
+  const params = { tagId: tag.id, limit: preference.size, offset: preference.size * index };
+  const query = useQuery({
+    queryKey: ["questions", params],
+    queryFn: ({ signal }) => api.questions(params, signal),
+    refetchInterval: 15_000,
+    staleTime: 0,
+  });
+  const items = query.data?.items ?? [];
+  if (index && query.isSuccess && !items.length) setIndex(0);
+  return (
+    <div ref={results.target} tabIndex={-1} className="stack">
+      <h3>Linked questions</h3>
+      <State pending={query.isPending} error={query.isError} retry={query.refetch}>
+        {items.length ? (
+          <ul className="record-children">
+            {items.map((item) => (
+              <li key={item.id}>
+                <RouteLink
+                  className="record-link"
+                  {...relatedDestination(page, route, "question", item.id)}
+                >
+                  {item.question} <ChevronRight aria-hidden />
+                </RouteLink>
+                <span className={item.answer ? "badge green" : "badge amber"}>
+                  {item.answer ? "Answered" : "Unanswered"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p role="status">No linked questions.</p>
+        )}
+        <ListPagination
+          label="Linked question pages"
+          page={index + 1}
+          count={items.length}
+          more={!!query.data?.hasMore}
+          preference={preference}
+          change={results.navigate}
+        />
+      </State>
+    </div>
+  );
+}
+
+function Overview({
+  item,
+  route,
+  fetching,
+}: {
+  item: Question | TagDetails;
+  route: KnowledgeRoute;
+  fetching: boolean;
+}) {
+  const question = "question" in item;
+  const Icon = question ? MessagesSquare : Tags;
+  return (
+    <>
+      <div className="record-heading">
+        <span className="icon-block">
+          <Icon aria-hidden />
+        </span>
+        <div>
+          {question ? (
+            <span className={item.answer ? "badge green" : "badge amber"}>
+              {item.answer ? "Answered" : "Unanswered"}
+            </span>
+          ) : (
+            <span className="badge blue">{questionCount(item.count)}</span>
+          )}
+          <h2>{question ? item.question : "#" + item.tag}</h2>
+        </div>
+      </div>
+      <KnowledgeActions item={item} route={route} fetching={fetching} />
+      {question ? (
+        <QuestionFacts item={item} route={route} />
+      ) : (
+        <LinkedQuestions tag={item} route={route} />
+      )}
+    </>
+  );
+}
+
+export default function KnowledgeDetails({ route }: { route: KnowledgeRoute }) {
+  const { api } = useSession();
+  const { navigate } = useRoute();
+  const close = useCloseEditor(route);
+  const { kind, id } = route.ref;
+  const editing = route.tail[0] === "edit";
+  const query = useQuery({
+    queryKey: [kind, id],
+    queryFn: async ({ signal }) => {
+      const result =
+        kind === "question" ? await api.question(id, signal) : await api.tag(id, signal);
+      if (result.id !== id) throw new ApiFailure(404);
+      return result;
+    },
+    gcTime: 0,
+    retry: false,
+    refetchInterval: 15_000,
+    staleTime: 0,
+  });
+  const item = query.data;
+  useEffect(() => {
+    if (editing && !item && query.isError) navigate(route.root, true);
+  }, [editing, item, query.isError, navigate, route.root]);
+  return (
+    <>
+      <PreservedView mode={editing ? "hidden" : "visible"}>
+        <div className="record-layout">
+          <article className="panel stack record-overview">
+            {query.isPending ? (
+              <Skeleton label={"Loading " + kind + "…"} />
+            ) : query.isSuccess ? (
+              <Overview item={query.data} route={route} fetching={query.isFetching} />
+            ) : (
+              <>
+                <h2>{kind === "question" ? "Question" : "Tag"} unavailable</h2>
+                <p role="status">{message(query.error)} You can still review local activity.</p>
+                <div className="actions">
+                  <button onClick={() => void query.refetch()} disabled={query.isFetching}>
+                    <RefreshCw aria-hidden /> Retry
+                  </button>
+                </div>
+              </>
+            )}
+          </article>
+          <RecordActivity target={route.target} root={route.root} tail={route.tail} />
+        </div>
+      </PreservedView>
+      {editing &&
+        (!item ? (
+          <Skeleton label="Loading editor…" />
+        ) : "question" in item ? (
+          <QuestionEditor latest={item} unavailable={query.isError} close={close} saved={close} />
+        ) : (
+          <TagEditor latest={item} unavailable={query.isError} close={close} />
+        ))}
+    </>
+  );
+}

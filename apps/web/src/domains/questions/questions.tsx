@@ -8,7 +8,7 @@ import {
 import { ListPagination, usePageSize, usePageTarget } from "../../shared/ui/pagination";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, ListFilter, MessagesSquare, Plus, RefreshCw, Tags, X } from "lucide-react";
+import { ListFilter, MessagesSquare, Plus, RefreshCw, Tags, X } from "lucide-react";
 import { useRoute, useReviewRoute } from "../../shared/lib/route";
 import { useSession } from "../../providers/session";
 import { Revision } from "./revision";
@@ -18,26 +18,25 @@ import { RowCheck, SelectionBar, useRowSelection } from "../../shared/ui/selecti
 import type { Question } from "../../shared/types/contracts";
 import { QuestionTags, TagDirectory } from "./tags";
 import { questionSearch, useSearchTerm } from "./filters";
+import { useTagFilter } from "./tag-filter";
 import { TagLookup } from "./tag-lookup";
-import { QuestionDialog, QuestionEditor } from "./editor";
+import { QuestionEditor } from "./editor";
+import { RouteLink } from "../../shared/ui/route-link";
+import { KnowledgeActions } from "./knowledge-actions";
 import { BulkTags } from "./bulk-tags";
 
 const initial = { search: "", tag: "", unanswered: false };
-export function QuestionsPage({
-  tag = "",
-  search: initialSearch = "",
-}: {
-  tag?: string;
-  search?: string;
-}) {
+export function QuestionsPage({ search: initialSearch = "" }: { search?: string }) {
   const { api } = useSession();
   const cache = useQueryClient();
-  const [filters, setFilters] = useState({ ...initial, tag, search: initialSearch });
+  const { tag, select } = useTagFilter();
+  const [fields, setFields] = useState({ search: initialSearch, unanswered: false });
+  const filters = { ...fields, tag };
   const preference = usePageSize("questions");
   const limit = preference.size;
   const [page, setPage] = useState(0);
   const {
-    path: [action, id],
+    path: [action],
     navigate,
   } = useRoute();
   const [tagging, setTagging] = useReviewRoute<Question[]>("tags");
@@ -49,11 +48,12 @@ export function QuestionsPage({
   const query = useQuery({
     queryKey: ["questions", params],
     queryFn: ({ signal }) => api.questions(params, signal),
-    gcTime: 0,
+    gcTime: 60_000,
+    staleTime: 0,
     refetchInterval: 15_000,
   });
   const items = [...(query.data?.items ?? [])];
-  if (page && query.isSuccess && !items.length) setPage(0);
+  if (page && query.isSuccess && !items.length) setPage(page - 1);
   if (order === "name") items.sort((a, b) => a.question.localeCompare(b.question, "en-CA"));
   if (order === "unanswered") items.sort((a, b) => Number(!!a.answer) - Number(!!b.answer));
   const typing = search !== (completion?.prefix ?? filters.search).trim();
@@ -65,7 +65,9 @@ export function QuestionsPage({
   );
   const filtered = !!(filters.search || filters.tag || filters.unanswered);
   function change(update: Partial<typeof initial>) {
-    setFilters({ ...filters, ...update });
+    const { tag, ...rest } = update;
+    if (tag !== undefined) select(tag);
+    setFields({ ...fields, ...rest });
     setPage(0);
   }
   function selectTag(tag: string) {
@@ -192,7 +194,7 @@ export function QuestionsPage({
               <ListTable
                 label="Questions and answers"
                 className="questions-table question-list"
-                columns={["Question", "Tags", "Last update"]}
+                columns={["Question", "Tags", "Last update", "Actions"]}
               >
                 {items.map((item) => (
                   <ListRow
@@ -206,9 +208,10 @@ export function QuestionsPage({
                           disabled={typing || (selection.full && !selection.has(item))}
                           onChange={() => selection.toggle(item)}
                         />
-                        <button
-                          className="question-link"
-                          onClick={() => navigate(["view", item.id])}
+                        <RouteLink
+                          className="record-title question-link"
+                          page="questions"
+                          path={["view", item.id]}
                           aria-label={item.question}
                           aria-describedby={"preview-" + item.id}
                         >
@@ -222,8 +225,7 @@ export function QuestionsPage({
                               Unanswered
                             </span>
                           )}
-                          <ChevronRight aria-hidden />
-                        </button>
+                        </RouteLink>
                       </div>,
                       item.tags.length ? (
                         <QuestionTags tags={item.tags} selected={filters.tag} select={selectTag} />
@@ -231,6 +233,7 @@ export function QuestionsPage({
                         "—"
                       ),
                       <Revision item={item} />,
+                      <KnowledgeActions item={item} fetching={query.isFetching || typing} />,
                     ]}
                   />
                 ))}
@@ -258,17 +261,6 @@ export function QuestionsPage({
               selection.clear();
               results.current?.focus();
             }
-          }}
-        />
-      )}
-      {["view", "edit", "delete"].includes(action) && id && /^[A-Za-z0-9_-]+$/.test(id) && (
-        <QuestionDialog
-          key={id}
-          id={id}
-          close={close}
-          deleted={() => {
-            close();
-            if (page && items.length === 1) changePage(page - 1);
           }}
         />
       )}

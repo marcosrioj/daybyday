@@ -5,6 +5,7 @@ import type {
   QuestionPage,
   QuestionTagPage,
   QuestionFilters,
+  TagDetails,
   TagFilters,
   GoogleClient,
   McpAccess,
@@ -64,6 +65,10 @@ export function message(error: unknown) {
         return "Check the search text and selected tag.";
       case "question_not_found":
         return "This question is no longer available. Refresh the list.";
+      case "tag_not_found":
+        return "This tag is no longer available. Refresh the list.";
+      case "tag_exists":
+        return "A tag with this name already exists. Choose another name.";
       case "invalid_detail":
         return "Enter up to 2,000 characters of plain text.";
       case "interaction_not_found":
@@ -337,6 +342,25 @@ export function client(
       filtered<QuestionPage>("questions", filters, signal),
     questionTags: (filters: TagFilters, signal: AbortSignal) =>
       filtered<QuestionTagPage>("questions/tags", filters, signal),
+    tag: (id: string, signal: AbortSignal) =>
+      send<TagDetails>(
+        "questions/tags/" + encodeURIComponent(id),
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      ),
+    renameTag: ({ id, revision }: TagDetails, tag: string) =>
+      send<boolean>(
+        "questions/tags/" + encodeURIComponent(id),
+        { tag, revision } satisfies Schema["QuestionTagUpdateRequestDto"],
+        "PUT",
+      ),
+    deleteTag: ({ id, revision }: TagDetails) =>
+      send<boolean>(
+        "questions/tags/" + encodeURIComponent(id) + "?" + new URLSearchParams({ revision }),
+        undefined,
+        "DELETE",
+      ),
     question: (id: string, signal: AbortSignal) =>
       send<Question>(
         "questions/" + encodeURIComponent(id),

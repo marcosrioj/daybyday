@@ -14,27 +14,32 @@ internal sealed class RecordChangesCommandHandler(
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         var now = clock.GetUtcNow();
-        db.Activity.Add(
-            new ActivityEntry
-            {
-                Id = Guid.NewGuid(),
-                Source = command.ViaApi ? "api" : "web",
-                Action = command.Action,
-                Status = "succeeded",
-                Target = command.Target,
-                Detail = "",
-                Outcome = command.Action switch
+        foreach (var batch in command.Targets.Chunk(100))
+        {
+            db.Activity.AddRange(
+                batch.Select(target => new ActivityEntry
                 {
-                    "task_create" => "Google task created.",
-                    "event_create" => "Google event created.",
-                    "mail_send" => "Email sent.",
-                    _ => command.Count == 1 ? "1 field changed." : $"{command.Count} fields changed.",
-                },
-                ChangesJson = command.ChangesJson,
-                StartedUtc = now,
-                FinishedUtc = now,
-            }
-        );
-        await db.SaveChangesAsync(ct);
+                    Id = Guid.NewGuid(),
+                    Source = command.ViaApi ? "api" : "web",
+                    Action = command.Action,
+                    Status = "succeeded",
+                    Target = target,
+                    Detail = "",
+                    Outcome = command.Action switch
+                    {
+                        "task_create" => "Google task created.",
+                        "event_create" => "Google event created.",
+                        "question_create" => "Question created.",
+                        "mail_send" => "Email sent.",
+                        _ => command.Count == 1 ? "1 field changed." : $"{command.Count} fields changed.",
+                    },
+                    ChangesJson = command.ChangesJson,
+                    StartedUtc = now,
+                    FinishedUtc = now,
+                })
+            );
+            await db.SaveChangesAsync(ct);
+            db.ChangeTracker.Clear();
+        }
     }
 }

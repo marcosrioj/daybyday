@@ -1,9 +1,8 @@
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Toaster } from "sonner";
 import { Workspace } from "./app/workspace";
 import { UndoProvider } from "./domains/planning/undo";
-import { PreferencesProvider, usePreferences } from "./providers/preferences";
+import { PreferencesProvider } from "./providers/preferences";
 import { SessionProvider } from "./providers/session";
 import { visit } from "./shared/lib/route";
 import { consumeGoogleResult } from "./platform/google";
@@ -18,14 +17,12 @@ const queries = new QueryClient({
 });
 
 function App() {
-  const { theme } = usePreferences();
   return (
     <QueryClientProvider client={queries}>
       <SessionProvider>
         <UndoProvider>
           <Workspace googleResult={googleResult} />
         </UndoProvider>
-        <Toaster theme={theme} position="bottom-right" closeButton />
       </SessionProvider>
     </QueryClientProvider>
   );

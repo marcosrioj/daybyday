@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Hash, Tags } from "lucide-react";
+import { ChevronRight, Hash, Tags } from "lucide-react";
+import { RouteLink } from "../../shared/ui/route-link";
 import { TagLookup } from "./tag-lookup";
 
 type Selection = { selected: string; select: (tag: string) => void };
@@ -42,10 +43,14 @@ export function TagDirectory({ selected, select }: Selection) {
         {open ? "Hide tags" : "Browse tags"}
       </button>
       <section className="panel tag-directory" aria-label="Browse by tag" id="question-tags">
-        <h2>
-          <Tags aria-hidden />
-          Tags
-        </h2>
+        <div className="between">
+          <h2>
+            <Tags aria-hidden /> Tags
+          </h2>
+          <RouteLink page="tags" path={[]} className="record-link">
+            Manage tags <ChevronRight aria-hidden />
+          </RouteLink>
+        </div>
         <TagLookup
           mode="directory"
           label="Find a tag"

@@ -49,6 +49,8 @@ public sealed class SessionMiddlewareTests
     [InlineData("/api/questions", "POST")]
     [InlineData("/api/questions/11111111-1111-1111-1111-111111111111", "PUT")]
     [InlineData("/api/questions/11111111-1111-1111-1111-111111111111", "DELETE")]
+    [InlineData("/api/questions/tags/11111111-1111-1111-1111-111111111111", "PUT")]
+    [InlineData("/api/questions/tags/11111111-1111-1111-1111-111111111111", "DELETE")]
     [InlineData("/api/mail/messages", "POST")]
     [InlineData("/api/mail/settings", "PUT")]
     [InlineData("/api/mail/watch", "POST")]
@@ -83,6 +85,7 @@ public sealed class SessionMiddlewareTests
     [InlineData("/api/activity")]
     [InlineData("/api/questions")]
     [InlineData("/api/questions/tags")]
+    [InlineData("/api/questions/tags/11111111-1111-1111-1111-111111111111")]
     [InlineData("/api/mcp-access")]
     [InlineData("/api/planning/calendar")]
     [InlineData("/api/mail")]
@@ -207,6 +210,43 @@ public sealed class SessionMiddlewareTests
     [InlineData("/api/questions", "POST", McpScopes.KnowledgeWrite, 200)]
     [InlineData("/api/questions/tags", "GET", McpScopes.KnowledgeRead, 200)]
     [InlineData("/api/questions/tags", "GET", McpScopes.KnowledgeWrite, 403)]
+    [InlineData(
+        "/api/questions/tags/11111111-1111-1111-1111-111111111111",
+        "GET",
+        McpScopes.KnowledgeRead,
+        200
+    )]
+    [InlineData(
+        "/api/questions/tags/11111111-1111-1111-1111-111111111111",
+        "GET",
+        McpScopes.KnowledgeWrite,
+        403
+    )]
+    [InlineData(
+        "/api/questions/tags/11111111-1111-1111-1111-111111111111",
+        "PUT",
+        McpScopes.KnowledgeWrite,
+        200
+    )]
+    [InlineData(
+        "/api/questions/tags/11111111-1111-1111-1111-111111111111",
+        "PUT",
+        McpScopes.KnowledgeRead,
+        403
+    )]
+    [InlineData(
+        "/api/questions/tags/11111111-1111-1111-1111-111111111111",
+        "DELETE",
+        McpScopes.KnowledgeWrite,
+        200
+    )]
+    [InlineData(
+        "/api/questions/tags/11111111-1111-1111-1111-111111111111",
+        "DELETE",
+        McpScopes.KnowledgeRead,
+        403
+    )]
+    [InlineData("/api/questions/tags/other", "GET", McpScopes.KnowledgeRead, 401)]
     [InlineData("/api/questions", "POST", McpScopes.KnowledgeRead, 403)]
     [InlineData("/api/questions", "GET", McpScopes.ActivityRead, 403)]
     [InlineData("/api/questions/11111111-1111-1111-1111-111111111111", "GET", McpScopes.KnowledgeRead, 200)]

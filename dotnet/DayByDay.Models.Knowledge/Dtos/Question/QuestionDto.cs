@@ -8,5 +8,6 @@ public sealed record QuestionDto(
     int Version,
     DateTimeOffset CreatedUtc,
     DateTimeOffset UpdatedUtc,
-    string Source
+    string Source,
+    Guid[]? TagIds = null
 );

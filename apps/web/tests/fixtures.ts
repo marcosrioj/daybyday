@@ -8,8 +8,8 @@ export const lists = [
   { id: "books", title: "Reading" },
 ];
 export async function fixtures(context: BrowserContext, connected = true, configured = true) {
-  const questions = demoQuestions("2026-12-17");
   const activity = demoActivity("2026-12-17");
+  const questions = demoQuestions("2026-12-17", activity.recordChange);
   const items: TaskRecord[] = [];
   const csrf = "unit-test";
   let occurrencesConfigured = false;

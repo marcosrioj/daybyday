@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createDemo } from "../dev/demo";
-import type { Activity } from "../src/shared/types/contracts";
+import type { Activity, QuestionPage, TagDetails } from "../src/shared/types/contracts";
 
 function planner() {
   const demo = createDemo("2026-12-18");
@@ -10,6 +10,97 @@ function planner() {
     (await request("activity?" + query, { headers: { "DayByDay-Target": target } })).json();
   return { request, history };
 }
+
+it("renames and removes one shared tag while preserving questions, tag order and exact history", async () => {
+  const { request, history } = planner();
+  const get = async (path: string) => (await request(path)).json();
+  const [{ id }] = (await get("questions/tags?search=work")).items;
+  const path = "questions/tags/" + id;
+  const linked = async (): Promise<QuestionPage> => get("questions?tagId=" + id);
+  const before = await linked();
+  const item: TagDetails = await get(path);
+  expect(item).toMatchObject({ id, tag: "work", count: 3 });
+  expect(before.items).toHaveLength(3);
+  const update = (tag: string) =>
+    request(path, {
+      method: "PUT",
+      body: JSON.stringify({ tag, revision: item.revision }),
+    });
+  expect((await update(" Planning ")).status).toBe(409);
+  expect((await update("invalid!")).status).toBe(422);
+  expect((await update("Work")).ok).toBe(true);
+  expect(await get(path)).toEqual(item);
+  expect(await history("tag=" + id)).toEqual([]);
+  expect((await update(" Studio ")).ok).toBe(true);
+  const renamed: TagDetails = await get(path);
+  expect(renamed).toMatchObject({ id, tag: "studio", count: 3 });
+  expect(renamed.revision).not.toBe(item.revision);
+  expect((await linked()).items).toHaveLength(3);
+  expect((await get("questions?tag=work&tagId=" + id)).items).toEqual([]);
+  for (const original of before.items) {
+    const next = await get("questions/" + original.id);
+    expect(next.tags).toEqual(original.tags.map((name) => (name === "work" ? "studio" : name)));
+    expect(next.tagIds[next.tags.indexOf("studio")]).toBe(id);
+    expect(next.version).toBe(Number(original.version) + 1);
+    expect(await history("question=" + original.id)).toMatchObject([{ action: "question_update" }]);
+  }
+  const remove = (tag: TagDetails) =>
+    request(path + "?revision=" + tag.revision, { method: "DELETE" });
+  expect((await remove(item)).status).toBe(409);
+  expect((await remove(renamed)).ok).toBe(true);
+  expect((await request(path)).status).toBe(404);
+  expect((await linked()).items).toEqual([]);
+  for (const original of before.items) {
+    expect(await get("questions/" + original.id)).toMatchObject({
+      question: original.question,
+      answer: original.answer,
+      tags: original.tags.filter((name) => name !== "work"),
+      source: "web",
+      version: Number(original.version) + 2,
+    });
+  }
+  const [deleted, edited] = await history("tag=" + id);
+  expect(deleted.action).toBe("tag_delete");
+  expect(edited.action).toBe("tag_update");
+  expect((await get("activity?interactionId=" + edited.id))[0].changes).toEqual([
+    { field: "Tag", before: "work", after: "studio" },
+  ]);
+});
+
+it("keeps notes after question deletion and gives a reused tag a fresh ID", async () => {
+  const { request, history } = planner();
+  const draft = { question: "Where should we meet?", answer: null, tags: ["club"] };
+  const create = async () =>
+    (await request("questions", { method: "POST", body: JSON.stringify(draft) })).json();
+  const id = await create();
+  const target = "question=" + id;
+  const path = "questions/" + id;
+  const tag = async () => (await (await request("questions/tags?search=club")).json()).items[0];
+  const first = await tag();
+  const tagPath = "questions/tags/" + first.id;
+  const { revision } = await (await request(tagPath)).json();
+  const [creation] = await history(target);
+  expect(creation).toMatchObject({ action: "question_create", hasChanges: false });
+  await request("activity", {
+    method: "POST",
+    body: JSON.stringify({ interactionId: creation.id, detail: "Confirm venue." }),
+  });
+  await request(path, {
+    method: "PUT",
+    body: JSON.stringify({ ...draft, version: 1, answer: "Workshop" }),
+  });
+  expect((await request(tagPath + "?revision=" + revision, { method: "DELETE" })).status).toBe(409);
+  expect((await request(path + "?version=2", { method: "DELETE" })).ok).toBe(true);
+  expect((await request(tagPath)).status).toBe(404);
+  expect(await history(target)).toMatchObject([
+    { action: "question_delete" },
+    { action: "question_update" },
+    { action: "activity_append", interactionId: creation.id },
+    creation,
+  ]);
+  await create();
+  expect((await tag()).id).not.toBe(first.id);
+});
 
 it("looks up the exact event, including its notes, before paging activity", async () => {
   const { request, history } = planner();

@@ -7,16 +7,20 @@
 1. Open **Questions → New question**. Write one question, such as “When should I schedule customer calls?”
 2. In **Answer**, describe the preference, its limits and any exceptions. For example, “Prefer weekdays after 10 a.m. Vancouver time. Confirm exceptions with me.” Leave it blank to ask for an answer later.
 3. Type part of a tag in **Tags**. Click a suggestion or highlight it with the arrow keys and press Enter. Existing tags show how many questions use them. Enter a new name with Enter or a comma. Add `meetings` and `work`, then choose **Save question**.
-4. Start typing `#meet` in question search and select `meetings` to filter by tag. From any page, press **Ctrl+K** or **⌘K** and choose a tag to open **Questions** with the same filter. To search within that tag, type `calls #meet` and choose the suggestion. You can also select a tag on a question or in **Tags**. On a narrow screen, use **Browse tags**. Counts cover the full collection. Combine the selected tag with text search or **Unanswered**. Clear the filters to see all questions.
+4. Start typing `#meet` in question search and select `meetings` to filter by tag. From any page, press **Ctrl+K** or **⌘K** and choose a tag to open **Questions** with the same filter. To search within that tag, type `calls #meet` and choose the suggestion. You can also select a tag on a question row or in the tag directory beside the list. On a narrow screen, use **Browse tags**. Counts cover the full collection. Combine the selected tag with text search or **Unanswered**. Clear the filters to see all questions.
 5. Open a question to read the full answer. Edit the entry when circumstances change. Clearing the answer reopens it. Deleting an entry removes its question, answer and tag associations. Other questions using the same tags remain. The local [change history](../frontend/README.md#review-edits-and-deletions) and backups can retain removed values.
 
 Questions and the tag directory have separate [page controls](README.md#browse-long-lists). Changing the number of questions displayed leaves the directory size unchanged.
 
-The date, revision and source help you check the last edit. The source describes the channel used to save the current version, not a verified author. Review automated changes. A client might write an incorrect preference. There is no automatic approval workflow or version history. If someone edits the same question while you work, review the newer version before replacing it.
+The date, revision and source help you check the last edit. The source describes the channel used to save the current version, not a verified author. Review automated changes. A client might write an incorrect preference. The [activity panel](../frontend/README.md#question-and-tag-details) shows recorded changes. It cannot reconstruct or restore every earlier version. If someone edits the same question while you work, review the newer version before replacing it.
 
 ### Share a tag across questions
 
-Add `Work` to one question and `work` to another. Both refer to one shared tag, `work`, with a count of two. Each question keeps its own tag order. Removing or replacing the tag on one question leaves the other unchanged. Removing the last link deletes the unused tag. Adding the same name later creates a new tag. The [database relationship](../architecture/README.md#knowledge-and-decisions) is internal. REST and MCP clients still send tag names.
+Add `Work` to one question and `work` to another. Both refer to one shared tag, `work`, with a count of two. Each question keeps its own tag order. Removing or replacing the tag on one question leaves the other unchanged. Removing the last link deletes the unused tag. Adding the same name later creates a new tag. Question writes still use tag names.
+
+Open **Tags → work** to review the two questions. **Edit tag** changes the name on both while keeping the [same tag ID](../architecture/README.md#knowledge-and-decisions) and order. Choosing a name that already exists will fail. **Delete tag → Confirm deletion** removes both links and the tag. Neither action changes answer text. Both update the revision of each affected question. To remove a tag from a subset, use [Edit tags](../frontend/README.md#review-several-records) in Questions.
+
+Check **Activity** on the tag for these shared changes and notes. Check the question for edits to its own tag list, including removal of the last link. The history of a deleted tag stays separate from any new tag that reuses its name.
 
 ## Give an assistant context
 
@@ -30,14 +34,21 @@ Grant `knowledge:write` only for intentional changes to the reference. The permi
 
 Use `https://localhost:7443` and [trust the local certificate](../operations/README.md#trust-https). The browser makes same-origin requests and sends its CSRF cookie and header on writes. A local program can instead supply `Authorization: Bearer <key>` with the corresponding knowledge scope and no Origin or Cookie. A key with only write permission cannot perform authenticated reads. The local interface itself has no login. Anyone who can reach it locally can read the collection or manage the key. The Docker tunnel exposes only MCP.
 
-| Method and route                       | Inputs                                                       | Success                                                  |
-| -------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------- |
-| `GET /api/questions`                   | Optional `search`, `tag`, `unanswered`, `offset` and `limit` | 200 with `items` and `hasMore`, newest update first      |
-| `GET /api/questions/tags`              | Optional `search`, `offset` and `limit`                      | 200 with an alphabetical page of `tag` and `count` pairs |
-| `GET /api/questions/{id}`              | Question UUID                                                | 200 with the complete current entry                      |
-| `POST /api/questions`                  | `question`, `answer` and `tags`                              | 201 with a UUID                                          |
-| `PUT /api/questions/{id}`              | Complete replacement plus the current `version`              | 200 with `true`                                          |
-| `DELETE /api/questions/{id}?version=1` | Current revision                                             | 200 with `true`                                          |
+| Method and route                             | Inputs                                                                | Success                                                  |
+| -------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------- |
+| `GET /api/questions`                         | Optional `search`, `tag`, `tagId`, `unanswered`, `offset` and `limit` | 200 with `items` and `hasMore`, newest update first      |
+| `GET /api/questions/tags`                    | Optional `search`, `offset` and `limit`                               | 200 with an alphabetical page of `id`, `tag` and `count` |
+| `GET /api/questions/tags/{id}`               | Tag UUID                                                              | 200 with `id`, `tag`, `count` and `revision`             |
+| `PUT /api/questions/tags/{id}`               | New `tag` and current `revision`                                      | 200 with `true`                                          |
+| `DELETE /api/questions/tags/{id}?revision=…` | Current tag revision                                                  | 200 with `true`                                          |
+| `GET /api/questions/{id}`                    | Question UUID                                                         | 200 with the complete current entry                      |
+| `POST /api/questions`                        | `question`, `answer` and `tags`                                       | 201 with a UUID                                          |
+| `PUT /api/questions/{id}`                    | Complete replacement plus the current `version`                       | 200 with `true`                                          |
+| `DELETE /api/questions/{id}?version=1`       | Current revision                                                      | 200 with `true`                                          |
+
+The single-question response includes `tagIds` in the same order as `tags`. The list returns `tagIds: null`. Use `tagId` to page through questions linked to an exact tag even if it gets renamed. Supplying both `tag` and `tagId` requires both filters to match.
+
+Read the tag and review its linked questions before a shared change. For a rename, send `{"tag":"workshops","revision":"<current revision>"}` with the opaque value from the tag read. For deletion, URL-encode that value in the query. HTTP 409 `revision_conflict` requires another review of the tag and its questions. HTTP 409 `tag_exists` means another tag already uses that name. These local writes require the usual browser protection or `knowledge:write`. The MCP tools continue to change tags through individual questions.
 
 A local read with the sample tag uses no credential. It needs a running installation and a trusted local CA. The response may contain private text.
 

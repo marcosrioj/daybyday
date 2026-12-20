@@ -4,16 +4,18 @@ The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production b
 
 | Scenario          | What the browser tests exercise                                                                                                                                                                                                                   |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Local entry       | Opens Today immediately. Disconnected users can reach Questions, Settings, Activity and MCP controls.                                                                                                                                             |
+| Local entry       | Opens Today immediately. Disconnected users can reach Questions, Tags, Settings, Activity and MCP controls.                                                                                                                                       |
 | Google            | Web application client file validation, same-tab connection through a simulated Google page, callback status handling and confirmed disconnection.                                                                                                |
 | MCP               | Local and remote endpoint display, default scopes, confirmation, one-time copy fallback, key rotation and revocation.                                                                                                                             |
 | Backups           | Create, download, choose a file, upload, reject invalid files, paginate and review the restore confirmation. Check keyboard cancellation, the required confirmation text and the safety copy after restoration.                                   |
-| Responsive layout | First use, Today, editor, calendar, Questions, Activity and settings at 360, 768 and 1440 px. The 768 px test uses dark mode. Enlarged text is checked separately at 720 × 450 px.                                                                |
+| Responsive layout | First use, Today, editor, calendar, Questions, Tags, Activity and settings at 360, 768 and 1440 px. The 768 px test uses dark mode. Enlarged text is checked separately at 720 × 450 px.                                                          |
 | Keyboard          | Enter saves a task. Escape dismisses suggestions before closing an editor. Ctrl + K opens workspace search. Choosing a tag opens Questions and keeps the preceding words as a text filter. Mobile navigation and calendar views work by keyboard. |
 | Planning          | Selecting a list, completing and undoing tasks, paginating and filtering records, creating, editing and deleting events, conflicts and disconnected provider handling.                                                                            |
 | Questions         | Tag suggestions and counts in search, browsing and editing, pasted lists, keyboard selection, phone layouts, unavailable suggestions, concurrent MCP changes and opt-in permissions with Google disconnected.                                     |
 | Activity          | Combined filters, changed lines, deletion on a narrow screen, keyboard return, pagination, linked details, preserving a rejected draft and displaying markup as plain text.                                                                       |
 | Appearance        | System, Light and Dark choices. An explicit choice survives reload. System removes the override. The [component tests](../../apps/web/tests/web.test.tsx) check 12 text and background combinations in both themes.                               |
+
+The [question and tag scenarios](../../apps/web/tests/knowledge-records.spec.ts) follow links between records and Activity. They check returning to filtered lists, editing from a row or details, a duplicate name and a phone confirmation that shows the number of questions that will keep their answers.
 
 The [dashboard tests](../../apps/web/tests/outlook.spec.ts) check future tasks across years, completed matches, date and series navigation, agenda copying, locked rows and partial failures. The [editor tests](../../apps/web/tests/planning-editors.spec.ts) cover weekly rules and subtasks. The [admin scenarios](../../apps/web/tests/admin-operations.spec.ts) exercise tag changes and selection resets. [Settings links](../../apps/web/tests/settings-routes.spec.ts) reopen fresh reviews without replaying a write.
 
@@ -79,6 +81,14 @@ The [formatted text checks](../../apps/web/tests/record-details.spec.ts) compare
 
 ![Questions filtered by the work tag on a 360 pixel screen](questions-mobile.png)
 
+![Question details with a formatted answer, tag links and activity for that question](question-details.png)
+
+![Tags with counts and actions to view, edit or delete each tag](tags.png)
+
+![Tag details with linked questions and the shared rename in Activity](tag-details.png)
+
+![Tag deletion review with the number of affected questions on a 320 pixel screen](tag-delete-mobile.png)
+
 ![Activity with a changes badge, action, outcome and time](activity.png)
 
 [Activity comparison tests](../../apps/web/tests/activity-diff.spec.ts) use a rescheduled workshop and a deleted task.
@@ -98,7 +108,7 @@ The [formatted text checks](../../apps/web/tests/record-details.spec.ts) compare
 ## Review a change
 
 1. Run the [frontend checks](README.md#local-verification). Compare the synthetic captures in `apps/web/test-results` with these examples. Keep private records and credentials out of screenshots.
-2. Test keyboard navigation, reduced motion, both themes and 200% browser zoom. Review focus order in **Questions**, **Activity**, **Interaction details** and **Add details**. Check that the confirmation controls are reachable in narrow dialogs.
+2. Test keyboard navigation, reduced motion, both themes and 200% browser zoom. Review focus order in **Questions**, **Tags**, **Activity**, **Interaction details** and **Add details**. Check that the confirmation controls are reachable in narrow dialogs.
 3. Test navigation, field labels and error messages with a screen reader. Try a disconnected account and a blocked clipboard. Automated checks cover only part of accessibility and device behaviour.
 
 The backup tests use [synthetic file transfers and metadata](../../apps/web/tests/backup-fixture.ts). Chromium and Firefox expose the uploaded bytes to the test interceptor. WebKit exposes only the headers for file uploads. All three browsers check the downloaded bytes and the UI response to accepted and rejected files. See the [verification record](../verification.md) for database checks.

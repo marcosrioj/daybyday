@@ -10,7 +10,10 @@ namespace DayByDay.Security.Business.Session.Activity.Service;
 
 internal sealed class ChangeLog(ISender sender, IHttpContextAccessor http) : IChangeLog
 {
-    public async Task Record(string action, string target, params FieldChange[] changes)
+    public Task Record(string action, string target, params FieldChange[] changes) =>
+        RecordMany(action, [target], changes);
+
+    public async Task RecordMany(string action, IEnumerable<string> targets, params FieldChange[] changes)
     {
         using var activity = FeatureTelemetry.Start("Activity.RecordChanges");
         var fields = changes
@@ -18,7 +21,7 @@ internal sealed class ChangeLog(ISender sender, IHttpContextAccessor http) : ICh
             .Select(change => new ActivityField(change.Field, Protect(change.Before), Protect(change.After)))
             .ToArray();
         // A confirmed creation links the new ID without copying its contents into local history.
-        var created = action is "task_create" or "event_create";
+        var created = action is "task_create" or "event_create" or "question_create";
         if (fields.Length == 0 && !created)
         {
             return;
@@ -42,17 +45,7 @@ internal sealed class ChangeLog(ISender sender, IHttpContextAccessor http) : ICh
         try
         {
             await sender.Send(
-                new RecordChangesCommand(
-                    action,
-                    target.Length <= 2048
-                    && !target.Any(char.IsControl)
-                    && !ActivityDetail.ContainsCredential(target)
-                        ? target
-                        : "",
-                    viaApi,
-                    fields.Length,
-                    json
-                ),
+                new RecordChangesCommand(action, targets.Select(SafeTarget), viaApi, fields.Length, json),
                 deadline.Token
             );
         }
@@ -71,6 +64,11 @@ internal sealed class ChangeLog(ISender sender, IHttpContextAccessor http) : ICh
             context.Response.Headers["DayByDay-Activity"] = "unconfirmed";
         }
     }
+
+    private static string SafeTarget(string target) =>
+        target.Length <= 2048 && !target.Any(char.IsControl) && !ActivityDetail.ContainsCredential(target)
+            ? target
+            : "";
 
     private static string? Protect(string? value) =>
         value switch

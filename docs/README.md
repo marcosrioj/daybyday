@@ -4,7 +4,7 @@ Start with the [project overview](../README.md) and [agent instructions](../AGEN
 
 ## Use and operate
 
-- [Questions, answers, tag suggestions and REST API](business/questions.md) and [how assistants use answers](integrations/mcp.md#use-answers-to-make-decisions)
+- [Questions and answers](business/questions.md), [question and tag details, editing and history](frontend/README.md#question-and-tag-details), [managing shared tags](business/questions.md#share-a-tag-across-questions), [local REST API](business/questions.md#use-the-local-rest-api) and [how assistants use answers](integrations/mcp.md#use-answers-to-make-decisions)
 - [Today and upcoming events](frontend/README.md#today-and-upcoming-events), [Next 7 days and scheduled repeats](frontend/README.md#find-a-future-task), [completing one date](frontend/README.md#complete-one-date), [bulk changes](frontend/README.md#review-several-records) and [frontend routes](frontend/README.md#local-routes)
 - [Daily workflow](business/README.md), [selection](business/README.md#browse-long-lists), [page sizes and navigation](frontend/README.md#page-through-results) and [implemented features](implementation-status.md)
 - [Installation and HTTPS](operations/README.md), [updating an existing installation](operations/README.md#daily-operation) and [exports, recreation and rollback](operations/recovery.md)

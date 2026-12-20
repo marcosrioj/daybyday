@@ -96,7 +96,7 @@ describe("local UI demo", () => {
       (await (await demo(request(path + "?tag=Studio&unanswered=true"))).json()).items,
     ).toHaveLength(1);
     expect((await (await demo(request(tagPath))).json()).items).toEqual([
-      { tag: "studio", count: 1 },
+      { id: expect.any(String), tag: "studio", count: 1 },
     ]);
     const update = { ...draft, answer: "Wednesday", version: 1 };
     expect((await demo(request(detail, "PUT", update))).ok).toBe(true);

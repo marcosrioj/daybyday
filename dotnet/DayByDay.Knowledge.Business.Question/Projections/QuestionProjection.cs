@@ -5,7 +5,10 @@ namespace DayByDay.Knowledge.Business.Question.Projections;
 
 internal static class QuestionProjection
 {
-    public static IQueryable<QuestionDto> Project(this IQueryable<QuestionEntry> rows) =>
+    public static IQueryable<QuestionDto> Project(
+        this IQueryable<QuestionEntry> rows,
+        bool includeTagIds = false
+    ) =>
         rows.Select(row => new QuestionDto(
             row.Id,
             row.Question,
@@ -14,6 +17,9 @@ internal static class QuestionProjection
             row.Version,
             row.CreatedUtc,
             row.UpdatedUtc,
-            row.Source
+            row.Source,
+            includeTagIds
+                ? row.QuestionTags.OrderBy(link => link.Position).Select(link => link.TagId).ToArray()
+                : null
         ));
 }

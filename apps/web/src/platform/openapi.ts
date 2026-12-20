@@ -274,6 +274,7 @@ export interface paths {
           unanswered?: boolean;
           offset?: number | string;
           limit?: number | string;
+          tagId?: string;
         };
         header?: never;
         path?: never;
@@ -365,6 +366,99 @@ export interface paths {
     put?: never;
     post?: never;
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/questions/tags/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["QuestionTagDetailDto"];
+            "application/json": components["schemas"]["QuestionTagDetailDto"];
+            "text/json": components["schemas"]["QuestionTagDetailDto"];
+          };
+        };
+      };
+    };
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["QuestionTagUpdateRequestDto"];
+          "text/json": components["schemas"]["QuestionTagUpdateRequestDto"];
+          "application/*+json": components["schemas"]["QuestionTagUpdateRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+      };
+    };
+    post?: never;
+    delete: {
+      parameters: {
+        query: {
+          revision: string;
+        };
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+      };
+    };
     options?: never;
     head?: never;
     patch?: never;
@@ -2075,12 +2169,23 @@ export interface components {
       /** Format: date-time */
       updatedUtc: string;
       source: string;
+      tagIds?: null | string[];
     };
     QuestionPageDto: {
       items: components["schemas"]["QuestionDto"][];
       hasMore: boolean;
     };
+    QuestionTagDetailDto: {
+      /** Format: uuid */
+      id: string;
+      tag: string;
+      /** Format: int32 */
+      count: number | string;
+      revision: string;
+    };
     QuestionTagDto: {
+      /** Format: uuid */
+      id: string;
       tag: string;
       /** Format: int32 */
       count: number | string;
@@ -2088,6 +2193,10 @@ export interface components {
     QuestionTagPageDto: {
       items: components["schemas"]["QuestionTagDto"][];
       hasMore: boolean;
+    };
+    QuestionTagUpdateRequestDto: {
+      tag: string;
+      revision: string;
     };
     QuestionUpdateRequestDto: {
       question: string;

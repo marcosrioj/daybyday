@@ -241,13 +241,6 @@ button.list-row {
   flex-wrap: wrap;
   border-color: transparent;
 }
-.list-table .question-link:enabled:hover strong {
-  color: var(--hover);
-  text-decoration: underline;
-}
-.list-table .question-link {
-  padding: 0;
-}
 .list-table .question-link strong {
   font-size: 0.96rem;
 }
@@ -384,7 +377,10 @@ button.list-row {
     --columns: minmax(0, 2fr) minmax(0, 1fr) repeat(2, minmax(0, 1fr)) 17.5rem;
   }
   .questions-table {
-    --columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+    --columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr) 9rem;
+  }
+  .tags-table {
+    --columns: minmax(0, 2fr) minmax(0, 1fr) 9rem;
   }
   .activity-table {
     --columns: minmax(0, 1.3fr) 5rem minmax(0, 1fr) 8rem minmax(0, 1.8fr);

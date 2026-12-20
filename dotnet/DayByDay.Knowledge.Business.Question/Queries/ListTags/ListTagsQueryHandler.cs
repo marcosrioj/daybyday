@@ -18,17 +18,17 @@ internal sealed class ListTagsQueryHandler(KnowledgeDbContext db)
     internal IQueryable<QuestionTagDto> Build(ListTagsQuery query)
     {
         var search = QuestionRules.Search(query.Search, 48, query.Offset, query.Limit);
-        var tags = db.QuestionTags.AsNoTracking().Select(link => link.Tag.Name);
+        var tags = db.QuestionTags.AsNoTracking().Select(link => new { link.TagId, link.Tag.Name });
         if (search != null)
         {
             var term = search.Normalize().ToLowerInvariant();
-            tags = tags.Where(tag => tag.Contains(term));
+            tags = tags.Where(tag => tag.Name.Contains(term));
         }
 
-        return tags.GroupBy(tag => tag)
-            .OrderBy(group => group.Key)
+        return tags.GroupBy(tag => new { tag.TagId, tag.Name })
+            .OrderBy(group => group.Key.Name)
             .Skip(query.Offset)
             .Take(query.Limit + 1)
-            .Select(group => new QuestionTagDto(group.Key, group.Count()));
+            .Select(group => new QuestionTagDto(group.Key.TagId, group.Key.Name, group.Count()));
     }
 }

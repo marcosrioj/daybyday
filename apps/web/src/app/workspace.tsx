@@ -10,7 +10,8 @@ import {
 import { useIsFetching } from "@tanstack/react-query";
 import { ArrowRight, CalendarDays } from "lucide-react";
 import { Temporal } from "@js-temporal/polyfill";
-import { useLocale } from "../providers/preferences";
+import { Toaster } from "sonner";
+import { useLocale, usePreferences } from "../providers/preferences";
 import type { Page } from "../shared/constants/app";
 import type { GoogleResult } from "../platform/google";
 import type { Entry } from "../shared/types/contracts";
@@ -18,6 +19,8 @@ import { Dialog } from "../shared/ui/controls";
 import { ThemePicker } from "../shared/ui/theme-picker";
 import { PageHeader } from "../shared/layout/page-layouts";
 
+import { TagFilter } from "../domains/questions/tag-filter";
+import { knowledgeRoute, legacyQuestion } from "../domains/questions/knowledge-route";
 import { RecordTrail } from "../domains/planning/record-trail";
 import { recordDestination, recordRoute } from "../domains/planning/record-route";
 import { editorPath, planningRoute } from "../domains/planning/planning-route";
@@ -70,6 +73,9 @@ const Questions = lazy(() =>
   import("../domains/questions/questions").then((mod) => ({ default: mod.QuestionsPage })),
 );
 
+const Tags = lazy(() => import("../domains/questions/tag-list"));
+const KnowledgeDetails = lazy(() => import("../domains/questions/knowledge-details"));
+
 const Activity = lazy(() =>
   import("../domains/activity/activity").then((mod) => ({ default: mod.ActivityPage })),
 );
@@ -94,11 +100,16 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
     }
   }
   const { zone, date } = useLocale();
+  const { theme } = usePreferences();
   const { page, path, navigate } = useRoute();
   const { base, editor } = planningRoute(page, path);
-  const record = recordRoute(page, path);
+  const planningRecord = recordRoute(page, path);
+  const knowledge = knowledgeRoute(page, path);
+  const record = planningRecord ?? knowledge;
   // Accept saved links from the previous editor without opening a second view.
   useLayoutEffect(() => {
+    const legacy = page === "questions" && legacyQuestion(path);
+    if (legacy) visit(page, legacy, true);
     if (editor?.action !== "edit" || !editor.id || !editor.group) return;
     const ref =
       editor.kind === "task"
@@ -106,12 +117,10 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
         : { kind: "event" as const, id: editor.id };
     const destination = recordDestination(page, base, ref);
     visit(destination.page, [...destination.path, "edit"], true);
-  }, [base, editor, page]);
+  }, [base, editor, page, path]);
   const editing = record?.tail[0] === "edit";
   const detailTitle = record
-    ? record.ref.kind === "task"
-      ? "Task details"
-      : "Event details"
+    ? record.ref.kind[0].toUpperCase() + record.ref.kind.slice(1) + " details"
     : screens[page].title;
   const heading = editing ? "Edit " + record.ref.kind : detailTitle;
   const returnPoint = useRef<{ link: HTMLElement; area: number; document: number } | null>(null);
@@ -263,13 +272,9 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
       case "calendar":
         return <CalendarView {...planning} />;
       case "questions":
-        return (
-          <Questions
-            key={questionFilter.revision}
-            tag={questionFilter.tag}
-            search={questionFilter.search}
-          />
-        );
+        return <Questions search={questionFilter.search} />;
+      case "tags":
+        return <Tags />;
       case "activity":
         return <Activity />;
       case "settings":
@@ -350,6 +355,7 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
                   page={page}
                   title={screens[page].title}
                   base={record.base}
+                  parent={knowledge?.parent}
                   details={editing ? { label: detailTitle, path: record.root } : undefined}
                   today={today}
                 />
@@ -357,7 +363,9 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
             }
             detail={
               editing
-                ? "Save to Google or cancel to return to the previous view. Changes to a recurring event apply only to the selected date."
+                ? knowledge
+                  ? "Save changes or cancel to return to the previous view."
+                  : "Save to Google or cancel to return to the previous view. Changes to a recurring event apply only to the selected date."
                 : record
                   ? "Review this " +
                     record.ref.kind +
@@ -367,32 +375,44 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
           >
             <ToolbarActions {...tools} />
           </PageHeader>
-          <div className="workspace-content">
-            <PreservedView mode={record ? "hidden" : "visible"}>
-              {page === "settings" && (
-                <div className="appearance">
-                  <ThemePicker />
-                </div>
-              )}
-              {page === "today" && (
-                <div className="day-toolbar">
-                  <p>
-                    <CalendarDays aria-hidden /> <time dateTime={today}>{date(today, true)}</time>{" "}
-                    <span>{zone}</span>
-                  </p>
-                  <div className="actions">
-                    <TodayActions {...planning} />
+          <TagFilter
+            key={page === "questions" ? questionFilter.revision : "other"}
+            initial={page === "questions" ? questionFilter.tag : ""}
+          >
+            <div className="workspace-content">
+              <PreservedView mode={record ? "hidden" : "visible"}>
+                {page === "settings" && (
+                  <div className="appearance">
+                    <ThemePicker />
                   </div>
-                </div>
+                )}
+                {page === "today" && (
+                  <div className="day-toolbar">
+                    <p>
+                      <CalendarDays aria-hidden /> <time dateTime={today}>{date(today, true)}</time>{" "}
+                      <span>{zone}</span>
+                    </p>
+                    <div className="actions">
+                      <TodayActions {...planning} />
+                    </div>
+                  </div>
+                )}
+                <Suspense fallback={<p role="status">Loading…</p>}>{content()}</Suspense>
+              </PreservedView>
+              {record && (
+                <Suspense fallback={<p role="status">Loading details…</p>}>
+                  {planningRecord && (
+                    <RecordDetails
+                      key={planningRecord.target}
+                      route={planningRecord}
+                      {...planning}
+                    />
+                  )}
+                  {knowledge && <KnowledgeDetails key={knowledge.target} route={knowledge} />}
+                </Suspense>
               )}
-              <Suspense fallback={<p role="status">Loading…</p>}>{content()}</Suspense>
-            </PreservedView>
-            {record && (
-              <Suspense fallback={<p role="status">Loading details…</p>}>
-                <RecordDetails key={record.target} route={record} {...planning} />
-              </Suspense>
-            )}
-          </div>
+            </div>
+          </TagFilter>
         </main>
         {modal === "alerts" && (
           <Dialog title="Notifications" close={closeModal}>
@@ -427,12 +447,15 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
               planning={display}
               close={closeModal}
               showQuestions={(tag, search) => {
+                if (!canLeaveDraft()) return;
                 setQuestionFilter({
                   tag,
                   search: search.slice(0, 100),
                   revision: questionFilter.revision + 1,
                 });
-                go("questions");
+                setFeedback(null);
+                focusOnNavigation.current = true;
+                visit("questions", [], true);
               }}
             />
           </Suspense>
@@ -448,6 +471,8 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
           </Suspense>
         )}
       </div>
+      {/* Keep the previous save notice clear of the editor's sticky actions. */}
+      <Toaster theme={theme} position={editing ? "top-right" : "bottom-right"} closeButton />
     </OriginalTasks>
   );
 }

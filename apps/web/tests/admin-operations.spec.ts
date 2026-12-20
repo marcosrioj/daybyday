@@ -47,23 +47,28 @@ test("question routes restore the current record without exposing drafts or repl
 }) => {
   await fixtures(context);
   await page.goto("/#/questions");
-  await page.getByRole("button", { name: /How should I group/ }).click();
+  await page.getByRole("link", { name: /^How should I group/ }).click();
   await expect(page).toHaveURL(/#\/questions\/view\/[\w-]+$/);
   const view = page.url();
-  await page.getByRole("button", { name: "Edit question" }).click();
-  await expect(page).toHaveURL(view.replace("/view/", "/edit/"));
+  await page.getByRole("link", { name: "Edit question" }).click();
+  await expect(page).toHaveURL(view + "/edit");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edit question");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByLabel("Answer (optional)").fill("Draft stays private");
   expect(page.url()).not.toContain("Draft");
   await page.goBack();
-  await expect(page.getByRole("dialog", { name: "Question and answer" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Question details");
   await page.goForward();
+  await expect(page.getByLabel("Answer (optional)")).toHaveValue(/Group stops/);
+  await page.goto(view.replace("/view/", "/edit/"));
+  await expect(page).toHaveURL(view + "/edit");
   await expect(page.getByLabel("Answer (optional)")).toHaveValue(/Group stops/);
   await page.goto(view.replace("/view/", "/delete/"));
   await page.reload();
-  await expect(page.getByRole("dialog", { name: "Delete question?" })).toContainText(
+  await expect(page.getByRole("dialog", { name: "Delete question" })).toContainText(
     "How should I group",
   );
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
   await expect(page).toHaveURL(view);
   await page.goto("/#/questions/bulk/tags");
   await page.reload();

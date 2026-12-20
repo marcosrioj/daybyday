@@ -9,6 +9,51 @@ const session = {
   csrf: "unit-test",
 };
 describe("API contracts", () => {
+  it("reads linked questions by tag ID and writes only the reviewed tag revision", async () => {
+    const item = { id: "tag-42", tag: "studio", count: 2, revision: "r/+&=" };
+    const path = "/api/questions/tags/" + item.id;
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(item))
+      .mockResolvedValueOnce(Response.json({ items: [], hasMore: false }))
+      .mockResolvedValueOnce(Response.json(true))
+      .mockResolvedValueOnce(Response.json(true));
+    vi.stubGlobal("fetch", fetch);
+    const api = client(session, () => {});
+    const signal = new AbortController().signal;
+    const headers = { "Content-Type": "application/json", "X-CSRF": session.csrf };
+    await expect(api.tag(item.id, signal)).resolves.toEqual(item);
+    await api.questions({ tagId: item.id, offset: 0, limit: 5 }, signal);
+    await expect(api.renameTag(item, "art")).resolves.toBe(true);
+    await expect(api.deleteTag(item)).resolves.toBe(true);
+    expect(fetch).toHaveBeenNthCalledWith(1, path, expect.objectContaining({ method: "GET" }));
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      "/api/questions?tagId=tag-42&offset=0&limit=5",
+      expect.objectContaining({ method: "GET" }),
+    );
+    expect(fetch).toHaveBeenNthCalledWith(
+      3,
+      path,
+      expect.objectContaining({
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ tag: "art", revision: item.revision }),
+      }),
+    );
+    expect(fetch).toHaveBeenNthCalledWith(
+      4,
+      path + "?revision=r%2F%2B%26%3D",
+      expect.objectContaining({
+        method: "DELETE",
+        headers,
+        body: undefined,
+      }),
+    );
+    expect(message(new ApiFailure(409, "tag_exists"))).toContain("already exists");
+    expect(message(new ApiFailure(404, "tag_not_found"))).toContain("no longer available");
+  });
+
   it("keeps a successful receipt when activity could not be confirmed", async () => {
     const warn = vi.fn();
     const response = Response.json("ok", { headers: { "DayByDay-Activity": "unconfirmed" } });

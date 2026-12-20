@@ -112,7 +112,7 @@ export function createDemo(today: string) {
   }
   const activity = demoActivity(today, true);
   const calendar = demoCalendar(today, activity.record);
-  const questions = demoQuestions(today);
+  const questions = demoQuestions(today, activity.recordChange);
   const session: Session = {
     connected: true,
     configured: true,

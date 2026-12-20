@@ -85,3 +85,19 @@ export function useReviewRoute<T>(name: string) {
   }
   return [reviewing ? pending : undefined, setReview] as const;
 }
+
+export function useCloseEditor(route: { root: string[]; base: string[]; tail: string[] }) {
+  const { hash, page, returnTo } = useRoute();
+  return function closeEditor() {
+    // A direct edit and an edit reached via details have different return paths.
+    // Only skip a confirmation entry when both links are ours and still match.
+    if (hash !== location.hash) return;
+    const state = history.state;
+    const confirming =
+      route.tail[1] === "delete" && state?.parent === routeHash(page, [...route.root, "edit"]);
+    const parent = confirming ? state.grandparent : state?.parent;
+    const destination = parent === routeHash(page, route.root) ? route.root : route.base;
+    if (confirming && parent === routeHash(page, destination)) history.go(-2);
+    else returnTo(destination, true);
+  };
+}

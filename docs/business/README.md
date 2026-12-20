@@ -24,7 +24,7 @@ For example, choose 10 rows in **Tasks** and move to page 2 to see matches 11–
 
 ## Save decision guidance
 
-Under **Questions** record one preference per entry, such as a scheduling constraint. Add tags to connect related answers. You can filter open questions separately. With `knowledge:read`, assistants can check relevant answers before planning. Use [the decision workflow](../integrations/mcp.md#use-answers-to-make-decisions) to distinguish saved preferences from current authorization.
+Under **Questions** record one preference per entry, such as a scheduling constraint. Add tags to connect related answers. You can filter open questions separately. Open [Tags](../frontend/README.md#question-and-tag-details) to see which questions share a tag, review activity or change the name across all of them. With `knowledge:read`, assistants can check relevant answers before planning. Use [the decision workflow](../integrations/mcp.md#use-answers-to-make-decisions) to distinguish saved preferences from current authorization.
 
 ## Review changes from an assistant
 

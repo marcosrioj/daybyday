@@ -107,6 +107,11 @@ for (const width of [360, 768, 1440]) {
       await expect(page.getByText("Updated via API", { exact: true })).toHaveCount(0);
       await shot("questions-work");
     }
+    await go("Tags");
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole("link", { name: "work", exact: true })).toBeVisible();
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await shot("tags");
     await go("Settings");
     await page.getByRole("button", { name: "MCP access" }).click();
     await expect(page.getByText("No active key")).toBeVisible();
@@ -579,9 +584,14 @@ test("questions, answers and tags work with Google disconnected", async ({ page,
   await fixtures(context, false, false);
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  const input = (name: string) => page.getByLabel(name, { exact: true });
+  const input = (name: string) => page.locator("main").getByLabel(name, { exact: true });
   await button("Questions").click();
   const title = "Which days are good for a workshop?";
+  const question = page.getByRole("link", { name: title, exact: true });
+  const details = page.getByRole("article");
+  const back = page
+    .getByRole("navigation", { name: "Breadcrumb" })
+    .getByRole("link", { name: "Questions" });
   const answer = "Allow <b>Tuesday</b> afternoons only. Rooms: https://example.invalid/rooms.";
   await button("New question").press("Enter");
   await expect(input("Question")).toBeFocused();
@@ -595,7 +605,7 @@ test("questions, answers and tags work with Google disconnected", async ({ page,
   await expect(button("Remove tag studio")).toHaveCount(1);
   await input("Tags").fill("Work");
   await button("Save question").click();
-  await expect(button(title)).toBeVisible();
+  await expect(question).toBeVisible();
   const directory = page.getByRole("region", { name: "Browse by tag" });
   await expect(directory.getByRole("option", { name: /^work\s*4$/ })).toBeVisible();
   await input("Find a tag").fill("STUD");
@@ -604,11 +614,13 @@ test("questions, answers and tags work with Google disconnected", async ({ page,
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await button("Unanswered").click();
   await expect(page.locator(".question-list li")).toHaveCount(1);
-  await button(title).press("Enter");
-  await button("Add answer").click();
+  await question.press("Enter");
+  await page.getByRole("link", { name: "Add answer" }).click();
   await expect(input("Answer (optional)")).toBeFocused();
   await input("Answer (optional)").fill(answer);
   await button("Save changes").click();
+  await expect(details).toContainText(answer);
+  await back.click();
   await expect(page.getByText("No matching questions")).toBeVisible();
   await button("Clear filters").click();
   await input("Search questions and answers").fill("Tuesday");
@@ -616,22 +628,25 @@ test("questions, answers and tags work with Google disconnected", async ({ page,
   await expect(page.getByText(answer, { exact: true })).toBeVisible();
   await button("Filter by studio").click();
   await expect(button("Remove filter studio")).toBeVisible();
-  await button(title).press("Enter");
-  await expect(page.getByRole("dialog").getByText(answer, { exact: true })).toBeVisible();
-  const rooms = page
-    .getByRole("dialog")
-    .getByRole("link", { name: "https://example.invalid/rooms" });
+  await expect(question.locator("a")).toHaveCount(0);
+  await question.press("Enter");
+  await expect(details.getByText(answer, { exact: true })).toBeVisible();
+  const rooms = details.getByRole("link", { name: "https://example.invalid/rooms" });
   await expect(rooms).toHaveAttribute("href", "https://example.invalid/rooms");
-  await expect(page.locator(".question-list a")).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(button(title)).toBeFocused();
-  await button(title).click();
-  await button("Delete").click();
-  await button("Cancel").click();
-  await expect(page.getByRole("dialog")).toContainText(answer);
-  await button("Delete").click();
+  await back.click();
+  await expect(question).toBeFocused();
+  await expect(input("Search questions and answers")).toHaveValue("Tuesday");
+  await expect(button("Remove filter studio")).toBeVisible();
+  await question.click();
   await button("Delete question").click();
-  await expect(button(title)).toHaveCount(0);
+  await button("Cancel").click();
+  await expect(details).toContainText(answer);
+  await button("Delete question").click();
+  await button("Confirm deletion").click();
+  await expect(details).toContainText("Question unavailable");
+  await expect(page.getByRole("region", { name: "Activity" })).toContainText("Delete question");
+  await back.click();
+  await expect(question).toHaveCount(0);
   await expect(directory.getByText("No tags found.")).toBeVisible();
   expect(
     await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)),
@@ -665,19 +680,20 @@ test("only the full answer renders Markdown and it never loads embedded images",
   await dialog.getByLabel("Question", { exact: true }).fill(title);
   await dialog.getByLabel("Answer (optional)").fill(answer);
   await dialog.getByRole("button", { name: "Save question" }).click();
-  const preview = page.getByRole("button", { name: title, exact: true });
+  const preview = page.getByRole("link", { name: title, exact: true });
   await expect(preview).toContainText(answer);
   await expect(preview.locator("a, img, ol")).toHaveCount(0);
   await preview.click();
-  await expect(dialog.getByRole("heading", { name: "Check the source" })).toBeVisible();
-  await expect(dialog.locator("ol").getByRole("listitem")).toHaveCount(2);
-  await expect(dialog.locator("img")).toHaveCount(0);
-  await expect(dialog.getByRole("link", { name: /Unsafe|Disguised/ })).toHaveCount(0);
+  const details = page.getByRole("article");
+  await expect(details.getByRole("heading", { name: "Check the source" })).toBeVisible();
+  await expect(details.locator("ol").getByRole("listitem")).toHaveCount(2);
+  await expect(details.locator("img")).toHaveCount(0);
+  await expect(details.getByRole("link", { name: /Unsafe|Disguised/ })).toHaveCount(0);
   await expect(
-    dialog.locator('a[href^="javascript:"], a[href*="@images.example.invalid"]'),
+    details.locator('a[href^="javascript:"], a[href*="@images.example.invalid"]'),
   ).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Edit question" }).click();
-  await expect(dialog.getByLabel("Answer (optional)")).toHaveValue(answer);
+  await details.getByRole("link", { name: "Edit question" }).click();
+  await expect(page.getByLabel("Answer (optional)")).toHaveValue(answer);
   expect(requests).toHaveLength(0);
 });
 
@@ -743,10 +759,9 @@ test("tag suggestions support creation, reuse, filtering and keyboard navigation
   await expect(button("Remove tag studio")).toBeVisible();
   await expect(button("Remove tag meetings")).toBeVisible();
   await button("Save question").click();
-  await button(title).click();
-  await button("Add answer").click();
+  await page.getByRole("link", { name: "Add answer · " + title }).click();
   await tags.fill("focus");
-  await dialog.getByRole("option", { name: /^focus/ }).click();
+  await page.getByRole("option", { name: /^focus/ }).click();
   await button("Save changes").click();
   await expect(
     page
@@ -790,7 +805,7 @@ test("question editor keeps the draft while a concurrent MCP change is reviewed"
 }) => {
   await fixtures(context, false);
   const sample = {
-    id: "local",
+    id: "00000000-0000-4000-8000-000000000101",
     source: "web",
     question: "How do I plan my day?",
     answer: "Review tasks.",
@@ -804,7 +819,7 @@ test("question editor keeps the draft while a concurrent MCP change is reviewed"
   await page.route("**/api/questions?*", (route) =>
     route.fulfill({ json: { items: [sample], hasMore: false } }),
   );
-  await page.route("**/api/questions/local", (route) => {
+  await page.route("**/api/questions/" + sample.id, (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: sample });
     expect(route.request().postDataJSON()).toEqual({
       question: sample.question,
@@ -822,20 +837,19 @@ test("question editor keeps the draft while a concurrent MCP change is reviewed"
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await page.goto("/");
   await button("Questions").click();
-  await button(sample.question).click();
-  await button("Edit question").click();
+  await page.getByRole("link", { name: sample.question, exact: true }).click();
+  await page.getByRole("link", { name: "Edit question" }).click();
   const editor = page.getByRole("textbox", { name: "Answer (optional)" });
   await editor.fill(draft);
   await button("Save changes").click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText(current)).toBeVisible();
-  await expect(dialog.getByText("Updated via MCP")).toBeVisible();
+  await expect(page.getByRole("article").getByText(current)).toBeVisible();
+  await expect(page.getByRole("article").getByText("Updated via MCP")).toBeVisible();
   await expect(editor).toHaveValue(draft);
   await expect(button("Save changes")).toBeDisabled();
   await button("Keep my draft for this version").click();
   await button("Save changes").click();
-  await expect(dialog).toHaveCount(0);
-  await expect(button(sample.question)).toContainText(draft);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Question details");
+  await expect(page.getByRole("article")).toContainText(draft);
   expect(sample.version).toBe(3);
 });
 

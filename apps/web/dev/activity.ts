@@ -6,9 +6,16 @@ import type {
 } from "../src/shared/types/contracts";
 
 type RecordItem = TaskRecord | CalendarRecord;
+type Fields = Record<string, string | null>;
+
+const creationOutcomes: Record<string, string> = {
+  task_create: "Google task created.",
+  event_create: "Google event created.",
+  question_create: "Question created.",
+};
 
 // Mirror only the fields the demo can display. Never log etags or an entire request.
-function fields(item?: RecordItem): Record<string, string | null> {
+function fields(item?: RecordItem): Fields {
   if (!item) return {};
   const common = {
     Title: item.title || null,
@@ -155,12 +162,14 @@ export function demoActivity(today: string, withPlanner = false) {
     if (!item) return;
     const target =
       "listId" in item ? `list=${item.listId} task=${item.id}` : `primary event=${item.id}`;
-    const old = fields(previous);
-    const current = fields(next);
+    recordChange(action, target, fields(previous), fields(next));
+  }
+
+  function recordChange(action: string, target: string, old: Fields = {}, current: Fields = {}) {
     const changes = Object.keys(old)
       .map((field) => ({ field, before: old[field] ?? null, after: current[field] ?? null }))
       .filter(({ before, after }) => before !== after);
-    if (previous && !changes.length) return;
+    if (!changes.length && !creationOutcomes[action]) return;
     const stamp = new Date().toISOString();
     entries.unshift({
       id: crypto.randomUUID(),
@@ -170,13 +179,9 @@ export function demoActivity(today: string, withPlanner = false) {
       target,
       detail: "",
       status: "succeeded",
-      outcome: !previous
-        ? "listId" in item
-          ? "Google task created."
-          : "Google event created."
-        : changes.length === 1
-          ? "1 field changed."
-          : changes.length + " fields changed.",
+      outcome:
+        creationOutcomes[action] ??
+        (changes.length === 1 ? "1 field changed." : changes.length + " fields changed."),
       hasChanges: changes.length > 0,
       changes: changes.length ? changes : null,
       startedUtc: stamp,
@@ -230,5 +235,5 @@ export function demoActivity(today: string, withPlanner = false) {
     const page = filtered.slice(offset, offset + limit);
     return Response.json(root ? page : page.map((entry) => ({ ...entry, changes: null })));
   }
-  return Object.assign(handle, { record });
+  return Object.assign(handle, { record, recordChange });
 }

@@ -124,6 +124,18 @@ public sealed class QuestionPersistenceTests
         Assert.DoesNotContain("answer", sql);
     }
 
+    [Fact]
+    public void LinkedQuestionsUseTheExactTagIdBeforePaging()
+    {
+        using var db = OfflineDatabase();
+        var query = new ListQuestionsQuery(null, null, false, 10, 5, Guid.NewGuid());
+        var sql = new ListQuestionsQueryHandler(db).Build(query).ToQueryString();
+        Assert.Contains("EXISTS", sql);
+        Assert.Contains("tag_id", sql);
+        Assert.Contains("LIMIT", sql);
+        Assert.Contains("OFFSET", sql);
+    }
+
     [Theory]
     [InlineData(-1, 50)]
     [InlineData(0, 0)]

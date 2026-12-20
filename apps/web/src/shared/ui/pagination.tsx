@@ -12,6 +12,8 @@ const defaults = {
   search: 25,
   questions: 25,
   tags: 10,
+  tagList: 25,
+  linkedQuestions: 5,
   activity: 25,
   history: 25,
   record: 5,

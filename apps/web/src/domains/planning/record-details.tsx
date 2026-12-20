@@ -1,23 +1,22 @@
 import { Activity as PreservedView, Fragment, useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, ChevronRight, History, ListChecks, RefreshCw, Repeat2 } from "lucide-react";
+import { CalendarDays, ChevronRight, ListChecks, RefreshCw, Repeat2 } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useSession } from "../../providers/session";
 import { ApiFailure, message } from "../../platform/api";
-import { routeHash, useRoute } from "../../shared/lib/route";
+import { useCloseEditor, useRoute } from "../../shared/lib/route";
 import { dayOf, when, shift } from "../../shared/lib/time";
 import type { Entry, Item, CalendarEvent } from "../../shared/types/contracts";
 import { Skeleton } from "../../shared/ui/controls";
 import { RouteLink } from "../../shared/ui/route-link";
 import { FormattedText } from "../../shared/ui/formatted-text";
-import { RecordActivity } from "../activity/activity";
+import { ActivityJump, RecordActivity } from "../activity/activity";
 import { isOverdue } from "./items";
 import { Editor } from "./editor";
 import { ProviderLink } from "./editor-controls";
 import { useTasks } from "./google-tasks";
 import { useTaskRepeat } from "./task-schedules";
 import { RecordActions } from "./record-actions";
-import { ActionIcon } from "../../shared/ui/action-icon";
 import { recordDestination, type RecordRoute } from "./record-route";
 import type { PlanningProps } from "./rows";
 
@@ -289,18 +288,7 @@ function RecordBody({
         </div>
       </div>
       <RecordActions item={item} today={today} details fetching={fetching} direct={direct}>
-        <ActionIcon
-          label="Activity"
-          hint="Jump to activity for this item"
-          className="history-jump"
-          onClick={() => {
-            const panel = document.querySelector<HTMLElement>(".record-history");
-            panel?.focus({ preventScroll: true });
-            panel?.scrollIntoView({ block: "start" });
-          }}
-        >
-          <History aria-hidden />
-        </ActionIcon>
+        <ActivityJump />
       </RecordActions>
       {task ? <TaskFacts item={item} items={items} /> : <EventFacts item={item} />}
       {task && !direct && <Repeat item={item} items={items} />}
@@ -333,23 +321,12 @@ function RecordEditor({
 
 export default function RecordDetails(props: Props) {
   const { route, connect, items, today, lists, open } = props;
-  const { hash, page, navigate, returnTo } = useRoute();
+  const { navigate } = useRoute();
+  const closeEditor = useCloseEditor(route);
   const { item, disconnected, pending, fetching, error, retry, direct } = useRecord(props);
   const kind = route.ref.kind;
   const editing = route.tail[0] === "edit";
   const directTask = direct && item?.kind === "task" ? item : null;
-  function closeEditor() {
-    // A direct edit and an edit reached via details have different return paths.
-    // Only skip a confirmation entry when both links are ours and still match.
-    if (hash !== location.hash) return;
-    const state = history.state;
-    const confirming =
-      route.tail[1] === "delete" && state?.parent === routeHash(page, [...route.root, "edit"]);
-    const parent = confirming ? state.grandparent : state?.parent;
-    const destination = parent === routeHash(page, route.root) ? route.root : route.base;
-    if (confirming && parent === routeHash(page, destination)) history.go(-2);
-    else returnTo(destination, true);
-  }
   return (
     <>
       <PreservedView mode={editing ? "hidden" : "visible"}>

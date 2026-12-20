@@ -1,4 +1,5 @@
-import type { Question, QuestionDraft } from "../src/shared/types/contracts";
+import type { Question, QuestionDraft, TagDetails } from "../src/shared/types/contracts";
+import type { demoActivity } from "./activity";
 
 function page<T>(items: T[], query: URLSearchParams) {
   const offset = Number(query.get("offset") || 0);
@@ -6,13 +7,68 @@ function page<T>(items: T[], query: URLSearchParams) {
   return Response.json({ items: items.slice(offset, end), hasMore: end < items.length });
 }
 
-export function demoQuestions(today: string) {
+function failure(status: number, errorCode: string) {
+  return Response.json({ errorCode }, { status });
+}
+
+function normalize(tag: unknown) {
+  return typeof tag === "string" ? tag.trim().normalize().toLowerCase() : "";
+}
+
+function valid(tag: string) {
+  return tag.length <= 48 && /^[\p{L}\p{Nd} ._-]+$/u.test(tag);
+}
+
+function fields(row: QuestionDraft) {
+  return { Question: row.question, Answer: row.answer, Tags: row.tags.join(", ") || null };
+}
+
+export function demoQuestions(
+  today: string,
+  record: ReturnType<typeof demoActivity>["recordChange"],
+) {
   const rows: Question[] = [];
+  const directory = new Map<string, TagDetails>();
+  // Only the sample records should reopen at the same addresses after a demo reload.
+  let sample = 0;
+  let newId = () => "00000001-0000-4000-8000-" + String(++sample).padStart(12, "0");
+
+  // A linked question edit changes the reviewed revision even when its tags stay the same.
+  function sync(previous: string[], next: string[]) {
+    for (const tag of new Set([...previous, ...next])) {
+      const existing = directory.get(tag);
+      const count =
+        Number(existing?.count ?? 0) + Number(next.includes(tag)) - Number(previous.includes(tag));
+      if (count === 0) directory.delete(tag);
+      else
+        directory.set(tag, {
+          id: existing?.id ?? newId(),
+          tag,
+          count,
+          revision: crypto.randomUUID(),
+        });
+    }
+  }
+
   function add(draft: QuestionDraft, source: string, at: string) {
-    const id = crypto.randomUUID();
+    const id = newId();
     rows.unshift({ ...draft, id, version: 1, source, createdUtc: at, updatedUtc: at });
+    sync([], draft.tags);
     return id;
   }
+  function replace(item: Question, draft?: QuestionDraft, updatedUtc = new Date().toISOString()) {
+    rows.splice(rows.indexOf(item), 1);
+    if (draft)
+      rows.unshift({
+        ...item,
+        ...draft,
+        source: "web",
+        version: Number(item.version) + 1,
+        updatedUtc,
+      });
+    sync(item.tags, draft?.tags ?? []);
+  }
+
   add(
     {
       question: "How should I group errands?",
@@ -47,50 +103,98 @@ export function demoQuestions(today: string) {
     "web",
     today + "T17:00:00Z",
   );
+  newId = () => crypto.randomUUID();
+
+  function changeTag(item: TagDetails, name: string | null) {
+    if (name === item.tag) return Response.json(true);
+    if (name !== null && !valid(name)) return failure(422, "invalid_tags");
+    if (name !== null && directory.has(name)) return failure(409, "tag_exists");
+    const before = { Tag: item.tag };
+    const after = { Tag: name };
+    const linked = rows.filter((row) => row.tags.includes(item.tag));
+    const updatedUtc = new Date().toISOString();
+    if (name !== null) directory.set(name, { ...item, tag: name, count: 0 });
+    record(name === null ? "tag_delete" : "tag_update", "tag=" + item.id, before, after);
+    for (const row of linked.reverse()) {
+      const tags =
+        name === null
+          ? row.tags.filter((tag) => tag !== item.tag)
+          : row.tags.map((tag) => (tag === item.tag ? name : tag));
+      replace(row, { ...row, tags }, updatedUtc);
+      record("question_update", "question=" + row.id, before, after);
+    }
+    return Response.json(true);
+  }
+
   return async (request: Request) => {
     const { pathname, searchParams: q } = new URL(request.url);
+    const { method } = request;
+    const body = method === "PUT" || method === "POST" ? await request.json() : null;
     const search = q.get("search")?.toLowerCase() ?? "";
+    const id = pathname.split("/").at(-1);
     if (pathname === "/api/questions/tags") {
-      const counts = new Map<string, number>();
-      for (const { tags } of rows)
-        for (const tag of tags)
-          if (tag.includes(search)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      if (method !== "GET") return failure(405, "method_not_allowed");
       return page(
-        [...counts].sort(([a], [b]) => a.localeCompare(b)).map(([tag, count]) => ({ tag, count })),
+        [...directory.values()]
+          .filter(({ tag }) => tag.includes(search))
+          .sort((a, b) => a.tag.localeCompare(b.tag))
+          .map(({ id, tag, count }) => ({ id, tag, count })),
         q,
       );
     }
-    if (request.method === "POST")
-      return Response.json(add(await request.json(), "web", new Date().toISOString()), {
-        status: 201,
-      });
+    if (pathname.startsWith("/api/questions/tags/")) {
+      const item = [...directory.values()].find((tag) => tag.id === id);
+      if (!item) return failure(404, "tag_not_found");
+      if (method === "GET") return Response.json(item);
+      if (method !== "PUT" && method !== "DELETE") return failure(405, "method_not_allowed");
+      const revision = method === "PUT" ? body?.revision : q.get("revision");
+      if (revision !== item.revision) return failure(409, "revision_conflict");
+      return changeTag(item, method === "PUT" ? normalize(body.tag) : null);
+    }
+    let draft: QuestionDraft | undefined;
+    if (method === "PUT" || method === "POST") {
+      if (!Array.isArray(body?.tags) || body.tags.length > 12) return failure(422, "invalid_tags");
+      const tags = [...new Set<string>(body.tags.map(normalize))];
+      if (!tags.every(valid)) return failure(422, "invalid_tags");
+      draft = { question: body.question, answer: body.answer, tags };
+    }
     if (pathname === "/api/questions") {
-      const tag = q.get("tag")?.toLowerCase();
+      if (method === "POST" && draft) {
+        const id = add(draft, "web", new Date().toISOString());
+        record("question_create", "question=" + id);
+        return Response.json(id, { status: 201 });
+      }
+      if (method !== "GET") return failure(405, "method_not_allowed");
+      const tag = normalize(q.get("tag"));
+      const tagId = q.get("tagId");
       return page(
         rows.filter(
           (row) =>
             (!tag || row.tags.includes(tag)) &&
+            (!tagId || row.tags.some((name) => directory.get(name)?.id === tagId)) &&
             (q.get("unanswered") !== "true" || !row.answer) &&
             [row.question, row.answer].some((text) => text?.toLowerCase().includes(search)),
         ),
         q,
       );
     }
-    const item = rows.find((row) => row.id === pathname.split("/").at(-1));
-    if (!item) return Response.json({ errorCode: "question_not_found" }, { status: 404 });
-    if (request.method === "GET") return Response.json(item);
-    const update = request.method === "PUT" ? await request.json() : null;
-    if (Number(update?.version ?? q.get("version")) !== item.version)
-      return Response.json({ errorCode: "revision_conflict" }, { status: 409 });
-    rows.splice(rows.indexOf(item), 1);
-    if (update)
-      rows.unshift({
+    const item = rows.find((row) => row.id === id);
+    if (!item) return failure(404, "question_not_found");
+    if (method === "GET")
+      return Response.json({
         ...item,
-        ...update,
-        source: "web",
-        version: Number(item.version) + 1,
-        updatedUtc: new Date().toISOString(),
-      });
+        tagIds: item.tags.map((tag) => directory.get(tag)!.id),
+      } satisfies Question);
+    if (method !== "PUT" && method !== "DELETE") return failure(405, "method_not_allowed");
+    if (Number(draft ? body.version : q.get("version")) !== item.version)
+      return failure(409, "revision_conflict");
+    replace(item, draft);
+    record(
+      draft ? "question_update" : "question_delete",
+      "question=" + id,
+      fields(item),
+      draft ? fields(draft) : {},
+    );
     return Response.json(true);
   };
 }

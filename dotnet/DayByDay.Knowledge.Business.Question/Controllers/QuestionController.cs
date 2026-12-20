@@ -19,8 +19,9 @@ public sealed class QuestionController(IQuestionService service) : ControllerBas
         [FromQuery] string? tag = null,
         [FromQuery] bool unanswered = false,
         [FromQuery] int offset = 0,
-        [FromQuery] int limit = 25
-    ) => service.List(search, tag, unanswered, offset, limit, ct);
+        [FromQuery] int limit = 25,
+        [FromQuery] Guid? tagId = null
+    ) => service.List(search, tag, unanswered, offset, limit, ct, tagId);
 
     [HttpGet("tags")]
     public Task<QuestionTagPageDto> Tags(
@@ -29,6 +30,22 @@ public sealed class QuestionController(IQuestionService service) : ControllerBas
         [FromQuery] int offset = 0,
         [FromQuery] int limit = 50
     ) => service.Tags(search, offset, limit, ct);
+
+    [HttpGet("tags/{id:guid}")]
+    public Task<QuestionTagDetailDto> GetTag(Guid id, CancellationToken ct) => service.GetTag(id, ct);
+
+    [HttpPut("tags/{id:guid}")]
+    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
+    public Task<bool> UpdateTag(
+        Guid id,
+        [FromBody] QuestionTagUpdateRequestDto request,
+        CancellationToken ct
+    ) => service.UpdateTag(id, request, Source, ct);
+
+    [HttpDelete("tags/{id:guid}")]
+    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
+    public Task<bool> DeleteTag(Guid id, [FromQuery, BindRequired] string revision, CancellationToken ct) =>
+        service.DeleteTag(id, revision, Source, ct);
 
     [HttpGet("{id:guid}")]
     public Task<QuestionDto> Get(Guid id, CancellationToken ct) => service.Get(id, ct);

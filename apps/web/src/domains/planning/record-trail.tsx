@@ -12,16 +12,20 @@ export function RecordTrail({
   base,
   today,
   details,
+  parent,
 }: {
   page: Page;
   title: string;
   base: string[];
   today: string;
+  parent?: "question" | "tag";
   details?: { label: string; path: string[] };
 }) {
   const { date } = useLocale();
   const links = [{ label: title, path: [] as string[] }];
-  if (page === "activity") links.push({ label: "Interaction", path: base });
+  if (page === "activity") links.push({ label: "Interaction", path: base.slice(0, 2) });
+  if (parent)
+    links.push({ label: parent === "question" ? "Question details" : "Tag details", path: base });
   if (page === "inbox" || page === "tasks") {
     const period = taskPeriods([], today).find((p) => p.key === base[0]);
     if (period) links.push({ label: period.label, path: base });

@@ -32,7 +32,7 @@ def check_rollback(request, restore, confirmation, local, interaction, history, 
         request(restore, 500, confirmation, **local)
         # A failed log insert must not invite a repeat of a committed change.
         note = {"question": "Synthetic record", "answer": None, "tags": []}
-        path = "questions/" + request("questions", 201, note, **local)
+        path = "questions/" + request("questions", 201, note, log_warning=True, **local)
         assert request(path + "?version=1", method="DELETE", log_warning=True, **local)
         request(path, 404)
     finally:

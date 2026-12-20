@@ -1,3 +1,4 @@
+using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Knowledge.Business.Question.BusinessRules;
 using DayByDay.Knowledge.Business.Question.Persistence;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
@@ -6,7 +7,7 @@ using MediatR;
 
 namespace DayByDay.Knowledge.Business.Question.Commands.CreateQuestion;
 
-internal sealed class CreateQuestionCommandHandler(KnowledgeDbContext db, TimeProvider clock)
+internal sealed class CreateQuestionCommandHandler(KnowledgeDbContext db, TimeProvider clock, IChangeLog log)
     : IRequestHandler<CreateQuestionCommand, Guid>
 {
     public async Task<Guid> Handle(CreateQuestionCommand command, CancellationToken ct)
@@ -19,6 +20,7 @@ internal sealed class CreateQuestionCommandHandler(KnowledgeDbContext db, TimePr
         db.Questions.Add(entry);
         await QuestionWrites.Save(db, ct);
         await transaction.CommitAsync(ct);
+        await log.Record("question_create", $"question={entry.Id}");
         return entry.Id;
     }
 

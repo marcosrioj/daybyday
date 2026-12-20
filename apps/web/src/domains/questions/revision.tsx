@@ -5,11 +5,15 @@ const sources = new Map([
   ["mcp", "MCP"],
   ["api", "API"],
 ]);
+export function sourceLabel(source: string) {
+  return sources.get(source) ?? source;
+}
+
 export function Revision({ item }: { item: Question }) {
   const { intl } = useLocale();
   return (
     <small className="question-revision">
-      <span>Updated via {sources.get(item.source) ?? item.source}</span>
+      <span>Updated via {sourceLabel(item.source)}</span>
       <time dateTime={item.updatedUtc}>
         {intl.formatDate(item.updatedUtc, { month: "short", day: "numeric", year: "numeric" })}
       </time>

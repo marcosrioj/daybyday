@@ -80,22 +80,26 @@ test("tag and question paging are independent and recover from a shortened resul
 }) => {
   await fixtures(context);
   let total = 12;
+  const question = (i: number) => ({
+    id: "00000000-0000-4000-8000-" + String(i + 1).padStart(12, "0"),
+    question: "Question " + i,
+    answer: null,
+    tags: [],
+    source: "web",
+    version: 1,
+    createdUtc: "2026-12-18T19:00:00Z",
+    updatedUtc: "2026-12-18T19:00:00Z",
+  });
   await page.route("**/api/questions**", (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname === "/api/questions/" + question(6).id)
+      return route.fulfill({ json: question(6) });
     const offset = Number(url.searchParams.get("offset"));
     const end = offset + Number(url.searchParams.get("limit"));
     const items = Array.from({ length: total }, (_, i) =>
       url.pathname.endsWith("tags")
-        ? { tag: "tag-" + i, count: 1 }
-        : {
-            id: String(i),
-            question: "Question " + i,
-            answer: null,
-            tags: [],
-            source: "web",
-            version: 1,
-            updatedUtc: "2026-12-18T19:00:00Z",
-          },
+        ? { id: question(i).id, tag: "tag-" + i, count: 1 }
+        : question(i),
     );
     return route.fulfill({ json: { items: items.slice(offset, end), hasMore: end < total } });
   });
@@ -109,11 +113,18 @@ test("tag and question paging are independent and recover from a shortened resul
   await expect(pager).toContainText("6–10");
   await expect(tags).toContainText("11–12");
   await expect(pager.getByRole("button", { name: "Last page" })).toHaveCount(0);
+  const view = page.getByRole("link", { name: "View question · Question 6" });
+  await view.press("Enter");
+  await expect(page.getByRole("heading", { name: "Question 6" })).toBeVisible();
+  await page.goBack();
+  await expect(view).toBeFocused();
+  await expect(pager).toContainText("6–10");
+  await expect(tags).toContainText("11–12");
   total = 3;
   await page.getByRole("button", { name: "Refresh questions" }).click();
   await expect(pager).toHaveCount(0);
   await expect(tags).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Question 0", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Question 0", exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: /tag-0/ })).toBeVisible();
 });
 
