@@ -8,7 +8,7 @@ using MediatR;
 
 namespace DayByDay.Mail.Business.Message.Commands.ForwardMail;
 
-// Forward once with the original headers, text and, by default, its files. The 10-file and 10 MB bounds
+// Forward once with the original headers, text and, by default, its files. The 10-file and 10 MiB bounds
 // cover the original files and any added ones together. A lost response is never retried.
 internal sealed class ForwardMailCommandHandler(
     GoogleMail gmail,

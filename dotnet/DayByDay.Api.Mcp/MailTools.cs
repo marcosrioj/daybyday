@@ -13,7 +13,7 @@ internal sealed class MailTools
         "Optional listId with taskId from tasks_list, or eventId from events_list, records this action in that "
         + "task's or event's history.";
     private const string FilesHint =
-        "attachments: up to 10 files and 10 MB in total. Each has fileName, optional contentType (inferred from "
+        "attachments: up to 10 files and 10 MiB in total. Each has fileName, optional contentType (inferred from "
         + "the extension), and exactly one of text (UTF-8 file content such as CSV or ICS) or base64 (standard "
         + "base64 of any other file). Gmail blocks executable types such as .exe.";
     private const string PageHint = "Page size from 1 to 50. Default 20.";
@@ -36,9 +36,7 @@ internal sealed class MailTools
         [Description(
             "to: 1–50 bare addresses in total with optional cc and bcc. subject: 1–250 characters. "
                 + "body: plain text up to 16,000 characters. Optional listId with taskId, or eventId. "
-                + "attachments: up to 10 files and 10 MB in total. Each has fileName, optional contentType "
-                + "(inferred from the extension), and exactly one of text (UTF-8 file content such as CSV or ICS) "
-                + "or base64 (standard base64 of any other file). Gmail blocks executable types such as .exe."
+                + FilesHint
         )]
             MailSendRequestDto email,
         [Description(McpInvocation.DetailHint)] string detail,
@@ -116,7 +114,7 @@ internal sealed class MailTools
 
     [McpServerTool(Name = "mail_attachment_get", ReadOnly = true, Destructive = false, OpenWorld = true)]
     [Description(
-        "Download one attachment of up to 10 MB. UTF-8 text files return text. Other files return standard "
+        "Download one attachment of up to 10 MiB. UTF-8 text files return text. Other files return standard "
             + "base64, ready for the attachments of mail_send or a draft. DayByDay never stores the file. "
             + Untrusted
     )]
@@ -189,8 +187,9 @@ internal sealed class MailTools
     [McpServerTool(Name = "mail_reply", ReadOnly = false, Destructive = false, OpenWorld = true)]
     [Description(
         "Reply once in the original Gmail conversation. DayByDay addresses the reply to Reply-To or the sender, "
-            + "adds the other recipients with replyAll, sets Re: and the threading headers, and quotes the original "
-            + "unless quote is false. Use only when the owner asked for this reply and confirmed its text. "
+            + "excludes the owner from inferred recipients and adds other recipients with replyAll. Explicit cc "
+            + "and bcc may include the owner. Threading headers require a usable Message-ID. The reply quotes "
+            + "the original unless quote is false. Use only when the owner asked for this reply and confirmed its text. "
             + "If the result is uncertain, check Gmail Sent mail before replying again."
     )]
     public static async Task<string> Reply(
@@ -220,7 +219,7 @@ internal sealed class MailTools
         [Description(
             "messageId: the message to forward. to: 1–50 bare addresses in total with optional cc and bcc. "
                 + "body: an optional note up to 16,000 characters. includeAttachments (default true) copies the "
-                + "original files, counted in the 10-file and 10 MB bounds. "
+                + "original files, counted in the 10-file and 10 MiB bounds. "
                 + FilesHint
                 + " "
                 + LinkHint
@@ -233,6 +232,7 @@ internal sealed class MailTools
     [McpServerTool(Name = "mail_draft_send", ReadOnly = false, Destructive = false, OpenWorld = true)]
     [Description(
         "Send one saved Gmail draft as it is. Read it with mail_draft_get and confirm it with the owner first. "
+            + "Gmail sends the saved files without a new local upload check. Activity can retain quoted text. "
             + "Needs Gmail management permission at Google. If the result is uncertain, check Gmail Sent mail."
     )]
     public static async Task<string> SendDraft(
@@ -378,6 +378,7 @@ internal sealed class MailTools
         [Description(
             "Exactly one of messageIds (1–100 message IDs) or threadId. Any of read, starred, archived and "
                 + "important as true or false. Optional addLabelIds and removeLabelIds from mail_labels_list. "
+                + "Allow at most 20 additions and 20 removals, including changes from those flags. "
                 + LinkHint
         )]
             MailModifyRequestDto change,

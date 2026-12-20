@@ -30,6 +30,7 @@ internal sealed class GmailFake : HttpMessageHandler, IHttpClientFactory
     public List<string> Calls { get; } = [];
     public Dictionary<string, object> Messages { get; } = [];
     public Func<HttpRequestMessage, HttpResponseMessage>? History { get; set; }
+    public Action? OnMessageRead { get; set; }
     public Func<HttpRequestMessage, HttpResponseMessage>? Other { get; set; }
 
     public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
@@ -78,6 +79,7 @@ internal sealed class GmailFake : HttpMessageHandler, IHttpClientFactory
         }
         if (path.StartsWith("/messages/", StringComparison.Ordinal) && request.Method == HttpMethod.Get)
         {
+            OnMessageRead?.Invoke();
             return Task.FromResult(
                 Messages.TryGetValue(path["/messages/".Length..], out var message)
                     ? Reply(message)
@@ -147,6 +149,8 @@ internal sealed class OpenAiFake : IOpenAiService
         throw new NotSupportedException();
 
     public Task<bool> RemovePlatformKey(CancellationToken ct) => throw new NotSupportedException();
+
+    public Task<OpenAiChoiceDto> CaptureChoice(CancellationToken ct) => throw new NotSupportedException();
 
     public List<OpenAiChoiceDto> Restored { get; } = [];
 

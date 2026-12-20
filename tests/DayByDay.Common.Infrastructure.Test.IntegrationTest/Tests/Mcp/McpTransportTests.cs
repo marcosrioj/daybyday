@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
@@ -9,6 +10,7 @@ using DayByDay.Knowledge.Business.Question.Abstractions;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.GoogleTask;
+using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.Activity;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Security.Business.Session.Activity;
@@ -85,6 +87,30 @@ public sealed partial class McpTransportTests : IAsyncLifetime
     {
         var key = keys.Issue(new(scopes, keys.Status(null).KeyId), default);
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
+    }
+
+    [Fact]
+    public async Task EachDocumentedScopeMatchesToolDiscovery()
+    {
+        var guide = Path.Combine(ArchitectureTests.Root, "docs", "integrations", "mcp.md");
+        var table = File.ReadLines(guide)
+            .Where(line => line.StartsWith('|'))
+            .Select(line => line.Split('|', StringSplitOptions.TrimEntries))
+            .Where(cells => cells.Length >= 4 && Regex.IsMatch(cells[1], "^`[a-z]+:[a-z]+`$"))
+            .ToDictionary(cells => cells[1].Trim('`'), cells => cells[2]);
+        var scopes = typeof(McpScopes).GetFields().Select(field => (string)field.GetValue(null)!);
+        Assert.Equal(scopes.Order(), table.Keys.Order());
+        foreach (var (scope, names) in table)
+        {
+            Configure(scope);
+            var result = await Call("tools/list", new { });
+            var actual = result
+                .GetProperty("tools")
+                .EnumerateArray()
+                .Select(tool => tool.GetProperty("name").GetString());
+            var documented = names.Split(',', StringSplitOptions.TrimEntries).Select(name => name.Trim('`'));
+            Assert.Equal(documented.Order(), actual.Order());
+        }
     }
 
     private async Task<JsonElement> Call(string method, object parameters, int status = 200)

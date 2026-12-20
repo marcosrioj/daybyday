@@ -3,8 +3,10 @@ import type { ReactNode } from "react";
 // Web addresses (with a scheme or starting with www.) and email addresses.
 const email = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/;
 const address = new RegExp(`^(?:mailto:)?(${email.source})$`, "i");
+// Consume the whole address before checking its scheme. Otherwise ftp://www.example.com
+// could turn into a different, clickable HTTPS address.
 const candidate = new RegExp(
-  /\b(?:https?:\/\/|www\.)[^\s<>"'`]+/.source + `|\\b${email.source}\\b`,
+  /\b(?:[a-z][a-z0-9+.-]*:\/\/|www\.)[^\s<>"'`]+/.source + `|\\b${email.source}\\b`,
   "gi",
 );
 const trailing = /[.,;:!?'"*]+$/;

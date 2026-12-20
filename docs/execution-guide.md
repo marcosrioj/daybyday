@@ -25,6 +25,13 @@ Use every row that applies. Read the linked guides before editing that part of t
 - Record reusable decisions and source revisions in the architecture guides. Keep current behaviour in feature guides, completed checks in the verification record and unverified scenarios in remaining work. Refresh the index, cross-links, generated contracts, screenshots and checks in the same change when applicable.
 - Run `python3 -B tests/docs.py` and review the rendered instructions. A valid link alone cannot prove that a command still works.
 
+## Check documentation against behaviour
+
+1. Trace the action from its entry points to the feature that owns it. Compare the current guide, visible labels, sample requests and responses, defaults, limits, permissions and stored data with the implementation. Check retries, cancellation, partial failures and recovery where relevant.
+2. Verify any difference with the smallest safe local test, using synthetic data. Preserve working business rules and existing records. If the intended behaviour already works, correct the guide. When addressing a defect, keep the fix limited to the failing case and test the previously successful path too.
+3. Find other descriptions of the same behaviour, including help text, CLI output, contracts, screenshots and security or recovery guidance. Update those and the [guide index](README.md) together. Keep historical verification entries tied to their original revision. Record new evidence separately.
+4. Run the [documentation and contract checks](quality/local-verification.md#documentation-and-contracts) and affected feature suites. Inspect generated diffs before accepting them. Report the behaviour preserved, guides checked and anything still unverified. If a feature has no user-visible or contract changes, explain that finding without rewriting unrelated guides.
+
 ## Local checks
 
 Run all checks on a local development machine. Use the SDK pinned by `global.json`, Node 24.15.0, Python 3.10+ and the checked-in locks. Install Ruff as described in the [formatting guide](quality/local-verification.md#formatting). The first restore needs network access.

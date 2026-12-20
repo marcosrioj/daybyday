@@ -35,6 +35,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       }
@@ -48,6 +58,7 @@
           {
             "name": "provider",
             "in": "query",
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -79,6 +90,16 @@
                   "items": {
                     "$ref": "#/components/schemas/OpenAiModelDto"
                   }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -131,6 +152,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       }
@@ -147,6 +178,16 @@
               "application/json": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -176,6 +217,16 @@
               "text/json": {
                 "schema": {
                   "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -228,6 +279,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       },
@@ -252,6 +313,16 @@
               "text/json": {
                 "schema": {
                   "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -342,6 +413,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       },
@@ -389,6 +470,36 @@
                 "schema": {
                   "type": "string",
                   "format": "uuid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -456,6 +567,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       }
@@ -493,6 +614,16 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/QuestionTagDetailDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -551,6 +682,46 @@
               "text/json": {
                 "schema": {
                   "type": "boolean"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -600,6 +771,46 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       }
@@ -637,6 +848,16 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/QuestionDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -695,6 +916,46 @@
               "text/json": {
                 "schema": {
                   "type": "boolean"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -749,6 +1010,46 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       }
@@ -775,6 +1076,16 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MailStatusDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -814,6 +1125,16 @@
               "application/json": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -866,6 +1187,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       }
@@ -895,6 +1226,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       },
@@ -919,6 +1260,16 @@
               "text/json": {
                 "schema": {
                   "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -968,6 +1319,46 @@
               "text/json": {
                 "schema": {
                   "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -1028,6 +1419,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       },
@@ -1055,6 +1456,56 @@
                 "schema": {
                   "type": "string",
                   "format": "uuid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -1103,20 +1554,20 @@
               }
             }
           },
-          "413": {
-            "description": "Payload Too Large",
+          "409": {
+            "description": "Conflict",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResult"
-                }
-              },
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiErrorResult"
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiErrorResult"
                 }
@@ -1126,17 +1577,27 @@
           "422": {
             "description": "Unprocessable Entity",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResult"
-                }
-              },
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiErrorResult"
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiErrorResult"
                 }
@@ -1170,6 +1631,16 @@
                 "schema": {
                   "type": "string",
                   "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -1237,20 +1708,60 @@
               }
             }
           },
-          "409": {
-            "description": "Conflict",
+          "404": {
+            "description": "Not Found",
             "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResult"
-                }
-              },
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiErrorResult"
                 }
-              },
-              "text/json": {
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiErrorResult"
                 }
@@ -1269,6 +1780,7 @@
           {
             "name": "from",
             "in": "query",
+            "required": true,
             "schema": {
               "type": "string",
               "format": "date"
@@ -1277,6 +1789,7 @@
           {
             "name": "to",
             "in": "query",
+            "required": true,
             "schema": {
               "type": "string",
               "format": "date"
@@ -1285,6 +1798,7 @@
           {
             "name": "zone",
             "in": "query",
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -1307,6 +1821,16 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CalendarPageDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -1347,6 +1871,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       }
@@ -1383,6 +1917,16 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CalendarEventDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -1433,6 +1977,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       },
@@ -1452,6 +2006,7 @@
           {
             "name": "If-Match",
             "in": "header",
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -1474,6 +2029,36 @@
               "text/json": {
                 "schema": {
                   "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -1526,6 +2111,36 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       }
@@ -1552,6 +2167,16 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GoogleTaskPageDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -1592,6 +2217,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       }
@@ -1605,6 +2240,7 @@
           {
             "name": "from",
             "in": "query",
+            "required": true,
             "schema": {
               "type": "string",
               "format": "date"
@@ -1613,6 +2249,7 @@
           {
             "name": "to",
             "in": "query",
+            "required": true,
             "schema": {
               "type": "string",
               "format": "date"
@@ -1636,6 +2273,16 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GoogleTaskOccurrencePageDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -1686,6 +2333,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       },
@@ -1733,6 +2390,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       },
@@ -1752,6 +2419,7 @@
           {
             "name": "listId",
             "in": "query",
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -1759,6 +2427,7 @@
           {
             "name": "If-Match",
             "in": "header",
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -1781,6 +2450,36 @@
               "text/json": {
                 "schema": {
                   "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -1833,6 +2532,36 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       }
@@ -1882,6 +2611,56 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       }
@@ -1908,6 +2687,16 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SessionDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -1950,6 +2739,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       },
@@ -1977,6 +2776,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       }
@@ -1989,6 +2798,16 @@
         "responses": {
           "302": {
             "description": "Found"
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       }
@@ -2099,6 +2918,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       },
@@ -2149,6 +2978,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       }
@@ -2175,6 +3014,16 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/McpAccessDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -2215,6 +3064,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
           }
         }
       },
@@ -2226,6 +3085,7 @@
           {
             "name": "expectedKeyId",
             "in": "query",
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -2248,6 +3108,16 @@
               "text/json": {
                 "schema": {
                   "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
                 }
               }
             }
@@ -3871,7 +4741,6 @@
       "QuestionCreateRequestDto": {
         "required": [
           "question",
-          "answer",
           "tags"
         ],
         "type": "object",
@@ -4064,7 +4933,6 @@
       "QuestionUpdateRequestDto": {
         "required": [
           "question",
-          "answer",
           "tags",
           "version"
         ],

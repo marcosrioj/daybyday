@@ -15,7 +15,7 @@ The host maintains a single private file at `mcp/mcp.json` under the installatio
 ## Choose an endpoint
 
 - **Local client.** Use `https://localhost:7443/api/mcp` and [trust the local CA](../operations/README.md#trust-https). Keep TLS verification enabled.
-- **Remote client.** Use the HTTPS hostname shown in Settings, for example `https://mcp.example.com`. Leave [Path empty in Cloudflare](cloudflare-tunnel.md#deliver-the-root-to-mcp). Cloudflare forwards the client's `POST /` to the Docker connector. Run `./daybyday tunnel check` to verify the route. When switching an existing client, remove the `/api/mcp` suffix from its remote URL and keep its key. Cloudflare terminates HTTPS and can see the Bearer key, requests and responses. Keep the browser, key management and REST API on localhost.
+- **Remote client.** Use the HTTPS hostname shown in Settings, for example `https://mcp.example.com`. Leave [Path empty in Cloudflare](cloudflare-tunnel.md#deliver-the-root-to-mcp). Cloudflare forwards the client's `POST /` to the Docker connector. Run `./daybyday tunnel check` to verify the route. When switching an existing client, remove the `/api/mcp` suffix from its remote URL and keep its key. Cloudflare terminates HTTPS and can see the Bearer key, requests and responses. The public listener also accepts [Gmail pushes](gmail.md#notification-handling) with separate Google authentication. Browser access, key management and the rest of the REST API stay on localhost.
 
 ## Configure a client
 
@@ -111,7 +111,9 @@ Use a disposable Google account for a write rehearsal. Read the latest record an
 
 `mail_send` takes an `email` and requires a detail. It may carry up to 10 [attachments](gmail.md#attach-files). Activity records their names, types and sizes, never their content. Link the message with `listId` and `taskId`, or with `eventId`, so that it appears in that record's history. Check Gmail **Sent** before repeating a failed send. See the [Gmail guide](gmail.md#send-email-through-mcp).
 
-The other mail tools follow the [Gmail guide](gmail.md#mcp-permissions). Read tools return email as untrusted data. `mail_reply` and `mail_forward` read the original at Gmail and set the recipients, subject and threading. Drafts, labels, `mail_modify` and `mail_trash` need the optional Gmail management permission. Each write accepts the same task or event link as `mail_send`, and Activity records the changed fields, never file content or quoted text.
+The other mail tools follow the [Gmail guide](gmail.md#mcp-permissions). Read tools return email as untrusted data. `mail_reply` derives recipients and the conversation from the original at Gmail. The caller can add Cc and Bcc. For `mail_forward`, the caller chooses the recipients and the forward starts a new conversation. Drafts, labels, `mail_modify` and `mail_trash` need the optional Gmail management permission. A write can link to a task or event unless it creates, updates or deletes a label.
+
+[Activity](gmail.md#activity-and-linked-records) omits attachment contents and the original text added automatically by a direct reply or forward. It can retain quotes in the caller's text or a saved draft, including after the draft is deleted. Keep private text out of `detail`.
 
 This synthetic `task_create` example writes to Google when submitted.
 

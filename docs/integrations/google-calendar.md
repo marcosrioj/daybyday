@@ -18,7 +18,7 @@ Use a dedicated project in the [Google Cloud console](https://console.cloud.goog
 | `https://www.googleapis.com/auth/tasks`                 | [Google Tasks](https://developers.google.com/workspace/tasks/auth) allows reading lists and creating, editing, completing, reopening and deleting tasks.              |
 | `https://www.googleapis.com/auth/calendar.events.owned` | [Google Calendar](https://developers.google.com/workspace/calendar/api/auth) allows managing events on owned calendars. DayByDay only addresses the primary calendar. |
 
-Sign-in also asks for two optional Gmail scopes. Add them and enable the Gmail API only if you want [Gmail sending and incoming email](gmail.md). Declining them on the consent page keeps Tasks and Calendar connected.
+The standard sign-in also requests three optional Gmail scopes. For [Gmail features](gmail.md#allow-gmail), enable the Gmail API and add the scopes under **Data Access**. DayByDay needs both `https://www.googleapis.com/auth/gmail.send` and `https://www.googleapis.com/auth/gmail.readonly` to send and read mail. Add `https://www.googleapis.com/auth/gmail.modify` for drafts, labels, read status, stars, archive and Trash. You can decline Gmail access and still connect Tasks and Calendar. The separate [task schedule grant](#check-task-schedules) requests no Gmail permissions.
 
 ## Create a web client
 
@@ -105,7 +105,7 @@ Both [task adapters](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/Goo
 
 ### Verify the next task before completing this day
 
-Connect [task schedules](#check-task-schedules). Open an existing repeating task or find it in **Check schedules**. Check the next date and choose **Mark this day’s task as done**. The action is available for an open, uniquely linked, editable task with a title, a scheduled date and a usable Google repeat rule. The ordinary completion controls keep their existing behaviour.
+Connect [task schedules](#check-task-schedules). Open an existing repeating task or find it in **Check schedules**. Check the next date and choose **Mark this day’s task as done**. The action requires an open, editable task with a title, a scheduled date, a unique match to the schedule and a repeat rule that yields a later date. Subtasks and tasks with a deadline are ineligible. To complete an editable task without checking the next date, use the [ordinary completion control](#complete-one-task).
 
 For example, a weekly task scheduled for Friday, 18 December 2026 leads to Friday, 25 December, even if you finish it late. The [date calculation](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleTaskRecurrence.cs) supports daily, weekly, monthly and yearly intervals. Weeks start on Monday. A missing day such as 31 February is skipped. A final date is inclusive. A total occurrence count cannot establish how many dates remain. A calculated date is only a suggestion until Google shows an open occurrence.
 

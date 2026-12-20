@@ -6,7 +6,7 @@ using DayByDay.Security.Common.Domain;
 
 namespace DayByDay.Api.Host.Configuration;
 
-// Gmail uses the same refresh grant as Tasks and Calendar, only when consent included both Gmail scopes.
+// Gmail shares the Tasks and Calendar grant. Read and send are required. Management is optional.
 // Managing mail also needs the optional gmail.modify scope.
 public sealed class GoogleMailCredentials(GoogleGrantStore grants, IGoogleCalendarCredentials calendar)
     : IGoogleMailCredentials

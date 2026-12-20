@@ -106,6 +106,9 @@ for route in (
 request("planning/calendar/sample", 503)
 request("planning/google-tasks/sample?listId=personal", 422)
 request("planning/google-tasks/sample", 400)
+request("planning/calendar/sample", 400, method="DELETE", **local)
+request("planning/google-tasks/sample?listId=personal", 400, method="DELETE", **local)
+request("planning/google-tasks/sample", 400, method="DELETE", **local, **{"If-Match": '"task"'})
 request("activity", 422, **{"DayByDay-Target": ""})
 request("activity", 422, **{"DayByDay-Target": "x" * 2049})
 for path in ("automation/routines", "automation/runs"):

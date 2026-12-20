@@ -13,7 +13,7 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest;
 
 public sealed class ArchitectureTests
 {
-    private static readonly string Root = FindRoot();
+    internal static readonly string Root = FindRoot();
     private static readonly string Source = Path.Combine(Root, "dotnet");
     private static readonly string[] Projects = Directory.GetFiles(
         Source,

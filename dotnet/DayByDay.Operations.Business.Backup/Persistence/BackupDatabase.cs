@@ -30,14 +30,20 @@ internal sealed class BackupDatabase(
 
     public async Task<Guid> Restore(BackupSnapshot snapshot, CancellationToken ct)
     {
-        // Unreadable settings leave the safety copy without settings. The restored ones replace them.
-        var current = await configuration.TryCapture(ct);
+        var (current, readError) = await configuration.TryCapture(ct);
         // The host gate excludes API calls. Share the question write lock through the safety
         // snapshot and replacement so tag associations stay consistent.
         await using var tx = await knowledge.Database.BeginTransactionAsync(ct);
         await knowledge.AcquireLock(7443003, ct);
         var before = await Capture(tx, current, ct);
         var safetyId = await files.Save(before, BackupArchive.Encode(before), "safety", ct);
+
+        // Never replace settings that could not be saved. Record-only archives remain usable.
+        var target = snapshot.Settings;
+        if (target != null && readError != null)
+        {
+            throw readError;
+        }
 
         await using var security = await JoinSecurity(tx, ct);
 
@@ -53,40 +59,24 @@ internal sealed class BackupDatabase(
         await Insert(security, snapshot.Activity.Where(row => row.InteractionId == null), ct);
         await Insert(security, snapshot.Activity.Where(row => row.InteractionId != null), ct);
 
-        // Settings live in private files outside the transaction. Apply them last, before the commit, and
-        // put the previous settings back if either step fails. An archive without settings keeps them.
-        var target = snapshot.Settings;
+        // Files are outside the transaction. Minimize the time between applying settings and committing.
         try
         {
-            if (target != null)
+            if (target != null && current != null)
             {
                 await configuration.Apply(target, current, ct);
             }
             await tx.CommitAsync(ct);
         }
-        catch when (target != null)
+        catch when (target != null && current != null)
         {
-            await Revert(current, target);
+            if (!await configuration.TryRevert(current, target))
+            {
+                Console.Error.WriteLine("Backup recovery incomplete. Check Mail and OpenAI settings.");
+            }
             throw;
         }
         return safetyId;
-    }
-
-    private async Task Revert(BackupSettings? previous, BackupSettings attempted)
-    {
-        if (previous == null)
-        {
-            return;
-        }
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        try
-        {
-            await configuration.Apply(previous, attempted, deadline.Token);
-        }
-        catch (Exception)
-        {
-            // The original failure is reported. Settings → Mail and Settings → OpenAI show what is saved.
-        }
     }
 
     private async Task<BackupSnapshot> Capture(

@@ -1,5 +1,6 @@
-"""Verify the agent reading path, guide index, relative links and local heading anchors offline."""
+"""Check onboarding, guide coverage, local links, heading anchors and JSON examples offline."""
 
+import json
 import re
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -11,6 +12,7 @@ onboarding = root / "AGENTS.md"
 guides = set(docs.rglob("*.md"))
 links = {}
 count = 0
+examples = 0
 
 
 def headings(file):
@@ -20,7 +22,14 @@ def headings(file):
 
 for file in [root / "README.md", onboarding, *sorted(guides)]:
     links[file] = set()
-    for value in re.findall(r"\]\(([^)]+)\)", file.read_text(encoding="utf-8")):
+    text = file.read_text(encoding="utf-8")
+    for example in re.findall(r"^```json\n(.*?)^```$", text, re.MULTILINE | re.DOTALL):
+        try:
+            json.loads(example)
+        except json.JSONDecodeError as error:
+            raise AssertionError(f"Invalid JSON example in {file}: {error}") from error
+        examples += 1
+    for value in re.findall(r"\]\(([^)]+)\)", text):
         url = urlsplit(value)
         if url.scheme or url.netloc:
             continue
@@ -43,4 +52,7 @@ for guide in (
     docs / "quality/local-verification.md",
 ):
     assert guide in links[onboarding], f"Missing from AGENTS.md: {guide}"
-print(f"Verified agent onboarding, {len(guides)} guides and {count} relative links.")
+print(
+    f"Verified agent onboarding, {len(guides)} guides, {count} relative links "
+    f"and {examples} JSON examples."
+)

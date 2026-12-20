@@ -329,6 +329,201 @@ public sealed class MailReceiveTests : IDisposable
     }
 
     [Fact]
+    public async Task RedeliveryReachesMessage201AndNeverRepeatsAWrite()
+    {
+        await Configure();
+        var ids = Enumerable.Range(1, 201).Select(n => $"m{n}").ToArray();
+        foreach (var id in ids)
+        {
+            var from = id is "m1" or "m201" ? "desk@example.test" : "owner@example.test";
+            gmail.Messages[id] = GmailFake.Message(id, from, "Sample", "Please reply.");
+        }
+        foreach (var title in new[] { "First task", "Last task" })
+        {
+            openai.Outputs.Enqueue(
+                $$"""{"decision":"task","reason":"Request.","title":"{{title}}","notes":"","date":null,"start_time":null,"end_time":null,"location":null}"""
+            );
+        }
+        var pages = new List<string>();
+        gmail.History = request =>
+        {
+            var query = QueryHelpers.ParseQuery(request.RequestUri!.Query);
+            Assert.Equal("100", query["startHistoryId"].ToString());
+            var page = query.GetValueOrDefault("pageToken").ToString();
+            pages.Add(page);
+            var offset = page switch
+            {
+                "" => 0,
+                "second" => 100,
+                "last" => 200,
+                _ => throw new InvalidOperationException(),
+            };
+            return GmailFake.Reply(
+                new
+                {
+                    history = ids.Skip(offset)
+                        .Take(100)
+                        .Select(id => new { messagesAdded = new[] { new { message = new { id } } } }),
+                    nextPageToken = offset == 0 ? "second"
+                    : offset == 100 ? "last"
+                    : null,
+                    historyId = "320",
+                }
+            );
+        };
+
+        await Pending();
+        Assert.Equal(200, store.Read().Handled.Length);
+        Assert.Single(planner.CreatedTasks);
+        Assert.True(await service.Watch(default));
+        Assert.True(await service.Receive(Push(320), Token(), default));
+        Assert.True(await service.Receive(Push(320), Token(), default));
+        Assert.Equal(["", "second", "last"], pages);
+        Assert.Equal(ids, store.Read().Handled);
+        Assert.Equal(["First task", "Last task"], planner.CreatedTasks.Select(task => task.Title));
+        Assert.Equal(320UL, store.Read().HistoryId);
+        Assert.Null(store.Read().Progress);
+    }
+
+    [Fact]
+    public async Task FivePagesResumeFromTheLastCompletedRecordEvenWithTriageDisabled()
+    {
+        await Configure(triage: false);
+        var pages = 0;
+        gmail.History = request =>
+        {
+            var query = QueryHelpers.ParseQuery(request.RequestUri!.Query);
+            Assert.Contains("history(id,", query["fields"].ToString());
+            Assert.Equal(pages == 5 ? "150" : "100", query["startHistoryId"].ToString());
+            Assert.Equal(
+                pages is 0 or 5 ? "" : $"page{pages}",
+                query.GetValueOrDefault("pageToken").ToString()
+            );
+            pages++;
+            return GmailFake.Reply(
+                new
+                {
+                    history = new[]
+                    {
+                        new
+                        {
+                            id = (100 + pages * 10).ToString(),
+                            messagesAdded = new[] { new { message = new { id = $"m{pages}" } } },
+                        },
+                    },
+                    nextPageToken = pages < 6 ? $"page{pages}" : null,
+                    historyId = "320",
+                }
+            );
+        };
+        await Pending();
+        Assert.Equal(5, pages);
+        Assert.True(await service.Receive(Push(320), Token(), default));
+        Assert.Equal(6, pages);
+        Assert.Empty(store.Read().Handled);
+        Assert.Equal(320UL, store.Read().HistoryId);
+    }
+
+    [Fact]
+    public async Task AnOversizedRecordResumesAfterTheTimeAndMessageLimitsBeyondTheRecentIdCache()
+    {
+        await Configure();
+        var ids = Enumerable.Range(1, 602).Select(n => $"m{n}").ToArray();
+        foreach (var id in ids)
+        {
+            gmail.Messages[id] = GmailFake.Message(id, "owner@example.test", "Sample", "Sample");
+        }
+        gmail.History = _ =>
+            GmailFake.Reply(
+                new
+                {
+                    history = new[]
+                    {
+                        new { id = "310", messagesAdded = ids.Select(id => new { message = new { id } }) },
+                    },
+                    historyId = "320",
+                }
+            );
+        gmail.OnMessageRead = () => clock.Now = clock.Now.AddSeconds(31);
+        await Pending();
+        Assert.Equal(["m1"], store.Read().Handled);
+        gmail.OnMessageRead = null;
+        for (var batch = 0; batch < 3; batch++)
+        {
+            await Pending();
+        }
+        Assert.True(await service.Receive(Push(320), Token(), default));
+        Assert.Equal(
+            ids.Select(id => $"GET /messages/{id}"),
+            gmail.Calls.Where(call => call.StartsWith("GET /messages/", StringComparison.Ordinal))
+        );
+        Assert.Equal(MailState.HandledLimit, store.Read().Handled.Length);
+        Assert.Equal(320UL, store.Read().HistoryId);
+    }
+
+    [Fact]
+    public async Task ARejectedTokenAfterEmptyPagesRestartsAtTheSameCursorWithoutSkippingMail()
+    {
+        await Configure();
+        var pages = 0;
+        gmail.History = _ => GmailFake.Reply(new { nextPageToken = $"page{++pages}", historyId = "320" });
+        await Pending();
+        Assert.Equal("page5", store.Read().Progress?.PageToken);
+        gmail.Messages["m1"] = GmailFake.Message("m1", "owner@example.test", "Sample", "Sample");
+        gmail.History = request =>
+        {
+            var query = QueryHelpers.ParseQuery(request.RequestUri!.Query);
+            Assert.Equal("100", query["startHistoryId"].ToString());
+            if (query.ContainsKey("pageToken"))
+            {
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+            return GmailFake.Reply(
+                new
+                {
+                    history = new[]
+                    {
+                        new { id = "310", messagesAdded = new[] { new { message = new { id = "m1" } } } },
+                    },
+                    historyId = "320",
+                }
+            );
+        };
+        Assert.True(await service.Receive(Push(320), Token(), default));
+        Assert.Equal(["m1"], store.Read().Handled);
+        Assert.Equal(320UL, store.Read().HistoryId);
+        Assert.DoesNotContain("GET /profile", gmail.Calls);
+    }
+
+    [Fact]
+    public async Task ARejectedTokenAfterMailDoesNotSkipToLatestAndStoppingClearsProgress()
+    {
+        await Configure();
+        store.Update(state => state with { Progress = new MailProgress(100, "expired") });
+        gmail.History = _ => new HttpResponseMessage(HttpStatusCode.BadRequest);
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            service.Receive(Push(320), Token(), default)
+        );
+        Assert.Equal("gmail_unavailable", error.Message);
+        Assert.Equal(100UL, store.Read().HistoryId);
+        Assert.Equal("expired", store.Read().Progress?.PageToken);
+        Assert.DoesNotContain("GET /profile", gmail.Calls);
+        Assert.True(await service.StopWatch(default));
+        Assert.Null(store.Read().Progress);
+    }
+
+    private async Task Pending()
+    {
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            service.Receive(Push(320), Token(), default)
+        );
+        Assert.Equal(503, error.Status);
+        Assert.Equal("mail_sync_pending", error.Message);
+        Assert.Equal(100UL, store.Read().HistoryId);
+        Assert.NotNull(store.Read().Progress);
+    }
+
+    [Fact]
     public async Task FailuresAreCountedButNeverRetriedAndDisabledTriageReadsNothing()
     {
         await Configure();

@@ -97,9 +97,10 @@ def check_shared_tags(request, bearer):
     assert tag_counts(request("questions/tags")) == [("planning", 2), ("team", 2)]
     original = request(second)
     assert original["tags"] == ["planning", "team"]
-    draft = {"question": request(first)["question"], "answer": None, "tags": ["team", "planning"]}
+    draft = {"question": request(first)["question"], "tags": ["team", "planning"]}
     assert request(first, 200, {**draft, "version": 1}, method="PUT", **bearer)
-    assert request(first)["tags"] == draft["tags"]
+    updated = request(first)
+    assert updated["answer"] is None and updated["tags"] == draft["tags"]
     assert request(first, 200, {**draft, "version": 2, "tags": []}, method="PUT", **bearer)
     assert request(first)["tags"] == []
     assert request("questions?tag=team")["items"] == [{**original, "tagIds": None}]
@@ -151,7 +152,6 @@ def check_private_changes(request, invoke, browser, bearer):
 def check_questions(request, invoke, browser, bearer):
     draft = {
         "question": "When do we review the résumé?",
-        "answer": None,
         "tags": [" Review ", "review", "Résumé", "Re\u0301sume\u0301"],
     }
     request("questions", 403, draft)

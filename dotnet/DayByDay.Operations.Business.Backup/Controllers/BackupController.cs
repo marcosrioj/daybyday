@@ -21,16 +21,22 @@ public sealed class BackupController(IBackupService service) : ControllerBase
     ) => service.List(offset, limit, ct);
 
     [HttpPost]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status413PayloadTooLarge, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status422UnprocessableEntity, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status503ServiceUnavailable, "application/json")]
     [ProducesResponseType<Guid>(StatusCodes.Status201Created)]
     public async Task<ActionResult<Guid>> Create(CancellationToken ct) =>
         StatusCode(StatusCodes.Status201Created, await service.Create(ct));
 
     [HttpPost("upload")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status503ServiceUnavailable, "application/json")]
     [Consumes(Binary)]
     [RequestSizeLimit(BackupArchive.MaxBytes)]
     [ProducesResponseType<Guid>(StatusCodes.Status201Created)]
-    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status413PayloadTooLarge)]
-    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status413PayloadTooLarge, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status422UnprocessableEntity, "application/json")]
     public async Task<ActionResult<Guid>> Upload(CancellationToken ct) =>
         StatusCode(
             StatusCodes.Status201Created,
@@ -47,8 +53,12 @@ public sealed class BackupController(IBackupService service) : ControllerBase
     }
 
     [HttpPost("{id:guid}/restore")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status404NotFound, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status413PayloadTooLarge, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status422UnprocessableEntity, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status503ServiceUnavailable, "application/json")]
     [ProducesResponseType<Guid>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]
     public Task<Guid> Restore(Guid id, [FromBody] BackupRestoreRequestDto request, CancellationToken ct) =>
         service.Restore(id, request.Confirmation, ct);
 }

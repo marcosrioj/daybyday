@@ -100,7 +100,12 @@ public static class ServiceCollectionExtensions
                     Error(context.HttpContext, "invalid_input")
                 )
             );
-        services.AddOpenApi(options => options.AddOperationTransformer(BackupFileContract.Describe));
+        services.AddOpenApi(options =>
+        {
+            options.AddOperationTransformer(BackupFileContract.Describe);
+            options.AddOperationTransformer(HttpContract.DescribeOperation);
+            options.AddSchemaTransformer(HttpContract.DescribeSchema);
+        });
         services.AddDayByDayMcp();
         return services.AddRateLimiter(options =>
         {

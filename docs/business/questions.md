@@ -32,7 +32,7 @@ Grant `knowledge:write` only for intentional changes to the reference. The permi
 
 ## Use the local REST API
 
-Use `https://localhost:7443` and [trust the local certificate](../operations/README.md#trust-https). The browser makes same-origin requests and sends its CSRF cookie and header on writes. A local program can instead supply `Authorization: Bearer <key>` with the corresponding knowledge scope and no Origin or Cookie. A key with only write permission cannot perform authenticated reads. The local interface itself has no login. Anyone who can reach it locally can read the collection or manage the key. The Docker tunnel exposes only MCP.
+Use `https://localhost:7443` and [trust the local certificate](../operations/README.md#trust-https). The browser makes same-origin requests and sends its CSRF cookie and header on writes. A local program can instead supply `Authorization: Bearer <key>` with the corresponding knowledge scope and no Origin or Cookie. A key with only write permission cannot perform authenticated reads. The local interface itself has no login. Anyone who can reach it locally can read the collection or manage the key. The [Docker tunnel](../integrations/cloudflare-tunnel.md) accepts MCP and verified Gmail pushes. The Questions REST API stays local.
 
 | Method and route                             | Inputs                                                                | Success                                                  |
 | -------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------- |
@@ -42,7 +42,7 @@ Use `https://localhost:7443` and [trust the local certificate](../operations/REA
 | `PUT /api/questions/tags/{id}`               | New `tag` and current `revision`                                      | 200 with `true`                                          |
 | `DELETE /api/questions/tags/{id}?revision=…` | Current tag revision                                                  | 200 with `true`                                          |
 | `GET /api/questions/{id}`                    | Question UUID                                                         | 200 with the complete current entry                      |
-| `POST /api/questions`                        | `question`, `answer` and `tags`                                       | 201 with a UUID                                          |
+| `POST /api/questions`                        | `question`, `tags` and optional `answer`                              | 201 with a UUID                                          |
 | `PUT /api/questions/{id}`                    | Complete replacement plus the current `version`                       | 200 with `true`                                          |
 | `DELETE /api/questions/{id}?version=1`       | Current revision                                                      | 200 with `true`                                          |
 
@@ -68,7 +68,7 @@ For creation, submit JSON like the following through a local browser session or 
 }
 ```
 
-- The question must contain 1–500 characters. The optional answer is limited to 8,000. A blank answer becomes `null`. Supply `[]` for no tags.
+- The question must contain 1–500 characters. The optional answer is limited to 8,000. An omitted, blank or null answer becomes `null`. On a full replacement, omitting `answer` clears any previous answer. Supply `[]` for no tags.
 - Supply up to 12 tags. Each trimmed label accepts 1–48 characters including letters, digits, spaces, dots, hyphens and underscores. Tags are Unicode-normalized, lowercased and deduplicated. Filter by one exact tag without the displayed hash mark.
 - `search` matches literal text in the question or answer without regard to case. It accepts up to 100 characters. Tag-directory search matches part of a tag and accepts 48 characters. `unanswered=true` selects only open entries.
 - `offset` starts at zero. `limit` accepts 1–100, defaulting to 25 for questions and 50 for tags. Advance the offset by the page size until `hasMore` is false. Re-read the entry before editing. An ID, UTC creation and update timestamps, source and integer version accompany each result.

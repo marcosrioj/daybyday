@@ -1,6 +1,8 @@
 import type { Question, QuestionDraft, TagDetails } from "../src/shared/types/contracts";
 import type { demoActivity } from "./activity";
 
+type NormalizedDraft = Required<QuestionDraft>;
+
 function page<T>(items: T[], query: URLSearchParams) {
   const offset = Number(query.get("offset") || 0);
   const end = offset + Number(query.get("limit") || 25);
@@ -19,7 +21,7 @@ function valid(tag: string) {
   return tag.length <= 48 && /^[\p{L}\p{Nd} ._-]+$/u.test(tag);
 }
 
-function fields(row: QuestionDraft) {
+function fields(row: NormalizedDraft) {
   return { Question: row.question, Answer: row.answer, Tags: row.tags.join(", ") || null };
 }
 
@@ -50,13 +52,13 @@ export function demoQuestions(
     }
   }
 
-  function add(draft: QuestionDraft, source: string, at: string) {
+  function add(draft: NormalizedDraft, source: string, at: string) {
     const id = newId();
     rows.unshift({ ...draft, id, version: 1, source, createdUtc: at, updatedUtc: at });
     sync([], draft.tags);
     return id;
   }
-  function replace(item: Question, draft?: QuestionDraft, updatedUtc = new Date().toISOString()) {
+  function replace(item: Question, draft?: NormalizedDraft, updatedUtc = new Date().toISOString()) {
     rows.splice(rows.indexOf(item), 1);
     if (draft)
       rows.unshift({
@@ -151,12 +153,12 @@ export function demoQuestions(
       if (revision !== item.revision) return failure(409, "revision_conflict");
       return changeTag(item, method === "PUT" ? normalize(body.tag) : null);
     }
-    let draft: QuestionDraft | undefined;
+    let draft: NormalizedDraft | undefined;
     if (method === "PUT" || method === "POST") {
       if (!Array.isArray(body?.tags) || body.tags.length > 12) return failure(422, "invalid_tags");
       const tags = [...new Set<string>(body.tags.map(normalize))];
       if (!tags.every(valid)) return failure(422, "invalid_tags");
-      draft = { question: body.question, answer: body.answer, tags };
+      draft = { question: body.question, answer: body.answer?.trim() || null, tags };
     }
     if (pathname === "/api/questions") {
       if (method === "POST" && draft) {

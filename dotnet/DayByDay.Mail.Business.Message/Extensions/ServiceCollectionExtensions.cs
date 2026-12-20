@@ -38,7 +38,7 @@ public static class ServiceCollectionExtensions
             {
                 // Each call sets its own deadline. This bound only stops a call that ignores it.
                 client.Timeout = TimeSpan.FromSeconds(120);
-                // Room for a 10 MB attachment as base64url JSON or a long conversation.
+                // Room for a 10 MiB attachment as base64url JSON or a long conversation.
                 client.MaxResponseContentBufferSize = 16 * 1024 * 1024;
             })
             .RemoveAllLoggers()

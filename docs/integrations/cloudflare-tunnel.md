@@ -19,7 +19,7 @@ The same route carries [Gmail notifications](gmail.md#receive-new-email) when th
 4. Run `./daybyday tunnel check`. Expect HTTP 401 with the DayByDay Bearer challenge. If local name resolution fails, [check DNS separately](#check-dns-separately).
 5. In each remote client, replace `https://mcp.example.com/api/mcp` with `https://mcp.example.com`. Keep the existing key and scopes. Local clients keep `https://localhost:7443/api/mcp`.
 
-A [tunnel path filter](https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/configuration-file/) restricted to `/api/mcp` would exclude `POST /`. The [private Docker listener](../../dotnet/DayByDay.Api.Host/Configuration/McpIngress.cs) handles the root directly and still accepts `POST /api/mcp` for older clients. It rejects browser navigation, query strings and other paths. No URL rewrite, redirect, Docker restart or key rotation is required when only the route filter changes.
+A [tunnel path filter](https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/configuration-file/) restricted to `/api/mcp` would exclude `POST /`. The [private Docker listener](../../dotnet/DayByDay.Api.Host/Configuration/McpIngress.cs) handles the root directly and still accepts `POST /api/mcp` for older clients. The same listener accepts the exact Gmail push path. It rejects browser navigation, query strings and all other paths. No URL rewrite, redirect, Docker restart or key rotation is required when only the route filter changes.
 
 To undo the change, restore the previous path filter and the matching URL in each remote client. A client configured for the root will then miss that route.
 
@@ -39,7 +39,7 @@ The installer neither installs a system service nor edits Cloudflare routes or D
 
 ## Match a route that already uses port 8082
 
-Check `./daybyday tunnel status` first. If it already shows the same origin as Cloudflare, skip this step. Both ports serve only MCP. Only one origin is bound, and neither port is published on the host.
+Check `./daybyday tunnel status` first. If it already shows the same origin as Cloudflare, skip this step. Either port accepts MCP and the exact `POST /api/mail/push` route for [Gmail notifications](gmail.md#notification-handling). Only one origin is bound, and neither port is published on the host.
 
 If Cloudflare points to `http://app:8082` and DayByDay still uses port 8081, switch the private listener during a [normal update](../operations/README.md#daily-operation).
 
@@ -87,4 +87,4 @@ If only the public check succeeds, review DNS caching and filtering on the clien
 - **401 on a client.** Check whether a key is active or has been rotated. The Cloudflare token cannot call tools. If a tool is missing, review its scopes.
 - **No remote endpoint.** Check `./daybyday tunnel status`. The hostname is supplied to the app at startup. Use `./daybyday down` then `./daybyday up` after changing it.
 
-To retire the connector, revoke the MCP key in local Settings, run `./daybyday tunnel disable` then `./daybyday down` and `./daybyday up`. Remove the published route in Cloudflare. Rotate a compromised tunnel token in the dashboard. The provider terminates remote HTTPS and can see MCP traffic. Treat the provider account and token as sensitive.
+To retire the connector, revoke the MCP key in local Settings, run `./daybyday tunnel disable` then `./daybyday down` and `./daybyday up`. Remove the published route in Cloudflare. Rotate a compromised tunnel token in the dashboard. The provider terminates remote HTTPS and can see MCP and Gmail push traffic. Disabling the tunnel also interrupts new Gmail notifications. Treat the provider account and token as sensitive.

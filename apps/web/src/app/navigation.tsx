@@ -31,7 +31,7 @@ export const screens = {
     title: "Inbox",
     icon: Inbox,
     group: "Modules",
-    detail: "Your default Google Tasks list. Quick add creates unscheduled tasks.",
+    detail: "The first list returned by Google Tasks. Quick add creates unscheduled tasks.",
   },
   tasks: {
     title: "Tasks",
@@ -67,7 +67,7 @@ export const screens = {
     title: "Settings",
     icon: Settings2,
     group: "Account",
-    detail: "Manage Google, MCP access, backups and display preferences.",
+    detail: "Manage Google, Mail, OpenAI, MCP access, backups and display preferences.",
   },
 };
 const groups = [...new Set(pages.map((page) => screens[page].group))];

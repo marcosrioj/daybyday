@@ -14,7 +14,7 @@ internal sealed class BackupConfiguration(IMailService mail, IOpenAiService open
     public async Task<BackupSettings> Capture(CancellationToken ct)
     {
         var current = await mail.Status(ct);
-        var ai = await openAi.Status(ct);
+        var ai = await openAi.CaptureChoice(ct);
         return new BackupSettings(
             new BackupMailSettings(
                 current.Topic,
@@ -26,59 +26,86 @@ internal sealed class BackupConfiguration(IMailService mail, IOpenAiService open
             ),
             new BackupOpenAiSettings(
                 ai.Provider,
-                ai.ChatGpt.Model,
-                ai.ChatGpt.Effort,
-                ai.Platform.Model,
-                ai.Platform.Effort
+                ai.ChatGptModel,
+                ai.ChatGptEffort,
+                ai.PlatformModel,
+                ai.PlatformEffort
             )
         );
     }
 
-    // A restore is the way back from damaged settings, so it must not depend on reading them.
-    public async Task<BackupSettings?> TryCapture(CancellationToken ct)
+    // A record-only safety copy can still be saved. Keep the reason a settings restore cannot proceed.
+    public async Task<(BackupSettings? Settings, ApiErrorException? Error)> TryCapture(CancellationToken ct)
     {
         try
         {
-            return await Capture(ct);
+            return (await Capture(ct), null);
         }
-        catch (ApiErrorException)
+        catch (ApiErrorException error)
         {
-            return null;
+            return (null, error);
         }
     }
 
-    // Write only what differs, so that an unchanged installation needs no settings files at all. Without
-    // the current settings, write both.
-    public async Task Apply(BackupSettings target, BackupSettings? current, CancellationToken ct)
+    // Write only what differs, so that an unchanged installation needs no settings files at all.
+    public async Task Apply(BackupSettings target, BackupSettings current, CancellationToken ct)
     {
-        if (target.Mail != current?.Mail)
+        if (target.Mail != current.Mail)
         {
-            var settings = target.Mail;
-            await mail.Configure(
-                new MailSettingsRequestDto(
-                    settings.Topic,
-                    settings.Subscription,
-                    settings.ServiceAccount,
-                    settings.TriageEnabled,
-                    settings.TaskListId,
-                    settings.Zone
-                ),
-                ct
-            );
+            await WriteMail(target.Mail, ct);
         }
-        if (target.OpenAi != current?.OpenAi)
+        if (target.OpenAi != current.OpenAi)
         {
-            var settings = target.OpenAi;
-            await openAi.RestoreChoice(
-                new OpenAiChoiceDto(
-                    settings.Provider,
-                    settings.ChatGptModel,
-                    settings.ChatGptEffort,
-                    settings.PlatformModel,
-                    settings.PlatformEffort
-                ),
-                ct
-            );
+            await WriteOpenAi(target.OpenAi, ct);
         }
     }
+
+    // A failure in one feature must not prevent recovery of the other or mask the original error.
+    public async Task<bool> TryRevert(BackupSettings previous, BackupSettings attempted)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var mailRestored =
+            previous.Mail == attempted.Mail || await TryWrite(() => WriteMail(previous.Mail, deadline.Token));
+        var aiRestored =
+            previous.OpenAi == attempted.OpenAi
+            || await TryWrite(() => WriteOpenAi(previous.OpenAi, deadline.Token));
+        return mailRestored && aiRestored;
+    }
+
+    private static async Task<bool> TryWrite(Func<Task<bool>> write)
+    {
+        try
+        {
+            return await write();
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private Task<bool> WriteMail(BackupMailSettings settings, CancellationToken ct) =>
+        mail.Configure(
+            new MailSettingsRequestDto(
+                settings.Topic,
+                settings.Subscription,
+                settings.ServiceAccount,
+                settings.TriageEnabled,
+                settings.TaskListId,
+                settings.Zone
+            ),
+            ct
+        );
+
+    private Task<bool> WriteOpenAi(BackupOpenAiSettings settings, CancellationToken ct) =>
+        openAi.RestoreChoice(
+            new OpenAiChoiceDto(
+                settings.Provider,
+                settings.ChatGptModel,
+                settings.ChatGptEffort,
+                settings.PlatformModel,
+                settings.PlatformEffort
+            ),
+            ct
+        );
 }

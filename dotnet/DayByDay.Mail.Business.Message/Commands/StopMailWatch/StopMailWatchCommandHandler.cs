@@ -25,6 +25,7 @@ internal sealed class StopMailWatchCommandHandler(
             {
                 WatchEmail = null,
                 HistoryId = null,
+                Progress = null,
                 WatchExpiresUtc = null,
                 Handled = [],
             }

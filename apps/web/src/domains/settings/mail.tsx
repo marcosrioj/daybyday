@@ -75,7 +75,7 @@ function RecentFailures({ status, time }: { status: MailStatus; time: (value: st
   );
 }
 
-function PushForm({ status }: { status: MailStatus }) {
+function PushForm({ status, refreshFailed }: { status: MailStatus; refreshFailed: boolean }) {
   const { api, write, busy, error } = useWrite();
   const tasks = useTasks();
   const [draft, setDraft] = useState<Settings>({
@@ -96,7 +96,7 @@ function PushForm({ status }: { status: MailStatus }) {
   });
   function save(event: FormEvent) {
     event.preventDefault();
-    if (import.meta.env.DEV) return;
+    if (import.meta.env.DEV || refreshFailed) return;
     void write(() =>
       api.saveMailSettings({
         ...draft,
@@ -173,7 +173,12 @@ function PushForm({ status }: { status: MailStatus }) {
         <button
           className="primary"
           type="submit"
-          disabled={busy || import.meta.env.DEV || (draft.triageEnabled && !draft.taskListId)}
+          disabled={
+            busy ||
+            refreshFailed ||
+            import.meta.env.DEV ||
+            (draft.triageEnabled && !draft.taskListId)
+          }
         >
           <Save />
           Save mail settings
@@ -296,7 +301,8 @@ export function MailSettings() {
   const status = useQuery({ queryKey: ["mail"], queryFn: ({ signal }) => api.mailStatus(signal) });
   const current = status.data;
   return (
-    <State pending={status.isPending} error={status.isError} retry={status.refetch}>
+    <>
+      <State pending={status.isPending} error={status.isError} retry={status.refetch} />
       {current && (
         <>
           <section className="panel stack">
@@ -354,6 +360,7 @@ export function MailSettings() {
               </ContextHint>
             ) : (
               <PushForm
+                refreshFailed={status.isError}
                 key={[
                   current.topic,
                   current.subscription,
@@ -366,9 +373,9 @@ export function MailSettings() {
               />
             )}
           </section>
-          <Notifications status={current} />
+          {!status.isError && <Notifications status={current} />}
         </>
       )}
-    </State>
+    </>
   );
 }

@@ -1,3 +1,4 @@
+using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using Microsoft.AspNetCore.Http;
@@ -36,6 +37,8 @@ public sealed class CalendarController(ICalendarService service) : ControllerBas
     ) => new(await service.Update(id, request, ct));
 
     [HttpPut("{id}/completion")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status422UnprocessableEntity, "application/json")]
     [Produces("application/json")]
     [ProducesResponseType<string>(StatusCodes.Status200OK)]
     public async Task<JsonResult> SetCompletion(
@@ -45,6 +48,8 @@ public sealed class CalendarController(ICalendarService service) : ControllerBas
     ) => new(await service.SetCompletion(id, request, ct));
 
     [HttpDelete("{id}")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status400BadRequest, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]
     public Task<bool> Delete(string id, [FromHeader(Name = "If-Match")] string etag, CancellationToken ct) =>
         service.Delete(id, etag, ct);

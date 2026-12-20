@@ -15,6 +15,26 @@ Run builds, tests and scans on your development machine. Work from the repositor
 
 Record completed checks and any gaps in the [verification record](../verification.md). Keep results from simulated clients separate from live provider checks.
 
+## Documentation and contracts
+
+Follow the [documentation sync check](../execution-guide.md#check-documentation-against-behaviour) for each change. Run these commands from the repository root with the [local prerequisites](../execution-guide.md#local-checks). The focused tests require a current Release build and the web dependencies. They use local files and a disposable MCP host.
+
+```sh
+python3 -B tests/docs.py
+git diff --check
+dotnet test tests/DayByDay.Common.Infrastructure.Test.IntegrationTest -c Release --no-build --filter 'FullyQualifiedName~OpenApiTests|FullyQualifiedName~EachDocumentedScopeMatchesToolDiscovery'
+npm --prefix apps/web test -- tests/openapi.test.ts
+```
+
+- The [offline checker](../../tests/docs.py) checks the reading path, index, relative links, headings and JSON examples. Read the affected instructions and run safe examples against disposable data. Parsing a sample alone does not validate its meaning.
+- With `DAY_EXPORT_SCHEMA` unset, [OpenApiTests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Host/OpenApiTests.cs) compares the generated document with [OpenAPI](../backend/openapi.json). The [client test](../../apps/web/tests/openapi.test.ts) generates types in memory and compares them to the saved TypeScript. For an intentional change, [regenerate both files](../frontend/README.md#update-the-api-contract), review the diff and repeat the checks without the export variable.
+- The [MCP transport test](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Mcp/McpTransportTests.cs) issues a synthetic key per scope and compares discovery to the [permissions table](../integrations/mcp.md#permission-scopes). Keep one row per scope with comma-separated tool names in the second column. Test authorization and denial independently.
+- For changes to navigation, labels, errors or help text, run the affected [browser scenarios](../frontend/visual.md) and compare their screenshots with the user guide. For changes to retention, consent or restore, check the [security model](../security/README.md) and [recovery instructions](../operations/recovery.md).
+
+## Local outputs
+
+Keep generated reports, workbooks and other local handoffs in `outputs/`. [Git](../../.gitignore) and [Prettier](../../.prettierignore) ignore these directories. Before committing, run `git diff --cached --name-only` to review the staged files. Run `git ls-files -- ':(glob)**/outputs/**'` to check the index. It should print nothing. Keep maintained guides, synthetic screenshots and API contracts in their documented project locations.
+
 ## Formatting
 
 The [format script](../../format) runs the same tools from any working directory. For development, install Ruff 0.14.10 on PATH or put the standalone executable at `.tools/ruff` in the checkout. The script prefers that local copy. With an active Python development environment, prepare the tools from the repository root.

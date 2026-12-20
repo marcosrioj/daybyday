@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Extensions;
 using DayByDay.Api.Host.Middleware;
@@ -60,11 +61,43 @@ public sealed class OpenApiTests
         Assert.DoesNotContain("/api/session/unlock", document.Paths.Keys);
         Assert.DoesNotContain("/api/session/setup", document.Paths.Keys);
         Assert.DoesNotContain("/api/planning/google/connect", document.Paths.Keys);
+        document.Servers = [new OpenApiServer { Url = "https://localhost:7443" }];
+        var json = await document.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_2);
+        var schema = JsonNode.Parse(json)!;
+        var paths = schema["paths"]!;
+        foreach (var resource in new[] { "google-tasks", "calendar" })
+        {
+            var parameters = paths["/api/planning/" + resource + "/{id}"]!["delete"]![
+                "parameters"
+            ]!.AsArray();
+            Assert.Contains(parameters, p => p!["name"]!.GetValue<string>() == "If-Match");
+            if (resource == "google-tasks")
+            {
+                Assert.Contains(parameters, p => p!["name"]!.GetValue<string>() == "listId");
+            }
+            Assert.All(parameters, p => Assert.True(p!["required"]!.GetValue<bool>()));
+        }
+        foreach (var name in new[] { "QuestionCreateRequestDto", "QuestionUpdateRequestDto" })
+        {
+            var question = schema["components"]!["schemas"]![name]!;
+            Assert.NotNull(question["properties"]!["answer"]);
+            Assert.DoesNotContain(question["required"]!.AsArray(), p => p!.GetValue<string>() == "answer");
+        }
+        Assert.NotNull(paths["/api/backups/{id}/restore"]!["post"]!["responses"]!["422"]);
+        Assert.NotNull(paths["/api/mail/push"]!["post"]!["responses"]!["503"]);
+        var completion = paths["/api/planning/google-tasks/{id}/complete-day"]!["post"]!["responses"]!;
+        Assert.NotNull(completion["409"]);
+        Assert.NotNull(completion["502"]);
+
         if (Environment.GetEnvironmentVariable("DAY_EXPORT_SCHEMA") is { Length: > 0 } output)
         {
-            document.Servers = [new OpenApiServer { Url = "https://localhost:7443" }];
-            var json = await document.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_2);
             await File.WriteAllTextAsync(output, json + Environment.NewLine);
+            return;
         }
+        var contract = Path.Combine(ArchitectureTests.Root, "docs", "backend", "openapi.json");
+        Assert.True(
+            JsonNode.DeepEquals(schema, JsonNode.Parse(await File.ReadAllTextAsync(contract))),
+            "The HTTP contract changed. Follow docs/frontend/README.md#update-the-api-contract."
+        );
     }
 }

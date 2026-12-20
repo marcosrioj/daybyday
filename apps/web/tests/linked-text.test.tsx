@@ -50,3 +50,12 @@ it("leaves other schemes and addresses with a user name as plain text", () => {
   expect(shown).toBe(text);
   expect(links).toEqual([]);
 });
+
+it("never turns part of another scheme into a web or email link", () => {
+  const text =
+    "ftp://www.example.invalid sftp://user@example.invalid/file git+ssh://host/www.example.invalid and www.example.org";
+  expect(show(text)).toEqual({
+    shown: text,
+    links: [["www.example.org", "https://www.example.org/"]],
+  });
+});

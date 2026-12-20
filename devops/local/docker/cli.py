@@ -458,9 +458,10 @@ def tunnel_port(home):
 
 def show_tunnel_routes(hostname):
     print(f"Docker tunnel hostname: {hostname}")
-    print(f"External MCP only: https://{hostname} via http://app:{tunnel_port(HOME)}")
-    print("In the Cloudflare route, leave Path empty. The Docker listener handles POST /.")
-    print("Manage the Bearer key and permissions in local Settings.")
+    print(f"External MCP uses https://{hostname} via http://app:{tunnel_port(HOME)}")
+    print("In the Cloudflare route, leave Path empty. MCP accepts POST / and POST /api/mcp.")
+    print("Manage the MCP Bearer key and permissions in local Settings.")
+    print("Gmail notifications use POST /api/mail/push with a Google-signed token.")
 
 
 def tunnel(args):

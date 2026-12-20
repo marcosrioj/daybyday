@@ -59,8 +59,9 @@ function GoogleClientForm({
               <>
                 <h3>Set up your Google Cloud client</h3>
                 <p>
-                  Enable the Google Tasks, Calendar and Gmail APIs. Create an OAuth web application
-                  and add this exact redirect URI. Gmail access is optional during sign-in.
+                  Enable the Google Tasks and Calendar APIs. For optional email features, also
+                  enable the Gmail API. Create an OAuth web application and add this exact redirect
+                  URI.
                 </p>
               </>
             )}

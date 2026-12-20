@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Mail.Business.Message.Sync;
 using Microsoft.AspNetCore.WebUtilities;
 
 namespace DayByDay.Mail.Business.Message.Google;
@@ -27,7 +28,7 @@ internal sealed partial class GoogleMail(HttpClient client)
 
     internal sealed record HistoryPage(HistoryRecord[]? History, string? NextPageToken, string? HistoryId);
 
-    internal sealed record HistoryRecord(Added[]? MessagesAdded);
+    internal sealed record HistoryRecord(string? Id, Added[]? MessagesAdded);
 
     internal sealed record Added(MessageRef? Message);
 
@@ -56,7 +57,9 @@ internal sealed partial class GoogleMail(HttpClient client)
     // Large parts carry an AttachmentId instead of inline Data.
     internal sealed record Body(string? Data, string? AttachmentId = null, long Size = 0);
 
-    internal sealed record Changes(string[] Messages, ulong Latest, bool Complete);
+    internal sealed record HistoryMessage(string Id, MailProgress Before);
+
+    internal sealed record Changes(HistoryMessage[] Messages, ulong Latest, MailProgress? Next);
 
     // The media upload accepts the RFC 822 bytes directly, without a base64url copy in JSON.
     // A reply names its conversation in a JSON part of a multipart upload.
@@ -137,35 +140,33 @@ internal sealed partial class GoogleMail(HttpClient client)
     }
 
     // List new inbox messages since the cursor. Null means the cursor is too old to resume.
-    public async Task<Changes?> History(string token, ulong start, int limit, CancellationToken ct)
+    public async Task<Changes?> History(string token, MailProgress position, int limit, CancellationToken ct)
     {
-        var messages = new List<string>();
+        var messages = new List<HistoryMessage>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        string? page = null;
-        ulong latest = start;
+        var page = position.PageToken;
+        var resumeAt = position.NextMessage;
+        var start = position.Start;
+        var latest = start;
+        var next = position;
         for (var i = 0; i < MaxHistoryPages; i++)
         {
-            var url = QueryHelpers.AddQueryString(
-                Root + "/history",
-                new Dictionary<string, string?>
-                {
-                    ["startHistoryId"] = start.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    ["historyTypes"] = "messageAdded",
-                    ["labelId"] = "INBOX",
-                    ["maxResults"] = "100",
-                    ["fields"] = "history(messagesAdded(message(id,labelIds))),nextPageToken,historyId",
-                }
-            );
-            if (page != null)
-            {
-                url = QueryHelpers.AddQueryString(url, "pageToken", page);
-            }
             HistoryPage result;
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Get, url);
-                using var response = await Call(request, token, ct);
-                result = await Read<HistoryPage>(response, ct);
+                result = await ReadHistoryPage(token, start, page, ct);
+            }
+            catch (ApiErrorException error) when (page != null && error.Status is 404 or 422)
+            {
+                // Only an empty run is safe to rewind without a record ID. A page-token
+                // error alone must never cause the mailbox cursor to jump to the latest ID.
+                if (i == 0 && position.EmptyPages)
+                {
+                    page = null;
+                    next = new MailProgress(start);
+                    continue;
+                }
+                throw Unavailable();
             }
             catch (ApiErrorException error) when (error.Status == 404)
             {
@@ -175,24 +176,89 @@ internal sealed partial class GoogleMail(HttpClient client)
             {
                 latest = current;
             }
-            foreach (var added in (result.History ?? []).SelectMany(record => record.MessagesAdded ?? []))
+            // Gmail orders records by ID. The top-level historyId may already be ahead of
+            // every page in this batch, so only use it when the final page is exhausted.
+            var before = next with { NextMessage = null };
+            var partial = false;
+            foreach (var record in result.History ?? [])
             {
-                if (added.Message?.Id is { } id && ValidId(id) && seen.Add(id))
+                foreach (var added in record.MessagesAdded ?? [])
                 {
+                    if (added.Message?.Id is not { } id || !ValidId(id) || !seen.Add(id))
+                    {
+                        continue;
+                    }
+                    if (resumeAt != null && resumeAt != id)
+                    {
+                        partial = true;
+                        continue;
+                    }
+                    var checkpoint = partial ? before with { NextMessage = id } : before;
+                    resumeAt = null;
                     if (messages.Count == limit)
                     {
-                        return new Changes(messages.ToArray(), latest, false);
+                        return new Changes(messages.ToArray(), latest, checkpoint);
                     }
-                    messages.Add(id);
+                    messages.Add(new HistoryMessage(id, checkpoint));
+                    partial = true;
                 }
+                if (ulong.TryParse(record.Id, out var completed) && completed > before.Start)
+                {
+                    before = new MailProgress(completed);
+                    partial = false;
+                }
+            }
+            if (resumeAt != null)
+            {
+                // Do not skip or replay an interrupted record if it no longer matches.
+                throw Unavailable();
             }
             if (string.IsNullOrEmpty(result.NextPageToken))
             {
-                return new Changes(messages.ToArray(), latest, true);
+                return new Changes(messages.ToArray(), latest, null);
             }
             page = result.NextPageToken;
+            next =
+                !partial && before.Start > start
+                    ? before
+                    : new MailProgress(
+                        start,
+                        page,
+                        EmptyPages: seen.Count == 0 && (position.PageToken == null || position.EmptyPages)
+                    );
+            if (messages.Count == limit)
+            {
+                break;
+            }
         }
-        return new Changes(messages.ToArray(), latest, false);
+        return new Changes(messages.ToArray(), latest, next);
+    }
+
+    private async Task<HistoryPage> ReadHistoryPage(
+        string token,
+        ulong start,
+        string? page,
+        CancellationToken ct
+    )
+    {
+        var url = QueryHelpers.AddQueryString(
+            Root + "/history",
+            new Dictionary<string, string?>
+            {
+                ["startHistoryId"] = start.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["historyTypes"] = "messageAdded",
+                ["labelId"] = "INBOX",
+                ["maxResults"] = "100",
+                ["fields"] = "history(id,messagesAdded(message(id))),nextPageToken,historyId",
+            }
+        );
+        if (page != null)
+        {
+            url = QueryHelpers.AddQueryString(url, "pageToken", page);
+        }
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        using var response = await Call(request, token, ct);
+        return await Read<HistoryPage>(response, ct);
     }
 
     public async Task<Message> Get(string token, string id, CancellationToken ct)

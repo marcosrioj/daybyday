@@ -218,7 +218,7 @@ export function McpSettings() {
                 <div>
                   <h2>MCP access</h2>
                   <p>
-                    Use Streamable HTTP and send the key as a Bearer token. One key applies to all
+                    Use Streamable HTTP and send the same key as a Bearer token for both MCP
                     endpoints.
                   </p>
                 </div>
@@ -242,8 +242,8 @@ export function McpSettings() {
                 )}
               </div>
               <ContextHint>
-                The tunnel exposes only the MCP endpoint. The same key can also authorize local
-                activity API requests with matching permissions.
+                The tunnel accepts MCP requests and Gmail notifications. Gmail uses separate Google
+                authentication. The dashboard and other API routes stay local.
               </ContextHint>
             </section>
             <section className="panel stack">

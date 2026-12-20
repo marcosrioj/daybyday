@@ -29,18 +29,20 @@ internal sealed class StartMailWatchCommandHandler(
         var access = await credentials.GetAccess(ct) ?? throw new ApiErrorException("gmail_disconnected");
         var (history, expires) = await gmail.StartWatch(access.Token, settings.Topic, ct);
         store.Update(state =>
-            state with
+        {
+            var renew =
+                state.HistoryId != null
+                && string.Equals(state.WatchEmail, access.Email, StringComparison.OrdinalIgnoreCase);
+            return state with
             {
                 WatchEmail = access.Email,
-                HistoryId =
-                    state.HistoryId != null
-                    && string.Equals(state.WatchEmail, access.Email, StringComparison.OrdinalIgnoreCase)
-                        ? state.HistoryId
-                        : history,
+                HistoryId = renew ? state.HistoryId : history,
+                Progress = renew ? state.Progress : null,
+                Handled = renew ? state.Handled : [],
                 WatchExpiresUtc = expires,
                 LastError = null,
-            }
-        );
+            };
+        });
         return true;
     }
 }

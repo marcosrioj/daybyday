@@ -110,7 +110,7 @@ internal sealed class McpInvocation(string action, string target, string detail)
                 ApiErrorException { Message: "blocked_mail_attachment" } =>
                     "Gmail blocks this file type. Send the content in another format.",
                 ApiErrorException { Message: "mail_attachments_too_large" } =>
-                    "The attachments exceed 10 files or 10 MB in total. Send fewer or smaller files, "
+                    "The attachments exceed 10 files or 10 MiB in total. Send fewer or smaller files, "
                         + "or forward without the original attachments.",
                 ApiErrorException { Message: "gmail_modify_denied" } =>
                     "Gmail management is not allowed. The owner must sign in again under Settings → Google "

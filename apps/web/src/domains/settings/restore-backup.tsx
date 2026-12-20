@@ -71,7 +71,7 @@ export function RestoreBackup({
         <p className="notice">
           {backup.hasSettings
             ? "Restoring replaces your questions, answers, tags, activity, and mail and OpenAI settings."
-            : "Restoring replaces your questions, answers, tags and activity. This older backup keeps your current settings."}{" "}
+            : "Restoring replaces your questions, answers, tags and activity. Your current mail and OpenAI settings stay unchanged."}{" "}
           Google data and credentials stay unchanged.
         </p>
         <label>

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, ExternalLink, KeyRound, Save, Trash2, Unplug } from "lucide-react";
+import { toast } from "sonner";
 import { ApiFailure, message } from "../../platform/api";
 import {
   chatGptCallback,
@@ -185,7 +186,18 @@ function ChatGptPanel({ status }: { status: OpenAiStatus }) {
   function disconnect() {
     if (!confirming || busy || !stillReviewing("openai", "disconnect")) return;
     close();
-    void write(() => api.disconnectChatGpt());
+    void write(
+      () => api.disconnectChatGpt(),
+      (revoked) => {
+        if (revoked) toast.success("ChatGPT disconnected.");
+        else
+          toast.warning(
+            "ChatGPT disconnected locally. OpenAI did not confirm revocation. Remove DayByDay in ChatGPT connection settings.",
+            { duration: Infinity },
+          );
+      },
+      false,
+    );
   }
   return (
     <>
@@ -246,9 +258,9 @@ function ChatGptPanel({ status }: { status: OpenAiStatus }) {
       {confirming && (
         <Dialog title="Disconnect ChatGPT" close={close}>
           <p>
-            DayByDay will revoke its ChatGPT access. If the ChatGPT plan is in use, incoming email
-            is no longer sorted until you sign in again or use the OpenAI Platform. Existing tasks
-            and events remain.
+            DayByDay will ask OpenAI to revoke access and remove the local tokens even if revocation
+            is unconfirmed. If the ChatGPT plan is in use, incoming email is no longer sorted until
+            you sign in again or use the OpenAI Platform. Existing tasks and events remain.
           </p>
           <div className="actions mt-5">
             <button data-focus onClick={close}>

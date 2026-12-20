@@ -33,7 +33,7 @@ public sealed class McpIngress(string? hostname)
             _ => throw new InvalidOperationException("Unexpected local HTTPS binding for MCP."),
         };
         // Some existing Docker routes still target the previous web port. Bind exactly
-        // one origin and enforce the same MCP-only policy for either selection.
+        // one origin and restrict both choices to MCP and authenticated Gmail pushes.
         var port = builder.Configuration["DAY_MCP_PORT"] ?? "8081";
         if (port is not ("8081" or "8082"))
         {

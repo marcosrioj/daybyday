@@ -17,7 +17,9 @@ The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production b
 
 The [question and tag scenarios](../../apps/web/tests/knowledge-records.spec.ts) follow links between records and Activity. They check returning to filtered lists, editing from a row or details, a duplicate name and a phone confirmation that shows the number of questions that will keep their answers.
 
-The [dashboard tests](../../apps/web/tests/outlook.spec.ts) check future tasks across years, completed matches, date and series navigation, agenda copying, locked rows and partial failures. The [editor tests](../../apps/web/tests/planning-editors.spec.ts) cover weekly rules and subtasks. The [admin scenarios](../../apps/web/tests/admin-operations.spec.ts) exercise tag changes and selection resets. [Settings links](../../apps/web/tests/settings-routes.spec.ts) reopen fresh reviews without replaying a write.
+The [dashboard tests](../../apps/web/tests/outlook.spec.ts) check future tasks across years, completed matches, date and series navigation, agenda copying, locked rows and partial failures. The [editor tests](../../apps/web/tests/planning-editors.spec.ts) cover weekly rules and subtasks. The [admin scenarios](../../apps/web/tests/admin-operations.spec.ts) exercise tag changes and selection resets. The [Settings link tests](../../apps/web/tests/settings-routes.spec.ts) reopen MCP and backup reviews without replaying a write. [OpenAI reviews](README.md#local-routes) depend on the panel shown.
+
+The [Mail and OpenAI scenarios](../../apps/web/tests/mail-settings.spec.ts) check a failed refresh followed by a successful retry with an unsaved draft, notification controls, failure cards, model selection, key removal and both outcomes of ChatGPT revocation. The [link checks](../../apps/web/tests/linked-text.test.tsx) keep unsupported addresses such as `ftp://www.example.invalid` intact as plain text.
 
 The [task schedule scenarios](../../apps/web/tests/task-occurrences.spec.ts) distinguish occurrences with identical titles and verify that unmatched dates are read-only. They check the separate day action, unsaved edits, refresh of both sources, failed verification and the open schedule on the next date. The [event completion tests](../../apps/web/tests/event-completion.spec.ts) check the selected ID, stale versions, reopening and the remaining series. The [schedule connection tests](../../apps/web/tests/google-settings.spec.ts) exercise a second client with intercepted consent.
 
@@ -101,13 +103,15 @@ The [formatted text checks](../../apps/web/tests/record-details.spec.ts) compare
 
 ![Database backups with manual, uploaded and safety copies in Settings](backups.png)
 
-![Confirmation to restore a database backup on a narrow screen](restore-mobile.png)
+![Manual backup confirmation showing that Mail and OpenAI settings will be replaced](restore-mobile.png)
+
+![Safety copy confirmation showing that current Mail and OpenAI settings will stay unchanged](restore-records-mobile.png)
 
 ![Time zone and keyboard shortcuts in the dark theme](settings-dark.png)
 
 ## Review a change
 
-1. Run the [frontend checks](README.md#local-verification). Compare the synthetic captures in `apps/web/test-results` with these examples. Keep private records and credentials out of screenshots.
+1. Run the [frontend checks](README.md#local-verification). Compare the synthetic captures in `apps/web/test-results` with these examples. For Settings, use the Chromium runs of **local workspace and Google settings 1440**, **theme overrides** and **restore explains whether a copy includes settings**. When a tab, warning or action changes, refresh the affected images and check both restore variants. Keep private records and credentials out of screenshots.
 2. Test keyboard navigation, reduced motion, both themes and 200% browser zoom. Review focus order in **Questions**, **Tags**, **Activity**, **Interaction details** and **Add details**. Check that the confirmation controls are reachable in narrow dialogs.
 3. Test navigation, field labels and error messages with a screen reader. Try a disconnected account and a blocked clipboard. Automated checks cover only part of accessibility and device behaviour.
 

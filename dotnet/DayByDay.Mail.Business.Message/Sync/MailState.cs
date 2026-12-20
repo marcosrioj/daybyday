@@ -15,6 +15,7 @@ internal sealed record MailState
     public string Zone { get; init; } = DefaultZone;
     public string? WatchEmail { get; init; }
     public ulong? HistoryId { get; init; }
+    public MailProgress? Progress { get; init; }
     public DateTimeOffset? WatchExpiresUtc { get; init; }
     public string[] Handled { get; init; } = [];
     public DateTimeOffset? LastSyncUtc { get; init; }
@@ -44,3 +45,12 @@ internal sealed record MailState
 }
 
 internal sealed record MailFailure(string MessageId, DateTimeOffset FailedUtc, string Code);
+
+// A partial history window does not acknowledge the notification. Prefer a completed history
+// record to a temporary page token. A single record can contain more than one batch of messages.
+internal sealed record MailProgress(
+    ulong Start,
+    string? PageToken = null,
+    string? NextMessage = null,
+    bool EmptyPages = false
+);

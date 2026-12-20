@@ -16,7 +16,7 @@ The default installation location is `$HOME/.local/share/daybyday`. For a differ
 ./setup.sh
 ```
 
-Enter the exact Gmail address for the optional Calendar and Tasks connection. For a new installation you may pass `--owner owner@gmail.com`. This restricts which Google account can be connected. The local application has no sign-in. For external MCP, see [Docker tunnel setup](../integrations/cloudflare-tunnel.md). Skip the connector for a fully local setup.
+Enter the exact Gmail address for the optional Calendar and Tasks connection. For a new installation you may pass `--owner owner@gmail.com`. This restricts which Google account can be connected. The local application has no sign-in. The optional [Docker tunnel](../integrations/cloudflare-tunnel.md) accepts MCP requests with a Bearer key and [Gmail notifications](../integrations/gmail.md#receive-new-email) with a Google-signed token. The browser stays local. Skip the connector for a fully local setup.
 
 Setup builds the production web bundle and .NET host, provisions a new PostgreSQL volume, applies [EF migrations and grants](../backend/tools/migration-tool.md) offline, starts the application and checks HTTPS. It starts a configured Docker connector last. If setup reports an incompatible installation, follow [recreation and rollback](recovery.md). Do not delete volumes to resolve an update error.
 
@@ -44,7 +44,7 @@ Run `./daybyday renew` to replace an expired certificate, confirm the prompt and
 
 If you changed only the tunnel's **Path** field, follow the [route check](../integrations/cloudflare-tunnel.md#deliver-the-root-to-mcp). The running connector receives that change without a rebuild.
 
-For a manual snapshot of application records use [Settings → Backups](recovery.md#restore-from-settings). The installer provisions private `backups` and `openai` folders on first use or upgrade and mounts them writable only in the application. An earlier `chatgpt` folder is renamed to `openai` with its contents. The CLI keeps its PostgreSQL exports under `exports` separately.
+For a manual snapshot of application records and Mail and OpenAI settings, use [Settings → Backups](recovery.md#restore-from-settings). The installer provisions private `backups` and `openai` folders on first use or upgrade and mounts them writable only in the application. An earlier `chatgpt` folder is renamed to `openai` with its contents. The CLI keeps its PostgreSQL exports under `exports` separately.
 
 For a normal update, take a [database export](recovery.md), update the checkout and run `./setup.sh`. It builds first, then stops services, migrates and restarts. Older format 2 installations gain Questions or [convert existing tags](../backend/tools/migration-tool.md#convert-existing-question-tags) in place when needed. The [migration and grants](../backend/tools/migration-tool.md#upgrade-and-recovery-guarantees) preserve earlier data and restrict access to the current schemas. Do not pass `--recreate` for updates. The update grants the application permission to [rename shared tags](../backend/tools/migration-tool.md#shared-tag-privileges). Confirm `./daybyday doctor` and check **Questions**, **Tags**, **Activity** and the [active MCP permissions](../integrations/mcp.md#permission-scopes). An existing connector starts automatically. Use `./daybyday build` to prepare images without starting services.
 

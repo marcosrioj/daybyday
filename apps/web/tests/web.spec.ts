@@ -118,7 +118,12 @@ for (const width of [360, 768, 1440]) {
     await expect(page.getByText("Saved", { exact: true })).toHaveCount(0, { timeout: 7500 });
     await expect(page.getByText("https://example.invalid", { exact: true })).toBeVisible();
     await expect(page.getByText("https://localhost:7443/api/mcp", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText(/The tunnel accepts MCP requests and Gmail notifications/),
+    ).toBeVisible();
+    if (width === 1440) await page.setViewportSize({ width, height: 1400 });
     await shot("mcp");
+    if (width === 1440) await page.setViewportSize({ width, height: 900 });
     await backupFixture(context, 3);
     await page.getByRole("button", { name: "Backups", exact: true }).click();
     await expect(page.getByText("Safety copy", { exact: true })).toBeVisible();
@@ -128,6 +133,26 @@ for (const width of [360, 768, 1440]) {
     expect(errors).toEqual([]);
   });
 }
+
+test("Inbox quick add uses the first list returned by Google Tasks", async ({ page, context }) => {
+  await fixtures(context);
+  const ordered = [...lists].reverse();
+  await page.route("**/api/planning/google-tasks", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: { connected: true, lists: ordered, tasks: [] } })
+      : route.fallback(),
+  );
+  await page.goto("/#/inbox");
+  const input = page.getByLabel("New task", { exact: true });
+  await expect(input).toHaveAttribute("placeholder", "Add a task to " + ordered[0].title + "…");
+  await input.fill("Review the next chapter");
+  const submitted = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" && request.url().endsWith("/api/planning/google-tasks"),
+  );
+  await input.press("Enter");
+  expect((await submitted).postDataJSON()).toMatchObject({ listId: ordered[0].id, dueDate: null });
+});
 
 test("theme overrides persist across reloads and System follows the browser", async ({
   page,
@@ -538,6 +563,9 @@ test("Google web application client file setup and disconnection both stay in Se
   await fixtures(context, false, false);
   await page.goto("/");
   await page.getByRole("button", { name: "Open Google settings" }).click();
+  await expect(
+    page.getByText(/For optional email features, also enable the Gmail API/),
+  ).toBeVisible();
   await expect(page.getByText("https://localhost:7443/api/session/google/callback")).toBeVisible();
   const input = page.getByLabel("Web application client JSON");
   const choose = async (client: unknown) =>
@@ -1025,6 +1053,41 @@ test("Settings saves, downloads and uploads backups without changing data until 
   expect(
     await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)),
   ).not.toContain(id);
+});
+
+test("restore explains whether a copy includes settings regardless of its source", async ({
+  page,
+  context,
+}, info) => {
+  await fixtures(context, false);
+  const { backups, actions } = await backupFixture(context, 3);
+  const safety = backups.find((copy) => copy.source === "safety")!;
+  safety.hasSettings = false;
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.goto("/#/settings/backups");
+  for (const source of ["Manual", "Safety copy"]) {
+    const row = page.getByRole("listitem").filter({ hasText: source });
+    await row.getByRole("button", { name: "Restore" }).click();
+    const dialog = page.getByRole("dialog", { name: "Restore database?" });
+    const included = source === "Manual";
+    await expect(
+      dialog.getByText(included ? "Mail and OpenAI" : "Not included", { exact: true }),
+    ).toBeVisible();
+    await expect(dialog).toContainText(
+      included
+        ? "replaces your questions, answers, tags, activity, and mail and OpenAI settings"
+        : "Your current mail and OpenAI settings stay unchanged.",
+    );
+    await expect(dialog.getByRole("button", { name: "Restore database" })).toBeDisabled();
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({
+      path: info.outputPath(included ? "restore-mobile.png" : "restore-records-mobile.png"),
+      animations: "disabled",
+    });
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+  }
+  expect(actions).toEqual([]);
 });
 
 test("Settings rejects invalid backup files and keeps restoration separate on narrow screens", async ({

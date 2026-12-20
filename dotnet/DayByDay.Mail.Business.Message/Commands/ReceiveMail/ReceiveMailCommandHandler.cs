@@ -92,7 +92,12 @@ internal sealed class ReceiveMailCommandHandler(
             return true;
         }
 
-        var changes = await gmail.History(access.Token, cursor, MaxMessages, ct);
+        var changes = await gmail.History(
+            access.Token,
+            state.Progress ?? new MailProgress(cursor),
+            MaxMessages,
+            ct
+        );
         if (changes == null)
         {
             // Gmail keeps a limited history. Resume from now and report the gap.
@@ -101,6 +106,7 @@ internal sealed class ReceiveMailCommandHandler(
                 current with
                 {
                     HistoryId = latest,
+                    Progress = null,
                     LastSyncUtc = clock.GetUtcNow(),
                     LastError = "history_expired",
                 }
@@ -116,9 +122,9 @@ internal sealed class ReceiveMailCommandHandler(
             created = 0,
             failed = 0;
         string? error = null;
-        var finished = changes.Complete;
+        var progress = changes.Next;
         // Without triage there is nothing to read. The cursor still advances.
-        foreach (var id in state.TriageEnabled ? changes.Messages : [])
+        foreach (var (id, before) in state.TriageEnabled ? changes.Messages : [])
         {
             if (state.Handled.Contains(id))
             {
@@ -126,7 +132,7 @@ internal sealed class ReceiveMailCommandHandler(
             }
             if (clock.GetUtcNow() - started > Budget)
             {
-                finished = false;
+                progress = before;
                 break;
             }
             // Record the message first. An interrupted creation is never repeated automatically.
@@ -167,9 +173,18 @@ internal sealed class ReceiveMailCommandHandler(
         await Renew(state, access, ct);
         store.Update(current =>
         {
+            // A concurrent stop or account change invalidates this window.
+            if (
+                current.HistoryId != cursor
+                || !string.Equals(current.WatchEmail, notice.EmailAddress, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return current;
+            }
             var next = current with
             {
-                HistoryId = finished ? Math.Max(changes.Latest, current.HistoryId ?? 0) : current.HistoryId,
+                HistoryId = progress == null ? Math.Max(changes.Latest, cursor) : cursor,
+                Progress = progress,
             };
             // Gmail also notifies for read and label changes. Keep the last review until new mail is reviewed.
             return checkedCount == 0
@@ -185,7 +200,7 @@ internal sealed class ReceiveMailCommandHandler(
                     LastError = error,
                 };
         });
-        return finished ? true : throw new ApiErrorException("mail_sync_pending", 503);
+        return progress == null ? true : throw new ApiErrorException("mail_sync_pending", 503);
     }
 
     // Describe the selected connection for activity details, or name what keeps it from answering.

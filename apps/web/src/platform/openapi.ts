@@ -31,6 +31,15 @@ export interface paths {
             "text/json": components["schemas"]["OpenAiStatusDto"];
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     put?: never;
@@ -50,8 +59,8 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: {
-          provider?: string;
+        query: {
+          provider: string;
         };
         header?: never;
         path?: never;
@@ -68,6 +77,15 @@ export interface paths {
             "text/plain": components["schemas"]["OpenAiModelDto"][];
             "application/json": components["schemas"]["OpenAiModelDto"][];
             "text/json": components["schemas"]["OpenAiModelDto"][];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -114,6 +132,15 @@ export interface paths {
             "text/json": boolean;
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     post?: never;
@@ -148,6 +175,15 @@ export interface paths {
           };
           content: {
             "application/json": string;
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -186,6 +222,15 @@ export interface paths {
             "text/plain": boolean;
             "application/json": boolean;
             "text/json": boolean;
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -229,6 +274,15 @@ export interface paths {
             "text/json": boolean;
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     post?: never;
@@ -250,6 +304,15 @@ export interface paths {
             "text/plain": boolean;
             "application/json": boolean;
             "text/json": boolean;
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -293,6 +356,15 @@ export interface paths {
             "text/json": components["schemas"]["QuestionPageDto"];
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     put?: never;
@@ -320,6 +392,33 @@ export interface paths {
             "text/plain": string;
             "application/json": string;
             "text/json": string;
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -361,6 +460,15 @@ export interface paths {
             "text/json": components["schemas"]["QuestionTagPageDto"];
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     put?: never;
@@ -400,6 +508,15 @@ export interface paths {
             "text/json": components["schemas"]["QuestionTagDetailDto"];
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     put: {
@@ -430,6 +547,42 @@ export interface paths {
             "text/json": boolean;
           };
         };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     post?: never;
@@ -455,6 +608,42 @@ export interface paths {
             "text/plain": boolean;
             "application/json": boolean;
             "text/json": boolean;
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -493,6 +682,15 @@ export interface paths {
             "text/json": components["schemas"]["QuestionDto"];
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     put: {
@@ -523,6 +721,42 @@ export interface paths {
             "text/json": boolean;
           };
         };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     post?: never;
@@ -548,6 +782,42 @@ export interface paths {
             "text/plain": boolean;
             "application/json": boolean;
             "text/json": boolean;
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -582,6 +852,15 @@ export interface paths {
             "text/plain": components["schemas"]["MailStatusDto"];
             "application/json": components["schemas"]["MailStatusDto"];
             "text/json": components["schemas"]["MailStatusDto"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -627,6 +906,15 @@ export interface paths {
             "application/json": string;
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     delete?: never;
@@ -669,6 +957,15 @@ export interface paths {
             "text/json": boolean;
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     post?: never;
@@ -707,6 +1004,15 @@ export interface paths {
             "text/json": boolean;
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     delete: {
@@ -727,6 +1033,15 @@ export interface paths {
             "text/plain": boolean;
             "application/json": boolean;
             "text/json": boolean;
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -771,6 +1086,42 @@ export interface paths {
             "text/json": boolean;
           };
         };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     delete?: never;
@@ -809,6 +1160,15 @@ export interface paths {
             "text/json": components["schemas"]["BackupPageDto"];
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     put?: never;
@@ -830,6 +1190,51 @@ export interface paths {
             "text/plain": string;
             "application/json": string;
             "text/json": string;
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Payload Too Large */
+        413: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -874,15 +1279,22 @@ export interface paths {
             "text/json": string;
           };
         };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
         /** @description Payload Too Large */
         413: {
           headers: {
             [name: string]: unknown;
           };
           content: {
-            "text/plain": components["schemas"]["ApiErrorResult"];
             "application/json": components["schemas"]["ApiErrorResult"];
-            "text/json": components["schemas"]["ApiErrorResult"];
           };
         };
         /** @description Unprocessable Entity */
@@ -891,9 +1303,25 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "text/plain": components["schemas"]["ApiErrorResult"];
             "application/json": components["schemas"]["ApiErrorResult"];
-            "text/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -929,6 +1357,15 @@ export interface paths {
           };
           content: {
             "application/octet-stream": string;
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -978,15 +1415,58 @@ export interface paths {
             "text/json": string;
           };
         };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
         /** @description Conflict */
         409: {
           headers: {
             [name: string]: unknown;
           };
           content: {
-            "text/plain": components["schemas"]["ApiErrorResult"];
             "application/json": components["schemas"]["ApiErrorResult"];
-            "text/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Payload Too Large */
+        413: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -1006,10 +1486,10 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: {
-          from?: string;
-          to?: string;
-          zone?: string;
+        query: {
+          from: string;
+          to: string;
+          zone: string;
         };
         header?: never;
         path?: never;
@@ -1026,6 +1506,15 @@ export interface paths {
             "text/plain": components["schemas"]["CalendarPageDto"];
             "application/json": components["schemas"]["CalendarPageDto"];
             "text/json": components["schemas"]["CalendarPageDto"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -1053,6 +1542,15 @@ export interface paths {
           };
           content: {
             "application/json": string;
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -1092,6 +1590,15 @@ export interface paths {
             "text/json": components["schemas"]["CalendarEventDto"];
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     put: {
@@ -1120,14 +1627,23 @@ export interface paths {
             "application/json": string;
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     post?: never;
     delete: {
       parameters: {
         query?: never;
-        header?: {
-          "If-Match"?: string;
+        header: {
+          "If-Match": string;
         };
         path: {
           id: string;
@@ -1145,6 +1661,33 @@ export interface paths {
             "text/plain": boolean;
             "application/json": boolean;
             "text/json": boolean;
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -1188,6 +1731,33 @@ export interface paths {
             "application/json": string;
           };
         };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     post?: never;
@@ -1224,6 +1794,15 @@ export interface paths {
             "text/json": components["schemas"]["GoogleTaskPageDto"];
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     put?: never;
@@ -1251,6 +1830,15 @@ export interface paths {
             "application/json": string;
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     delete?: never;
@@ -1268,9 +1856,9 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: {
-          from?: string;
-          to?: string;
+        query: {
+          from: string;
+          to: string;
         };
         header?: never;
         path?: never;
@@ -1287,6 +1875,15 @@ export interface paths {
             "text/plain": components["schemas"]["GoogleTaskOccurrencePageDto"];
             "application/json": components["schemas"]["GoogleTaskOccurrencePageDto"];
             "text/json": components["schemas"]["GoogleTaskOccurrencePageDto"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -1330,6 +1927,15 @@ export interface paths {
             "text/json": components["schemas"]["GoogleTaskDto"];
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     put: {
@@ -1358,16 +1964,25 @@ export interface paths {
             "application/json": string;
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     post?: never;
     delete: {
       parameters: {
-        query?: {
-          listId?: string;
+        query: {
+          listId: string;
         };
-        header?: {
-          "If-Match"?: string;
+        header: {
+          "If-Match": string;
         };
         path: {
           id: string;
@@ -1385,6 +2000,33 @@ export interface paths {
             "text/plain": boolean;
             "application/json": boolean;
             "text/json": boolean;
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -1426,6 +2068,33 @@ export interface paths {
           };
           content: {
             "application/json": string;
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -1472,6 +2141,51 @@ export interface paths {
             "application/json": string;
           };
         };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Bad Gateway */
+        502: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     delete?: never;
@@ -1505,6 +2219,15 @@ export interface paths {
             "text/plain": components["schemas"]["SessionDto"];
             "application/json": components["schemas"]["SessionDto"];
             "text/json": components["schemas"]["SessionDto"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -1550,6 +2273,15 @@ export interface paths {
             "application/json": string;
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     delete: {
@@ -1570,6 +2302,15 @@ export interface paths {
             "text/plain": boolean;
             "application/json": boolean;
             "text/json": boolean;
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -1601,6 +2342,15 @@ export interface paths {
             [name: string]: unknown;
           };
           content?: never;
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
         };
       };
     };
@@ -1649,6 +2399,15 @@ export interface paths {
             "text/json": components["schemas"]["ActivityDto"][];
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     put?: never;
@@ -1676,6 +2435,15 @@ export interface paths {
             "text/plain": string;
             "application/json": string;
             "text/json": string;
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -1713,6 +2481,15 @@ export interface paths {
             "text/json": components["schemas"]["McpAccessDto"];
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     put?: never;
@@ -1740,12 +2517,21 @@ export interface paths {
             "application/json": string;
           };
         };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
       };
     };
     delete: {
       parameters: {
-        query?: {
-          expectedKeyId?: string;
+        query: {
+          expectedKeyId: string;
         };
         header?: never;
         path?: never;
@@ -1762,6 +2548,15 @@ export interface paths {
             "text/plain": boolean;
             "application/json": boolean;
             "text/json": boolean;
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
       };
@@ -2153,7 +2948,7 @@ export interface components {
     };
     QuestionCreateRequestDto: {
       question: string;
-      answer: null | string;
+      answer?: null | string;
       tags: string[];
     };
     QuestionDto: {
@@ -2200,7 +2995,7 @@ export interface components {
     };
     QuestionUpdateRequestDto: {
       question: string;
-      answer: null | string;
+      answer?: null | string;
       tags: string[];
       /** Format: int32 */
       version: number | string;

@@ -145,7 +145,7 @@ internal static class SnapshotRules
         Require(referencedTags.Count == tags.Count);
     }
 
-    // Shape checks only. Restoring applies the settings through their features, which check them in full.
+    // Shape checks only. Mail and Assistant validate changes offline when applying a restore.
     private static void Settings(BackupSettings? settings)
     {
         if (settings == null)
@@ -154,7 +154,8 @@ internal static class SnapshotRules
         }
         var mail = settings.Mail;
         Require(mail != null);
-        Require(Line(mail.Topic, 300) && Line(mail.Subscription, 300) && Line(mail.ServiceAccount, 300));
+        // Mail accepts a 30-character project and a 255-character resource plus the path segments.
+        Require(Line(mail.Topic, 302) && Line(mail.Subscription, 309) && Line(mail.ServiceAccount, 300));
         Require(Line(mail.TaskListId, 512) && (!mail.TriageEnabled || mail.TaskListId != null));
         Require(Line(mail.Zone, 100) && mail.Zone.Length > 0);
         var ai = settings.OpenAi;

@@ -129,6 +129,14 @@ public sealed class BackupArchiveTests
             {
                 Mail = settings.Mail with { Topic = "projects/sample\nproject" },
             },
+            settings with
+            {
+                Mail = settings.Mail with { Topic = new string('t', 303) },
+            },
+            settings with
+            {
+                Mail = settings.Mail with { Subscription = new string('s', 310) },
+            },
         ];
         foreach (var value in invalid)
         {

@@ -89,9 +89,10 @@ describe("local UI demo", () => {
     const demo = createDemo(day);
     const path = "/api/questions";
     const tagPath = path + "/tags?search=studio";
-    const draft = { question: "When do I work?", answer: null, tags: ["studio"] };
+    const draft = { question: "When do I work?", tags: ["studio"] };
     const id = await (await demo(request(path, "POST", draft))).json();
     const detail = path + "/" + id;
+    expect(await (await demo(request(detail))).json()).toMatchObject({ answer: null });
     expect(
       (await (await demo(request(path + "?tag=Studio&unanswered=true"))).json()).items,
     ).toHaveLength(1);
@@ -102,7 +103,9 @@ describe("local UI demo", () => {
     expect((await demo(request(detail, "PUT", update))).ok).toBe(true);
     expect((await demo(request(detail + "?version=1", "DELETE"))).status).toBe(409);
     expect((await (await demo(request(path + "?search=wednesday"))).json()).items).toHaveLength(1);
-    expect((await demo(request(detail + "?version=2", "DELETE"))).ok).toBe(true);
+    expect((await demo(request(detail, "PUT", { ...draft, version: 2 }))).ok).toBe(true);
+    expect(await (await demo(request(detail))).json()).toMatchObject({ answer: null });
+    expect((await demo(request(detail + "?version=3", "DELETE"))).ok).toBe(true);
     expect((await demo(request(detail))).status).toBe(404);
     expect((await (await demo(request(tagPath))).json()).items).toEqual([]);
     expect((await createDemo(day)(request(detail))).status).toBe(404);

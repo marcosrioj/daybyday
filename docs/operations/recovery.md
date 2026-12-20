@@ -13,13 +13,15 @@ Both formats contain private plaintext. Keep a copy on a separate private device
 
 Use the [installed workspace](https://localhost:7443/) with Docker running. The Vite demo has no database. Open **Settings → Backups**. Choose **Create backup**, then **Download** on the new row. This saves versioned questions and answers, tags, their order on each question, the activity log with linked details and the [mail and OpenAI settings](#settings-in-a-backup). The activity log includes every source: web, local API, MCP and Gmail sorting. The database schema, grants and migration history stay with the installation.
 
-New manual backups and safety copies use archive version 3. You can still upload, download and restore version 1 and 2 copies. DayByDay preserves the original file and checksum, including data from retired features. Restoring an older copy uses only questions, answers, tags, links and activity, and keeps the current settings. The restore dialog shows **Settings: Not included** for these copies. Keep older files private. To transfer just the current records, create a new backup after verifying the restore.
+New manual backups and safety copies use archive version 3. Check **Settings** in the restore dialog. **Mail and OpenAI** means the copy includes both sets of preferences. **Not included** means it restores only records and leaves the current settings alone. This applies to versions 1 and 2 and to version 3 safety copies made when [settings could not be read](#unreadable-settings).
+
+You can still upload, download and restore version 1 and 2 copies. DayByDay preserves the original file and checksum, including data from retired features. Keep these files private. A new backup after a restore contains the supported records and your current settings.
 
 1. Choose an existing row or use **Upload backup** to import a trusted `.daybyday.json` file from another installation. DayByDay verifies the file format, version, checksum, fields and relationships before saving it. Uploading creates a separate copy and leaves the current records intact. PostgreSQL archives and SQL scripts require separate tools.
-2. Finish edits and stop automated clients temporarily. Select **Restore**, check the original date, record counts and settings, type `RESTORE` and choose **Restore database**. This replaces the full local collection, including the activity log, and the saved settings. It does not merge changes.
-3. DayByDay validates the saved file again. It creates a **Safety copy** of the current records and settings before replacing the records in one database transaction. A failed safety copy prevents replacement. The settings are applied last, before the transaction commits. If a write fails, PostgreSQL rolls back the transaction and DayByDay puts the previous settings back. A completed safety copy remains in the list even if restoration failed.
+2. Finish edits and stop automated clients temporarily. Select **Restore**, check the original date, record counts and settings, type `RESTORE` and choose **Restore database**. This replaces the full local collection, including the activity log. It also replaces Mail and OpenAI settings if the selected copy includes them.
+3. DayByDay validates the saved file again, then saves a **Safety copy** of the current records. It includes settings only if it can read both Mail and OpenAI preferences. A failed safety copy prevents replacement. A completed copy stays in the list even if the restore fails. DayByDay replaces records in one PostgreSQL transaction and applies settings just before commit. The [settings files have separate recovery limits](#if-a-restore-fails).
 4. Refresh other open tabs and check **Questions**, **Activity**, **Settings → Mail** and **Settings → OpenAI**. Confirm the expected answers, tags, recent interactions and settings.
-5. To undo a restore, check the date of the **Safety copy** taken immediately before it and restore that entry. This creates a new safety copy of the current data. Restart MCP clients after reviewing the restored records and their access.
+5. To undo a restore, check the date and settings of the **Safety copy** taken immediately before it and restore that entry. This creates a new safety copy of the current data. Restart MCP clients after reviewing the restored records and their access.
 
 ### Settings in a backup
 
@@ -30,9 +32,23 @@ Version 3 adds the settings that DayByDay itself keeps outside the database, wit
 | **Settings → Mail**   | Pub/Sub topic, subscription and service account, whether new mail becomes tasks and events, the task list and the time zone. |
 | **Settings → OpenAI** | The connection in use, and the model and reasoning level chosen for the ChatGPT plan and for the OpenAI Platform.            |
 
-Restoring writes only the settings that differ. Each feature checks them as Settings would, so an unknown time zone or a malformed name stops the restore before anything changes. A restored model applies once its connection works. On a new installation, sign in with Google, ChatGPT or a Platform key as usual. Restored mail settings do not start notifications. Choose **Start notifications** in **Settings → Mail** to watch the inbox again. If the current settings cannot be read, a restore still runs, and its safety copy holds no settings.
+Restoring writes only settings that differ. Upload checks the archive structure and size limits. During restore, Mail validates the Pub/Sub names, task list ID and time zone locally. A topic path can be up to 302 characters and a subscription path up to 309, including the project. Restoring settings does not start a Gmail watch. On a new installation, reconnect Google, review the task list and Pub/Sub settings, then choose **Start notifications** in **Settings → Mail**.
+
+The [OpenAI restore](../../dotnet/DayByDay.Assistant.Business.OpenAi/Commands/RestoreOpenAiChoice/RestoreOpenAiChoiceCommandHandler.cs) checks the connection name and the syntax of the model and reasoning level offline. A saved model may be unavailable to your current account. Sign in with ChatGPT or add a Platform key if needed. Before enabling mail sorting, open [Settings → OpenAI](../integrations/openai.md#choose-the-connection), choose an available model and reasoning level and save the connection again. This checks the current catalogue. Saving a Platform model also sends a short test request.
 
 The MCP key and its permissions are credentials and stay out of every backup. Generate a new key after restoring on another computer. Browser preferences such as the theme and page sizes stay in each browser.
+
+### Unreadable settings
+
+An installation without saved choices uses the usual defaults. If DayByDay cannot read a saved Mail or OpenAI file, manual backup stops. A restore can still save a **Safety copy** with records only. If the selected archive includes settings, the restore then stops before replacing records or writing settings. A copy marked **Not included** can still restore records. The app cannot reconstruct unreadable credentials or Gmail watch state from an archive.
+
+For `mail_unavailable` or `openai_storage_unavailable`, stop the app with `./daybyday down` and preserve the affected files privately. Check ownership and permissions under `DAY_HOME/google` and `DAY_HOME/openai` (directories `0700`, files `0600`). Keep `gmail.json` intact because it also contains the watch cursor and reviewed message IDs. Never replace a damaged file with an empty one. If access is repaired, run `./daybyday up`, verify both settings panels and create a manual backup before retrying. If files are damaged, retain the original installation and restore a trusted archive on a separate clean installation. Reconnect accounts and review recent Gmail actions before restarting notifications.
+
+### If a restore fails
+
+An uncommitted PostgreSQL transaction rolls back. The settings files live outside it. If applying settings or committing fails, DayByDay tries to restore the previous Mail and OpenAI settings independently and requests cancellation after ten seconds. A file error or process interruption can leave settings partly changed. The request reports the original error. An unsuccessful recovery attempt also writes a warning to the private application log.
+
+Before retrying, refresh the list and check **Questions**, **Activity**, **Settings → Mail** and **Settings → OpenAI**. Keep automated clients paused until you have checked both panels. If only the settings differ, correct them in Settings. Restoring a safety copy replaces the records as well.
 
 ### Storage and troubleshooting
 

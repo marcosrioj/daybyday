@@ -2,6 +2,7 @@
 .agents/
 .aws/
 .codex/
+outputs/
 **/package-lock.json
 **/packages.lock.json
 docs/backend/openapi.json

@@ -1,3 +1,4 @@
+using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using Microsoft.AspNetCore.Http;
@@ -45,6 +46,8 @@ public sealed class GoogleTasksController(IGoogleTasksService service) : Control
     ) => new(await service.Update(id, request, ct));
 
     [HttpPut("{id}/completion")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status422UnprocessableEntity, "application/json")]
     [Produces("application/json")]
     [ProducesResponseType<string>(StatusCodes.Status200OK)]
     public async Task<JsonResult> SetCompletion(
@@ -54,6 +57,10 @@ public sealed class GoogleTasksController(IGoogleTasksService service) : Control
     ) => new(await service.SetCompletion(id, request, ct));
 
     [HttpPost("{id}/complete-day")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status400BadRequest, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status422UnprocessableEntity, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status502BadGateway, "application/json")]
     [Produces("application/json")]
     [ProducesResponseType<string>(StatusCodes.Status200OK)]
     public async Task<JsonResult> CompleteDay(
@@ -63,6 +70,8 @@ public sealed class GoogleTasksController(IGoogleTasksService service) : Control
     ) => new(await service.CompleteDay(id, request, ct));
 
     [HttpDelete("{id}")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status400BadRequest, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]
     public Task<bool> Delete(
         string id,

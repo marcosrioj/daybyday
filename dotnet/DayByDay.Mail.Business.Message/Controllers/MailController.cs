@@ -1,3 +1,4 @@
+using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Models.Mail.Constants;
 using DayByDay.Models.Mail.Dtos.Mail;
@@ -35,6 +36,9 @@ public sealed class MailController(IMailService service) : ControllerBase
 
     // Reached only through the private connector. The service verifies the Pub/Sub OIDC token.
     [HttpPost("push")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status401Unauthorized, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status403Forbidden, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status503ServiceUnavailable, "application/json")]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]
     public Task<bool> Receive([FromBody] MailPushRequestDto request, CancellationToken ct) =>
         service.Receive(request, Request.Headers.Authorization.ToString(), ct);

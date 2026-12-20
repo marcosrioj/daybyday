@@ -2,13 +2,8 @@ import { expect, test } from "@playwright/test";
 import { fixtures } from "./fixtures";
 import type { MailStatus, OpenAiStatus } from "../src/shared/types/contracts";
 
-test("mail settings save Pub/Sub names and stop notifications only after review", async ({
-  page,
-  context,
-}) => {
-  await fixtures(context);
-  const writes: { method: string; path: string; body?: unknown }[] = [];
-  const status: MailStatus = {
+function mailStatus(): MailStatus {
+  return {
     connected: true,
     email: "owner@example.invalid",
     pushConfigured: false,
@@ -31,6 +26,46 @@ test("mail settings save Pub/Sub names and stop notifications only after review"
     failures: [],
     canModify: false,
   };
+}
+
+test("mail settings keep an unsaved draft through a failed refresh and retry", async ({
+  page,
+  context,
+}) => {
+  await fixtures(context);
+  await page.clock.install();
+  const status = mailStatus();
+  status.topic = "projects/sample-project/topics/saved";
+  let unavailable = false;
+  await page.route("**/api/mail", (route) =>
+    unavailable ? route.fulfill({ status: 503 }) : route.fulfill({ json: status }),
+  );
+  await page.goto("/#/settings/mail");
+  const topic = page.getByLabel("Pub/Sub topic");
+  const save = page.getByRole("button", { name: "Save mail settings" });
+  await expect(topic).toHaveValue(status.topic);
+  const draft = "projects/sample-project/topics/edited";
+  await topic.fill(draft);
+  unavailable = true;
+  await page.clock.fastForward(31_000);
+  const retry = page.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  await expect(topic).toHaveValue(draft);
+  await expect(save).toBeDisabled();
+  unavailable = false;
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(save).toBeEnabled();
+  await expect(topic).toHaveValue(draft);
+});
+
+test("mail settings save Pub/Sub names and stop notifications only after review", async ({
+  page,
+  context,
+}) => {
+  await fixtures(context);
+  const writes: { method: string; path: string; body?: unknown }[] = [];
+  const status = mailStatus();
   await page.route("**/api/mail**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -202,6 +237,7 @@ async function openAiRoutes(
   page: import("@playwright/test").Page,
   status: OpenAiStatus,
   writes: { method: string; path: string; body?: unknown }[],
+  revoked = true,
 ) {
   await page.route("**/api/openai**", async (route) => {
     const request = route.request();
@@ -233,8 +269,12 @@ async function openAiRoutes(
       Object.assign(provider === "platform" ? status.platform : status.chatGpt, { model, effort });
       Object.assign(status, { provider, ready: true, problem: null });
     }
-    if (path === "/api/openai/chatgpt" && request.method() === "DELETE")
+    if (path === "/api/openai/chatgpt" && request.method() === "DELETE") {
       Object.assign(status.chatGpt, { connected: false, email: null });
+      if (status.provider === "chatgpt")
+        Object.assign(status, { ready: false, problem: "chatgpt_disconnected" });
+      return route.fulfill({ json: revoked });
+    }
     if (path === "/api/openai/platform/key") {
       const saved = request.method() === "PUT";
       Object.assign(status.platform, {
@@ -294,6 +334,8 @@ test("OpenAI settings choose a ChatGPT plan model and disconnect only after revi
     .getByRole("button", { name: "Confirm disconnection" })
     .click();
   await expect(page.getByText("Disconnected", { exact: true })).toBeVisible();
+  await expect(page.getByText("ChatGPT disconnected.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/OpenAI did not confirm revocation/)).toHaveCount(0);
 
   await button("Sign in with ChatGPT").click();
   await expect(page).toHaveURL(/^https:\/\/auth\.openai\.com\/api\/accounts\/authorize\?/);
@@ -306,6 +348,25 @@ test("OpenAI settings choose a ChatGPT plan model and disconnect only after revi
     { method: "DELETE", path: "/api/openai/chatgpt" },
     { method: "POST", path: "/api/openai/chatgpt/connect" },
   ]);
+});
+
+test("local ChatGPT disconnection warns when OpenAI cannot confirm revocation", async ({
+  page,
+  context,
+}) => {
+  await fixtures(context);
+  const writes: { method: string; path: string; body?: unknown }[] = [];
+  await openAiRoutes(page, openAiStatus(), writes, false);
+  await page.goto("/#/settings/openai");
+  await page.getByRole("button", { name: "Disconnect ChatGPT" }).click();
+  await page.getByRole("button", { name: "Confirm disconnection" }).click();
+  await expect(page.getByText("Disconnected", { exact: true })).toBeVisible();
+  await expect(page.getByText(/OpenAI did not confirm revocation/)).toContainText(
+    "Remove DayByDay in ChatGPT connection settings.",
+  );
+  await expect(page.getByText("Saved", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("ChatGPT disconnected.", { exact: true })).toHaveCount(0);
+  expect(writes).toEqual([{ method: "DELETE", path: "/api/openai/chatgpt" }]);
 });
 
 test("OpenAI settings save a Platform key, use its model and remove it only after review", async ({

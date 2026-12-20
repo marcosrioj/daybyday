@@ -14,7 +14,7 @@ Both send the same request: the [Responses API](https://platform.openai.com/docs
 1. Open **Settings → OpenAI**. The **Connection** switch marks the connection **In use**, and the line below it names the model in use or what is missing.
 2. Select **ChatGPT plan** or **OpenAI Platform** to open its panel. Selecting a panel changes nothing yet.
 3. Connect it: sign in with ChatGPT, or save an API key as described below.
-4. Under **Model**, choose a model and a reasoning level, then choose **Use ChatGPT plan** or **Use OpenAI Platform**. Saving selects that connection for every later request. When the panel is already in use, the button reads **Save model**.
+4. Under **Model**, choose a model and a reasoning level, then choose **Use ChatGPT plan** or **Use OpenAI Platform**. Saving selects that connection for every later request. When the panel is already in use, the button reads **Save model**. A compatible reasoning level carries over when you change models. Otherwise the plan uses its lowest available level and the Platform uses **Model default**.
 
 Installations from before this setting keep using the ChatGPT plan and the model saved for it.
 
@@ -24,7 +24,7 @@ Installations from before this setting keep using the ChatGPT plan and the model
 2. Create a separate project for DayByDay. Under [Limits](https://platform.openai.com/settings/organization/limits), set a monthly budget for that project and a notification threshold. Keep only the credit you are prepared to spend: prepaid credit is the firm upper bound.
 3. Under [API keys](https://platform.openai.com/api-keys), create a secret key for that project. A **Restricted** key needs read access to the model list and write access to the Responses API. DayByDay uses no other endpoint.
 4. In **Settings → OpenAI → OpenAI Platform**, paste the key into **API key** and choose **Save key**. DayByDay first lists the project's models with the key. A key that OpenAI refuses is never saved.
-5. Under **Model**, choose a model and a reasoning level, then **Use OpenAI Platform**.
+5. Under **Model**, choose a model and a reasoning level, then **Use OpenAI Platform** or **Save model** if already in use.
 
 The model list shows text models of the key's project that accept a strict JSON schema, newest first. It leaves out audio, realtime, transcription, speech, image, embedding, search, moderation and dated snapshot models, as well as families older than GPT-4o. The Platform list does not say which reasoning levels a model accepts. Reasoning families such as `gpt-5` and `o3` offer every fixed level, and **Model default** leaves the choice to the model. Saving sends one short request with the chosen pair, so a level the model does not accept fails with `openai_model_invalid` and nothing changes. That request uses a few tokens of credit.
 
@@ -66,7 +66,7 @@ The installation's `openai` folder uses mode `0700` and holds three files with m
 
 The installer moves the `chatgpt` folder of an earlier installation to `openai` on the next start. The host reads the folder from `DAY_OPENAI_DIR`, which Compose sets to `/run/openai`.
 
-The local REST routes under `/api/openai` are listed in the [backend guide](../backend/README.md#response-contracts). They accept only a local browser session with the CSRF header. MCP keys and the tunnel cannot reach them.
+The local REST routes under `/api/openai` are listed in the [backend guide](../backend/README.md#response-contracts). Local HTTPS reads of status and models need no session cookie or CSRF token. Changes require the local origin, anti-forgery cookie and matching `X-CSRF` header. The tunnel and MCP keys do not grant access.
 
 ## Tests
 

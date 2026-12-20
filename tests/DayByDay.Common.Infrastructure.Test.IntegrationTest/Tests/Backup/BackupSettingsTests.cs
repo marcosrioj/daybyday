@@ -121,7 +121,7 @@ public sealed class BackupSettingsTests : IDisposable
         Assert.Empty(Directory.GetFiles(openAi));
         Assert.Empty(Directory.GetFiles(google));
 
-        await configuration.Apply(Saved, null, default);
+        await configuration.Apply(Saved, current, default);
         Assert.Equal(Saved, await configuration.Capture(default));
         var plan = Read("chatgpt.json");
         Assert.NotEqual(Guid.Empty, plan.GetProperty("HostId").GetGuid());
@@ -158,17 +158,97 @@ public sealed class BackupSettingsTests : IDisposable
     }
 
     [Fact]
-    public async Task ARestoreCanStartWhenCurrentSettingsCannotBeRead()
+    public async Task LongestPubSubNamesAcceptedByMailSurviveBackupAndRestore()
     {
         if (OperatingSystem.IsWindows())
         {
             return;
         }
+        var project = new string('p', 30);
+        var resource = new string('r', 255);
+        var settings = Saved with
+        {
+            Mail = Saved.Mail with
+            {
+                Topic = $"projects/{project}/topics/{resource}",
+                Subscription = $"projects/{project}/subscriptions/{resource}",
+            },
+        };
+        var before = await configuration.Capture(default);
+        await configuration.Apply(settings, before, default);
+        var snapshot = new BackupSnapshot(
+            DateTimeOffset.UnixEpoch,
+            [],
+            [],
+            [],
+            [],
+            await configuration.Capture(default)
+        );
+        var copy = BackupArchive.Decode(BackupArchive.Encode(snapshot));
+        Assert.Equal(settings, copy.Settings);
+        await configuration.Apply(before, settings, default);
+        await configuration.Apply(copy.Settings!, before, default);
+        Assert.Equal(settings, await configuration.Capture(default));
+    }
+
+    [Theory]
+    [InlineData("gmail.json", "{", "mail_unavailable")]
+    [InlineData("chatgpt.json", "{", "openai_storage_unavailable")]
+    [InlineData("platform.json", "{", "openai_storage_unavailable")]
+    [InlineData("openai.json", "{", "openai_storage_unavailable")]
+    [InlineData("openai.json", "{}", "openai_storage_unavailable")]
+    [InlineData("openai.json", "{\"Provider\":\"unknown\"}", "openai_storage_unavailable")]
+    public async Task DamagedSettingsCannotBeBackedUpAsDefaults(string name, string content, string code)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        var damaged = Path.Combine(name == "gmail.json" ? google : openAi, name);
+        await File.WriteAllTextAsync(damaged, content);
+        File.SetUnixFileMode(damaged, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        var failure = await Assert.ThrowsAsync<ApiErrorException>(() => configuration.Capture(default));
+        Assert.Equal(503, failure.Status);
+        Assert.Equal(code, failure.Message);
+        var (settings, error) = await configuration.TryCapture(default);
+        Assert.Null(settings);
+        Assert.Equal(code, error?.Message);
+        Assert.Equal(content, await File.ReadAllTextAsync(damaged));
+    }
+
+    [Fact]
+    public async Task FailedOpenAiChoiceCanBeRevertedAfterMailWasWritten()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        var before = await configuration.Capture(default);
+        var invalid = Saved with { OpenAi = Saved.OpenAi with { PlatformModel = "bad model" } };
+        var failure = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            configuration.Apply(invalid, before, default)
+        );
+        Assert.Equal("openai_model_invalid", failure.Message);
+        Assert.Equal(Saved.Mail, (await configuration.Capture(default)).Mail);
+        Assert.True(await configuration.TryRevert(before, invalid));
+        Assert.Equal(before, await configuration.Capture(default));
+    }
+
+    [Fact]
+    public async Task AFailedMailRollbackStillAttemptsOpenAiAndReportsIncompleteRecovery()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        var before = await configuration.Capture(default);
+        await configuration.Apply(Saved, before, default);
         var damaged = Path.Combine(google, "gmail.json");
         await File.WriteAllTextAsync(damaged, "{");
-        File.SetUnixFileMode(damaged, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        await Assert.ThrowsAsync<ApiErrorException>(() => configuration.Capture(default));
-        Assert.Null(await configuration.TryCapture(default));
+        Assert.False(await configuration.TryRevert(before, Saved));
+        Assert.Equal("{", await File.ReadAllTextAsync(damaged));
+        Assert.Equal(before.OpenAi.Provider, Read("openai.json").GetProperty("Provider").GetString());
+        Assert.Equal(JsonValueKind.Null, Read("platform.json").GetProperty("Model").ValueKind);
     }
 
     private JsonElement Read(string name) => JsonElement.Parse(File.ReadAllText(Path.Combine(openAi, name)));
