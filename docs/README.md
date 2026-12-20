@@ -24,6 +24,6 @@ Start with the [project overview](../README.md) and [agent instructions](../AGEN
 
 - [Execution and debugging guide](execution-guide.md), [behaviour change playbook](behavior-change-playbook.md), [documentation sync check](execution-guide.md#check-documentation-against-behaviour) and [contract checks](quality/local-verification.md#documentation-and-contracts)
 - [Architecture](architecture/README.md) and [reference projects](architecture/reference-map.md)
-- [Backend and HTTP](backend/README.md), [notification API](backend/README.md#mail-notifications), [CQRS and backend conventions](backend/patterns.md#cqrs-folders), [migrations](backend/tools/migration-tool.md) and [OpenAPI](backend/openapi.json)
+- [Backend and HTTP](backend/README.md), [browser assets and sessions](backend/README.md#owner-sessions), [notification API](backend/README.md#mail-notifications), [CQRS and backend conventions](backend/patterns.md#cqrs-folders), [migrations](backend/tools/migration-tool.md) and [OpenAPI](backend/openapi.json)
 - [Frontend](frontend/README.md), [component and usability review](frontend/querify.md) and [interface review](frontend/visual.md)
 - [Local verification](quality/local-verification.md), [local outputs](quality/local-verification.md#local-outputs), [ECC review](quality/ecc.md), [evidence](verification.md), [documentation review decisions](verification.md#documentation-and-contract-review) and [remaining work](future/README.md)

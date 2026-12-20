@@ -6,6 +6,8 @@ The [host](../../dotnet/DayByDay.Api.Host/Program.cs) serves the local browser a
 
 The ASP.NET Core fallback policy requires authentication for every endpoint, including new routes. Only the entry shell, its assets, minimum session status and the exact entry actions below are public to browsers. Browser writes require an exact HTTPS Origin and the current `X-CSRF` value with its `__Host-Anti` cookie, even for setup and login. Refresh status after sign-in or sign-out. Local and public browser sessions are independent. A missing, revoked or expired session returns a JSON 401. A rejected origin, CSRF check or insufficient scope returns 403. OAuth callbacks return a local redirect with no credentials.
 
+The host serves the [notification worker](../../apps/web/public/notification-worker.js) at `/notification-worker.js` on both browser origins. This static script handles alert clicks and contains no owner data. The [notification list](#mail-notifications) still requires an owner session.
+
 Local scripts can omit cookies and Origin and use a scoped Bearer key for the following operations only. Query strings used for filters and revisions do not expand access.
 
 | Paths                                                                   | Methods and scopes                                                                                                              |

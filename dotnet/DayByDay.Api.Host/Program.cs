@@ -60,7 +60,12 @@ internal static class Program
             context =>
                 context.GetEndpoint() == null
                 && (
-                    context.Request.Path.Value is "/" or "/index.html" or "/theme.js" or "/day.svg"
+                    context.Request.Path.Value
+                        is "/"
+                            or "/index.html"
+                            or "/theme.js"
+                            or "/day.svg"
+                            or "/notification-worker.js"
                     || context.Request.Path.StartsWithSegments("/assets")
                 ),
             files => files.UseDefaultFiles().UseStaticFiles()

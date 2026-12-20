@@ -1,5 +1,11 @@
 # Verification record
 
+## Mobile notification worker on the installed host
+
+Linux, 20 December 2026, after `49a814b`. Following a private export and a normal update, both browser origins served the new client but returned HTTP 401 for `/notification-worker.js`. The loopback Playwright preview served the worker without the host's static file restrictions.
+
+Two [browser access tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Host/BrowserAccessTests.cs) reproduced that response before the fix. The [host](backend/README.md#owner-sessions) now allows the exact script path on the local and public browser origins. Both tests passed, including denial of the script on the machine hostname and rejection of anonymous requests for the notification list and an unrelated script. The Release build, 565 integration tests, 33 CLI tests and the OpenAPI, TypeScript and MCP scope checks passed.
+
 ## Notifications for tasks and events created from Gmail
 
 Linux, 20 December 2026, after `643a528`. The [notification guide](frontend/README.md#notifications) and [API guide](backend/README.md#mail-notifications) describe the new bell, browser permission and shared read status.

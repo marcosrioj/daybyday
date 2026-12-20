@@ -150,6 +150,23 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         return response;
     }
 
+    [Theory]
+    [InlineData(Local)]
+    [InlineData(Public)]
+    public async Task NotificationWorkerIsAStaticBrowserAssetAndTheInboxStaysPrivate(string host)
+    {
+        const string worker = "/notification-worker.js";
+        var folder = Path.Combine(root.FullName, "wwwroot");
+        File.WriteAllText(Path.Combine(folder, "notification-worker.js"), "// test worker");
+        File.WriteAllText(Path.Combine(folder, "unlisted.js"), "// private");
+        using var script = await Send(host, worker);
+        Assert.Equal("text/javascript", script.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("// test worker", await script.Content.ReadAsStringAsync());
+        await Send(host, "/unlisted.js", 401);
+        await Send(host, "/api/mail/notifications", 401);
+        await Send(MachineHost, worker, 403);
+    }
+
     [Fact]
     public async Task OnlyTheBrowserEntryRedirectsFromHttpToTheConfiguredHttpsOrigin()
     {
