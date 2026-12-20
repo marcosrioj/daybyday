@@ -40,14 +40,24 @@ test("Today previews the future, with upcoming, date and single-series navigatio
   await page.setViewportSize({ width: 1440, height });
   await page.screenshot({ path: info.outputPath("outlook.png"), fullPage: true });
   await page.setViewportSize({ width: 1440, height: 960 });
+  const week = page.getByRole("region", { name: "This week" });
+  await expect(week.getByRole("link", { name: /Waterfront walk/ })).toBeVisible();
+  await expect(
+    week.getByRole("button", { name: /Mark task done · Read the manuscript/ }),
+  ).toBeVisible();
+  const agenda = page.getByRole("region", { name: "Agenda" });
+  await page.getByRole("button", { name: /Saturday, December 19 · 1 event · 1 task/ }).click();
+  await expect(agenda.getByText("Reserve a train ticket")).toBeVisible();
   await page.getByRole("button", { name: /Friday, December 18 · 1 event/ }).click();
-  await expect(page.getByText("Waterfront walk")).toHaveCount(0);
+  await expect(agenda.getByText("Waterfront walk")).toHaveCount(0);
   await page.getByRole("button", { name: "View calendar" }).click();
   await expect(page).toHaveURL(/#\/calendar\/day\/2026-12-18$/);
+  await expect(page.locator(".week-board")).toHaveCount(0);
   await expect(page.getByText("Art supply delivery")).toBeVisible();
   await page.goBack();
   await upcoming.click();
   await expect(page).toHaveURL(/#\/calendar\/upcoming$/);
+  await expect(page.locator(".week-board")).toHaveCount(0);
   await expect(page.getByText("Weekly studio review", { exact: true })).toHaveCount(2);
   await expect(page.getByText("Waterfront walk")).toBeVisible();
   await page.getByRole("button", { name: "Filters", exact: true }).click();

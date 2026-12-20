@@ -95,6 +95,7 @@ test("Today and Tasks count open schedules once and keep day eight outside Next 
 
   await next.click();
   await expect(page).toHaveURL(/#\/tasks\/next$/);
+  await expect(page.locator(".week-board")).toHaveCount(0);
   await expect(page.getByText(tomorrow.title, { exact: true })).toBeVisible();
   await expect(page.getByText(saved.title, { exact: true })).toHaveCount(1);
   await expect(page.getByText(last.title, { exact: true })).toBeVisible();
@@ -126,6 +127,7 @@ test("a future schedule appears on Today even when there are no regular tasks", 
   await expect(future.getByRole("button", { name: /Complete or reopen/ })).toHaveCount(0);
   await future.getByRole("button", { name: "View all" }).click();
   await expect(page).toHaveURL(/#\/tasks\/future$/);
+  await expect(page.locator(".week-board")).toHaveCount(0);
   await expect(page.getByText(repeat.title, { exact: true })).toBeVisible();
   await expect(page.getByText("Read-only", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open Google Tasks" })).toHaveAttribute(

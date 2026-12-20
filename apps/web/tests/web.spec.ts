@@ -56,12 +56,16 @@ for (const width of [360, 768, 1440]) {
     await expect(input).toBeFocused();
     await input.fill(sentinel);
     await input.press("Enter");
-    const title = page.getByText(sentinel, { exact: true });
+    const queue = page.locator(".day-queue");
+    const title = queue.getByText(sentinel, { exact: true });
     await expect(title).toBeVisible();
     await expect(page.getByRole("progressbar", { name: "Setup progress" })).toHaveCount(0);
     await expect(input).toBeFocused();
     await shot("today");
-    const task = page.getByRole("link", { name: /^Prepare review/ });
+    await expect(
+      page.getByRole("region", { name: "This week" }).getByRole("link", { name: sentinel }),
+    ).toBeVisible();
+    const task = queue.getByRole("link", { name: /^Prepare review/ });
     await task.press("Enter");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Task details");
     await expect(page.getByRole("heading", { name: sentinel })).toBeVisible();
@@ -416,7 +420,9 @@ test("Google Calendar owns event creation, search, edits and confirmed deletion"
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill("Concert");
   await dialog.getByRole("button", { name: "Save to Google Calendar" }).click();
-  await expect(page.getByText("Concert", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Agenda" }).getByText("Concert", { exact: true }),
+  ).toBeVisible();
   await page.keyboard.press("Control+k");
   await dialog.getByRole("combobox").fill("concert");
   await dialog.getByRole("link", { name: /^Concert/ }).click();

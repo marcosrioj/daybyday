@@ -27,6 +27,7 @@ import { editorPath, planningRoute } from "../domains/planning/planning-route";
 import { canLeaveDraft, parseRoute, useRoute, visit } from "../shared/lib/route";
 import type { PlanningTarget } from "../domains/planning/outlook";
 import { Today, TodayActions } from "../domains/planning/today";
+import { QuickAccess } from "./quick-access";
 
 import { useTasks, TaskContent } from "../domains/planning/google-tasks";
 import { OriginalTasks, useTaskOutlook } from "../domains/planning/task-schedules";
@@ -300,6 +301,15 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
                 checkingSchedules={outlook.checking}
                 {...display}
                 go={go}
+                quickAccess={
+                  <QuickAccess
+                    items={outlook.items}
+                    inboxId={lists[0]?.id}
+                    today={today}
+                    go={(target) => go(target)}
+                    search={() => tools.open("search")}
+                  />
+                }
               />
             ) : (
               <TaskContent connect={planning.connect}>

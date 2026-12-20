@@ -16,7 +16,7 @@ import { actionDate, byDate } from "./items";
 import { Capture, EventRows, Rows } from "./rows";
 import { TaskContent, TaskRepeatHint, TaskSchedules } from "./google-tasks";
 import { Paged } from "./results";
-import { DayStrip } from "./day-strip";
+import { tasksOnDay } from "./week-board";
 import { CalendarContent, type useCalendar } from "./google-calendar";
 import {
   conflictingIds,
@@ -197,28 +197,42 @@ export function FutureTasks({
   );
 }
 
-export function Agenda({ today, open, go, calendar }: Props) {
-  const { zone, date } = useLocale();
+// The board and the agenda share one selection kept in the route, so links and Back restore it.
+export function useAgendaDay(today: string) {
   const { path, navigate } = useRoute();
-  const events = calendar.data?.events ?? [];
-  const week = daysWithEvents(events, today, 7, zone);
+  const last = shift(today, 6);
   const target = path[0] === "agenda" ? path[1] : today;
-  const day = target === "upcoming" ? "" : (week.find((row) => row.day === target)?.day ?? today);
+  const day = target === "upcoming" ? "" : target >= today && target <= last ? target : today;
   const setDay = (value: string) =>
     navigate(value === today ? [] : ["agenda", value || "upcoming"]);
-  const selected = week.find((row) => row.day === day);
+  return { day, setDay };
+}
+
+export function Agenda({
+  items,
+  today,
+  open,
+  go,
+  calendar,
+  day,
+  setDay,
+}: Props & ReturnType<typeof useAgendaDay>) {
+  const { zone, date } = useLocale();
+  const events = calendar.data?.events ?? [];
+  const selected = day ? daysWithEvents(events, day, 1, zone)[0] : undefined;
   const conflicts = conflictingIds(events);
   const future = upcomingEvents(events, today, Date.now());
   const tomorrow = shift(today, 1);
   const later = future.filter((event) => (when(event, zone) ?? "") >= tomorrow);
   const next = future.find((event) => event.startUtc && Date.parse(event.startUtc) > Date.now());
   const entries = selected?.entries ?? future;
+  const dayTasks = selected && day !== today ? tasksOnDay(items, day, today) : [];
   return (
-    <section className="panel agenda">
+    <section className="panel agenda" aria-label="Agenda">
       <div className="between">
         <h2>
           <CalendarDays />
-          Google Calendar
+          {selected ? (day === today ? "Today’s agenda" : "Agenda") : "Upcoming events"}
         </h2>
         <button
           className="inline-link"
@@ -228,7 +242,6 @@ export function Agenda({ today, open, go, calendar }: Props) {
         </button>
       </div>
       <CalendarContent calendar={calendar}>
-        <DayStrip days={week} today={today} selected={day} choose={setDay} />
         <div className="between">
           <h3>{selected ? date(day, true) : "Next 30 days"}</h3>
           <button className="inline-link" onClick={() => setDay(selected ? "" : today)}>
@@ -255,6 +268,12 @@ export function Agenda({ today, open, go, calendar }: Props) {
                 : "No events on this day."
               : "No upcoming events in the next 30 days."}
           </p>
+        )}
+        {dayTasks.length > 0 && (
+          <div className="agenda-later">
+            <h3>Tasks on this day</h3>
+            <Rows items={dayTasks} today={today} open={open} />
+          </div>
         )}
         {day === today && later.length > 0 && (
           <div className="agenda-later">

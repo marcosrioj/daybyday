@@ -12,8 +12,11 @@ import { DetailLayout } from "../../shared/layout/page-layouts";
 import { EmptyState, Hint } from "../../shared/ui/controls";
 import { createItem, tasksForToday } from "./items";
 import { newEvent } from "./calendar";
-import { Agenda, FutureTasks, Overview } from "./dashboard";
-import { taskPeriods, type PlanningTarget } from "./outlook";
+import { Agenda, FutureTasks, Overview, useAgendaDay } from "./dashboard";
+import { daysWithEvents, taskPeriods, type PlanningTarget } from "./outlook";
+import { WeekBoard } from "./week-board";
+import { useLocale } from "../../providers/preferences";
+import type { ReactNode } from "react";
 import { useCalendar } from "./google-calendar";
 import type { PlanningProps } from "./rows";
 import { Results } from "./results";
@@ -22,6 +25,7 @@ export type TodayProps = PlanningProps & {
   tasksPending: boolean;
   checkingSchedules: boolean;
   go: (page: "calendar" | "tasks", target?: PlanningTarget) => void;
+  quickAccess?: ReactNode;
 };
 
 export function TodayActions({
@@ -57,6 +61,9 @@ export function Today(props: TodayProps) {
   const { items, today, open, go } = props;
   const { session } = useSession();
   const calendar = useCalendar(today, 30);
+  const { zone } = useLocale();
+  const agenda = useAgendaDay(today);
+  const week = daysWithEvents(calendar.data?.events ?? [], today, 7, zone);
   const tasks = tasksForToday(items, today);
   const periods = taskPeriods(
     items.filter((item) => !item.completed),
@@ -67,8 +74,21 @@ export function Today(props: TodayProps) {
     <div className="stack dashboard">
       {(!session.connected || firstUse) && <SetupFocus connect={props.connect} />}
       {session.connected && <Overview {...props} calendar={calendar} periods={periods} />}
+      {props.quickAccess}
       {session.connected && (
-        <DetailLayout sidebar={<Agenda key={today} {...props} calendar={calendar} />}>
+        <WeekBoard
+          days={week}
+          items={items}
+          today={today}
+          selected={agenda.day}
+          choose={agenda.setDay}
+          open={open}
+          lists={props.lists}
+          calendarReady={!!calendar.data?.connected && !calendar.isError}
+        />
+      )}
+      {session.connected && (
+        <DetailLayout sidebar={<Agenda key={today} {...props} calendar={calendar} {...agenda} />}>
           {!firstUse && !props.tasksPending && (
             <section className="panel day-queue">
               <div className="between">
