@@ -24,6 +24,7 @@ internal sealed class PlanningTools
 
     internal sealed record EventPage(bool Connected, CalendarEventDto[] Events, bool HasMore);
 
+    private const string DescriptionHint = " For new description text, " + McpServerExtensions.BrowserFormats;
     private const string TaskFields =
         "Use listId, title, description, dueDate (scheduled date or null) and completed. Dates use YYYY-MM-DD. "
         + "Optional deadline is separate and forbidden for repeating tasks. Assigned tasks are read-only.";
@@ -91,6 +92,7 @@ internal sealed class PlanningTools
     [McpServerTool(Name = "task_create", ReadOnly = false, Destructive = false, OpenWorld = true)]
     [Description(
         "Create a Google task. Record the request in detail and verify tasks_list before retrying an uncertain creation."
+            + DescriptionHint
     )]
     public static async Task<string> CreateTask(
         IGoogleTasksService service,
@@ -106,6 +108,7 @@ internal sealed class PlanningTools
     [McpServerTool(Name = "task_update", ReadOnly = false, Destructive = true, OpenWorld = true)]
     [Description(
         "Edit a Google task using its latest tasks_list id and etag. Preserve unchanged fields. A null dueDate clears an existing date. Use task_completion to complete or reopen."
+            + DescriptionHint
     )]
     public static Task<string> UpdateTask(
         IGoogleTasksService service,
@@ -189,6 +192,7 @@ internal sealed class PlanningTools
     [McpServerTool(Name = "event_create", ReadOnly = false, Destructive = false, OpenWorld = true)]
     [Description(
         "Create an event on the primary Google Calendar. Use a new 32-character lowercase UUID without dashes for id and keep it for reconciliation."
+            + DescriptionHint
     )]
     public static Task<string> CreateEvent(
         ICalendarService service,
@@ -211,6 +215,7 @@ internal sealed class PlanningTools
     [McpServerTool(Name = "event_update", ReadOnly = false, Destructive = true, OpenWorld = true)]
     [Description(
         "Update one editable Google Calendar occurrence. Use the latest id and etag from events_list and preserve all unchanged fields. Google may notify guests."
+            + DescriptionHint
     )]
     public static Task<string> UpdateEvent(
         ICalendarService service,

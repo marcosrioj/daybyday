@@ -49,6 +49,12 @@ The [action scenarios](../../apps/web/tests/record-actions.spec.ts) cover select
 
 ![Task details alongside matching activity and a return link to Next 7 days](task-details.png)
 
+The [formatted text checks](../../apps/web/tests/record-details.spec.ts) compare the task description with the original clipboard and editor values and check a narrow event table. The [question check](../../apps/web/tests/web.spec.ts) keeps the preview plain and blocks image requests in the full answer.
+
+![A formatted task with a checklist, an expanded JSON object and the original text controls](formatted-task.png)
+
+![An agenda table, quote and long reference on a 320 pixel screen in dark mode](formatted-event-mobile.png)
+
 ![Event facts and the related change log on a 360 px phone](event-details-mobile.png)
 
 ![Tablet event details with the second page of activity](event-details-tablet.png)

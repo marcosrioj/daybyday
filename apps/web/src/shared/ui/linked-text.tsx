@@ -1,8 +1,12 @@
 import type { ReactNode } from "react";
 
 // Web addresses (with a scheme or starting with www.) and email addresses.
-const candidate =
-  /\b(?:https?:\/\/|www\.)[^\s<>"'`]+|\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/gi;
+const email = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/;
+const address = new RegExp(`^(?:mailto:)?(${email.source})$`, "i");
+const candidate = new RegExp(
+  /\b(?:https?:\/\/|www\.)[^\s<>"'`]+/.source + `|\\b${email.source}\\b`,
+  "gi",
+);
 const trailing = /[.,;:!?'"*]+$/;
 const pairs: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 
@@ -20,10 +24,10 @@ function trim(match: string) {
   }
 }
 
-function href(text: string) {
-  if (!text.includes("://") && !/^www\./i.test(text)) {
-    return text.includes("@") ? "mailto:" + text : null;
-  }
+export function linkTarget(text: string) {
+  const mail = address.exec(text);
+  if (mail) return "mailto:" + mail[1];
+  if (!/^(?:https?:\/\/|www\.)/i.test(text) || /[\s\\]/.test(text)) return null;
   const value = /^www\./i.test(text) ? "https://" + text : text;
   if (!URL.canParse(value)) return null;
   const url = new URL(value);
@@ -32,25 +36,33 @@ function href(text: string) {
   return url.href;
 }
 
+export function TextLink({ target, children }: { target: string; children: ReactNode }) {
+  return (
+    <a
+      className="text-link"
+      href={target}
+      title={target}
+      target={target.startsWith("mailto:") ? undefined : "_blank"}
+      rel="noopener noreferrer"
+    >
+      {children}
+    </a>
+  );
+}
+
 /** Shows text unchanged, with web and email addresses as links. */
 export function LinkedText({ text }: { text: string }) {
   const parts: ReactNode[] = [];
   let at = 0;
   for (const match of text.matchAll(candidate)) {
     const value = trim(match[0]);
-    const target = value && href(value);
+    const target = value && linkTarget(value);
     if (!target) continue;
     if (match.index > at) parts.push(text.slice(at, match.index));
     parts.push(
-      <a
-        key={match.index}
-        className="text-link"
-        href={target}
-        target={target.startsWith("mailto:") ? undefined : "_blank"}
-        rel="noopener noreferrer"
-      >
+      <TextLink key={match.index} target={target}>
         {value}
-      </a>,
+      </TextLink>,
     );
     at = match.index + value.length;
   }

@@ -1,0 +1,223 @@
+.reading {
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  container-type: inline-size;
+}
+.reading-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.reading-tools h3 {
+  margin-inline-end: auto;
+}
+.reading-tools button {
+  font-size: 0.8125rem;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  padding: 6px 9px;
+  gap: 6px;
+}
+.reading-tools .lucide,
+.reading-json .lucide {
+  width: 16px;
+  height: 16px;
+}
+.reading-tools [role="alert"] {
+  flex-basis: 100%;
+  padding-bottom: 8px;
+}
+.reading-body {
+  font-size: 0.9375rem;
+  line-height: 1.65;
+}
+.reading-body p {
+  color: inherit;
+  white-space: pre-wrap;
+}
+.reading-body :is(h4, h5, h6) {
+  font: 660 1.06rem/1.4 var(--heading);
+  letter-spacing: -0.02em;
+  text-wrap: pretty;
+}
+.reading-body h4 {
+  font-size: 1.2rem;
+}
+.reading-body h6 {
+  font-size: 0.95rem;
+}
+.reading-body > * + *,
+.reading-body :is(li, blockquote) > * + :is(p, ul, ol) {
+  margin-top: 0.7em;
+}
+.reading-body > * + :is(h4, h5, h6) {
+  margin-top: 1.25em;
+}
+.reading-body :is(h4, h5, h6) + * {
+  margin-top: 0.4em;
+}
+.reading-body ul {
+  list-style: disc;
+}
+.reading-body ol {
+  list-style: decimal;
+}
+.reading-body li::marker {
+  color: var(--selected-ink);
+  font-weight: 700;
+}
+.reading-check {
+  list-style: none;
+}
+.reading-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  opacity: 1;
+  margin-inline: -1.35rem calc(1.35rem - 16px);
+  vertical-align: -0.16em;
+  cursor: default;
+}
+@media (forced-colors: none) {
+  .reading-check input[type="checkbox"] {
+    appearance: none;
+    border: 1.5px solid var(--muted);
+    border-radius: 4px;
+    padding: 0;
+  }
+  .reading-check input:checked {
+    background: var(--primary);
+    border-color: var(--primary);
+  }
+  .reading-check input:checked::after {
+    content: "";
+    display: block;
+    width: 6px;
+    height: 10px;
+    margin: 0 auto;
+    border: solid white;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+}
+.reading-body blockquote {
+  border-inline-start: 3px solid var(--accent);
+  padding: 9px 14px;
+  background: var(--soft);
+  border-radius: 0 8px 8px 0;
+}
+.reading-body hr {
+  border-color: var(--line);
+}
+.reading-body :not(pre) > code {
+  border-radius: 5px;
+  background: var(--soft);
+  padding: 2px 5px;
+}
+.reading pre {
+  padding: 12px 14px;
+  overflow: auto;
+  max-height: 28rem;
+  font:
+    0.85rem/1.6 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+  tab-size: 2;
+}
+.reading-json,
+.reading pre,
+.reading-table {
+  border-radius: 10px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+}
+.reading-json {
+  padding: 0;
+}
+.reading-json summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  min-height: 44px;
+  padding: 6px 12px;
+  font-size: 0.8125rem;
+}
+.reading-json[open] summary svg:first-child {
+  transform: rotate(90deg);
+}
+.reading-json summary::-webkit-details-marker {
+  display: none;
+}
+.reading-json pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0 0 10px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--field);
+}
+.reading-json code span {
+  color: var(--selected-ink);
+}
+.reading-table {
+  overflow: auto;
+  max-height: 28rem;
+}
+.reading-table table {
+  width: 100%;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+.reading-table :is(td, th) {
+  white-space: pre-wrap;
+  min-width: 6em;
+  padding: 8px 11px;
+  text-align: start;
+  vertical-align: top;
+}
+.reading-table th {
+  position: sticky;
+  top: 0;
+  background: var(--soft);
+}
+.reading-table td {
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.reading-table [data-align="right"] {
+  text-align: right;
+}
+.reading-table [data-align="center"] {
+  text-align: center;
+}
+.reading-fields > div {
+  display: grid;
+  grid-template-columns: minmax(6rem, 30%) minmax(0, 1fr);
+  gap: 12px;
+  padding-block: 6px;
+}
+.reading-fields > div + div {
+  border-top: 1px solid var(--line);
+}
+.reading-fields dt {
+  font-weight: 700;
+}
+@container (max-width: 22rem) {
+  .reading-tools h3 {
+    flex-basis: 100%;
+  }
+  .reading-tools button {
+    padding-inline: 5px;
+  }
+  .reading-fields > div {
+    grid-template-columns: 1fr;
+    gap: 1px;
+  }
+}

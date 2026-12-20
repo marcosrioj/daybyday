@@ -160,6 +160,30 @@ public sealed partial class McpTransportTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task WriteToolsExplainOptionalBrowserFormattingForDescriptionsAndAnswers()
+    {
+        Configure("planning:write", "knowledge:write");
+        var tools = (await Call("tools/list", new { })).GetProperty("tools");
+        foreach (var record in new[] { "task", "event", "question" })
+        {
+            foreach (var action in new[] { "create", "update" })
+            {
+                var name = $"{record}_{action}";
+                var hint = tools
+                    .EnumerateArray()
+                    .Single(tool => tool.GetProperty("name").GetString() == name)
+                    .GetProperty("description")
+                    .GetString();
+                Assert.Contains(record == "question" ? "answer" : "description", hint);
+                Assert.Contains("plain text", hint);
+                Assert.Contains("Markdown", hint);
+                Assert.Contains("JSON", hint);
+                Assert.Contains("Preserve", hint);
+            }
+        }
+    }
+
+    [Fact]
     public async Task TaskOccurrencesUseAnExclusiveRangeAndCannotBeUsedForWrites()
     {
         Configure("planning:read");
@@ -293,6 +317,8 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             }
         );
         Assert.Contains("activity_append", info.GetProperty("instructions").GetString());
+        Assert.Contains("Markdown", info.GetProperty("instructions").GetString());
+        Assert.Contains("JSON", info.GetProperty("instructions").GetString());
         var tools = await Call("tools/list", new { });
         Assert.Equal(
             ["events_list", "task_occurrences", "tasks_list"],
@@ -326,7 +352,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         {
             listId = "sample",
             title = "private sample",
-            description = "",
+            description = "## Checklist\r\n\r\n- [ ] Verify  {\"count\":2,\"room\":\"A\"}\r\n",
             dueDate = (string?)null,
             completed = false,
         };
@@ -339,9 +365,11 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             new { name = "task_create", arguments = new { task, detail = "Requested at planning time." } }
         );
         Assert.Equal(1, tasks.Creates);
+        Assert.Equal(task.description, tasks.CreatedDescription);
         Assert.Equal("succeeded", activity.Last.Status);
         Assert.Equal("list=sample task=created", activity.Last.Target);
         Assert.DoesNotContain(task.title, JsonSerializer.Serialize(activity.Last));
+        Assert.DoesNotContain("Checklist", JsonSerializer.Serialize(activity.Last));
         var interactionId = write.GetProperty("_meta").GetProperty("interactionId").GetGuid();
 
         await Call(
@@ -477,6 +505,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         public TaskCompletionSource Started { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Creates { get; private set; }
+        public string? CreatedDescription { get; private set; }
         public List<(DateOnly From, DateOnly To)> Ranges { get; } = [];
         public List<(string Id, GoogleTaskCompletionRequestDto Request)> Completions { get; } = [];
 
@@ -508,6 +537,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         {
             Assert.Equal("started", activity.Last.Status);
             Creates++;
+            CreatedDescription = request.Description;
             return Task.FromResult("created");
         }
 

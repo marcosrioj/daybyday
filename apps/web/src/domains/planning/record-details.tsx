@@ -9,7 +9,7 @@ import { dayOf, when, shift } from "../../shared/lib/time";
 import type { Entry, Item, CalendarEvent } from "../../shared/types/contracts";
 import { Skeleton } from "../../shared/ui/controls";
 import { RouteLink } from "../../shared/ui/route-link";
-import { LinkedText } from "../../shared/ui/linked-text";
+import { FormattedText } from "../../shared/ui/formatted-text";
 import { RecordActivity } from "../activity/activity";
 import { isOverdue } from "./items";
 import { Editor } from "./editor";
@@ -106,7 +106,7 @@ function TaskFacts({ item, items }: { item: Item; items: Item[] }) {
         {item.updatedUtc && <Fact name="Last updated">{stamp(item.updatedUtc)}</Fact>}
         {item.completedUtc && <Fact name="Completed">{stamp(item.completedUtc)}</Fact>}
       </dl>
-      {item.description && <Description text={item.description} />}
+      {item.description && <FormattedText title="Description" text={item.description} />}
       {parent && (
         <div>
           <h3>Parent task</h3>
@@ -142,17 +142,6 @@ function TaskFacts({ item, items }: { item: Item; items: Item[] }) {
         </div>
       )}
     </>
-  );
-}
-
-function Description({ text }: { text: string }) {
-  return (
-    <div>
-      <h3>Description</h3>
-      <p className="summary">
-        <LinkedText text={text} />
-      </p>
-    </div>
   );
 }
 
@@ -223,7 +212,7 @@ function EventFacts({ item }: { item: CalendarEvent }) {
         </Fact>
         <Fact name="Reminders">{reminderText}</Fact>
       </dl>
-      {item.description && <Description text={item.description} />}
+      {item.description && <FormattedText title="Description" text={item.description} />}
       <div className="actions">
         <ProviderLink href={item.meetingLink}>Join Google Meet</ProviderLink>
         {day && (

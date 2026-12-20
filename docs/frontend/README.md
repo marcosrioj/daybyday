@@ -29,12 +29,37 @@ Select a saved task or event in Today, Inbox, Tasks, Calendar or workspace searc
 
 - **Task details** shows the list, scheduled date, deadline and any description, resources or related tasks. Follow a parent or subtask to see its own history. A verified repeating task can also show the [day completion action](#complete-one-date). Schedule previews without a saved task still open in Google Tasks.
 - **Event details** shows the selected date or time range, location, availability, visibility and reminders. Times use the workspace time zone. An all-day event shows the last included date. Use **View day** or **View series** to browse related dates. An occurrence keeps its own history.
-- Web addresses and email addresses in a task or event description become links. The text stays exactly as saved. A web link opens in a new tab and an email address starts a message in your mail app. Addresses with another scheme, such as `javascript:`, or with a user name before the host stay plain text.
+- [Read a formatted description](#read-formatted-descriptions-and-answers), follow a web or email link, or copy the original text.
 - **Activity** lists interactions for the [exact record](../backend/README.md#read-a-record-and-its-history), newest first. On smaller screens, select **Activity** to jump there. Open an entry to compare changed fields or add a note. Closing it returns to the same record. The history starts at five entries per page.
 
 To go the other way, open an interaction in the main **Activity** list and select **View task** or **View event**. Older entries without a usable identifier have no link. Entries using Google's default-list alias keep their own history. A deleted item or disconnected Google account still allows you to read local history. Use **Retry** after a failed lookup or reconnect under **Settings → Google**. Read-only records have no edit or completion buttons.
 
 For example, open the second page of a filtered **Tasks → Next 7 days** list and select a task. The breadcrumb shows **Tasks → Next 7 days → Task details**. Choose **Next 7 days** or use Back to resume that list. A phone shows the nearest return link. The browser keeps filters and the page in memory while viewing the item. Reloading restores only the context present in the link.
+
+### Read formatted descriptions and answers
+
+Open a task, an event or a full answer in **Questions**. The browser automatically lays out structured text. For a formatted entry, choose **Show original** to see the exact text, then **Show formatted** to return. **Copy original** copies the saved string from either view. If clipboard access is blocked, select and copy the original manually. A simple note keeps its usual text and links.
+
+For example, try this text in the [local demo](#debug-the-frontend).
+
+```text
+## Before the workshop
+
+Room: Cedar
+Contact: studio@example.invalid
+
+- [x] Reserve the room
+- [ ] Bring **drawing paper**
+
+Order {"reference":9007199254740993,"items":["paper","charcoal"],"total":42.50}
+```
+
+- Use Markdown headings, blank lines between paragraphs, numbered or bulleted lists, checklists, quotes, emphasis, strikethrough, dividers, inline code and fenced code blocks. A single line break stays visible. Pasted lines starting with `•`, `[ ]` or `[x]` followed by a space and text also form lists. Checkboxes show the recorded state. Edit the text to change it.
+- Expand or collapse **JSON** to read objects and arrays, including values embedded in prose. The browser indents the data and highlights keys. It preserves number spelling, field order and repeated keys. Use a `json` fence to make the boundaries explicit. Invalid fenced JSON stays code.
+- Separate a group of two or more `Name: Value` or `key=value` lines from other paragraphs with blank lines. Use a Markdown pipe table for comparisons. A `csv` or `tsv` fence accepts a header and one or more rows of the same width. Pasted data without a fence needs named columns, at least two data rows and a consistent pattern. Wide tables scroll within the description.
+- Web addresses, including `www.`, open in a new tab. Email addresses open your mail app. Markdown links accept HTTP, HTTPS and simple email addresses. Other schemes and web addresses with credentials stay plain text. HTML and image syntax stay inert. Code and JSON do not activate links.
+
+The [reader](../../apps/web/src/shared/ui/formatted-text.tsx) works locally. It never saves its output. Editors, list previews, search, history and [MCP clients](../integrations/mcp.md#write-for-the-browser) continue to use the original text. Other apps may show Markdown literally. Detection can be ambiguous, especially for numeric references and prose with commas. The reader limits tables to 20 columns and 1,000 cells. For input over 16,384 characters or a parsing failure, it displays the text with automatic links.
 
 ### Edit, defer or delete
 
@@ -116,7 +141,7 @@ Open **Questions** to save guidance for recurring decisions. Questions live in D
 2. Focus **Tags** to see existing tags and their question counts. Type part of a name to narrow the list. Click or tap a suggestion, or use the arrow keys and Enter. Escape closes the suggestions and keeps the draft open. The same controls work when editing an answer.
 3. To add a new tag, type its name and press Enter or comma without highlighting a suggestion. You can paste a list such as `meetings, #wor` and choose `work` to complete the last name. **Save question** includes any pending tags. Each question accepts up to 12 unique tags of up to 48 characters each. Use letters, digits, spaces, dots, underscores or hyphens. DayByDay displays tags in lower case.
 4. Choose a tag on a row or use **Find a tag** in the tag directory. On narrow screens, open **Browse tags** first. Try `meetings #wor` in **Search questions and answers** and choose `work`. This finds questions tagged `work` with “meetings” in the question or answer. **Unanswered** narrows the results further. **Clear filters** restores the full list. A new question inherits the selected tag.
-5. Open a row to read the full answer and see when and where the last change was made. Web and email addresses in the answer are links, as in [task descriptions](#task-and-event-details). The list preview stays plain text. **Web**, **API** and **MCP** identify the channel. Choose **Add answer** or **Edit question**. If another client changed the entry, compare the saved version with your draft. Merge any changes you want to keep, choose **Keep my draft for this version**, then **Save changes**. Cancel to keep the saved version. **Delete** requires confirmation and removes the answer too.
+5. Open a row to read the [formatted answer](#read-formatted-descriptions-and-answers) and see when and where the last change was made. The list preview stays plain text. **Web**, **API** and **MCP** identify the channel. Choose **Add answer** or **Edit question**. If another client changed the entry, compare the saved version with your draft. Merge any changes you want to keep, choose **Keep my draft for this version**, then **Save changes**. Cancel to keep the saved version. **Delete** requires confirmation and removes the answer too.
 
 The [Questions page](../../apps/web/src/domains/questions/questions.tsx) defaults to 25 entries per page, most recently edited first. It checks for changes every 15 seconds while open. **Refresh questions** updates both results and tag counts. Search terms and tag filters go to the local API. Save only information you want to share with authorized clients.
 

@@ -17,6 +17,7 @@
 @import "record.css";
 @import "edit-page.css";
 @import "action-icon.css";
+@import "formatted-text.css";
 @source "..";
 
 @font-face {

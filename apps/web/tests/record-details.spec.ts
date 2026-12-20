@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { demoCalendar } from "../dev/calendar";
+import { newEvent } from "../src/domains/planning/calendar";
 import { createItem } from "../src/domains/planning/items";
 import { fixtures, lists } from "./fixtures";
 
@@ -95,6 +96,135 @@ test("task details use the exact list and return to the filtered page", async ({
   await expect(page).toHaveURL(/#\/tasks\/next$/);
   await expect(filter).toHaveValue("Workshop");
   await expect(link).toBeVisible();
+});
+
+test("a formatted task keeps the original description for reading and editing", async ({
+  context,
+  page,
+}, info) => {
+  await fixtures(context);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.clock.setFixedTime(new Date(today + "T20:00:00Z"));
+  const description = [
+    "## Before the workshop",
+    "",
+    "Collect the **materials** by noon. See the [supply list](https://example.invalid/supplies).",
+    "",
+    "- [x] Reserve the studio",
+    "- [ ] Pick up the sketchbooks",
+    "",
+    'Order details {"reference":9007199254740993,"items":["paper","charcoal"],"total":42.50}',
+    "",
+    "Questions? Email studio@example.invalid.",
+  ].join("\n");
+  const task = {
+    ...createItem(lists[0], today, "Prepare the drawing kits"),
+    id: "supplies",
+    etag: '"v1"',
+    description,
+  };
+  await page.route("**/api/planning/google-tasks", (route) =>
+    route.fulfill({ json: { connected: true, lists, tasks: [task] } }),
+  );
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET") writes.push(request.method());
+  });
+  await page.addInitScript(() => {
+    let copied = "";
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (value: string) => {
+          copied = value;
+        },
+        readText: async () => copied,
+      },
+    });
+  });
+  await page.goto("/#/tasks/view/demo/supplies");
+  const record = page.getByRole("article");
+  const heading = record.getByRole("heading", { name: "Before the workshop" });
+  await expect(heading).toBeVisible();
+  const link = record.getByRole("link", { name: "supply list" });
+  await expect(link).toHaveAttribute("href", "https://example.invalid/supplies");
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(record.getByRole("link", { name: "studio@example.invalid" })).toHaveAttribute(
+    "href",
+    "mailto:studio@example.invalid",
+  );
+  const done = record.getByRole("listitem").filter({ hasText: "Reserve the studio" });
+  await expect(done.getByRole("checkbox")).toBeChecked();
+  await expect(done.getByRole("checkbox")).toBeDisabled();
+  const json = record.locator("pre");
+  await expect(json).toContainText(/\{\n\s+"reference":\s*9007199254740993/);
+  await expect(json).toContainText("42.50");
+  await expect(activity(page)).toContainText("Create task");
+  await checkWidth(page);
+  await page.screenshot({ path: info.outputPath("formatted-task.png"), fullPage: true });
+
+  const summary = record.locator("summary").filter({ hasText: "JSON" });
+  await summary.press("Enter");
+  await expect(json).toBeHidden();
+  await summary.press("Enter");
+  await expect(json).toBeVisible();
+  await record.getByRole("button", { name: "Copy original" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(description);
+  await record.getByRole("button", { name: "Show original" }).press("Enter");
+  await expect(heading).toHaveCount(0);
+  const original = record.getByText(description, { exact: true });
+  await expect(original).toBeVisible();
+  expect(await original.textContent()).toBe(description);
+  const formatted = record.getByRole("button", { name: "Show formatted" });
+  await expect(formatted).toBeFocused();
+  await formatted.press("Enter");
+  await expect(heading).toBeVisible();
+  await record.getByRole("link", { name: "Edit task", exact: true }).click();
+  await expect(page.getByLabel("Description", { exact: true })).toHaveValue(description);
+  expect(writes).toHaveLength(0);
+});
+
+test("an event with a table and long code fits a narrow screen", async ({
+  context,
+  page,
+}, info) => {
+  await fixtures(context);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  const reference = "studio-reservation-18d90a4a-1554-4f49-9df2-4842d243b7be";
+  const description = [
+    "## Agenda",
+    "",
+    "| Time | Activity | Room |",
+    "| --- | --- | --- |",
+    "| 10 am | Drawing | Studio 4 |",
+    "| 11 am | Review | Gallery |",
+    "",
+    "> Please arrive ten minutes early.",
+    "",
+    "Booking reference",
+    "",
+    "```",
+    reference,
+    "```",
+  ].join("\n");
+  const event = { ...newEvent(today, "Open studio"), id: "brief", etag: '"v1"', description };
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+  });
+  await page.route("**/api/planning/calendar/brief", (route) => route.fulfill({ json: event }));
+  await page.goto("/#/calendar/day/" + today + "/view/brief");
+  const record = page.getByRole("article");
+  await expect(record.getByRole("table").getByRole("cell", { name: "Drawing" })).toBeVisible();
+  await expect(record.locator("blockquote")).toContainText("Please arrive ten minutes early.");
+  await expect(record.locator("pre")).toContainText(reference);
+  await expect(activity(page)).toContainText("Update event");
+  await checkWidth(page);
+  await page.screenshot({ path: info.outputPath("formatted-event-mobile.png"), fullPage: true });
+  await record.getByRole("button", { name: "Copy original" }).click();
+  await expect(record.getByRole("alert")).toContainText("Clipboard unavailable");
+  await expect(record.getByText(description, { exact: true })).toBeVisible();
+  await checkWidth(page);
 });
 
 test("an event opens its own comparison and accepts a linked note without leaving the day", async ({

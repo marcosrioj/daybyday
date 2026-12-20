@@ -5,7 +5,7 @@ import { useRoute } from "../../shared/lib/route";
 import { useSession, useWrite } from "../../providers/session";
 import { Dialog, State } from "../../shared/ui/controls";
 import { ActionBar, Field, FormSection } from "../../shared/ui/form-fields";
-import { LinkedText } from "../../shared/ui/linked-text";
+import { FormattedText } from "../../shared/ui/formatted-text";
 import type { Question } from "../../shared/types/contracts";
 import { TagInput, useTagDraft } from "./tag-input";
 import { Revision } from "./revision";
@@ -15,9 +15,7 @@ function QuestionDetails({ item }: { item: Question }) {
     <div className="stack question-details">
       <h3>{item.question}</h3>
       {item.answer ? (
-        <p>
-          <LinkedText text={item.answer} />
-        </p>
+        <FormattedText text={item.answer} />
       ) : (
         <span className="badge amber">Unanswered</span>
       )}

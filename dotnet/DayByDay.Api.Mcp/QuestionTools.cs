@@ -7,6 +7,7 @@ namespace DayByDay.Api.Mcp;
 
 internal sealed class QuestionTools
 {
+    private const string AnswerHint = " For new answer text, " + McpServerExtensions.BrowserFormats;
     private const string PageSize = "Page size from 1 to 100. Advance offset while hasMore is true.";
     private const string EntryFields =
         "Include question (1–500 characters), answer (up to 8,000 characters or null for unanswered) and tags (up to 12 labels of 1–48 characters each).";
@@ -71,6 +72,7 @@ internal sealed class QuestionTools
     [McpServerTool(Name = "question_create", ReadOnly = false, Destructive = false, OpenWorld = false)]
     [Description(
         "Save a question only at the owner's explicit request. Search for duplicates first. Leave the answer null if the owner has provided none. Returns a question UUID."
+            + AnswerHint
     )]
     public static async Task<Guid> Create(
         IQuestionService service,
@@ -83,6 +85,7 @@ internal sealed class QuestionTools
     [McpServerTool(Name = "question_update", ReadOnly = false, Destructive = true, OpenWorld = false)]
     [Description(
         "Answer, correct or retag a question only as explicitly requested by the owner. Read question_get first and preserve unchanged fields. A null answer reopens the question."
+            + AnswerHint
     )]
     public static Task<bool> Update(
         IQuestionService service,

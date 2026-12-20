@@ -638,6 +638,49 @@ test("questions, answers and tags work with Google disconnected", async ({ page,
   ).not.toContain("Tuesday");
 });
 
+test("only the full answer renders Markdown and it never loads embedded images", async ({
+  page,
+  context,
+}) => {
+  await fixtures(context, false);
+  const requests: string[] = [];
+  await page.route("https://images.example.invalid/**", (route) => {
+    requests.push(route.request().url());
+    return route.abort();
+  });
+  const title = "What should I check before sharing a map?";
+  const answer = [
+    "## Check the source",
+    "",
+    "1. Ask for permission.",
+    "2. Check the address.",
+    "",
+    "![Map](https://images.example.invalid/map.png)",
+    '<img src="https://images.example.invalid/probe.png">',
+    "[Unsafe](javascript:alert(1))",
+    "[Disguised](https://example.invalid@images.example.invalid/)",
+  ].join("\n");
+  await page.goto("/#/questions/new");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Question", { exact: true }).fill(title);
+  await dialog.getByLabel("Answer (optional)").fill(answer);
+  await dialog.getByRole("button", { name: "Save question" }).click();
+  const preview = page.getByRole("button", { name: title, exact: true });
+  await expect(preview).toContainText(answer);
+  await expect(preview.locator("a, img, ol")).toHaveCount(0);
+  await preview.click();
+  await expect(dialog.getByRole("heading", { name: "Check the source" })).toBeVisible();
+  await expect(dialog.locator("ol").getByRole("listitem")).toHaveCount(2);
+  await expect(dialog.locator("img")).toHaveCount(0);
+  await expect(dialog.getByRole("link", { name: /Unsafe|Disguised/ })).toHaveCount(0);
+  await expect(
+    dialog.locator('a[href^="javascript:"], a[href*="@images.example.invalid"]'),
+  ).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Edit question" }).click();
+  await expect(dialog.getByLabel("Answer (optional)")).toHaveValue(answer);
+  expect(requests).toHaveLength(0);
+});
+
 test("tag suggestions support creation, reuse, filtering and keyboard navigation", async ({
   page,
   context,

@@ -1,5 +1,16 @@
 # Verification record
 
+## Formatted descriptions and answers
+
+Linux x86-64, 19 December 2026, following `43154d0`. The [browser reader](frontend/README.md#read-formatted-descriptions-and-answers) formats existing text locally. [MCP guidance](integrations/mcp.md#write-for-the-browser) describes the choices for new text. No storage, HTTP or MCP input schema changed.
+
+- The [reader tests](../apps/web/tests/formatted-text.test.tsx) check Markdown, pasted lists, labelled fields, automatic links, code, inert HTML, original text with CRLF and oversized input. [JSON tests](../apps/web/tests/embedded-json.test.ts) cover quoted brackets, escapes, duplicate keys, large numbers and invalid data. [Table tests](../apps/web/tests/delimited-text.test.ts) cover CSV and TSV quoting, uncertain prose and size limits.
+- The locked npm install, lint, Canadian English, TypeScript, 123 unit tests and production build passed with Node 24.15.0. The reader loads in a separate chunk. The existing main bundle size warning remains. The npm audit and the Trivy 0.77.0 source secret scan passed.
+- All 270 browser cases passed across Chromium, Firefox and WebKit. After refining pasted lists, keyboard access and the clipboard fallback, 15 focused cases passed again on the final build. The [synthetic examples](frontend/visual.md#chromium-captures) cover a desktop checklist with a collapsible JSON panel and an event table at 320 px in dark mode. Checks include keyboard control, successful and blocked clipboard access, unchanged editor values, a plain question preview and no embedded image requests. The preview used an alternate loopback port. WebKit used its Playwright binary with libraries extracted into a temporary folder.
+- The [MCP transport tests](../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Mcp/McpTransportTests.cs) checked initialization, all six create and update descriptions and the original task text passed to a simulated service. The locked Release build, 477 integration and 33 tool tests, [native drill](execution-guide.md#disposable-native-integration) on fresh and upgraded disposable databases, 19 operations and 13 setup tests passed.
+
+No live Google account, installed workspace or external assistant was used. The tests do not establish which format an assistant will choose.
+
 ## Links in descriptions and answers
 
 Linux x86-64, 19 December 2026, following `ff6ebfb`. This change affects the web interface only. Task and event descriptions and the full answer in **Questions** now show [web and email addresses as links](frontend/README.md#task-and-event-details). The saved text is unchanged.
