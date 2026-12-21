@@ -105,7 +105,7 @@ SQL
  echo "Existing activity survived the upgrade with no invented changes."
  # Reconstruct the old projection from the links using only the runtime grants.
  PGUSER=dayapp psql -XqwAt -v ON_ERROR_STOP=1 > "$tmp/converted" <<'SQL'
-SELECT to_jsonb(q) || jsonb_build_object('tags', ARRAY(
+SELECT (to_jsonb(q) - 'question_folded' - 'answer_folded') || jsonb_build_object('tags', ARRAY(
  SELECT t.name FROM knowledge.question_tags link
  JOIN knowledge.tags t ON t.id = link.tag_id
  WHERE link.question_id = q.id ORDER BY link.position

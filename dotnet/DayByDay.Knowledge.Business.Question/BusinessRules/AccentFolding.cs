@@ -1,19 +1,17 @@
 using System.Globalization;
 using System.Text;
+using DayByDay.Common.EntityFramework.Core.Text;
 
 namespace DayByDay.Knowledge.Business.Question.BusinessRules;
 
 // Latin letters with marks and the plain letter each one folds to. PostgreSQL's translate() applies
-// the same table to stored text, and Fold applies it to the search term, so both sides agree.
+// the same table to stored text, and Fold applies it to the search term, so both sides agree. The table itself
+// lives in AccentFold, which the generated search columns of the migrations also use.
 internal static class AccentFolding
 {
-    public const string From =
-        "áàâãäåāăąçćčďéèêëēęěíìîïīłñńňóòôõöøōőřśšťúùûüūůűýÿźżž"
-        + "ÁÀÂÃÄÅĀĂĄÇĆČĎÉÈÊËĒĘĚÍÌÎÏĪŁÑŃŇÓÒÔÕÖØŌŐŘŚŠŤÚÙÛÜŪŮŰÝŸŹŻŽ";
+    public const string From = AccentFold.From;
 
-    public const string To =
-        "aaaaaaaaacccdeeeeeeeiiiiilnnnoooooooorsstuuuuuuuyyzzz"
-        + "aaaaaaaaacccdeeeeeeeiiiiilnnnoooooooorsstuuuuuuuyyzzz";
+    public const string To = AccentFold.To;
 
     public static string Fold(string value)
     {

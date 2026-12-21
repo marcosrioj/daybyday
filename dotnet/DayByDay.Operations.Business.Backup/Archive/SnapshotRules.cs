@@ -90,7 +90,11 @@ internal static class SnapshotRules
                 Require(
                     entry.Source is "mcp" or "gmail"
                         || entry.ChangesJson != null
-                        || entry.Action is "task_create" or "event_create" or "question_create"
+                        || entry.Action
+                            is "task_create"
+                                or "event_create"
+                                or "question_create"
+                                or "task_list_create"
                 );
                 interactions.Add(entry.Id);
             }

@@ -30,6 +30,8 @@ internal static class McpTarget
             "task_update" => $"list={Field("listId", "task")} task={Field("id")}",
             "task_completion" => $"list={Field("listId", "completion")} task={Field("id")}",
             "task_delete" => $"list={Field("listId")} task={Field("id")}",
+            "task_list_create" => "task list",
+            "task_list_rename" or "task_list_delete" => $"list={Field("id")}",
             "tasks_batch_create" or "tasks_batch_update" => "tasks batch",
             "questions_batch_create" or "questions_batch_update" => "questions batch",
             "today_context" => $"zone={Field("zone")}",

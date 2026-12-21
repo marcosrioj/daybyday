@@ -16,7 +16,7 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221154310_InitialPlanning";
+    public override string LastMigrationId => "20261221191344_FoldedSearchColumns";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -525,6 +525,12 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(200000)")
                     .HasColumnName("description");
 
+                b.Property<string>("DescriptionFolded")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("text")
+                    .HasColumnName("description_folded")
+                    .HasComputedColumnSql("translate(description, 'áàâãäåāăąçćčďéèêëēęěíìîïīłñńňóòôõöøōőřśšťúùûüūůűýÿźżžÁÀÂÃÄÅĀĂĄÇĆČĎÉÈÊËĒĘĚÍÌÎÏĪŁÑŃŇÓÒÔÕÖØŌŐŘŚŠŤÚÙÛÜŪŮŰÝŸŹŻŽ', 'aaaaaaaaacccdeeeeeeeiiiiilnnnoooooooorsstuuuuuuuyyzzzaaaaaaaaacccdeeeeeeeiiiiilnnnoooooooorsstuuuuuuuyyzzz')", true);
+
                 b.Property<DateOnly?>("DueDate")
                     .HasColumnType("date")
                     .HasColumnName("due_date");
@@ -599,6 +605,12 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(1024)
                     .HasColumnType("character varying(1024)")
                     .HasColumnName("title");
+
+                b.Property<string>("TitleFolded")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("text")
+                    .HasColumnName("title_folded")
+                    .HasComputedColumnSql("translate(title, 'áàâãäåāăąçćčďéèêëēęěíìîïīłñńňóòôõöøōőřśšťúùûüūůűýÿźżžÁÀÂÃÄÅĀĂĄÇĆČĎÉÈÊËĒĘĚÍÌÎÏĪŁÑŃŇÓÒÔÕÖØŌŐŘŚŠŤÚÙÛÜŪŮŰÝŸŹŻŽ', 'aaaaaaaaacccdeeeeeeeiiiiilnnnoooooooorsstuuuuuuuyyzzzaaaaaaaaacccdeeeeeeeiiiiilnnnoooooooorsstuuuuuuuyyzzz')", true);
 
                 b.Property<DateTimeOffset>("UpdatedUtc")
                     .HasColumnType("timestamp with time zone")

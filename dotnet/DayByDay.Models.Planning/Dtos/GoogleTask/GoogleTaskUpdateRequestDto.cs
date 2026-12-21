@@ -13,5 +13,6 @@ public sealed record GoogleTaskUpdateRequestDto(
     bool ClearDeadline = false,
     int? Priority = null,
     int? EstimateMinutes = null,
-    TaskReminderDto[]? Reminders = null
+    TaskReminderDto[]? Reminders = null,
+    string? Recurrence = null
 );

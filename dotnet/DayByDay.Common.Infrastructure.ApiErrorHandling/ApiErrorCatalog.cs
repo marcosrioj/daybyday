@@ -18,6 +18,7 @@ public static class ApiErrorCatalog
     public const string Forbidden = "FORBIDDEN";
     public const string IdempotencyKeyInProgress = "IDEMPOTENCY_KEY_IN_PROGRESS";
     public const string CursorExpired = "CURSOR_EXPIRED";
+    public const string TaskListNotEmpty = "TASK_LIST_NOT_EMPTY";
     public const string InternalError = "INTERNAL_ERROR";
 
     public const string DefaultMessage = "Tool failed. Check the current state before retrying.";
@@ -137,6 +138,15 @@ public static class ApiErrorCatalog
                 api.Details
             ),
             "google_task_missing" => new(TaskNotFound, "Task not found.", api.Details),
+            "task_list_not_empty" => new(
+                TaskListNotEmpty,
+                "The list still holds tasks. Send moveToListId to move them or deleteTasks true to delete them. details.taskCount says how many.",
+                api.Details
+            ),
+            "invalid_task_list" => Invalid(
+                api,
+                "The list request was rejected. Check details.field and details.reason."
+            ),
             "gmail_missing" => new(
                 NotFound,
                 "Gmail could not find this message, conversation, draft, label or attachment.",

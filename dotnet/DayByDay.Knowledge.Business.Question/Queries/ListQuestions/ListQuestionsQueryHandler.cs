@@ -1,5 +1,6 @@
 using DayByDay.Knowledge.Business.Question.BusinessRules;
 using DayByDay.Knowledge.Business.Question.Projections;
+using DayByDay.Knowledge.Common.Persistence.Configurations;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Knowledge.Common.Persistence.Entities;
 using DayByDay.Models.Knowledge.Dtos.Question;
@@ -57,28 +58,19 @@ internal sealed class ListQuestionsQueryHandler(KnowledgeDbContext db)
             const string collation = "pg_unicode_fast";
             if (query.IgnoreAccents)
             {
-                // Fold the text in the database the same way as the term, so "reuniao" finds "Reunião".
+                // The database keeps a folded copy of each text, so "reuniao" finds "Reunião" without
+                // translating every row at query time.
                 var term = LiteralPattern(AccentFolding.Fold(search));
                 rows = rows.Where(row =>
                     EF.Functions.ILike(
-                        EF.Functions.Collate(
-                            KnowledgeDbContext.Translate(row.Question, AccentFolding.From, AccentFolding.To),
-                            collation
-                        ),
+                        EF.Functions.Collate(EF.Property<string>(row, QuestionSearch.Question), collation),
                         term,
                         "!"
                     )
                     || (
                         row.Answer != null
                         && EF.Functions.ILike(
-                            EF.Functions.Collate(
-                                KnowledgeDbContext.Translate(
-                                    row.Answer,
-                                    AccentFolding.From,
-                                    AccentFolding.To
-                                ),
-                                collation
-                            ),
+                            EF.Functions.Collate(EF.Property<string>(row, QuestionSearch.Answer), collation),
                             term,
                             "!"
                         )

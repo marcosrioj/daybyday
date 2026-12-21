@@ -1,5 +1,17 @@
 import { EditorFrame } from "./edit-page";
 import { useState, type FormEvent } from "react";
+import { TaskReminderFields, TaskRepeatFields } from "./task-options";
+import {
+  buildRepeat,
+  describeRepeat,
+  parseRepeat,
+  reminderInput,
+  reminderInstant,
+  reminderInstants,
+  repeatProblem,
+  sameRepeat,
+  type RepeatDraft,
+} from "./task-repeat";
 import { CalendarPlus } from "lucide-react";
 import { ActionIcon } from "../../shared/ui/action-icon";
 import { ContextHint } from "../../shared/ui/controls";
@@ -31,7 +43,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
   const { api, busy, error, errorCode, write } = useWrite();
   const calendar = useCalendar(today, 1);
   const repeat = useTaskRepeat(item, items);
-  const { stamp } = useLocale();
+  const { stamp, zone } = useLocale();
   const [detailed, setDetailed] = useState(false);
   const [deleting, setDeleting] = useDeleteRoute(item.id);
   const [daySubmitted, setDaySubmitted] = useState(false);
@@ -43,6 +55,12 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
   const [completed, setCompleted] = useState(item.completed);
   const [date, setDate] = useState(item.dueDate ?? "");
   const [priority, setPriority] = useState(String(item.priority ?? 0));
+  const [initialRepeat] = useState(() => parseRepeat(item.recurrence));
+  const [initialReminders] = useState(() =>
+    (item.reminders ?? []).map((reminder) => reminderInput(reminder.atUtc, zone)),
+  );
+  const [repeatDraft, setRepeatDraft] = useState<RepeatDraft | "custom">(initialRepeat);
+  const [reminders, setReminders] = useState(initialReminders);
   const siblings = items.filter((task) => task.listId === listId);
   const current = siblings.find((task) => task.id === item.id);
   const stale =
@@ -59,13 +77,28 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
   const validParent = !parentId || eligible.some((task) => task.id === parentId);
   const parent = item.parentId && siblings.find((task) => task.id === item.parentId);
   const children = item.id ? siblings.filter((task) => task.parentId === item.id).length : 0;
+  const repeatChanged = !sameRepeat(repeatDraft, initialRepeat);
+  const remindersNow = reminderInstants(reminders, zone);
+  const remindersChanged = remindersNow.join() !== reminderInstants(initialReminders, zone).join();
+  const repeatError = repeatProblem(repeatDraft, {
+    date,
+    deadline,
+    subtask: !!(item.parentId || parentId),
+  });
+  const validReminders = reminders.every((value) => reminderInstant(value, zone) !== null);
   const detailsChanged =
+    repeatChanged ||
+    remindersChanged ||
     title !== item.title ||
     description !== item.description ||
     listId !== item.listId ||
     date !== (item.dueDate ?? "") ||
     deadline !== (item.deadline ?? "") ||
     priority !== String(item.priority ?? 0);
+  const repeatSummary =
+    repeatDraft === "custom"
+      ? describeRepeat(item.recurrence)
+      : repeatDraft.frequency !== "none" && describeRepeat(buildRepeat(repeatDraft));
   const close = () => open(null);
   // Only an unchanged form can submit this action. Keep the original date visible
   // after an error without offering another write against the old snapshot.
@@ -87,7 +120,16 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
   }
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (deleting || readOnly || !title.trim() || !validList || !validParent) return;
+    if (
+      deleting ||
+      readOnly ||
+      !title.trim() ||
+      !validList ||
+      !validParent ||
+      repeatError ||
+      !validReminders
+    )
+      return;
     const draft = {
       ...item,
       title: title.trim(),
@@ -105,7 +147,14 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
       () =>
         completionOnly
           ? api.setTaskCompletion(item, completed)
-          : api.saveItem(draft, changedDeadline),
+          : api.saveItem(draft, changedDeadline, {
+              ...((repeatChanged || !item.id) && repeatDraft !== "custom"
+                ? { recurrence: buildRepeat(repeatDraft) }
+                : {}),
+              ...(remindersChanged || (!item.id && remindersNow.length)
+                ? { reminders: remindersNow }
+                : {}),
+            }),
       close,
     );
   }
@@ -281,12 +330,37 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
                   />
                 )}
               </FormSection>
+              <FormSection
+                title="Repeat and reminders"
+                description="Open the next task when this one is completed, and choose when to be reminded."
+              >
+                <TaskRepeatFields
+                  value={repeatDraft}
+                  onChange={setRepeatDraft}
+                  rule={item.recurrence}
+                  date={date}
+                  readOnly={readOnly}
+                  problem={repeatError}
+                />
+                <TaskReminderFields
+                  value={reminders}
+                  onChange={setReminders}
+                  suggestion={(date || today) + "T09:00"}
+                  readOnly={readOnly}
+                />
+              </FormSection>
             </fieldset>
           </div>
         </div>
-        {!detailed && (deadline || completed) && (
+        {!detailed && (deadline || completed || repeatSummary || reminders.length > 0) && (
           <ContextHint>
-            {[deadline && "Deadline " + deadline, completed && "Completed"]
+            {[
+              deadline && "Deadline " + deadline,
+              completed && "Completed",
+              repeatSummary,
+              reminders.length > 0 &&
+                reminders.length + (reminders.length === 1 ? " reminder" : " reminders"),
+            ]
               .filter(Boolean)
               .join(" · ")}
           </ContextHint>
@@ -337,6 +411,11 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
               <strong>{repeat.occurrence.recurrence}</strong> · Completing or reopening affects only
               this occurrence.
             </>
+          ) : item.recurrence ? (
+            <>
+              <strong>{describeRepeat(item.recurrence)}</strong> · Completing this task opens the
+              next one.
+            </>
           ) : item.id ? (
             "Complete or reopen this task only. Check schedules in Tasks."
           ) : (
@@ -356,7 +435,9 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
             busy={busy}
             error={error}
             saveLabel="Save"
-            disabled={!title.trim() || !validList || !validParent}
+            disabled={
+              !title.trim() || !validList || !validParent || !!repeatError || !validReminders
+            }
             deleting={deleting}
             setDeleting={setDeleting}
             remove={

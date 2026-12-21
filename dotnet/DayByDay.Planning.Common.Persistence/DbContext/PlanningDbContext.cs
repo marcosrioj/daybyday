@@ -22,17 +22,9 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
     public DbSet<AttachmentEntry> Attachments => Set<AttachmentEntry>();
     public DbSet<RecordVersionEntry> RecordVersions => Set<RecordVersionEntry>();
 
-    // PostgreSQL's built-in translate(), used to match text without accents. It needs no extension.
-    public static string Translate(string text, string from, string to) =>
-        throw new NotSupportedException("Use this function only inside a query.");
-
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-        modelBuilder
-            .HasDbFunction(() => Translate(default!, default!, default!))
-            .HasName("translate")
-            .IsBuiltIn();
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(PlanningDbContext).Assembly);
     }
 }

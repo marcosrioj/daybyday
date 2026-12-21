@@ -142,9 +142,11 @@ export async function fixtures(
           completed: !item.completed,
         });
       }
+      const { recurrence, ...changes } = body;
       items[index] = {
         ...item,
-        ...body,
+        ...changes,
+        ...(recurrence !== undefined && { recurrence: recurrence === "none" ? null : recurrence }),
         etag: JSON.stringify(String(Number(JSON.parse(item.etag)) + 1)),
       };
       return ok(item.id);

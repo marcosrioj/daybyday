@@ -21,13 +21,14 @@ internal sealed class ChangeLog(ISender sender, IHttpContextAccessor http) : ICh
             .Select(change => new ActivityField(change.Field, Protect(change.Before), Protect(change.After)))
             .ToArray();
         // A confirmed creation links the new ID without copying its contents into local history.
-        var created = action is "task_create" or "event_create" or "question_create";
+        var created = action is "task_create" or "event_create" or "question_create" or "task_list_create";
         if (fields.Length == 0 && !created)
         {
             return;
         }
 
         var json = created ? null : ActivityChanges.Encode(fields);
+        var all = targets as string[] ?? targets.ToArray();
         var context = http.HttpContext;
         if (context?.Items[typeof(PendingChanges)] is PendingChanges pending)
         {
@@ -40,12 +41,12 @@ internal sealed class ChangeLog(ISender sender, IHttpContextAccessor http) : ICh
         }
 
         // The command has committed. A disconnected client must not cancel the log write.
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var deadline = new CancellationTokenSource(Deadline(all.Length));
         var viaApi = context?.Request.Headers.ContainsKey("Authorization") == true;
         try
         {
             await sender.Send(
-                new RecordChangesCommand(action, targets.Select(SafeTarget), viaApi, fields.Length, json),
+                new RecordChangesCommand(action, all.Select(SafeTarget), viaApi, fields.Length, json),
                 deadline.Token
             );
         }
@@ -64,6 +65,13 @@ internal sealed class ChangeLog(ISender sender, IHttpContextAccessor http) : ICh
             context.Response.Headers["DayByDay-Activity"] = "unconfirmed";
         }
     }
+
+    // A shared tag change writes one entry per linked question. One development machine wrote 33,335 entries in a
+    // rename that took 2.3 seconds in all, so a slower disk can pass five seconds on a tag that links a few tens of
+    // thousands of questions and leave a partial history. Allow another second for every 5,000 targets, up to
+    // two minutes.
+    internal static TimeSpan Deadline(int targets) =>
+        TimeSpan.FromSeconds(Math.Min(120, 5 + (double)targets / 5_000));
 
     private static string SafeTarget(string target) =>
         target.Length <= 2048 && !target.Any(char.IsControl) && !ActivityDetail.ContainsCredential(target)

@@ -152,3 +152,42 @@ it("keeps synthetic Google Calendar events isolated from Google Tasks", async ()
   expect((await demo(remove)).ok).toBe(true);
   expect((await (await demo(request(range))).json()).events).toEqual(before);
 });
+
+it("manages task lists in the demo with the server's rules", async () => {
+  const demo = createDemo(day);
+  const lists = "/api/planning/task-lists";
+  const created = await demo(request(lists, "POST", { title: "Errands" }));
+  const id = await created.json();
+  expect(created.ok).toBe(true);
+  expect((await demo(request(lists, "POST", { title: " errands " }))).status).toBe(422);
+  expect((await demo(request(lists, "POST", { title: "" }))).status).toBe(422);
+  expect((await demo(request(lists + "/" + id, "PUT", { title: "Chores" }))).ok).toBe(true);
+  expect((await demo(request(lists + "/" + id, "PUT", { title: "Reading" }))).status).toBe(422);
+  const page = await (await demo(request("/api/planning/google-tasks"))).json();
+  expect(page.lists.map((list: { title: string }) => list.title)).toEqual([
+    "Demo",
+    "Reading",
+    "Chores",
+  ]);
+
+  // The first list holds the sample task, so it needs a destination.
+  const first = page.lists[0].id;
+  expect((await demo(request(lists + "/" + first, "DELETE"))).status).toBe(409);
+  expect((await demo(request(lists + "/" + first + "?moveTo=" + first, "DELETE"))).status).toBe(
+    422,
+  );
+  expect((await demo(request(lists + "/" + first + "?moveTo=" + id, "DELETE"))).ok).toBe(true);
+  const inFirst = page.tasks.filter((task: { listId: string }) => task.listId === first);
+  expect(inFirst.length).toBeGreaterThan(0);
+  const after = await (await demo(request("/api/planning/google-tasks"))).json();
+  expect(after.lists).toHaveLength(2);
+  expect(after.tasks.filter((task: { listId: string }) => task.listId === id)).toHaveLength(
+    inFirst.length,
+  );
+  expect(after.tasks).toHaveLength(page.tasks.length);
+  expect((await demo(request(lists + "/" + id + "?deleteTasks=true", "DELETE"))).ok).toBe(true);
+  const rest = (await (await demo(request("/api/planning/google-tasks"))).json()).tasks;
+  expect(rest).toHaveLength(page.tasks.length - inFirst.length);
+  expect(rest.every((task: { listId: string }) => task.listId !== id)).toBe(true);
+  expect((await demo(request(lists + "/missing", "PUT", { title: "x" }))).status).toBe(404);
+});

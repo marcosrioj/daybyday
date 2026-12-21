@@ -37,7 +37,10 @@ internal sealed record TaskEdit(
                 ? Opt<TaskReminderDto[]?>.Of(request.Reminders)
                 : Opt<TaskReminderDto[]?>.None,
             Opt<string?>.None,
-            Opt<string?>.None
+            // A rule left out keeps the task's rule. "none" stops it repeating.
+            request.Recurrence != null
+                ? Opt<string?>.Of(request.Recurrence)
+                : Opt<string?>.None
         );
 
     public static TaskEdit From(TaskPatchDto patch) =>

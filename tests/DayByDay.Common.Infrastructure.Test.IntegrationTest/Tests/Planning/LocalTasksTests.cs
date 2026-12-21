@@ -215,6 +215,72 @@ public sealed class LocalTasksTests(PlanningDatabase database)
     }
 
     [PlanningFact]
+    public async Task AFullUpdateSetsKeepsAndStopsTheRepeatRuleAndTheReminders()
+    {
+        using var h = new PlanningHarness(database.Source!);
+        var task = await Make(h);
+        var remind = new DateTimeOffset(2026, 12, 21, 14, 30, 0, TimeSpan.Zero);
+        GoogleTaskUpdateRequestDto Edit(GoogleTaskDto current, string? rule, TaskReminderDto[]? reminders) =>
+            new(
+                current.Etag,
+                current.ListId,
+                current.Title,
+                current.Description,
+                current.DueDate,
+                current.Completed,
+                Reminders: reminders,
+                Recurrence: rule
+            );
+
+        await h.Tasks.Update(
+            task.Id,
+            Edit(task, "RRULE:FREQ=WEEKLY;BYDAY=MO,WE", [new(remind), new(remind)]),
+            CancellationToken.None
+        );
+        var repeating = await h.Tasks.Find(task.Id, CancellationToken.None);
+        Assert.Equal("RRULE:FREQ=WEEKLY;BYDAY=MO,WE", repeating.Recurrence);
+        Assert.Equal([remind], repeating.Reminders!.Select(item => item.AtUtc).ToArray());
+
+        // A request without the fields leaves both alone.
+        await h.Tasks.Update(
+            task.Id,
+            Edit(repeating, null, null) with
+            {
+                Title = "Renamed",
+            },
+            CancellationToken.None
+        );
+        var kept = await h.Tasks.Find(task.Id, CancellationToken.None);
+        Assert.Equal("Renamed", kept.Title);
+        Assert.Equal("RRULE:FREQ=WEEKLY;BYDAY=MO,WE", kept.Recurrence);
+        Assert.Single(kept.Reminders!);
+
+        var bad = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            h.Tasks.Update(task.Id, Edit(kept, "RRULE:FREQ=HOURLY", null), CancellationToken.None)
+        );
+        Assert.Equal("invalid_google_task", bad.Message);
+
+        // "none" stops the repeat and an empty list clears the reminders.
+        await h.Tasks.Update(task.Id, Edit(kept, "none", []), CancellationToken.None);
+        var stopped = await h.Tasks.Find(task.Id, CancellationToken.None);
+        Assert.Null(stopped.Recurrence);
+        Assert.Empty(stopped.Reminders ?? []);
+
+        // A repeating task needs a scheduled date.
+        var undated = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            h.Tasks.Update(
+                task.Id,
+                Edit(stopped, "RRULE:FREQ=DAILY", null) with
+                {
+                    DueDate = null,
+                },
+                CancellationToken.None
+            )
+        );
+        Assert.Equal("invalid_google_task", undated.Message);
+    }
+
+    [PlanningFact]
     public async Task OccurrencesExpandTheRuleFromTheOpenTask()
     {
         using var h = new PlanningHarness(database.Source!);

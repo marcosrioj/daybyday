@@ -1,3 +1,4 @@
+using DayByDay.Common.EntityFramework.Core.Text;
 using DayByDay.Planning.Common.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -26,6 +27,15 @@ internal sealed class TaskEntryConfiguration : IEntityTypeConfiguration<TaskEntr
         builder.Property(row => row.ParentId).HasColumnName("parent_id");
         builder.Property(row => row.Title).HasColumnName("title").HasMaxLength(1024);
         builder.Property(row => row.Description).HasColumnName("description").HasMaxLength(MaxDescription);
+        // Stored copies without accents, kept current by the database. A search that ignores accents reads them.
+        builder
+            .Property<string>(TaskSearch.Title)
+            .HasColumnName("title_folded")
+            .HasComputedColumnSql(AccentFold.ColumnSql("title"), stored: true);
+        builder
+            .Property<string>(TaskSearch.Description)
+            .HasColumnName("description_folded")
+            .HasComputedColumnSql(AccentFold.ColumnSql("description"), stored: true);
         builder.Property(row => row.DueDate).HasColumnName("due_date");
         builder.Property(row => row.Deadline).HasColumnName("deadline");
         builder.Property(row => row.Completed).HasColumnName("completed");

@@ -79,6 +79,7 @@ export function eventFields(item: CalendarEvent, displayZone: string) {
     colorId: item.colorId ?? "default",
     reminderMode: item.reminderMode ?? "default",
     reminders: item.reminders?.length ? item.reminders : [{ method: "popup", minutes: 10 }],
+    guests: (item.attendees ?? []).map((guest) => guest.email).join("\n"),
     recurrence: "none",
     interval: 1,
     days: [] as string[],
@@ -99,6 +100,33 @@ function eventZone(zone: string | null, fallback: string) {
 }
 
 export type EventFields = ReturnType<typeof eventFields>;
+
+export const maxGuests = 200;
+
+// The guests typed in the form: addresses separated by lines, commas, semicolons or spaces. The rules match the
+// server's, which also lower-cases each address and keeps one of any repeats.
+export function parseGuests(text: string): { emails: string[]; problem: string } {
+  const emails: string[] = [];
+  for (const raw of text.split(/[\s,;]+/).filter(Boolean)) {
+    const email = raw.toLowerCase();
+    const at = email.indexOf("@");
+    if (
+      email.length < 3 ||
+      email.length > 320 ||
+      at < 1 ||
+      at !== email.lastIndexOf("@") ||
+      at === email.length - 1 ||
+      /[<>]/.test(email)
+    ) {
+      return { emails: [], problem: `"${raw}" is not an email address.` };
+    }
+    if (!emails.includes(email)) emails.push(email);
+  }
+  if (emails.length > maxGuests) {
+    return { emails: [], problem: `Use at most ${maxGuests} guests.` };
+  }
+  return { emails, problem: "" };
+}
 
 export const weekdays = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 export function weekday(date: string) {
@@ -126,6 +154,10 @@ function changedSettings(
   initial: EventFields,
 ): Partial<CalendarWrite> {
   const { location, visibility, transparency, colorId, reminderMode, reminders } = fields;
+  const guests = parseGuests(fields.guests).emails;
+  const before = parseGuests(initial.guests).emails;
+  const guestsChanged =
+    guests.length !== before.length || guests.some((email, i) => email !== before[i]);
   const remindersChanged =
     reminders.length !== initial.reminders.length ||
     reminders.some(
@@ -134,6 +166,17 @@ function changedSettings(
         minutes !== initial.reminders[index]?.minutes,
     );
   return {
+    // Guests who stay keep their name and answer. Only a changed list is sent.
+    ...(guestsChanged && {
+      attendees: guests.map(
+        (email) =>
+          item.attendees?.find((guest) => guest.email.toLowerCase() === email) ?? {
+            email,
+            response: "needsAction",
+            optional: false,
+          },
+      ),
+    }),
     ...(location !== initial.location && { location }),
     ...(!item.recurring && visibility !== initial.visibility && { visibility }),
     ...(transparency !== initial.transparency && { transparency }),

@@ -108,7 +108,7 @@ Tasks and events are local records. Open **Settings → Google → Import from G
 
 The subsections below describe how DayByDay talks to Google. They apply to the import, to the schedule check and to the legacy adapters. They no longer describe edits made in the app, where completing, editing, deleting, repeating and reminders are local operations with [history and undo](../architecture/README.md#planning-data).
 
-- Tasks in **Calendar** load up to 100 lists and 5,000 tasks through the [task adapter](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleTasks.cs). **Block time** drafts a separate event. Assigned tasks are read-only.
+- Tasks in **Calendar** load up to 100 lists and 50,000 tasks through the [task adapter](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleTasks.cs). **Block time** drafts a separate event. Assigned tasks are read-only.
 - **Calendar** uses the selected display time zone. The [calendar adapter](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleCalendar.cs) reads up to 62 days, 20 pages and 2,500 events per request. Special events, locked events and entries without confirmed organizer ownership are read-only. Google may notify guests when you edit or delete.
 - Refresh after an external edit. If a [version check](https://developers.google.com/workspace/calendar/api/guides/version-resources) rejects a change, reopen the record and review it. After a timeout, check Google before retrying a creation to avoid duplicates.
 

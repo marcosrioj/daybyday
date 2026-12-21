@@ -21,8 +21,8 @@ internal sealed class GoogleTasks(
     private const string Fields =
         "id,etag,title,notes,due,status,deleted,assignmentInfo,parent,deadline/date,webViewLink,updated,completed,links";
     private const int MaxLists = 100;
-    private const int MaxTasks = 5000;
-    private const int MaxPages = 50;
+    private const int MaxTasks = 50_000;
+    private const int MaxPages = 500;
 
     private sealed record Page<T>(T[]? Items, string? NextPageToken);
 

@@ -225,6 +225,100 @@ public sealed class McpPlannerTests : IAsyncLifetime
     }
 
     [PlanningFact]
+    public async Task TaskListsAreCreatedRenamedAndDeletedWithTheirTasksMovedOrRemoved()
+    {
+        Configure(McpScopes.PlanningWrite, McpScopes.PlanningRead);
+        var work = Data(await Tool("task_list_create", new { title = "Work", detail = Detail }))
+            .GetProperty("result")
+            .GetString()!;
+        var home = Data(await Tool("task_list_create", new { title = "Home", detail = Detail }))
+            .GetProperty("result")
+            .GetString()!;
+        Data(
+            await Tool(
+                "task_list_rename",
+                new
+                {
+                    id = home,
+                    title = "Home and garden",
+                    detail = Detail,
+                }
+            )
+        );
+        var page = Data(await Tool("tasks_list", new { fields = "summary" }));
+        Assert.Equal(
+            ["Work", "Home and garden"],
+            page.GetProperty("lists")
+                .EnumerateArray()
+                .Select(list => list.GetProperty("title").GetString()!)
+                .ToArray()
+        );
+
+        var task = new
+        {
+            listId = work,
+            title = "Write the report",
+            description = "",
+            dueDate = (string?)null,
+            completed = false,
+        };
+        Data(await Tool("task_create", new { task, detail = Detail }));
+        var refused = await Tool("task_list_delete", new { id = work, detail = Detail });
+        Assert.True(refused.GetProperty("isError").GetBoolean());
+        Assert.Contains("TASK_LIST_NOT_EMPTY", refused.ToString());
+        var both = await Tool(
+            "task_list_delete",
+            new
+            {
+                id = work,
+                moveToListId = home,
+                deleteTasks = true,
+                detail = Detail,
+            }
+        );
+        Assert.True(both.GetProperty("isError").GetBoolean());
+
+        Data(
+            await Tool(
+                "task_list_delete",
+                new
+                {
+                    id = work,
+                    moveToListId = home,
+                    detail = Detail,
+                }
+            )
+        );
+        page = Data(await Tool("tasks_list", new { fields = "summary" }));
+        Assert.Equal("Write the report", page.GetProperty("tasks")[0].GetProperty("title").GetString());
+        Assert.Equal(home, page.GetProperty("tasks")[0].GetProperty("listId").GetString());
+        Assert.Single(page.GetProperty("lists").EnumerateArray());
+
+        Data(
+            await Tool(
+                "task_list_delete",
+                new
+                {
+                    id = home,
+                    deleteTasks = true,
+                    detail = Detail,
+                }
+            )
+        );
+        page = Data(await Tool("tasks_list", new { }));
+        Assert.Empty(page.GetProperty("tasks").EnumerateArray());
+        Assert.Empty(page.GetProperty("lists").EnumerateArray());
+    }
+
+    [PlanningFact]
+    public async Task AReadOnlyKeyCannotChangeTaskLists()
+    {
+        Configure(McpScopes.PlanningRead);
+        var result = await Tool("task_list_create", new { title = "Nope", detail = Detail }, 403);
+        Assert.Contains("FORBIDDEN", result.ToString());
+    }
+
+    [PlanningFact]
     public async Task ADescriptionAboveTheOldGoogleLimitIsAcceptedThroughMcp()
     {
         Configure(McpScopes.PlanningWrite, McpScopes.PlanningRead);

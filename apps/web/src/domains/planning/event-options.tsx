@@ -4,7 +4,7 @@ import { ContextHint, IconButton } from "../../shared/ui/controls";
 import { Field, FormSection } from "../../shared/ui/form-fields";
 import { TimeZoneField } from "../../shared/ui/search-select";
 import type { CalendarEvent } from "../../shared/types/contracts";
-import { weekday, weekdays, type EventFields } from "./calendar";
+import { parseGuests, weekday, weekdays, type EventFields } from "./calendar";
 
 const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 export const eventLimits = {
@@ -174,7 +174,8 @@ function Reminders({ form, readOnly }: { form: EventForm; readOnly: boolean }) {
 }
 
 export function EventDetails({ form, item }: { form: EventForm; item: CalendarEvent }) {
-  const { register } = form;
+  const { register, watch } = form;
+  const guests = parseGuests(watch("guests"));
 
   return (
     <fieldset className="editor-details edit-columns" disabled={item.readOnly}>
@@ -182,6 +183,13 @@ export function EventDetails({ form, item }: { form: EventForm; item: CalendarEv
         <Field label="Location" description="Enter a meeting place or address for guests.">
           <input maxLength={1024} {...register("location")} />
         </Field>
+        <Field
+          label="Guests"
+          description="Enter email addresses separated by commas or lines. DayByDay saves them with the event and does not send an invitation."
+        >
+          <textarea rows={3} {...register("guests")} readOnly={item.readOnly} spellCheck={false} />
+        </Field>
+        {guests.problem && <p role="alert">{guests.problem}</p>}
         <div className="pair">
           <Controller
             control={form.control}

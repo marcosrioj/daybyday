@@ -13,6 +13,7 @@ public sealed class PlanningDatabase : IAsyncLifetime
 {
     private static readonly string? Bin = FindBin();
     private string? root;
+    private int port;
 
     public NpgsqlDataSource? Source { get; private set; }
 
@@ -45,7 +46,7 @@ public sealed class PlanningDatabase : IAsyncLifetime
             return;
         }
         root = Directory.CreateTempSubdirectory("day-plan-").FullName;
-        var port = 55000 + Random.Shared.Next(1, 900);
+        port = 55000 + Random.Shared.Next(1, 900);
         await Run(
             "initdb",
             "-D",
@@ -77,6 +78,11 @@ public sealed class PlanningDatabase : IAsyncLifetime
         await using var knowledge = KnowledgeContext(Source);
         await knowledge.Database.MigrateAsync();
     }
+
+    // Runs the server's own psql tool for maintenance that has no EF Core form, such as collecting planner
+    // statistics after a bulk load. It only ever targets this disposable server.
+    public Task Maintain(string command) =>
+        Run("psql", "-h", root!, "-p", port.ToString(), "-U", "postgres", "-d", "daybyday", "-c", command);
 
     public static KnowledgeDbContext KnowledgeContext(NpgsqlDataSource source) =>
         new(

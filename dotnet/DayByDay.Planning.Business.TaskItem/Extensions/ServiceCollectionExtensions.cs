@@ -24,6 +24,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<TasksService>();
         services.AddScoped<IGoogleTasksService>(provider => provider.GetRequiredService<TasksService>());
         services.AddScoped<ITaskPatchService>(provider => provider.GetRequiredService<TasksService>());
+        services.AddScoped<ITaskListService, TaskListsService>();
         services.AddScoped<EventStore>();
         services.AddScoped<EventsService>();
         services.AddScoped<ICalendarService>(provider => provider.GetRequiredService<EventsService>());

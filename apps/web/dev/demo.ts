@@ -16,6 +16,52 @@ export function createDemo(today: string) {
     { id: "demo", title: "Demo" },
     { id: "reading", title: "Reading" },
   ];
+  // Lists follow the server's rules: unique names, and a list with tasks needs a destination for them.
+  async function taskLists(request: Request, id: string | undefined, url: URL) {
+    const invalid = (code: string, status = 422) => Response.json({ errorCode: code }, { status });
+    if (request.method === "POST" && !id) {
+      const title = String((await request.json()).title ?? "").trim();
+      if (
+        !title ||
+        title.length > 200 ||
+        lists.some((l) => l.title.toLowerCase() === title.toLowerCase())
+      )
+        return invalid("invalid_task_list");
+      const created = { id: crypto.randomUUID(), title };
+      lists.push(created);
+      return Response.json(created.id);
+    }
+    const list = lists.find((l) => l.id === id);
+    if (!list) return invalid("google_task_missing", 404);
+    if (request.method === "PUT") {
+      const title = String((await request.json()).title ?? "").trim();
+      if (
+        !title ||
+        title.length > 200 ||
+        lists.some((l) => l !== list && l.title.toLowerCase() === title.toLowerCase())
+      )
+        return invalid("invalid_task_list");
+      list.title = title;
+      return Response.json(list.id);
+    }
+    if (request.method === "DELETE") {
+      const moveTo = url.searchParams.get("moveTo");
+      const remove = url.searchParams.get("deleteTasks") === "true";
+      const inList = [...records.values()].filter((t) => t.listId === list.id);
+      if (moveTo && remove) return invalid("invalid_task_list");
+      if (moveTo && (moveTo === list.id || !lists.some((l) => l.id === moveTo)))
+        return invalid("invalid_task_list");
+      if (inList.length && !moveTo && !remove) return invalid("task_list_not_empty", 409);
+      for (const t of inList) {
+        if (moveTo)
+          records.set(t.id, { ...t, listId: moveTo, etag: JSON.stringify(crypto.randomUUID()) });
+        else records.delete(t.id);
+      }
+      lists.splice(lists.indexOf(list), 1);
+      return Response.json(true);
+    }
+    return invalid("not_supported", 501);
+  }
   const sample: TaskRecord = {
     id: "weekend",
     listId: lists[0].id,
@@ -285,11 +331,13 @@ export function createDemo(today: string) {
       const record = records.get(id);
       if (record && record.listId !== draft.listId) return Response.json({}, { status: 409 });
       if (record?.readOnly) return Response.json({}, { status: 403 });
-      const { clearDeadline, ...changes } = draft;
+      const { clearDeadline, recurrence, ...changes } = draft;
       const now = new Date().toISOString();
       records.set(id, {
         ...record,
         ...changes,
+        // The server keeps the rule when it is left out, and "none" stops the repeat.
+        ...(recurrence !== undefined && { recurrence: recurrence === "none" ? null : recurrence }),
         id,
         readOnly: false,
         etag: JSON.stringify(crypto.randomUUID()),
@@ -316,6 +364,8 @@ export function createDemo(today: string) {
       activity.record("task_delete", record);
       return Response.json(records.delete(task[1]));
     }
+    const listRoute = path.match(/^\/api\/planning\/task-lists(?:\/([^/]+))?$/);
+    if (listRoute) return taskLists(request, listRoute[1], url);
     // Unsupported actions never fall back to a running host.
     return Response.json({}, { status: 501 });
   };

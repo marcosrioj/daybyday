@@ -445,7 +445,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             .EnumerateArray()
             .Where(tool => tool.GetProperty("name").GetString() is not ("activity_list" or "changes_since"))
             .ToArray();
-        Assert.Equal(18, writes.Length);
+        Assert.Equal(21, writes.Length);
         foreach (var writeTool in writes)
         {
             var required = writeTool.GetProperty("inputSchema").GetProperty("required");

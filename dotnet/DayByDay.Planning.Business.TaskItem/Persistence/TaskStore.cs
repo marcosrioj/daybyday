@@ -4,6 +4,7 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Planning.Business.TaskItem.BusinessRules;
+using DayByDay.Planning.Common.Persistence.Configurations;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.Entities;
 using DayByDay.Security.Common.Domain;
@@ -22,7 +23,10 @@ internal sealed partial class TaskStore(
     IChangeLog? log = null
 )
 {
-    internal const int MaxTasks = 5000;
+    // The web app loads every task in one request and filters in the browser. Measured on PostgreSQL 19 with
+    // synthetic data, 20,000 tasks took 102 ms and 10.5 MiB of JSON and 50,000 took 252 ms and 26 MiB, and Chromium
+    // showed the list within 0.6 s. The limit sits at the largest size measured so far.
+    internal const int MaxTasks = 50_000;
     internal const int MaxPage = 100;
 
     private Guid UserId => user.UserId;
@@ -215,18 +219,12 @@ internal sealed partial class TaskStore(
             const string collation = "pg_unicode_fast";
             rows = rows.Where(row =>
                 EF.Functions.ILike(
-                    EF.Functions.Collate(
-                        PlanningDbContext.Translate(row.Title, AccentFolding.From, AccentFolding.To),
-                        collation
-                    ),
+                    EF.Functions.Collate(EF.Property<string>(row, TaskSearch.Title), collation),
                     term,
                     "!"
                 )
                 || EF.Functions.ILike(
-                    EF.Functions.Collate(
-                        PlanningDbContext.Translate(row.Description, AccentFolding.From, AccentFolding.To),
-                        collation
-                    ),
+                    EF.Functions.Collate(EF.Property<string>(row, TaskSearch.Description), collation),
                     term,
                     "!"
                 )

@@ -110,13 +110,17 @@ export function message(error: unknown) {
       case "google_tasks_denied":
         return "Google Tasks does not allow this change.";
       case "description_too_long":
-        return "The description is longer than 8,192 characters. Shorten it.";
+        return "The description is longer than 200,000 characters. Shorten it.";
       case "invalid_google_task":
         return "Check the task fields and list. Repeating tasks cannot have a deadline.";
+      case "invalid_task_list":
+        return "Check the list name. It needs 1 to 200 characters and must differ from your other lists.";
+      case "task_list_not_empty":
+        return "This list still holds tasks. Choose where they go, or delete them with the list.";
       case "google_tasks_limit":
         return "This account has more tasks than DayByDay can display.";
       case "google_task_missing":
-        return "This task no longer exists in Google Tasks.";
+        return "This task or list no longer exists. Refresh and try again.";
       case "google_calendar_busy":
       case "google_calendar_unavailable":
         return "Google Calendar is unavailable. Refresh the calendar before trying again.";
@@ -460,8 +464,17 @@ export function client(
         { etag, completed } satisfies Schema["CalendarCompletionRequestDto"],
         "PUT",
       ),
-    saveItem: (item: Item, changedDeadline?: string | null) => {
+    saveItem: (
+      item: Item,
+      changedDeadline?: string | null,
+      extras: { recurrence?: string | null; reminders?: string[] } = {},
+    ) => {
       const { id, listId, title, description, dueDate, completed, etag, parentId, priority } = item;
+      // A rule or a list of reminders is sent only when it changed. "none" stops a repeat.
+      const options = {
+        ...(extras.recurrence !== undefined && { recurrence: extras.recurrence ?? "none" }),
+        ...(extras.reminders && { reminders: extras.reminders.map((atUtc) => ({ atUtc })) }),
+      };
       const draft = {
         listId,
         title,
@@ -475,6 +488,9 @@ export function client(
           ...draft,
           ...(item.deadline && { deadline: item.deadline }),
           ...(parentId && { parentId }),
+          ...(options.recurrence &&
+            options.recurrence !== "none" && { recurrence: options.recurrence }),
+          ...(options.reminders && { reminders: options.reminders }),
         } satisfies Schema["GoogleTaskCreateRequestDto"]);
       }
       // A status or schedule edit must never set or clear a deadline.
@@ -485,10 +501,33 @@ export function client(
           etag,
           ...(changedDeadline && { deadline: changedDeadline }),
           clearDeadline: changedDeadline === null,
+          ...options,
         } satisfies Schema["GoogleTaskUpdateRequestDto"],
         "PUT",
       );
     },
+    createTaskList: (title: string) =>
+      send<string>("planning/task-lists", { title } satisfies Schema["TaskListWriteRequestDto"]),
+    renameTaskList: (id: string, title: string) =>
+      send<string>(
+        "planning/task-lists/" + encodeURIComponent(id),
+        { title } satisfies Schema["TaskListWriteRequestDto"],
+        "PUT",
+      ),
+    // Tasks in the list move to moveTo, or are deleted with it when moveTo is left out and deleteTasks is true.
+    deleteTaskList: (id: string, tasks: { moveTo: string } | { deleteTasks: true } | null) =>
+      send<boolean>(
+        "planning/task-lists/" +
+          encodeURIComponent(id) +
+          (tasks
+            ? "?" +
+              new URLSearchParams(
+                "moveTo" in tasks ? { moveTo: tasks.moveTo } : { deleteTasks: "true" },
+              )
+            : ""),
+        undefined,
+        "DELETE",
+      ),
     deleteTask: ({ id, listId, etag }: Item) =>
       send<boolean>(
         "planning/google-tasks/" + encodeURIComponent(id) + "?" + new URLSearchParams({ listId }),

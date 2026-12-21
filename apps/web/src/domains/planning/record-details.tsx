@@ -21,6 +21,7 @@ import { isOverdue, taskItems } from "./items";
 import { Editor } from "./editor";
 import { ProviderLink } from "./editor-controls";
 import { useTasks } from "./google-tasks";
+import { describeRepeat } from "./task-repeat";
 import { useTaskRepeat } from "./task-schedules";
 import { RecordActions } from "./record-actions";
 import { Attachments, Checklist, History, SyncBadge, priorityName } from "./record-extras";
@@ -133,6 +134,12 @@ function TaskFacts({
           {item.dueDate ? <Day value={item.dueDate} /> : "Unscheduled"}
         </Fact>
         <Fact name="Deadline">{item.deadline ? <Day value={item.deadline} /> : "None"}</Fact>
+        {item.recurrence && <Fact name="Repeat">{describeRepeat(item.recurrence)}</Fact>}
+        {!!item.reminders?.length && (
+          <Fact name="Reminders">
+            {item.reminders.map((reminder) => stamp(reminder.atUtc)).join(" · ")}
+          </Fact>
+        )}
         {item.updatedUtc && <Fact name="Last updated">{stamp(item.updatedUtc)}</Fact>}
         {item.completedUtc && <Fact name="Completed">{stamp(item.completedUtc)}</Fact>}
       </dl>

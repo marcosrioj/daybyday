@@ -8,7 +8,7 @@ import { useLocale } from "../../providers/preferences";
 import { ContextHint } from "../../shared/ui/controls";
 import { Field, FormSection, SetupProgress } from "../../shared/ui/form-fields";
 import type { CalendarEvent, CalendarWrite } from "../../shared/types/contracts";
-import { eventDraft, eventFields, type EventFields } from "./calendar";
+import { eventDraft, eventFields, parseGuests, type EventFields } from "./calendar";
 import { EditorActions, EditorMode, ProviderLink, useDeleteRoute } from "./editor-controls";
 import { EventDetails, RepeatOptions, eventLimits } from "./event-options";
 
@@ -41,6 +41,7 @@ function requiredFields(fields: EventFields) {
     if (ends === "until") steps["Last date"] = !!until && until >= date;
     if (ends === "count") steps["Number of events"] = inRange(count, eventLimits.count);
   }
+  if (fields.guests.trim()) steps.Guests = !parseGuests(fields.guests).problem;
   if (reminderMode === "custom") {
     steps.Reminders = reminders.every(
       ({ minutes }) => minutes !== "" && inRange(Number(minutes), eventLimits.minutes),

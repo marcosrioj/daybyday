@@ -27,6 +27,7 @@ import { actionDate, byDate, createItem, isOverdue, search, taskKey } from "./it
 import { eventsOnDay, newEvent } from "./calendar";
 import { CalendarContent, useCalendar } from "./google-calendar";
 import { TaskContent, TaskRepeatHint, TaskSchedules } from "./google-tasks";
+import { TaskListsLink } from "./task-lists";
 import { ListPagination, useListPage, usePageSize } from "../../shared/ui/pagination";
 import { DayStrip } from "./day-strip";
 import { Capture, EventRows, TaskRows, type PlanningProps } from "./rows";
@@ -680,6 +681,7 @@ export function CalendarView({ items, lists, today, open, connect, tasksPending 
               )}
               <div className="actions overview-actions">
                 {tasksReady && <TaskSchedules />}
+                {tasksReady && <TaskListsLink />}
                 <button
                   aria-pressed={selecting}
                   disabled={!ordered.length && !selecting}

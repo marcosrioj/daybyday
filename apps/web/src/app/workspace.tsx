@@ -3,6 +3,7 @@ import {
   useState,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   lazy,
   Suspense,
@@ -32,6 +33,8 @@ import type { QuestionTarget } from "../domains/questions/question-board";
 import { useTasks } from "../domains/planning/google-tasks";
 import { OriginalTasks, useTaskOutlook } from "../domains/planning/task-schedules";
 import { taskItems } from "../domains/planning/items";
+import { TaskListsDialogContent } from "../domains/planning/task-lists";
+import { useTaskReminders } from "../domains/planning/use-task-reminders";
 import { NotificationDialog, useNotifications } from "../domains/mail/notifications";
 import { Navigation, screens } from "./navigation";
 import { ToolbarActions, useMediaQuery, type Tools } from "./workspace-tools";
@@ -81,7 +84,7 @@ const Activity = lazy(() =>
 function useWorkspaceData() {
   const query = useTasks();
   const tasks = query.isSuccess && query.data.connected ? query.data : null;
-  const items = tasks ? taskItems(tasks) : [];
+  const items = useMemo(() => (tasks ? taskItems(tasks) : []), [tasks]);
   // A new installation has no list yet. The first task creates one named My Tasks.
   const lists = tasks
     ? tasks.lists.length
@@ -146,7 +149,7 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
     updatedTo: "",
     revision: 0,
   });
-  const [, tick] = useState(0);
+  const [clock, tick] = useState(0);
   const main = useRef<HTMLElement>(null);
   const today = Temporal.Now.plainDateISO(zone).toString();
   const { lists, items, tasksPending } = useWorkspaceData();
@@ -291,6 +294,7 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
   }, []);
 
   const notifications = useNotifications();
+  useTaskReminders(items, clock, notifications.browser.remind);
   const tools: Tools = {
     mobile: useMediaQuery("(max-width: 1279px)"),
     open: (name) => {
@@ -485,6 +489,11 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
             <Suspense fallback={<p role="status">Loading…</p>}>
               <TaskOccurrences today={today} items={items} connect={planning.connect} />
             </Suspense>
+          </Dialog>
+        )}
+        {modal === "lists" && (
+          <Dialog title="Task lists" close={closeModal}>
+            <TaskListsDialogContent lists={lists} items={items} />
           </Dialog>
         )}
         {modal === "search" && (

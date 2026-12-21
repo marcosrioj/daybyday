@@ -21,17 +21,9 @@ public sealed class KnowledgeDbContext(DbContextOptions<KnowledgeDbContext> opti
     public DbSet<QuestionTag> QuestionTags => Set<QuestionTag>();
     public DbSet<QuestionVersionEntry> QuestionVersions => Set<QuestionVersionEntry>();
 
-    // PostgreSQL's built-in translate(), used to match text without accents. It needs no extension.
-    public static string Translate(string text, string from, string to) =>
-        throw new NotSupportedException("Use this function only inside a query.");
-
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-        modelBuilder
-            .HasDbFunction(() => Translate(default!, default!, default!))
-            .HasName("translate")
-            .IsBuiltIn();
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(KnowledgeDbContext).Assembly);
     }
 }

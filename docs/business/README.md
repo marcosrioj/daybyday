@@ -2,7 +2,7 @@
 
 [Sign in](../frontend/README.md#sign-in-and-sign-out) to open **Today** or return to a bookmarked view. After sign-in you can save [questions and answers](questions.md) and review activity even with a disconnected integration. Tasks and appointments are saved in DayByDay and work without Google. To bring in existing records, [connect Google Tasks and Google Calendar](../integrations/google-calendar.md) in **Settings → Google** and choose **Import from Google**. The import copies Google data here and never writes to Google. A task or event you changed in DayByDay is kept when you import again.
 
-A task can carry a priority, an estimate, reminders, a checklist and attachments. An event can carry guests, a meeting link and attachments. Every change is kept in a history, and **Undo last change** on the details page reverses the latest one.
+A task can carry a priority, an estimate, reminders, a checklist and attachments. An event can carry guests, a meeting link and attachments. Every change is kept in a history for 180 days, and **Undo last change** on the details page reverses the latest one.
 
 In [Today](../frontend/README.md), enter a title and press Enter to schedule a task for the displayed day. Quick capture in **Calendar** creates a task for the chosen day, or an undated task in **No date**. Choose a list when creating a task. Choose the pencil on a task to edit its title, description, scheduled date or deadline on a separate page. The [dashboard](../frontend/README.md#today-and-upcoming-events) uses the earlier of the two dates. A deadline alone counts. Assigned tasks are read-only. **Delete** removes the task from Google Tasks after confirmation.
 

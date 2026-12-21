@@ -76,9 +76,9 @@ export function useBrowserNotifications() {
     };
   }, [status]);
 
-  async function show(item: MailNotification) {
-    // A lock screen may be public. Only the signed-in bell shows the generated title.
-    const options = { body: summary(item), tag: "daybyday-" + item.id };
+  async function notify(body: string, tag: string, onClick: () => void) {
+    // A lock screen may be public. Only the signed-in app shows the generated title.
+    const options = { body, tag };
     try {
       const notice = new Notification("DayByDay", options);
       active.current.add(notice);
@@ -92,7 +92,7 @@ export function useBrowserNotifications() {
         notice.close();
         if (!api.disposed()) {
           window.focus();
-          openBell();
+          onClick();
         }
       };
     } catch {
@@ -109,6 +109,8 @@ export function useBrowserNotifications() {
       }
     }
   }
+
+  const show = (item: MailNotification) => notify(summary(item), "daybyday-" + item.id, openBell);
 
   function announce(items: MailNotification[]) {
     if (!items.length || api.disposed()) return;
@@ -127,5 +129,20 @@ export function useBrowserNotifications() {
     }
   }
 
-  return { status, requesting, failed, request, announce };
+  // A task reminder fell due. The lock screen only says that one did, never which task.
+  function remind(titles: string[], open: () => void) {
+    if (!titles.length || api.disposed()) return;
+    const current = permission();
+    setStatus(current);
+    toast(
+      titles.length === 1
+        ? "Reminder: " + (titles[0] || "Untitled task")
+        : titles.length + " task reminders are due.",
+      { duration: 12_000, action: { label: "Open", onClick: open } },
+    );
+    if (current === "granted")
+      void notify("A task reminder is due.", "daybyday-reminders", () => {});
+  }
+
+  return { status, requesting, failed, request, announce, remind };
 }

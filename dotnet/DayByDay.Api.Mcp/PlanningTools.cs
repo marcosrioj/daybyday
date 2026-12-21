@@ -287,6 +287,81 @@ internal sealed class PlanningTools
     }
 
     [McpServerTool(
+        Name = "task_list_create",
+        ReadOnly = false,
+        Destructive = false,
+        OpenWorld = false,
+        UseStructuredContent = true
+    )]
+    [Description(
+        "Create a task list. Its name is unique among your lists, up to 200 characters, and up to 100 lists exist. "
+            + "It returns the new list id. Use it as listId when creating tasks."
+    )]
+    public static async Task<string> CreateTaskList(
+        ITaskListService service,
+        McpInvocation call,
+        string title,
+        [Description(McpInvocation.DetailHint)] string detail,
+        CancellationToken ct
+    )
+    {
+        var id = await service.Create(title, ct);
+        call.Outcome = "Task list created.";
+        return id;
+    }
+
+    [McpServerTool(
+        Name = "task_list_rename",
+        ReadOnly = false,
+        Destructive = false,
+        OpenWorld = false,
+        UseStructuredContent = true
+    )]
+    [Description(
+        "Rename a task list. Its tasks stay in it. The id comes from tasks_list. The new name must differ from every other list."
+    )]
+    public static async Task<string> RenameTaskList(
+        ITaskListService service,
+        McpInvocation call,
+        string id,
+        string title,
+        [Description(McpInvocation.DetailHint)] string detail,
+        CancellationToken ct
+    )
+    {
+        var done = await service.Rename(id, title, ct);
+        call.Outcome = "Task list renamed.";
+        return done;
+    }
+
+    [McpServerTool(
+        Name = "task_list_delete",
+        ReadOnly = false,
+        Destructive = true,
+        OpenWorld = false,
+        UseStructuredContent = true
+    )]
+    [Description(
+        "Delete a task list after confirmation. An empty list is deleted at once. A list with tasks needs moveToListId, "
+            + "which moves every task and subtask to that list, or deleteTasks true, which deletes them. Use one of the two, never both. "
+            + "A refusal with task_list_not_empty reports taskCount. A deleted task can be restored with undo_last."
+    )]
+    public static async Task<bool> DeleteTaskList(
+        ITaskListService service,
+        McpInvocation call,
+        string id,
+        [Description(McpInvocation.DetailHint)] string detail,
+        CancellationToken ct,
+        string? moveToListId = null,
+        bool deleteTasks = false
+    )
+    {
+        var result = await service.Delete(id, moveToListId, deleteTasks, ct);
+        call.Outcome = "Task list deleted.";
+        return result;
+    }
+
+    [McpServerTool(
         Name = "events_list",
         ReadOnly = true,
         Destructive = false,
