@@ -14,8 +14,8 @@ afterEach(() => {
 });
 
 it("opens a bookmarked editor when the task query resolves before the workspace rerenders", () => {
-  const path = ["view", "demo", "weekend", "edit"];
-  history.replaceState(null, "", "/#/tasks/" + path.join("/"));
+  const path = ["task", "view", "demo", "weekend", "edit"];
+  history.replaceState(null, "", "/#/calendar/" + path.join("/"));
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   client.setQueryData(["session"], { authenticated: true, connected: true, csrf: "demo" });
   const list = { id: "demo", title: "Demo" };
@@ -30,7 +30,7 @@ it("opens a bookmarked editor when the task query resolves before the workspace 
     <QueryClientProvider client={client}>
       <SessionProvider entry={null}>
         <PreferencesProvider>
-          <RecordDetails {...workspace} route={recordRoute("tasks", path)!} />
+          <RecordDetails {...workspace} route={recordRoute("calendar", path)!} />
         </PreferencesProvider>
       </SessionProvider>
     </QueryClientProvider>,

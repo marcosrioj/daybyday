@@ -134,9 +134,6 @@
   border-color: color-mix(in oklab, var(--accent) 45%, var(--line));
   background: color-mix(in oklab, var(--accent) 5%, var(--surface));
 }
-.week-day[data-selected] {
-  box-shadow: 0 0 0 2px var(--accent);
-}
 button.week-day-head {
   display: grid;
   grid-template-columns: 1fr auto;

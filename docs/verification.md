@@ -1,5 +1,20 @@
 # Verification record
 
+## One Calendar for events and tasks
+
+Linux, 20 December 2026, after `d997416`. The [frontend guide](frontend/README.md#today-and-upcoming-events) describes the merged screen. Today no longer lists Today and overdue, Today's agenda or Future tasks. The separate Inbox and Tasks pages are gone, and their addresses open Today. All records are synthetic.
+
+Calendar now plans Google Calendar events and Google Tasks in the same day panels. The **Tasks** view keeps the period chips, the **No date** panel, list, status and sort controls, selection with bulk actions, **Check schedules**, quick add and pagination from the old pages. A usability review applied progressive disclosure, visible filters, one **Select** mode, distinct icons and text for events and tasks, and an empty state that explains how to add either. The review used two public guides as reading material only. No skill was installed.
+
+Checks that ran:
+
+- TypeScript, ESLint, Prettier, the locale check and the production build passed.
+- 176 component and unit tests passed.
+- 254 Playwright scenarios passed on Chromium and Firefox against the production build, covering the old Tasks and Inbox paths, selection across pages, bulk actions, schedule checks, record details and return links.
+- The documentation check and `git diff --check` passed. Screenshots in the [visual review](frontend/visual.md) were regenerated from that run.
+
+Not verified: WebKit could not start on this machine because `libavif.so.16` is missing, so Safari layout was not checked. The merged screen was checked with synthetic data and mocked Google responses, not with a live Google account.
+
 ## Mobile notification worker on the installed host
 
 Linux, 20 December 2026, after `49a814b`. Following a private export and a normal update, both browser origins served the new client but returned HTTP 401 for `/notification-worker.js`. The loopback Playwright preview served the worker without the host's static file restrictions.

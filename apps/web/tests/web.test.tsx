@@ -4,7 +4,7 @@ import { PreferencesProvider } from "../src/providers/preferences";
 import { ThemePicker } from "../src/shared/ui/theme-picker";
 import { asInstant } from "../src/shared/lib/time";
 import { conflictingIds } from "../src/domains/planning/outlook";
-import { createItem, search, tasksForToday } from "../src/domains/planning/items";
+import { createItem, search } from "../src/domains/planning/items";
 import { eventDraft, eventFields, eventsOnDay, newEvent } from "../src/domains/planning/calendar";
 import { readFileSync } from "node:fs";
 afterEach(() => {
@@ -33,20 +33,6 @@ describe("calendar", () => {
     expect(item.dueDate).toBeNull();
     expect(search([item], "resume")).toHaveLength(1);
   });
-  it("shows open Google tasks due today or overdue", () => {
-    const today = "2026-12-18";
-    const due = createItem(list, today, "Workshop");
-    const overdue = createItem(list, "2026-12-17", "Read");
-    const items = [
-      due,
-      overdue,
-      createItem(list, null),
-      createItem(list, "2026-12-19"),
-      { ...due, completed: true },
-    ];
-    expect(tasksForToday(items, today)).toEqual([overdue, due]);
-  });
-
   it("keeps all-day end dates exclusive and covers each visible day", () => {
     const event = { ...newEvent("2026-12-18", "Workshop"), endDate: "2026-12-21" };
     const fields = eventFields(event, zone);

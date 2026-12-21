@@ -26,14 +26,15 @@ test("task actions stay independent of selection, row navigation and deletion", 
 }, info) => {
   const writes = await prepare(page);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/#/tasks");
+  await page.goto("/#/calendar/tasks");
   const row = page
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("link", { name: "Plan the weekend", exact: true }) });
+    .locator(".item-row")
+    .filter({ has: page.getByRole("link", { name: /^Plan the weekend/ }) });
+  await page.getByRole("button", { name: "Select", exact: true }).click();
   const select = row.getByRole("checkbox");
   await select.check();
   await expect(select).toBeChecked();
-  await expect(page).toHaveURL(/#\/tasks$/);
+  await expect(page).toHaveURL(/#\/calendar\/tasks$/);
   const defer = row.getByRole("button", { name: /Defer one day/ });
   await defer.hover();
   await expect(page.getByRole("tooltip")).toContainText("Dec 18");
@@ -52,18 +53,16 @@ test("task actions stay independent of selection, row navigation and deletion", 
   await expect(select).toBeChecked();
   await defer.click();
   await expect(row).toContainText("Dec 18");
-  await expect(page).toHaveURL(/#\/tasks$/);
+  await expect(page).toHaveURL(/#\/calendar\/tasks$/);
   expect(writes).toHaveLength(1);
   expect(writes[0].postDataJSON()).toMatchObject({
     dueDate: "2026-12-18",
     listId: "demo",
     clearDeadline: false,
   });
-  // The stretched title link covers the list name, outside the title and icon controls.
-  const cell = await row.locator(".list-cell").nth(1).boundingBox();
-  if (!cell) throw new Error("Missing task list name");
-  await page.mouse.click(cell.x + cell.width / 2, cell.y + cell.height / 2);
-  await expect(page).toHaveURL(/#\/tasks\/view\/demo\/weekend$/);
+  // The title link covers the date and list line, outside the action icons.
+  await row.locator(".meta").click();
+  await expect(page).toHaveURL(/#\/calendar\/tasks\/task\/view\/demo\/weekend$/);
   const details = page.getByRole("article");
   await expect(details.getByRole("link", { name: "Edit task" })).toBeVisible();
   await expect(details.getByRole("button", { name: "Defer one day" })).toBeEnabled();
@@ -118,7 +117,7 @@ test("the checked day action is available from the list and details on narrow sc
 }, info) => {
   const writes = await prepare(page);
   await page.setViewportSize({ width: 320, height: 740 });
-  await page.goto("/#/tasks/next");
+  await page.goto("/#/calendar/tasks/next");
   const controls = page.getByRole("group", { name: "Actions · Read the last chapter" });
   const day = controls.getByRole("button", { name: "Mark this day’s task as done" });
   await expect(day).toBeEnabled();
@@ -141,8 +140,8 @@ test("edit has its own responsive page and restores the list filter on cancel", 
 }, info) => {
   const writes = await prepare(page);
   await page.setViewportSize({ width: 768, height: 1024 });
-  await page.goto("/#/tasks");
-  const filter = page.getByLabel("Filter", { exact: true });
+  await page.goto("/#/calendar/tasks");
+  const filter = page.getByLabel("Find events and tasks");
   await filter.fill("drawing");
   const edit = page.getByRole("link", { name: "Edit task · Pick up drawing supplies" });
   await edit.press("Enter");
@@ -173,7 +172,7 @@ test("a bookmarked editor can cancel after declining to discard a draft", async 
   const writes = await prepare(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   // Equivalent links may use different percent encoding for a record identifier.
-  await page.goto("/#/tasks/view/demo/%77eekend/edit");
+  await page.goto("/#/calendar/task/view/demo/%77eekend/edit");
   const title = page
     .getByRole("form", { name: "Google task" })
     .getByLabel("Title", { exact: true });
@@ -192,6 +191,6 @@ test("a bookmarked editor can cancel after declining to discard a draft", async 
   await expect(title).toHaveValue("Draft for the weekend");
   expect(prompts).toHaveLength(2);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page).toHaveURL(/#\/tasks$/);
+  await expect(page).toHaveURL(/#\/calendar$/);
   expect(writes).toHaveLength(0);
 });

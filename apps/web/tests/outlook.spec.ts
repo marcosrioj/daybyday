@@ -24,7 +24,7 @@ test.beforeEach(async ({ context, page }) => {
   );
 });
 
-test("Today previews the future, with upcoming, date and single-series navigation", async ({
+test("Today links to upcoming events, dates and single-series navigation", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 1440, height: 960 });
@@ -33,9 +33,8 @@ test("Today previews the future, with upcoming, date and single-series navigatio
     .getByRole("region", { name: "Planning overview" })
     .getByRole("button", { name: /Upcoming/ });
   await expect(upcoming).toContainText("7");
-  await expect(page.getByText("Coming up")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  // The desktop workspace scrolls independently. Include the queue and agenda in the review.
+  // The desktop workspace scrolls independently. Include the whole dashboard in the review.
   const height = await page.getByRole("main").evaluate((area) => area.scrollHeight + 32);
   await page.setViewportSize({ width: 1440, height });
   await page.screenshot({ path: info.outputPath("outlook.png"), fullPage: true });
@@ -45,12 +44,8 @@ test("Today previews the future, with upcoming, date and single-series navigatio
   await expect(
     week.getByRole("button", { name: /Mark task done · Read the manuscript/ }),
   ).toBeVisible();
-  const agenda = page.getByRole("region", { name: "Agenda" });
-  await page.getByRole("button", { name: /Saturday, December 19 · 1 event · 1 task/ }).click();
-  await expect(agenda.getByText("Reserve a train ticket")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Agenda" })).toHaveCount(0);
   await page.getByRole("button", { name: /Friday, December 18 · 1 event/ }).click();
-  await expect(agenda.getByText("Waterfront walk")).toHaveCount(0);
-  await page.getByRole("button", { name: "View calendar" }).click();
   await expect(page).toHaveURL(/#\/calendar\/day\/2026-12-18$/);
   await expect(page.locator(".week-board")).toHaveCount(0);
   await expect(page.getByText("Art supply delivery")).toBeVisible();
@@ -103,29 +98,19 @@ test("future tasks span all lists and dates and keep the filter after closing th
     route.fulfill({ json: { connected: true, lists, tasks } }),
   );
   await page.goto("/");
-  const future = page.getByRole("region", { name: "Future tasks" });
-  await expect(future.getByRole("heading")).toHaveText("Future tasks 4");
-  await expect(future.locator(".title strong")).toHaveText([
-    "Return books",
-    "Check supplies",
-    "Reserve a seat",
-  ]);
-  await expect(future.getByRole("link", { name: /^Check supplies.*2027/ })).toBeVisible();
-  await expect(future.getByRole("link", { name: /^Reserve a seat.*Deadline.*2027/ })).toBeVisible();
-  await expect(future.getByRole("button", { name: "Defer one day" })).toHaveCount(2);
-  await future.getByRole("button", { name: "View all" }).click();
-  await expect(page).toHaveURL(/#\/tasks\/future$/);
+  await expect(page.getByRole("region", { name: "Future tasks" })).toHaveCount(0);
+  await page.goto("/#/calendar/tasks/future");
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await expect(page.getByRole("button", { name: /All future 4/ })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await page.getByRole("link", { name: "Edit task · Renew membership" }).click();
-  await expect(page).toHaveURL(/#\/tasks\/future\/view\/books\/renew\/edit$/);
+  await expect(page).toHaveURL(/#\/calendar\/tasks\/future\/task\/view\/books\/renew\/edit$/);
   await page.reload();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Renew membership");
   await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/#\/tasks\/future$/);
+  await expect(page).toHaveURL(/#\/calendar\/tasks\/future$/);
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("button", { name: /Next 7 days/ }).click();
   await expect(page.getByText("Renew membership")).toHaveCount(0);
@@ -148,24 +133,18 @@ test("a completed occurrence stays out of future tasks and is findable without r
   });
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto("/");
-  const future = page.getByRole("region", { name: "Future tasks" });
-  await expect(future).toContainText("No open tasks with a next action after today.");
-  await expect(future.getByRole("link", { name: "Check repeats in Google Tasks" })).toHaveAttribute(
-    "href",
-    "https://tasks.google.com/",
-  );
   await expect(page.getByText("Pay club dues")).toHaveCount(0);
-  await future.getByRole("button", { name: "View all" }).click();
+  await page.goto("/#/calendar/tasks/future");
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("combobox", { name: "List", exact: true }).click();
   await page.getByRole("option", { name: "Reading", exact: true }).click();
   await page.getByRole("button", { name: /All dates/ }).click();
-  await page.getByLabel("Filter", { exact: true }).fill("missing");
+  await page.getByLabel("Find events and tasks").fill("missing");
   await expect(page.getByRole("link", { name: "Check repeats in Google Tasks" })).toBeVisible();
   await page.getByRole("button", { name: /All future/ }).click();
-  await page.getByLabel("Filter", { exact: true }).fill("dues");
+  await page.getByLabel("Find events and tasks").fill("dues");
   await page.getByRole("button", { name: "Show completed matches across all dates (1)" }).click();
-  await expect(page.getByLabel("Status", { exact: true })).toHaveValue("done");
+  await expect(page.getByLabel("Task status", { exact: true })).toHaveValue("done");
   await expect(page.getByText("Pay club dues", { exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "List", exact: true })).toHaveValue("Reading");
   expect(page.url()).not.toContain("dues");
@@ -191,17 +170,18 @@ test("bulk rescheduling respects filters, locks, revisions, partial failures and
   });
   await page.goto("/");
   await page.getByRole("button", { name: /Overdue 2/ }).click();
-  await expect(page).toHaveURL(/#\/tasks\/overdue$/);
-  const check = page.getByLabel("Select this page");
+  await expect(page).toHaveURL(/#\/calendar\/tasks\/overdue$/);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  const check = page.getByLabel("Select matching tasks");
   await check.check();
   await expect(page.getByText("2 of 2 selected")).toBeVisible();
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("button", { name: /All dates/ }).click();
   await expect(check).not.toBeChecked();
   await expect(page.getByLabel(/Select task/)).toHaveCount(4);
-  await page.getByLabel("Filter", { exact: true }).fill("book");
+  await page.getByLabel("Find events and tasks").fill("book");
   await expect(page.getByLabel(/Select task/)).toHaveCount(1);
-  await page.getByLabel("Filter", { exact: true }).fill("");
+  await page.getByLabel("Find events and tasks").fill("");
   await check.check();
   await page.screenshot({ path: info.outputPath("task-selection.png"), fullPage: true });
   await page.getByRole("button", { name: "Reschedule" }).click();
@@ -224,7 +204,7 @@ test("bulk rescheduling respects filters, locks, revisions, partial failures and
 
 test("copying a selection previews titles and dates without calendar writes", async ({ page }) => {
   await page.goto("/#/calendar/upcoming");
-  await page.getByRole("button", { name: "Select events" }).click();
+  await page.getByRole("button", { name: "Select", exact: true }).click();
   await page.getByLabel("Select event · Waterfront walk").check();
   await page.getByLabel("Select event · Art supply delivery").check();
   await page.getByRole("button", { name: "Preview agenda" }).click();
@@ -242,18 +222,19 @@ test("copying a selection previews titles and dates without calendar writes", as
 
 test("phone routes support task edits and clear bulk approvals when reloaded", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
-  await page.goto("/#/inbox/overdue");
+  await page.goto("/#/calendar/tasks/overdue");
   await page.getByRole("link", { name: "Edit task · Read the manuscript" }).click();
   await page.reload();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Read the manuscript");
   await page.keyboard.press("Escape");
-  await page.getByLabel("Select this page").check();
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByLabel("Select matching tasks").check();
   await page.getByRole("button", { name: "Complete", exact: true }).click();
-  await expect(page).toHaveURL(/#\/inbox\/overdue\/bulk\/tasks\/complete$/);
+  await expect(page).toHaveURL(/#\/calendar\/tasks\/overdue\/bulk\/tasks\/complete$/);
   await page.reload();
-  await expect(page).toHaveURL(/#\/inbox\/overdue$/);
+  await expect(page).toHaveURL(/#\/calendar\/tasks\/overdue$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByLabel("Select this page")).not.toBeChecked();
+  await expect(page.getByLabel("Select matching tasks")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
@@ -271,7 +252,7 @@ test("a day chosen from Upcoming keeps its open events and empty days accept bla
   await page.getByLabel("Date", { exact: true }).fill("2026-12-20");
   await expect(page).toHaveURL(/#\/calendar\/day\/2026-12-20$/);
   await page.getByLabel("Find events").fill("   ");
-  await expect(page.getByText("No events.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Nothing scheduled/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
 });
 
@@ -303,8 +284,8 @@ test("Today keeps its four totals, quick add and planning actions across screen 
   await expect(page.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
   expect(await rowCounts()).toBe(2);
   await overview.getByRole("button", { name: "Review overdue" }).click();
-  await expect(page).toHaveURL(/#\/tasks\/overdue$/);
+  await expect(page).toHaveURL(/#\/calendar\/tasks\/overdue$/);
   await page.goBack();
   await overview.getByRole("button", { name: /No date 1/ }).click();
-  await expect(page).toHaveURL(/#\/tasks\/undated$/);
+  await expect(page).toHaveURL(/#\/calendar\/tasks\/undated$/);
 });

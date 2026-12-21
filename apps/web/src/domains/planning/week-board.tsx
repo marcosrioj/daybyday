@@ -8,6 +8,7 @@ import { RouteLink } from "../../shared/ui/route-link";
 import { newEvent } from "./calendar";
 import { actionDate, byDate, createItem } from "./items";
 import type { daysWithEvents } from "./outlook";
+import type { TodayProps } from "./today";
 import { recordDestination } from "./record-route";
 import { isScheduledItem } from "./scheduled-items";
 import { useUndo } from "./undo";
@@ -32,8 +33,7 @@ type Props = {
   days: ReturnType<typeof daysWithEvents>;
   items: Item[];
   today: string;
-  selected: string;
-  choose: (day: string) => void;
+  go: TodayProps["go"];
   open: (item: Entry) => void;
   lists: TaskList[];
   calendarReady: boolean;
@@ -54,16 +54,7 @@ function byStart(a: CalendarRecord, b: CalendarRecord) {
   return (a.startUtc ?? "").localeCompare(b.startUtc ?? "") || a.title.localeCompare(b.title);
 }
 
-export function WeekBoard({
-  days,
-  items,
-  today,
-  selected,
-  choose,
-  open,
-  lists,
-  calendarReady,
-}: Props) {
+export function WeekBoard({ days, items, today, go, open, lists, calendarReady }: Props) {
   const { date, intl } = useLocale();
   const plural = (count: number, word: string) => count + " " + word + (count === 1 ? "" : "s");
   return (
@@ -90,19 +81,13 @@ export function WeekBoard({
             plural(tasks.length, "task");
           const isToday = day === today;
           return (
-            <article
-              key={day}
-              className="week-day"
-              data-today={isToday || undefined}
-              data-selected={selected === day || undefined}
-            >
+            <article key={day} className="week-day" data-today={isToday || undefined}>
               <button
                 className="week-day-head"
                 aria-label={label}
                 title={label}
-                aria-pressed={selected === day}
                 aria-current={isToday ? "date" : undefined}
-                onClick={() => choose(day)}
+                onClick={() => go({ calendarDay: day })}
               >
                 <span>
                   {isToday
@@ -134,7 +119,7 @@ export function WeekBoard({
                   )}
               </ul>
               {hidden > 0 && (
-                <button className="week-more inline-link" onClick={() => choose(day)}>
+                <button className="week-more inline-link" onClick={() => go({ calendarDay: day })}>
                   +{hidden} more
                 </button>
               )}

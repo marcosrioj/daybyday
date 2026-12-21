@@ -4,7 +4,7 @@ import { backupFixture } from "./backup-fixture";
 import { createItem } from "../src/domains/planning/items";
 import { newEvent } from "../src/domains/planning/calendar";
 
-test("task pages keep their own size, clear bulk selection and support jumping on a phone", async ({
+test("task pages keep their size, hold bulk selection across pages and support jumping on a phone", async ({
   page,
   context,
 }) => {
@@ -17,12 +17,14 @@ test("task pages keep their own size, clear bulk selection and support jumping o
     route.fulfill({ json: { connected: true, lists, tasks } }),
   );
   await page.setViewportSize({ width: 320, height: 720 });
-  await page.goto("/#/tasks");
-  const pager = page.getByRole("navigation", { name: "Pagination" });
+  await page.goto("/#/calendar/tasks");
+  const pager = page.getByRole("navigation", { name: "Calendar pages" });
   const size = pager.getByLabel("Rows per page");
-  await page.getByLabel("Select this page").check();
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByLabel("Select up to 25").check();
+  await expect(page.getByText("25 of 52 selected")).toBeVisible();
   await size.selectOption("5");
-  await expect(page.getByLabel("Select this page")).not.toBeChecked();
+  await expect(page.getByText("25 of 52 selected")).toBeVisible();
   await expect(pager).toContainText("Page 1 of 11");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await pager.getByLabel("Go to page").fill("8");
@@ -33,14 +35,13 @@ test("task pages keep their own size, clear bulk selection and support jumping o
   await expect(page.getByText("Entry 51", { exact: true })).toBeVisible();
   await page.reload();
   await expect(size).toHaveValue("5");
-  await page.goto("/#/inbox");
-  await expect(size).toHaveValue("25");
-  await size.selectOption("50");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
   await page.getByLabel("Select up to 25").check();
-  await expect(page.getByText("25 of 50 selected")).toBeVisible();
+  await page.getByLabel("Find events and tasks").fill("Entry 5");
+  await expect(page.getByText("0 of 2 selected")).toBeVisible();
 });
 
-test("calendar pages count distinct events and keep agenda selection across pages", async ({
+test("calendar pages count distinct events and keep the selection across pages", async ({
   page,
   context,
 }) => {
@@ -54,16 +55,11 @@ test("calendar pages count distinct events and keep agenda selection across page
   await page.route("**/api/planning/calendar?*", (route) =>
     route.fulfill({ json: { connected: true, events } }),
   );
-  await page.goto("/#/today");
-  const agenda = page.getByRole("navigation", { name: "Agenda pages" });
-  await expect(agenda).toContainText("1–5 of 6");
-  await agenda.getByRole("button", { name: "Next" }).click();
-  await expect(page.getByText("Workshop 6", { exact: true })).toBeVisible();
   await page.goto("/#/calendar");
-  const pager = page.getByRole("navigation", { name: "Event pages" });
+  const pager = page.getByRole("navigation", { name: "Calendar pages" });
   await pager.getByLabel("Rows per page").selectOption("5");
   await expect(page.getByText("Workshop 1", { exact: true })).toHaveCount(2);
-  await page.getByRole("button", { name: "Select events" }).click();
+  await page.getByRole("button", { name: "Select", exact: true }).click();
   await page.getByLabel("Select matching events").check();
   await pager.getByRole("button", { name: "Next" }).click();
   await expect(page.getByText("6 of 6 selected")).toBeVisible();

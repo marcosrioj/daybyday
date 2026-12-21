@@ -82,7 +82,7 @@ test("schedules distinguish dates, never write a preview ID and only toggle the 
     taskReads++;
     return route.fulfill({ json: { connected: true, lists, tasks } });
   });
-  await page.goto("/#/tasks");
+  await page.goto("/#/calendar/tasks");
   await page.getByRole("button", { name: "Check schedules" }).click();
   const dialog = page.getByRole("dialog");
   const rows = dialog.getByRole("article");
@@ -151,7 +151,7 @@ test("the day action sends one checked request and never falls back to plain com
     );
     return route.fulfill({ status: response.status, json: await response.json() });
   });
-  await page.goto("/#/tasks/future");
+  await page.goto("/#/calendar/tasks/future");
   const schedules = page.getByRole("dialog");
   const dayButton = schedules.getByRole("button", { name: dayAction });
   await page.getByRole("button", { name: "Check schedules" }).click();
@@ -212,7 +212,7 @@ test("a missing schedule grant leaves regular tasks available and links to Googl
   page.on("request", (req) => {
     if (req.url().includes("/occurrences")) reads.push(req.url());
   });
-  await page.goto("/#/tasks/future");
+  await page.goto("/#/calendar/tasks/future");
   await page.getByRole("button", { name: "Check schedules" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Connect task schedules");

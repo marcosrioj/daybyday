@@ -61,12 +61,3 @@ export function byDate(a: Item, b: Item) {
     (actionDate(a) ?? "z").localeCompare(actionDate(b) ?? "z") || a.title.localeCompare(b.title)
   );
 }
-
-export function tasksForToday(items: Item[], today: string) {
-  return items
-    .filter((item) => {
-      const day = actionDate(item);
-      return !item.completed && day && day <= today;
-    })
-    .sort(byDate);
-}

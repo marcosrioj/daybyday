@@ -86,12 +86,12 @@ it("suppresses a touch hold, allows the next tap once and cancels on scrolling",
 it("keeps link semantics but never follows a held link", () => {
   vi.useFakeTimers();
   render(
-    <ActionIcon label="View details" page="tasks" path={["view", "work", "A:B"]}>
+    <ActionIcon label="View details" page="calendar" path={["task", "view", "work", "A:B"]}>
       <svg aria-hidden />
     </ActionIcon>,
   );
   const link = screen.getByRole("link", { name: "View details" });
-  expect(link.getAttribute("href")).toBe("#/tasks/view/work/A%3AB");
+  expect(link.getAttribute("href")).toBe("#/calendar/task/view/work/A%3AB");
   const original = location.hash;
   fireEvent.pointerDown(link, { pointerType: "touch" });
   advance(550);
@@ -106,7 +106,7 @@ it("shows only one action tip when the pointer and keyboard are on different act
   vi.useFakeTimers();
   render(
     <>
-      <ActionIcon label="View details" page="tasks" path={["view", "work", "one"]}>
+      <ActionIcon label="View details" page="calendar" path={["task", "view", "work", "one"]}>
         <svg aria-hidden />
       </ActionIcon>
       <ActionIcon label="Defer one day">

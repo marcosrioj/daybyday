@@ -60,13 +60,13 @@ test("task details use the exact list and return to the filtered page", async ({
     if (target) targets.push(target);
   });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/#/tasks/next");
-  const filter = page.getByLabel("Filter", { exact: true });
+  await page.goto("/#/calendar/tasks/next");
+  const filter = page.getByLabel("Find events and tasks");
   await filter.fill("Workshop");
   await page.getByRole("button", { name: "Next", exact: true }).click();
   const link = page.getByRole("link", { name: "View details · Workshop supplies" });
   await link.press("Enter");
-  await expect(page).toHaveURL(/#\/tasks\/next\/view\/demo\/supplies$/);
+  await expect(page).toHaveURL(/#\/calendar\/tasks\/next\/task\/view\/demo\/supplies$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Task details");
   await expect(page.getByRole("heading", { level: 2, name: task.title })).toBeVisible();
   await expect(page.getByText(task.description, { exact: true })).toBeVisible();
@@ -79,21 +79,21 @@ test("task details use the exact list and return to the filtered page", async ({
   await checkWidth(page);
   await page.screenshot({ path: info.outputPath("task-details.png") });
   await page.getByRole("link", { name: "Edit task", exact: true }).click();
-  await expect(page).toHaveURL(/#\/tasks\/next\/view\/demo\/supplies\/edit$/);
+  await expect(page).toHaveURL(/#\/calendar\/tasks\/next\/task\/view\/demo\/supplies\/edit$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edit task");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
     page.getByRole("form", { name: "Google task" }).getByLabel("Title", { exact: true }),
   ).toHaveValue(task.title);
   await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/#\/tasks\/next\/view\/demo\/supplies$/);
+  await expect(page).toHaveURL(/#\/calendar\/tasks\/next\/task\/view\/demo\/supplies$/);
   await page.goBack();
-  await expect(page).toHaveURL(/#\/tasks\/next$/);
+  await expect(page).toHaveURL(/#\/calendar\/tasks\/next$/);
   await expect(link).toBeFocused();
   await page.goForward();
   await expect(activity(page)).toContainText("Create task");
   await trail(page).getByRole("link", { name: "Next 7 days" }).click();
-  await expect(page).toHaveURL(/#\/tasks\/next$/);
+  await expect(page).toHaveURL(/#\/calendar\/tasks\/next$/);
   await expect(filter).toHaveValue("Workshop");
   await expect(link).toBeVisible();
 });
@@ -141,7 +141,7 @@ test("a formatted task keeps the original description for reading and editing", 
       },
     });
   });
-  await page.goto("/#/tasks/view/demo/supplies");
+  await page.goto("/#/calendar/task/view/demo/supplies");
   const record = page.getByRole("article");
   const heading = record.getByRole("heading", { name: "Before the workshop" });
   await expect(heading).toBeVisible();
@@ -376,7 +376,7 @@ test("a task editor returns to fresh details, completion and deletion retain the
     await route.fulfill({ status: response.status, json: await response.json() });
   });
   await page.setViewportSize({ width: 390, height: 840 });
-  await page.goto("/#/tasks");
+  await page.goto("/#/calendar/tasks");
   await page.getByRole("link", { name: /^Pick up drawing supplies/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Task details");
   const record = page.getByRole("article");
@@ -399,7 +399,7 @@ test("a task editor returns to fresh details, completion and deletion retain the
   await expect(activity(page)).toContainText("Delete task");
   await expect(edit).toHaveCount(0);
   await page.goBack();
-  await expect(page).toHaveURL(/#\/tasks$/);
+  await expect(page).toHaveURL(/#\/calendar\/tasks$/);
 });
 
 test("a read-only event offers its provider details and no local writes", async ({

@@ -86,7 +86,12 @@ test("a weekly series keeps advanced fields and protects series-wide visibility"
     reminderMode: "custom",
     reminders: [{ method: "popup", minutes: 20 }],
   });
-  await page.getByRole("link", { name: "Edit event · Studio class" }).first().click();
+  await page
+    .getByRole("region", { name: "This week" })
+    .getByRole("link", { name: /Studio class/ })
+    .first()
+    .click();
+  await page.getByRole("link", { name: "Edit event", exact: true }).click();
   const form = page.getByRole("form", { name: "Google Calendar event" });
   await expect(form.getByText(/only this occurrence/)).toBeVisible();
   await form.getByRole("button", { name: "Detailed" }).click();
@@ -149,7 +154,12 @@ test("subtasks use an eligible parent in the same list and a separate deadline",
     dueDate: "2026-12-17",
     deadline: "2026-12-21",
   });
-  await page.getByRole("link", { name: "Edit task · Order pencils" }).first().click();
+  await page
+    .getByRole("region", { name: "This week" })
+    .getByRole("link", { name: /Order pencils/ })
+    .first()
+    .click();
+  await page.getByRole("link", { name: "Edit task", exact: true }).click();
   const form = page.getByRole("form", { name: "Google task" });
   await form.getByRole("button", { name: "Detailed" }).click();
   await form.getByLabel("Deadline", { exact: true }).fill("");
@@ -216,7 +226,7 @@ test("direct routes show assigned tasks and locked events without write controls
       record.getByRole("button", { name: /Save|Delete|Block time|Mark|Defer/ }),
     ).toHaveCount(0);
   };
-  await page.goto("/#/tasks/edit/demo/assigned");
+  await page.goto("/#/calendar/task/edit/demo/assigned");
   await expect(record.getByRole("heading", { name: "Space assignment" })).toBeVisible();
   await expect(record.getByRole("link", { name: "Open Google Tasks" })).toBeVisible();
   await expect(record.getByText("Deadline", { exact: true })).toBeVisible();

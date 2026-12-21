@@ -1,8 +1,6 @@
 import { useLocale } from "../../providers/preferences";
-import type { daysWithEvents } from "./outlook";
-
 type Props = {
-  days: ReturnType<typeof daysWithEvents>;
+  days: { day: string; entries: unknown[]; tasks?: number }[];
   today: string;
   selected?: string;
   choose: (day: string) => void;
@@ -12,9 +10,14 @@ export function DayStrip({ days, today, selected, choose }: Props) {
   const { date, intl } = useLocale();
   return (
     <div className="day-strip" role="group" aria-label="Browse dates">
-      {days.map(({ day, entries }) => {
-        const count = entries.length;
-        const label = date(day, true) + " · " + count + (count === 1 ? " event" : " events");
+      {days.map(({ day, entries, tasks }) => {
+        const count = entries.length + (tasks ?? 0);
+        const label =
+          date(day, true) +
+          " · " +
+          entries.length +
+          (entries.length === 1 ? " event" : " events") +
+          (tasks === undefined ? "" : " · " + tasks + (tasks === 1 ? " task" : " tasks"));
         return (
           <button
             key={day}

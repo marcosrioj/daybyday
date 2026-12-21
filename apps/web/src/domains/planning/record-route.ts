@@ -33,20 +33,13 @@ function parseTarget(target: string): RecordRef | undefined {
 
 export function recordDestination(page: Page, path: string[], ref: RecordRef) {
   const fromInteraction = page === "activity" && path[0] === "view" && !!path[1];
-  const source =
-    page === "today" ||
-    fromInteraction ||
-    (ref.kind === "task" ? page === "tasks" || page === "inbox" : page === "calendar")
-      ? page
-      : ref.kind === "task"
-        ? "tasks"
-        : "calendar";
+  const source = page === "today" || fromInteraction || page === "calendar" ? page : "calendar";
   const base = fromInteraction
     ? path.slice(0, 2)
     : source === page
       ? planningRoute(page, path).base
       : [];
-  const prefix = source === "today" || fromInteraction ? [ref.kind] : [];
+  const prefix = source === "today" || fromInteraction || ref.kind === "task" ? [ref.kind] : [];
   const ids = ref.kind === "task" ? [ref.listId, ref.id] : [ref.id];
   return { page: source, path: [...base, ...prefix, "view", ...ids] };
 }
@@ -54,14 +47,10 @@ export function recordDestination(page: Page, path: string[], ref: RecordRef) {
 export function recordRoute(page: Page, path: string[]) {
   const fromInteraction = page === "activity" && path[0] === "view" && !!path[1];
   const base = fromInteraction ? path.slice(0, 2) : planningRoute(page, path).base;
-  const typed = page === "today" || fromInteraction;
-  const kind = typed
-    ? path[base.length]
-    : page === "calendar"
-      ? "event"
-      : page === "tasks" || page === "inbox"
-        ? "task"
-        : null;
+  // Events keep short calendar paths. Tasks, and anything opened from Today, name their kind.
+  const typed =
+    page === "today" || fromInteraction || (page === "calendar" && path[base.length] === "task");
+  const kind = typed ? path[base.length] : page === "calendar" ? "event" : null;
   const marker = base.length + Number(typed);
   if ((kind !== "task" && kind !== "event") || path[marker] !== "view") return;
   const end = marker + (kind === "task" ? 3 : 2);

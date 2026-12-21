@@ -116,8 +116,8 @@ test("Today keeps overdue tasks separate from Gmail notifications and skips comp
   await expect(notice).not.toContainText("Return books");
   await page.keyboard.press("Escape");
   await review.click();
-  await expect(page).toHaveURL(/#\/tasks\/overdue$/);
-  const entries = page.getByRole("list", { name: "Tasks" }).getByRole("listitem");
+  await expect(page).toHaveURL(/#\/calendar\/tasks\/overdue$/);
+  const entries = page.locator(".day-panel .item-row");
   await expect(entries).toHaveCount(1);
   await expect(entries.first()).toContainText("Return books");
   await page.goBack();

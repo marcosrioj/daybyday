@@ -18,7 +18,9 @@ export function isDay(value: string) {
   }
 }
 
+// Day views carry a date. The task view carries an optional task group such as overdue.
 export function calendarBase(path: string[]) {
+  if (path[0] === "tasks") return path.slice(0, taskPeriod(path.slice(1)) !== "any" ? 2 : 1);
   if (!["day", "week", "list", "upcoming"].includes(path[0])) return [];
   return path.slice(0, isDay(path[1]) ? 2 : 1);
 }
@@ -33,12 +35,12 @@ export function planningRoute(page: Page, path: string[]) {
     if (path[base.length] === "series" && path[base.length + 1])
       base = path.slice(0, base.length + 2);
     rest = path.slice(base.length);
-  } else if (page === "tasks" || page === "inbox") {
-    kind = "task";
-    if (taskPeriod(path) !== "any") base = path.slice(0, 1);
-    rest = path.slice(base.length);
+    // Events keep their short paths. Tasks add a marker because their paths carry the list.
+    if (rest[0] === "task") {
+      kind = "task";
+      rest = rest.slice(1);
+    }
   } else if (page === "today") {
-    if (path[0] === "agenda" && (path[1] === "upcoming" || isDay(path[1]))) base = path.slice(0, 2);
     kind = path[base.length];
     rest = path.slice(base.length + 1);
   }
@@ -53,15 +55,9 @@ export function planningRoute(page: Page, path: string[]) {
 
 export function editorPath(page: Page, base: string[], entry: Entry, zone: string) {
   const onToday = page === "today";
-  const destination = onToday
-    ? "today"
-    : entry.kind === "event"
-      ? "calendar"
-      : page === "inbox"
-        ? "inbox"
-        : "tasks";
+  const destination = onToday ? "today" : "calendar";
   const parts = destination === page ? [...base] : [];
-  if (onToday) parts.push(entry.kind);
+  if (onToday || entry.kind === "task") parts.push(entry.kind);
   const day = entry.kind === "event" ? when(entry, zone) : entry.dueDate;
   if (entry.etag) parts.push("edit", entry.kind === "task" ? entry.listId : day!, entry.id);
   else {

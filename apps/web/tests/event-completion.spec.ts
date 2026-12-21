@@ -64,7 +64,7 @@ test("completing and reopening today's event leaves later occurrences open", asy
   await expect(editor).toHaveCount(0);
   await expect(reviews).toHaveCount(0);
   await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(page.getByText("Completed", { exact: true })).toHaveCount(0);
+  await expect(page.locator(".day-panel").getByText("Completed", { exact: true })).toHaveCount(0);
   await views.getByRole("button", { name: "Upcoming" }).click();
   await expect(reviews).toHaveCount(3);
   expect(writes).toHaveLength(2);

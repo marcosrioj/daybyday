@@ -26,17 +26,21 @@ export function RecordTrail({
   if (page === "activity") links.push({ label: "Interaction", path: base.slice(0, 2) });
   if (parent)
     links.push({ label: parent === "question" ? "Question details" : "Tag details", path: base });
-  if (page === "inbox" || page === "tasks") {
-    const period = taskPeriods([], today).find((p) => p.key === base[0]);
-    if (period) links.push({ label: period.label, path: base });
-  }
   if (page === "today" && base.length)
     links.push({ label: isDay(base[1]) ? date(base[1]) : "Upcoming", path: base });
   if (page === "calendar") {
     const range = calendarBase(base);
     if (range.length) {
       const label = range[0][0].toUpperCase() + range[0].slice(1);
-      links.push({ label: range[1] ? label + " · " + date(range[1]) : label, path: range });
+      const group = range[0] === "tasks" && taskPeriods([], today).find((p) => p.key === range[1]);
+      links.push({
+        label: group
+          ? label + " · " + group.label
+          : range[1]
+            ? label + " · " + date(range[1])
+            : label,
+        path: range,
+      });
     }
     if (base.length > range.length) links.push({ label: "Series", path: base });
   }

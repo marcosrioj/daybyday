@@ -102,7 +102,7 @@ it("retains schedule sizes when all rows fit and resets to page one after resizi
   expect(screen.getByRole("status").textContent).toBe("Page 1 of 1");
   expect(screen.getByRole("combobox")).toBeTruthy();
   expect(renderHook(() => usePageSize("schedules")).result.current.size).toBe(20);
-  expect(renderHook(() => usePageSize("tasks")).result.current.size).toBe(25);
+  expect(renderHook(() => usePageSize("calendar")).result.current.size).toBe(25);
   localStorage.removeItem("dbd.rows.schedules");
 });
 

@@ -1,8 +1,7 @@
 import { RecordLink } from "./record-link";
-import { ListRow } from "../../shared/ui/list-controls";
 import { RecordActions } from "./record-actions";
 import { useState, type FormEvent } from "react";
-import { CalendarClock, Plus, Repeat2, CornerDownRight, MapPin } from "lucide-react";
+import { CalendarClock, ListChecks, Plus, Repeat2, CornerDownRight, MapPin } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useWrite } from "../../providers/session";
 
@@ -59,51 +58,21 @@ export function Capture({ day, list }: { day: string | null; list: TaskList }) {
   );
 }
 
-function ScheduledRow({
-  item,
-  date,
-  table,
-}: {
-  item: ScheduledItem;
-  date: string;
-  table: boolean;
-}) {
-  const title = (
-    <div className="title">
-      <strong>{item.title || "Untitled task"}</strong>
-      <span className="meta">
-        {!table && <time dateTime={item.dueDate}>{date}</time>}
-        {item.occurrence.recurrence && <span>{item.occurrence.recurrence}</span>}
-        <span className="badge">Read-only</span>
-      </span>
-    </div>
-  );
-  const link = <ProviderLink href={item.webLink}>Open Google Tasks</ProviderLink>;
-  if (table) {
-    return (
-      <ListRow
-        cells={[
-          <div className="list-identity">
-            <span className="row-check" aria-hidden>
-              <Repeat2 />
-            </span>
-            {title}
-          </div>,
-          item.listName,
-          <time dateTime={item.dueDate}>{date}</time>,
-          "—",
-          link,
-        ]}
-      />
-    );
-  }
+function ScheduledRow({ item, date }: { item: ScheduledItem; date: string }) {
   return (
     <div className="row item-row scheduled-row">
       <span className="icon-block" aria-hidden>
         <Repeat2 />
       </span>
-      {title}
-      {link}
+      <div className="title">
+        <strong>{item.title || "Untitled task"}</strong>
+        <span className="meta">
+          <time dateTime={item.dueDate}>{date}</time>
+          {item.occurrence.recurrence && <span>{item.occurrence.recurrence}</span>}
+          <span className="badge">Read-only</span>
+        </span>
+      </div>
+      <ProviderLink href={item.webLink}>Open Google Tasks</ProviderLink>
     </div>
   );
 }
@@ -112,7 +81,7 @@ export function TaskRow({
   item,
   today,
   check,
-}: { item: Item; check?: React.ReactNode } & CalendarProps) {
+}: { item: Item; check?: (item: Item) => React.ReactNode } & CalendarProps) {
   const { date } = useLocale();
   const day = item.dueDate;
   const overdue = !!day && day < today && !item.completed;
@@ -121,47 +90,14 @@ export function TaskRow({
     const year = value.slice(0, 4);
     return year === today.slice(0, 4) ? date(value) : date(value) + ", " + year;
   };
-  if (isScheduledItem(item))
-    return <ScheduledRow item={item} date={taskDate(item.dueDate)} table={!!check} />;
-  if (check) {
-    return (
-      <ListRow
-        cells={[
-          <div className={"list-identity " + (item.completed ? "done" : "")}>
-            {check}
-            <RecordLink item={item}>
-              <strong>{item.title || "Untitled task"}</strong>
-              {item.parentId && (
-                <span className="row-flag">
-                  <CornerDownRight /> Subtask
-                </span>
-              )}
-              {item.readOnly && <span className="badge">Read-only</span>}
-            </RecordLink>
-          </div>,
-          item.listName || "—",
-          day ? (
-            <span className={overdue ? "danger" : ""}>
-              {overdue && "Overdue · "}
-              {taskDate(day)}
-            </span>
-          ) : (
-            "—"
-          ),
-          item.deadline ? (
-            <span className={!item.completed && item.deadline < today ? "danger" : ""}>
-              {taskDate(item.deadline)}
-            </span>
-          ) : (
-            "—"
-          ),
-          <RecordActions item={item} today={today} />,
-        ]}
-      />
-    );
-  }
+  if (isScheduledItem(item)) return <ScheduledRow item={item} date={taskDate(item.dueDate)} />;
   return (
     <div className={"row item-row " + (item.completed ? "done" : "")}>
+      {check?.(item) ?? (
+        <span className="icon-block" aria-hidden>
+          <ListChecks />
+        </span>
+      )}
       <RecordLink item={item}>
         <strong>{item.title || "Untitled task"}</strong>
         <span className="meta">
@@ -268,6 +204,16 @@ export function Rows({ items, ...props }: ResultsProps) {
       <EventRow key={"google-" + item.id} event={item} {...props} />
     ),
   );
+}
+
+export function TaskRows({
+  items,
+  ...props
+}: {
+  items: Item[];
+  check?: (item: Item) => React.ReactNode;
+} & CalendarProps) {
+  return items.map((item) => <TaskRow key={item.listId + ":" + item.id} item={item} {...props} />);
 }
 
 export function EventRows({

@@ -1,7 +1,5 @@
-import { useRoute } from "../../shared/lib/route";
 import {
   ArrowRight,
-  CalendarDays,
   CalendarRange,
   CircleAlert,
   ListChecks,
@@ -9,22 +7,12 @@ import {
   CalendarClock,
 } from "lucide-react";
 import { Hint } from "../../shared/ui/controls";
-import { useLocale } from "../../providers/preferences";
-import { shift, when } from "../../shared/lib/time";
 import type { TodayProps } from "./today";
-import { actionDate, byDate } from "./items";
-import { Capture, EventRows, Rows } from "./rows";
-import { TaskContent, TaskRepeatHint, TaskSchedules } from "./google-tasks";
-import { Paged } from "./results";
-import { tasksOnDay } from "./week-board";
-import { CalendarContent, type useCalendar } from "./google-calendar";
-import {
-  conflictingIds,
-  daysWithEvents,
-  type taskPeriods,
-  upcomingEvents,
-  type TaskPeriod,
-} from "./outlook";
+import { actionDate } from "./items";
+import { Capture } from "./rows";
+import { TaskContent } from "./google-tasks";
+import type { useCalendar } from "./google-calendar";
+import { type taskPeriods, upcomingEvents, type TaskPeriod } from "./outlook";
 
 type Props = TodayProps & { calendar: ReturnType<typeof useCalendar> };
 
@@ -64,7 +52,7 @@ export function Overview({
       pending: tasksPending,
       text: total ? done + " of " + total + " done" : "Scheduled or due",
       icon: ListChecks,
-      action: () => go("tasks", { period: "today" }),
+      action: () => go({ period: "today" }),
     },
     {
       label: "Overdue",
@@ -73,7 +61,7 @@ export function Overview({
       text: "Open tasks from earlier dates",
       icon: CircleAlert,
       urgent: attention,
-      action: () => go("tasks", { period: "overdue" }),
+      action: () => go({ period: "overdue" }),
     },
     {
       label: "Next 7 days",
@@ -81,7 +69,7 @@ export function Overview({
       pending: tasksPending || checkingSchedules,
       text: "Tasks starting tomorrow",
       icon: CalendarRange,
-      action: () => go("tasks", { period: "next" }),
+      action: () => go({ period: "next" }),
     },
     {
       label: "Upcoming",
@@ -89,7 +77,7 @@ export function Overview({
       pending: calendar.isPending,
       text: "Events in the next 30 days",
       icon: CalendarClock,
-      action: () => go("calendar", { upcoming: true }),
+      action: () => go({ upcoming: true }),
     },
   ];
   return (
@@ -99,7 +87,7 @@ export function Overview({
           <h2>
             <ListChecks /> Quick add for today
           </h2>
-          <button className="inline-link" onClick={() => go("tasks")}>
+          <button className="inline-link" onClick={() => go({ tasks: true })}>
             All tasks <ArrowRight />
           </button>
         </div>
@@ -146,14 +134,14 @@ export function Overview({
               className="inline-link"
               disabled={remaining === null}
               title="Open tasks to schedule"
-              onClick={() => go("tasks", { period: "undated" })}
+              onClick={() => go({ period: "undated" })}
             >
               No date <strong>{count("undated") ?? "—"}</strong>
               <ArrowUpRight aria-hidden />
             </button>
             <button
               className="inline-link"
-              onClick={() => go("tasks", { period: attention ? "overdue" : "today" })}
+              onClick={() => go({ period: attention ? "overdue" : "today" })}
               disabled={remaining === null}
             >
               {attention ? "Review overdue" : "Review today"} <ArrowRight />
@@ -164,129 +152,6 @@ export function Overview({
       <TaskContent connect={connect}>
         {lists.length > 0 && <Capture day={today} list={lists[0]} />}
       </TaskContent>
-    </section>
-  );
-}
-
-export function FutureTasks({
-  items,
-  today,
-  open,
-  go,
-  checkingSchedules,
-}: Pick<TodayProps, "items" | "today" | "open" | "go" | "checkingSchedules">) {
-  return (
-    <section className="panel" aria-label="Future tasks">
-      <div className="between">
-        <h2>
-          <CalendarRange /> Future tasks{" "}
-          <span className="badge">{checkingSchedules ? "…" : items.length}</span>
-        </h2>
-        <button className="inline-link" onClick={() => go("tasks", { period: "future" })}>
-          View all <ArrowRight />
-        </button>
-      </div>
-      {items.length ? (
-        <Rows items={items.toSorted(byDate).slice(0, 3)} today={today} open={open} />
-      ) : checkingSchedules ? null : (
-        <p>No open tasks with a next action after today.</p>
-      )}
-      <TaskSchedules />
-      <TaskRepeatHint />
-    </section>
-  );
-}
-
-// The board and the agenda share one selection kept in the route, so links and Back restore it.
-export function useAgendaDay(today: string) {
-  const { path, navigate } = useRoute();
-  const last = shift(today, 6);
-  const target = path[0] === "agenda" ? path[1] : today;
-  const day = target === "upcoming" ? "" : target >= today && target <= last ? target : today;
-  const setDay = (value: string) =>
-    navigate(value === today ? [] : ["agenda", value || "upcoming"]);
-  return { day, setDay };
-}
-
-export function Agenda({
-  items,
-  today,
-  open,
-  go,
-  calendar,
-  day,
-  setDay,
-}: Props & ReturnType<typeof useAgendaDay>) {
-  const { zone, date } = useLocale();
-  const events = calendar.data?.events ?? [];
-  const selected = day ? daysWithEvents(events, day, 1, zone)[0] : undefined;
-  const conflicts = conflictingIds(events);
-  const future = upcomingEvents(events, today, Date.now());
-  const tomorrow = shift(today, 1);
-  const later = future.filter((event) => (when(event, zone) ?? "") >= tomorrow);
-  const next = future.find((event) => event.startUtc && Date.parse(event.startUtc) > Date.now());
-  const entries = selected?.entries ?? future;
-  const dayTasks = selected && day !== today ? tasksOnDay(items, day, today) : [];
-  return (
-    <section className="panel agenda" aria-label="Agenda">
-      <div className="between">
-        <h2>
-          <CalendarDays />
-          {selected ? (day === today ? "Today’s agenda" : "Agenda") : "Upcoming events"}
-        </h2>
-        <button
-          className="inline-link"
-          onClick={() => go("calendar", selected ? { calendarDay: day } : { upcoming: true })}
-        >
-          View calendar <ArrowRight />
-        </button>
-      </div>
-      <CalendarContent calendar={calendar}>
-        <div className="between">
-          <h3>{selected ? date(day, true) : "Next 30 days"}</h3>
-          <button className="inline-link" onClick={() => setDay(selected ? "" : today)}>
-            {selected ? "Upcoming" : "Back to today"}
-          </button>
-        </div>
-        {entries.length ? (
-          <Paged name="agenda" label="Agenda pages" items={entries} key={day}>
-            {(slice) => (
-              <EventRows
-                nextId={next?.id}
-                events={slice}
-                conflicts={conflicts}
-                today={today}
-                open={open}
-              />
-            )}
-          </Paged>
-        ) : (
-          <p>
-            {selected
-              ? day === today
-                ? "No events today."
-                : "No events on this day."
-              : "No upcoming events in the next 30 days."}
-          </p>
-        )}
-        {dayTasks.length > 0 && (
-          <div className="agenda-later">
-            <h3>Tasks on this day</h3>
-            <Rows items={dayTasks} today={today} open={open} />
-          </div>
-        )}
-        {day === today && later.length > 0 && (
-          <div className="agenda-later">
-            <h3>Coming up</h3>
-            <EventRows events={later.slice(0, 2)} conflicts={conflicts} today={today} open={open} />
-          </div>
-        )}
-        {((!selected && future.length > 5) || (day === today && later.length > 2)) && (
-          <button className="inline-link" onClick={() => go("calendar", { upcoming: true })}>
-            See all upcoming events <ArrowRight />
-          </button>
-        )}
-      </CalendarContent>
     </section>
   );
 }

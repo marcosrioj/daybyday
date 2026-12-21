@@ -53,17 +53,15 @@ test("task dates and list name stay together on phones and tablets", async ({ pa
     route.fulfill({ json: { connected: true, lists, tasks: [task] } }),
   );
   await page.setViewportSize({ width: 320, height: 740 });
-  await page.goto("/#/tasks");
-  const row = page.getByRole("list", { name: "Tasks" }).getByRole("listitem");
+  await page.goto("/#/calendar/tasks");
+  const row = page.locator(".day-panel .item-row");
   await expect(row).toContainText("Plan the workshop");
   for (const width of [320, 390, 768, 1024]) {
     await page.setViewportSize({ width, height: 900 });
-    const labels = row.locator(".cell-label").filter({ hasText: /^(List|Scheduled|Deadline)$/ });
-    await expect(labels).toHaveCount(3);
-    const tops = await labels.evaluateAll((nodes) =>
-      nodes.map((node) => node.getBoundingClientRect().top),
-    );
-    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+    const meta = row.locator(".meta");
+    await expect(meta).toContainText(lists[0].title);
+    await expect(meta).toContainText("Dec 17");
+    await expect(meta).toContainText("Deadline · Dec 24");
     expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   }
 });

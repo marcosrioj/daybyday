@@ -15,8 +15,8 @@ test("the overdue filter survives Back and Forward while task rows adapt to the 
   await page.route("**/api/planning/google-tasks", (route) =>
     route.fulfill({ json: { connected: true, lists, tasks } }),
   );
-  await page.goto("/#/tasks/overdue");
-  const entries = page.getByRole("list", { name: "Tasks" }).getByRole("listitem");
+  await page.goto("/#/calendar/tasks/overdue");
+  const entries = page.locator(".day-panel .item-row");
   await expect(entries).toHaveCount(2);
   await expect(entries.first()).toContainText("Sample 0");
   await expect(entries.last()).toContainText("Sample 1");
@@ -28,9 +28,6 @@ test("the overdue filter survives Back and Forward while task rows adapt to the 
   ).toHaveAttribute("aria-pressed", "true");
   for (const width of [320, 360, 375, 414, 768, 1024, 1279, 1280, 1440]) {
     await page.setViewportSize({ width, height: 800 });
-    const header = page.locator(".task-table .list-head");
-    if (width < 1280) await expect(header).toBeHidden();
-    else await expect(header).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     );
@@ -40,8 +37,8 @@ test("the overdue filter survives Back and Forward while task rows adapt to the 
       true,
     );
   }
-  await page.getByRole("button", { name: "Clear (1)" }).click();
-  await expect(page).toHaveURL(/#\/tasks$/);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL(/#\/calendar\/tasks$/);
   await expect(entries).toHaveCount(3);
   await page.goBack();
   await expect(entries).toHaveCount(2);
@@ -62,10 +59,10 @@ test("opening a new page of tasks returns focus to its first results on a phone"
     route.fulfill({ json: { connected: true, lists, tasks } }),
   );
   await page.setViewportSize({ width: 360, height: 780 });
-  await page.goto("/#/tasks");
+  await page.goto("/#/calendar/tasks");
   await page.getByRole("button", { name: "Next", exact: true }).click();
-  const first = page.getByRole("list", { name: "Tasks" }).getByRole("listitem").first();
+  const first = page.locator(".day-panel .item-row").first();
   await expect(first).toContainText("Task 25");
   await expect(first).toBeInViewport();
-  await expect(page.locator(".results")).toBeFocused();
+  await expect(page.locator(".calendar-explore")).toBeFocused();
 });

@@ -87,12 +87,14 @@ it("keeps completed all-day and timed events on their day but out of Upcoming", 
 });
 
 it("decodes each opaque route segment once and safely handles invalid dates or escapes", () => {
-  const { page, path } = parseRoute("#/tasks/next/edit/group%2Fid/item%252Fid/delete");
+  const { page, path } = parseRoute(
+    "#/calendar/tasks/next/task/edit/group%2Fid/item%252Fid/delete",
+  );
   expect(planningRoute(page, path)).toMatchObject({
-    base: ["next"],
-    editor: { action: "edit", group: "group/id", id: "item%2Fid" },
+    base: ["tasks", "next"],
+    editor: { kind: "task", action: "edit", group: "group/id", id: "item%2Fid" },
   });
-  for (const invalid of ["#/not-a-page", "#/tasks/edit/%80", "#/tasks/%00"]) {
+  for (const invalid of ["#/not-a-page", "#/tasks/edit/%80", "#/calendar/%00", "#/inbox"]) {
     expect(parseRoute(invalid)).toEqual({ page: "today", path: [] });
   }
   expect(isDay("2026-02-29")).toBe(false);

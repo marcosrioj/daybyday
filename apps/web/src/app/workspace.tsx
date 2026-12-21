@@ -29,7 +29,7 @@ import type { PlanningTarget } from "../domains/planning/outlook";
 import { Today, TodayActions } from "../domains/planning/today";
 import { QuickAccess } from "./quick-access";
 
-import { useTasks, TaskContent } from "../domains/planning/google-tasks";
+import { useTasks } from "../domains/planning/google-tasks";
 import { OriginalTasks, useTaskOutlook } from "../domains/planning/task-schedules";
 import { taskItems } from "../domains/planning/items";
 import { NotificationDialog, useNotifications } from "../domains/mail/notifications";
@@ -55,9 +55,6 @@ function scrollToTop(area: HTMLElement | null) {
   area?.scrollTo(0, 0);
 }
 
-const Catalog = lazy(() =>
-  import("../domains/planning/catalog").then((module) => ({ default: module.Catalog })),
-);
 const CalendarView = lazy(() =>
   import("../domains/planning/calendar-view").then((module) => ({ default: module.CalendarView })),
 );
@@ -142,7 +139,7 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
   const main = useRef<HTMLElement>(null);
   const today = Temporal.Now.plainDateISO(zone).toString();
   const { lists, items, tasksPending } = useWorkspaceData();
-  const taskView = page === "today" || page === "tasks" || page === "inbox";
+  const taskView = page === "today" || page === "calendar";
   const outlook = useTaskOutlook(
     items,
     today,
@@ -167,10 +164,18 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
     }
   }
 
-  function go(target: Page, { period, calendarDay, upcoming }: PlanningTarget = {}) {
+  function go(target: Page, { period, tasks, calendarDay, upcoming }: PlanningTarget = {}) {
     changePage(
       target,
-      period ? [period] : calendarDay ? ["day", calendarDay] : upcoming ? ["upcoming"] : [],
+      period && period !== "any"
+        ? ["tasks", period]
+        : tasks
+          ? ["tasks"]
+          : calendarDay
+            ? ["day", calendarDay]
+            : upcoming
+              ? ["upcoming"]
+              : [],
     );
   }
 
@@ -271,10 +276,28 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
     },
   };
   const display = { ...planning, items: outlook.items };
+  const schedules = (
+    <>
+      {outlook.checking && <p role="status">Checking task schedules…</p>}
+      {outlook.unavailable && (
+        <div role="alert" className="actions notice">
+          Task schedules are unavailable. Only regular Google Tasks are shown.
+          <button disabled={outlook.fetching} onClick={() => void outlook.retry()}>
+            Retry schedules
+          </button>
+        </div>
+      )}
+    </>
+  );
   function content() {
     switch (page) {
       case "calendar":
-        return <CalendarView {...planning} />;
+        return (
+          <>
+            {schedules}
+            <CalendarView {...display} tasksPending={tasksPending} />
+          </>
+        );
       case "questions":
         return <Questions search={questionFilter.search} />;
       case "tags":
@@ -286,36 +309,20 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
       default:
         return (
           <>
-            {outlook.checking && <p role="status">Checking task schedules…</p>}
-            {outlook.unavailable && (
-              <div role="alert" className="actions notice">
-                Task schedules are unavailable. Only regular Google Tasks are shown.
-                <button disabled={outlook.fetching} onClick={() => void outlook.retry()}>
-                  Retry schedules
-                </button>
-              </div>
-            )}
-            {page === "today" ? (
-              <Today
-                tasksPending={tasksPending}
-                checkingSchedules={outlook.checking}
-                {...display}
-                go={go}
-                quickAccess={
-                  <QuickAccess
-                    items={outlook.items}
-                    inboxId={lists[0]?.id}
-                    today={today}
-                    go={(target) => go(target)}
-                    search={() => tools.open("search")}
-                  />
-                }
-              />
-            ) : (
-              <TaskContent connect={planning.connect}>
-                <Catalog key={page} {...display} page={page} />
-              </TaskContent>
-            )}
+            {schedules}
+            <Today
+              tasksPending={tasksPending}
+              checkingSchedules={outlook.checking}
+              {...display}
+              go={(target) => go("calendar", target)}
+              quickAccess={
+                <QuickAccess
+                  today={today}
+                  go={(target) => go(target)}
+                  search={() => tools.open("search")}
+                />
+              }
+            />
           </>
         );
     }
@@ -343,7 +350,9 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
           onClickCapture={(event) => {
             const link =
               event.target instanceof Element &&
-              event.target.closest<HTMLElement>("a.record-link, a.record-title, a.action-icon");
+              event.target.closest<HTMLElement>(
+                "a.record-link, a.record-title, a.action-icon, a.week-chip",
+              );
             if (!record && link && !event.ctrlKey && !event.metaKey && !event.shiftKey)
               returnPoint.current = {
                 link,

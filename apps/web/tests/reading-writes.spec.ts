@@ -46,7 +46,7 @@ async function taskFixture(page: Page, text = description) {
     task.etag = `"v${++version}"`;
     return route.fulfill({ json: task.id });
   });
-  await page.goto("/#/tasks/view/demo/chalk");
+  await page.goto("/#/calendar/task/view/demo/chalk");
   return task;
 }
 
@@ -170,7 +170,7 @@ test("leaving during a save never completes the task or edits a different list",
   await automatic(page).check();
   await last(page).click();
   await expect(last(page)).toBeDisabled();
-  await page.goto("/#/tasks/view/books/chalk");
+  await page.goto("/#/calendar/task/view/books/chalk");
   const record = article(page);
   await expect(record.getByRole("heading", { name: "Another list" })).toBeVisible();
   const refreshed = page.waitForResponse((response) =>
@@ -181,7 +181,7 @@ test("leaving during a save never completes the task or edits a different list",
   await expect(record.getByRole("checkbox").first()).toBeDisabled();
   await expect(automatic(page)).toHaveCount(0);
   await expect(undo(page)).toHaveCount(0);
-  await page.goto("/#/tasks/view/demo/chalk");
+  await page.goto("/#/calendar/task/view/demo/chalk");
   await expect(last(page)).toBeChecked();
   await expect(record.getByRole("button", { name: "Complete this task" })).toHaveCount(0);
   expect(writes).toHaveLength(1);

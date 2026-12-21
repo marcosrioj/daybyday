@@ -1,30 +1,19 @@
-import {
-  ArrowRight,
-  CalendarPlus,
-  ListChecks,
-  Plus,
-  Sparkles,
-  CheckCircle2,
-  Circle,
-} from "lucide-react";
+import { ArrowRight, CalendarPlus, Plus, Sparkles, CheckCircle2, Circle } from "lucide-react";
 import { useSession } from "../../providers/session";
-import { DetailLayout } from "../../shared/layout/page-layouts";
-import { EmptyState, Hint } from "../../shared/ui/controls";
-import { createItem, tasksForToday } from "./items";
+import { createItem } from "./items";
 import { newEvent } from "./calendar";
-import { Agenda, FutureTasks, Overview, useAgendaDay } from "./dashboard";
+import { Overview } from "./dashboard";
 import { daysWithEvents, taskPeriods, type PlanningTarget } from "./outlook";
 import { WeekBoard } from "./week-board";
 import { useLocale } from "../../providers/preferences";
 import type { ReactNode } from "react";
 import { useCalendar } from "./google-calendar";
 import type { PlanningProps } from "./rows";
-import { Results } from "./results";
 
 export type TodayProps = PlanningProps & {
   tasksPending: boolean;
   checkingSchedules: boolean;
-  go: (page: "calendar" | "tasks", target?: PlanningTarget) => void;
+  go: (target?: PlanningTarget) => void;
   quickAccess?: ReactNode;
 };
 
@@ -62,9 +51,7 @@ export function Today(props: TodayProps) {
   const { session } = useSession();
   const calendar = useCalendar(today, 30);
   const { zone } = useLocale();
-  const agenda = useAgendaDay(today);
   const week = daysWithEvents(calendar.data?.events ?? [], today, 7, zone);
-  const tasks = tasksForToday(items, today);
   const periods = taskPeriods(
     items.filter((item) => !item.completed),
     today,
@@ -80,43 +67,11 @@ export function Today(props: TodayProps) {
           days={week}
           items={items}
           today={today}
-          selected={agenda.day}
-          choose={agenda.setDay}
+          go={go}
           open={open}
           lists={props.lists}
           calendarReady={!!calendar.data?.connected && !calendar.isError}
         />
-      )}
-      {session.connected && (
-        <DetailLayout sidebar={<Agenda key={today} {...props} calendar={calendar} {...agenda} />}>
-          {!firstUse && !props.tasksPending && (
-            <section className="panel day-queue">
-              <div className="between">
-                <h2>
-                  <ListChecks /> Today & overdue <span className="badge">{tasks.length}</span>
-                  <Hint label="today’s queue">
-                    Open tasks scheduled or due by today, with overdue items first.
-                  </Hint>
-                </h2>
-                <button onClick={() => go("tasks")}>
-                  All tasks <ArrowRight />
-                </button>
-              </div>
-              {tasks.length ? (
-                <Results name="today" key={today} items={tasks} today={today} open={open} />
-              ) : props.checkingSchedules ? null : props.lists.length ? (
-                <EmptyState title="No tasks left for today.">
-                  <p>Use quick add above or review upcoming work.</p>
-                </EmptyState>
-              ) : (
-                <p>Task lists are unavailable.</p>
-              )}
-            </section>
-          )}
-          {props.lists.length > 0 && (
-            <FutureTasks {...props} items={periods.find((p) => p.key === "future")!.items} />
-          )}
-        </DetailLayout>
       )}
     </div>
   );

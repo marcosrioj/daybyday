@@ -4,7 +4,12 @@ import { eventsOnDay } from "./calendar";
 import { actionDate, isOverdue } from "./items";
 
 export type TaskPeriod = "any" | "overdue" | "today" | "next" | "future" | "undated" | "deadline";
-export type PlanningTarget = { period?: TaskPeriod; calendarDay?: string; upcoming?: boolean };
+export type PlanningTarget = {
+  period?: TaskPeriod;
+  tasks?: boolean;
+  calendarDay?: string;
+  upcoming?: boolean;
+};
 
 export function taskPeriods(items: Item[], today: string) {
   const through = shift(today, 7);

@@ -3,14 +3,10 @@ import { Search } from "lucide-react";
 import { screens } from "./navigation";
 import { useSession } from "../providers/session";
 import type { Page } from "../shared/constants/app";
-import type { Item } from "../shared/types/contracts";
-import { actionDate } from "../domains/planning/items";
 import { useCalendar } from "../domains/planning/google-calendar";
 import { upcomingEvents } from "../domains/planning/outlook";
 
 type Props = {
-  items: Item[];
-  inboxId?: string;
   today: string;
   go: (page: Page) => void;
   search: () => void;
@@ -19,7 +15,7 @@ type Props = {
 const unansweredLimit = 25;
 
 // Every module in one row, each with the single number that tells you whether to open it.
-export function QuickAccess({ items, inboxId, today, go, search }: Props) {
+export function QuickAccess({ today, go, search }: Props) {
   const { api, session } = useSession();
   const calendar = useCalendar(today, 30);
   const events =
@@ -32,18 +28,10 @@ export function QuickAccess({ items, inboxId, today, go, search }: Props) {
       api.questions({ unanswered: true, offset: 0, limit: unansweredLimit }, signal),
     staleTime: 30_000,
   });
-  const open = items.filter((item) => !item.completed);
-  const inbox = open.filter((item) => item.listId === inboxId && !actionDate(item)).length;
   const questions = unanswered.data
     ? unanswered.data.items.length + (unanswered.data.hasMore ? "+" : "")
     : null;
   const tiles: { page: Page; stat: string; tone?: string }[] = [
-    {
-      page: "inbox",
-      stat: session.connected ? (inbox ? inbox + " to schedule" : "Clear") : "Not connected",
-      tone: inbox ? "amber" : undefined,
-    },
-    { page: "tasks", stat: session.connected ? open.length + " open" : "Not connected" },
     {
       page: "calendar",
       stat: events === null ? "Next 30 days" : events + " upcoming",

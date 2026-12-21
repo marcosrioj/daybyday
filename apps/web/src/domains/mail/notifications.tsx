@@ -125,7 +125,7 @@ export function NotificationDialog({ query, mark, browser, items, unread, close 
               const task = item.kind === "task";
               const Icon = task ? ListChecks : CalendarCheck;
               const destination = recordDestination(
-                task ? "tasks" : "calendar",
+                "calendar",
                 [],
                 task
                   ? { kind: "task", id: item.recordId, listId: item.listId! }

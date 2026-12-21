@@ -141,7 +141,7 @@ for (const mobile of [false, true]) {
     await expect(dialog).toContainText("Browser notifications are on");
     const taskLink = dialog.getByRole("link", { name: task.title });
     const eventLink = dialog.getByRole("link", { name: event.title });
-    await expect(taskLink).toHaveAttribute("href", "#/tasks/view/demo/supplies");
+    await expect(taskLink).toHaveAttribute("href", "#/calendar/task/view/demo/supplies");
     await expect(eventLink).toHaveAttribute("href", "#/calendar/view/studio");
     await page.evaluate(() => document.fonts.ready);
     expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
@@ -152,7 +152,7 @@ for (const mobile of [false, true]) {
     await (mobile ? eventLink : taskLink).click();
     await expect(dialog).toHaveCount(0);
     await expect(page).toHaveURL(
-      mobile ? /#\/calendar\/view\/studio$/ : /#\/tasks\/view\/demo\/supplies$/,
+      mobile ? /#\/calendar\/view\/studio$/ : /#\/calendar\/task\/view\/demo\/supplies$/,
     );
     await expect(
       page.getByRole("heading", { level: 2, name: mobile ? event.title : task.title }),

@@ -3,11 +3,7 @@ import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from "lucide-rea
 import "../../css/pagination.css";
 
 const defaults = {
-  tasks: 25,
-  inbox: 25,
   calendar: 25,
-  today: 10,
-  agenda: 5,
   schedules: 5,
   search: 25,
   questions: 25,

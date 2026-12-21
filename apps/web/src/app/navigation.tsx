@@ -2,8 +2,6 @@ import { useLayoutEffect, useRef, useState } from "react";
 import {
   Activity,
   CalendarDays,
-  Inbox,
-  ListChecks,
   Menu,
   MessagesSquare,
   PanelLeftClose,
@@ -25,23 +23,11 @@ export const screens = {
     group: "Modules",
     detail: "Your tasks and events for today.",
   },
-  inbox: {
-    title: "Inbox",
-    icon: Inbox,
-    group: "Modules",
-    detail: "The first list returned by Google Tasks. Quick add creates unscheduled tasks.",
-  },
-  tasks: {
-    title: "Tasks",
-    icon: ListChecks,
-    group: "Modules",
-    detail: "Plan your Google Tasks by list, schedule and deadline.",
-  },
   calendar: {
     title: "Calendar",
     icon: CalendarDays,
     group: "Modules",
-    detail: "Explore upcoming events and recurring series in Google Calendar.",
+    detail: "Plan Google Calendar events and Google Tasks by day, week or list.",
   },
   questions: {
     title: "Questions",

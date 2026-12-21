@@ -1,5 +1,3 @@
-import { useState } from "react";
-import { ListChecks } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useReviewRoute } from "../../shared/lib/route";
 import { shift } from "../../shared/lib/time";
@@ -8,8 +6,8 @@ import { CopyRow } from "../../shared/ui/copy-row";
 import { Dialog } from "../../shared/ui/controls";
 import { RowCheck, SelectionBar, useRowSelection } from "../../shared/ui/selection";
 
-export function useAgendaSelection(events: CalendarRecord[], scope: string) {
-  const [selecting, setSelecting] = useState(false);
+// One selection mode serves events and tasks. The page owns the switch.
+export function useAgendaSelection(events: CalendarRecord[], scope: string, selecting: boolean) {
   const selection = useRowSelection(events, scope, (event) =>
     JSON.stringify([event.id, event.etag]),
   );
@@ -29,18 +27,6 @@ export function useAgendaSelection(events: CalendarRecord[], scope: string) {
   }
 
   return {
-    toggle: (
-      <button
-        aria-pressed={selecting}
-        disabled={!events.length && !selecting}
-        onClick={() => {
-          selection.clear();
-          setSelecting(!selecting);
-        }}
-      >
-        <ListChecks /> {selecting ? "Done selecting" : "Select events"}
-      </button>
-    ),
     bar: selecting && (
       <SelectionBar label="Select matching events" selection={selection}>
         <button onClick={() => setPreview(selection.selected)}>Preview agenda</button>

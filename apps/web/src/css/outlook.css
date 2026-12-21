@@ -261,21 +261,6 @@ button.readout {
   background: currentColor;
   border-radius: 50%;
 }
-.agenda .between {
-  gap: 6px;
-}
-.agenda .between + .day-strip,
-.agenda .day-strip + .between,
-.agenda .between + .row {
-  margin-top: 10px;
-}
-.agenda-later {
-  border-top: 1px solid var(--line);
-  padding-top: 20px;
-}
-.agenda-later h3 {
-  margin-bottom: 6px;
-}
 .row-flag {
   display: inline-flex;
   align-items: center;
@@ -372,22 +357,6 @@ button.readout {
     gap: 5px;
   }
 }
-.dashboard .detail > .stack {
-  container: dashboard-column / inline-size;
-}
-@container dashboard-column (max-width: 29rem) {
-  .dashboard .between {
-    gap: 6px;
-  }
-  .dashboard .panel h2 {
-    font-size: 1.05rem;
-    gap: 6px;
-  }
-  .day-queue .between > button {
-    padding-inline: 8px;
-    gap: 4px;
-  }
-}
 @media (max-width: 380px) {
   .focus-summary .day-completion {
     flex-basis: 100%;
@@ -400,7 +369,6 @@ button.readout {
   .day-strip button {
     font-size: 0.71rem;
   }
-  .agenda .event-row .icon-block,
   .day-panel .event-row .icon-block {
     display: none;
   }

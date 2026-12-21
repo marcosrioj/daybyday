@@ -56,16 +56,14 @@ for (const width of [360, 768, 1440]) {
     await expect(input).toBeFocused();
     await input.fill(sentinel);
     await input.press("Enter");
-    const queue = page.locator(".day-queue");
-    const title = queue.getByText(sentinel, { exact: true });
+    const week = page.getByRole("region", { name: "This week" });
+    await expect(page.locator(".day-queue")).toHaveCount(0);
+    const title = week.getByRole("link", { name: sentinel });
     await expect(title).toBeVisible();
     await expect(page.getByRole("progressbar", { name: "Setup progress" })).toHaveCount(0);
     await expect(input).toBeFocused();
     await shot("today");
-    await expect(
-      page.getByRole("region", { name: "This week" }).getByRole("link", { name: sentinel }),
-    ).toBeVisible();
-    const task = queue.getByRole("link", { name: /^Prepare review/ });
+    const task = week.getByRole("link", { name: /^Prepare review/ });
     await task.press("Enter");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Task details");
     await expect(page.getByRole("heading", { name: sentinel })).toBeVisible();
@@ -146,7 +144,7 @@ test("Inbox quick add uses the first list returned by Google Tasks", async ({ pa
       ? route.fulfill({ json: { connected: true, lists: ordered, tasks: [] } })
       : route.fallback(),
   );
-  await page.goto("/#/inbox");
+  await page.goto("/#/calendar/tasks");
   const input = page.getByLabel("New task", { exact: true });
   await expect(input).toHaveAttribute("placeholder", "Add a task to " + ordered[0].title + "…");
   await input.fill("Review the next chapter");
@@ -231,10 +229,12 @@ test("task completion, undo, details and private local search", async ({ context
   const input = page.getByRole("textbox", { name: "New task", exact: true });
   await input.fill("Appointment");
   await input.press("Enter");
-  await page.getByRole("button", { name: /Complete or reopen/ }).click();
+  const week = page.getByRole("region", { name: "This week" });
+  await week.getByRole("button", { name: "Mark task done · Appointment" }).click();
   await expect(page.getByText("Appointment", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await page.getByRole("link", { name: "Edit task · Appointment" }).click();
+  await week.getByRole("link", { name: "Appointment" }).click();
+  await page.getByRole("link", { name: "Edit task", exact: true }).click();
   const editor = page.getByRole("form", { name: "Google task" });
   await editor.getByLabel("Description").fill("DBD-SYNTHETIC journal");
   await editor.getByRole("button", { name: "Save", exact: true }).click();
@@ -250,7 +250,11 @@ test("Google Tasks preserves the selected list and deletes with the latest revis
 }) => {
   await fixtures(context);
   await page.goto("/");
-  await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  await page.getByRole("button", { name: "Calendar", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Calendar view" })
+    .getByRole("button", { name: "Tasks", exact: true })
+    .click();
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("combobox", { name: "List", exact: true }).click();
   await page.getByRole("option", { name: "Reading", exact: true }).click();
@@ -278,7 +282,7 @@ test("Google Tasks preserves the selected list and deletes with the latest revis
   await expect(dialog.getByRole("alert")).toContainText("Google Tasks");
   await dialog.getByRole("button", { name: "Confirm deletion" }).click();
   await expect(page.getByText("Read chapter one")).toHaveCount(0);
-  await expect(page.getByText("Change filters to see other results.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No matching entries" })).toBeVisible();
 });
 
 test("synthetic day with conflicts and 200% text size", async ({ context, page }, info) => {
@@ -310,7 +314,7 @@ test("synthetic day with conflicts and 200% text size", async ({ context, page }
   await page.route("**/api/planning/calendar?*", (route) =>
     route.fulfill({ json: { connected: true, events } }),
   );
-  await page.goto("/");
+  await page.goto("/#/calendar/day/2026-12-17");
   await expect(page.getByText("Conflict", { exact: true })).toHaveCount(2);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({
@@ -347,16 +351,20 @@ test("tasks paginate locally and filtering returns to the first page", async ({
     route.fulfill({ json: { connected: true, lists, tasks } }),
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Tasks", exact: true }).click();
-  const pager = page.getByRole("navigation", { name: "Pagination" });
+  await page.getByRole("button", { name: "Calendar", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Calendar view" })
+    .getByRole("button", { name: "Tasks", exact: true })
+    .click();
+  const pager = page.getByRole("navigation", { name: "Calendar pages" });
   await expect(pager).toContainText("Page 1 of 2");
   await pager.getByRole("button", { name: "Next" }).click();
   await expect(page.getByText("Reading log 26", { exact: true })).toBeVisible();
   await expect(pager).toContainText("Page 2 of 2");
-  await page.getByRole("textbox", { name: "Filter" }).fill("Reading log 15");
+  await page.getByRole("textbox", { name: "Find events and tasks" }).fill("Reading log 15");
   await expect(pager).toHaveCount(0);
   await expect(page.getByText("Reading log 15", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Clear (1)" }).click();
+  await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(pager).toContainText("Page 1 of 2");
   expect(page.url()).not.toContain("Reading");
 });
@@ -421,7 +429,7 @@ test("Google Calendar owns event creation, search, edits and confirmed deletion"
   await dialog.getByLabel("Title").fill("Concert");
   await dialog.getByRole("button", { name: "Save to Google Calendar" }).click();
   await expect(
-    page.getByRole("region", { name: "Agenda" }).getByText("Concert", { exact: true }),
+    page.getByRole("region", { name: "This week" }).getByText("Concert", { exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Control+k");
   await dialog.getByRole("combobox").fill("concert");
@@ -442,9 +450,9 @@ test("Google Calendar owns event creation, search, edits and confirmed deletion"
   await expect(dialog).toContainText("Concert rehearsal");
   expect(writes).toEqual(["POST", "PUT"]);
   await dialog.getByRole("button", { name: "Confirm deletion" }).click();
-  await expect(page.getByText("No events.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Nothing scheduled/)).toBeVisible();
   await page.getByRole("button", { name: "List · 30 days" }).click();
-  await expect(page.getByText("No events in this period")).toBeVisible();
+  await expect(page.getByText("Nothing in this period")).toBeVisible();
   expect(writes).toEqual(["POST", "PUT", "DELETE"]);
   expect(taskWrites).toBe(0);
   expect(ranges).toContain("2026-12-17/2026-12-18");
