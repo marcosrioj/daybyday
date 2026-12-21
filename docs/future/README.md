@@ -53,7 +53,7 @@ Completed work and decisions are listed here as they land.
 
 ### Done: Stage 2 optional Google sync
 
-21 December 2026. Off unless `DAY_SYNC=1` (also `DAY_SYNC_WEBHOOK`, `DAY_SYNC_POLL_MINUTES`; Compose passes all three through). The user-facing rules are in [two-way sync](../integrations/google-calendar.md#two-way-sync) and the design in the [architecture guide](../architecture/README.md).
+21 December 2026. On by default, off with `DAY_SYNC=0` (also `DAY_SYNC_WEBHOOK`, `DAY_SYNC_POLL_MINUTES`; Compose passes all three through). The user-facing rules are in [two-way sync](../integrations/google-calendar.md#two-way-sync) and the design in the [architecture guide](../architecture/README.md).
 
 - **Engine.** [SyncEngine](../../dotnet/DayByDay.Planning.Business.TaskItem/Sync/SyncEngine.cs) reads Google, applies it through the same [ImportStore](../../dotnet/DayByDay.Planning.Business.TaskItem/Persistence/ImportStore.cs) the import uses (one code path matching by Google ID), then pushes the queue in `planning.sync_queue`. Retries double from 30 seconds to 6 hours. An edit made while a push is in flight stays `pending_push`. [SyncWorker](../../dotnet/DayByDay.Api.Host/Sync/SyncWorker.cs) is the only background worker, holds the backup gate lease and does nothing unless enabled.
 - **Conflicts.** Both sides changed, or Google refuses for good: state `conflict`, both versions kept, resolved by `keep=mine|google` in the web app, REST (`sync/conflicts`) or MCP (`sync_conflicts`, `sync_resolve`). Never silent.

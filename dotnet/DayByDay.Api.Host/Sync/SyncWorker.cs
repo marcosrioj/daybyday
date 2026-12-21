@@ -6,7 +6,7 @@ using DayByDay.Planning.Business.TaskItem.Sync;
 
 namespace DayByDay.Api.Host.Sync;
 
-// The only background worker. It exists for the optional Google sync and does nothing unless DAY_SYNC is 1.
+// The only background worker. It exists for the optional Google sync and is on by default and does nothing until Google is connected. DAY_SYNC=0 turns it off.
 // Each tick it asks the sync service for a run that is due (a poll, a calendar notification or a retry). A run holds
 // a request lease on the backup gate, so a restore never starts under a sync and a sync never starts under a restore.
 public sealed class SyncWorker(
@@ -18,11 +18,11 @@ public sealed class SyncWorker(
 {
     public static readonly TimeSpan Tick = TimeSpan.FromSeconds(30);
 
-    // DAY_SYNC=1 turns the sync on. DAY_SYNC_WEBHOOK is the public HTTPS address of the calendar notification route,
+    // The sync is on unless DAY_SYNC is 0 or false. DAY_SYNC_WEBHOOK is the public HTTPS address of the calendar notification route,
     // and DAY_SYNC_POLL_MINUTES (1 to 1,440, default 15) is how often Google is read when nothing arrives.
     public static IServiceCollection AddSync(IServiceCollection services, IConfiguration configuration)
     {
-        var enabled = configuration["DAY_SYNC"] is "1" or "true" or "True";
+        var enabled = configuration["DAY_SYNC"] is not ("0" or "false" or "False");
         var webhook = configuration["DAY_SYNC_WEBHOOK"];
         if (
             !string.IsNullOrEmpty(webhook)

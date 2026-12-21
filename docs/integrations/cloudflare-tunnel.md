@@ -15,7 +15,7 @@ The MCP hostname also carries [Gmail notifications](gmail.md#receive-new-email).
 
 ## Calendar change notifications
 
-Two-way [Google sync](google-calendar.md#two-way-sync) polls Google every 15 minutes. To read Calendar changes sooner, set `DAY_SYNC=1` and `DAY_SYNC_WEBHOOK=https://mcp.example.com/api/planning/sync/notify` before `./daybyday` starts the app. The address must be HTTPS and end exactly with that path. The route is reachable only through the connector, answers 401 to anything without the channel ID and secret that DayByDay gave Google, and changes nothing except a flag that brings the next sync forward. A browser hostname does not carry it. Google Tasks has no notifications, so tasks always wait for the poll. Verify this route with a disposable Google account: no test here reached Google.
+Two-way [Google sync](google-calendar.md#two-way-sync) polls Google every 15 minutes. To read Calendar changes sooner, set `DAY_SYNC_WEBHOOK=https://mcp.example.com/api/planning/sync/notify` before `./daybyday` starts the app. The address must be HTTPS and end exactly with that path. The route is reachable only through the connector, answers 401 to anything without the channel ID and secret that DayByDay gave Google, and changes nothing except a flag that brings the next sync forward. A browser hostname does not carry it. Google Tasks has no notifications, so tasks always wait for the poll. Verify this route with a disposable Google account: no test here reached Google.
 
 ## Enable browser access
 
