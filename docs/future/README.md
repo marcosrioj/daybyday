@@ -28,6 +28,11 @@ Tasks and events are now local records. This release only imports from Google. T
 - Resolve a record changed on both sides by a documented policy. Proposed: the record becomes `conflict`, nothing is overwritten and the web app and MCP show both versions. Never discard a local edit silently.
 - Truncate a description to Google's 8,192 characters when pushing, store the full text locally, and flag the record so that the truncation is never silent.
 - Report a `sync_status` summary in the web app and the existing MCP `sync_status` tool. The tool already returns the per-state counts.
+- Keep the [Settings backup](../operations/recovery.md#restore-from-settings) working for tasks and the calendar as the sync grows. Archive version 4 already carries task lists, tasks, checklist items, calendars, events, attachments and record history. Any table the sync adds (the queue, sync cursors, watch channels) must go into the archive or be rebuilt after a restore, and each change needs a new archive version that older versions can still be read next to:
+  - After a restore, mark every imported record `pending_pull` and rebuild the cursors, so the next sync compares with Google instead of trusting stale tokens. Do not replay a queued push that was saved before the restore.
+  - Stop the sync during a restore, as for the API, and restart it after the commit.
+  - Never put Google tokens or watch secrets in an archive.
+  - Rehearse a restore of a large collection with tasks, repeating series and attachments near the 32 MiB limit, and decide how to split or compress an archive that exceeds it.
 - Leave Gmail on its own connection.
 - Make the import a first step of the same engine so one code path matches records by Google ID.
 
