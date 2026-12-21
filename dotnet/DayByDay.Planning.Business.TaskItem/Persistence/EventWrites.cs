@@ -7,6 +7,7 @@ using DayByDay.Planning.Business.TaskItem.BusinessRules;
 using DayByDay.Planning.Business.TaskItem.Google;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.Entities;
+using DayByDay.Security.Common.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Planning.Business.TaskItem.Persistence;
@@ -102,6 +103,18 @@ internal sealed partial class EventStore
         {
             // The same ID again is a retry of an earlier create. Another user's ID is never reused.
             return existing[0] == UserId ? id.ToString("N") : throw ApiErrorException.Conflict;
+        }
+        // A member keeps a bounded number of events. A retry above never counts.
+        if (
+            limits is { Events: > 0 }
+            && !UserRoles.IsOwner(UserId)
+            && await db.Events.CountAsync(
+                row => row.UserId == UserId && row.DeletedUtc == null && row.SeriesId == null,
+                ct
+            ) >= limits.Events
+        )
+        {
+            throw new ApiErrorException("event_limit", 409);
         }
         var calendar = await PrimaryCalendar(db, true, ct);
         var now = clock.GetUtcNow();

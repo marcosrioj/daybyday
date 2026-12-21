@@ -170,6 +170,11 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
                     or "/api/mail/settings"
                     or "/api/mail/watch";
         }
+        if (path.StartsWithSegments("/api/account", StringComparison.OrdinalIgnoreCase))
+        {
+            // A member removes their own account. Nothing else lives under this path.
+            return path.Value == "/api/account/removal" && method == "POST";
+        }
         if (path.StartsWithSegments("/api/backups", StringComparison.OrdinalIgnoreCase))
         {
             // A member's archives hold only their own data and live in their own folder.

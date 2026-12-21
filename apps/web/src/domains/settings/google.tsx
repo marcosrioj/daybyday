@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, ListChecks, Mail, Unplug } from "lucide-react";
 import googleSignIn from "../../assets/google-sign-in.png";
@@ -11,6 +11,7 @@ import { CopyRow } from "../../shared/ui/copy-row";
 import { stillReviewing } from "./settings-route";
 import { GoogleImport } from "./google-import";
 import { GoogleSync } from "./google-sync";
+import { PrivacyStatement } from "./privacy";
 
 function GoogleClientForm({
   taskOccurrences = false,
@@ -184,16 +185,39 @@ function useGoogleConnection(dismiss: () => void) {
   return { api, write, error, errorCode, fileError, form, clear, connectingSchedules };
 }
 
-export function GoogleEntry({ failed }: { failed: boolean }) {
+const refusals = {
+  full: "This installation has reached its limit of members. Ask the owner to make room, then try again.",
+  limited: "Too many new accounts were created recently. Try again in an hour.",
+  failed: "Google could not confirm sign-in. Try again with your Google account.",
+} as const;
+
+export function GoogleEntry({ result }: { result: GoogleResult }) {
   const { session } = useSession();
-  const [showFailure, setShowFailure] = useState(failed);
-  const { form, fileError, error, errorCode } = useGoogleConnection(() => setShowFailure(false));
+  const [shown, setShown] = useState(result);
+  const hash = useSyncExternalStore(
+    (change) => {
+      window.addEventListener("hashchange", change);
+      return () => window.removeEventListener("hashchange", change);
+    },
+    () => location.hash,
+  );
+  const { form, fileError, error, errorCode } = useGoogleConnection(() => setShown(null));
   const login = session.configured;
-  const feedback = showFailure
-    ? "Google could not confirm sign-in. Use the account chosen during installation and try again."
-    : login && errorCode === "google_setup_invalid"
-      ? "Google sign-in is unavailable. Check the saved Google client on the host computer."
-      : fileError || error;
+  if (hash === "#/privacy")
+    return (
+      <main className="entry">
+        <PrivacyStatement />
+        <p>
+          <a href="#/">Back to sign in</a>
+        </p>
+      </main>
+    );
+  const feedback =
+    shown === "full" || shown === "limited" || shown === "failed"
+      ? refusals[shown]
+      : login && errorCode === "google_setup_invalid"
+        ? "Google sign-in is unavailable. Check the saved Google client on the host computer."
+        : fileError || error;
   return (
     <main className="entry">
       <section className="panel stack" data-login={login}>
@@ -207,6 +231,9 @@ export function GoogleEntry({ failed }: { failed: boolean }) {
           </div>
         )}
         <GoogleClientForm {...form} error={feedback} />
+        <p>
+          <a href="#/privacy">Privacy statement</a>
+        </p>
       </section>
     </main>
   );

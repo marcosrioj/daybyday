@@ -70,6 +70,10 @@ internal sealed class UserDirectory(
             {
                 throw ApiErrorException.Denied;
             }
+            // Count and insert under one lock, so a burst of sign-ups cannot slip past the limits together.
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await db.AcquireLock(7443004, ct);
+            await CheckLimits(db, now, ct);
             member = new UserEntry
             {
                 Id = Guid.NewGuid(),
@@ -79,6 +83,10 @@ internal sealed class UserDirectory(
                 CreatedUtc = now,
             };
             db.Users.Add(member);
+            member.LastSeenUtc = now;
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return member.Id;
         }
         else if (member.DisabledUtc != null || member.Role != UserRoles.Member)
         {
@@ -88,5 +96,26 @@ internal sealed class UserDirectory(
         member.Email = email;
         await db.SaveChangesAsync(ct);
         return member.Id;
+    }
+
+    // A full installation or a burst of new accounts refuses only newcomers. Removing a member frees a place.
+    private async Task CheckLimits(SecurityDbContext db, DateTimeOffset now, CancellationToken ct)
+    {
+        if (
+            options.MaxMembers > 0
+            && await db.Users.CountAsync(user => user.Role == UserRoles.Member, ct) >= options.MaxMembers
+        )
+        {
+            throw new ApiErrorException("signup_full", 403);
+        }
+        var since = now.AddHours(-1);
+        if (
+            options.SignupsPerHour > 0
+            && await db.Users.CountAsync(user => user.Role == UserRoles.Member && user.CreatedUtc > since, ct)
+                >= options.SignupsPerHour
+        )
+        {
+            throw new ApiErrorException("signup_limited", 429);
+        }
     }
 }

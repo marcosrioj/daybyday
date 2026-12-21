@@ -20,7 +20,8 @@ export function consumeGoogleResult() {
   const result = query.get("google");
   if (!result) return null;
   history.replaceState(null, "", location.pathname);
-  return result === "connected" ? "connected" : "failed";
+  // Only these markers are known. Anything else is a plain failure and nothing from the URL is shown.
+  return result === "connected" || result === "full" || result === "limited" ? result : "failed";
 }
 export type GoogleResult = ReturnType<typeof consumeGoogleResult>;
 

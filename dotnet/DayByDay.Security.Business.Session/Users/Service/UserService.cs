@@ -1,6 +1,7 @@
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Security.Dtos.Users;
 using DayByDay.Security.Business.Session.Users.Abstractions;
+using DayByDay.Security.Business.Session.Users.Commands.RemoveAccount;
 using DayByDay.Security.Business.Session.Users.Commands.RemoveUser;
 using DayByDay.Security.Business.Session.Users.Commands.SetUserDisabled;
 using DayByDay.Security.Business.Session.Users.Queries.GetUsers;
@@ -26,5 +27,12 @@ internal sealed class UserService(ISender sender) : IUserService
     {
         using var activity = FeatureTelemetry.Start("Users.Remove");
         return await sender.Send(new RemoveUserCommand(id), ct);
+    }
+
+    public async Task<bool> RemoveAccount(AccountRemovalRequestDto request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var activity = FeatureTelemetry.Start("Users.RemoveAccount");
+        return await sender.Send(new RemoveAccountCommand(request), ct);
     }
 }

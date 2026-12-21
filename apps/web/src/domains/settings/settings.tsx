@@ -5,6 +5,7 @@ import {
   CalendarDays,
   Mail,
   Bot,
+  ShieldCheck,
   Users,
 } from "lucide-react";
 import { useLayoutEffect } from "react";
@@ -21,6 +22,7 @@ import { MailSettings } from "./mail";
 import { McpSettings } from "./mcp";
 import { MemberGoogle } from "./member-google";
 import { OpenAiSettings } from "./openai";
+import { PrivacySettings } from "./privacy";
 import { UserSettings } from "./users";
 
 const tabs = [
@@ -30,11 +32,20 @@ const tabs = [
   ["mcp", "MCP access", KeyRound],
   ["backups", "Backups", DatabaseBackup],
   ["users", "People", Users],
+  ["privacy", "Privacy", ShieldCheck],
   ["preferences", "Preferences", SlidersHorizontal],
 ] as const;
 // A member keeps their own Google account, Gmail, OpenAI key, assistant connections, backups and preferences.
 // Setting up the installation and managing people belong to the owner.
-const memberTabs = new Set<string>(["google", "mail", "openai", "mcp", "backups", "preferences"]);
+const memberTabs = new Set<string>([
+  "google",
+  "mail",
+  "openai",
+  "mcp",
+  "backups",
+  "privacy",
+  "preferences",
+]);
 export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismiss: () => void }) {
   const {
     page,
@@ -73,6 +84,7 @@ export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismis
       {current === "mcp" && <McpSettings />}
       {current === "backups" && <BackupSettings />}
       {current === "users" && <UserSettings />}
+      {current === "privacy" && <PrivacySettings />}
       {current === "preferences" && <Preferences />}
     </SettingsLayout>
   );

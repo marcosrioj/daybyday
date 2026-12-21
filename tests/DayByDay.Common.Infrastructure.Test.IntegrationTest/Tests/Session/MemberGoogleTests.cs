@@ -54,7 +54,14 @@ public sealed class MemberGoogleTests(PlanningDatabase database) : IDisposable
         var services = new ServiceCollection()
             .AddSingleton(database.Source!)
             .AddSingleton<TimeProvider>(clock)
-            .AddSingleton(new UserOptions { SignupOpen = true })
+            .AddSingleton(
+                new UserOptions
+                {
+                    SignupOpen = true,
+                    MaxMembers = 0,
+                    SignupsPerHour = 0,
+                }
+            )
             .AddSecurityPersistence()
             .AddSingleton<IUserDirectory, UserDirectory>()
             .AddSingleton<IGoogleGrantVault>(provider => new GoogleGrantVault(

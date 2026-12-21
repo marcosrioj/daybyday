@@ -20,7 +20,8 @@ internal sealed partial class TaskStore(
     TimeProvider clock,
     IHttpContextAccessor http,
     OperationContext ops,
-    IChangeLog? log = null
+    IChangeLog? log = null,
+    MemberLimits? limits = null
 )
 {
     // The web app loads every task in one request and filters in the browser. Measured on PostgreSQL 19 with

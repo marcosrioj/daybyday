@@ -6,6 +6,7 @@ using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Planning.Business.TaskItem.BusinessRules;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.Entities;
+using DayByDay.Security.Common.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Planning.Business.TaskItem.Persistence;
@@ -23,6 +24,20 @@ internal sealed partial class TaskStore
         catch (DbUpdateConcurrencyException)
         {
             throw ApiErrorException.Conflict;
+        }
+    }
+
+    // A member keeps a bounded number of tasks. Completing a repeating task never counts as creating one.
+    private async Task CheckQuota(PlanningDbContext db, CancellationToken ct)
+    {
+        if (
+            limits is { Tasks: > 0 }
+            && !UserRoles.IsOwner(UserId)
+            && await db.Tasks.CountAsync(row => row.UserId == UserId && row.DeletedUtc == null, ct)
+                >= limits.Tasks
+        )
+        {
+            throw new ApiErrorException("task_limit", 409);
         }
     }
 
@@ -76,6 +91,7 @@ internal sealed partial class TaskStore
         var reminders = TaskRules.Reminders(request.Reminders);
         var rule = TaskRules.Recurrence(request.Recurrence);
         await using var db = await Open(ct);
+        await CheckQuota(db, ct);
         var list = await FindList(db, request.ListId, false, ct)
             ?? (request.ListId == "@default" ? await EnsureDefaultList(db, ct) : throw Missing());
         TaskEntry? parent = null;

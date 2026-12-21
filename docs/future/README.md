@@ -16,7 +16,8 @@ Triage of this document:
 - **Built and verified locally, 21 December 2026 (Stage 3, OAuth half).** The OAuth server for MCP clients, with a request context, a connections page and an audit log. See [Done: Stage 3](#done-stage-3-oauth-server-for-mcp-clients).
 - **Built and verified locally, 21 December 2026 (Stage 3, multi-user phase 1).** Users, per-request user, Knowledge and activity isolation, owner-only gate, People settings. Sign-up is open by default (`DAY_SIGNUP=0` closes it). See [Done: Stage 3 multi-user phase 1](#done-stage-3-multi-user-phase-1).
 - **Built and verified locally, 21 December 2026 (Stage 3, multi-user phase 2).** Per-member Google grants (encrypted), sync, Gmail, OpenAI key and backups, with erasers. Only fakes were used. See [Done: Stage 3 multi-user phase 2](#done-stage-3-multi-user-phase-2).
-- **Not built.** Multi-user phase 3 (see [Stage 3](#stage-3-multi-user-and-oauth)).
+- **Built and verified locally, 21 December 2026 (Stage 3, multi-user phase 3).** A privacy statement, bounded open sign-up (member cap, hourly cap), per-member storage caps and self-service account removal. See [Done: Stage 3 multi-user phase 3](#done-stage-3-multi-user-phase-3).
+- **Everything that is still open, in one place:** the [review list](#review-list-limits-and-items-to-revisit).
 
 Completed work and decisions are listed here as they land.
 
@@ -64,6 +65,17 @@ Completed work and decisions are listed here as they land.
 - **Database.** Migration `OAuthServer` (Security) with six tables and column-level grants checked by `tests/native.sh`. Nothing is archived, so there is no backup version change.
 - **Decided with the owner.** Do OAuth first, keep the screens in Canadian English, and open multi-user sign-in to any Google account when that work starts.
 - **Proof.** `OAuthTests` (13), `OAuthHostTests` (6), the existing MCP, browser access and OpenAPI tests, the web `mcp-oauth` Playwright tests, and the OpenAPI drift check. Results are in the [verification record](../verification.md).
+
+### Done: Stage 3 multi-user phase 3
+
+21 December 2026. User guides: [People and member accounts](../security/multi-user.md#limits-for-open-sign-up) and the [privacy statement](../security/privacy.md). Decided with the owner: finish phase 3 in full, keep sign-up **open by default** and bound it, then record every limit and open question in the [review list](#review-list-limits-and-items-to-revisit).
+
+- **Sign-up limits.** `DAY_MAX_MEMBERS` (25) and `DAY_SIGNUPS_PER_HOUR` (10) are checked in [UserDirectory](../../dotnet/DayByDay.Security.Business.Session/Users/UserDirectory.cs) in a transaction under an advisory lock. A refusal is `signup_full` (403) or `signup_limited` (429), and the Google callback sends the browser to `/?google=full` or `/?google=limited`, which the sign-in page explains and then clears from the address. Existing members are never refused. `DAY_SIGNUP=0` still closes sign-up.
+- **Per-member storage caps.** [MemberLimits](../../dotnet/DayByDay.Security.Common.Domain/MemberLimits.cs): `DAY_MEMBER_QUESTIONS` (10,000), `DAY_MEMBER_TASKS` (20,000), `DAY_MEMBER_EVENTS` (20,000) and `DAY_MEMBER_BACKUPS` (10), refused with `question_limit`, `task_limit`, `event_limit` and `backup_limit` (409). 0 means no limit, a typo keeps the default and the owner is never limited. No migration was needed: the checks count existing rows.
+- **Account removal.** `POST /api/account/removal` lets a member delete their own account after typing their email. It reuses the owner's removal and its per-module erasers ([AccountController](../../dotnet/DayByDay.Security.Business.Session/Users/Controllers/AccountController.cs), [RemoveAccountCommandHandler](../../dotnet/DayByDay.Security.Business.Session/Users/Commands/RemoveAccount/RemoveAccountCommandHandler.cs)).
+- **Privacy statement.** [privacy.md](../security/privacy.md) is the source. The text is in [privacy.tsx](../../apps/web/src/domains/settings/privacy.tsx), shown at `#/privacy` before sign-in and in **Settings → Privacy** for the owner and members. People shows member places used and the hourly limit.
+- **Decision: sign-up stays open by default.** The limits above are the answer to the abuse question. The alternatives (closed by default with an invitation list, or an email allow-list) were not built and are in the review list.
+- **Proof.** `MemberLimitsTests` (5), `UserTests` (member cap, hourly window, self-removal, route gate), `BackupStorageTests` (member archive cap), the web `users`, `sign-in` and `settings-layout` Playwright tests, `google.test.ts`, and the OpenAPI drift check. Results are in the [verification record](../verification.md).
 
 ### Done: Stage 3 multi-user phase 2
 
@@ -139,19 +151,72 @@ Built (see the [progress entry](#done-stage-2-optional-google-sync)). What stays
 
 ## Stage 3: multi-user and OAuth
 
-Split in two. The OAuth server for MCP clients is built (see the [progress entry](#done-stage-3-oauth-server-for-mcp-clients)). Multi-user is built in three phases, and phases 1 and 2 are done (see the [phase 1](#done-stage-3-multi-user-phase-1) and [phase 2](#done-stage-3-multi-user-phase-2) entries). Phase 1 resolves the user from the session and from each OAuth grant, isolates Knowledge, activity and Planning, and adds the People page. Phase 2 gives each member their own Google connection, sync, Gmail, OpenAI key and backups. Phase 3 is listed below.
+Split in two. The OAuth server for MCP clients is built (see the [progress entry](#done-stage-3-oauth-server-for-mcp-clients)). Multi-user is built in three phases, and all three are done (see the [phase 1](#done-stage-3-multi-user-phase-1), [phase 2](#done-stage-3-multi-user-phase-2) and [phase 3](#done-stage-3-multi-user-phase-3) entries). Phase 1 resolves the user from the session and from each OAuth grant, isolates Knowledge, activity and Planning, and adds the People page. Phase 2 gives each member their own Google connection, sync, Gmail, OpenAI key and backups. Phase 3 added the privacy statement, sign-up limits, storage caps and self-removal.
 
 Decisions already made for the multi-user part:
 
-- Sign-in is open to any Google account. That needs abuse limits, per-user quotas and a privacy statement before release, so build those with it.
+- Sign-in is open to any Google account. That needed abuse limits, per-user quotas and a privacy statement before release, and phase 3 built them.
 - The consent and approval screens stay in Canadian English, as the [repository rules](../../AGENTS.md) require.
 
 Still open:
 
-- **Phase 2 live checks.** Connect a second real Google account as a member, start Gmail notifications for a second mailbox through Pub/Sub, save a real member OpenAI key and restore a PostgreSQL dump on a second computer (members then connect Google again). Add a test that captures and restores with a second user's planning rows in the same database.
-- **Phase 3.** A privacy statement and abuse limits for open sign-up, and a decision on keeping sign-up open by default.
+- **Multi-user live checks and limits.** Everything about members that needs a second real account, a device or another network, and every known limit, is in the [review list](#review-list-limits-and-items-to-revisit).
 - Rehearse the OAuth flow with a real MCP client: discovery from a `401`, registration, the approval page through the browser hostname, a refresh after 15 minutes, revocation and `DAY_MCP_STATIC_KEY=0`. Check which clients accept a `200` registration response, and whether they send `resource` and the exact redirect URI.
 - Decide whether the OAuth routes need per-client rate limits, because one public partition (120 requests a minute) is shared by every caller.
+
+## Review list: limits and items to revisit
+
+Written at the end of multi-user phase 3, 21 December 2026, so the owner or the next agent can decide what to change. Nothing here is a hidden defect: each item is a limit or an unchecked assumption that was seen while building. "Where" names the code or guide that owns it. Cross items off, with the date and the proof, in the same change that fixes them.
+
+### Not verified against anything real
+
+Every multi-user behaviour ran against fakes (Google, Gmail, Pub/Sub, OpenAI) and a disposable PostgreSQL, and the browser tests used mocked responses.
+
+- A **second real Google account** signing in and connecting as a member, including the refusal when the consent account differs from the signed-in one (`google_consent_invalid`). Where: [multi-user.md](../security/multi-user.md#google-gmail-and-sync-for-a-member).
+- **Restricted Gmail scopes for a member.** While the Google app is in testing status, a member must be a listed test user, and Google may expire refresh tokens of apps in testing after a short time. Check the publishing status, the test-user list and how long member grants really last before inviting people.
+- **Pub/Sub for a second mailbox** through the tunnel with the owner's topic, and the push endpoint's behaviour for an address nobody watches.
+- A **real member OpenAI key**: the key check, model list, a sorted message and `openai_quota` for a member's own budget.
+- A **PostgreSQL dump restored on another computer** without `user-grants.key`: members should see `google_reconnect` and reconnect. Not rehearsed.
+- The **sign-up limits under real traffic**: the real sign-in page at a real origin for `full` and `limited`, and the hourly window against a real clock. Tests use a fake clock and mocked redirects.
+- A **real MCP client** through the OAuth server, as the [Stage 3 list](#stage-3-multi-user-and-oauth) already says, now also approving as a member.
+- **Firefox, WebKit and a phone** for the Privacy tab, the account removal dialog and the sign-in messages. Only Chromium ran.
+- **Google quotas under sustained sync** with several members: the worker visits each member in turn and every member uses the owner's one Google client, so quota is shared.
+- Account removal against **real Google and OpenAI side effects**: nothing is revoked there (by design), and no one has confirmed that a removed member's Gmail watch stops.
+
+### Known limits of the design
+
+- **Sync and Gmail are installation-wide.** One Gmail sync runs at a time (`mail_sync_busy`, 503). The sync worker visits the owner and then each member on a 30-second tick, so many members lengthen every round. Where: [SyncWorker](../../dotnet/DayByDay.Api.Host/Sync/SyncWorker.cs), [MailPushSync](../../dotnet/DayByDay.Mail.Business.Message/Sync/MailPushSync.cs). Decide on a per-member queue if more than a handful of members sync.
+- **Restore waits for everyone.** A restore holds the backup gate until no request is running (`backup_busy`), for the whole installation, so one member's restore pauses everyone else.
+- **A full archive folder blocks a restore.** A restore saves a safety copy first. A member at their archive cap (10) gets `backup_limit` until they delete one. The error does not say why a restore failed.
+- **Restores and imports can pass a cap.** A restore, a Google import or sync and the duplicate made by completing a repeating task are not counted against `DAY_MEMBER_*` caps. There is no byte-level disk quota: only per-record sizes, the 32 MiB archive limit and the counts.
+- **The hourly limit counts surviving accounts.** A person can join, remove their account and join again without using up the hour, and a removed account no longer counts. The limits are global, not per address or per Google account age, and Google, not DayByDay, decides who has a verified email. Add a persistent sign-up log only if abuse shows up.
+- **Task, event and archive caps are not atomic.** Only the sign-up limits and the question cap hold a lock. Simultaneous creations by one member can pass a task, event or archive cap by a few. That is acceptable for a disk guard, but it is not an exact quota.
+- **Members cannot use the task schedule (occurrences) consent**, run setup, pick another Google account or sign in with ChatGPT. These are `owner_only`.
+- **A member can see the owner's push hostname.** The member's `GET /api/mail` status carries the Pub/Sub push endpoint that the owner configured. It is not a secret credential but it names the owner's public hostname. Strip it for members if that matters.
+- **Plaintext on the host.** A member's OpenAI key is a mode `0600` file without encryption, and the owner runs the computer, so the owner can read files, database rows and archives. Google grants are encrypted, but the key sits on the same disk. The [privacy statement](../security/privacy.md#what-the-owner-can-and-cannot-see) says this. If that is not acceptable, encrypt OpenAI keys with the same vault and add a per-member key held by the member.
+- **Question history and attachments are never trimmed** (the owner's earlier decision), so a member's question history grows until the question cap or removal.
+- **Rate limits count requests, not people.** One shared public OAuth quota (120 a minute) and one 30-a-minute quota on sign-in routes serve everyone. See the per-client OAuth rate-limit question below.
+- **Disabled members still count** toward `DAY_MAX_MEMBERS` until the owner removes them.
+- **Statement wording.** The statement has no contact field, no version number kept per account and no record that a member read it. Adding a record needs a column and a migration. There is no automated check that [privacy.md](../security/privacy.md) and [privacy.tsx](../../apps/web/src/domains/settings/privacy.tsx) say the same thing, and nobody outside the project has reviewed the statement as a legal text.
+- **Default sign-up.** Open sign-up with 25 members is a policy choice, not a measurement. The alternatives are closed by default with an owner invitation (add a pending email list to `security.users`), an email-domain allow-list and an approval queue. Revisit it after the first real members.
+
+### Test gaps
+
+- No test captures and restores with a second user's planning rows present in the same database for the same installation, apart from the scoping fix's own test.
+- The sign-up limit tests share one database, so they compute baselines from existing rows. A parallel test run that adds members could still make them fail.
+- `MailboxTests.SearchReadsHeadersOnlyAndSkipsMessagesRemovedMeanwhile` failed once in an earlier run and passed in the others. The cause is not known.
+- The Playwright tests mock `/api/account/removal` and the sign-in redirects. No browser test runs a real removal.
+
+### Older open items, collected
+
+- Per-client rate limits for the public OAuth routes ([Stage 3](#stage-3-multi-user-and-oauth)).
+- Calendar `calendarId` and a second calendar in sync ([Smaller open items](#smaller-open-items)).
+- Series repeat rules, task list deletes and new local records are not pushed to Google ([Stage 2](#stage-2-optional-google-sync)).
+- Streaming the archive decode when a collection reaches the 32 MiB limit.
+- Gmail stays on its own connection.
+- Reminders reach only an open tab. Delivery to a closed browser needs a push service or a new worker job.
+- The web app loads every task in one request. Move to the server `search` routes if a phone is too slow with about 20,000 tasks.
+- The [checks that need a live account, a device or another network](#open-checks-that-need-a-live-account-a-device-or-another-network).
 
 ## Smaller open items
 

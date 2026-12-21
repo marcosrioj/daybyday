@@ -114,9 +114,16 @@ public sealed class SessionController(ISessionService service) : ControllerBase
             }
             return LocalRedirect(destination);
         }
-        catch (ApiErrorException)
+        catch (ApiErrorException error)
         {
-            return LocalRedirect(Failed);
+            return LocalRedirect(
+                error.Message switch
+                {
+                    "signup_full" => "/?google=full",
+                    "signup_limited" => "/?google=limited",
+                    _ => Failed,
+                }
+            );
         }
         finally
         {

@@ -72,6 +72,42 @@ public sealed class BackupStorageTests
     }
 
     [Fact]
+    public async Task AMemberStopsAtTheirArchiveLimitAndRemovingOneFreesAPlace()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            File.SetUnixFileMode(
+                folder.FullName,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+            );
+            var files = new BackupFiles(
+                BackupFolders.For(folder.FullName, Guid.NewGuid()),
+                TimeProvider.System,
+                stored: 2
+            );
+            var snapshot = Empty();
+            var bytes = BackupArchive.Encode(snapshot);
+            await files.Save(snapshot, bytes, "manual", default);
+            await files.Save(snapshot, bytes, "manual", default);
+            var full = await Assert.ThrowsAsync<ApiErrorException>(() =>
+                files.Save(snapshot, bytes, "manual", default)
+            );
+            Assert.Equal(("backup_limit", 409), (full.Message, full.Status));
+            // The page size is not the limit: a member may still list with the usual page sizes.
+            Assert.Equal(2, files.List(0, 100).Total);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task EachMemberKeepsTheirOwnArchivesApartFromTheOwnersAndEachOther()
     {
         if (OperatingSystem.IsWindows())

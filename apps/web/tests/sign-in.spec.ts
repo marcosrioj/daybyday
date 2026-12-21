@@ -189,6 +189,33 @@ test("a protected 401 removes the private page and aborts its requests", async (
   await expect(page).toHaveURL(local + "/");
 });
 
+test("a full installation and a sign-up limit are told apart and the markers leave the address", async ({
+  context,
+  page,
+}) => {
+  const state = await installation(context, remote);
+  await page.goto(remote + "/?google=full&detail=private-sentinel");
+  await expect(page.getByRole("alert")).toContainText("reached its limit of members");
+  await expect(page.locator("body")).not.toContainText("private-sentinel");
+  expect(new URL(page.url()).search).toBe("");
+  await page.goto(remote + "/?google=limited");
+  await expect(page.getByRole("alert")).toContainText("Too many new accounts were created");
+  await expect(signIn(page)).toBeEnabled();
+  expect(state.privateRequests).toEqual([]);
+});
+
+test("the privacy statement opens before sign-in and leads back", async ({ context, page }) => {
+  const state = await installation(context, remote);
+  await page.goto(remote);
+  await page.getByRole("link", { name: "Privacy statement" }).click();
+  await expect(page.getByRole("heading", { name: "Privacy statement", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What the owner can see" })).toBeVisible();
+  await expect(signIn(page)).toHaveCount(0);
+  await page.getByRole("link", { name: "Back to sign in" }).click();
+  await expect(signIn(page)).toBeVisible();
+  expect(state.privateRequests).toEqual([]);
+});
+
 test("a damaged client never offers anonymous replacement", async ({ context, page }) => {
   const state = await installation(context, remote);
   state.damaged = true;

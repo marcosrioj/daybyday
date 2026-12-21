@@ -382,6 +382,11 @@ public sealed class GoogleConnection(
             }
             return new GoogleCompletion(attempt.Destination, user);
         }
+        catch (ApiErrorException error) when (error.Message is "signup_full" or "signup_limited")
+        {
+            // The person is told why a new account was refused. Nothing else about the attempt is revealed.
+            throw;
+        }
         catch (Exception) when (!ct.IsCancellationRequested)
         {
             throw InvalidConsent();

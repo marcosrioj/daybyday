@@ -7,9 +7,10 @@ using DayByDay.Operations.Business.Backup.Archive;
 
 namespace DayByDay.Operations.Business.Backup.Persistence;
 
-internal sealed class BackupFiles(string root, TimeProvider clock)
+// A user keeps up to MaxStored archives. The default is the page limit, and a member may be held lower.
+internal sealed class BackupFiles(string root, TimeProvider clock, int stored = BackupFiles.MaxStored)
 {
-    private const int MaxStored = 100;
+    internal const int MaxStored = 100;
     private const UnixFileMode PrivateFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private const UnixFileMode PrivateDirectory = PrivateFile | UnixFileMode.UserExecute;
     private const string DataName = "backup.daybyday.json";
@@ -34,7 +35,7 @@ internal sealed class BackupFiles(string root, TimeProvider clock)
 
     public async Task<Guid> Save(BackupSnapshot snapshot, byte[] data, string source, CancellationToken ct)
     {
-        if (Ids().Count() >= MaxStored)
+        if (Ids().Count() >= stored)
         {
             throw new ApiErrorException("backup_limit", 409);
         }

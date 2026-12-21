@@ -47,17 +47,25 @@ public sealed class UserTests(PlanningDatabase database)
     {
         private readonly ServiceProvider services;
 
-        public Server(NpgsqlDataSource source, bool signup)
+        // The database is shared by every test, so sign-up is unlimited unless a test asks for a limit.
+        public Server(NpgsqlDataSource source, bool signup, int maxMembers = 0, int perHour = 0)
         {
             Sessions = new Sessions();
             Spy = new Spy();
+            Clock = new TestClock(new DateTimeOffset(2026, 12, 21, 15, 0, 0, TimeSpan.Zero));
+            User = new TestUser(OwnerUser.OwnerId);
             services = new ServiceCollection()
                 .AddSingleton(source)
-                .AddSingleton<TimeProvider>(
-                    new TestClock(new DateTimeOffset(2026, 12, 21, 15, 0, 0, TimeSpan.Zero))
+                .AddSingleton<TimeProvider>(Clock)
+                .AddSingleton<ICurrentUser>(User)
+                .AddSingleton(
+                    new UserOptions
+                    {
+                        SignupOpen = signup,
+                        MaxMembers = maxMembers,
+                        SignupsPerHour = perHour,
+                    }
                 )
-                .AddSingleton<ICurrentUser>(new TestUser(OwnerUser.OwnerId))
-                .AddSingleton(new UserOptions { SignupOpen = signup })
                 .AddSingleton<IUserSessions>(Sessions)
                 .AddSingleton<IUserDataEraser>(Spy)
                 .AddSingleton<IUserDataEraser, UserEraser>()
@@ -70,6 +78,8 @@ public sealed class UserTests(PlanningDatabase database)
                 .BuildServiceProvider();
         }
 
+        public TestClock Clock { get; }
+        public TestUser User { get; }
         public Sessions Sessions { get; }
         public Spy Spy { get; }
         public IUserDirectory Directory => services.GetRequiredService<IUserDirectory>();
@@ -122,6 +132,76 @@ public sealed class UserTests(PlanningDatabase database)
         // Known members still sign in after sign-up closes.
         using var closedAgain = new Server(database.Source!, signup: false);
         Assert.Equal(id, await closedAgain.Directory.SignIn(subject, email, owner: false, default));
+    }
+
+    [PlanningFact]
+    public async Task SignupStopsAtTheMemberCapAndRemovingAMemberFreesAPlace()
+    {
+        await using var db = PlanningDatabase.SecurityContext(database.Source!);
+        var members = await db.Users.CountAsync(user => user.Role == UserRoles.Member);
+        using var server = new Server(database.Source!, signup: true, maxMembers: members + 1);
+        var subject = Subject();
+        var email = Email();
+        var first = await server.Directory.SignIn(subject, email, owner: false, default);
+        var full = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            server.Directory.SignIn(Subject(), Email(), owner: false, default)
+        );
+        Assert.Equal(("signup_full", 403), (full.Message, full.Status));
+        // Nothing was recorded for the refused person, and the member who is already in is not affected.
+        Assert.Equal(members + 1, await db.Users.CountAsync(user => user.Role == UserRoles.Member));
+        Assert.Equal(first, await server.Directory.SignIn(subject, email, owner: false, default));
+
+        Assert.True(await server.Users.Remove(first, default));
+        Assert.NotEqual(first, await server.Directory.SignIn(Subject(), Email(), owner: false, default));
+    }
+
+    [PlanningFact]
+    public async Task SignupsInOneHourAreLimitedAndTheWindowSlidesOn()
+    {
+        await using var db = PlanningDatabase.SecurityContext(database.Source!);
+        using var server = new Server(database.Source!, signup: true);
+        var since = server.Clock.GetUtcNow().AddHours(-1);
+        var recent = await db.Users.CountAsync(user =>
+            user.Role == UserRoles.Member && user.CreatedUtc > since
+        );
+        using var limited = new Server(database.Source!, signup: true, perHour: recent + 1);
+        await limited.Directory.SignIn(Subject(), Email(), owner: false, default);
+        var busy = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            limited.Directory.SignIn(Subject(), Email(), owner: false, default)
+        );
+        Assert.Equal(("signup_limited", 429), (busy.Message, busy.Status));
+        limited.Clock.Advance(TimeSpan.FromMinutes(61));
+        await limited.Directory.SignIn(Subject(), Email(), owner: false, default);
+    }
+
+    [PlanningFact]
+    public async Task AMemberRemovesTheirOwnAccountAfterTypingTheirEmail()
+    {
+        using var server = new Server(database.Source!, signup: true);
+        var email = Email();
+        var id = await server.Directory.SignIn(Subject(), email, owner: false, default);
+        var other = await server.Directory.SignIn(Subject(), Email(), owner: false, default);
+
+        // Only the member's own email confirms, and the owner's account is the installation.
+        server.User.UserId = id;
+        var wrong = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            server.Users.RemoveAccount(new("someone@example.test"), default)
+        );
+        Assert.Equal(("invalid_confirmation", 422), (wrong.Message, wrong.Status));
+        Assert.Empty(server.Spy.Erased);
+        Assert.True(await server.Users.RemoveAccount(new(" " + email.ToUpperInvariant() + " "), default));
+        Assert.Contains(id, server.Sessions.Revoked);
+        Assert.Contains(id, server.Spy.Erased);
+        await using var db = PlanningDatabase.SecurityContext(database.Source!);
+        Assert.False(await db.Users.AnyAsync(user => user.Id == id));
+        Assert.True(await db.Users.AnyAsync(user => user.Id == other));
+        Assert.DoesNotContain(other, server.Spy.Erased);
+
+        server.User.UserId = OwnerUser.OwnerId;
+        var owner = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            server.Users.RemoveAccount(new("owner@example.test"), default)
+        );
+        Assert.Equal(("owner_cannot_be_changed", 409), (owner.Message, owner.Status));
     }
 
     [PlanningFact]
@@ -270,6 +350,9 @@ public sealed class UserTests(PlanningDatabase database)
     [InlineData("/api/mail/watch", "POST", true)]
     [InlineData("/api/mail/watch", "DELETE", true)]
     [InlineData("/api/mail/other", "GET", false)]
+    [InlineData("/api/account/removal", "POST", true)]
+    [InlineData("/api/account/removal", "GET", false)]
+    [InlineData("/api/account", "DELETE", false)]
     [InlineData("/api/openai", "GET", true)]
     [InlineData("/api/openai/models", "GET", true)]
     [InlineData("/api/openai/settings", "PUT", true)]

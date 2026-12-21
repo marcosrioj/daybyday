@@ -21,6 +21,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddHttpContextAccessor();
         services.AddScoped<OperationContext>();
+        services.TryAddSingleton(MemberLimits.FromEnvironment());
         services.AddScoped<TaskStore>();
         services.AddScoped<TasksService>();
         services.AddScoped<IGoogleTasksService>(provider => provider.GetRequiredService<TasksService>());

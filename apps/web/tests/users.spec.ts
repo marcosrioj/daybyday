@@ -23,13 +23,14 @@ type Person = Omit<typeof owner, "disabledUtc" | "lastSeenUtc"> & {
   disabledUtc: string | null;
 };
 
-async function people(page: Page, signupOpen = false) {
+async function people(page: Page, signupOpen = false, maxMembers = 0, signupsPerHour = 0) {
   const calls: string[] = [];
   let rows: Person[] = [owner, member];
   await page.route("**/api/users**", async (route) => {
     const { pathname, search } = new URL(route.request().url());
     const method = route.request().method();
-    if (method === "GET") return route.fulfill({ json: { items: rows, signupOpen } });
+    if (method === "GET")
+      return route.fulfill({ json: { items: rows, signupOpen, maxMembers, signupsPerHour } });
     calls.push(`${method} ${pathname}${search}`);
     if (method === "DELETE") rows = rows.filter((row) => !pathname.endsWith(row.id));
     else
@@ -70,6 +71,17 @@ test("open sign-up is stated plainly", async ({ page, context }) => {
   await expect(page.getByText("Any Google account with a verified email")).toBeVisible();
 });
 
+test("People states how many places are left and how fast accounts may be created", async ({
+  page,
+  context,
+}) => {
+  await fixtures(context);
+  await people(page, true, 25, 10);
+  await page.goto("/#/settings/users");
+  await expect(page.getByText("1 of 25 places for members are used.")).toBeVisible();
+  await expect(page.getByText("At most 10 new accounts can be created in an hour.")).toBeVisible();
+});
+
 test("a member sees their own Google, Gmail, OpenAI key, backups and preferences", async ({
   page,
   context,
@@ -98,7 +110,7 @@ test("a member sees their own Google, Gmail, OpenAI key, backups and preferences
   await expect(nav.getByRole("button", { name: "MCP access" })).toBeVisible();
   await expect(nav.getByRole("button", { name: "Preferences" })).toBeVisible();
   await expect(nav.getByRole("button", { name: "Google", exact: true })).toBeVisible();
-  for (const shown of ["Mail", "OpenAI", "Backups"])
+  for (const shown of ["Mail", "OpenAI", "Backups", "Privacy"])
     await expect(nav.getByRole("button", { name: shown, exact: true })).toBeVisible();
   await expect(nav.getByRole("button", { name: "People", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Your Google account" })).toBeVisible();
@@ -128,4 +140,61 @@ test("a member sees their own Google, Gmail, OpenAI key, backups and preferences
   await nav.getByRole("button", { name: "OpenAI", exact: true }).click();
   await expect(page.getByText("Your OpenAI API key is kept private to your account")).toBeVisible();
   await expect(page.getByRole("group", { name: "Connection" })).toHaveCount(0);
+});
+
+async function asMember(page: Page) {
+  await page.route("**/api/session", (route) =>
+    route.fulfill({
+      json: {
+        authenticated: true,
+        expiresUtc: "2099-01-01T00:00:00Z",
+        connected: true,
+        configured: true,
+        occurrencesConfigured: false,
+        occurrencesConnected: false,
+        mailConnected: false,
+        email: "member@example.invalid",
+        csrf: "unit-test",
+        role: "member",
+      },
+    }),
+  );
+}
+
+test("a member removes their own account only after typing their email", async ({
+  page,
+  context,
+}) => {
+  await fixtures(context);
+  await asMember(page);
+  const bodies: unknown[] = [];
+  await page.route("**/api/account/removal", (route) => {
+    bodies.push(route.request().postDataJSON());
+    return route.fulfill({ json: true });
+  });
+  await page.goto("/#/settings/privacy");
+  await expect(page.getByRole("heading", { name: "Privacy statement" })).toBeVisible();
+  await page.getByRole("button", { name: "Remove my account" }).click();
+  const dialog = page.getByRole("dialog");
+  const confirm = dialog.getByRole("button", { name: "Remove my account" });
+  await expect(confirm).toBeDisabled();
+  await dialog.getByLabel("Type member@example.invalid to confirm").fill("someone@example.invalid");
+  await expect(confirm).toBeDisabled();
+  await dialog
+    .getByLabel("Type member@example.invalid to confirm")
+    .fill(" Member@Example.invalid ");
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await expect.poll(() => bodies).toEqual([{ confirmation: "Member@Example.invalid" }]);
+});
+
+test("the owner reads the privacy statement and is not offered account removal", async ({
+  page,
+  context,
+}) => {
+  await fixtures(context);
+  await page.goto("/#/settings/privacy");
+  await expect(page.getByRole("heading", { name: "Privacy statement" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What the owner can see" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove my account" })).toHaveCount(0);
 });

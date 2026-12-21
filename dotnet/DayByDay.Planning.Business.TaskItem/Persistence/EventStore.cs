@@ -18,7 +18,8 @@ internal sealed partial class EventStore(
     TimeProvider clock,
     IHttpContextAccessor http,
     OperationContext ops,
-    IChangeLog? log = null
+    IChangeLog? log = null,
+    MemberLimits? limits = null
 )
 {
     private Guid UserId => user.UserId;

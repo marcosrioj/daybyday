@@ -16,6 +16,9 @@ export function UserSettings() {
   const users = useQuery({ queryKey: ["users"], queryFn: api.users });
   const items = Array.isArray(users.data?.items) ? users.data.items : [];
   const target = items.find((item) => item.id === removing);
+  const members = items.filter((item) => item.role !== "owner").length;
+  const cap = Number(users.data?.maxMembers ?? 0);
+  const hourly = Number(users.data?.signupsPerHour ?? 0);
   return (
     <section className="panel stack" aria-label="People">
       <div>
@@ -25,6 +28,14 @@ export function UserSettings() {
             ? "Any Google account with a verified email can create an account."
             : "New accounts are closed. Only the people listed here can sign in."}
         </p>
+        {users.data && (
+          <p role="status">
+            {cap > 0 ? `${members} of ${cap} places for members are used.` : `${members} members.`}{" "}
+            {hourly > 0
+              ? `At most ${hourly} new accounts can be created in an hour.`
+              : "New accounts are not limited by the hour."}
+          </p>
+        )}
       </div>
       <State pending={users.isPending} error={users.isError} retry={users.refetch}>
         <ul className="stack">
@@ -59,8 +70,10 @@ export function UserSettings() {
         </ul>
       </State>
       <ContextHint>
-        Members use Knowledge, Planning and their own activity. Google, Mail, OpenAI, backups and
-        sync stay with you.
+        Members have their own questions, planning, activity, Google connection, Gmail, OpenAI key
+        and backups. The Google client, the Pub/Sub topic, ChatGPT sign-in and the MCP key stay with
+        you. Sign-up limits are set on the host computer with DAY_MAX_MEMBERS and
+        DAY_SIGNUPS_PER_HOUR. Members can also remove themselves.
       </ContextHint>
       {error && <p role="alert">{error}</p>}
       {target && (

@@ -22,4 +22,17 @@ describe("Google sign-in", () => {
     expect(consumeGoogleResult()).toBe("failed");
     expect(replaceState).toHaveBeenCalledWith(null, "", "/");
   });
+
+  it("tells a full installation and a sign-up limit apart and ignores any other marker", () => {
+    vi.stubGlobal("history", { replaceState: vi.fn() });
+    for (const [marker, expected] of [
+      ["full", "full"],
+      ["limited", "limited"],
+      ["connected", "connected"],
+      ["<script>", "failed"],
+    ]) {
+      vi.stubGlobal("location", new URL("https://example.invalid/?google=" + marker));
+      expect(consumeGoogleResult()).toBe(expected);
+    }
+  });
 });

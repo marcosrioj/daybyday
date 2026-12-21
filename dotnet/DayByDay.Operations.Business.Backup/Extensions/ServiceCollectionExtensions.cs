@@ -16,10 +16,19 @@ public static class ServiceCollectionExtensions
         var root = Environment.GetEnvironmentVariable("DAY_BACKUP_DIR") ?? "/run/backups";
         services.TryAddSingleton<ICurrentUser, OwnerUser>();
         // Each request lists, saves and restores the archives of the user it acts for.
-        services.AddScoped(provider => new BackupFiles(
-            BackupFolders.For(root, provider.GetRequiredService<ICurrentUser>().UserId),
-            provider.GetRequiredService<TimeProvider>()
-        ));
+        services.TryAddSingleton(MemberLimits.FromEnvironment());
+        services.AddScoped(provider =>
+        {
+            var user = provider.GetRequiredService<ICurrentUser>().UserId;
+            var limit = provider.GetRequiredService<MemberLimits>().Backups;
+            return new BackupFiles(
+                BackupFolders.For(root, user),
+                provider.GetRequiredService<TimeProvider>(),
+                UserRoles.IsOwner(user) || limit is 0 or > BackupFiles.MaxStored
+                    ? BackupFiles.MaxStored
+                    : limit
+            );
+        });
         services.AddSingleton<IUserDataEraser>(new BackupEraser(root));
         services.AddScoped<BackupConfiguration>();
         services.AddScoped<BackupDatabase>();

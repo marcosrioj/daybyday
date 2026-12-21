@@ -18,7 +18,7 @@ const queries = new QueryClient({
 function App() {
   return (
     <QueryClientProvider client={queries}>
-      <SessionProvider entry={<GoogleEntry failed={googleResult === "failed"} />}>
+      <SessionProvider entry={<GoogleEntry result={googleResult} />}>
         <UndoProvider>
           <Workspace googleResult={googleResult} />
         </UndoProvider>

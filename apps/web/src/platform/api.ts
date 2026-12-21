@@ -405,6 +405,8 @@ export function client(
       ),
     removeUser: (id: string) =>
       send<boolean>("users/" + encodeURIComponent(id), undefined, "DELETE"),
+    // A member removes their own account. The confirmation is their own email.
+    removeAccount: (confirmation: string) => send<boolean>("account/removal", { confirmation }),
     issueMcpKey: (data: McpRequest) => send<string>("mcp-access", data),
     revokeMcpKey: (expectedKeyId: string) =>
       send<boolean>("mcp-access?" + new URLSearchParams({ expectedKeyId }), undefined, "DELETE"),

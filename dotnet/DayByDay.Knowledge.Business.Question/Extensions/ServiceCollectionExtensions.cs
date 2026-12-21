@@ -17,6 +17,7 @@ public static class ServiceCollectionExtensions
         services.AddKnowledgePersistence();
         services.AddHttpContextAccessor();
         services.TryAddSingleton<ICurrentUser, OwnerUser>();
+        services.TryAddSingleton(MemberLimits.FromEnvironment());
         services.AddSingleton<IUserDataEraser, KnowledgeEraser>();
         // Every request reads and writes only the signed-in user's rows. Code that never asked for a user
         // acts for the owner, as ICurrentUser decides.

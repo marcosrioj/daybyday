@@ -1,6 +1,6 @@
 # Security and privacy
 
-[Sign in as the installed owner](../frontend/README.md#sign-in-and-sign-out) on localhost or the [optional HTTPS hostname](../integrations/cloudflare-tunnel.md#enable-browser-access). Protect the Google account, computer, browser profile and Docker access. Lock the computer when leaving it unattended. Review the [threat model](daybyday-threat-model.md) before enabling integrations.
+[Sign in as the installed owner](../frontend/README.md#sign-in-and-sign-out) on localhost or the [optional HTTPS hostname](../integrations/cloudflare-tunnel.md#enable-browser-access). Protect the Google account, computer, browser profile and Docker access. Lock the computer when leaving it unattended. Review the [threat model](daybyday-threat-model.md) before enabling integrations. Members can read what the installation keeps about them in the [privacy statement](privacy.md), and the owner should read it before opening sign-up.
 
 ## Browser identity
 
