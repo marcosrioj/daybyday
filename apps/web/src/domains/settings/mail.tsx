@@ -75,7 +75,15 @@ function RecentFailures({ status, time }: { status: MailStatus; time: (value: st
   );
 }
 
-function PushForm({ status, refreshFailed }: { status: MailStatus; refreshFailed: boolean }) {
+function PushForm({
+  status,
+  refreshFailed,
+  member,
+}: {
+  status: MailStatus;
+  refreshFailed: boolean;
+  member: boolean;
+}) {
   const { api, write, busy, error } = useWrite();
   const tasks = useTasks();
   const [draft, setDraft] = useState<Settings>({
@@ -107,32 +115,34 @@ function PushForm({ status, refreshFailed }: { status: MailStatus; refreshFailed
   const lists = tasks.data?.connected ? tasks.data.lists : [];
   return (
     <form className="stack" onSubmit={save} autoComplete="off">
-      <div className="grid">
-        <Field
-          label="Pub/Sub topic"
-          description="The full topic name that Gmail publishes to, such as projects/my-project/topics/daybyday-mail."
-        >
-          <input {...text("topic")} placeholder="projects/my-project/topics/daybyday-mail" />
-        </Field>
-        <Field
-          label="Push subscription"
-          description="The full name of the push subscription that delivers to the endpoint above."
-        >
-          <input
-            {...text("subscription")}
-            placeholder="projects/my-project/subscriptions/daybyday-push"
-          />
-        </Field>
-        <Field
-          label="Push service account"
-          description="The service account selected for authentication on the push subscription."
-        >
-          <input
-            {...text("serviceAccount")}
-            placeholder="daybyday-push@my-project.iam.gserviceaccount.com"
-          />
-        </Field>
-      </div>
+      {!member && (
+        <div className="grid">
+          <Field
+            label="Pub/Sub topic"
+            description="The full topic name that Gmail publishes to, such as projects/my-project/topics/daybyday-mail."
+          >
+            <input {...text("topic")} placeholder="projects/my-project/topics/daybyday-mail" />
+          </Field>
+          <Field
+            label="Push subscription"
+            description="The full name of the push subscription that delivers to the endpoint above."
+          >
+            <input
+              {...text("subscription")}
+              placeholder="projects/my-project/subscriptions/daybyday-push"
+            />
+          </Field>
+          <Field
+            label="Push service account"
+            description="The service account selected for authentication on the push subscription."
+          >
+            <input
+              {...text("serviceAccount")}
+              placeholder="daybyday-push@my-project.iam.gserviceaccount.com"
+            />
+          </Field>
+        </div>
+      )}
       <label className="check">
         <input
           type="checkbox"
@@ -298,6 +308,7 @@ function Notifications({ status }: { status: MailStatus }) {
 export function MailSettings() {
   const { api, session } = useSession();
   const { navigate } = useRoute();
+  const member = session.role === "member";
   const status = useQuery({ queryKey: ["mail"], queryFn: ({ signal }) => api.mailStatus(signal) });
   const current = status.data;
   return (
@@ -343,10 +354,18 @@ export function MailSettings() {
           <section className="panel stack" aria-label="Incoming email">
             <h2>Incoming email</h2>
             <p>
-              Gmail notifies DayByDay through Google Cloud Pub/Sub. Create a push subscription that
-              delivers to this endpoint with authentication enabled.
+              {member
+                ? "Gmail notifies DayByDay through the Google Cloud Pub/Sub topic that the owner set up. Choose how your own mail is sorted, then start notifications."
+                : "Gmail notifies DayByDay through Google Cloud Pub/Sub. Create a push subscription that delivers to this endpoint with authentication enabled."}
             </p>
-            {current.pushEndpoint ? (
+            {member ? (
+              !current.pushConfigured && (
+                <p role="status">
+                  The owner has not set up Gmail notifications yet. Ask them to open Settings →
+                  Mail.
+                </p>
+              )
+            ) : current.pushEndpoint ? (
               <CopyRow label="push endpoint" value={current.pushEndpoint} />
             ) : (
               <p role="status">
@@ -361,6 +380,7 @@ export function MailSettings() {
             ) : (
               <PushForm
                 refreshFailed={status.isError}
+                member={member}
                 key={[
                   current.topic,
                   current.subscription,

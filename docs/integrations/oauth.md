@@ -2,7 +2,7 @@
 
 DayByDay is an OAuth 2.1 authorization server for MCP clients. An assistant that supports MCP authorization finds the server on its own, registers itself, sends you to approve it in the web app and then holds short-lived tokens that you can end at any time. The [static MCP key](mcp.md#issue-a-key) keeps working beside it unless you switch it off.
 
-OAuth is on by default. A token acts for the person who approved it: the owner, or a [member](../security/multi-user.md), who cannot grant Mail permissions. A member sees only their own connections.
+OAuth is on by default. A token acts for the person who approved it: the owner, or a [member](../security/multi-user.md). Mail permissions on a member's token reach only that member's own Gmail grant, never the owner's. A member sees only their own connections.
 
 ## Connect an assistant
 

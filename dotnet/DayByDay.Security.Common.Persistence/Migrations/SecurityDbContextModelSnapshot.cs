@@ -16,7 +16,7 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221213814_ActivityScope";
+    public override string LastMigrationId => "20261221222749_GoogleGrants";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -146,6 +146,32 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("activity_time");
 
                 b.ToTable("activity", "security");
+            });
+
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.GoogleGrantEntry", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<DateTimeOffset>("CreatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_utc");
+
+                b.Property<byte[]>("Payload")
+                    .IsRequired()
+                    .HasMaxLength(16384)
+                    .HasColumnType("bytea")
+                    .HasColumnName("payload");
+
+                b.Property<DateTimeOffset>("UpdatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_utc");
+
+                b.HasKey("UserId")
+                    .HasName("google_grants_pkey");
+
+                b.ToTable("google_grants", "security");
             });
 
         modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.OAuthAuditEntry", b =>

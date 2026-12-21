@@ -12,7 +12,10 @@ internal sealed class MailStore(string? directory)
     private const string FileName = "gmail.json";
     private const string NotificationFile = "notifications.json";
     private const UnixFileMode Private = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-    private readonly Lock gate = new();
+
+    // One lock for each folder, because a store is created for each request and the files are shared.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lock> Gates = new();
+    private readonly Lock gate = Gates.GetOrAdd(directory ?? "", _ => new Lock());
 
     private bool Available =>
         !OperatingSystem.IsWindows()

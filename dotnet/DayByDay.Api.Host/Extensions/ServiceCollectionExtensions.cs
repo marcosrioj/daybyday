@@ -58,11 +58,19 @@ public static class ServiceCollectionExtensions
     {
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<GoogleGrantStore>();
-        services.AddSingleton<IGoogleCalendarCredentials>(provider => new GoogleCalendarCredentials(
+        services.AddSingleton(provider => new GoogleCalendarCredentials(
             provider.GetRequiredService<GoogleGrantStore>(),
             provider.GetRequiredService<TimeProvider>(),
             ProviderClient()
         ));
+        services.AddSingleton(provider => new MemberCalendarCredentials(
+            provider.GetRequiredService<IGoogleGrantVault>(),
+            provider.GetRequiredService<GoogleGrantStore>(),
+            provider.GetRequiredService<TimeProvider>(),
+            ProviderClient()
+        ));
+        // A request reads Google as the user it acts for.
+        services.AddScoped<IGoogleCalendarCredentials, UserCalendarCredentials>();
         services.AddSingleton<IGoogleOccurrenceCredentials>(provider => new GoogleOccurrenceCredentials(
             provider.GetRequiredService<GoogleGrantStore>(),
             provider.GetRequiredService<TimeProvider>(),
@@ -72,11 +80,13 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<GoogleGrantStore>(),
             provider.GetRequiredService<TimeProvider>(),
             ProviderClient(),
-            provider.GetRequiredService<IUserDirectory>()
+            provider.GetRequiredService<IUserDirectory>(),
+            provider.GetRequiredService<IGoogleGrantVault>()
         ));
-        services.AddSingleton<IGoogleMailCredentials>(provider => new GoogleMailCredentials(
+        services.AddScoped<IGoogleMailCredentials, UserMailCredentials>();
+        services.AddSingleton(provider => new GoogleMailCredentials(
             provider.GetRequiredService<GoogleGrantStore>(),
-            provider.GetRequiredService<IGoogleCalendarCredentials>()
+            provider.GetRequiredService<GoogleCalendarCredentials>()
         ));
         services.AddActivityBusiness();
         services.AddBackupBusiness();

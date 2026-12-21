@@ -17,7 +17,10 @@ internal sealed class GetOpenAiStatusQueryHandler(
 {
     public Task<OpenAiStatusDto> Handle(GetOpenAiStatusQuery query, CancellationToken ct)
     {
-        var plan = chatgpt.Status();
+        // A member never sees the owner's ChatGPT sign-in, and cannot start one.
+        var plan = connections.Owner
+            ? chatgpt.Status()
+            : new ChatGptStatusDto(false, false, null, null, null, "idle", null, null);
         var key = platform.Status();
         string provider;
         try
@@ -27,7 +30,13 @@ internal sealed class GetOpenAiStatusQueryHandler(
         catch (ApiErrorException)
         {
             return Task.FromResult(
-                new OpenAiStatusDto(OpenAiProviders.ChatGpt, false, "openai_storage_unavailable", plan, key)
+                new OpenAiStatusDto(
+                    connections.Owner ? OpenAiProviders.ChatGpt : OpenAiProviders.Platform,
+                    false,
+                    "openai_storage_unavailable",
+                    plan,
+                    key
+                )
             );
         }
         var problem =

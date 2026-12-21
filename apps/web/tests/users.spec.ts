@@ -70,7 +70,10 @@ test("open sign-up is stated plainly", async ({ page, context }) => {
   await expect(page.getByText("Any Google account with a verified email")).toBeVisible();
 });
 
-test("a member sees only assistant connections and preferences", async ({ page, context }) => {
+test("a member sees their own Google, Gmail, OpenAI key, backups and preferences", async ({
+  page,
+  context,
+}) => {
   await fixtures(context);
   await page.route("**/api/session", (route) =>
     route.fulfill({
@@ -94,7 +97,35 @@ test("a member sees only assistant connections and preferences", async ({ page, 
   const nav = page.getByRole("navigation").filter({ hasText: "Preferences" });
   await expect(nav.getByRole("button", { name: "MCP access" })).toBeVisible();
   await expect(nav.getByRole("button", { name: "Preferences" })).toBeVisible();
-  for (const hidden of ["Google", "Mail", "OpenAI", "Backups", "People"])
-    await expect(nav.getByRole("button", { name: hidden, exact: true })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Connected assistants" })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Google", exact: true })).toBeVisible();
+  for (const shown of ["Mail", "OpenAI", "Backups"])
+    await expect(nav.getByRole("button", { name: shown, exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "People", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Your Google account" })).toBeVisible();
+  await expect(page.getByText("Connected as member@example.invalid")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Allow Gmail" })).toBeVisible();
+  // A member's OpenAI tab offers an API key only. Signing in with ChatGPT is the owner's.
+  await page.route("**/api/openai", (route) =>
+    route.fulfill({
+      json: {
+        provider: "platform",
+        ready: false,
+        problem: "openai_key_required",
+        chatGpt: {
+          connected: false,
+          planEnabled: false,
+          email: null,
+          model: null,
+          effort: null,
+          signIn: "idle",
+          signInError: null,
+          renewByUtc: null,
+        },
+        platform: { connected: false, keyHint: null, model: null, effort: null, savedUtc: null },
+      },
+    }),
+  );
+  await nav.getByRole("button", { name: "OpenAI", exact: true }).click();
+  await expect(page.getByText("Your OpenAI API key is kept private to your account")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Connection" })).toHaveCount(0);
 });

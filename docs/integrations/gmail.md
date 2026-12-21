@@ -24,6 +24,12 @@ DayByDay keeps no local mailbox. [Activity](#activity-and-linked-records) can re
 
 `gmail.modify` cannot delete mail permanently, and DayByDay never asks for the full `https://mail.google.com/` scope. Mail moved to Trash stays there until Gmail empties it after 30 days. Sign-ins from before this permission existed keep working for reading and sending. Renew consent under **Settings → Google** and tick the management permission to use the tools that need it. Without it, those tools fail with `gmail_modify_denied` before calling Gmail.
 
+## Members
+
+A [member](../security/multi-user.md) allows Gmail for their own Google account under **Settings → Google** (**Connect Google**, or **Allow Gmail** if they connected before). Their mailbox, sorting settings, task list, time zone, notifications and assistant permissions are separate from the owner's, and an assistant a member approves reaches only their own mailbox. While the Google Cloud app is in testing, add each member's Google address as a test user, because the Gmail scopes are restricted.
+
+The owner sets up the Pub/Sub topic, push subscription and service account once, under **Settings → Mail**. A member sees only whether notifications are set up, then chooses their own sorting and starts notifications. Gmail publishes their mailbox to the same topic. DayByDay finds the member from the mailbox address in each notice and works as that member. A member with no Gmail permission gets `gmail_disconnected`. See [Receive new email](#receive-new-email) for the owner steps.
+
 ## MCP permissions
 
 Grant each permission in **Settings → MCP access** only to clients that need it.

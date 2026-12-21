@@ -15,6 +15,15 @@ internal sealed class UserDirectory(
 {
     public bool SignupOpen => options.SignupOpen;
 
+    public async Task<bool> OwnsSubject(Guid userId, string subject, CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        return await db.Users.AnyAsync(
+            user => user.Id == userId && user.GoogleSubject == subject && user.DisabledUtc == null,
+            ct
+        );
+    }
+
     public async Task<Guid> SignIn(string subject, string email, bool owner, CancellationToken ct)
     {
         email = email.Trim().ToLowerInvariant();

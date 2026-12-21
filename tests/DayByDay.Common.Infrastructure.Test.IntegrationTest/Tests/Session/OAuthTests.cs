@@ -483,17 +483,19 @@ public sealed class OAuthTests(PlanningDatabase database)
     }
 
     [PlanningFact]
-    public async Task AMemberCannotHandMailToAnAssistant()
+    public async Task AMemberCanHandTheirOwnMailToAnAssistant()
     {
-        // The test user is a member, not the owner.
+        // The test user is a member, not the owner. Their grant, not the owner's, is what the assistant then reaches.
         using var server = new Server(database.Source!);
         var client = await Register(server);
         var location = await server.Service.Authorize(Authorize(client, McpScopes.MailRead), default);
         var id = location[(location.LastIndexOf('/') + 1)..];
-        var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            server.Service.Decide(id, new OAuthDecisionDto(true, [McpScopes.MailRead]), default)
+        var redirect = await server.Service.Decide(
+            id,
+            new OAuthDecisionDto(true, [McpScopes.MailRead]),
+            default
         );
-        Assert.Equal("invalid_scopes", error.Message);
+        Assert.Contains("code=", redirect);
     }
 
     [PlanningFact]

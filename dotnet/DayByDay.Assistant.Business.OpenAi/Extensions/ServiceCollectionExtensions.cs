@@ -4,7 +4,9 @@ using DayByDay.Assistant.Business.OpenAi.Inference;
 using DayByDay.Assistant.Business.OpenAi.Platform;
 using DayByDay.Assistant.Business.OpenAi.Service;
 using DayByDay.Assistant.Business.OpenAi.Storage;
+using DayByDay.Security.Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace DayByDay.Assistant.Business.OpenAi.Extensions;
 
@@ -13,25 +15,31 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddOpenAiBusiness(this IServiceCollection services)
     {
         var address = Environment.GetEnvironmentVariable("DAY_CHATGPT_CALLBACK_ADDRESS");
+        services.TryAddSingleton<ICurrentUser, OwnerUser>();
         services.AddSingleton(
-            new PrivateFile(Environment.GetEnvironmentVariable("DAY_OPENAI_DIR") ?? "/run/openai")
+            new OpenAiFiles(Environment.GetEnvironmentVariable("DAY_OPENAI_DIR") ?? "/run/openai")
+        );
+        services.AddSingleton<IUserDataEraser, OpenAiEraser>();
+        // Each request reads and writes the OpenAI files of the user it acts for.
+        services.AddScoped(provider =>
+            provider.GetRequiredService<OpenAiFiles>().For(provider.GetRequiredService<ICurrentUser>().UserId)
         );
         // Docker forwards the published loopback port to the container's private interface.
         services.AddSingleton(
             new ChatGptCallback(address is "0.0.0.0" ? address : "127.0.0.1", ChatGptCallback.DefaultPort)
         );
         services.AddSingleton(provider => new ChatGptAccount(
-            provider.GetRequiredService<PrivateFile>(),
+            provider.GetRequiredService<OpenAiFiles>().Owner,
             provider.GetRequiredService<TimeProvider>(),
             Provider(TimeSpan.FromSeconds(20), 256 * 1024),
             provider.GetRequiredService<ChatGptCallback>()
         ));
         services.AddSingleton(_ => new ChatGptCatalog(Provider(TimeSpan.FromSeconds(20), 2 * 1024 * 1024)));
-        services.AddSingleton<PlatformAccount>();
+        services.AddScoped<PlatformAccount>();
         services.AddSingleton(_ => new PlatformCatalog(Provider(TimeSpan.FromSeconds(20), 2 * 1024 * 1024)));
         // The handlers bound each request separately. Keep the transport limit above them.
         services.AddSingleton(_ => new OpenAiResponses(Provider(TimeSpan.FromSeconds(60), 4 * 1024 * 1024)));
-        services.AddSingleton<OpenAiConnections>();
+        services.AddScoped<OpenAiConnections>();
         services.AddScoped<IOpenAiService, OpenAiService>();
         return services.AddMediatR(config => config.RegisterServicesFromAssemblyContaining<OpenAiService>());
     }

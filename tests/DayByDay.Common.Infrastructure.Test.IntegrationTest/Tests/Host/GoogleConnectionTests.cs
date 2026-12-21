@@ -27,7 +27,7 @@ public sealed class GoogleConnectionTests : IDisposable
     private const string Scopes = GoogleCalendarGrant.Scope + " " + GoogleCalendarGrant.TasksScope;
     private const string MailScopes =
         GoogleCalendarGrant.MailSendScope + " " + GoogleCalendarGrant.MailReadScope;
-    private const string ManagedMailScopes = MailScopes + " " + GoogleCalendarGrant.MailModifyScope;
+    internal const string ManagedMailScopes = MailScopes + " " + GoogleCalendarGrant.MailModifyScope;
     private const string Local = "https://localhost:7443";
     private const string Remote = "https://web.example.test";
     private const string Today = "/#/today";
@@ -698,6 +698,8 @@ public sealed class GoogleConnectionTests : IDisposable
         public Func<Task>? BeforeResponse { get; set; }
         public int Exchanges { get; private set; }
         public int Refreshes { get; private set; }
+        public string? PersonEmail { get; set; }
+        public string? PersonSubject { get; set; }
 
         public string Record(string url, string origin, bool occurrences = false, bool login = false)
         {
@@ -773,6 +775,19 @@ public sealed class GoogleConnectionTests : IDisposable
                     Assert.Equal(Client, form["client_id"].ToString());
                     return new HttpResponseMessage(HttpStatusCode.BadRequest);
                 }
+                if (form["refresh_token"] == "fixture-refresh")
+                {
+                    Assert.Equal(Client, form["client_id"].ToString());
+                    Assert.Equal("fixture-secret", form["client_secret"].ToString());
+                    return Reply(
+                        new
+                        {
+                            access_token = "fixture-access",
+                            token_type = "Bearer",
+                            expires_in = 3600,
+                        }
+                    );
+                }
                 Assert.Equal(OccurrenceClient, form["client_id"].ToString());
                 Assert.Equal("occurrence-fixture-secret", form["client_secret"].ToString());
                 Assert.Equal("occurrence-fixture-refresh", form["refresh_token"].ToString());
@@ -839,12 +854,12 @@ public sealed class GoogleConnectionTests : IDisposable
                 {
                     "other-email" => "other@example.test",
                     "gmail-alias" => Email.Replace("daybyday.", "daybyday", StringComparison.Ordinal),
-                    _ => Email,
+                    _ => PersonEmail ?? Email,
                 },
             };
             if (Error != "missing-subject")
             {
-                claims["sub"] = Error == "subject-change" ? "other-id" : "owner-id";
+                claims["sub"] = Error == "subject-change" ? "other-id" : PersonSubject ?? "owner-id";
             }
 
             return new JsonWebTokenHandler().CreateToken(

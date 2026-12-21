@@ -57,6 +57,12 @@
       "daybyday.models.assistant": {
         "type": "Project"
       },
+      "daybyday.security.common.domain": {
+        "type": "Project",
+        "dependencies": {
+          "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )"
+        }
+      },
       "MediatR.Contracts": {
         "type": "CentralTransitive",
         "requested": "[2.0.1, )",

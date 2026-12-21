@@ -16,7 +16,8 @@ public sealed class GoogleConnection(
     GoogleGrantStore grants,
     TimeProvider clock,
     HttpClient http,
-    IUserDirectory? users = null
+    IUserDirectory? users = null,
+    IGoogleGrantVault? vault = null
 ) : IGoogleConnection, IDisposable
 {
     internal const string TokenUrl = "https://oauth2.googleapis.com/token";
@@ -65,6 +66,7 @@ public sealed class GoogleConnection(
         public GoogleGrantStore.Client? Original { get; } = original;
         public GoogleGrantStore.Client Client { get; } = client;
         public DateTimeOffset ExpiresUtc { get; } = expires;
+        public Guid? UserId { get; init; }
         public string Verifier { get; } = RandomToken();
         public string Nonce { get; } = RandomToken();
         public string State { get; } = RandomToken();
@@ -130,9 +132,25 @@ public sealed class GoogleConnection(
         string browser,
         string origin,
         GooglePurpose purpose,
-        string? returnTo
+        string? returnTo,
+        Guid? userId = null
     )
     {
+        // A member connects only their own Calendar and Tasks, with the owner's Google client.
+        var member = userId is { } who && !UserRoles.IsOwner(who);
+        if (
+            member
+            && (
+                purpose != GooglePurpose.Integration
+                || request.TaskOccurrences
+                || request.ClientId != null
+                || request.ClientSecret != null
+                || vault == null
+            )
+        )
+        {
+            throw new ApiErrorException("owner_only", 403);
+        }
         // The origin comes from the approved host listener, never from an OAuth parameter.
         if (
             !Uri.TryCreate(origin, UriKind.Absolute, out var uri)
@@ -195,7 +213,10 @@ public sealed class GoogleConnection(
                 original,
                 client,
                 clock.GetUtcNow().Add(Lifetime)
-            );
+            )
+            {
+                UserId = member ? userId : null,
+            };
             pending.Add(attempt.State, attempt);
             attempt.Expiry = clock.CreateTimer(Expire, attempt.State, Lifetime, Timeout.InfiniteTimeSpan);
         }
@@ -306,6 +327,14 @@ public sealed class GoogleConnection(
         {
             var (subject, email, grant) = await Exchange(attempt.Client, attempt, code, ct);
             var owner = string.Equals(email, attempt.Client.Owner, StringComparison.OrdinalIgnoreCase);
+            if (attempt.UserId is { } member)
+            {
+                // The Google account must be the one this member signed in with.
+                if (users == null || vault == null || !await users.OwnsSubject(member, subject, ct))
+                {
+                    throw InvalidConsent();
+                }
+            }
             lock (gate)
             {
                 ct.ThrowIfCancellationRequested();
@@ -328,10 +357,14 @@ public sealed class GoogleConnection(
                 {
                     grants.SetUp(attempt.Client, grant!, ct);
                 }
-                else
+                else if (attempt.UserId == null)
                 {
                     attempt.Store.Save(attempt.Original, attempt.Client, grant!, ct);
                 }
+            }
+            if (attempt.UserId is { } saved && attempt.Purpose == GooglePurpose.Integration)
+            {
+                await vault!.Save(saved, grant!, ct);
             }
             Guid? user = null;
             if (attempt.Purpose is GooglePurpose.Login or GooglePurpose.Setup)
@@ -437,6 +470,7 @@ public sealed class GoogleConnection(
             attempt.Nonce,
             ct,
             allowOthers: attempt.Purpose == GooglePurpose.Login && users?.SignupOpen == true
+                || attempt.UserId != null
         );
         if (attempt.Purpose == GooglePurpose.Login)
         {
@@ -469,7 +503,7 @@ public sealed class GoogleConnection(
         var grant = new GoogleCalendarGrant
         {
             ClientId = client.Id,
-            Email = client.Owner,
+            Email = attempt.UserId == null ? client.Owner : email,
             Subject = subject,
             RefreshToken = result.RefreshToken,
             Scopes =

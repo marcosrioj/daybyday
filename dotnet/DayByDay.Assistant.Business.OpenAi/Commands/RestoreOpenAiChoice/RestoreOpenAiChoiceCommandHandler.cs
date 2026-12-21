@@ -3,6 +3,7 @@ using DayByDay.Assistant.Business.OpenAi.Inference;
 using DayByDay.Assistant.Business.OpenAi.Platform;
 using DayByDay.Assistant.Business.OpenAi.Storage;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Models.Assistant.Constants;
 using MediatR;
 
 namespace DayByDay.Assistant.Business.OpenAi.Commands.RestoreOpenAiChoice;
@@ -30,8 +31,9 @@ internal sealed class RestoreOpenAiChoiceCommandHandler(
         ct.ThrowIfCancellationRequested();
 
         // A profile without a sign-in keeps the model through the next sign-in, as Begin would create it.
-        var plan = store.Read<ChatGptProfile>(ChatGptProfile.FileName);
-        if (plan == null && choice.ChatGptModel != null)
+        // Only the owner has a ChatGPT sign-in. A member's archive restores their API key choice alone.
+        var plan = connections.Owner ? store.Read<ChatGptProfile>(ChatGptProfile.FileName) : null;
+        if (connections.Owner && plan == null && choice.ChatGptModel != null)
         {
             plan = new ChatGptProfile { HostId = Guid.NewGuid() };
         }
@@ -50,7 +52,7 @@ internal sealed class RestoreOpenAiChoiceCommandHandler(
             platform.Save(key with { Model = choice.PlatformModel, Effort = choice.PlatformEffort });
         }
 
-        if (connections.Provider() != provider)
+        if (connections.Provider() != provider && (connections.Owner || provider == OpenAiProviders.Platform))
         {
             connections.Select(provider);
         }

@@ -15,7 +15,8 @@ Triage of this document:
 - **Built and verified locally, 21 December 2026 (Stage 2).** Optional two-way Google sync with a persistent queue, retries, conflict choices, description truncation flags, a restore rebuild, REST, MCP and web controls. It has only run against an in-memory Google: see [Done: Stage 2](#done-stage-2-optional-google-sync) and the live checks below.
 - **Built and verified locally, 21 December 2026 (Stage 3, OAuth half).** The OAuth server for MCP clients, with a request context, a connections page and an audit log. See [Done: Stage 3](#done-stage-3-oauth-server-for-mcp-clients).
 - **Built and verified locally, 21 December 2026 (Stage 3, multi-user phase 1).** Users, per-request user, Knowledge and activity isolation, owner-only gate, People settings. Sign-up is open by default (`DAY_SIGNUP=0` closes it). See [Done: Stage 3 multi-user phase 1](#done-stage-3-multi-user-phase-1).
-- **Not built.** Multi-user phases 2 and 3 (see [Stage 3](#stage-3-multi-user-and-oauth)).
+- **Built and verified locally, 21 December 2026 (Stage 3, multi-user phase 2).** Per-member Google grants (encrypted), sync, Gmail, OpenAI key and backups, with erasers. Only fakes were used. See [Done: Stage 3 multi-user phase 2](#done-stage-3-multi-user-phase-2).
+- **Not built.** Multi-user phase 3 (see [Stage 3](#stage-3-multi-user-and-oauth)).
 
 Completed work and decisions are listed here as they land.
 
@@ -63,6 +64,19 @@ Completed work and decisions are listed here as they land.
 - **Database.** Migration `OAuthServer` (Security) with six tables and column-level grants checked by `tests/native.sh`. Nothing is archived, so there is no backup version change.
 - **Decided with the owner.** Do OAuth first, keep the screens in Canadian English, and open multi-user sign-in to any Google account when that work starts.
 - **Proof.** `OAuthTests` (13), `OAuthHostTests` (6), the existing MCP, browser access and OpenAPI tests, the web `mcp-oauth` Playwright tests, and the OpenAPI drift check. Results are in the [verification record](../verification.md).
+
+### Done: Stage 3 multi-user phase 2
+
+21 December 2026. User guide: [People and member accounts](../security/multi-user.md). Decided with the owner: finish phase 2 in full. Everything ran against fakes and a disposable database, never a real second Google account or OpenAI key.
+
+- **Google per member.** Table `security.google_grants` (migration `GoogleGrants`, column-level grants checked by `tests/native.sh`) holds one AES-256-GCM payload for each user, with the user ID as associated data and the key in `user-grants.key` under `DAY_HOME/google`. A member connects with the owner's client and must use the account they signed in with. Tokens come from [MemberCalendarCredentials](../../dotnet/DayByDay.Api.Host/Configuration/MemberCalendarCredentials.cs), and the scoped [UserCalendarCredentials](../../dotnet/DayByDay.Api.Host/Configuration/UserCalendarCredentials.cs) and [UserMailCredentials](../../dotnet/DayByDay.Api.Host/Configuration/UserMailCredentials.cs) choose the owner's or the member's.
+- **Sync.** The worker runs the owner and then each member with a grant, each acting as that user ([ActingUser](../../dotnet/DayByDay.Security.Business.Session/Users/ActingUser.cs)) with its own failure handling.
+- **Gmail.** Mail state is a private folder for each member. Pub/Sub details stay the owner's and serve every mailbox. A push notice is verified once, mapped to a user by the mailbox address and synced in a scope that acts as that user ([MailPushSync](../../dotnet/DayByDay.Mail.Business.Message/Sync/MailPushSync.cs), [MailMailboxes](../../dotnet/DayByDay.Mail.Business.Message/Sync/MailMailboxes.cs)). A member's assistant can hold Mail permissions for their own mailbox.
+- **OpenAI.** A member keeps an API key and model choice in a private folder. ChatGPT sign-in stays the owner's (`owner_only`).
+- **Backups.** Each user has an archive folder, and members get the Backups tab.
+- **Erasers.** Mail, OpenAI, backups and the member's Google grant are removed with the member.
+- **Missing connection.** Instead of a single `PROVIDER_NOT_CONNECTED` code the existing codes stay: `google_reconnect`, `gmail_disconnected` and `openai_key_required`.
+- **Proof.** `MemberGoogleTests` (5), `UserTests`, `SyncWorkerTests`, `MailReceiveTests` (a member's push), `OpenAiConnectionTests` (a member's key), `BackupStorageTests`, `OAuthTests`, `tests/native.sh` and the web `users` Playwright tests. Results are in the [verification record](../verification.md).
 
 ### Done: Stage 3 multi-user phase 1
 
@@ -125,7 +139,7 @@ Built (see the [progress entry](#done-stage-2-optional-google-sync)). What stays
 
 ## Stage 3: multi-user and OAuth
 
-Split in two. The OAuth server for MCP clients is built (see the [progress entry](#done-stage-3-oauth-server-for-mcp-clients)). Multi-user is built in three phases, and phase 1 is done (see the [progress entry](#done-stage-3-multi-user-phase-1)). Phase 1 resolves the user from the session and from each OAuth grant, isolates Knowledge, activity and Planning, and adds the People page. The remaining phases are listed below.
+Split in two. The OAuth server for MCP clients is built (see the [progress entry](#done-stage-3-oauth-server-for-mcp-clients)). Multi-user is built in three phases, and phases 1 and 2 are done (see the [phase 1](#done-stage-3-multi-user-phase-1) and [phase 2](#done-stage-3-multi-user-phase-2) entries). Phase 1 resolves the user from the session and from each OAuth grant, isolates Knowledge, activity and Planning, and adds the People page. Phase 2 gives each member their own Google connection, sync, Gmail, OpenAI key and backups. Phase 3 is listed below.
 
 Decisions already made for the multi-user part:
 
@@ -134,8 +148,8 @@ Decisions already made for the multi-user part:
 
 Still open:
 
-- **Phase 2.** Isolate Mail (settings, notifications, the push-to-mailbox mapping) and OpenAI settings per user, store each user's Google credentials encrypted, run the sync worker per user, answer `PROVIDER_NOT_CONNECTED` when a user has none, and back up each user. Add an `IUserDataEraser` for each of these.
-- **Phase 3.** A privacy statement, abuse limits for open sign-up Rehearse a second real Google account.
+- **Phase 2 live checks.** Connect a second real Google account as a member, start Gmail notifications for a second mailbox through Pub/Sub, save a real member OpenAI key and restore a PostgreSQL dump on a second computer (members then connect Google again). Add a test that captures and restores with a second user's planning rows in the same database.
+- **Phase 3.** A privacy statement and abuse limits for open sign-up, and a decision on keeping sign-up open by default.
 - Rehearse the OAuth flow with a real MCP client: discovery from a `401`, registration, the approval page through the browser hostname, a refresh after 15 minutes, revocation and `DAY_MCP_STATIC_KEY=0`. Check which clients accept a `200` registration response, and whether they send `resource` and the exact redirect URI.
 - Decide whether the OAuth routes need per-client rate limits, because one public partition (120 requests a minute) is shared by every caller.
 

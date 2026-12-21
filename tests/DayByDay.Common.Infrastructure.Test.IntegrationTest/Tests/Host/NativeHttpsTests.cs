@@ -88,10 +88,11 @@ public sealed class NativeHttpsTests
             string browser,
             string origin,
             GooglePurpose purpose,
-            string? returnTo
+            string? returnTo,
+            Guid? userId = null
         )
         {
-            var url = Connection.Begin(client, browser, origin, purpose, returnTo);
+            var url = Connection.Begin(client, browser, origin, purpose, returnTo, userId);
             provider.Record(url, origin, login: purpose == GooglePurpose.Login);
             return url;
         }

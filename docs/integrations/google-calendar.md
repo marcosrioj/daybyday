@@ -66,6 +66,10 @@ To import a Web client from a trusted host terminal, schedule a brief outage for
 
 The [installer](../../devops/local/docker/cli.py) checks the local callback and any configured browser callback. Sign in at [localhost](https://localhost:7443/), then complete integration consent under **Settings → Google**. The terminal import leaves the owner binding intact. See [local recovery](../operations/recovery.md) for damaged credentials.
 
+## Members connect their own Google account
+
+A [member](../security/multi-user.md) opens **Settings → Google** and chooses **Connect Google**. The consent page uses the owner's web client and asks for Tasks, Calendar and the Gmail permissions described in [Gmail](gmail.md#members). The member must consent with the account they signed in with, so no one attaches another person's account. The refresh token is stored encrypted for that member (see [Google, Gmail and sync for a member](../security/multi-user.md#google-gmail-and-sync-for-a-member)). Import and two-way sync then run for them alone: the worker visits each member with a grant in turn. A member cannot change the client, run setup or use the task schedule consent. Disconnecting removes only their grant and keeps their records. A user without a grant gets `google_reconnect` from Google routes.
+
 ## Check task schedules
 
 The standard Google Tasks connection works on its own. To read scheduled occurrences and available repeat rules, configure the optional [Google Tasks MCP service](https://developers.google.com/workspace/tasks/guides/configure-mcp-server). This outbound connection is independent of the [DayByDay MCP endpoint](mcp.md). It requires no tunnel or DayByDay access key.

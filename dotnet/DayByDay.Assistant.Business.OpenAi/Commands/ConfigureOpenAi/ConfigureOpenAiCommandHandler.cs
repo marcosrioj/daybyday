@@ -38,6 +38,10 @@ internal sealed class ConfigureOpenAiCommandHandler(
     {
         var request = command.Request;
         var provider = OpenAiConnections.Checked(request.Provider);
+        if (provider == OpenAiProviders.ChatGpt)
+        {
+            connections.RequireOwner();
+        }
         if (provider == OpenAiProviders.Platform)
         {
             await Platform(request, ct);

@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.Extensions;
 using DayByDay.Mail.Business.Message.Google;
@@ -13,6 +14,8 @@ using DayByDay.Models.Assistant.Constants;
 using DayByDay.Models.Mail.Dtos.Mail;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
+using DayByDay.Security.Business.Session.Users;
+using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -249,6 +252,102 @@ public sealed class MailReceiveTests : IDisposable
         Assert.True(await service.Receive(Push(90), Token(), default));
         Assert.DoesNotContain(gmail.Calls, call => call.Contains("/history", StringComparison.Ordinal));
         Assert.Empty(await service.Notifications(default));
+    }
+
+    [Fact]
+    public async Task AMembersMailboxIsSyncedAsThatMemberAndNeverAsTheOwner()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        var member = Guid.NewGuid();
+        var memberFolder = Path.Combine(folder, "users", member.ToString("N"));
+        using var shared = new ServiceCollection()
+            .AddMessageBusiness(folder)
+            .AddScoped<ActingUser>()
+            .AddScoped<ICurrentUser>(provider => new TestUser(
+                provider.GetRequiredService<ActingUser>().Id ?? OwnerUser.OwnerId
+            ))
+            .AddScoped<IGoogleMailCredentials>(provider => new MailCredentials(
+                UserRoles.IsOwner(provider.GetRequiredService<ICurrentUser>().UserId)
+                    ? "owner@example.test"
+                    : "member@example.test"
+            ))
+            .AddSingleton(new MailEndpoint(Host))
+            .AddSingleton(new PushToken(new HttpClient(new Certificates(this)), clock))
+            .AddSingleton<TimeProvider>(clock)
+            .AddSingleton<IHttpClientFactory>(gmail)
+            .AddSingleton<IOpenAiService>(openai)
+            .AddSingleton<IGoogleTasksService>(planner)
+            .AddSingleton<ICalendarService>(planner)
+            .AddSingleton<IActivityService>(activity)
+            .BuildServiceProvider();
+        var owner = shared.CreateScope().ServiceProvider.GetRequiredService<IMailService>();
+        using var memberScope = shared.CreateScope();
+        memberScope.ServiceProvider.GetRequiredService<ActingUser>().Id = member;
+        var mine = memberScope.ServiceProvider.GetRequiredService<IMailService>();
+
+        // The owner sets up the installation's push details. A member chooses only their own triage settings.
+        Assert.True(
+            await owner.Configure(
+                new MailSettingsRequestDto(Topic, Subscription, Account, false, null, "America/Vancouver"),
+                default
+            )
+        );
+        Assert.True(
+            await mine.Configure(
+                new MailSettingsRequestDto(
+                    "projects/x/topics/y",
+                    null,
+                    null,
+                    true,
+                    "member-list",
+                    "America/Toronto"
+                ),
+                default
+            )
+        );
+        Assert.True(await mine.Watch(default));
+        var memberState = new MailStore(memberFolder).Read();
+        Assert.Null(memberState.Topic);
+        Assert.Equal(
+            ("member@example.test", true, "member-list"),
+            (memberState.WatchEmail, memberState.TriageEnabled, memberState.TaskListId)
+        );
+        var status = await mine.Status(default);
+        Assert.True(status.PushConfigured);
+        Assert.Equal(("member@example.test", true), (status.Email, status.Watching));
+        Assert.Null(status.Topic);
+        Assert.Null(status.ServiceAccount);
+        Assert.False((await owner.Status(default)).Watching);
+        Assert.Null(new MailStore(folder).Read().WatchEmail);
+
+        gmail.Messages["m1"] = GmailFake.Message(
+            "m1",
+            "billing@example.test",
+            "Invoice",
+            "Pay by Christmas Eve."
+        );
+        openai.Outputs.Enqueue(
+            """{"decision":"task","reason":"A bill is due.","title":"Pay the sample invoice","notes":"","date":"2026-12-24","start_time":null,"end_time":null,"location":null}"""
+        );
+        History("m1");
+
+        // A notification for a mailbox nobody watches is acknowledged without work.
+        Assert.True(await owner.Receive(Push(120, "stranger@example.test"), Token(), default));
+        Assert.DoesNotContain(gmail.Calls, call => call.Contains("/history", StringComparison.Ordinal));
+
+        // The member's notification is processed as the member, with their cursor, settings and notifications.
+        Assert.True(await owner.Receive(Push(120, "member@example.test"), Token(), default));
+        Assert.Single(planner.CreatedTasks);
+        Assert.Single(openai.Prompts);
+        Assert.Equal(120UL, new MailStore(memberFolder).Read().HistoryId);
+        Assert.Equal(["m1"], new MailStore(memberFolder).Read().Handled);
+        Assert.Equal("Pay the sample invoice", Assert.Single(await mine.Notifications(default)).Title);
+        Assert.Empty(await owner.Notifications(default));
+        Assert.Null(new MailStore(folder).Read().HistoryId);
+        Assert.Equal("member-list", planner.CreatedTasks[0].ListId);
     }
 
     [Fact]

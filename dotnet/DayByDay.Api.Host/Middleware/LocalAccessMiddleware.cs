@@ -151,14 +151,34 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
 
     internal static bool MemberAllows(PathString path, string method)
     {
-        if (path.StartsWithSegments("/api/planning/sync", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
         if (path.StartsWithSegments("/api/session", StringComparison.OrdinalIgnoreCase))
         {
-            // Reading the session, signing out and signing in again are fine. Google settings are the owner's.
-            return method is "GET" or "HEAD" || path.Value is "/api/session/logout" or "/api/session/login";
+            // Reading the session, signing out, signing in again and connecting or disconnecting the member's own
+            // Calendar and Tasks are fine. The Google client and its setup are the owner's.
+            return method is "GET" or "HEAD"
+                || path.Value is "/api/session/logout" or "/api/session/login" or "/api/session/google";
+        }
+        if (path.StartsWithSegments("/api/mail", StringComparison.OrdinalIgnoreCase))
+        {
+            // A member uses Gmail through their own grant and their own triage settings. The push endpoint is
+            // anonymous and never reaches this check.
+            return path.Value
+                is "/api/mail"
+                    or "/api/mail/notifications"
+                    or "/api/mail/notifications/read"
+                    or "/api/mail/messages"
+                    or "/api/mail/settings"
+                    or "/api/mail/watch";
+        }
+        if (path.StartsWithSegments("/api/backups", StringComparison.OrdinalIgnoreCase))
+        {
+            // A member's archives hold only their own data and live in their own folder.
+            return true;
+        }
+        if (path.StartsWithSegments("/api/openai", StringComparison.OrdinalIgnoreCase))
+        {
+            // A member brings their own OpenAI Platform key. Signing in with the owner's ChatGPT plan is the owner's.
+            return !path.StartsWithSegments("/api/openai/chatgpt", StringComparison.OrdinalIgnoreCase);
         }
         return path.StartsWithSegments("/api/questions", StringComparison.OrdinalIgnoreCase)
             || path.StartsWithSegments("/api/planning", StringComparison.OrdinalIgnoreCase)

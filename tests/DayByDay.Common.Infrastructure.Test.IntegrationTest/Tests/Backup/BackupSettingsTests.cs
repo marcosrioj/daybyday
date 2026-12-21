@@ -44,7 +44,7 @@ public sealed class BackupSettingsTests : IDisposable
         services = new ServiceCollection()
             .AddOpenAiBusiness()
             .AddMessageBusiness()
-            .AddSingleton(new PrivateFile(openAi))
+            .AddSingleton(new OpenAiFiles(openAi))
             .AddSingleton(new MailStore(google))
             .AddSingleton(new MailEndpoint(null))
             .AddSingleton(TimeProvider.System)

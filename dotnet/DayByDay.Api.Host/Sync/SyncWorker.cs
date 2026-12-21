@@ -3,6 +3,8 @@ using DayByDay.Operations.Business.Backup.Persistence;
 using DayByDay.Planning.Business.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Sync;
+using DayByDay.Security.Business.Session.Users;
+using DayByDay.Security.Business.Session.Users.Abstractions;
 
 namespace DayByDay.Api.Host.Sync;
 
@@ -65,15 +67,41 @@ public sealed class SyncWorker(
 
     internal async Task Once(CancellationToken ct)
     {
+        Guid[] members;
         try
         {
             using var lease = gate.EnterRequest();
+            // The owner first, then each member who connected Google. One failing account never stops the others.
+            await Run(null, ct);
             using var scope = scopes.CreateScope();
+            members = await scope.ServiceProvider.GetRequiredService<IGoogleGrantVault>().Users(ct);
+            foreach (var member in members)
+            {
+                await Run(member, ct);
+            }
+        }
+        catch (ApiErrorException error)
+        {
+            // A restore in progress or a database outage. The next tick tries again.
+            logger.LogInformation("Google sync waits ({Reason}).", error.Message);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            logger.LogWarning("Google sync failed ({Reason}).", error.GetType().Name);
+        }
+    }
+
+    private async Task Run(Guid? member, CancellationToken ct)
+    {
+        try
+        {
+            using var scope = scopes.CreateScope();
+            scope.ServiceProvider.GetRequiredService<ActingUser>().Id = member;
             await scope.ServiceProvider.GetRequiredService<IPlanningSyncService>().Run(true, ct);
         }
         catch (ApiErrorException error)
         {
-            // A restore in progress, a Google sign-in that expired or a provider outage. The next tick tries again.
+            // A Google sign-in that expired or a provider outage. The next tick tries again.
             logger.LogInformation("Google sync waits ({Reason}).", error.Message);
         }
         catch (Exception error) when (error is not OperationCanceledException)

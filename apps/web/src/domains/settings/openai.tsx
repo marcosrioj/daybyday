@@ -446,7 +446,9 @@ function PlatformPanel({ status }: { status: OpenAiStatus }) {
 }
 
 export function OpenAiSettings() {
-  const { api } = useSession();
+  const { api, session } = useSession();
+  // Signing in with ChatGPT uses the owner's plan on this computer. A member brings their own API key.
+  const member = session.role === "member";
   const status = useQuery({
     queryKey: ["openai"],
     queryFn: ({ signal }) => api.openAi(signal),
@@ -454,8 +456,8 @@ export function OpenAiSettings() {
   });
   const [shown, setShown] = useState<OpenAiProvider>();
   const current = status.data;
-  const selected = current ? asProvider(current.provider) : "chatgpt";
-  const view = shown ?? selected;
+  const selected = current ? asProvider(current.provider) : member ? "platform" : "chatgpt";
+  const view = member ? "platform" : (shown ?? selected);
   const inUse = current ? saved(current, selected) : null;
   return (
     <State pending={status.isPending} error={status.isError} retry={status.refetch}>
@@ -477,26 +479,34 @@ export function OpenAiSettings() {
               Both connections send the same request: the sender, recipients, subject and up to
               12,000 characters of the message text.
             </p>
-            <fieldset className="segmented">
-              <legend>Connection</legend>
-              <div>
-                {openAiProviders.map((id) => (
-                  <label key={id}>
-                    <input
-                      type="radio"
-                      name="openai-provider"
-                      value={id}
-                      checked={view === id}
-                      onChange={() => setShown(id)}
-                    />
-                    <span>
-                      {providerLabel(id)}
-                      {selected === id && <small>In use</small>}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+            {member && (
+              <ContextHint>
+                Your OpenAI API key is kept private to your account. Only you and this computer can
+                use it, and OpenAI bills it to you.
+              </ContextHint>
+            )}
+            {!member && (
+              <fieldset className="segmented">
+                <legend>Connection</legend>
+                <div>
+                  {openAiProviders.map((id) => (
+                    <label key={id}>
+                      <input
+                        type="radio"
+                        name="openai-provider"
+                        value={id}
+                        checked={view === id}
+                        onChange={() => setShown(id)}
+                      />
+                      <span>
+                        {providerLabel(id)}
+                        {selected === id && <small>In use</small>}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             {current.ready && inUse ? (
               <p role="status">
                 In use: {providerLabel(selected)} · {describe(inUse.model, inUse.effort)}

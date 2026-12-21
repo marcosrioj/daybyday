@@ -1,6 +1,7 @@
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.Sync;
 using DayByDay.Models.Mail.Dtos.Mail;
+using DayByDay.Security.Common.Domain;
 using MediatR;
 
 namespace DayByDay.Mail.Business.Message.Queries.GetMailStatus;
@@ -8,6 +9,8 @@ namespace DayByDay.Mail.Business.Message.Queries.GetMailStatus;
 internal sealed class GetMailStatusQueryHandler(
     IGoogleMailCredentials credentials,
     MailStore store,
+    MailInstallation installation,
+    ICurrentUser user,
     MailEndpoint endpoint,
     TimeProvider clock
 ) : IRequestHandler<GetMailStatusQuery, MailStatusDto>
@@ -16,6 +19,7 @@ internal sealed class GetMailStatusQueryHandler(
     {
         var account = credentials.Account();
         var state = store.Read();
+        var owner = UserRoles.IsOwner(user.UserId);
         var watching =
             state.WatchEmail != null
             && state.HistoryId != null
@@ -25,14 +29,11 @@ internal sealed class GetMailStatusQueryHandler(
             new MailStatusDto(
                 account != null,
                 account,
-                endpoint.Push != null
-                    && state.Topic != null
-                    && state.Subscription != null
-                    && state.ServiceAccount != null,
+                installation.PushReady(endpoint),
                 endpoint.Push,
-                state.Topic,
-                state.Subscription,
-                state.ServiceAccount,
+                owner ? state.Topic : null,
+                owner ? state.Subscription : null,
+                owner ? state.ServiceAccount : null,
                 watching,
                 state.WatchExpiresUtc,
                 state.TriageEnabled,

@@ -19,6 +19,7 @@ import { BackupSettings } from "./backups";
 import { GoogleSettings } from "./google";
 import { MailSettings } from "./mail";
 import { McpSettings } from "./mcp";
+import { MemberGoogle } from "./member-google";
 import { OpenAiSettings } from "./openai";
 import { UserSettings } from "./users";
 
@@ -31,8 +32,9 @@ const tabs = [
   ["users", "People", Users],
   ["preferences", "Preferences", SlidersHorizontal],
 ] as const;
-// A member keeps assistant connections and preferences. Everything else belongs to the owner.
-const memberTabs = new Set<string>(["mcp", "preferences"]);
+// A member keeps their own Google account, Gmail, OpenAI key, assistant connections, backups and preferences.
+// Setting up the installation and managing people belong to the owner.
+const memberTabs = new Set<string>(["google", "mail", "openai", "mcp", "backups", "preferences"]);
 export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismiss: () => void }) {
   const {
     page,
@@ -64,7 +66,8 @@ export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismis
         </button>
       ))}
     >
-      {current === "google" && <GoogleSettings feedback={feedback} dismiss={dismiss} />}
+      {current === "google" &&
+        (member ? <MemberGoogle /> : <GoogleSettings feedback={feedback} dismiss={dismiss} />)}
       {current === "mail" && <MailSettings />}
       {current === "openai" && <OpenAiSettings />}
       {current === "mcp" && <McpSettings />}

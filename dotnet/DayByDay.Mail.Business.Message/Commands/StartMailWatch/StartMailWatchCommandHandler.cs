@@ -11,12 +11,13 @@ internal sealed class StartMailWatchCommandHandler(
     GoogleMail gmail,
     IGoogleMailCredentials credentials,
     MailStore store,
+    MailInstallation installation,
     MailEndpoint endpoint
 ) : IRequestHandler<StartMailWatchCommand, bool>
 {
     public async Task<bool> Handle(StartMailWatchCommand command, CancellationToken ct)
     {
-        var settings = store.Read();
+        var settings = installation.Read();
         if (
             endpoint.Push == null
             || settings.Topic == null

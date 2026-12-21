@@ -32,8 +32,15 @@ public static class ServiceCollectionExtensions
             return db;
         });
         services.TryAddSingleton<IUserDirectory, UserDirectory>();
+        services.AddSingleton<IGoogleGrantVault>(provider => new GoogleGrantVault(
+            new Lazy<IDbContextFactory<SecurityDbContext>>(
+                provider.GetRequiredService<IDbContextFactory<SecurityDbContext>>
+            ),
+            provider.GetRequiredService<TimeProvider>()
+        ));
         services.AddScoped<IUserService, UserService>();
         // A request acts for the signed-in user. This replaces the owner-only default of the planning feature.
+        services.AddScoped<ActingUser>();
         services.Replace(ServiceDescriptor.Scoped<ICurrentUser, RequestUser>());
         services.TryAddSingleton<TimeProvider>(TimeProvider.System);
         return services

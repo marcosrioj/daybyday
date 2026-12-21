@@ -2,6 +2,7 @@ using DayByDay.Api.Host.Middleware;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Operations.Business.Backup.Archive;
 using DayByDay.Operations.Business.Backup.Persistence;
+using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Http;
 using Xunit;
 
@@ -63,6 +64,70 @@ public sealed class BackupStorageTests
                 503,
                 (await Assert.ThrowsAsync<ApiErrorException>(() => files.Download(id, default))).Status
             );
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EachMemberKeepsTheirOwnArchivesApartFromTheOwnersAndEachOther()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            File.SetUnixFileMode(
+                folder.FullName,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+            );
+            var member = Guid.NewGuid();
+            var other = Guid.NewGuid();
+            var snapshot = Empty();
+            var bytes = BackupArchive.Encode(snapshot);
+            var owners = new BackupFiles(
+                BackupFolders.For(folder.FullName, OwnerUser.OwnerId),
+                TimeProvider.System
+            );
+            var mine = new BackupFiles(BackupFolders.For(folder.FullName, member), TimeProvider.System);
+            var theirs = new BackupFiles(BackupFolders.For(folder.FullName, other), TimeProvider.System);
+            Assert.Equal(folder.FullName, BackupFolders.For(folder.FullName, OwnerUser.OwnerId));
+
+            // A fresh member has an empty list, not an error, and the folder is private.
+            Assert.Empty(mine.List(0, 20).Items);
+            Assert.Equal(
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
+                File.GetUnixFileMode(Path.Combine(folder.FullName, "users", member.ToString("N")))
+            );
+            var id = await mine.Save(snapshot, bytes, "manual", default);
+            Assert.Equal(id, Assert.Single(mine.List(0, 20).Items).Id);
+            Assert.Empty(owners.List(0, 20).Items);
+            Assert.Empty(theirs.List(0, 20).Items);
+
+            // Another user cannot download or load an archive by its ID.
+            Assert.Equal(
+                404,
+                (await Assert.ThrowsAsync<ApiErrorException>(() => owners.Download(id, default))).Status
+            );
+            Assert.Equal(
+                404,
+                (await Assert.ThrowsAsync<ApiErrorException>(() => theirs.Load(id, default))).Status
+            );
+            var ownerId = await owners.Save(snapshot, bytes, "manual", default);
+            Assert.Equal(ownerId, Assert.Single(owners.List(0, 20).Items).Id);
+            Assert.Equal(
+                404,
+                (await Assert.ThrowsAsync<ApiErrorException>(() => mine.Download(ownerId, default))).Status
+            );
+
+            // Removing a member removes their archives only.
+            await new BackupEraser(folder.FullName).Erase(member, default);
+            Assert.False(Directory.Exists(Path.Combine(folder.FullName, "users", member.ToString("N"))));
+            Assert.Single(owners.List(0, 20).Items);
         }
         finally
         {

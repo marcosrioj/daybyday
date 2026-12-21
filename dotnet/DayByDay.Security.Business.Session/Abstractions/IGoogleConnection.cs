@@ -10,7 +10,8 @@ public interface IGoogleConnection
         string browser,
         string origin,
         GooglePurpose purpose,
-        string? returnTo
+        string? returnTo,
+        Guid? userId = null
     );
     Task<string> Complete(string browser, string origin, string state, string code, CancellationToken ct);
     Task<GoogleCompletion> CompleteSignIn(

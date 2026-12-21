@@ -30,6 +30,10 @@ The model list shows text models of the key's project that accept a strict JSON 
 
 Settings shows only the last four characters of the key and the date it was saved. The key never returns to the browser or appears in logs. **Replace key** checks and saves a new key and keeps the chosen model. **Remove key** deletes the local copy and keeps the model. If the Platform is in use, sorting stops with `openai_key_required` until you add a key or use the ChatGPT plan. Revoke the key on the Platform as well when you no longer need it.
 
+## Members
+
+A [member](../security/multi-user.md) uses the OpenAI Platform with their own API key. Their key and model choice are private to them and billed to their OpenAI account. Signing in with the ChatGPT plan stays the owner's, because it uses the owner's plan through a loopback callback on this computer: a member's attempt to connect, disconnect or pick it answers `owner_only` (403), and their status never shows the owner's sign-in. With no key a member gets `openai_key_required`. Removing a member deletes their saved key and model, and does not revoke the key at OpenAI.
+
 ## Requests and failures
 
 DayByDay reads at most 2 MiB of events and accepts only `response.completed` with a single JSON object. A response that is lost, partial or slower than 45 seconds is never retried, because it may already count against the plan or credit. Large models at high reasoning levels can reach the time limit. Sorting email needs neither, so a small model at a low level is faster and cheaper.

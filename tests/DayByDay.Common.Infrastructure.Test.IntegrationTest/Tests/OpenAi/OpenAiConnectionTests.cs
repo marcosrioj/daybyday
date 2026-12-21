@@ -13,8 +13,10 @@ using DayByDay.Assistant.Business.OpenAi.Platform;
 using DayByDay.Assistant.Business.OpenAi.Storage;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Models.Assistant.Constants;
 using DayByDay.Models.Assistant.Dtos.OpenAi;
+using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -207,6 +209,82 @@ public sealed class OpenAiConnectionTests : IDisposable
         );
         Assert.False((await service.Status(default)).ChatGpt.Connected);
         Assert.DoesNotContain("refresh-2", Profile);
+    }
+
+    [Fact]
+    public async Task AMembersKeyAndChoiceStayTheirOwnAndNeverReachTheOwnersPlan()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        // The owner is signed in with ChatGPT.
+        await SignIn();
+        Assert.True(await service.Configure(new(OpenAiProviders.ChatGpt, "sample-mini", "low"), default));
+        var member = Guid.NewGuid();
+        using var memberServices = new ServiceCollection()
+            .AddOpenAiBusiness()
+            .AddSingleton<TimeProvider>(clock)
+            .AddSingleton(new OpenAiFiles(folder))
+            .AddSingleton<ICurrentUser>(new TestUser(member))
+            .AddSingleton(_ => new PlatformCatalog(new HttpClient(provider, false)))
+            .AddSingleton(_ => new OpenAiResponses(new HttpClient(provider, false)))
+            .BuildServiceProvider();
+        var theirs = memberServices.CreateScope().ServiceProvider.GetRequiredService<IOpenAiService>();
+
+        // The member sees none of the owner's sign-in and starts on the API key connection.
+        var fresh = await theirs.Status(default);
+        Assert.Equal(("platform", false), (fresh.Provider, fresh.Ready));
+        Assert.Equal((false, null), (fresh.ChatGpt.Connected, fresh.ChatGpt.Email));
+        // ChatGPT is the owner's: the member cannot sign in, disconnect, pick it or list its models.
+        foreach (
+            var attempt in new Func<Task>[]
+            {
+                () => theirs.BeginChatGpt(default),
+                () => theirs.DisconnectChatGpt(default),
+                () => theirs.Configure(new(OpenAiProviders.ChatGpt, "sample-mini", "low"), default),
+                () => theirs.Models(OpenAiProviders.ChatGpt, default),
+            }
+        )
+        {
+            var denied = await Assert.ThrowsAsync<ApiErrorException>(attempt);
+            Assert.Equal(("owner_only", 403), (denied.Message, denied.Status));
+        }
+        Assert.True((await service.Status(default)).ChatGpt.Connected);
+
+        // Their own key and model are kept in a private folder of their own, apart from the owner's files.
+        Assert.True(await theirs.SavePlatformKey(new(Key), default));
+        Assert.True(await theirs.Configure(new(OpenAiProviders.Platform, "gpt-9-sample", "low"), default));
+        var mine = await theirs.Status(default);
+        Assert.Equal(("platform", true, (string?)null), (mine.Provider, mine.Ready, mine.Problem));
+        var memberFile = Path.Combine(folder, "users", member.ToString("N"), "platform.json");
+        Assert.True(File.Exists(memberFile));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(memberFile));
+        Assert.False(File.Exists(Path.Combine(folder, "platform.json")));
+        Assert.False((await service.Status(default)).Platform.Connected);
+        Assert.Equal("""{"ok":true}""", await theirs.Respond(Prompt, default));
+        Assert.Equal("Bearer " + Key, provider.LastAuthorization);
+
+        // A backup choice taken by the member holds only their key settings, and restoring it never touches the owner.
+        var choice = await theirs.CaptureChoice(default);
+        Assert.Equal((null, null), (choice.ChatGptModel, choice.ChatGptEffort));
+        Assert.True(
+            await theirs.RestoreChoice(
+                new OpenAiChoiceDto(OpenAiProviders.ChatGpt, "other-plan", "low", "gpt-9-sample", "low"),
+                default
+            )
+        );
+        Assert.Equal(
+            ("sample-mini", "low"),
+            ((await service.Status(default)).ChatGpt.Model, (await service.Status(default)).ChatGpt.Effort)
+        );
+        Assert.Equal("platform", (await theirs.Status(default)).Provider);
+
+        // Removing the member removes their key and choice and nothing of the owner's.
+        await new OpenAiEraser(new OpenAiFiles(folder)).Erase(member, default);
+        Assert.False(File.Exists(memberFile));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(memberFile)));
+        Assert.True((await service.Status(default)).ChatGpt.Connected);
     }
 
     [Fact]

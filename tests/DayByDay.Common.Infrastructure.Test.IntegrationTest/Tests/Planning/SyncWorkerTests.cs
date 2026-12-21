@@ -4,6 +4,9 @@ using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Operations.Business.Backup.Persistence;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Sync;
+using DayByDay.Security.Business.Session.Users;
+using DayByDay.Security.Business.Session.Users.Abstractions;
+using DayByDay.Security.Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -15,6 +18,7 @@ public sealed class SyncWorkerTests
     private sealed class Service : IPlanningSyncService
     {
         public List<bool> Runs { get; } = [];
+        public List<Guid?> Acting { get; } = [];
         public ApiErrorException? Failure { get; set; }
 
         public Task<SyncRunDto?> Run(bool onlyIfDue, CancellationToken ct)
@@ -37,11 +41,34 @@ public sealed class SyncWorkerTests
             throw new NotSupportedException();
     }
 
-    private static (SyncWorker Worker, Service Service, BackupGate Gate) Make(bool enabled = true)
+    private sealed class Vault(params Guid[] users) : IGoogleGrantVault
+    {
+        public GoogleCalendarGrant? Peek(Guid userId) => null;
+
+        public Task<GoogleCalendarGrant?> Get(Guid userId, CancellationToken ct) =>
+            Task.FromResult<GoogleCalendarGrant?>(null);
+
+        public Task Save(Guid userId, GoogleCalendarGrant grant, CancellationToken ct) => Task.CompletedTask;
+
+        public Task<bool> Remove(Guid userId, CancellationToken ct) => Task.FromResult(false);
+
+        public Task<Guid[]> Users(CancellationToken ct) => Task.FromResult(users);
+    }
+
+    private static (SyncWorker Worker, Service Service, BackupGate Gate) Make(
+        bool enabled = true,
+        params Guid[] members
+    )
     {
         var service = new Service();
         var provider = new ServiceCollection()
-            .AddSingleton<IPlanningSyncService>(service)
+            .AddScoped<ActingUser>()
+            .AddSingleton<IGoogleGrantVault>(new Vault(members))
+            .AddScoped<IPlanningSyncService>(scope =>
+            {
+                service.Acting.Add(scope.GetRequiredService<ActingUser>().Id);
+                return service;
+            })
             .BuildServiceProvider();
         var gate = new BackupGate();
         return (
@@ -71,6 +98,23 @@ public sealed class SyncWorkerTests
 
         await worker.Once(default);
         Assert.Equal([true, true], service.Runs);
+    }
+
+    [Fact]
+    public async Task EachMemberWithGoogleIsSyncedAsThemselvesAndOneFailureDoesNotStopTheRest()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var (worker, service, _) = Make(true, first, second);
+        await worker.Once(default);
+        // The owner runs with no acting user, then each member runs as that member.
+        Assert.Equal([null, first, second], service.Acting);
+
+        service.Failure = new ApiErrorException("google_reconnect", 503);
+        service.Acting.Clear();
+        await worker.Once(default);
+        // A failing owner grant is logged and the members still run.
+        Assert.Equal([null, first, second], service.Acting);
     }
 
     [Fact]

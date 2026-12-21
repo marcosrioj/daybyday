@@ -20,6 +20,7 @@ internal sealed class UserEraser(IDbContextFactory<SecurityDbContext> factory) :
         await db.OAuthTokens.Where(row => grants.Contains(row.GrantId)).ExecuteDeleteAsync(ct);
         await db.OAuthCodes.Where(row => grants.Contains(row.GrantId)).ExecuteDeleteAsync(ct);
         await db.OAuthGrants.Where(grant => grant.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.GoogleGrants.Where(row => row.UserId == userId).ExecuteDeleteAsync(ct);
         await transaction.CommitAsync(ct);
     }
 }

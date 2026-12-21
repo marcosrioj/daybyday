@@ -27,6 +27,7 @@ GRANT SELECT, INSERT, DELETE ON security.oauth_requests, security.oauth_audit TO
 GRANT SELECT, INSERT, DELETE, UPDATE (last_used_utc, revoked_utc) ON security.oauth_grants TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (used_utc) ON security.oauth_codes, security.oauth_tokens TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (google_subject, email, last_seen_utc, disabled_utc) ON security.users TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (payload, updated_utc) ON security.google_grants TO dayapp;
 -- Tasks, events and their lists live in the planning schema. IDs, owners and creation times never change.
 GRANT SELECT, INSERT, DELETE, UPDATE (title, position, version, updated_utc, deleted_utc, google_id,
     google_etag, sync_state, last_synced_utc) ON planning.task_lists TO dayapp;
