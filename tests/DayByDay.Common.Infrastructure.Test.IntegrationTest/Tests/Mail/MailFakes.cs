@@ -186,6 +186,30 @@ internal sealed class PlannerFake : IGoogleTasksService, ICalendarService
         return EventFailure is { } failure ? throw failure : Task.FromResult(CreationId ?? request.Id);
     }
 
+    public Task<GoogleTaskQueryPageDto> Search(GoogleTaskQueryDto filter, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    public Task<GoogleTaskDto> Find(string id, CancellationToken ct) => throw new NotSupportedException();
+
+    public Task<GoogleTaskChangePageDto> Changes(DateTimeOffset sinceUtc, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    public Task<GoogleTaskBatchResultDto[]> CreateBatch(
+        GoogleTaskBatchCreateItemDto[] items,
+        CancellationToken ct
+    ) => throw new NotSupportedException();
+
+    public Task<GoogleTaskBatchResultDto[]> UpdateBatch(
+        GoogleTaskBatchUpdateItemDto[] items,
+        CancellationToken ct
+    ) => throw new NotSupportedException();
+
+    public Task<CalendarQueryPageDto> Search(CalendarQueryDto filter, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    Task<CalendarChangePageDto> ICalendarService.Changes(DateTimeOffset sinceUtc, CancellationToken ct) =>
+        throw new NotSupportedException();
+
     // Mail actions read the linked task or event for its title before changing anything at Gmail.
     public Task<GoogleTaskDto> Get(string id, string listId, CancellationToken ct) =>
         Task.FromResult(

@@ -1,6 +1,11 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Protocol;
 
 namespace DayByDay.Api.Mcp;
@@ -10,13 +15,30 @@ internal sealed class McpInvocation(string action, string target, string detail)
     public const string DetailHint =
         "In 1–2,000 characters explain the request and changes. If using a saved answer, cite the question ID and version and why it applies. Omit private text, credentials and raw responses.";
 
+    public const string KeyHint =
+        "Optional idempotencyKey of 1–128 visible characters, such as a UUID. Repeat the same key with the same request "
+        + "within 24 hours to receive the original result and no second record. The same key with a different request "
+        + "fails with IDEMPOTENCY_KEY_REUSED. Reuse the key after a timeout or a lost reply. Use a new key for a new request.";
+
     public string Action { get; } = action;
+
+    // Set for a create that carries an idempotencyKey. Hash is the digest of the request without detail and key.
+    public string? Key { get; init; }
+    public string? Hash { get; init; }
+    public string[] Scopes { get; init; } = [];
     public Guid Id { get; private set; }
     public string Target { get; private set; } = target;
     public string Outcome { get; set; } = "Completed.";
 
     public static McpInvocation Current(HttpContext http) =>
         http.Items[typeof(McpInvocation)] as McpInvocation ?? throw ApiErrorException.Denied;
+
+    public BatchOutcome<T> Batched<T>(T[] results, Func<T, bool> ok)
+    {
+        var succeeded = results.Count(ok);
+        Outcome = $"Batch of {results.Length}: {succeeded} succeeded, {results.Length - succeeded} failed.";
+        return new(succeeded, results.Length - succeeded, results);
+    }
 
     public string CreatedTask(string id)
     {
@@ -68,6 +90,9 @@ internal sealed class McpInvocation(string action, string target, string detail)
             Target = "";
         }
         Id = await service.Start(Action, Target, detail, ct);
+        var store =
+            Key == null ? null : request.HttpContext.RequestServices.GetService<McpIdempotencyStore>();
+        var reserved = false;
         var status = "failed";
         var outcome = "Tool failed. Check the current state before retrying.";
         CallToolResult response;
@@ -75,13 +100,50 @@ internal sealed class McpInvocation(string action, string target, string detail)
         {
             RequireScope(request);
             ct.ThrowIfCancellationRequested();
-            response = await dispatch();
-            if (response.IsError != true)
+            var decision =
+                Key == null
+                    ? null
+                    : (store ?? throw new ApiErrorException("idempotency_unavailable", 503)).Begin(
+                        Key,
+                        Action,
+                        Hash!
+                    );
+            reserved = decision != null;
+            if (decision is { Replay: true })
+            {
+                response = Stored.Read(decision.Result!);
+                response.Meta = new() { ["idempotentReplay"] = true };
+                status = "succeeded";
+                outcome = "Returned the result stored for this idempotencyKey. Nothing was created again.";
+            }
+            else
+            {
+                response = await dispatch();
+                if (response.IsError == true)
+                {
+                    // A tool error produced by the SDK, such as a malformed argument, wrote nothing.
+                    response = AsStructured(response);
+                    if (reserved)
+                    {
+                        store!.Abandon(Key!);
+                    }
+                }
+                else if (reserved)
+                {
+                    store!.Complete(Key!, Stored.Write(response));
+                }
+            }
+            if (response.IsError == true)
+            {
+                // Handled above. Keep the failed status and the error text as the outcome.
+                outcome = (response.Content.FirstOrDefault() as TextContentBlock)?.Text ?? outcome;
+            }
+            else if (status != "succeeded")
             {
                 status = "succeeded";
                 outcome = Outcome;
             }
-            else if (ct.IsCancellationRequested)
+            if (response.IsError == true && ct.IsCancellationRequested)
             {
                 status = "cancelled";
                 outcome = "Call cancelled. Verify the current state.";
@@ -96,52 +158,19 @@ internal sealed class McpInvocation(string action, string target, string detail)
         catch (Exception error)
         {
             // Return the log reference even when a service throws. Keep exception text private.
-            outcome = error switch
+            var body = ApiErrorCatalog.Describe(
+                error,
+                Action.StartsWith("question", StringComparison.Ordinal)
+                    ? ApiErrorCatalog.VersionConflict
+                    : ApiErrorCatalog.EtagConflict
+            );
+            outcome = body.Message;
+            response = Failure(body);
+            // A rejected request changed nothing, so its key can be used again. Any other end is uncertain.
+            if (reserved && error is ApiErrorException { Status: >= 400 and < 500 and not 429 })
             {
-                ApiErrorException { Message: "google_tasks_disconnected" } => "Google Tasks disconnected.",
-                ApiErrorException { Message: "interaction_not_found" } => "Interaction not found.",
-                ApiErrorException { Message: "gmail_disconnected" } =>
-                    "Gmail is not connected. The owner must allow Gmail in Settings.",
-                ApiErrorException { Message: "gmail_send_unconfirmed" } =>
-                    "Gmail did not confirm the message. Check Sent mail before trying again.",
-                ApiErrorException { Message: "invalid_mail_attachment" } =>
-                    "An attachment was rejected. Give each file a name without quotes or slashes and exactly one of "
-                        + "text or standard base64 content, with at most 10 files.",
-                ApiErrorException { Message: "blocked_mail_attachment" } =>
-                    "Gmail blocks this file type. Send the content in another format.",
-                ApiErrorException { Message: "mail_attachments_too_large" } =>
-                    "The attachments exceed 10 files or 10 MiB in total. Send fewer or smaller files, "
-                        + "or forward without the original attachments.",
-                ApiErrorException { Message: "gmail_modify_denied" } =>
-                    "Gmail management is not allowed. The owner must sign in again under Settings → Google "
-                        + "and allow DayByDay to manage drafts, labels and mail.",
-                ApiErrorException { Message: "invalid_mail" } =>
-                    "The email request was rejected. Check the IDs, addresses, subject, text and changes requested.",
-                ApiErrorException { Message: "invalid_mail_label" } =>
-                    "The label was rejected. Use a user label ID such as Label_1, a name without leading or "
-                        + "trailing spaces or slashes, Gmail's visibility values and #rrggbb colours from its palette.",
-                ApiErrorException { Message: "mail_label_exists" } =>
-                    "A Gmail label with this name already exists. Use mail_labels_list to find it.",
-                ApiErrorException { Message: "invalid_page" } =>
-                    "Use a limit from 1 to 50 and a pageToken from Gmail.",
-                ApiErrorException { Message: "gmail_missing" } =>
-                    "Gmail could not find this message, conversation, draft, label or attachment.",
-                ApiErrorException { Message: "gmail_denied" } =>
-                    "Gmail refused the request. Check that the action is allowed for this item.",
-                ApiErrorException { Message: "gmail_busy" } => "Gmail is busy. Wait before trying again.",
-                ApiErrorException { Message: "gmail_unavailable" } =>
-                    "Gmail did not answer. Check the current state in Gmail before trying again.",
-                ApiErrorException { Status: 409 } => "The record changed. Refresh before retrying.",
-                ApiErrorException { Status: 404 } => "Record not found.",
-                ApiErrorException { Status: 422 } =>
-                    "The request was rejected. Check the tool arguments and permissions.",
-                _ => outcome,
-            };
-            response = new CallToolResult
-            {
-                IsError = true,
-                Content = [new TextContentBlock { Text = outcome }],
-            };
+                store!.Abandon(Key!);
+            }
         }
         finally
         {
@@ -162,6 +191,35 @@ internal sealed class McpInvocation(string action, string target, string detail)
         ];
         return response;
     }
+
+    private static readonly JsonSerializerOptions ErrorJson = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    // The first block keeps the readable message. The second carries {code, message, details?} for the agent.
+    private static CallToolResult Failure(ApiErrorBody body) =>
+        new()
+        {
+            IsError = true,
+            Content =
+            [
+                new TextContentBlock { Text = body.Message },
+                new TextContentBlock { Text = JsonSerializer.Serialize(body, ErrorJson) },
+            ],
+        };
+
+    // A failure raised before the tool ran has a message only. Give it a code as well.
+    private static CallToolResult AsStructured(CallToolResult response) =>
+        response.Content.Count >= 2 && response.Content[1] is TextContentBlock { Text: ['{', ..] }
+            ? response
+            : Failure(
+                new(
+                    ApiErrorCatalog.ValidationError,
+                    (response.Content.FirstOrDefault() as TextContentBlock)?.Text
+                        ?? ApiErrorCatalog.DefaultMessage
+                )
+            );
 
     private void RequireScope(HttpRequest request)
     {

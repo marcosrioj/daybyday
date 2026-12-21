@@ -26,7 +26,16 @@ internal sealed class GoogleTasks(
 
     private sealed record Page<T>(T[]? Items, string? NextPageToken);
 
-    private sealed record Receipt(string Id);
+    private sealed record Receipt(string Id, string? Etag = null);
+
+    private sealed record ChangeEntry(
+        string Id,
+        string? Title,
+        string? Status,
+        bool Deleted,
+        DateTimeOffset? Updated,
+        DateTimeOffset? Completed
+    );
 
     private sealed record DayReceipt(string Id, string Status, DateTimeOffset? Due);
 
@@ -236,6 +245,94 @@ internal sealed class GoogleTasks(
         return item.ToTask(listId);
     }
 
+    // Google filters by update time on its side, so only changed tasks (including deleted ones) travel.
+    public async Task<GoogleTaskChangePageDto> Changes(DateTimeOffset since, CancellationToken ct)
+    {
+        var token = await credentials.GetAccessToken(ct);
+        if (token == null)
+        {
+            return new(false, []);
+        }
+        var changes = new List<GoogleTaskChangeDto>();
+        var count = 0;
+        const string lists = Root + "/users/@me/lists?maxResults=1000&fields=nextPageToken,items(id,title)";
+        var min = since.UtcDateTime.ToString(
+            "yyyy-MM-dd'T'HH:mm:ss.fff'Z'",
+            System.Globalization.CultureInfo.InvariantCulture
+        );
+        await foreach (var list in Items<GoogleTaskListDto>(lists, token, ct))
+        {
+            if (++count > MaxLists)
+            {
+                throw Limit();
+            }
+            if (!ValidId(list.Id))
+            {
+                throw Unavailable();
+            }
+            var url =
+                Collection(list.Id)
+                + "?maxResults=100&showCompleted=true&showHidden=true&showAssigned=true&showDeleted=true"
+                + $"&updatedMin={Uri.EscapeDataString(min)}"
+                + "&fields=nextPageToken,items(id,title,status,deleted,updated,completed)";
+            await foreach (var item in Items<ChangeEntry>(url, token, ct))
+            {
+                if (!ValidId(item.Id) || item.Updated is not { } updated)
+                {
+                    throw Unavailable();
+                }
+                if (changes.Count >= MaxTasks)
+                {
+                    throw Limit();
+                }
+                changes.Add(
+                    new(
+                        item.Id,
+                        list.Id,
+                        item.Title ?? "",
+                        item.Status == "completed",
+                        item.Deleted,
+                        updated.ToUniversalTime(),
+                        item.Completed?.ToUniversalTime()
+                    )
+                );
+            }
+        }
+        return new(true, changes.ToArray());
+    }
+
+    // The Tasks API reads a task only inside its list, so ask each list until one has the ID.
+    public async Task<GoogleTaskDto> Find(string id, CancellationToken ct)
+    {
+        if (!ValidId(id))
+        {
+            throw Invalid();
+        }
+        var token = await RequireToken(ct);
+        var lists = new List<GoogleTaskListDto>();
+        const string url = Root + "/users/@me/lists?maxResults=1000&fields=nextPageToken,items(id,title)";
+        await foreach (var list in Items<GoogleTaskListDto>(url, token, ct))
+        {
+            if (lists.Count >= MaxLists || !ValidId(list.Id))
+            {
+                throw lists.Count >= MaxLists ? Limit() : Unavailable();
+            }
+            lists.Add(list);
+        }
+        foreach (var list in lists)
+        {
+            try
+            {
+                return await Get(id, list.Id, ct);
+            }
+            catch (ApiErrorException error) when (error.Message == "google_task_missing")
+            {
+                // Try the next list.
+            }
+        }
+        throw new ApiErrorException("google_task_missing", 404);
+    }
+
     private async IAsyncEnumerable<T> Items<T>(
         string initial,
         string token,
@@ -296,7 +393,19 @@ internal sealed class GoogleTasks(
         return receipt.Id;
     }
 
-    public async Task<string> Update(string id, GoogleTaskUpdateRequestDto draft, CancellationToken ct)
+    public async Task<string> Update(string id, GoogleTaskUpdateRequestDto draft, CancellationToken ct) =>
+        (await Edit(id, draft, false, ct)).Id;
+
+    // The same edit, answering with the etag Google assigned so a batch can chain later edits.
+    public async Task<string> UpdateEtag(string id, GoogleTaskUpdateRequestDto draft, CancellationToken ct) =>
+        (await Edit(id, draft, true, ct)).Etag ?? throw Unavailable();
+
+    private async Task<Receipt> Edit(
+        string id,
+        GoogleTaskUpdateRequestDto draft,
+        bool etag,
+        CancellationToken ct
+    )
     {
         var resource = Resource(draft.ListId, id);
         var body = GoogleTaskBody.Update(draft);
@@ -310,7 +419,8 @@ internal sealed class GoogleTasks(
             tag,
             token,
             body.WithDueDate(draft.DueDate, current.DueDate),
-            ct
+            ct,
+            withEtag: etag
         );
         if (log != null)
         {
@@ -347,7 +457,7 @@ internal sealed class GoogleTasks(
         }
         var body = JsonContent.Create(new { status = draft.Completed ? "completed" : "needsAction" });
         ct.ThrowIfCancellationRequested();
-        var saved = await Patch(resource, id, tag, token, body, ct, completeDay);
+        var saved = (await Patch(resource, id, tag, token, body, ct, completeDay)).Id;
         if (log != null)
         {
             await log.Record(
@@ -359,17 +469,21 @@ internal sealed class GoogleTasks(
         return saved;
     }
 
-    private async Task<string> Patch(
+    private async Task<Receipt> Patch(
         string resource,
         string id,
         EntityTagHeaderValue tag,
         string token,
         JsonContent body,
         CancellationToken ct,
-        GoogleTaskDto? day = null
+        GoogleTaskDto? day = null,
+        bool withEtag = false
     )
     {
-        var fields = day == null ? "id" : "id,status,due";
+        var fields =
+            day != null ? "id,status,due"
+            : withEtag ? "id,etag"
+            : "id";
         using var request = new HttpRequestMessage(HttpMethod.Patch, resource + "?fields=" + fields)
         {
             Content = body,
@@ -379,7 +493,9 @@ internal sealed class GoogleTasks(
         {
             using var response = await Send(request, token, ct);
             var receipt = await Read<Receipt>(response, ct);
-            return receipt.Id == id ? id : throw Unavailable();
+            return receipt.Id == id && (!withEtag || !string.IsNullOrWhiteSpace(receipt.Etag))
+                ? receipt
+                : throw Unavailable();
         }
 
         try
@@ -393,7 +509,7 @@ internal sealed class GoogleTasks(
                 && DateOnly.FromDateTime(due.Date) == day.DueDate
             )
             {
-                return day.Id;
+                return new(day.Id);
             }
         }
         catch (ApiErrorException error) when (error.Message == "invalid_google_task")
@@ -408,7 +524,11 @@ internal sealed class GoogleTasks(
         return await ReconcileDay(day, tag, ct);
     }
 
-    private async Task<string> ReconcileDay(GoogleTaskDto day, EntityTagHeaderValue tag, CancellationToken ct)
+    private async Task<Receipt> ReconcileDay(
+        GoogleTaskDto day,
+        EntityTagHeaderValue tag,
+        CancellationToken ct
+    )
     {
         ct.ThrowIfCancellationRequested();
         GoogleTaskDto original;
@@ -430,7 +550,7 @@ internal sealed class GoogleTasks(
         {
             throw new ApiErrorException("google_task_day_open", 409);
         }
-        return !version.Equals(tag) ? day.Id : throw DayUnconfirmed();
+        return !version.Equals(tag) ? new(day.Id) : throw DayUnconfirmed();
     }
 
     public async Task<bool> Delete(string id, string listId, string etag, CancellationToken ct)

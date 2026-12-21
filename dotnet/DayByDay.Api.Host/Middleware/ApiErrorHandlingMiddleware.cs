@@ -43,6 +43,24 @@ public sealed class ApiErrorHandlingMiddleware(RequestDelegate next)
             }
 
             context.Response.StatusCode = error.Status;
+            if (context.Request.Path == McpAccess.Path)
+            {
+                // Machine clients get the stable code, message and details as well.
+                var body = ApiErrorCatalog.Describe(error);
+                await context.Response.WriteAsJsonAsync(
+                    new StructuredErrorResult(
+                        error.Message,
+                        error.Message,
+                        new(correlation.Id),
+                        body.Code,
+                        body.Message,
+                        body.Details
+                    ),
+                    ct
+                );
+                return;
+            }
+
             await context.Response.WriteAsJsonAsync(ApiErrorResult.Create(error.Message, correlation.Id), ct);
         }
     }

@@ -49,6 +49,7 @@
   </Folder>
   <Folder Name="/Planning/" />
   <Folder Name="/Planning/Business/">
+    <Project Path="dotnet/DayByDay.Planning.Business.Overview/DayByDay.Planning.Business.Overview.csproj" />
     <Project Path="dotnet/DayByDay.Planning.Business.TaskItem/DayByDay.Planning.Business.TaskItem.csproj" />
   </Folder>
   <Folder Name="/Security/" />

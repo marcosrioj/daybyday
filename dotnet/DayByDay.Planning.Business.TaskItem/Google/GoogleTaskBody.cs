@@ -10,6 +10,9 @@ internal sealed class GoogleTaskBody
 {
     private readonly JsonObject _body;
 
+    public const int MaxTitle = 1024;
+    public const int MaxDescription = 8192;
+
     private GoogleTaskBody(
         string title,
         string description,
@@ -18,10 +21,23 @@ internal sealed class GoogleTaskBody
         bool clearDeadline
     )
     {
+        // Say which limit failed, with the numbers, so a client can shorten the text instead of guessing.
+        if (description is { Length: > MaxDescription })
+        {
+            throw new ApiErrorException("description_too_long")
+            {
+                Details = new Dictionary<string, object?>
+                {
+                    ["field"] = "description",
+                    ["limit"] = MaxDescription,
+                    ["actual"] = description.Length,
+                },
+            };
+        }
         if (
             string.IsNullOrWhiteSpace(title)
-            || title.Length > 1024
-            || description is not { Length: <= 8192 }
+            || title.Length > MaxTitle
+            || description is null
             || (deadline != null && clearDeadline)
         )
         {

@@ -25,6 +25,74 @@ internal sealed class GoogleCalendar(
     private const int MaxPages = 20;
     private const int MaxEvents = 2500;
 
+    private sealed record ChangeEntry(
+        string Id,
+        string? Status,
+        string? Summary,
+        DateTimeOffset? Created,
+        DateTimeOffset? Updated
+    );
+
+    private sealed record ChangePage(ChangeEntry[]? Items, string? NextPageToken);
+
+    // Google filters by update time on its side and reports deleted records as cancelled.
+    public async Task<CalendarChangePageDto> Changes(DateTimeOffset since, CancellationToken ct)
+    {
+        var token = await credentials.GetAccessToken(ct);
+        if (token == null)
+        {
+            return new(false, []);
+        }
+        var query = QueryHelpers.AddQueryString(
+            Events,
+            new Dictionary<string, string?>
+            {
+                ["updatedMin"] = since.UtcDateTime.ToString(
+                    "yyyy-MM-dd'T'HH:mm:ss.fff'Z'",
+                    System.Globalization.CultureInfo.InvariantCulture
+                ),
+                ["showDeleted"] = "true",
+                ["singleEvents"] = "false",
+                ["maxResults"] = "250",
+                ["fields"] = "nextPageToken,items(id,status,summary,created,updated)",
+            }
+        );
+        var changes = new List<CalendarChangeDto>();
+        var url = query;
+        for (var i = 0; i < MaxPages; i++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            using var response = await Send(request, token, ct);
+            var page = await Read<ChangePage>(response, ct);
+            foreach (var item in page.Items ?? [])
+            {
+                if (item.Updated is not { } updated || string.IsNullOrEmpty(item.Id))
+                {
+                    throw Unavailable();
+                }
+                if (changes.Count == MaxEvents)
+                {
+                    throw Limit();
+                }
+                changes.Add(
+                    new(
+                        item.Id,
+                        item.Summary ?? "",
+                        item.Status == "cancelled",
+                        item.Created?.ToUniversalTime(),
+                        updated.ToUniversalTime()
+                    )
+                );
+            }
+            if (string.IsNullOrEmpty(page.NextPageToken))
+            {
+                return new(true, changes.ToArray());
+            }
+            url = QueryHelpers.AddQueryString(query, "pageToken", page.NextPageToken);
+        }
+        throw Limit();
+    }
+
     public async Task<CalendarPageDto> List(DateOnly from, DateOnly to, string zone, CancellationToken ct)
     {
         var query = ListUrl(from, to, zone);

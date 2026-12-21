@@ -12,5 +12,6 @@ internal sealed record ListQuestionsQuery(
     Guid? TagId = null,
     DateTimeOffset? UpdatedFrom = null,
     DateTimeOffset? UpdatedBefore = null,
-    string? Sort = null
+    string? Sort = null,
+    bool IgnoreAccents = false
 ) : IRequest<QuestionPageDto>;

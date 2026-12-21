@@ -395,6 +395,34 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         await Send("other.example.test", "/", 403);
     }
 
+    // The 429 contract for automated clients: a Retry-After header and a body that repeats it with the quota.
+    private static async Task AssertRateLimit(HttpResponseMessage response, int limit)
+    {
+        var header = Assert.Single(response.Headers.GetValues("Retry-After"));
+        var seconds = int.Parse(header, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(seconds, 1, 60);
+        var body = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.Equal("RATE_LIMITED", body.GetProperty("code").GetString());
+        Assert.Equal(seconds, body.GetProperty("retryAfterSeconds").GetInt32());
+        Assert.Equal(limit, body.GetProperty("limit").GetInt32());
+        Assert.Equal("1 minute", body.GetProperty("window").GetString());
+        // Existing clients keep reading the original fields.
+        Assert.Equal("rate_limit", body.GetProperty("errorCode").GetString());
+        Assert.Equal("rate_limit", body.GetProperty("messageError").GetString());
+        Assert.True(body.GetProperty("data").TryGetProperty("correlation", out _));
+    }
+
+    [Fact]
+    public async Task TheMcpQuotaIs60RequestsAPerMinuteAndAnswers429WithRetryAfter()
+    {
+        for (var i = 0; i < 60; ++i)
+        {
+            await Send(Local, "/api/mcp", 401, method: "POST");
+        }
+        using var limited = await Send(Local, "/api/mcp", 429, method: "POST");
+        await AssertRateLimit(limited, 60);
+    }
+
     [Fact]
     public async Task ExhaustingEntryBudgetLeavesMachineChallengesAndLocalAccessAvailable()
     {
@@ -402,7 +430,8 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         {
             await Send(Public, Session + "/login", 403, method: "POST");
         }
-        await Send(Public, Session + "/login", 429, method: "POST");
+        using var limited = await Send(Public, Session + "/login", 429, method: "POST");
+        await AssertRateLimit(limited, 30);
         await Send(Public, Session + "/login/", 429, method: "POST");
         await Send(Public, Session + "/setup/", 429, method: "POST");
         await Send(Local, Session);

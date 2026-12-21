@@ -108,7 +108,14 @@ public sealed partial class McpTransportTests
 
         var reads = (await Call("tools/list", new { })).GetProperty("tools").EnumerateArray().ToArray();
         Assert.Equal(
-            ["question_get", "question_tags", "questions_list"],
+            [
+                "changes_since",
+                "question_get",
+                "question_tags",
+                "questions_list",
+                "search_all",
+                "today_context",
+            ],
             reads.Select(tool => tool.GetProperty("name").GetString()).Order()
         );
         foreach (var name in new[] { "question_create", "question_update", "question_delete" })
@@ -120,7 +127,13 @@ public sealed partial class McpTransportTests
         Configure(McpScopes.KnowledgeWrite);
         var writes = (await Call("tools/list", new { })).GetProperty("tools").EnumerateArray().ToArray();
         Assert.Equal(
-            ["question_create", "question_delete", "question_update"],
+            [
+                "question_create",
+                "question_delete",
+                "question_update",
+                "questions_batch_create",
+                "questions_batch_update",
+            ],
             writes.Select(tool => tool.GetProperty("name").GetString()).Order()
         );
         foreach (var tool in writes)
@@ -249,12 +262,15 @@ public sealed partial class McpTransportTests
             Guid? tagId = null,
             DateTimeOffset? updatedFrom = null,
             DateTimeOffset? updatedBefore = null,
-            string? sort = null
+            string? sort = null,
+            bool ignoreAccents = false
         )
         {
             Calls.Add("list");
             Filters = (search, tag, unanswered, offset, limit);
-            return Task.FromResult(new QuestionPageDto([Entry!], false, 1));
+            return Task.FromResult(
+                Entry == null ? new QuestionPageDto([], false, 0) : new QuestionPageDto([Entry], false, 1)
+            );
         }
 
         public Task<QuestionTagPageDto> Tags(
@@ -321,6 +337,48 @@ public sealed partial class McpTransportTests
             Assert.Equal(Entry!.Version, request.Version);
             Entry = Entry with { Answer = request.Answer, Version = request.Version + 1 };
             return Task.FromResult(true);
+        }
+
+        public List<QuestionBatchUpdateItemDto[]> UpdateBatches { get; } = [];
+
+        public Task<QuestionBatchResultDto[]> UpdateBatch(
+            QuestionBatchUpdateItemDto[] items,
+            string source,
+            CancellationToken ct
+        )
+        {
+            Calls.Add("update-batch");
+            UpdateBatches.Add(items);
+            return Task.FromResult(
+                items
+                    .Select(
+                        (item, index) =>
+                            item.Entry.Version == 0
+                                ? new QuestionBatchResultDto(
+                                    index,
+                                    item.Id,
+                                    false,
+                                    null,
+                                    new("VERSION_CONFLICT", "The record changed. Refresh before retrying.")
+                                )
+                                : new(index, item.Id, true, item.Entry.Version + 1)
+                    )
+                    .ToArray()
+            );
+        }
+
+        public Task<QuestionBatchResultDto[]> CreateBatch(
+            QuestionBatchCreateItemDto[] items,
+            string source,
+            CancellationToken ct
+        )
+        {
+            Calls.Add("create-batch");
+            return Task.FromResult(
+                items
+                    .Select((_, index) => new QuestionBatchResultDto(index, Guid.NewGuid(), true, 1))
+                    .ToArray()
+            );
         }
 
         public Task<bool> Delete(Guid id, int version, CancellationToken ct)

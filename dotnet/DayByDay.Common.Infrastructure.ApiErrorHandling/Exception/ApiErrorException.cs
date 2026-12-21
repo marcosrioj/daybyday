@@ -3,6 +3,10 @@ namespace DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 public sealed class ApiErrorException(string code, int status = 422) : System.Exception(code)
 {
     public int Status => status;
+
+    // Bounded, non-sensitive values such as a field name or a limit. The MCP adapter returns them to the caller.
+    public IReadOnlyDictionary<string, object?>? Details { get; init; }
+
     public static ApiErrorException Denied => new("access_denied", 401);
     public static ApiErrorException Conflict => new("revision_conflict", 409);
 }

@@ -14,6 +14,9 @@ public static class ServiceCollectionExtensions
             .AddHttpContextAccessor()
             .AddScoped<IChangeLog, ChangeLog>()
             .AddSingleton(new McpKeyStore(Environment.GetEnvironmentVariable("DAY_MCP_DIR") ?? "/run/mcp"))
+            .AddSingleton(
+                new McpIdempotencyStore(Environment.GetEnvironmentVariable("DAY_MCP_DIR") ?? "/run/mcp")
+            )
             .AddScoped<IMcpAccessService, McpAccessService>()
             .AddScoped<IActivityService, ActivityService>();
 }

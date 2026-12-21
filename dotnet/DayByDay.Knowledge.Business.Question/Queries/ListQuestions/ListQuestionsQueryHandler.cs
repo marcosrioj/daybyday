@@ -55,6 +55,37 @@ internal sealed class ListQuestionsQueryHandler(KnowledgeDbContext db)
         {
             // Use Unicode case matching even on a database initialized with the C locale.
             const string collation = "pg_unicode_fast";
+            if (query.IgnoreAccents)
+            {
+                // Fold the text in the database the same way as the term, so "reuniao" finds "Reunião".
+                var term = LiteralPattern(AccentFolding.Fold(search));
+                rows = rows.Where(row =>
+                    EF.Functions.ILike(
+                        EF.Functions.Collate(
+                            KnowledgeDbContext.Translate(row.Question, AccentFolding.From, AccentFolding.To),
+                            collation
+                        ),
+                        term,
+                        "!"
+                    )
+                    || (
+                        row.Answer != null
+                        && EF.Functions.ILike(
+                            EF.Functions.Collate(
+                                KnowledgeDbContext.Translate(
+                                    row.Answer,
+                                    AccentFolding.From,
+                                    AccentFolding.To
+                                ),
+                                collation
+                            ),
+                            term,
+                            "!"
+                        )
+                    )
+                );
+                return rows;
+            }
             var pattern = LiteralPattern(search);
             rows = rows.Where(row =>
                 EF.Functions.ILike(EF.Functions.Collate(row.Question, collation), pattern, "!")

@@ -14,7 +14,8 @@ public interface IQuestionService
         Guid? tagId = null,
         DateTimeOffset? updatedFrom = null,
         DateTimeOffset? updatedBefore = null,
-        string? sort = null
+        string? sort = null,
+        bool ignoreAccents = false
     );
 
     Task<QuestionTagPageDto> Tags(
@@ -36,6 +37,18 @@ public interface IQuestionService
     Task<Guid> Create(QuestionCreateRequestDto request, string source, CancellationToken ct);
 
     Task<bool> Update(Guid id, QuestionUpdateRequestDto request, string source, CancellationToken ct);
+
+    Task<QuestionBatchResultDto[]> CreateBatch(
+        QuestionBatchCreateItemDto[] items,
+        string source,
+        CancellationToken ct
+    );
+
+    Task<QuestionBatchResultDto[]> UpdateBatch(
+        QuestionBatchUpdateItemDto[] items,
+        string source,
+        CancellationToken ct
+    );
 
     Task<bool> Delete(Guid id, int version, CancellationToken ct);
 }

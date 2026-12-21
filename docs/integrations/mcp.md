@@ -37,17 +37,19 @@ Use a client that supports [Streamable HTTP](https://modelcontextprotocol.io/spe
 
 The [registry](../../dotnet/DayByDay.Api.Mcp/McpAccess.cs) checks discovery and invocation separately. Read and write permissions are independent. A write scope lets a client act without a separate confirmation field. Configure the client's approval policy before granting it. Ask the owner before a deletion or an unexpected change.
 
-| Scope             | Tools                                                                                                                                                     | Effect                                                                                                                                    |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `planning:read`   | `tasks_list`, `task_occurrences`, `events_list`                                                                                                           | Return Google records including their content, provider IDs, editability and etags.                                                       |
-| `planning:write`  | `task_create`, `task_update`, `task_completion`, `task_delete`, `event_create`, `event_update`, `event_completion`, `event_delete`                        | Change records in Google Tasks or the primary Google Calendar. Google may notify guests.                                                  |
-| `knowledge:read`  | `question_tags`, `questions_list`, `question_get`                                                                                                         | Read local questions, answers, tags and their counts to guide decisions.                                                                  |
-| `knowledge:write` | `question_create`, `question_update`, `question_delete`                                                                                                   | Create, replace or delete local questions and answers.                                                                                    |
-| `activity:read`   | `activity_list`                                                                                                                                           | Read interaction history including private details supplied by clients and the owner.                                                     |
-| `activity:write`  | `activity_append`                                                                                                                                         | Append a detail to an existing interaction. The original remains unchanged.                                                               |
-| `mail:read`       | `mail_search`, `mail_get`, `mail_thread_get`, `mail_attachment_get`, `mail_labels_list`, `mail_drafts_list`, `mail_draft_get`                             | Search and read Gmail messages, conversations, attachments, labels and drafts. See [Gmail](gmail.md#read-mail).                           |
-| `mail:send`       | `mail_send`, `mail_reply`, `mail_forward`, `mail_draft_send`                                                                                              | Send plain-text email, replies, forwards and saved drafts from the connected Gmail account. See [Gmail](gmail.md#send-email-through-mcp). |
-| `mail:write`      | `mail_draft_create`, `mail_draft_update`, `mail_draft_delete`, `mail_label_create`, `mail_label_update`, `mail_label_delete`, `mail_modify`, `mail_trash` | Manage drafts and labels, and change read status, stars, archive and Trash. Needs Gmail management. See [Gmail](gmail.md#organize-mail).  |
+| Scope             | Tools                                                                                                                                                                          | Effect                                                                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `planning:read`   | `tasks_list`, `task_get`, `task_occurrences`, `events_list`, `today_context`, `search_all`, `changes_since`                                                                    | Return Google records including their content, provider IDs, editability and etags.                                                       |
+| `planning:write`  | `task_create`, `tasks_batch_create`, `task_update`, `tasks_batch_update`, `task_completion`, `task_delete`, `event_create`, `event_update`, `event_completion`, `event_delete` | Change records in Google Tasks or the primary Google Calendar. Google may notify guests.                                                  |
+| `knowledge:read`  | `question_tags`, `questions_list`, `question_get`, `today_context`, `search_all`, `changes_since`                                                                              | Read local questions, answers, tags and their counts to guide decisions.                                                                  |
+| `knowledge:write` | `question_create`, `questions_batch_create`, `question_update`, `questions_batch_update`, `question_delete`                                                                    | Create, replace or delete local questions and answers.                                                                                    |
+| `activity:read`   | `activity_list`, `changes_since`                                                                                                                                               | Read interaction history including private details supplied by clients and the owner.                                                     |
+| `activity:write`  | `activity_append`                                                                                                                                                              | Append a detail to an existing interaction. The original remains unchanged.                                                               |
+| `mail:read`       | `mail_search`, `mail_get`, `mail_thread_get`, `mail_attachment_get`, `mail_labels_list`, `mail_drafts_list`, `mail_draft_get`, `today_context`, `search_all`, `changes_since`  | Search and read Gmail messages, conversations, attachments, labels and drafts. See [Gmail](gmail.md#read-mail).                           |
+| `mail:send`       | `mail_send`, `mail_reply`, `mail_forward`, `mail_draft_send`                                                                                                                   | Send plain-text email, replies, forwards and saved drafts from the connected Gmail account. See [Gmail](gmail.md#send-email-through-mcp). |
+| `mail:write`      | `mail_draft_create`, `mail_draft_update`, `mail_draft_delete`, `mail_label_create`, `mail_label_update`, `mail_label_delete`, `mail_modify`, `mail_trash`                      | Manage drafts and labels, and change read status, stars, archive and Trash. Needs Gmail management. See [Gmail](gmail.md#organize-mail).  |
+
+`today_context`, `search_all` and `changes_since` read across areas, so any one of their scopes lists them. `planning:read` covers tasks and events, `knowledge:read` questions, `mail:read` mail and `activity:read` the activity history, which only `changes_since` reads. A call returns only the areas the key may read and names the others in `skipped`. They never return a section on the strength of another scope.
 
 On the same computer, `knowledge:write` also permits a shared rename or deletion through the [local tag API](../business/questions.md#use-the-local-rest-api) with the current revision. The MCP catalogue keeps tag edits on individual questions. The `question_tags` results include IDs and `question_get` returns the corresponding `tagIds` in tag order.
 
@@ -103,7 +105,7 @@ Use a question of 1–500 characters and an answer of up to 8,000 characters. Su
 
 Use a disposable Google account for a write rehearsal. Read the latest record and confirm the intended change. The [planning tools](../../dotnet/DayByDay.Api.Mcp/PlanningTools.cs) accept the corresponding [REST request fields](../backend/openapi.json).
 
-- `tasks_list` accepts an optional `listId`. `events_list` takes an inclusive `from`, exclusive `to` and IANA `zone` for up to 62 days. Both accept `offset` and `limit` and return `hasMore`. Pages default to 50 records with a maximum of 100.
+- `tasks_list` accepts an optional `listId` and optional filters that narrow the result together. `status` is `open`, `completed` or `all` (default). `dueFrom` and `dueTo` bound the scheduled date, and `deadlineFrom` and `deadlineTo` bound the deadline. All four are inclusive `YYYY-MM-DD` dates, and a task without that date never matches a bound on it. `search` matches the title or description without regard to case or accents. `fields` is `full` (default) or `summary`. A summary keeps `id`, `listId`, `etag`, `title`, `dueDate`, `deadline`, `completed` and a `descriptionExcerpt` of at most 200 characters. Read one complete task with `task_get`, which takes only the `id` and fails with `TASK_NOT_FOUND` when no list holds it. A call with no filters returns what it always returned. `events_list` takes an inclusive `from`, exclusive `to` and IANA `zone` for up to 62 days, plus an optional `search` over the title, description and location. Both list tools accept `offset` and `limit` and return `hasMore`. Pages default to 50 records with a maximum of 100. Google Tasks cannot filter on the server, so DayByDay reads the lists and filters before replying. The saving is in what the assistant receives.
 - `task_occurrences` reads [task schedules](google-calendar.md#check-task-schedules) with the same date bounds and pagination, without a zone. Check `connected`, `hasMore` and each returned `scheduledDate`. The calculated `nextDate` does not guarantee that a task exists. Only the browser [day completion action](google-calendar.md#verify-the-next-task-before-completing-this-day) can check the next scheduled occurrence and conditionally complete the selected task together. It never creates a separate task. Treat every `mcp/` ID as read-only. Never derive a writable ID or match a task by title alone.
 - For completion calls include `id`, a nested `completion` and a non-empty `detail`. Use `task_completion` with the selected `tasks_list` ID and its `listId`, exact `dueDate` (including null), `etag` and `completed` inside `completion`. For `event_completion`, use the `events_list` occurrence ID and include only `etag` and `completed` inside `completion`. Set `completed` to false to reopen. Never use a series ID.
 - `task_create` takes a nested `task` and accepts `task.parentId` for a subtask. `task_update` takes `id` and a complete `task` with the latest `etag` and original `listId`. A null `dueDate` clears the scheduled date. Omit an unchanged [deadline](google-calendar.md#schedule-a-task-and-set-a-deadline) or pass `clearDeadline: true` to remove it. Use the separate read below to check repeats. Never infer a repeat rule or duplicate occurrences. `task_delete` takes `id`, `listId` and `etag`.
@@ -129,6 +131,111 @@ This synthetic `task_create` example writes to Google when submitted.
   "detail": "The owner requested an undated reminder to review the sample schedule."
 }
 ```
+
+## Daily overview, search and changes
+
+Three read-only tools give a client a compact view across tasks, events, questions, mail and activity. They are thin: the [overview feature](../../dotnet/DayByDay.Planning.Business.Overview/Service/OverviewService.cs) reads the same services as the other tools. Each call counts as one request against the [quota](#quota) and is logged with its read, so `changes_since` leaves out its own earlier calls.
+
+- `today_context` takes `zone` (an IANA name) and an optional `date` (default: today in that zone). It returns `generatedUtc`, `date`, `zone` and `connected`, and then: `overdueTasks` (open tasks whose scheduled date, or deadline when there is no scheduled date, is before the date, oldest first, with `overdueTotal`), `todayTasks` (scheduled for the date), `deadlineTasks` (deadline on the date), `events` for the date, `questions` (the total of unanswered questions and up to 10 of them) and `mail` (the unread inbox messages from the last 7 days, counted up to 50 with `hasMore`, and up to five subjects). Each task list holds at most 50 compact records with `id`, `listId`, `etag`, `title`, `dueDate` and `deadline`. A task with a scheduled date and a deadline on the same day appears in both lists. If Google is disconnected `connected` is false. If Gmail is disconnected `mail.connected` is false. Both mean the data is missing, not absent.
+- `search_all` takes `query` (1–100 characters), optional `types` (any of `tasks`, `events`, `questions`, `mail`), `limit` (1–25 hits per type, default 10), `zone` and `from`. It ignores case and accents in tasks, events and questions: the question search folds Latin letters in PostgreSQL with `translate()`, so `reuniao` finds `Reunião`. Events are searched in the 62 days from `from` (default today in `zone`, UTC without one). Mail uses Gmail's own search over the plain words of the query: the characters `: " ( ) { } - \` and the words `OR` and `AND` are removed so that a query cannot use Gmail operators. The reply groups `tasks`, `events`, `questions` and `mail`, each hit with `id`, `title` (the subject for mail), `date` and a `snippet` of the text around the match. `unavailable` names a provider that was disconnected or refused the search, and `skipped` the requested types the key may not read.
+- `changes_since` takes an optional `cursor`. Without one it returns only `initial: true` and the current `cursor`. Send that cursor next time to receive `changes`, each with `type`, `id`, `kind` (`created`, `updated`, `completed` or `deleted`), `title`, `atUtc` and for some types `meta`, oldest first, and a new `cursor`. A cursor is opaque and valid for 7 days. A malformed, foreign or future cursor fails with `VALIDATION_ERROR` and an expired one with `CURSOR_EXPIRED`: call again without a cursor and reconcile with the list tools. Each record appears once, in its latest state, and a deletion outranks earlier changes. Up to 500 changes come back. When `hasMore` is true the returned cursor continues from the last change, so call again. Around a boundary a record can come twice: apply changes by `type`, `id` and `kind`.
+
+How each type reports changes:
+
+| Type        | Source                                                                  | Kinds                                                                                                                                                 |
+| ----------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tasks`     | Google Tasks, filtered by update time with deleted tasks included       | `deleted`, `completed` (completed after the cursor) and `updated`. Google Tasks does not date a creation, so a new task reads as `updated`.           |
+| `events`    | Google Calendar, filtered by update time with cancelled events included | `created` (created after the cursor), `updated` and `deleted`. A series appears once.                                                                 |
+| `questions` | Local questions updated after the cursor                                | `created` and `updated`. A deleted question has no row, so its `deleted` change comes from its activity record.                                       |
+| `mail`      | Gmail messages received after the cursor                                | `created` only, as metadata: `id`, subject as `title`, sender in `meta.from` and date. No snippet, body or attachment leaves Gmail through this tool. |
+| `activity`  | Activity records after the cursor, except reads and the three tools     | `created`, with the action as `title` and `meta.status`, `meta.source` and `meta.target`. The private `detail` and `outcome` are not included.        |
+
+## Batches and the request quota
+
+Many small writes exhaust the quota quickly. Use a batch tool instead: `tasks_batch_update`, `tasks_batch_create`, `questions_batch_update` or `questions_batch_create`. Each takes `items` with 1–100 entries and one `detail` for the whole batch. An item has the fields of the single operation: `{ "id", "task" }` for a task update, `{ "task" }` for a task create, `{ "id", "entry" }` for a question update and `{ "entry" }` for a question create. Include the item's `etag` (task) or `version` (question) so each item keeps its own optimistic concurrency check.
+
+The services run the items in order and each succeeds or fails alone. A stale etag fails that item with `ETAG_CONFLICT` and a stale question version with `VERSION_CONFLICT`. The reply has the counts and one result per item in the submitted order:
+
+```json
+{
+  "succeeded": 2,
+  "failed": 1,
+  "results": [
+    { "index": 0, "id": "task-a", "ok": true, "etag": "new-etag" },
+    {
+      "index": 1,
+      "id": "task-b",
+      "ok": false,
+      "error": {
+        "code": "ETAG_CONFLICT",
+        "message": "The record changed. Refresh before retrying."
+      }
+    },
+    { "index": 2, "id": "task-c", "ok": true, "etag": "other-etag" }
+  ]
+}
+```
+
+A created task returns only its ID, like `task_create`. A created question returns its UUID and `version` 1. A batch is one activity record. Its outcome reads `Batch of 3: 2 succeeded, 1 failed.` and its target is `Google tasks batch` or `questions batch`. Per-item field changes are not stored. A batch of 100 task edits makes up to 200 Google requests and can take a minute. Each Google task update reads the record first, so keep batches to the tasks you need.
+
+The batch tools accept requests up to 2 MiB with `planning:write` or `knowledge:write`. Every other tool keeps the 64 KiB limit.
+
+### Quota
+
+| Quota                | Value                                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------ |
+| MCP requests         | 60 per fixed one-minute window, shared by every tool and every client of the host                      |
+| Writes               | No separate quota. Writes count as ordinary requests, so up to 60 write calls per minute               |
+| Batch call           | One request, whatever the number of items. 60 batches of 100 items can write 6,000 records in a minute |
+| Gmail Pub/Sub pushes | Counted separately from MCP. They never use the MCP quota                                              |
+
+When the quota is exhausted the host answers HTTP 429 before the tool runs. The response carries `Retry-After` with the whole seconds until the window reopens and this body. `errorCode`, `messageError` and `data` stay for existing clients.
+
+```json
+{
+  "code": "RATE_LIMITED",
+  "retryAfterSeconds": 17,
+  "limit": 60,
+  "window": "1 minute",
+  "errorCode": "rate_limit",
+  "messageError": "rate_limit",
+  "data": { "correlation": "00000000-0000-0000-0000-000000000000" }
+}
+```
+
+A rejected request creates no activity record. Wait `retryAfterSeconds`, then repeat the call. A write that did reach the host is never repeated by the host.
+
+## Idempotency keys
+
+`task_create`, `tasks_batch_create`, `event_create`, `question_create`, `questions_batch_create`, `mail_send`, `mail_reply` and `mail_forward` accept an optional `idempotencyKey` of 1–128 visible ASCII characters, such as a UUID. Repeat the same key with the same request within 24 hours and the host returns the original result, marks it with `_meta.idempotentReplay: true` and creates nothing again. Use it after a timeout or a lost reply. A batch create carries one key for the whole call, not one per item.
+
+- The same key with a different request fails with `IDEMPOTENCY_KEY_REUSED`. The comparison ignores `detail` and the key itself, and the order of properties.
+- A call that failed with a rejection before reaching the provider (a validation error, for example) releases its key. A call whose outcome is unknown keeps it pending: repeating it fails with `IDEMPOTENCY_KEY_IN_PROGRESS`. Check Google or Gmail for the record first, then use a new key.
+- Keys are kept in a private file `idempotency.json` (mode 0600) in the MCP directory of the host, with the stored result of each call, for 24 hours and at most 2,000 keys. The file holds the result returned to the client, so keep it private like the MCP keys. A replay is logged as its own call with the outcome `Returned the result stored for this idempotencyKey. Nothing was created again.`
+- A call without a key behaves as before. A repeated `mail_send` sends another message.
+
+## Errors, limits and schemas
+
+A failed tool call has `isError: true`. Its first content block is the readable message, as before. A second block holds a JSON object with a stable `code`, the same `message` and optional `details`. Decide by the code:
+
+| Code                          | Meaning                                                                                                                          |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`            | The request was rejected. `details.field` and `details.reason` name a filter when one is at fault.                               |
+| `NOT_FOUND`                   | The question, event, message or interaction does not exist. `TASK_NOT_FOUND` is the same for a Google task.                      |
+| `ETAG_CONFLICT`               | A Google record changed since its etag. Read it again.                                                                           |
+| `VERSION_CONFLICT`            | A question changed since its version. Read it again.                                                                             |
+| `DESCRIPTION_TOO_LONG`        | A task description exceeds 8,192 characters. `details` holds `field`, `limit` and `actual`. Keep checklists short or split them. |
+| `IDEMPOTENCY_KEY_REUSED`      | The key was used with another request in the last 24 hours.                                                                      |
+| `IDEMPOTENCY_KEY_IN_PROGRESS` | An earlier call with the key has no confirmed result.                                                                            |
+| `CURSOR_EXPIRED`              | The `changes_since` cursor is older than 7 days.                                                                                 |
+| `RATE_LIMITED`                | Also in the 429 body, with `retryAfterSeconds`.                                                                                  |
+| `PROVIDER_ERROR`              | Google or Gmail refused, did not answer or is disconnected. `details.provider` and `details.reason` say which.                   |
+| `UNAUTHORIZED`, `FORBIDDEN`   | The key is invalid or lacks the scope. These also arrive as HTTP 401 and 403, with the same fields added to the existing body.   |
+| `INTERNAL_ERROR`              | An unexpected failure. Check the current state before retrying.                                                                  |
+
+A task checklist stays Markdown in the description, like `- [ ] Check the room`. DayByDay does not create Google subtasks or a separate checklist record for it. The description limit is 8,192 characters, the title limit 1,024.
+
+Every tool declares an `outputSchema` and returns `structuredContent` next to its text block, so a client can read the typed result without parsing text. A tool that returns one value wraps it as `{"result": ...}`. The `inputSchema` publishes the real `minLength`, `maxLength`, `minItems`, `maxItems`, `minimum` and `maximum` that the services enforce. A test compares them with the code.
 
 ## Activity history
 
@@ -188,5 +295,5 @@ The owner-only [key controller](../../dotnet/DayByDay.Security.Business.Session/
 - **HTTP 401.** Check the current key and Bearer header. Reissuing a key invalidates the previous one immediately.
 - **HTTP 403.** Check the origin, selected scopes and [tunnel routing](cloudflare-tunnel.md). Rediscover tools after a key change.
 - **HTTP 400 or 422.** Remove query strings, compression, batches, duplicate JSON properties and unknown arguments. Supply `detail` on every write.
-- **HTTP 429.** Wait before retrying. The host limits MCP to 60 requests per minute.
+- **HTTP 429.** The host limits MCP to 60 requests per minute. Read the [rate limit contract](#batches-and-the-request-quota) and wait for `Retry-After` seconds before retrying.
 - **Tool errors.** Inspect the JSON-RPC result and `isError` even after HTTP 200. Check [verification](../verification.md) for the clients and flows tested.

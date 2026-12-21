@@ -6,7 +6,9 @@ using DayByDay.Planning.Business.TaskItem.Commands.DeleteCalendarEvent;
 using DayByDay.Planning.Business.TaskItem.Commands.SetCalendarCompletion;
 using DayByDay.Planning.Business.TaskItem.Commands.UpdateCalendarEvent;
 using DayByDay.Planning.Business.TaskItem.Queries.GetCalendar;
+using DayByDay.Planning.Business.TaskItem.Queries.GetCalendarChanges;
 using DayByDay.Planning.Business.TaskItem.Queries.GetCalendarEvent;
+using DayByDay.Planning.Business.TaskItem.Queries.SearchCalendar;
 using MediatR;
 
 namespace DayByDay.Planning.Business.TaskItem.Service;
@@ -17,6 +19,19 @@ public sealed class CalendarService(ISender sender) : ICalendarService
     {
         using var activity = FeatureTelemetry.Start("Calendar.List");
         return await sender.Send(new GetCalendarQuery(from, to, zone), ct);
+    }
+
+    public async Task<CalendarQueryPageDto> Search(CalendarQueryDto filter, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        using var activity = FeatureTelemetry.Start("Calendar.Search");
+        return await sender.Send(new SearchCalendarQuery(filter), ct);
+    }
+
+    public async Task<CalendarChangePageDto> Changes(DateTimeOffset sinceUtc, CancellationToken ct)
+    {
+        using var activity = FeatureTelemetry.Start("Calendar.Changes");
+        return await sender.Send(new GetCalendarChangesQuery(sinceUtc), ct);
     }
 
     public async Task<CalendarEventDto> Get(string id, CancellationToken ct)

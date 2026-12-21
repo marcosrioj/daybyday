@@ -21,7 +21,13 @@ internal sealed class MailTools
         "Gmail search syntax, up to 500 characters, such as from:name@example.com is:unread newer_than:7d "
         + "has:attachment subject:invoice in:inbox label:work.";
 
-    [McpServerTool(Name = "mail_send", ReadOnly = false, Destructive = false, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_send",
+        ReadOnly = false,
+        Destructive = false,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description(
         "Send one plain-text email from the owner's Gmail account, with optional attachments. "
             + "Use only when the owner asked for this message. "
@@ -40,10 +46,17 @@ internal sealed class MailTools
         )]
             MailSendRequestDto email,
         [Description(McpInvocation.DetailHint)] string detail,
-        CancellationToken ct
+        CancellationToken ct,
+        [Description(McpInvocation.KeyHint)] string? idempotencyKey = null
     ) => call.SentMail(await service.SendMessage(email, ct));
 
-    [McpServerTool(Name = "mail_search", ReadOnly = true, Destructive = false, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_search",
+        ReadOnly = true,
+        Destructive = false,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description(
         "Search the owner's Gmail messages, newest first. Returns IDs, conversation IDs, labels, sender, "
             + "recipients, subject, date, snippet, unread and starred, without bodies. Use mail_get for a message "
@@ -73,7 +86,13 @@ internal sealed class MailTools
         return page;
     }
 
-    [McpServerTool(Name = "mail_get", ReadOnly = true, Destructive = false, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_get",
+        ReadOnly = true,
+        Destructive = false,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description(
         "Read one Gmail message: headers, labels, plain text body (HTML reduced to text, up to 50,000 characters) "
             + "and the partId, name, type and size of each attachment. Use mail_attachment_get for a file. "
@@ -92,7 +111,13 @@ internal sealed class MailTools
         return message;
     }
 
-    [McpServerTool(Name = "mail_thread_get", ReadOnly = true, Destructive = false, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_thread_get",
+        ReadOnly = true,
+        Destructive = false,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description(
         "Read a Gmail conversation in date order. Returns its newest 20 messages with text up to 8,000 characters "
             + "each and the IDs of earlier messages for mail_get. "
@@ -112,7 +137,13 @@ internal sealed class MailTools
         return thread;
     }
 
-    [McpServerTool(Name = "mail_attachment_get", ReadOnly = true, Destructive = false, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_attachment_get",
+        ReadOnly = true,
+        Destructive = false,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description(
         "Download one attachment of up to 10 MiB. UTF-8 text files return text. Other files return standard "
             + "base64, ready for the attachments of mail_send or a draft. DayByDay never stores the file. "
@@ -132,7 +163,13 @@ internal sealed class MailTools
         return file;
     }
 
-    [McpServerTool(Name = "mail_labels_list", ReadOnly = true, Destructive = false, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_labels_list",
+        ReadOnly = true,
+        Destructive = false,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description(
         "List Gmail labels with IDs, names, type (system or user), visibility and colours. System labels "
             + "include INBOX, UNREAD, STARRED, IMPORTANT, SPAM, TRASH and the CATEGORY_ labels."
@@ -149,7 +186,13 @@ internal sealed class MailTools
         return labels;
     }
 
-    [McpServerTool(Name = "mail_drafts_list", ReadOnly = true, Destructive = false, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_drafts_list",
+        ReadOnly = true,
+        Destructive = false,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description(
         "List Gmail drafts, newest first, with draft IDs and message headers. Continue with nextPageToken. "
             + Untrusted
@@ -169,7 +212,13 @@ internal sealed class MailTools
         return page;
     }
 
-    [McpServerTool(Name = "mail_draft_get", ReadOnly = true, Destructive = false, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_draft_get",
+        ReadOnly = true,
+        Destructive = false,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description("Read one Gmail draft with its recipients, subject, text and attachments. " + Untrusted)]
     public static async Task<MailDraftDto> Draft(
         IMailService service,
@@ -184,7 +233,13 @@ internal sealed class MailTools
         return draft;
     }
 
-    [McpServerTool(Name = "mail_reply", ReadOnly = false, Destructive = false, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_reply",
+        ReadOnly = false,
+        Destructive = false,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description(
         "Reply once in the original Gmail conversation. DayByDay addresses the reply to Reply-To or the sender, "
             + "excludes the owner from inferred recipients and adds other recipients with replyAll. Explicit cc "
@@ -204,10 +259,17 @@ internal sealed class MailTools
         )]
             MailReplyRequestDto reply,
         [Description(McpInvocation.DetailHint)] string detail,
-        CancellationToken ct
+        CancellationToken ct,
+        [Description(McpInvocation.KeyHint)] string? idempotencyKey = null
     ) => call.SentMail(await service.Reply(reply, ct), "Reply sent");
 
-    [McpServerTool(Name = "mail_forward", ReadOnly = false, Destructive = false, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_forward",
+        ReadOnly = false,
+        Destructive = false,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description(
         "Forward one Gmail message with an optional note, the original headers and text, and by default its "
             + "attachments. Use only when the owner asked to forward it to these recipients. "
@@ -226,10 +288,17 @@ internal sealed class MailTools
         )]
             MailForwardRequestDto forward,
         [Description(McpInvocation.DetailHint)] string detail,
-        CancellationToken ct
+        CancellationToken ct,
+        [Description(McpInvocation.KeyHint)] string? idempotencyKey = null
     ) => call.SentMail(await service.Forward(forward, ct), "Message forwarded");
 
-    [McpServerTool(Name = "mail_draft_send", ReadOnly = false, Destructive = false, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_draft_send",
+        ReadOnly = false,
+        Destructive = false,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description(
         "Send one saved Gmail draft as it is. Read it with mail_draft_get and confirm it with the owner first. "
             + "Gmail sends the saved files without a new local upload check. Activity can retain quoted text. "
@@ -250,7 +319,13 @@ internal sealed class MailTools
             "Draft sent"
         );
 
-    [McpServerTool(Name = "mail_draft_create", ReadOnly = false, Destructive = false, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_draft_create",
+        ReadOnly = false,
+        Destructive = false,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description(
         "Save a Gmail draft without sending it. For a reply draft, give replyToMessageId and omit subject: the "
             + "draft joins that conversation with Re: and goes to the original sender unless to is given."
@@ -270,7 +345,13 @@ internal sealed class MailTools
         CancellationToken ct
     ) => call.CreatedDraft(await service.CreateDraft(draft, ct));
 
-    [McpServerTool(Name = "mail_draft_update", ReadOnly = false, Destructive = true, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_draft_update",
+        ReadOnly = false,
+        Destructive = true,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description(
         "Replace a Gmail draft's recipients, text and attachments. Read it with mail_draft_get first and pass "
             + "everything that should stay, including files. Omit subject to keep it. The draft keeps its "
@@ -295,7 +376,13 @@ internal sealed class MailTools
         return await service.UpdateDraft(draftId, draft, ct);
     }
 
-    [McpServerTool(Name = "mail_draft_delete", ReadOnly = false, Destructive = true, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_draft_delete",
+        ReadOnly = false,
+        Destructive = true,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description(
         "Delete one Gmail draft permanently after the owner confirms. Gmail keeps no copy in Trash. "
             + "The activity log keeps its recipients, subject, text and file names."
@@ -315,7 +402,13 @@ internal sealed class MailTools
         return await service.DeleteDraft(new MailDraftActionRequestDto(draftId, listId, taskId, eventId), ct);
     }
 
-    [McpServerTool(Name = "mail_label_create", ReadOnly = false, Destructive = false, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_label_create",
+        ReadOnly = false,
+        Destructive = false,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description("Create a Gmail label. Check mail_labels_list first to reuse an existing one.")]
     public static async Task<string> CreateLabel(
         IMailService service,
@@ -330,7 +423,13 @@ internal sealed class MailTools
         CancellationToken ct
     ) => call.CreatedLabel(await service.CreateLabel(label, ct));
 
-    [McpServerTool(Name = "mail_label_update", ReadOnly = false, Destructive = true, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_label_update",
+        ReadOnly = false,
+        Destructive = true,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description(
         "Rename or restyle one of the owner's Gmail labels. Only supplied fields change. System labels cannot change."
     )]
@@ -350,7 +449,13 @@ internal sealed class MailTools
         return await service.UpdateLabel(labelId, label, ct);
     }
 
-    [McpServerTool(Name = "mail_label_delete", ReadOnly = false, Destructive = true, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_label_delete",
+        ReadOnly = false,
+        Destructive = true,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description(
         "Delete one of the owner's Gmail labels after the owner confirms. Gmail removes it from every message. "
             + "The messages stay."
@@ -367,7 +472,13 @@ internal sealed class MailTools
         return await service.DeleteLabel(labelId, ct);
     }
 
-    [McpServerTool(Name = "mail_modify", ReadOnly = false, Destructive = false, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_modify",
+        ReadOnly = false,
+        Destructive = false,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description(
         "Organize Gmail messages or one conversation: mark read or unread, star or unstar, archive or move back "
             + "to the inbox, mark important, and add or remove labels. Use mail_trash for Trash."
@@ -390,7 +501,13 @@ internal sealed class MailTools
         return await service.Modify(change, ct);
     }
 
-    [McpServerTool(Name = "mail_trash", ReadOnly = false, Destructive = true, OpenWorld = true)]
+    [McpServerTool(
+        Name = "mail_trash",
+        ReadOnly = false,
+        Destructive = true,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
     [Description(
         "Move one Gmail message or conversation to Trash with trashed true, or restore it with trashed false. "
             + "Gmail empties Trash after 30 days. DayByDay never deletes mail permanently. Confirm with the owner first."

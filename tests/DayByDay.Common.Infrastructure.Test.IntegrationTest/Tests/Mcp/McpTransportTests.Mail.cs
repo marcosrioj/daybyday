@@ -387,10 +387,12 @@ public sealed partial class McpTransportTests
     private sealed class Mail : IMailService
     {
         public MailSendRequestDto? Sent { get; private set; }
+        public int Sends { get; private set; }
         public ApiErrorException? Failure { get; set; }
 
         public Task<string> SendMessage(MailSendRequestDto request, CancellationToken ct)
         {
+            Sends++;
             if (Failure != null)
             {
                 throw Failure;

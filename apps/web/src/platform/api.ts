@@ -109,6 +109,8 @@ export function message(error: unknown) {
       case "google_task_read_only":
       case "google_tasks_denied":
         return "Google Tasks does not allow this change.";
+      case "description_too_long":
+        return "The description is longer than 8,192 characters. Shorten it.";
       case "invalid_google_task":
         return "Check the task fields and list. Repeating tasks cannot have a deadline.";
       case "google_tasks_limit":

@@ -347,6 +347,7 @@
           "DayByDay.Models.Planning": "[1.0.0, )",
           "DayByDay.Models.Security": "[1.0.0, )",
           "DayByDay.Operations.Business.Backup": "[1.0.0, )",
+          "DayByDay.Planning.Business.Overview": "[1.0.0, )",
           "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
           "DayByDay.Security.Business.Session": "[1.0.0, )",
           "DayByDay.Security.Common.Domain": "[1.0.0, )",
@@ -365,6 +366,7 @@
           "DayByDay.Knowledge.Business.Question": "[1.0.0, )",
           "DayByDay.Mail.Business.Message": "[1.0.0, )",
           "DayByDay.Models.Security": "[1.0.0, )",
+          "DayByDay.Planning.Business.Overview": "[1.0.0, )",
           "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
           "DayByDay.Security.Business.Session": "[1.0.0, )",
           "DayByDay.Security.Common.Domain": "[1.0.0, )",
@@ -460,6 +462,19 @@
           "DayByDay.Mail.Business.Message": "[1.0.0, )",
           "DayByDay.Models.Operations": "[1.0.0, )",
           "DayByDay.Security.Common.Persistence": "[1.0.0, )",
+          "MediatR": "[12.5.0, )"
+        }
+      },
+      "daybyday.planning.business.overview": {
+        "type": "Project",
+        "dependencies": {
+          "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
+          "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
+          "DayByDay.Knowledge.Business.Question": "[1.0.0, )",
+          "DayByDay.Mail.Business.Message": "[1.0.0, )",
+          "DayByDay.Models.Planning": "[1.0.0, )",
+          "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
+          "DayByDay.Security.Business.Session": "[1.0.0, )",
           "MediatR": "[12.5.0, )"
         }
       },

@@ -1,5 +1,8 @@
+using DayByDay.Common.Infrastructure.ApiErrorHandling;
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Knowledge.Business.Question.Abstractions;
+using DayByDay.Knowledge.Business.Question.BusinessRules;
 using DayByDay.Knowledge.Business.Question.Commands.CreateQuestion;
 using DayByDay.Knowledge.Business.Question.Commands.DeleteQuestion;
 using DayByDay.Knowledge.Business.Question.Commands.DeleteTag;
@@ -26,7 +29,8 @@ internal sealed class QuestionService(ISender sender) : IQuestionService
         Guid? tagId = null,
         DateTimeOffset? updatedFrom = null,
         DateTimeOffset? updatedBefore = null,
-        string? sort = null
+        string? sort = null,
+        bool ignoreAccents = false
     )
     {
         using var activity = FeatureTelemetry.Start("Question.List");
@@ -40,7 +44,8 @@ internal sealed class QuestionService(ISender sender) : IQuestionService
                 tagId,
                 updatedFrom,
                 updatedBefore,
-                sort
+                sort,
+                ignoreAccents
             ),
             ct
         );
@@ -102,6 +107,68 @@ internal sealed class QuestionService(ISender sender) : IQuestionService
     {
         using var activity = FeatureTelemetry.Start("Question.Update");
         return await sender.Send(new UpdateQuestionCommand(id, request, source), ct);
+    }
+
+    // A batch dispatches the single-record action once per item, in order. One failure never stops the others.
+    public async Task<QuestionBatchResultDto[]> CreateBatch(
+        QuestionBatchCreateItemDto[] items,
+        string source,
+        CancellationToken ct
+    )
+    {
+        using var activity = FeatureTelemetry.Start("Question.CreateBatch");
+        var rows = BatchRules.Items(items);
+        var results = new QuestionBatchResultDto[rows.Length];
+        for (var index = 0; index < rows.Length; index++)
+        {
+            try
+            {
+                var entry = rows[index]?.Entry ?? throw new ApiErrorException("invalid_question");
+                var id = await sender.Send(new CreateQuestionCommand(entry, source), ct);
+                results[index] = new(index, id, true, 1);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                results[index] = Failed(index, null, error);
+            }
+        }
+        return results;
+    }
+
+    public async Task<QuestionBatchResultDto[]> UpdateBatch(
+        QuestionBatchUpdateItemDto[] items,
+        string source,
+        CancellationToken ct
+    )
+    {
+        using var activity = FeatureTelemetry.Start("Question.UpdateBatch");
+        var rows = BatchRules.Items(items);
+        var results = new QuestionBatchResultDto[rows.Length];
+        for (var index = 0; index < rows.Length; index++)
+        {
+            Guid? id = rows[index]?.Id;
+            try
+            {
+                var item = rows[index];
+                if (item?.Entry == null)
+                {
+                    throw new ApiErrorException("invalid_question");
+                }
+                await sender.Send(new UpdateQuestionCommand(item.Id, item.Entry, source), ct);
+                results[index] = new(index, item.Id, true, item.Entry.Version + 1);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                results[index] = Failed(index, id, error);
+            }
+        }
+        return results;
+    }
+
+    private static QuestionBatchResultDto Failed(int index, Guid? id, Exception error)
+    {
+        var body = ApiErrorCatalog.Describe(error, ApiErrorCatalog.VersionConflict);
+        return new(index, id, false, null, new(body.Code, body.Message, body.Details));
     }
 
     public async Task<bool> Delete(Guid id, int version, CancellationToken ct)

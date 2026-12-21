@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../DayByDay.Common.Infrastructure.Telemetry/DayByDay.Common.Infrastructure.Telemetry.csproj" />
+    <ProjectReference Include="../DayByDay.Common.Infrastructure.ApiErrorHandling/DayByDay.Common.Infrastructure.ApiErrorHandling.csproj" />
+    <ProjectReference Include="../DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />
+    <ProjectReference Include="../DayByDay.Planning.Business.TaskItem/DayByDay.Planning.Business.TaskItem.csproj" />
+    <ProjectReference Include="../DayByDay.Knowledge.Business.Question/DayByDay.Knowledge.Business.Question.csproj" />
+    <ProjectReference Include="../DayByDay.Mail.Business.Message/DayByDay.Mail.Business.Message.csproj" />
+    <ProjectReference Include="../DayByDay.Security.Business.Session/DayByDay.Security.Business.Session.csproj" />
+    <PackageReference Include="MediatR" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <InternalsVisibleTo Include="DayByDay.Common.Infrastructure.Test.IntegrationTest" />
+  </ItemGroup>
+</Project>

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Mail.Constants;
@@ -18,6 +19,9 @@ public static class McpAccess
     // A full question, answer, tags and detail can take six bytes per UTF-16 unit in escaped JSON.
     private const int MaxQuestionBody = 72 * 1024;
 
+    // A batch carries up to 100 tasks or questions. 100 entries of 8,000 characters need about 1 MiB before escaping.
+    private const int MaxBatchBody = 2 * 1024 * 1024;
+
     // Email attachments travel as base64 or escaped text. Only the tools that accept files may use this bound.
     private const int MaxMailBody = MailLimits.MaxRequestBytes;
 
@@ -30,30 +34,60 @@ public static class McpAccess
         "mail_draft_update",
     ];
 
-    private sealed record Tool(string Scope, params string[] Arguments);
+    private sealed record Tool(string Scope, params string[] Arguments)
+    {
+        // A tool that reads across areas needs any one of these scopes. It then returns only what the key may read.
+        public string[]? Any { get; init; }
+
+        public bool Permits(string[] scopes) => Any?.Any(scopes.Contains) ?? scopes.Contains(Scope);
+    }
+
+    internal static readonly string[] OverviewScopes =
+    [
+        McpScopes.PlanningRead,
+        McpScopes.KnowledgeRead,
+        McpScopes.MailRead,
+    ];
 
     private static readonly Dictionary<string, Tool> Tools = new(StringComparer.Ordinal)
     {
         ["question_tags"] = new(McpScopes.KnowledgeRead, "search", "offset", "limit"),
         ["questions_list"] = new(McpScopes.KnowledgeRead, "search", "tag", "unanswered", "offset", "limit"),
         ["question_get"] = new(McpScopes.KnowledgeRead, "id"),
-        ["question_create"] = new(McpScopes.KnowledgeWrite, "entry"),
+        ["question_create"] = new(McpScopes.KnowledgeWrite, "entry", "idempotencyKey"),
         ["question_update"] = new(McpScopes.KnowledgeWrite, "id", "entry"),
+        ["questions_batch_create"] = new(McpScopes.KnowledgeWrite, "items", "idempotencyKey"),
+        ["questions_batch_update"] = new(McpScopes.KnowledgeWrite, "items"),
         ["question_delete"] = new(McpScopes.KnowledgeWrite, "id", "version"),
-        ["tasks_list"] = new(McpScopes.PlanningRead, "listId", "offset", "limit"),
+        ["tasks_list"] = new(
+            McpScopes.PlanningRead,
+            "listId",
+            "status",
+            "dueFrom",
+            "dueTo",
+            "deadlineFrom",
+            "deadlineTo",
+            "search",
+            "fields",
+            "offset",
+            "limit"
+        ),
+        ["task_get"] = new(McpScopes.PlanningRead, "id"),
         ["task_occurrences"] = new(McpScopes.PlanningRead, "from", "to", "offset", "limit"),
-        ["task_create"] = new(McpScopes.PlanningWrite, "task"),
+        ["task_create"] = new(McpScopes.PlanningWrite, "task", "idempotencyKey"),
+        ["tasks_batch_create"] = new(McpScopes.PlanningWrite, "items", "idempotencyKey"),
+        ["tasks_batch_update"] = new(McpScopes.PlanningWrite, "items"),
         ["task_update"] = new(McpScopes.PlanningWrite, "id", "task"),
         ["task_completion"] = new(McpScopes.PlanningWrite, "id", "completion"),
         ["task_delete"] = new(McpScopes.PlanningWrite, "id", "listId", "etag"),
-        ["events_list"] = new(McpScopes.PlanningRead, "from", "to", "zone", "offset", "limit"),
-        ["event_create"] = new(McpScopes.PlanningWrite, "event"),
+        ["events_list"] = new(McpScopes.PlanningRead, "from", "to", "zone", "search", "offset", "limit"),
+        ["event_create"] = new(McpScopes.PlanningWrite, "event", "idempotencyKey"),
         ["event_update"] = new(McpScopes.PlanningWrite, "event"),
         ["event_completion"] = new(McpScopes.PlanningWrite, "id", "completion"),
         ["event_delete"] = new(McpScopes.PlanningWrite, "id", "etag"),
-        ["mail_send"] = new(McpScopes.MailSend, "email"),
-        ["mail_reply"] = new(McpScopes.MailSend, "reply"),
-        ["mail_forward"] = new(McpScopes.MailSend, "forward"),
+        ["mail_send"] = new(McpScopes.MailSend, "email", "idempotencyKey"),
+        ["mail_reply"] = new(McpScopes.MailSend, "reply", "idempotencyKey"),
+        ["mail_forward"] = new(McpScopes.MailSend, "forward", "idempotencyKey"),
         ["mail_draft_send"] = new(McpScopes.MailSend, "draftId", "listId", "taskId", "eventId"),
         ["mail_search"] = new(
             McpScopes.MailRead,
@@ -77,6 +111,15 @@ public static class McpAccess
         ["mail_label_delete"] = new(McpScopes.MailWrite, "labelId"),
         ["mail_modify"] = new(McpScopes.MailWrite, "change"),
         ["mail_trash"] = new(McpScopes.MailWrite, "trash"),
+        ["today_context"] = new(McpScopes.PlanningRead, "zone", "date") { Any = OverviewScopes },
+        ["search_all"] = new(McpScopes.PlanningRead, "query", "types", "limit", "zone", "from")
+        {
+            Any = OverviewScopes,
+        },
+        ["changes_since"] = new(McpScopes.PlanningRead, "cursor")
+        {
+            Any = [.. OverviewScopes, McpScopes.ActivityRead],
+        },
         ["activity_list"] = new(
             McpScopes.ActivityRead,
             "offset",
@@ -90,7 +133,7 @@ public static class McpAccess
     };
 
     internal static bool Allows(string[] scopes, string? name) =>
-        name != null && Tools.TryGetValue(name, out var tool) && scopes.Contains(tool.Scope);
+        name != null && Tools.TryGetValue(name, out var tool) && tool.Permits(scopes);
 
     public static string[] CheckBearer(HttpRequest request)
     {
@@ -113,7 +156,8 @@ public static class McpAccess
         // Authenticate before raising the bound. The tool named in the body must then fit its own bound.
         var limit =
             scopes.Contains(McpScopes.MailSend) || scopes.Contains(McpScopes.MailWrite) ? MaxMailBody
-            : scopes.Contains(McpScopes.KnowledgeWrite) ? MaxQuestionBody
+            : scopes.Contains(McpScopes.KnowledgeWrite) || scopes.Contains(McpScopes.PlanningWrite)
+                ? MaxBatchBody
             : MaxBody;
         if (
             request.QueryString.HasValue
@@ -152,7 +196,14 @@ public static class McpAccess
                 : action switch
                 {
                     "question_create" or "question_update" => MaxQuestionBody,
-                    _ when MailUploads.Contains(action) => MaxMailBody,
+                    "tasks_batch_create"
+                    or "tasks_batch_update"
+                    or "questions_batch_create"
+                    or "questions_batch_update" => MaxBatchBody,
+                    _ when MailUploads.Contains(action) => scopes.Contains(McpScopes.MailSend)
+                    || scopes.Contains(McpScopes.MailWrite)
+                        ? MaxMailBody
+                        : MaxBody,
                     _ => MaxBody,
                 };
         if (length > limit || length > allowed)
@@ -178,7 +229,7 @@ public static class McpAccess
         }
 
         var service = request.HttpContext.RequestServices.GetRequiredService<IActivityService>();
-        if (!scopes.Contains(tool.Scope))
+        if (!tool.Permits(scopes))
         {
             await Reject(service, action, "insufficient_scope", 403, ct);
         }
@@ -208,6 +259,16 @@ public static class McpAccess
             await Reject(service, action, "invalid_arguments", 422, ct);
         }
 
+        string? key = null;
+        if (hasArguments && args.TryGetProperty("idempotencyKey", out var keyValue))
+        {
+            key = keyValue.ValueKind == JsonValueKind.String ? keyValue.GetString() : null;
+            if (!McpIdempotencyStore.ValidKey(key))
+            {
+                await Reject(service, action, "invalid_idempotency_key", 422, ct);
+            }
+        }
+
         var detail = Text(args, "detail");
         // mail:send sends as the owner and mail:write changes the mailbox, so both need a reason.
         var required =
@@ -224,7 +285,56 @@ public static class McpAccess
             action,
             McpTarget.Describe(action, args),
             detail?.Trim() ?? ""
-        );
+        )
+        {
+            Key = key,
+            Hash = key == null ? null : Digest(args),
+            Scopes = scopes,
+        };
+    }
+
+    // The same request in any property order gives the same digest. Detail and the key itself are not part of it.
+    internal static string Digest(JsonElement args)
+    {
+        using var hash = SHA256.Create();
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            Canonical(writer, args, root: true);
+        }
+        return Convert.ToHexStringLower(hash.ComputeHash(buffer.ToArray()));
+    }
+
+    private static void Canonical(Utf8JsonWriter writer, JsonElement value, bool root = false)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach (
+                    var property in value
+                        .EnumerateObject()
+                        .Where(property => !root || property.Name is not ("detail" or "idempotencyKey"))
+                        .OrderBy(property => property.Name, StringComparer.Ordinal)
+                )
+                {
+                    writer.WritePropertyName(property.Name);
+                    Canonical(writer, property.Value);
+                }
+                writer.WriteEndObject();
+                break;
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                foreach (var item in value.EnumerateArray())
+                {
+                    Canonical(writer, item);
+                }
+                writer.WriteEndArray();
+                break;
+            default:
+                value.WriteTo(writer);
+                break;
+        }
     }
 
     internal static string? Text(JsonElement parent, string property) =>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using DayByDay.Api.Host.Configuration;
@@ -14,6 +15,7 @@ using DayByDay.Mail.Business.Message.Controllers;
 using DayByDay.Mail.Business.Message.Extensions;
 using DayByDay.Operations.Business.Backup.Controllers;
 using DayByDay.Operations.Business.Backup.Extensions;
+using DayByDay.Planning.Business.Overview.Extensions;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Controllers;
 using DayByDay.Planning.Business.TaskItem.Extensions;
@@ -77,6 +79,7 @@ public static class ServiceCollectionExtensions
         services.AddMessageBusiness();
         services.AddQuestionBusiness();
         services.AddTaskItemBusiness();
+        services.AddOverviewBusiness();
         services.AddSessionBusiness();
         return services;
     }
@@ -122,27 +125,49 @@ public static class ServiceCollectionExtensions
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.OnRejected = async (context, ct) =>
+            {
+                // Fixed windows report the time left until the next window opens. Never answer with zero.
+                var wait = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var after)
+                    ? Math.Max(1, (int)Math.Ceiling(after.TotalSeconds))
+                    : RateWindow.Seconds;
+                context.HttpContext.Response.Headers.RetryAfter = wait.ToString(CultureInfo.InvariantCulture);
+                var correlation = context
+                    .HttpContext.RequestServices.GetRequiredService<RequestCorrelation>()
+                    .Id;
                 await context.HttpContext.Response.WriteAsJsonAsync(
-                    Error(context.HttpContext, "rate_limit"),
+                    new RateLimitErrorResult(
+                        "rate_limit",
+                        "rate_limit",
+                        new(correlation),
+                        ApiErrorCatalog.RateLimited,
+                        wait,
+                        Limit(Partition(context.HttpContext)),
+                        RateWindow.Label
+                    ),
                     ct
                 );
+            };
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
                 RateLimitPartition.GetFixedWindowLimiter(
                     Partition(context),
                     name => new FixedWindowRateLimiterOptions
                     {
-                        PermitLimit = name switch
-                        {
-                            "local" or "web" => 600,
-                            "local-entry" or "web-entry" => 30,
-                            _ => 60,
-                        },
-                        Window = TimeSpan.FromMinutes(1),
+                        PermitLimit = Limit(name),
+                        Window = TimeSpan.FromSeconds(RateWindow.Seconds),
                     }
                 )
             );
         });
     }
+
+    // The per-minute request quota of each partition. MCP and Gmail pushes share the default of 60.
+    private static int Limit(string partition) =>
+        partition switch
+        {
+            "local" or "web" => 600,
+            "local-entry" or "web-entry" => 30,
+            _ => 60,
+        };
 
     private static string Partition(HttpContext context)
     {
@@ -168,6 +193,12 @@ public static class ServiceCollectionExtensions
             return remote ? "web-entry" : "local-entry";
         }
         return remote ? "web" : "local";
+    }
+
+    private static class RateWindow
+    {
+        public const int Seconds = 60;
+        public const string Label = "1 minute";
     }
 
     private static ApiErrorResult Error(HttpContext context, string code) =>

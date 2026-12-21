@@ -1,0 +1,142 @@
+using System.Text.Json;
+using DayByDay.Models.Security.Constants;
+using Xunit;
+
+namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mcp;
+
+public sealed partial class McpTransportTests
+{
+    private async Task<JsonElement[]> AllTools()
+    {
+        Configure(
+            McpScopes.PlanningRead,
+            McpScopes.PlanningWrite,
+            McpScopes.KnowledgeRead,
+            McpScopes.KnowledgeWrite,
+            McpScopes.ActivityRead,
+            McpScopes.ActivityWrite,
+            McpScopes.MailRead,
+            McpScopes.MailSend,
+            McpScopes.MailWrite
+        );
+        return (await Call("tools/list", new { })).GetProperty("tools").EnumerateArray().ToArray();
+    }
+
+    private static JsonElement At(JsonElement schema, string path)
+    {
+        foreach (var part in path.Split('.'))
+        {
+            var array = part.EndsWith("[]", StringComparison.Ordinal);
+            schema = schema.GetProperty("properties").GetProperty(array ? part[..^2] : part);
+            if (array)
+            {
+                schema = schema.GetProperty("items");
+            }
+        }
+        return schema;
+    }
+
+    [Fact]
+    public async Task EveryToolDeclaresAnOutputSchemaAndReturnsMatchingStructuredContent()
+    {
+        var tools = await AllTools();
+        Assert.Equal(46, tools.Length);
+        foreach (var tool in tools)
+        {
+            var name = tool.GetProperty("name").GetString();
+            Assert.True(tool.TryGetProperty("outputSchema", out var output), name);
+            Assert.Equal("object", output.GetProperty("type").GetString());
+            Assert.True(output.GetProperty("properties").EnumerateObject().Any(), name);
+        }
+
+        // The text block stays what it was for existing clients. The structured block is additional.
+        Configure("planning:write", "planning:read");
+        var created = await Call(
+            "tools/call",
+            new
+            {
+                name = "task_create",
+                arguments = new
+                {
+                    task = new
+                    {
+                        listId = "sample",
+                        title = "t",
+                        description = "",
+                        dueDate = (string?)null,
+                        completed = false,
+                    },
+                    detail = "Create a sample.",
+                },
+            }
+        );
+        Assert.Equal("created", created.GetProperty("content")[0].GetProperty("text").GetString());
+        Assert.Equal("created", created.GetProperty("structuredContent").GetProperty("result").GetString());
+        var list = await Call("tools/call", new { name = "tasks_list", arguments = new { } });
+        Assert.True(list.GetProperty("structuredContent").GetProperty("connected").GetBoolean());
+    }
+
+    [Fact]
+    public async Task InputSchemasPublishTheRealLimits()
+    {
+        var tools = (await AllTools()).ToDictionary(tool => tool.GetProperty("name").GetString()!);
+        JsonElement Input(string tool, string path) => At(tools[tool].GetProperty("inputSchema"), path);
+
+        foreach (var (name, tool) in tools)
+        {
+            var properties = tool.GetProperty("inputSchema").GetProperty("properties");
+            if (properties.TryGetProperty("detail", out var detail))
+            {
+                Assert.Equal(1, detail.GetProperty("minLength").GetInt32());
+                Assert.Equal(2000, detail.GetProperty("maxLength").GetInt32());
+            }
+        }
+
+        foreach (var tool in new[] { "task_create", "task_update" })
+        {
+            Assert.Equal(1, Input(tool, "task.title").GetProperty("minLength").GetInt32());
+            Assert.Equal(1024, Input(tool, "task.title").GetProperty("maxLength").GetInt32());
+            Assert.Equal(8192, Input(tool, "task.description").GetProperty("maxLength").GetInt32());
+        }
+        Assert.Equal(
+            8192,
+            Input("tasks_batch_update", "items[].task.description").GetProperty("maxLength").GetInt32()
+        );
+        Assert.Equal(100, Input("tasks_batch_update", "items").GetProperty("maxItems").GetInt32());
+        Assert.Equal(1, Input("tasks_batch_create", "items").GetProperty("minItems").GetInt32());
+        Assert.Equal(100, Input("tasks_list", "limit").GetProperty("maximum").GetInt32());
+        Assert.Equal(100, Input("tasks_list", "search").GetProperty("maxLength").GetInt32());
+        Assert.Equal(240, Input("event_create", "event.title").GetProperty("maxLength").GetInt32());
+        Assert.Equal(10_000, Input("event_update", "event.description").GetProperty("maxLength").GetInt32());
+        Assert.Equal(500, Input("question_create", "entry.question").GetProperty("maxLength").GetInt32());
+        Assert.Equal(8000, Input("question_update", "entry.answer").GetProperty("maxLength").GetInt32());
+        Assert.Equal(
+            12,
+            Input("questions_batch_update", "items[].entry.tags").GetProperty("maxItems").GetInt32()
+        );
+        Assert.Equal(48, Input("question_create", "entry.tags[]").GetProperty("maxLength").GetInt32());
+        Assert.Equal(250, Input("mail_send", "email.subject").GetProperty("maxLength").GetInt32());
+        Assert.Equal(16_000, Input("mail_send", "email.body").GetProperty("maxLength").GetInt32());
+        Assert.Equal(16_000, Input("mail_reply", "reply.body").GetProperty("maxLength").GetInt32());
+        Assert.Equal(50, Input("mail_send", "email.to").GetProperty("maxItems").GetInt32());
+        Assert.Equal(500, Input("mail_search", "query").GetProperty("maxLength").GetInt32());
+    }
+
+    [Fact]
+    public async Task TheTaskListOutputSchemaAllowsFullTasksAndSummaries()
+    {
+        var tools = await AllTools();
+        var output = tools
+            .Single(tool => tool.GetProperty("name").GetString() == "tasks_list")
+            .GetProperty("outputSchema");
+        var variants = At(output, "tasks")
+            .GetProperty("items")
+            .GetProperty("anyOf")
+            .EnumerateArray()
+            .ToArray();
+        Assert.Equal(2, variants.Length);
+        Assert.True(variants[0].GetProperty("properties").TryGetProperty("description", out _));
+        Assert.False(variants[1].GetProperty("properties").TryGetProperty("description", out _));
+        Assert.True(variants[1].GetProperty("properties").TryGetProperty("descriptionExcerpt", out _));
+    }
+}
