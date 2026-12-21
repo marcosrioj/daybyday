@@ -21,9 +21,17 @@ public sealed class KnowledgeDbContext(DbContextOptions<KnowledgeDbContext> opti
     public DbSet<QuestionTag> QuestionTags => Set<QuestionTag>();
     public DbSet<QuestionVersionEntry> QuestionVersions => Set<QuestionVersionEntry>();
 
+    // The user whose rows this context sees. Empty matches nothing, so a context nobody scoped fails closed.
+    // Maintenance code that must see every user's rows asks for it with IgnoreQueryFilters.
+    public Guid UserScope { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(KnowledgeDbContext).Assembly);
+        modelBuilder.Entity<QuestionEntry>().HasQueryFilter(row => row.UserId == UserScope);
+        modelBuilder.Entity<Tag>().HasQueryFilter(row => row.UserId == UserScope);
+        modelBuilder.Entity<QuestionVersionEntry>().HasQueryFilter(row => row.UserId == UserScope);
+        modelBuilder.Entity<QuestionTag>().HasQueryFilter(link => link.Question.UserId == UserScope);
     }
 }

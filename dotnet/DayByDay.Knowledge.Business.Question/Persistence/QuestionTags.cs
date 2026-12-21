@@ -30,7 +30,13 @@ internal static class QuestionTags
         for (var position = 0; position < names.Length; position++)
         {
             var name = names[position];
-            var tag = existing.GetValueOrDefault(name) ?? new Tag { Id = Guid.NewGuid(), Name = name };
+            var tag = existing.GetValueOrDefault(name)
+                ?? new Tag
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = entry.UserId,
+                    Name = name,
+                };
             entry.QuestionTags.Add(
                 new QuestionTag
                 {

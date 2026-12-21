@@ -394,6 +394,17 @@ export function client(
     disconnectOAuth: (id: string) =>
       send<boolean>("oauth/connections/" + encodeURIComponent(id), undefined, "DELETE"),
     oauthAudit: () => send<Schema["OAuthAuditPageDto"]>("oauth/audit"),
+    users: () => send<Schema["UserPageDto"]>("users"),
+    disableUser: (id: string, value: boolean) =>
+      send<boolean>(
+        "users/" +
+          encodeURIComponent(id) +
+          "/disabled?" +
+          new URLSearchParams({ value: String(value) }),
+        {},
+      ),
+    removeUser: (id: string) =>
+      send<boolean>("users/" + encodeURIComponent(id), undefined, "DELETE"),
     issueMcpKey: (data: McpRequest) => send<string>("mcp-access", data),
     revokeMcpKey: (expectedKeyId: string) =>
       send<boolean>("mcp-access?" + new URLSearchParams({ expectedKeyId }), undefined, "DELETE"),

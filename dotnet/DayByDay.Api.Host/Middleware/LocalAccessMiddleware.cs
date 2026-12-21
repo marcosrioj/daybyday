@@ -8,6 +8,8 @@ using DayByDay.Mail.Business.Message;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Planning.Business.TaskItem;
 using DayByDay.Security.Business.Session.OAuth;
+using DayByDay.Security.Business.Session.Users;
+using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Http.Features;
 
 namespace DayByDay.Api.Host.Middleware;
@@ -79,8 +81,8 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
         }
         else if (mcp)
         {
+            // Validate puts the connection's user on the request.
             await McpAccess.Validate(request, context.RequestAborted);
-            context.User = new ClaimsPrincipal(new ClaimsIdentity("Mcp"));
         }
         else if (request.Path.StartsWithSegments(McpAccess.Path, StringComparison.OrdinalIgnoreCase))
         {
@@ -89,7 +91,7 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
         else if (machineApi)
         {
             AuthorizeLocalApi(request, LocalApiScope(path, request.Method));
-            context.User = new ClaimsPrincipal(new ClaimsIdentity("LocalScript"));
+            context.User = McpAccess.Acting("LocalScript", OwnerUser.OwnerId);
         }
 
         await next(context);
@@ -127,6 +129,43 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
         {
             throw new ApiErrorException("insufficient_scope", StatusCodes.Status403Forbidden);
         }
+    }
+
+    // A member reaches Knowledge, local Planning, their own activity and their own assistant connections. Everything
+    // else belongs to the installation's owner: Google, Mail, OpenAI, backups, MCP keys, sync and user management.
+    // The gate lists what a member may use, so a new route is owner-only until someone decides otherwise.
+    public static Task CheckMember(HttpContext context, RequestDelegate next)
+    {
+        var user = context.User;
+        if (
+            user.Identity?.IsAuthenticated == true
+            && Guid.TryParse(user.FindFirstValue(RequestUser.Claim), out var id)
+            && !UserRoles.IsOwner(id)
+            && !MemberAllows(context.Request.Path, context.Request.Method)
+        )
+        {
+            throw new ApiErrorException("owner_only", StatusCodes.Status403Forbidden);
+        }
+        return next(context);
+    }
+
+    internal static bool MemberAllows(PathString path, string method)
+    {
+        if (path.StartsWithSegments("/api/planning/sync", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        if (path.StartsWithSegments("/api/session", StringComparison.OrdinalIgnoreCase))
+        {
+            // Reading the session, signing out and signing in again are fine. Google settings are the owner's.
+            return method is "GET" or "HEAD" || path.Value is "/api/session/logout" or "/api/session/login";
+        }
+        return path.StartsWithSegments("/api/questions", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/api/planning", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/api/activity", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/api/oauth", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments(McpAccess.Path, StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/api/openapi", StringComparison.OrdinalIgnoreCase);
     }
 
     // Run after fallback authorization so an expired session gets a JSON 401 even on a write.

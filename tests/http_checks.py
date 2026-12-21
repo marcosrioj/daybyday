@@ -238,7 +238,7 @@ result = invoke(
     "activity_append",
     {"interactionId": interaction, "detail": "Confirmed the account is disconnected."},
 )
-assert not result.get("isError")
+assert not result.get("isError"), result
 history = invoke("activity_list", {"interactionId": interaction})
 assert "Confirmed the account is disconnected." in json.dumps(history)
 endpoint = "activity?interactionId=" + interaction

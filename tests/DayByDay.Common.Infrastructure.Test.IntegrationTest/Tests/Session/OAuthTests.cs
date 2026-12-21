@@ -483,20 +483,37 @@ public sealed class OAuthTests(PlanningDatabase database)
     }
 
     [PlanningFact]
+    public async Task AMemberCannotHandMailToAnAssistant()
+    {
+        // The test user is a member, not the owner.
+        using var server = new Server(database.Source!);
+        var client = await Register(server);
+        var location = await server.Service.Authorize(Authorize(client, McpScopes.MailRead), default);
+        var id = location[(location.LastIndexOf('/') + 1)..];
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            server.Service.Decide(id, new OAuthDecisionDto(true, [McpScopes.MailRead]), default)
+        );
+        Assert.Equal("invalid_scopes", error.Message);
+    }
+
+    [PlanningFact]
     public async Task TheOwnerListsAndDisconnectsConnections()
     {
         using var server = new Server(database.Source!);
         var client = await Register(server);
         var tokens = Parse(
             await server.Service.Token(
-                Exchange(client, await Approve(server, client, McpScopes.PlanningRead, McpScopes.MailRead)),
+                Exchange(
+                    client,
+                    await Approve(server, client, McpScopes.PlanningRead, McpScopes.KnowledgeRead)
+                ),
                 default
             )
         );
         var access = tokens.GetProperty("access_token").GetString()!;
         var connection = Assert.Single((await server.Service.Connections(default)).Items);
         Assert.Equal("Test assistant", connection.ClientName);
-        Assert.Equal([McpScopes.PlanningRead, McpScopes.MailRead], connection.Scopes);
+        Assert.Equal([McpScopes.PlanningRead, McpScopes.KnowledgeRead], connection.Scopes);
         Assert.NotNull(connection.LastUsedUtc);
 
         Assert.True(await server.Service.Disconnect(connection.Id, default));

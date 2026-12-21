@@ -8,6 +8,7 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddSessionBusiness(this IServiceCollection services)
     {
+        services.AddScoped<SignedInUser>();
         services.AddScoped<ISessionService, SessionService>();
         services.AddMediatR(options => options.RegisterServicesFromAssemblyContaining<SessionService>());
         return services;

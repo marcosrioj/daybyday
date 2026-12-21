@@ -16,7 +16,7 @@ internal sealed class CreateQuestionCommandHandler(
 {
     public async Task<Guid> Handle(CreateQuestionCommand command, CancellationToken ct)
     {
-        var entry = NewEntry(command, clock.GetUtcNow());
+        var entry = NewEntry(command, clock.GetUtcNow(), db.UserScope);
         var tags = QuestionRules.Tags(command.Request.Tags);
 
         await using var transaction = await QuestionWrites.Begin(db, ct);
@@ -39,12 +39,13 @@ internal sealed class CreateQuestionCommandHandler(
         return entry.Id;
     }
 
-    internal static QuestionEntry NewEntry(CreateQuestionCommand command, DateTimeOffset now)
+    internal static QuestionEntry NewEntry(CreateQuestionCommand command, DateTimeOffset now, Guid userId)
     {
         var request = command.Request;
         return new QuestionEntry
         {
             Id = Guid.NewGuid(),
+            UserId = userId,
             Question = QuestionRules.Question(request.Question),
             Answer = QuestionRules.Answer(request.Answer),
             Version = 1,

@@ -3,12 +3,20 @@ using MediatR;
 
 namespace DayByDay.Security.Business.Session.Commands.ConnectGoogle;
 
-public sealed class ConnectGoogleCommandHandler(IGoogleConnection google)
+public sealed class ConnectGoogleCommandHandler(IGoogleConnection google, SignedInUser signedIn)
     : IRequestHandler<ConnectGoogleCommand, string>
 {
-    public Task<string> Handle(ConnectGoogleCommand command, CancellationToken ct)
+    public async Task<string> Handle(ConnectGoogleCommand command, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        return google.Complete(command.Browser, command.Origin, command.State, command.Code, ct);
+        var result = await google.CompleteSignIn(
+            command.Browser,
+            command.Origin,
+            command.State,
+            command.Code,
+            ct
+        );
+        signedIn.UserId = result.UserId;
+        return result.Destination;
     }
 }

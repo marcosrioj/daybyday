@@ -24,7 +24,8 @@ public sealed class QuestionPersistenceTests
         await using var db = OfflineDatabase();
         var row = CreateQuestionCommandHandler.NewEntry(
             new(new(" Where? ", " ", []), source),
-            DateTimeOffset.UtcNow
+            DateTimeOffset.UtcNow,
+            Guid.NewGuid()
         );
         Assert.NotEqual(Guid.Empty, row.Id);
         Assert.Equal(source, row.Source);
@@ -43,7 +44,8 @@ public sealed class QuestionPersistenceTests
         var tag = new Tag { Id = Guid.NewGuid(), Name = "work" };
         var row = CreateQuestionCommandHandler.NewEntry(
             new(new("Where?", null, []), "api"),
-            DateTimeOffset.UtcNow
+            DateTimeOffset.UtcNow,
+            Guid.NewGuid()
         );
         QuestionTags.Link(row, ["city", "work"], new Dictionary<string, Tag> { [tag.Name] = tag });
 
@@ -61,7 +63,8 @@ public sealed class QuestionPersistenceTests
     {
         var row = CreateQuestionCommandHandler.NewEntry(
             new(new(" Where? ", " Studio ", []), "web"),
-            DateTimeOffset.UtcNow
+            DateTimeOffset.UtcNow,
+            Guid.NewGuid()
         );
         QuestionTags.Link(row, ["work", "city"], new Dictionary<string, Tag>());
         var first = row.QuestionTags.First();
@@ -115,8 +118,8 @@ public sealed class QuestionPersistenceTests
         var handler = new ListTagsQueryHandler(db);
         var sql = handler.Build(new("fo_cus", 25, 25)).ToQueryString();
         Assert.Contains("question_tags", sql);
-        Assert.Contains("JOIN knowledge.tags", sql);
-        Assert.DoesNotContain("knowledge.questions", sql);
+        Assert.Contains("FROM knowledge.tags", sql);
+        Assert.Contains("user_id = @ef_filter__UserScope", sql);
         Assert.Contains("GROUP BY", sql);
         Assert.Contains("ORDER BY", sql);
         Assert.Contains("LIMIT", sql);
@@ -159,7 +162,7 @@ public sealed class QuestionPersistenceTests
         using var db = OfflineDatabase();
         var handler = new ListTagsQueryHandler(db);
         var count = handler.Build(new(null, 0, 10, "count")).ToQueryString();
-        Assert.Contains("ORDER BY count(*)::int DESC, t.name", count);
+        Assert.Contains("ORDER BY count(*)::int DESC, t0.name", count);
         Assert.Contains("LIMIT", count);
         var name = handler.Build(new(null, 0, 10)).ToQueryString();
         Assert.DoesNotContain("DESC", name);

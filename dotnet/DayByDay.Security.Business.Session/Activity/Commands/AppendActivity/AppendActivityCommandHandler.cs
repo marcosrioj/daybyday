@@ -49,6 +49,7 @@ internal sealed class AppendActivityCommandHandler(SecurityDbContext db, TimePro
         var entry = new ActivityEntry
         {
             Id = Guid.NewGuid(),
+            UserId = db.UserScope,
             InteractionId = id,
             Source = command.ViaApi ? "api" : "web",
             Action = "activity_append",

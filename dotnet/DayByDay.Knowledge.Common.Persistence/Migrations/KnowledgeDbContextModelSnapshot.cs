@@ -16,7 +16,7 @@ partial class KnowledgeDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221191339_FoldedSearchColumns";
+    public override string LastMigrationId => "20261221213743_UserScope";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -117,6 +117,10 @@ partial class KnowledgeDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("updated_utc");
 
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
                 b.Property<int>("Version")
                     .IsConcurrencyToken()
                     .HasColumnType("integer")
@@ -125,7 +129,7 @@ partial class KnowledgeDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id")
                     .HasName("questions_pkey");
 
-                b.HasIndex("UpdatedUtc", "Id")
+                b.HasIndex("UserId", "UpdatedUtc", "Id")
                     .HasDatabaseName("questions_updated");
 
                 b.ToTable("questions", "knowledge");
@@ -204,16 +208,20 @@ partial class KnowledgeDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("undone_utc");
 
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
                 b.HasKey("Id")
                     .HasName("question_versions_pkey");
-
-                b.HasIndex("CreatedUtc")
-                    .HasDatabaseName("question_versions_created");
 
                 b.HasIndex("OperationId")
                     .HasDatabaseName("question_versions_operation_id");
 
-                b.HasIndex("QuestionId", "CreatedUtc")
+                b.HasIndex("UserId", "CreatedUtc")
+                    .HasDatabaseName("question_versions_created");
+
+                b.HasIndex("UserId", "QuestionId", "CreatedUtc")
                     .HasDatabaseName("question_versions_question");
 
                 b.ToTable("question_versions", "knowledge", t =>
@@ -234,10 +242,14 @@ partial class KnowledgeDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(48)")
                     .HasColumnName("name");
 
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
                 b.HasKey("Id")
                     .HasName("tags_pkey");
 
-                b.HasIndex("Name")
+                b.HasIndex("UserId", "Name")
                     .IsUnique()
                     .HasDatabaseName("tags_name");
 

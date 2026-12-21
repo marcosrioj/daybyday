@@ -12,11 +12,14 @@ internal sealed class GoogleIdentity(HttpClient http, TimeProvider clock) : IDis
     private IList<SecurityKey>? keys;
     private DateTimeOffset expires;
 
-    public async Task<string> Verify(
+    // allowOthers lets any verified Google account through, for member sign-in. Setup and integrations
+    // still need the owner's email.
+    public async Task<(string Subject, string Email)> Verify(
         string idToken,
         GoogleGrantStore.Client client,
         string nonce,
-        CancellationToken ct
+        CancellationToken ct,
+        bool allowOthers = false
     )
     {
         var rules = new TokenValidationParameters
@@ -47,12 +50,13 @@ internal sealed class GoogleIdentity(HttpClient http, TimeProvider clock) : IDis
             || !token.TryGetPayloadValue<bool>("email_verified", out var verified)
             || !verified
             || !token.TryGetPayloadValue<string>("email", out var email)
-            || !string.Equals(client.Owner, email, StringComparison.OrdinalIgnoreCase)
+            || email is not { Length: > 0 and <= 320 }
+            || !allowOthers && !string.Equals(client.Owner, email, StringComparison.OrdinalIgnoreCase)
         )
         {
             throw ApiErrorException.Denied;
         }
-        return subject;
+        return (subject, email);
     }
 
     private async Task<IList<SecurityKey>> SigningKeys(CancellationToken ct)

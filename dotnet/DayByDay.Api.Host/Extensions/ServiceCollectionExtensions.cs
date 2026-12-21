@@ -13,6 +13,7 @@ using DayByDay.Mail.Business.Message;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.Controllers;
 using DayByDay.Mail.Business.Message.Extensions;
+using DayByDay.Models.Security.Constants;
 using DayByDay.Operations.Business.Backup.Controllers;
 using DayByDay.Operations.Business.Backup.Extensions;
 using DayByDay.Planning.Business.Overview.Extensions;
@@ -25,6 +26,7 @@ using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Controllers;
 using DayByDay.Security.Business.Session.Extensions;
 using DayByDay.Security.Business.Session.OAuth;
+using DayByDay.Security.Business.Session.Users.Abstractions;
 using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -69,7 +71,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IGoogleConnection>(provider => new GoogleConnection(
             provider.GetRequiredService<GoogleGrantStore>(),
             provider.GetRequiredService<TimeProvider>(),
-            ProviderClient()
+            ProviderClient(),
+            provider.GetRequiredService<IUserDirectory>()
         ));
         services.AddSingleton<IGoogleMailCredentials>(provider => new GoogleMailCredentials(
             provider.GetRequiredService<GoogleGrantStore>(),
@@ -145,7 +148,7 @@ public static class ServiceCollectionExtensions
                         new(correlation),
                         ApiErrorCatalog.RateLimited,
                         wait,
-                        Limit(Partition(context.HttpContext)),
+                        Limit(Partition(context.HttpContext).Split('|')[0]),
                         RateWindow.Label
                     ),
                     ct
@@ -156,7 +159,7 @@ public static class ServiceCollectionExtensions
                     Partition(context),
                     name => new FixedWindowRateLimiterOptions
                     {
-                        PermitLimit = Limit(name),
+                        PermitLimit = Limit(name.Split('|')[0]),
                         Window = TimeSpan.FromSeconds(RateWindow.Seconds),
                     }
                 )
@@ -203,7 +206,16 @@ public static class ServiceCollectionExtensions
         {
             return remote ? "web-entry" : "local-entry";
         }
-        return remote ? "web" : "local";
+        var name = remote ? "web" : "local";
+        // Each signed-in user has their own quota, so one person's load cannot lock the others out.
+        var cookie = context.Request.Cookies[SessionCookies.Owner];
+        return
+            context
+                .RequestServices.GetService<BrowserSessions>()
+                ?.Lookup(context.Request.Host.Value ?? "", cookie)
+                is { } session
+            ? $"{name}|{session.User:N}"
+            : name;
     }
 
     private static class RateWindow

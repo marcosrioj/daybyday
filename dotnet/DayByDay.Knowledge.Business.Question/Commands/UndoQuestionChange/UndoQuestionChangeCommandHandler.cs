@@ -141,6 +141,7 @@ internal sealed class UndoQuestionChangeCommandHandler(
             var restored = new QuestionEntry
             {
                 Id = step.QuestionId,
+                UserId = db.UserScope,
                 Question = before!.Question,
                 Answer = before.Answer,
                 Version = step.RecordVersion,

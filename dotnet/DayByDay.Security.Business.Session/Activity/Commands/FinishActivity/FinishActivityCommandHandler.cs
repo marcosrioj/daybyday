@@ -1,4 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -7,6 +8,7 @@ namespace DayByDay.Security.Business.Session.Activity.Commands.FinishActivity;
 
 internal sealed class FinishActivityCommandHandler(
     IDbContextFactory<SecurityDbContext> factory,
+    ICurrentUser user,
     TimeProvider clock
 ) : IRequestHandler<FinishActivityCommand, bool>
 {
@@ -17,6 +19,7 @@ internal sealed class FinishActivityCommandHandler(
             throw new ApiErrorException("invalid_activity_status");
         }
         await using var db = await factory.CreateDbContextAsync(ct);
+        db.UserScope = user.UserId;
         var now = clock.GetUtcNow();
         var changed = await db
             .Activity.Where(row => row.Id == command.Id && row.Status == "started")

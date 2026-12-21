@@ -11,7 +11,8 @@ internal sealed class TagConfiguration : IEntityTypeConfiguration<Tag>
         builder.ToTable("tags", "knowledge");
         builder.HasKey(tag => tag.Id).HasName("tags_pkey");
         builder.Property(tag => tag.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(tag => tag.UserId).HasColumnName("user_id");
         builder.Property(tag => tag.Name).HasColumnName("name").HasMaxLength(48);
-        builder.HasIndex(tag => tag.Name).IsUnique().HasDatabaseName("tags_name");
+        builder.HasIndex(tag => new { tag.UserId, tag.Name }).IsUnique().HasDatabaseName("tags_name");
     }
 }

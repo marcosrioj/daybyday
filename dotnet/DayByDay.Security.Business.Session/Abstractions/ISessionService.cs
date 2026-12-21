@@ -15,4 +15,7 @@ public interface ISessionService
     );
     Task<string> Complete(string browser, string origin, string state, string code, CancellationToken ct);
     Task<bool> Disconnect(CancellationToken ct);
+
+    // The user the last Complete signed in, or null when it did not start a session.
+    Guid? SignedInUserId { get; }
 }

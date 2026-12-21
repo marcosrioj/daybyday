@@ -405,6 +405,7 @@
           "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
           "DayByDay.Knowledge.Common.Persistence": "[1.0.0, )",
           "DayByDay.Models.Knowledge": "[1.0.0, )",
+          "DayByDay.Security.Common.Domain": "[1.0.0, )",
           "MediatR": "[12.5.0, )"
         }
       },

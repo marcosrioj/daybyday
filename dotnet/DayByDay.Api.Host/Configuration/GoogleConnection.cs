@@ -6,14 +6,18 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.Session;
 using DayByDay.Security.Business.Session.Abstractions;
+using DayByDay.Security.Business.Session.Users.Abstractions;
 using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.WebUtilities;
 
 namespace DayByDay.Api.Host.Configuration;
 
-public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock, HttpClient http)
-    : IGoogleConnection,
-        IDisposable
+public sealed class GoogleConnection(
+    GoogleGrantStore grants,
+    TimeProvider clock,
+    HttpClient http,
+    IUserDirectory? users = null
+) : IGoogleConnection, IDisposable
 {
     internal const string TokenUrl = "https://oauth2.googleapis.com/token";
     private const string AuthorizeUrl = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -259,6 +263,14 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
         string state,
         string code,
         CancellationToken ct
+    ) => (await CompleteSignIn(browser, origin, state, code, ct)).Destination;
+
+    public async Task<GoogleCompletion> CompleteSignIn(
+        string browser,
+        string origin,
+        string state,
+        string code,
+        CancellationToken ct
     )
     {
         ct.ThrowIfCancellationRequested();
@@ -292,7 +304,8 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
         }
         try
         {
-            var (subject, grant) = await Exchange(attempt.Client, attempt, code, ct);
+            var (subject, email, grant) = await Exchange(attempt.Client, attempt, code, ct);
+            var owner = string.Equals(email, attempt.Client.Owner, StringComparison.OrdinalIgnoreCase);
             lock (gate)
             {
                 ct.ThrowIfCancellationRequested();
@@ -305,7 +318,11 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
                 }
                 if (attempt.Purpose == GooglePurpose.Login)
                 {
-                    grants.SignIn(attempt.Client, subject);
+                    // Only the owner is checked against the installation's confirmed subject.
+                    if (owner)
+                    {
+                        grants.SignIn(attempt.Client, subject);
+                    }
                 }
                 else if (attempt.Purpose == GooglePurpose.Setup)
                 {
@@ -316,7 +333,21 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
                     attempt.Store.Save(attempt.Original, attempt.Client, grant!, ct);
                 }
             }
-            return attempt.Destination;
+            Guid? user = null;
+            if (attempt.Purpose is GooglePurpose.Login or GooglePurpose.Setup)
+            {
+                // First-use setup proves the owner's email, so it always names the owner.
+                user =
+                    users == null
+                        ? OwnerUser.OwnerId
+                        : await users.SignIn(
+                            subject,
+                            email,
+                            owner || attempt.Purpose == GooglePurpose.Setup,
+                            ct
+                        );
+            }
+            return new GoogleCompletion(attempt.Destination, user);
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {
@@ -371,7 +402,7 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
         revision++;
     }
 
-    private async Task<(string Subject, GoogleCalendarGrant? Grant)> Exchange(
+    private async Task<(string Subject, string Email, GoogleCalendarGrant? Grant)> Exchange(
         GoogleGrantStore.Client client,
         Pending attempt,
         string code,
@@ -399,10 +430,17 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
         {
             throw ApiErrorException.Denied;
         }
-        var subject = await identity.Verify(result.IdToken, client, attempt.Nonce, ct);
+        // Member sign-in is open only while DAY_SIGNUP is on. The Google client and its integrations stay the owner's.
+        var (subject, email) = await identity.Verify(
+            result.IdToken,
+            client,
+            attempt.Nonce,
+            ct,
+            allowOthers: attempt.Purpose == GooglePurpose.Login && users?.SignupOpen == true
+        );
         if (attempt.Purpose == GooglePurpose.Login)
         {
-            return (subject, null);
+            return (subject, email, null);
         }
         if (
             result.RefreshToken is not { Length: > 0 and <= 8192 }
@@ -439,7 +477,7 @@ public sealed class GoogleConnection(GoogleGrantStore grants, TimeProvider clock
                     ? null
                     : [.. StandardScopes, .. MailScopes.Where(granted.Contains)],
         };
-        return (subject, grant);
+        return (subject, email, grant);
     }
 
     public void Dispose()

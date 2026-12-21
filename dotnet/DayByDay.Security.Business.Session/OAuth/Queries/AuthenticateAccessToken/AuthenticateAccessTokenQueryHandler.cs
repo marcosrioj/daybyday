@@ -30,7 +30,12 @@ internal sealed class AuthenticateAccessTokenQueryHandler(
                 grant => grant.Id,
                 (token, grant) => new { token, grant }
             )
-            .Where(pair => pair.grant.RevokedUtc == null && pair.grant.Resource == options.Resource)
+            .Where(pair =>
+                pair.grant.RevokedUtc == null
+                && pair.grant.Resource == options.Resource
+                // A disabled user's tokens stop working even if a grant row was left behind.
+                && !db.Users.Any(person => person.Id == pair.grant.UserId && person.DisabledUtc != null)
+            )
             .OrderBy(pair => pair.token.TokenHash)
             .Select(pair => new
             {

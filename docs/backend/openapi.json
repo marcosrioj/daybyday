@@ -5494,6 +5494,188 @@
         ]
       }
     },
+    "/api/users": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPageDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPageDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPageDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
+      }
+    },
+    "/api/users/{id}/disabled": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "value",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/users/{id}": {
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
     "/api/oauth/authorize": {
       "get": {
         "tags": [
@@ -9919,6 +10101,10 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "role": {
+            "type": "string",
+            "default": "owner"
           }
         }
       },
@@ -10214,6 +10400,65 @@
             "format": "date-time"
           }
         }
+      },
+      "UserDto": {
+        "required": [
+          "id",
+          "email",
+          "role",
+          "createdUtc",
+          "lastSeenUtc",
+          "disabledUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "createdUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeenUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "disabledUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "UserPageDto": {
+        "required": [
+          "items",
+          "signupOpen"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserDto"
+            }
+          },
+          "signupOpen": {
+            "type": "boolean"
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -10301,6 +10546,9 @@
     },
     {
       "name": "TaskPatch"
+    },
+    {
+      "name": "Users"
     }
   ]
 }

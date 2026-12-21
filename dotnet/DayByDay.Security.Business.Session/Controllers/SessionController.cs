@@ -5,6 +5,8 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.Session;
 using DayByDay.Security.Business.Session.Abstractions;
+using DayByDay.Security.Business.Session.Users;
+using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -30,7 +32,12 @@ public sealed class SessionController(ISessionService service) : ControllerBase
             Response.Cookies.Append(SessionCookies.Anti, csrf, Options());
         }
         var ticket = await HttpContext.AuthenticateAsync();
-        return await service.Get(csrf!, ticket.Properties?.ExpiresUtc, ct);
+        var session = await service.Get(csrf!, ticket.Properties?.ExpiresUtc, ct);
+        // The page hides what a member cannot use. The server refuses it either way.
+        var member =
+            Guid.TryParse(ticket.Principal?.FindFirstValue(RequestUser.Claim), out var id)
+            && !UserRoles.IsOwner(id);
+        return member ? session with { Role = UserRoles.Member } : session;
     }
 
     [AllowAnonymous]
@@ -96,7 +103,13 @@ public sealed class SessionController(ISessionService service) : ControllerBase
             );
             if (destination.StartsWith("/#/", StringComparison.Ordinal))
             {
-                await HttpContext.SignInAsync(new ClaimsPrincipal(new ClaimsIdentity("Owner")));
+                // A sign-in always names its user. Without one the session is not started.
+                var user = service.SignedInUserId ?? throw new ApiErrorException("google_consent_invalid");
+                await HttpContext.SignInAsync(
+                    new ClaimsPrincipal(
+                        new ClaimsIdentity([new Claim(RequestUser.Claim, user.ToString("D"))], "Owner")
+                    )
+                );
                 Response.Cookies.Append(SessionCookies.Anti, RandomToken(), Options());
             }
             return LocalRedirect(destination);

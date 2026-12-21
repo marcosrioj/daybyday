@@ -14,7 +14,8 @@ Triage of this document:
 - **Built and verified locally, 21 December 2026.** The measurements on a large collection, the stored search columns, the change-log deadline and the 50,000-task limit; repeat rules and reminders in the web task editor; guests in the web event editor; task list management in REST, MCP and the web app; and the 180-day limit on planning history. Each has a "Done" entry below.
 - **Built and verified locally, 21 December 2026 (Stage 2).** Optional two-way Google sync with a persistent queue, retries, conflict choices, description truncation flags, a restore rebuild, REST, MCP and web controls. It has only run against an in-memory Google: see [Done: Stage 2](#done-stage-2-optional-google-sync) and the live checks below.
 - **Built and verified locally, 21 December 2026 (Stage 3, OAuth half).** The OAuth server for MCP clients, with a request context, a connections page and an audit log. See [Done: Stage 3](#done-stage-3-oauth-server-for-mcp-clients).
-- **Not built, and why.** Multi-user is a separate release: the [repository rules](../../AGENTS.md) keep multi-user behaviour out until it is planned.
+- **Built and verified locally, 21 December 2026 (Stage 3, multi-user phase 1).** Users, per-request user, Knowledge and activity isolation, owner-only gate, People settings. Sign-up is open by default (`DAY_SIGNUP=0` closes it). See [Done: Stage 3 multi-user phase 1](#done-stage-3-multi-user-phase-1).
+- **Not built.** Multi-user phases 2 and 3 (see [Stage 3](#stage-3-multi-user-and-oauth)).
 
 Completed work and decisions are listed here as they land.
 
@@ -62,6 +63,17 @@ Completed work and decisions are listed here as they land.
 - **Database.** Migration `OAuthServer` (Security) with six tables and column-level grants checked by `tests/native.sh`. Nothing is archived, so there is no backup version change.
 - **Decided with the owner.** Do OAuth first, keep the screens in Canadian English, and open multi-user sign-in to any Google account when that work starts.
 - **Proof.** `OAuthTests` (13), `OAuthHostTests` (6), the existing MCP, browser access and OpenAPI tests, the web `mcp-oauth` Playwright tests, and the OpenAPI drift check. Results are in the [verification record](../verification.md).
+
+### Done: Stage 3 multi-user phase 1
+
+21 December 2026. User guide: [People and member accounts](../security/multi-user.md). Decided with the owner: build in three safe phases, open sign-up by default, with Mail, OpenAI and backups owner-only.
+
+- **Identity.** `security.users` (migration `Users`), [UserDirectory](../../dotnet/DayByDay.Security.Business.Session/Users/UserDirectory.cs), sessions that carry a user ID, [RequestUser](../../dotnet/DayByDay.Security.Business.Session/Users/RequestUser.cs) as the per-request `ICurrentUser`, the MCP principal acting as its user, and `DAY_SIGNUP` (on by default).
+- **Isolation.** `user_id` on Knowledge and activity (migrations `UserScope` and `ActivityScope`, backfilled with the owner's ID) and global query filters that fail closed. Tag names are unique per user.
+- **Gate.** [MemberAllows](../../dotnet/DayByDay.Api.Host/Middleware/LocalAccessMiddleware.cs) lists what a member may use. Everything else answers `403 owner_only`. A member cannot approve Mail permissions for an assistant.
+- **People.** Owner list, disable, enable and remove with per-module erasers. Per-user rate-limit partitions for the web quota.
+- **Backups.** Cover the signed-in user's rows only. The archive format is unchanged.
+- **Proof.** `UserTests` (members, sign-up, disable, remove, isolation, the route gate), `OAuthTests`, `tests/native.sh` (grants, upgrade) and the web `users` Playwright tests. Results are in the [verification record](../verification.md).
 
 ### Done: Stage 2 optional Google sync
 
@@ -113,7 +125,7 @@ Built (see the [progress entry](#done-stage-2-optional-google-sync)). What stays
 
 ## Stage 3: multi-user and OAuth
 
-Split in two. The OAuth server for MCP clients is built (see the [progress entry](#done-stage-3-oauth-server-for-mcp-clients)). Multi-user is not built. The `user_id` column on every planning row and the `ICurrentUser` abstraction prepare for it.
+Split in two. The OAuth server for MCP clients is built (see the [progress entry](#done-stage-3-oauth-server-for-mcp-clients)). Multi-user is built in three phases, and phase 1 is done (see the [progress entry](#done-stage-3-multi-user-phase-1)). Phase 1 resolves the user from the session and from each OAuth grant, isolates Knowledge, activity and Planning, and adds the People page. The remaining phases are listed below.
 
 Decisions already made for the multi-user part:
 
@@ -122,9 +134,8 @@ Decisions already made for the multi-user part:
 
 Still open:
 
-- Resolve a user ID from the session and from each OAuth grant instead of the owner's fixed ID. The OAuth grant already stores a user ID and the MCP route already carries a request context of user ID, client ID, authentication method and scopes, so what remains is making `ICurrentUser` read it.
-- Isolate data per user in every module (Security, Knowledge, Planning, Mail, Assistant), store each user's Google credentials encrypted, answer `PROVIDER_NOT_CONNECTED` when a user has none and limit request rates per user. Today the rate limits are per partition, not per user.
-- Add the user-facing pieces that need other users: an owner list, removal of a user and their data, and a per-user connections page.
+- **Phase 2.** Isolate Mail (settings, notifications, the push-to-mailbox mapping) and OpenAI settings per user, store each user's Google credentials encrypted, run the sync worker per user, answer `PROVIDER_NOT_CONNECTED` when a user has none, and back up each user. Add an `IUserDataEraser` for each of these.
+- **Phase 3.** A privacy statement, abuse limits for open sign-up Rehearse a second real Google account.
 - Rehearse the OAuth flow with a real MCP client: discovery from a `401`, registration, the approval page through the browser hostname, a refresh after 15 minutes, revocation and `DAY_MCP_STATIC_KEY=0`. Check which clients accept a `200` registration response, and whether they send `resource` and the exact redirect URI.
 - Decide whether the OAuth routes need per-client rate limits, because one public partition (120 requests a minute) is shared by every caller.
 

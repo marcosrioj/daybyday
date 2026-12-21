@@ -181,7 +181,10 @@ function Grant({ access, generated }: { access: McpAccess; generated: (key: stri
 export function McpSettings() {
   const { api } = useSession();
   const { path, navigate } = useRoute();
-  const access = useQuery({ queryKey: ["mcp-access"], queryFn: api.mcpAccess });
+  const { session } = useSession();
+  // The key and tunnel belong to the owner. A member sees only their own assistant connections.
+  const member = session.role === "member";
+  const access = useQuery({ queryKey: ["mcp-access"], queryFn: api.mcpAccess, enabled: !member });
   const current = access.data;
   const previousKey = useRef(current?.keyId);
   const [secret, setSecret] = useState<string | null>(null);
@@ -201,6 +204,7 @@ export function McpSettings() {
   // An assistant that signs in with OAuth sends the owner here to approve it.
   if (path[1] === "connect" && path[2]) return <OAuthConsent id={path[2]} />;
   const staticKey = current?.staticKeyEnabled !== false;
+  if (member) return <OAuthConnections />;
   return (
     <>
       <State pending={access.isPending} error={access.isError} retry={access.refetch}>

@@ -11,6 +11,7 @@ internal sealed class ActivityEntryConfiguration : IEntityTypeConfiguration<Acti
         builder.ToTable("activity", "security");
         builder.HasKey(row => row.Id).HasName("activity_pkey");
         builder.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(row => row.UserId).HasColumnName("user_id");
         builder.Property(row => row.InteractionId).HasColumnName("interaction_id");
         builder.Property(row => row.Source).HasColumnName("source").HasMaxLength(16);
         builder.Property(row => row.Action).HasColumnName("action").HasMaxLength(64);
@@ -27,7 +28,14 @@ internal sealed class ActivityEntryConfiguration : IEntityTypeConfiguration<Acti
             .HasForeignKey(row => row.InteractionId)
             .OnDelete(DeleteBehavior.Restrict)
             .HasConstraintName("activity_interaction_fk");
-        builder.HasIndex(row => new { row.StartedUtc, row.Id }).HasDatabaseName("activity_time");
+        builder
+            .HasIndex(row => new
+            {
+                row.UserId,
+                row.StartedUtc,
+                row.Id,
+            })
+            .HasDatabaseName("activity_time");
         builder.HasIndex(row => row.InteractionId).HasDatabaseName("activity_interaction");
     }
 }

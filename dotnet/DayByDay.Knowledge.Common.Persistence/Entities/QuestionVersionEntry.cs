@@ -5,6 +5,7 @@ namespace DayByDay.Knowledge.Common.Persistence.Entities;
 public sealed class QuestionVersionEntry
 {
     public Guid Id { get; init; }
+    public Guid UserId { get; set; }
     public Guid QuestionId { get; init; }
     public int RecordVersion { get; init; }
     public required string Operation { get; init; }

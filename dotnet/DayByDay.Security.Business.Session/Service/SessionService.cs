@@ -9,8 +9,10 @@ using MediatR;
 
 namespace DayByDay.Security.Business.Session.Service;
 
-public sealed class SessionService(ISender sender) : ISessionService
+public sealed class SessionService(ISender sender, SignedInUser signedIn) : ISessionService
 {
+    public Guid? SignedInUserId => signedIn.UserId;
+
     public async Task<SessionDto> Get(string csrf, DateTimeOffset? expiresUtc, CancellationToken ct)
     {
         using var activity = FeatureTelemetry.Start("Session.Get");

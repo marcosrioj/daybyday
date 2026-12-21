@@ -11,6 +11,7 @@ internal sealed class QuestionVersionConfiguration : IEntityTypeConfiguration<Qu
         builder.ToTable("question_versions", "knowledge");
         builder.HasKey(row => row.Id).HasName("question_versions_pkey");
         builder.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(row => row.UserId).HasColumnName("user_id");
         builder.Property(row => row.QuestionId).HasColumnName("question_id");
         builder.Property(row => row.RecordVersion).HasColumnName("record_version");
         builder.Property(row => row.Operation).HasColumnName("operation").HasMaxLength(8);
@@ -27,9 +28,16 @@ internal sealed class QuestionVersionConfiguration : IEntityTypeConfiguration<Qu
             )
         );
         builder
-            .HasIndex(row => new { row.QuestionId, row.CreatedUtc })
+            .HasIndex(row => new
+            {
+                row.UserId,
+                row.QuestionId,
+                row.CreatedUtc,
+            })
             .HasDatabaseName("question_versions_question");
         builder.HasIndex(row => row.OperationId).HasDatabaseName("question_versions_operation_id");
-        builder.HasIndex(row => row.CreatedUtc).HasDatabaseName("question_versions_created");
+        builder
+            .HasIndex(row => new { row.UserId, row.CreatedUtc })
+            .HasDatabaseName("question_versions_created");
     }
 }

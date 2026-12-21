@@ -47,11 +47,30 @@ internal sealed class BackupDatabase(
             throw readError;
         }
 
+        // The archive format carries no user ID. Every restored row belongs to the user whose backup this is.
+        foreach (var row in snapshot.Questions)
+        {
+            row.UserId = knowledge.UserScope;
+        }
+        foreach (var row in snapshot.Tags)
+        {
+            row.UserId = knowledge.UserScope;
+        }
+        foreach (var row in snapshot.QuestionVersions ?? [])
+        {
+            row.UserId = knowledge.UserScope;
+        }
+        foreach (var row in snapshot.Activity)
+        {
+            row.UserId = knowledge.UserScope;
+        }
         await using var security = await Join<SecurityDbContext>(tx, ct);
         await using var planning = await Join<PlanningDbContext>(tx, ct);
 
         await security.Activity.Where(row => row.InteractionId != null).ExecuteDeleteAsync(ct);
         await security.Activity.ExecuteDeleteAsync(ct);
+        // A backup covers the owner's records. The context is scoped to the owner, so other users' rows stay out of
+        // the archive and survive a restore.
         await knowledge.QuestionTags.ExecuteDeleteAsync(ct);
         await knowledge.Questions.ExecuteDeleteAsync(ct);
         await knowledge.Tags.ExecuteDeleteAsync(ct);
@@ -214,6 +233,11 @@ internal sealed class BackupDatabase(
         try
         {
             await context.Database.UseTransactionAsync(tx.GetDbTransaction(), ct);
+            if (context is SecurityDbContext security)
+            {
+                // The same owner scope as the knowledge context this backup runs in.
+                security.UserScope = knowledge.UserScope;
+            }
             return context;
         }
         catch

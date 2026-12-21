@@ -12,6 +12,7 @@ internal sealed class QuestionEntryConfiguration : IEntityTypeConfiguration<Ques
         builder.ToTable("questions", "knowledge");
         builder.HasKey(row => row.Id).HasName("questions_pkey");
         builder.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(row => row.UserId).HasColumnName("user_id");
         builder.Property(row => row.Question).HasColumnName("question").HasMaxLength(500);
         builder.Property(row => row.Answer).HasColumnName("answer").HasMaxLength(8000);
         // Stored copies without accents. The database keeps them current, so a search that ignores accents
@@ -28,6 +29,13 @@ internal sealed class QuestionEntryConfiguration : IEntityTypeConfiguration<Ques
         builder.Property(row => row.Version).HasColumnName("version").IsConcurrencyToken();
         builder.Property(row => row.CreatedUtc).HasColumnName("created_utc");
         builder.Property(row => row.UpdatedUtc).HasColumnName("updated_utc");
-        builder.HasIndex(row => new { row.UpdatedUtc, row.Id }).HasDatabaseName("questions_updated");
+        builder
+            .HasIndex(row => new
+            {
+                row.UserId,
+                row.UpdatedUtc,
+                row.Id,
+            })
+            .HasDatabaseName("questions_updated");
     }
 }

@@ -15,6 +15,11 @@ public sealed class SecurityDbContext(DbContextOptions<SecurityDbContext> option
         options.MigrationsHistoryTable("ef_migrations", "security");
 
     public DbSet<ActivityEntry> Activity => Set<ActivityEntry>();
+    public DbSet<UserEntry> Users => Set<UserEntry>();
+
+    // The user whose activity this context sees. Empty matches nothing, so a context nobody scoped fails closed.
+    // Maintenance code that must see every user's rows asks for it with IgnoreQueryFilters.
+    public Guid UserScope { get; set; }
     public DbSet<OAuthClientEntry> OAuthClients => Set<OAuthClientEntry>();
     public DbSet<OAuthRequestEntry> OAuthRequests => Set<OAuthRequestEntry>();
     public DbSet<OAuthGrantEntry> OAuthGrants => Set<OAuthGrantEntry>();
@@ -26,5 +31,6 @@ public sealed class SecurityDbContext(DbContextOptions<SecurityDbContext> option
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(SecurityDbContext).Assembly);
+        modelBuilder.Entity<ActivityEntry>().HasQueryFilter(row => row.UserId == UserScope);
     }
 }

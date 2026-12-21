@@ -200,6 +200,7 @@ export function createDemo(today: string) {
     email: "demo@example.invalid",
     csrf: "demo",
     mailConnected: true,
+    role: "owner",
   };
   return async (request: Request) => {
     const url = new URL(request.url);

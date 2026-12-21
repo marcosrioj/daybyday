@@ -28,7 +28,15 @@ internal sealed class DecideAuthorizationCommandHandler(
             throw new ApiErrorException("oauth_request_missing", 404);
         }
         var decision = command.Decision;
-        if (decision.Approve && !McpScopes.IsValid(decision.Scopes))
+        // Mail belongs to the installation's owner, so a member cannot hand it to an assistant.
+        if (
+            decision.Approve
+            && (
+                !McpScopes.IsValid(decision.Scopes)
+                || !UserRoles.IsOwner(user.UserId)
+                    && decision.Scopes.Any(scope => scope.StartsWith("mail:", StringComparison.Ordinal))
+            )
+        )
         {
             throw new ApiErrorException("invalid_scopes");
         }

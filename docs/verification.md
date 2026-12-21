@@ -1,5 +1,15 @@
 # Verification record
 
+## Multi-user phase 1 (Stage 3, second half)
+
+Linux, 21 December 2026, on `google-sync-stage-2` after `71076af`, uncommitted. Synthetic people only. The .NET tests ran against a disposable PostgreSQL 19 from `.tools/postgres`.
+
+- **Observed.** The locked Release build had no warnings. The integration project passed with 816 tests (3 skipped, as before). `./ef migrations-check` reported no drift for Security, Knowledge and Planning. `bash tests/native.sh` passed with the new `security.users` grants and an upgrade fixture that undoes `Users` and `ActivityScope` before it replays older layouts. The OpenAPI drift test and `api:generate` agreed. In the web app, `tsc`, ESLint, Prettier, the build, 211 vitest tests and 170 Chromium scenarios (1 skipped, 3 of them the new `users` tests) passed against the production build with mocked API routes. The tool tests passed with 33, and `./format --check`, `tests/docs.py` and `git diff --check` passed.
+- **New behaviour covered.** `UserTests` cover the fixed owner ID, closed and open sign-up, an email clash, disable and enable, the owner protected from both, Knowledge rows invisible across users and unscoped contexts, tag names reused by two users, removal erasing one member's questions and activity while another's stay, and the route gate over 17 paths. `OAuthTests` covers a member refused Mail permissions.
+- **Defects found and fixed during the run.** Three activity handlers opened a context from the factory without a user scope, so MCP activity was written under the empty ID and the next call could not find it. The upgrade of the first Knowledge layout read a column that did not exist yet, so it now reads its own tag tables. Archiving users' rows with the old column list would have broken older archives, so backups cover the signed-in user's rows and the format is unchanged.
+- **Assumptions.** A second Google account signs in the same way as the owner's, and Google returns a verified email for it.
+- **Not verified.** A second real Google account, a phone, Firefox and WebKit. Mail, OpenAI, per-user Google credentials, per-user sync and per-user backups are not built (phase 2).
+
 ## OAuth server for MCP clients (Stage 3, first half)
 
 Linux, 21 December 2026, after `b2922b1` with the Stage 2 changes and this work not yet committed. Every record is synthetic. The .NET tests ran against a disposable PostgreSQL 19 from `.tools/postgres`, the MCP route was exercised through the real pipeline with a test hostname, and the browser tests ran in Chromium against the production build with mocked API routes. No real MCP client, tunnel or phone was used.

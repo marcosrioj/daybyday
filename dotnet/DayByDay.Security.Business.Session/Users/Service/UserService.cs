@@ -1,0 +1,30 @@
+using DayByDay.Common.Infrastructure.Telemetry;
+using DayByDay.Models.Security.Dtos.Users;
+using DayByDay.Security.Business.Session.Users.Abstractions;
+using DayByDay.Security.Business.Session.Users.Commands.RemoveUser;
+using DayByDay.Security.Business.Session.Users.Commands.SetUserDisabled;
+using DayByDay.Security.Business.Session.Users.Queries.GetUsers;
+using MediatR;
+
+namespace DayByDay.Security.Business.Session.Users.Service;
+
+internal sealed class UserService(ISender sender) : IUserService
+{
+    public async Task<UserPageDto> List(CancellationToken ct)
+    {
+        using var activity = FeatureTelemetry.Start("Users.List");
+        return await sender.Send(new GetUsersQuery(), ct);
+    }
+
+    public async Task<bool> Disable(Guid id, bool disabled, CancellationToken ct)
+    {
+        using var activity = FeatureTelemetry.Start("Users.Disable");
+        return await sender.Send(new SetUserDisabledCommand(id, disabled), ct);
+    }
+
+    public async Task<bool> Remove(Guid id, CancellationToken ct)
+    {
+        using var activity = FeatureTelemetry.Start("Users.Remove");
+        return await sender.Send(new RemoveUserCommand(id), ct);
+    }
+}

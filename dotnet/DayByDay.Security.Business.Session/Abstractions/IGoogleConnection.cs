@@ -13,5 +13,12 @@ public interface IGoogleConnection
         string? returnTo
     );
     Task<string> Complete(string browser, string origin, string state, string code, CancellationToken ct);
+    Task<GoogleCompletion> CompleteSignIn(
+        string browser,
+        string origin,
+        string state,
+        string code,
+        CancellationToken ct
+    );
     bool Disconnect();
 }

@@ -2,6 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="../DayByDay.Models.Knowledge/DayByDay.Models.Knowledge.csproj" />
     <ProjectReference Include="../DayByDay.Knowledge.Common.Persistence/DayByDay.Knowledge.Common.Persistence.csproj" />
+    <ProjectReference Include="../DayByDay.Security.Common.Domain/DayByDay.Security.Common.Domain.csproj" />
     <ProjectReference Include="../DayByDay.Common.Infrastructure.Telemetry/DayByDay.Common.Infrastructure.Telemetry.csproj" />
     <ProjectReference Include="../DayByDay.Common.Infrastructure.ApiErrorHandling/DayByDay.Common.Infrastructure.ApiErrorHandling.csproj" />
     <PackageReference Include="MediatR" />

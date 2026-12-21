@@ -1,3 +1,4 @@
+using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Persistence.Entities;
 using MediatR;
@@ -7,12 +8,14 @@ namespace DayByDay.Security.Business.Session.Activity.Commands.RecordChanges;
 
 internal sealed class RecordChangesCommandHandler(
     IDbContextFactory<SecurityDbContext> factory,
+    ICurrentUser user,
     TimeProvider clock
 ) : IRequestHandler<RecordChangesCommand>
 {
     public async Task Handle(RecordChangesCommand command, CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
+        db.UserScope = user.UserId;
         var now = clock.GetUtcNow();
         foreach (var batch in command.Targets.Chunk(100))
         {
@@ -20,6 +23,7 @@ internal sealed class RecordChangesCommandHandler(
                 batch.Select(target => new ActivityEntry
                 {
                     Id = Guid.NewGuid(),
+                    UserId = db.UserScope,
                     Source = command.ViaApi ? "api" : "web",
                     Action = command.Action,
                     Status = "succeeded",

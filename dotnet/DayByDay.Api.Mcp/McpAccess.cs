@@ -6,6 +6,7 @@ using DayByDay.Models.Security.Constants;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
 using DayByDay.Security.Business.Session.OAuth.Abstractions;
+using DayByDay.Security.Business.Session.Users;
 using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
@@ -198,9 +199,19 @@ public static class McpAccess
         throw ApiErrorException.Denied;
     }
 
+    public static System.Security.Claims.ClaimsPrincipal Acting(string type, Guid userId) =>
+        new(
+            new System.Security.Claims.ClaimsIdentity(
+                [new System.Security.Claims.Claim(RequestUser.Claim, userId.ToString("D"))],
+                type
+            )
+        );
+
     public static async Task Validate(HttpRequest request, CancellationToken ct)
     {
         var principal = await Authenticate(request, ct);
+        // Everything after this point, including the activity a rejection records, acts for the connection's user.
+        request.HttpContext.User = Acting("Mcp", principal.UserId);
         var scopes = principal.Scopes;
         // Authenticate before raising the bound. The tool named in the body must then fit its own bound.
         var limit =

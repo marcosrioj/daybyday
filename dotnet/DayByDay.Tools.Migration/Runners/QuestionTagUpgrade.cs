@@ -14,11 +14,36 @@ internal sealed class QuestionTagUpgrade(DbContextOptions<QuestionTagUpgrade> op
 
     private sealed record LegacyQuestion(Guid Id, string[] Tags);
 
+    // The tag tables as they stand at AddRelatedTags, before any user column exists.
+    private sealed class LegacyTag
+    {
+        public Guid Id { get; init; }
+        public string Name { get; init; } = "";
+    }
+
+    private sealed class LegacyLink
+    {
+        public Guid QuestionId { get; init; }
+        public Guid TagId { get; init; }
+        public int Position { get; init; }
+    }
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         var rows = builder.Entity<LegacyQuestion>().HasNoKey().ToView("questions", "knowledge");
         rows.Property(row => row.Id).HasColumnName("id");
         rows.Property(row => row.Tags).HasColumnName("tags").HasColumnType("text[]");
+        var tags = builder.Entity<LegacyTag>().ToTable("tags", "knowledge");
+        tags.HasKey(tag => tag.Id);
+        tags.Property(tag => tag.Id).HasColumnName("id").ValueGeneratedNever();
+        tags.Property(tag => tag.Name).HasColumnName("name");
+        var links = builder.Entity<LegacyLink>().ToTable("question_tags", "knowledge");
+        links.HasKey(link => new { link.QuestionId, link.TagId });
+        links.Property(link => link.QuestionId).HasColumnName("question_id");
+        links.Property(link => link.TagId).HasColumnName("tag_id");
+        links.Property(link => link.Position).HasColumnName("position");
+        // EF needs the relationship to insert a new tag before the links that point at it.
+        links.HasOne<LegacyTag>().WithMany().HasForeignKey(link => link.TagId);
     }
 
     public static async Task Apply(KnowledgeDbContext db, string lastMigration, CancellationToken ct)
@@ -51,17 +76,17 @@ internal sealed class QuestionTagUpgrade(DbContextOptions<QuestionTagUpgrade> op
                 return;
             }
 
-            await CopyBatch(db, batch, ct);
+            await CopyBatch(legacy, batch, ct);
             cursor = batch[^1].Id;
         }
     }
 
-    private static async Task CopyBatch(KnowledgeDbContext db, LegacyQuestion[] batch, CancellationToken ct)
+    private static async Task CopyBatch(QuestionTagUpgrade db, LegacyQuestion[] batch, CancellationToken ct)
     {
         // The original writer already normalized and deduplicated names in input order.
         var names = batch.SelectMany(row => row.Tags).Distinct(StringComparer.Ordinal).ToArray();
-        var ids = await db
-            .Tags.AsNoTracking()
+        var ids = await db.Set<LegacyTag>()
+            .AsNoTracking()
             .Where(tag => names.Contains(tag.Name))
             .ToDictionaryAsync(tag => tag.Name, tag => tag.Id, ct);
         foreach (var name in names)
@@ -70,16 +95,16 @@ internal sealed class QuestionTagUpgrade(DbContextOptions<QuestionTagUpgrade> op
             {
                 continue;
             }
-            var tag = new Tag { Id = Guid.NewGuid(), Name = name };
-            db.Tags.Add(tag);
+            var tag = new LegacyTag { Id = Guid.NewGuid(), Name = name };
+            db.Add(tag);
             ids.Add(name, tag.Id);
         }
         foreach (var row in batch)
         {
             for (var position = 0; position < row.Tags.Length; position++)
             {
-                db.QuestionTags.Add(
-                    new QuestionTag
+                db.Add(
+                    new LegacyLink
                     {
                         QuestionId = row.Id,
                         TagId = ids[row.Tags[position]],

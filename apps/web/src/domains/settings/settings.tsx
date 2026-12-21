@@ -1,6 +1,15 @@
-import { SlidersHorizontal, DatabaseBackup, KeyRound, CalendarDays, Mail, Bot } from "lucide-react";
+import {
+  SlidersHorizontal,
+  DatabaseBackup,
+  KeyRound,
+  CalendarDays,
+  Mail,
+  Bot,
+  Users,
+} from "lucide-react";
 import { useLayoutEffect } from "react";
 import { useLocale } from "../../providers/preferences";
+import { useSession } from "../../providers/session";
 import type { GoogleResult } from "../../platform/google";
 import { SettingsLayout } from "../../shared/layout/page-layouts";
 import { useRoute } from "../../shared/lib/route";
@@ -11,6 +20,7 @@ import { GoogleSettings } from "./google";
 import { MailSettings } from "./mail";
 import { McpSettings } from "./mcp";
 import { OpenAiSettings } from "./openai";
+import { UserSettings } from "./users";
 
 const tabs = [
   ["google", "Google", CalendarDays],
@@ -18,23 +28,29 @@ const tabs = [
   ["openai", "OpenAI", Bot],
   ["mcp", "MCP access", KeyRound],
   ["backups", "Backups", DatabaseBackup],
+  ["users", "People", Users],
   ["preferences", "Preferences", SlidersHorizontal],
 ] as const;
+// A member keeps assistant connections and preferences. Everything else belongs to the owner.
+const memberTabs = new Set<string>(["mcp", "preferences"]);
 export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismiss: () => void }) {
   const {
     page,
     path: [tab],
     navigate,
   } = useRoute();
+  const { session } = useSession();
+  const member = session.role === "member";
+  const visible = tabs.filter(([id]) => !member || memberTabs.has(id));
   // Links from before the OpenAI settings still open them.
   const wanted = tab === "chatgpt" ? "openai" : tab;
-  const current = tabs.find(([id]) => id === wanted)?.[0] ?? "google";
+  const current = visible.find(([id]) => id === wanted)?.[0] ?? visible[0][0];
   useLayoutEffect(() => {
     if (page === "settings" && tab !== current && tab !== "overlay") navigate([current], true);
   }, [current, navigate, page, tab]);
   return (
     <SettingsLayout
-      nav={tabs.map(([id, name, Icon]) => (
+      nav={visible.map(([id, name, Icon]) => (
         <button
           key={id}
           aria-current={current === id ? "page" : undefined}
@@ -53,6 +69,7 @@ export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismis
       {current === "openai" && <OpenAiSettings />}
       {current === "mcp" && <McpSettings />}
       {current === "backups" && <BackupSettings />}
+      {current === "users" && <UserSettings />}
       {current === "preferences" && <Preferences />}
     </SettingsLayout>
   );

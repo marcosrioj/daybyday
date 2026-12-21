@@ -16,7 +16,7 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221204732_OAuthServer";
+    public override string LastMigrationId => "20261221213814_ActivityScope";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -132,13 +132,17 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(2048)")
                     .HasColumnName("target");
 
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
                 b.HasKey("Id")
                     .HasName("activity_pkey");
 
                 b.HasIndex("InteractionId")
                     .HasDatabaseName("activity_interaction");
 
-                b.HasIndex("StartedUtc", "Id")
+                b.HasIndex("UserId", "StartedUtc", "Id")
                     .HasDatabaseName("activity_time");
 
                 b.ToTable("activity", "security");
@@ -416,6 +420,56 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("oauth_tokens_grant");
 
                 b.ToTable("oauth_tokens", "security");
+            });
+
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.UserEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_utc");
+
+                b.Property<DateTimeOffset?>("DisabledUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("disabled_utc");
+
+                b.Property<string>("Email")
+                    .IsRequired()
+                    .HasMaxLength(320)
+                    .HasColumnType("character varying(320)")
+                    .HasColumnName("email");
+
+                b.Property<string>("GoogleSubject")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("google_subject");
+
+                b.Property<DateTimeOffset?>("LastSeenUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_seen_utc");
+
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)")
+                    .HasColumnName("role");
+
+                b.HasKey("Id")
+                    .HasName("users_pkey");
+
+                b.HasIndex("Email")
+                    .IsUnique()
+                    .HasDatabaseName("users_email");
+
+                b.HasIndex("GoogleSubject")
+                    .IsUnique()
+                    .HasDatabaseName("users_subject");
+
+                b.ToTable("users", "security");
             });
 
         modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.ActivityEntry", b =>

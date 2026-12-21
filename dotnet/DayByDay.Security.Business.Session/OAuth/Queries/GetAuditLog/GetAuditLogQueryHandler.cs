@@ -1,18 +1,26 @@
 using DayByDay.Models.Security.Dtos.OAuth;
+using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Security.Business.Session.OAuth.Queries.GetAuditLog;
 
-internal sealed class GetAuditLogQueryHandler(IDbContextFactory<SecurityDbContext> factory)
+internal sealed class GetAuditLogQueryHandler(IDbContextFactory<SecurityDbContext> factory, ICurrentUser user)
     : IRequestHandler<GetAuditLogQuery, OAuthAuditPageDto>
 {
     public async Task<OAuthAuditPageDto> Handle(GetAuditLogQuery query, CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
+        var owner = UserRoles.IsOwner(user.UserId);
         var rows = await db
             .OAuthAudit.AsNoTracking()
+            // The owner reads the whole installation's log. A member reads only what happened to their own connections.
+            .Where(row =>
+                owner
+                || row.GrantId != null
+                    && db.OAuthGrants.Any(grant => grant.Id == row.GrantId && grant.UserId == user.UserId)
+            )
             .OrderByDescending(row => row.TimeUtc)
             .ThenByDescending(row => row.Id)
             .Select(row => new

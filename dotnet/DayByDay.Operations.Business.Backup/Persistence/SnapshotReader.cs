@@ -11,7 +11,7 @@ internal sealed class SnapshotReader
 
     // Stop reading a large database as soon as the data alone exceeds the archive limit.
     // The encoder also checks the size of the completed envelope.
-    public async Task<T[]> Read<T>(DbSet<T> rows, CancellationToken ct)
+    public async Task<T[]> Read<T>(IQueryable<T> rows, CancellationToken ct)
         where T : class
     {
         var result = new List<T>();

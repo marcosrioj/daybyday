@@ -63,6 +63,13 @@ check_tag_upgrade() (
  pg_restore --exit-on-error --dbname=array_tags "$tmp/before.dump"
  export PGDATABASE=array_tags
  PGUSER=migrator psql -XqwAt -v ON_ERROR_STOP=1 > "$tmp/activity-before" <<'SQL'
+-- Users came after OAuthServer, so take it back first.
+DROP TABLE security.users;
+DELETE FROM security.ef_migrations WHERE "MigrationId" LIKE '%_Users';
+-- ActivityScope came after OAuthServer, so take it back first. Its composite index goes with the column.
+ALTER TABLE security.activity DROP COLUMN user_id;
+CREATE INDEX activity_time ON security.activity (started_utc, id);
+DELETE FROM security.ef_migrations WHERE "MigrationId" LIKE '%_ActivityScope';
 -- OAuthServer came after ActivityChanges, so take it back first.
 DROP TABLE security.oauth_audit, security.oauth_tokens, security.oauth_codes, security.oauth_grants,
  security.oauth_requests, security.oauth_clients;
@@ -103,13 +110,13 @@ SQL
  migrate_database
  migrate_database
  PGUSER=dayapp psql -XqwAt -v ON_ERROR_STOP=1 > "$tmp/activity-after" <<'SQL'
-SELECT to_jsonb(a) - 'changes_json' FROM security.activity a WHERE changes_json IS NULL ORDER BY id;
+SELECT to_jsonb(a) - 'changes_json' - 'user_id' FROM security.activity a WHERE changes_json IS NULL ORDER BY id;
 SQL
  cmp "$tmp/activity-before" "$tmp/activity-after"
  echo "Existing activity survived the upgrade with no invented changes."
  # Reconstruct the old projection from the links using only the runtime grants.
  PGUSER=dayapp psql -XqwAt -v ON_ERROR_STOP=1 > "$tmp/converted" <<'SQL'
-SELECT (to_jsonb(q) - 'question_folded' - 'answer_folded') || jsonb_build_object('tags', ARRAY(
+SELECT (to_jsonb(q) - 'question_folded' - 'answer_folded' - 'user_id') || jsonb_build_object('tags', ARRAY(
  SELECT t.name FROM knowledge.question_tags link
  JOIN knowledge.tags t ON t.id = link.tag_id
  WHERE link.question_id = q.id ORDER BY link.position
@@ -148,6 +155,9 @@ SELECT bool_and(
   AND has_column_privilege('planning.sync_queue', 'state', 'UPDATE')
   AND NOT has_column_privilege('planning.sync_queue', 'record_id', 'UPDATE')
   AND NOT has_column_privilege('planning.sync_channels', 'token_hash', 'UPDATE')
+  AND has_column_privilege('security.users', 'disabled_utc', 'UPDATE')
+  AND NOT has_column_privilege('security.users', 'role', 'UPDATE')
+  AND NOT has_column_privilege('security.users', 'id', 'UPDATE')
   AND has_column_privilege('security.oauth_grants', 'revoked_utc', 'UPDATE')
   AND NOT has_column_privilege('security.oauth_grants', 'scopes', 'UPDATE')
   AND NOT has_column_privilege('security.oauth_grants', 'user_id', 'UPDATE')
@@ -163,7 +173,7 @@ FROM (VALUES
     ('planning.record_versions', true), ('planning.sync_queue', true), ('planning.sync_cursors', true),
     ('planning.sync_channels', true), ('security.oauth_clients', true), ('security.oauth_requests', true),
     ('security.oauth_grants', true), ('security.oauth_codes', true), ('security.oauth_tokens', true),
-    ('security.oauth_audit', true),
+    ('security.oauth_audit', true), ('security.users', true),
     ('knowledge.ef_migrations', false), ('knowledge.migrations', false),
     ('planning.ef_migrations', false), ('planning.migrations', false),
     ('security.ef_migrations', false), ('security.migrations', false)

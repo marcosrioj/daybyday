@@ -9,5 +9,6 @@ public sealed record SessionDto(
     bool OccurrencesConnected = false,
     bool MailConnected = false,
     bool Authenticated = false,
-    DateTimeOffset? ExpiresUtc = null
+    DateTimeOffset? ExpiresUtc = null,
+    string Role = "owner"
 );

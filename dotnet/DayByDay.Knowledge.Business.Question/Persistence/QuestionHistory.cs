@@ -70,6 +70,7 @@ internal static class QuestionHistory
             new()
             {
                 Id = Guid.NewGuid(),
+                UserId = db.UserScope,
                 QuestionId = questionId,
                 RecordVersion = version,
                 Operation = operation,

@@ -1,4 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Persistence.Entities;
 using MediatR;
@@ -8,6 +9,7 @@ namespace DayByDay.Security.Business.Session.Activity.Commands.StartActivity;
 
 internal sealed class StartActivityCommandHandler(
     IDbContextFactory<SecurityDbContext> factory,
+    ICurrentUser user,
     TimeProvider clock
 ) : IRequestHandler<StartActivityCommand, Guid>
 {
@@ -20,9 +22,11 @@ internal sealed class StartActivityCommandHandler(
         }
         // Commit separately before dispatch. A lost connection or process failure leaves a visible start.
         await using var db = await factory.CreateDbContextAsync(ct);
+        db.UserScope = user.UserId;
         var entry = new ActivityEntry
         {
             Id = Guid.NewGuid(),
+            UserId = db.UserScope,
             Source = command.Source,
             Action = command.Action,
             Status = "started",

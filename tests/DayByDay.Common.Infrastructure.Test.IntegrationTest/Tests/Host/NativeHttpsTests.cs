@@ -104,6 +104,14 @@ public sealed class NativeHttpsTests
             CancellationToken ct
         ) => Connection.Complete(browser, origin, state, code, ct);
 
+        public Task<GoogleCompletion> CompleteSignIn(
+            string browser,
+            string origin,
+            string state,
+            string code,
+            CancellationToken ct
+        ) => Connection.CompleteSignIn(browser, origin, state, code, ct);
+
         public void Dispose() => Connection.Dispose();
     }
 }
