@@ -1,3 +1,4 @@
+using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Knowledge.Dtos.Question;
 using DayByDay.Models.Mail.Dtos.Mail;
@@ -465,6 +466,24 @@ public sealed class OverviewTests
                                 Now.AddDays(-9)
                             ),
                             new("t-edited", "list", "Edited", false, false, Now.AddMinutes(-70), null),
+                            new(
+                                "t-made",
+                                "list",
+                                "Made by task_create",
+                                false,
+                                false,
+                                Now.AddMinutes(-60),
+                                null
+                            ),
+                            new(
+                                "t-made-done",
+                                "list",
+                                "Made, then finished",
+                                true,
+                                false,
+                                Now.AddMinutes(-55),
+                                Now.AddMinutes(-55)
+                            ),
                         ]
                     )
                 );
@@ -514,6 +533,8 @@ public sealed class OverviewTests
                 ActivityDto[] all =
                 [
                     Entry("task_update", "list=x task=y", 5),
+                    Entry("task_create", "list=l task=t-made", 15),
+                    Entry("task_create", "list=l task=t-made-done", 16),
                     Entry("tasks_list", "Google task lists", 6),
                     Entry("changes_since", "overview changes", 7),
                     Entry("question_delete", $"question={deletedQuestion:D}", 8),
@@ -538,6 +559,9 @@ public sealed class OverviewTests
         Assert.Equal("completed", Kind("tasks", "t-done"));
         Assert.Equal("updated", Kind("tasks", "t-old-done"));
         Assert.Equal("updated", Kind("tasks", "t-edited"));
+        // A task made with task_create is created, unless it was finished or deleted since.
+        Assert.Equal("created", Kind("tasks", "t-made"));
+        Assert.Equal("completed", Kind("tasks", "t-made-done"));
         Assert.Equal("created", Kind("events", "e-new"));
         Assert.Equal("updated", Kind("events", "e-edit"));
         Assert.Equal("deleted", Kind("events", "e-cancelled"));
@@ -558,7 +582,7 @@ public sealed class OverviewTests
         Assert.DoesNotContain("Private snippet", System.Text.Json.JsonSerializer.Serialize(result));
         // Reads, the overview tools and entries older than the cursor are not changes.
         Assert.Equal(
-            ["question_delete", "question_delete", "task_update"],
+            ["question_delete", "question_delete", "task_create", "task_create", "task_update"],
             result
                 .Changes.Where(change => change.Type == "activity")
                 .Select(change => change.Title)
@@ -677,6 +701,7 @@ public sealed class OverviewTests
                 overview.Service.Changes(new(bad, Everything), default)
             );
             Assert.Equal("invalid_cursor", error.Message);
+            Assert.Equal("CURSOR_EXPIRED", ApiErrorCatalog.Describe(error).Code);
         }
     }
 

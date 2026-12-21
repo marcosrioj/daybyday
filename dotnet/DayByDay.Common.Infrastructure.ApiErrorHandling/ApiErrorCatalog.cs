@@ -104,9 +104,10 @@ public static class ApiErrorCatalog
             ),
             "invalid_batch" => Invalid(api, "A batch needs between 1 and 100 items."),
             "invalid_zone" => Invalid(api, "Use an IANA time zone such as America/Toronto."),
-            "invalid_cursor" => Invalid(
-                api,
-                "The cursor was not issued by changes_since. Call it again without a cursor to restart."
+            "invalid_cursor" => new(
+                CursorExpired,
+                "The cursor was not issued by changes_since or is not usable. Call it again without a cursor to restart.",
+                api.Details
             ),
             "invalid_filter" => Invalid(api, "A filter was rejected. Check the field named in details."),
             "description_too_long" => new(

@@ -58,7 +58,19 @@ internal sealed class GetChangesQueryHandler(
             {
                 unavailable.Add(OverviewTypes.Tasks);
             }
-            // Google Tasks does not say when a task was created, so a new task reads as updated.
+            // Google Tasks does not say when a task was created. The activity log names the tasks made with
+            // task_create, so those read as created. Any other new task reads as updated.
+            var made = new HashSet<string>(StringComparer.Ordinal);
+            await foreach (var entry in Entries("task_create", "succeeded", since, ct))
+            {
+                foreach (var part in entry.Target.Split(' '))
+                {
+                    if (part.StartsWith("task=", StringComparison.Ordinal))
+                    {
+                        made.Add(part[5..]);
+                    }
+                }
+            }
             changes.AddRange(
                 page.Changes.Select(item =>
                 {
@@ -66,6 +78,7 @@ internal sealed class GetChangesQueryHandler(
                     var kind =
                         item.Deleted ? "deleted"
                         : finished ? "completed"
+                        : made.Contains(item.Id) ? "created"
                         : "updated";
                     return new ChangeDto(
                         OverviewTypes.Tasks,

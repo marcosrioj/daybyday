@@ -21,9 +21,11 @@ public sealed class GoogleTaskQueryTests
     }
 
     // Answers each Google route from fixed lists, so a test does not depend on call order.
-    private sealed class Transport(Dictionary<string, object[]> tasks, object[]? events = null)
-        : HttpMessageHandler,
-            IHttpClientFactory
+    private sealed class Transport(
+        Dictionary<string, object[]> tasks,
+        object[]? events = null,
+        bool badRequestForUnknown = false
+    ) : HttpMessageHandler, IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
 
@@ -55,7 +57,11 @@ public sealed class GoogleTaskQueryTests
                     JsonSerializer.SerializeToElement(row).GetProperty("id").GetString() == id
                 );
                 return found == null
-                    ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound))
+                    ? Task.FromResult(
+                        new HttpResponseMessage(
+                            badRequestForUnknown ? HttpStatusCode.BadRequest : HttpStatusCode.NotFound
+                        )
+                    )
                     : Reply(found);
             }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
@@ -104,7 +110,7 @@ public sealed class GoogleTaskQueryTests
             .AddSingleton<IHttpClientFactory>(http)
             .BuildServiceProvider();
 
-    private static Transport Fixture() =>
+    private static Transport Fixture(bool badRequestForUnknown = false) =>
         new(
             new()
             {
@@ -124,7 +130,8 @@ public sealed class GoogleTaskQueryTests
                 [
                     Row("t4", "Review RECIÉN llegados", "Reunião com o time", deadline: (2026, 12, 19)),
                 ],
-            }
+            },
+            badRequestForUnknown: badRequestForUnknown
         );
 
     [Fact]
@@ -275,7 +282,22 @@ public sealed class GoogleTaskQueryTests
         var missing = await Assert.ThrowsAsync<ApiErrorException>(() => tasks.Find("nope", default));
         Assert.Equal(404, missing.Status);
         Assert.Equal("google_task_missing", missing.Message);
-        await Assert.ThrowsAsync<ApiErrorException>(() => tasks.Find("mcp/1", default));
+        // An ID that cannot belong to Google names no task.
+        foreach (var impossible in new[] { "mcp/1", "not a task", "a\"b" })
+        {
+            var unknown = await Assert.ThrowsAsync<ApiErrorException>(() => tasks.Find(impossible, default));
+            Assert.Equal(("google_task_missing", 404), (unknown.Message, unknown.Status));
+        }
+    }
+
+    [Fact]
+    public async Task FindTreatsAGoogleBadRequestForAnUnknownIdAsMissing()
+    {
+        await using var services = Services(Fixture(badRequestForUnknown: true));
+        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        Assert.Equal("work", (await tasks.Find("t4", default)).ListId);
+        var missing = await Assert.ThrowsAsync<ApiErrorException>(() => tasks.Find("AbCdEf123", default));
+        Assert.Equal(("google_task_missing", 404), (missing.Message, missing.Status));
     }
 
     [Fact]

@@ -110,7 +110,7 @@ public sealed partial class McpTransportTests
         var expired = await Failed("changes_since", new { cursor });
         Assert.Equal("CURSOR_EXPIRED", expired.Code);
         var invalid = await Failed("changes_since", new { cursor = "nonsense" });
-        Assert.Equal("VALIDATION_ERROR", invalid.Code);
+        Assert.Equal("CURSOR_EXPIRED", invalid.Code);
     }
 
     [Fact]

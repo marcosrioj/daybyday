@@ -304,9 +304,10 @@ internal sealed class GoogleTasks(
     // The Tasks API reads a task only inside its list, so ask each list until one has the ID.
     public async Task<GoogleTaskDto> Find(string id, CancellationToken ct)
     {
+        // An ID that cannot be a Google task ID names no task.
         if (!ValidId(id))
         {
-            throw Invalid();
+            throw new ApiErrorException("google_task_missing", 404);
         }
         var token = await RequireToken(ct);
         var lists = new List<GoogleTaskListDto>();
@@ -325,9 +326,10 @@ internal sealed class GoogleTasks(
             {
                 return await Get(id, list.Id, ct);
             }
-            catch (ApiErrorException error) when (error.Message == "google_task_missing")
+            catch (ApiErrorException error)
+                when (error.Message is "google_task_missing" or "invalid_google_task")
             {
-                // Try the next list.
+                // Google answers 404, or 400 for an ID another list does not know. Try the next list.
             }
         }
         throw new ApiErrorException("google_task_missing", 404);
