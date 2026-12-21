@@ -81,7 +81,7 @@ internal sealed class BackupDatabase(
         }
         if (snapshot.Planning != null)
         {
-            await ClearPlanning(planning, ct);
+            await ClearPlanning(planning, knowledge.UserScope, ct);
         }
 
         await Insert(knowledge, snapshot.Questions, ct);
@@ -95,6 +95,19 @@ internal sealed class BackupDatabase(
         }
         if (snapshot.Planning is { } data)
         {
+            // Planning rows name their user, so an archive of someone else's planning cannot be restored here.
+            if (
+                data.TaskLists.Any(row => row.UserId != knowledge.UserScope)
+                || data.Calendars.Any(row => row.UserId != knowledge.UserScope)
+                || data.Tasks.Any(row => row.UserId != knowledge.UserScope)
+                || data.Events.Any(row => row.UserId != knowledge.UserScope)
+            )
+            {
+                throw new DayByDay.Common.Infrastructure.ApiErrorHandling.Exception.ApiErrorException(
+                    "invalid_backup",
+                    422
+                );
+            }
             Rebuild(data);
             await Insert(planning, data.TaskLists, ct);
             await Insert(planning, data.Calendars, ct);
@@ -133,6 +146,8 @@ internal sealed class BackupDatabase(
     {
         await using var security = await Join<SecurityDbContext>(tx, ct);
         await using var planning = await Join<PlanningDbContext>(tx, ct);
+        // Planning rows have no query filter, so the backup names its user. A backup covers one user's records.
+        var user = knowledge.UserScope;
         var reader = new SnapshotReader();
         return new BackupSnapshot(
             clock.GetUtcNow(),
@@ -143,13 +158,13 @@ internal sealed class BackupDatabase(
             settings,
             await reader.Read(knowledge.QuestionVersions, ct),
             new PlanningBackup(
-                await reader.Read(planning.TaskLists, ct),
-                await reader.Read(planning.Calendars, ct),
-                await reader.Read(planning.Tasks, ct),
-                await reader.Read(planning.TaskItems, ct),
-                await reader.Read(planning.Events, ct),
-                await reader.Read(planning.Attachments, ct),
-                await reader.Read(planning.RecordVersions, ct)
+                await reader.Read(planning.TaskLists.Where(row => row.UserId == user), ct),
+                await reader.Read(planning.Calendars.Where(row => row.UserId == user), ct),
+                await reader.Read(planning.Tasks.Where(row => row.UserId == user), ct),
+                await reader.Read(planning.TaskItems.Where(row => row.UserId == user), ct),
+                await reader.Read(planning.Events.Where(row => row.UserId == user), ct),
+                await reader.Read(planning.Attachments.Where(row => row.UserId == user), ct),
+                await reader.Read(planning.RecordVersions.Where(row => row.UserId == user), ct)
             )
         );
     }
@@ -188,18 +203,18 @@ internal sealed class BackupDatabase(
         }
     }
 
-    private static async Task ClearPlanning(PlanningDbContext planning, CancellationToken ct)
+    private static async Task ClearPlanning(PlanningDbContext planning, Guid user, CancellationToken ct)
     {
-        await planning.SyncQueue.ExecuteDeleteAsync(ct);
-        await planning.SyncCursors.ExecuteDeleteAsync(ct);
-        await planning.SyncChannels.ExecuteDeleteAsync(ct);
-        await planning.RecordVersions.ExecuteDeleteAsync(ct);
-        await planning.Attachments.ExecuteDeleteAsync(ct);
-        await planning.TaskItems.ExecuteDeleteAsync(ct);
-        await planning.Tasks.ExecuteDeleteAsync(ct);
-        await planning.Events.ExecuteDeleteAsync(ct);
-        await planning.Calendars.ExecuteDeleteAsync(ct);
-        await planning.TaskLists.ExecuteDeleteAsync(ct);
+        await planning.SyncQueue.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
+        await planning.SyncCursors.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
+        await planning.SyncChannels.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
+        await planning.RecordVersions.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
+        await planning.Attachments.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
+        await planning.TaskItems.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
+        await planning.Tasks.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
+        await planning.Events.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
+        await planning.Calendars.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
+        await planning.TaskLists.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
     }
 
     // A subtask is written after its parent and an exception after its series, whatever the batch size.

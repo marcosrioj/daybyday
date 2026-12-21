@@ -1,5 +1,9 @@
 # Verification record
 
+## Multi-user phase 2, backup scoping
+
+Linux, 21 December 2026. A defect from phase 1 was found and fixed: an owner's backup read every user's planning rows and a restore deleted them all. `BackupDatabase` now selects, deletes and checks planning rows by the signed-in user. Observed: 816 integration tests passed and `bash tests/native.sh` passed. Not covered by a new test: capturing and restoring with a second user's planning rows present (the harness for the full restore path is the native HTTP check, which has one user). The rest of phase 2 is not built; see [People and member accounts](security/multi-user.md#not-done-yet).
+
 ## Multi-user phase 1 (Stage 3, second half)
 
 Linux, 21 December 2026, on `google-sync-stage-2` after `71076af`, uncommitted. Synthetic people only. The .NET tests ran against a disposable PostgreSQL 19 from `.tools/postgres`.

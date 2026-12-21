@@ -39,10 +39,11 @@ REST: `GET /api/users`, `POST /api/users/{id}/disabled?value=true|false` and `DE
 
 ## Backups
 
-A backup covers the signed-in user's records, which for the owner means the owner's. The archive format is unchanged (version 4) and carries no user ID. Restore replaces only the owner's Knowledge and activity rows, so members' data survives a restore. Backing up members' data is part of phase 2.
+A backup covers the signed-in user's records, which for the owner means the owner's. Planning rows are selected by user as well, so an owner's backup never carries a member's tasks and a restore never deletes them. An archive whose planning rows name another user is refused with `invalid_backup`. The archive format is unchanged (version 4) and carries no user ID. Restore replaces only the owner's Knowledge and activity rows, so members' data survives a restore. Backing up members' data is part of phase 2.
 
 ## Not done yet
 
-- **Phase 2:** Mail settings and notifications per user, OpenAI settings per user, per-user Google credentials stored encrypted, a per-user sync worker, and backups per user. Until then these stay with the owner.
+- **Phase 2 status:** only the backup scoping above is done. The rest is not built, because each piece needs a live Google or OpenAI account to verify and rewrites file-based state that has one owner today: Mail and OpenAI keep their settings, mailbox state and keys in private files; Google grants live in one owner file set; the sync worker and the backup archive list are installation-wide. Members therefore have no Google sync, Mail, OpenAI or backups of their own.
+- **Phase 2 plan:** Mail settings and notifications per user, OpenAI settings per user, per-user Google credentials stored encrypted, a per-user sync worker, and backups per user. Until then these stay with the owner.
 - **Phase 3:** a privacy statement, abuse limits for open sign-up and a decision on whether to keep sign-up open by default.
 - **Not checked live:** sign-in with a second real Google account.
