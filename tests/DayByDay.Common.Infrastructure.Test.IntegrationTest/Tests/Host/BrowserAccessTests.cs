@@ -6,6 +6,7 @@ using DayByDay.Api.Host.Extensions;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.Session;
 using DayByDay.Security.Business.Session.Abstractions;
+using DayByDay.Security.Business.Session.OAuth;
 using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -62,6 +63,9 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         builder
             .Services.AddSingleton(machine)
             .AddSingleton(new McpIngress(MachineHost, Public))
+            .AddSingleton(
+                new OAuthOptions { Issuer = $"https://{MachineHost}", AuthorizeBase = $"https://{Public}" }
+            )
             .AddFeatures()
             .AddWebServices()
             .AddSingleton<TimeProvider>(clock)
@@ -371,6 +375,13 @@ public sealed class BrowserAccessTests : IAsyncLifetime
                         or "/api/session/setup"
                         or "/api/mail/push"
                         or "/api/planning/sync/notify"
+                        // OAuth clients have no owner session. The owner approves in the web app instead.
+                        or "/api/oauth/authorize"
+                        or "/api/oauth/register"
+                        or "/api/oauth/token"
+                        or "/api/oauth/revoke"
+                        or "/.well-known/oauth-protected-resource"
+                        or "/.well-known/oauth-authorization-server"
                 )
                 {
                     continue;
@@ -439,7 +450,11 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         await Send(Public, Session + "/setup/", 429, method: "POST");
         await Send(Local, Session);
         using var challenge = await Send(MachineHost, "/", 401, method: "POST");
-        Assert.Equal("Bearer realm=\"DayByDay\"", challenge.Headers.WwwAuthenticate.Single().ToString());
+        // An OAuth client learns from the challenge where the resource metadata is.
+        Assert.Equal(
+            $"Bearer realm=\"DayByDay\", resource_metadata=\"https://{MachineHost}/.well-known/oauth-protected-resource\"",
+            challenge.Headers.WwwAuthenticate.Single().ToString()
+        );
         await Send(MachineHost, "/api/mail/push", 400, body: new { }, method: "POST");
     }
 }

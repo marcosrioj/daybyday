@@ -63,6 +63,10 @@ check_tag_upgrade() (
  pg_restore --exit-on-error --dbname=array_tags "$tmp/before.dump"
  export PGDATABASE=array_tags
  PGUSER=migrator psql -XqwAt -v ON_ERROR_STOP=1 > "$tmp/activity-before" <<'SQL'
+-- OAuthServer came after ActivityChanges, so take it back first.
+DROP TABLE security.oauth_audit, security.oauth_tokens, security.oauth_codes, security.oauth_grants,
+ security.oauth_requests, security.oauth_clients;
+DELETE FROM security.ef_migrations WHERE "MigrationId" LIKE '%_OAuthServer';
 DELETE FROM security.activity WHERE interaction_id IN (
  SELECT id FROM security.activity WHERE changes_json IS NOT NULL
 );
@@ -144,13 +148,22 @@ SELECT bool_and(
   AND has_column_privilege('planning.sync_queue', 'state', 'UPDATE')
   AND NOT has_column_privilege('planning.sync_queue', 'record_id', 'UPDATE')
   AND NOT has_column_privilege('planning.sync_channels', 'token_hash', 'UPDATE')
+  AND has_column_privilege('security.oauth_grants', 'revoked_utc', 'UPDATE')
+  AND NOT has_column_privilege('security.oauth_grants', 'scopes', 'UPDATE')
+  AND NOT has_column_privilege('security.oauth_grants', 'user_id', 'UPDATE')
+  AND has_column_privilege('security.oauth_tokens', 'used_utc', 'UPDATE')
+  AND NOT has_column_privilege('security.oauth_tokens', 'token_hash', 'UPDATE')
+  AND NOT has_column_privilege('security.oauth_codes', 'code_challenge', 'UPDATE')
+  AND NOT has_table_privilege('security.oauth_audit', 'UPDATE')
 FROM (VALUES
     ('knowledge.questions', true), ('knowledge.tags', true), ('knowledge.question_tags', true),
     ('security.activity', true), ('knowledge.question_versions', true),
     ('planning.task_lists', true), ('planning.tasks', true), ('planning.task_items', true),
     ('planning.calendars', true), ('planning.events', true), ('planning.attachments', true),
     ('planning.record_versions', true), ('planning.sync_queue', true), ('planning.sync_cursors', true),
-    ('planning.sync_channels', true),
+    ('planning.sync_channels', true), ('security.oauth_clients', true), ('security.oauth_requests', true),
+    ('security.oauth_grants', true), ('security.oauth_codes', true), ('security.oauth_tokens', true),
+    ('security.oauth_audit', true),
     ('knowledge.ef_migrations', false), ('knowledge.migrations', false),
     ('planning.ef_migrations', false), ('planning.migrations', false),
     ('security.ef_migrations', false), ('security.migrations', false)

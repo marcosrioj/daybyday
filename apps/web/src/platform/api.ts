@@ -128,6 +128,12 @@ export function message(error: unknown) {
         return "The description is longer than 200,000 characters. Shorten it.";
       case "invalid_google_task":
         return "Check the task fields and list. Repeating tasks cannot have a deadline.";
+      case "oauth_request_missing":
+        return "This request expired or was already answered. Start the connection again from the assistant.";
+      case "oauth_connection_missing":
+        return "This connection is already closed. Refresh to see the current ones.";
+      case "static_key_disabled":
+        return "The static MCP key is switched off for this installation.";
       case "sync_conflict_missing":
         return "This conflict is already settled. Refresh to see the current ones.";
       case "invalid_sync_resolution":
@@ -379,6 +385,15 @@ export function client(
         AbortSignal.timeout(120000),
       ),
     mcpAccess: () => send<McpAccess>("mcp-access"),
+    oauthRequest: (id: string) =>
+      send<Schema["OAuthRequestDto"]>("oauth/requests/" + encodeURIComponent(id)),
+    // Returns the address of the client, with a code or an error, for the browser to open.
+    decideOAuth: (id: string, decision: Schema["OAuthDecisionDto"]) =>
+      send<string>("oauth/requests/" + encodeURIComponent(id), decision),
+    oauthConnections: () => send<Schema["OAuthConnectionPageDto"]>("oauth/connections"),
+    disconnectOAuth: (id: string) =>
+      send<boolean>("oauth/connections/" + encodeURIComponent(id), undefined, "DELETE"),
+    oauthAudit: () => send<Schema["OAuthAuditPageDto"]>("oauth/audit"),
     issueMcpKey: (data: McpRequest) => send<string>("mcp-access", data),
     revokeMcpKey: (expectedKeyId: string) =>
       send<boolean>("mcp-access?" + new URLSearchParams({ expectedKeyId }), undefined, "DELETE"),

@@ -213,7 +213,16 @@ export function createDemo(today: string) {
       return Response.json(true);
     }
     if (path === "/api/mcp-access" && request.method === "GET")
-      return Response.json({ enabled: false, scopes: [], remoteEndpoint: null, keyId: null });
+      return Response.json({
+        enabled: false,
+        scopes: [],
+        remoteEndpoint: null,
+        keyId: null,
+        staticKeyEnabled: true,
+        oAuthEnabled: true,
+      });
+    if (path === "/api/oauth/connections") return Response.json({ items: [] });
+    if (path === "/api/oauth/audit") return Response.json({ items: [] });
     if (path === "/api/mail" && request.method === "GET")
       return Response.json({
         connected: true,

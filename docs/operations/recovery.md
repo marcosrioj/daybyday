@@ -75,6 +75,10 @@ An archive never holds Google tokens, the sync queue, cursors or watch secrets. 
 
 Measured with synthetic data on 21 December 2026: a task takes about 1.0 KB in the archive, an event 1.1 KB and a history step 3.3 KB, so 32 MiB holds about 33,000 tasks alone, 7,800 tasks with one history step each or 3,000 with three. A 28.9 MiB archive of 6,981 tasks with steps encoded in 0.6 s, decoded and validated in 1.0 s and reached a working set of 428 MiB. The archive stays version 4 JSON with the 32 MiB limit: the whole archive is decoded in memory at about 15 times its size, so compressing it would only move the limit to the memory cap. Streaming decode is the real fix and waits for a collection that reaches the limit. The 180-day history limit bounds the largest part.
 
+### OAuth connections and restores
+
+OAuth clients, grants, codes, tokens and the audit log are never in a Settings archive, and a restore leaves them alone. A connected assistant keeps working after a restore, and **Settings → MCP access** still lists it. Disconnect an assistant after restoring a copy you do not trust. Starting from a new database drops all connections, so every assistant approves again.
+
 ### Storage and troubleshooting
 
 - Settings accepts up to **32 MiB per file** and stores up to **100 copies**, including uploads and safety copies. Both the selected file and the current data must fit to restore. For a larger database, use the command-line export and isolated restore.

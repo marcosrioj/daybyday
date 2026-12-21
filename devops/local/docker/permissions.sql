@@ -21,6 +21,11 @@ GRANT SELECT, INSERT, UPDATE (status, outcome, finished_utc, target, interaction
     ON security.activity TO dayapp;
 -- A confirmed Settings restore replaces local records in one transaction.
 GRANT DELETE ON security.activity TO dayapp;
+-- The OAuth server keeps only hashes of codes and tokens. A client, a grant and its scopes never change in place.
+GRANT SELECT, INSERT, DELETE, UPDATE (last_used_utc) ON security.oauth_clients TO dayapp;
+GRANT SELECT, INSERT, DELETE ON security.oauth_requests, security.oauth_audit TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (last_used_utc, revoked_utc) ON security.oauth_grants TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (used_utc) ON security.oauth_codes, security.oauth_tokens TO dayapp;
 -- Tasks, events and their lists live in the planning schema. IDs, owners and creation times never change.
 GRANT SELECT, INSERT, DELETE, UPDATE (title, position, version, updated_utc, deleted_utc, google_id,
     google_etag, sync_state, last_synced_utc) ON planning.task_lists TO dayapp;

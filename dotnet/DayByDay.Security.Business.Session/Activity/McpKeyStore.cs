@@ -7,7 +7,7 @@ using DayByDay.Models.Security.Dtos.McpAccess;
 
 namespace DayByDay.Security.Business.Session.Activity;
 
-public sealed class McpKeyStore(string directory)
+public sealed class McpKeyStore(string directory, bool enabled = true)
 {
     private const UnixFileMode Private = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private readonly string path = Path.Combine(directory, "mcp.json");
@@ -30,8 +30,17 @@ public sealed class McpKeyStore(string directory)
             ? null
             : Convert.ToHexStringLower(SHA256.HashData(Convert.FromHexString(file.Key)))[..16];
 
-    public string[] Authenticate(string bearer)
+    // DAY_MCP_STATIC_KEY=0 switches the static key off. OAuth tokens keep working.
+    public bool Enabled => enabled;
+
+    public string[] Authenticate(string bearer) => TryAuthenticate(bearer) ?? throw ApiErrorException.Denied;
+
+    public string[]? TryAuthenticate(string bearer)
     {
+        if (!enabled)
+        {
+            return null;
+        }
         lock (gate)
         {
             var file = Read();
@@ -47,10 +56,10 @@ public sealed class McpKeyStore(string directory)
                 return file.Scopes;
             }
         }
-        throw ApiErrorException.Denied;
+        return null;
     }
 
-    public McpAccessDto Status(string? hostname)
+    public McpAccessDto Status(string? hostname, bool oauthEnabled = false)
     {
         var endpoint =
             Uri.CheckHostName(hostname) == UriHostNameType.Dns && hostname!.Contains('.')
@@ -59,7 +68,14 @@ public sealed class McpKeyStore(string directory)
         lock (gate)
         {
             var file = Read();
-            return new McpAccessDto(file != null, file?.Scopes ?? [], endpoint, KeyId(file));
+            return new McpAccessDto(
+                file != null,
+                file?.Scopes ?? [],
+                endpoint,
+                KeyId(file),
+                enabled,
+                oauthEnabled
+            );
         }
     }
 
@@ -72,6 +88,10 @@ public sealed class McpKeyStore(string directory)
         if (OperatingSystem.IsWindows())
         {
             throw ApiErrorException.Denied;
+        }
+        if (!enabled)
+        {
+            throw new ApiErrorException("static_key_disabled", 409);
         }
 
         lock (gate)

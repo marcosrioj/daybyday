@@ -2,6 +2,7 @@ using System.Text.Json;
 using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Security.Business.Session.OAuth;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -40,6 +41,22 @@ public sealed class ApiErrorHandlingMiddleware(RequestDelegate next)
             )
             {
                 context.Response.Headers.WWWAuthenticate = "Bearer realm=\"DayByDay\"";
+            }
+
+            // RFC 9728 and RFC 6750: tell an OAuth client where the resource metadata is and why it was refused.
+            if (
+                context.Request.Path == McpAccess.Path
+                && error.Status is StatusCodes.Status401Unauthorized or StatusCodes.Status403Forbidden
+                && context.RequestServices?.GetService<OAuthOptions>() is { Enabled: true } oauth
+            )
+            {
+                var metadata = $"resource_metadata=\"{oauth.Resource}{OAuthRoutes.ResourceMetadata}\"";
+                context.Response.Headers.WWWAuthenticate =
+                    error.Status == StatusCodes.Status401Unauthorized
+                        ? context.Request.Headers.ContainsKey("Authorization")
+                            ? $"Bearer realm=\"DayByDay\", error=\"invalid_token\", {metadata}"
+                            : $"Bearer realm=\"DayByDay\", {metadata}"
+                        : $"Bearer error=\"insufficient_scope\", {metadata}";
             }
 
             context.Response.StatusCode = error.Status;

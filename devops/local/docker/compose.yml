@@ -90,6 +90,8 @@ services:
       PGUSER: dayapp
       DAY_MCP_HOSTNAME: ""
       DAY_WEB_HOSTNAME: ""
+      DAY_OAUTH: "${DAY_OAUTH:-}"
+      DAY_MCP_STATIC_KEY: "${DAY_MCP_STATIC_KEY:-}"
       DAY_SYNC: "${DAY_SYNC:-}"
       DAY_SYNC_WEBHOOK: "${DAY_SYNC_WEBHOOK:-}"
       DAY_SYNC_POLL_MINUTES: "${DAY_SYNC_POLL_MINUTES:-}"

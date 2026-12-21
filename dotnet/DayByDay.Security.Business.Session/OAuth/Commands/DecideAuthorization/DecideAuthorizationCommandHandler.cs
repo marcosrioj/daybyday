@@ -1,0 +1,87 @@
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Models.Security.Constants;
+using DayByDay.Security.Common.Domain;
+using DayByDay.Security.Common.Persistence.DbContext;
+using DayByDay.Security.Common.Persistence.Entities;
+using MediatR;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
+
+namespace DayByDay.Security.Business.Session.OAuth.Commands.DecideAuthorization;
+
+internal sealed class DecideAuthorizationCommandHandler(
+    IDbContextFactory<SecurityDbContext> factory,
+    TimeProvider clock,
+    OAuthOptions options,
+    ICurrentUser user
+) : IRequestHandler<DecideAuthorizationCommand, string>
+{
+    public async Task<string> Handle(DecideAuthorizationCommand command, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var request = await db
+            .OAuthRequests.Where(row => row.Id == command.Id && row.ExpiresUtc > now)
+            .SingleOrDefaultAsync(ct);
+        if (request == null)
+        {
+            throw new ApiErrorException("oauth_request_missing", 404);
+        }
+        var decision = command.Decision;
+        if (decision.Approve && !McpScopes.IsValid(decision.Scopes))
+        {
+            throw new ApiErrorException("invalid_scopes");
+        }
+        // A request is decided once. A second answer finds nothing.
+        db.OAuthRequests.Remove(request);
+        if (!decision.Approve)
+        {
+            OAuthAudit.Add(db, now, "denied", request.ClientId, null);
+            await db.SaveChangesAsync(ct);
+            return QueryHelpers.AddQueryString(
+                request.RedirectUri,
+                new Dictionary<string, string?>
+                {
+                    ["error"] = "access_denied",
+                    ["error_description"] = "The owner declined the request.",
+                    ["state"] = request.State,
+                    ["iss"] = options.Issuer,
+                }
+            );
+        }
+
+        var grant = new OAuthGrantEntry
+        {
+            Id = Guid.NewGuid(),
+            ClientId = request.ClientId,
+            UserId = user.UserId,
+            Scopes = string.Join(' ', decision.Scopes),
+            Resource = request.Resource,
+            CreatedUtc = now,
+        };
+        db.OAuthGrants.Add(grant);
+        var code = OAuthSecrets.Random();
+        db.OAuthCodes.Add(
+            new OAuthCodeEntry
+            {
+                CodeHash = OAuthSecrets.Hash(code),
+                GrantId = grant.Id,
+                ClientId = request.ClientId,
+                RedirectUri = request.RedirectUri,
+                CodeChallenge = request.CodeChallenge,
+                ExpiresUtc = now.AddSeconds(OAuthOptions.CodeSeconds),
+            }
+        );
+        OAuthAudit.Add(db, now, "approved", request.ClientId, grant.Id);
+        await db.SaveChangesAsync(ct);
+        return QueryHelpers.AddQueryString(
+            request.RedirectUri,
+            new Dictionary<string, string?>
+            {
+                ["code"] = code,
+                ["state"] = request.State,
+                ["iss"] = options.Issuer,
+            }
+        );
+    }
+}

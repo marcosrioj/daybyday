@@ -13,7 +13,8 @@ Triage of this document:
 - **Needs a live account, a device or another network.** The first block of bullets below (browser alerts, inline edits on a phone, public activation, Google rehearsals, an external MCP client, Docker Desktop on macOS, Gmail, ChatGPT, OpenAI Platform, restore of a version 3 backup on a fresh installation, attachments through a real assistant) cannot be run from a development checkout. They stay open. An agent can only prepare the local part and record what it observed.
 - **Built and verified locally, 21 December 2026.** The measurements on a large collection, the stored search columns, the change-log deadline and the 50,000-task limit; repeat rules and reminders in the web task editor; guests in the web event editor; task list management in REST, MCP and the web app; and the 180-day limit on planning history. Each has a "Done" entry below.
 - **Built and verified locally, 21 December 2026 (Stage 2).** Optional two-way Google sync with a persistent queue, retries, conflict choices, description truncation flags, a restore rebuild, REST, MCP and web controls. It has only run against an in-memory Google: see [Done: Stage 2](#done-stage-2-optional-google-sync) and the live checks below.
-- **Not built, and why.** Stage 3 (multi-user and OAuth) is a separate release: the [repository rules](../../AGENTS.md) keep multi-user behaviour out until it is planned.
+- **Built and verified locally, 21 December 2026 (Stage 3, OAuth half).** The OAuth server for MCP clients, with a request context, a connections page and an audit log. See [Done: Stage 3](#done-stage-3-oauth-server-for-mcp-clients).
+- **Not built, and why.** Multi-user is a separate release: the [repository rules](../../AGENTS.md) keep multi-user behaviour out until it is planned.
 
 Completed work and decisions are listed here as they land.
 
@@ -50,6 +51,17 @@ Completed work and decisions are listed here as they land.
 - **Web.** **Task lists** in Calendar opens a dialog to create, rename and delete lists, with a move-or-delete choice for a list that has tasks.
 - **Decision: calendars are not managed.** Every event lives in the primary calendar and no event contract names a calendar. Managing calendars needs a `calendarId` on events, on every event route and tool, and a picker in the editor and Calendar. It only matters once events can sync to Google, so it moves to Stage 2.
 - **Proof.** `LocalTaskListsTests` (8), `McpPlannerTests` (list create, rename, delete, a read-only key), updated MCP discovery counts, Playwright `task-lists.spec.ts` (2) and a demo-mode unit test.
+
+### Done: Stage 3 OAuth server for MCP clients
+
+21 December 2026. User guide: [Sign in assistants with OAuth](../integrations/oauth.md). Built as the first half of Stage 3, still for one owner.
+
+- **Server.** [The OAuth feature](../../dotnet/DayByDay.Security.Business.Session/OAuth) serves RFC 9728 and RFC 8414 metadata, RFC 7591 registration of public clients, authorization code with S256 PKCE, RFC 8707 audience checks, single-use 60-second codes, 15-minute access tokens, 30-day refresh tokens that rotate with replay detection, RFC 7009 revocation, RFC 9207 `iss` and the RFC 6749 error shape. Codes and tokens are stored as SHA-256 hashes. The approval screen is part of **Settings → MCP access**.
+- **Request context.** The MCP route resolves every call to an [McpPrincipal](../../dotnet/DayByDay.Api.Mcp/McpPrincipal.cs) (user ID, authentication method, client ID, scopes), for the static key and for a token. Challenges carry `resource_metadata`.
+- **Controls.** The owner lists and disconnects connections and reads a 100-event audit log. `DAY_OAUTH=0` closes the routes and `DAY_MCP_STATIC_KEY=0` switches the static key off.
+- **Database.** Migration `OAuthServer` (Security) with six tables and column-level grants checked by `tests/native.sh`. Nothing is archived, so there is no backup version change.
+- **Decided with the owner.** Do OAuth first, keep the screens in Canadian English, and open multi-user sign-in to any Google account when that work starts.
+- **Proof.** `OAuthTests` (13), `OAuthHostTests` (6), the existing MCP, browser access and OpenAPI tests, the web `mcp-oauth` Playwright tests, and the OpenAPI drift check. Results are in the [verification record](../verification.md).
 
 ### Done: Stage 2 optional Google sync
 
@@ -101,12 +113,20 @@ Built (see the [progress entry](#done-stage-2-optional-google-sync)). What stays
 
 ## Stage 3: multi-user and OAuth
 
-Not built. The `user_id` column on every planning row and the `ICurrentUser` abstraction prepare for it.
+Split in two. The OAuth server for MCP clients is built (see the [progress entry](#done-stage-3-oauth-server-for-mcp-clients)). Multi-user is not built. The `user_id` column on every planning row and the `ICurrentUser` abstraction prepare for it.
 
-- Carry a request context of user ID, scopes, client ID and authentication method. Today the static key already maps every MCP tool to a [per-feature scope](../integrations/mcp.md#permission-scopes) (`planning:read`, `planning:write`, `mail:send` and so on) and answers `UNAUTHORIZED` or `FORBIDDEN`, so what remains is carrying the user ID and client ID, and giving a static key the owner's full scopes next to OAuth tokens.
-- Isolate data per user, store each user's Google credentials encrypted, answer `PROVIDER_NOT_CONNECTED` when a user has none and limit request rates per user.
-- Add an OAuth 2.1 authorization server for MCP clients: protected-resource and authorization-server metadata, PKCE with S256, dynamic client registration, RFC 8707 audience binding, short-lived access tokens, rotating refresh tokens, a consent screen in Canadian English (the repository rule is English only, so a Portuguese screen needs that rule changed first), a connections page with revocation, standard OAuth errors and `WWW-Authenticate` with `resource_metadata`. Hash stored tokens, match redirect URIs exactly, protect the consent form from CSRF, make authorization codes single use and keep an audit log.
-- Document how to switch the static Bearer token off.
+Decisions already made for the multi-user part:
+
+- Sign-in is open to any Google account. That needs abuse limits, per-user quotas and a privacy statement before release, so build those with it.
+- The consent and approval screens stay in Canadian English, as the [repository rules](../../AGENTS.md) require.
+
+Still open:
+
+- Resolve a user ID from the session and from each OAuth grant instead of the owner's fixed ID. The OAuth grant already stores a user ID and the MCP route already carries a request context of user ID, client ID, authentication method and scopes, so what remains is making `ICurrentUser` read it.
+- Isolate data per user in every module (Security, Knowledge, Planning, Mail, Assistant), store each user's Google credentials encrypted, answer `PROVIDER_NOT_CONNECTED` when a user has none and limit request rates per user. Today the rate limits are per partition, not per user.
+- Add the user-facing pieces that need other users: an owner list, removal of a user and their data, and a per-user connections page.
+- Rehearse the OAuth flow with a real MCP client: discovery from a `401`, registration, the approval page through the browser hostname, a refresh after 15 minutes, revocation and `DAY_MCP_STATIC_KEY=0`. Check which clients accept a `200` registration response, and whether they send `resource` and the exact redirect URI.
+- Decide whether the OAuth routes need per-client rate limits, because one public partition (120 requests a minute) is shared by every caller.
 
 ## Smaller open items
 

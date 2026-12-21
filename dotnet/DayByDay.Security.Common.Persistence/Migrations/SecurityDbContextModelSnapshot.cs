@@ -16,7 +16,7 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218204741_ActivityChanges";
+    public override string LastMigrationId => "20261221204732_OAuthServer";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -144,6 +144,280 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("activity", "security");
             });
 
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.OAuthAuditEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("ClientId")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("client_id");
+
+                b.Property<string>("Detail")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("detail");
+
+                b.Property<string>("Event")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("event");
+
+                b.Property<Guid?>("GrantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("grant_id");
+
+                b.Property<DateTimeOffset>("TimeUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("time_utc");
+
+                b.HasKey("Id")
+                    .HasName("oauth_audit_pkey");
+
+                b.HasIndex("TimeUtc", "Id")
+                    .HasDatabaseName("oauth_audit_time");
+
+                b.ToTable("oauth_audit", "security");
+            });
+
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.OAuthClientEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("ClientId")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("client_id");
+
+                b.Property<DateTimeOffset>("CreatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_utc");
+
+                b.Property<DateTimeOffset?>("LastUsedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_used_utc");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)")
+                    .HasColumnName("name");
+
+                b.Property<string>("RedirectUrisJson")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("redirect_uris_json");
+
+                b.HasKey("Id")
+                    .HasName("oauth_clients_pkey");
+
+                b.HasIndex("ClientId")
+                    .IsUnique()
+                    .HasDatabaseName("oauth_clients_client_id");
+
+                b.ToTable("oauth_clients", "security");
+            });
+
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.OAuthCodeEntry", b =>
+            {
+                b.Property<string>("CodeHash")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("code_hash");
+
+                b.Property<string>("ClientId")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("client_id");
+
+                b.Property<string>("CodeChallenge")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("code_challenge");
+
+                b.Property<DateTimeOffset>("ExpiresUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_utc");
+
+                b.Property<Guid>("GrantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("grant_id");
+
+                b.Property<string>("RedirectUri")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)")
+                    .HasColumnName("redirect_uri");
+
+                b.Property<DateTimeOffset?>("UsedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("used_utc");
+
+                b.HasKey("CodeHash")
+                    .HasName("oauth_codes_pkey");
+
+                b.HasIndex("GrantId")
+                    .HasDatabaseName("oauth_codes_grant");
+
+                b.ToTable("oauth_codes", "security");
+            });
+
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.OAuthGrantEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("ClientId")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("client_id");
+
+                b.Property<DateTimeOffset>("CreatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_utc");
+
+                b.Property<DateTimeOffset?>("LastUsedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_used_utc");
+
+                b.Property<string>("Resource")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("resource");
+
+                b.Property<DateTimeOffset?>("RevokedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("revoked_utc");
+
+                b.Property<string>("Scopes")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("scopes");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("oauth_grants_pkey");
+
+                b.HasIndex("UserId", "CreatedUtc")
+                    .HasDatabaseName("oauth_grants_user");
+
+                b.ToTable("oauth_grants", "security");
+            });
+
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.OAuthRequestEntry", b =>
+            {
+                b.Property<string>("Id")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("id");
+
+                b.Property<string>("ClientId")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("client_id");
+
+                b.Property<string>("CodeChallenge")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("code_challenge");
+
+                b.Property<DateTimeOffset>("ExpiresUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_utc");
+
+                b.Property<string>("RedirectUri")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)")
+                    .HasColumnName("redirect_uri");
+
+                b.Property<string>("Resource")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("resource");
+
+                b.Property<string>("Scopes")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("scopes");
+
+                b.Property<string>("State")
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)")
+                    .HasColumnName("state");
+
+                b.HasKey("Id")
+                    .HasName("oauth_requests_pkey");
+
+                b.HasIndex("ExpiresUtc")
+                    .HasDatabaseName("oauth_requests_expires");
+
+                b.ToTable("oauth_requests", "security");
+            });
+
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.OAuthTokenEntry", b =>
+            {
+                b.Property<string>("TokenHash")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("token_hash");
+
+                b.Property<DateTimeOffset>("ExpiresUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_utc");
+
+                b.Property<Guid>("GrantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("grant_id");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)")
+                    .HasColumnName("kind");
+
+                b.Property<string>("Scopes")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("scopes");
+
+                b.Property<DateTimeOffset?>("UsedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("used_utc");
+
+                b.HasKey("TokenHash")
+                    .HasName("oauth_tokens_pkey");
+
+                b.HasIndex("ExpiresUtc")
+                    .HasDatabaseName("oauth_tokens_expires");
+
+                b.HasIndex("GrantId")
+                    .HasDatabaseName("oauth_tokens_grant");
+
+                b.ToTable("oauth_tokens", "security");
+            });
+
         modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.ActivityEntry", b =>
             {
                 b.HasOne("DayByDay.Security.Common.Persistence.Entities.ActivityEntry", null)
@@ -151,6 +425,26 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("InteractionId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .HasConstraintName("activity_interaction_fk");
+            });
+
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.OAuthCodeEntry", b =>
+            {
+                b.HasOne("DayByDay.Security.Common.Persistence.Entities.OAuthGrantEntry", null)
+                    .WithMany()
+                    .HasForeignKey("GrantId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("oauth_codes_grant_fk");
+            });
+
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.OAuthTokenEntry", b =>
+            {
+                b.HasOne("DayByDay.Security.Common.Persistence.Entities.OAuthGrantEntry", null)
+                    .WithMany()
+                    .HasForeignKey("GrantId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("oauth_tokens_grant_fk");
             });
 #pragma warning restore 612, 618
     }

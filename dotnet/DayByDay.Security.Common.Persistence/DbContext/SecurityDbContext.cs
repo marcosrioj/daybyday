@@ -15,6 +15,12 @@ public sealed class SecurityDbContext(DbContextOptions<SecurityDbContext> option
         options.MigrationsHistoryTable("ef_migrations", "security");
 
     public DbSet<ActivityEntry> Activity => Set<ActivityEntry>();
+    public DbSet<OAuthClientEntry> OAuthClients => Set<OAuthClientEntry>();
+    public DbSet<OAuthRequestEntry> OAuthRequests => Set<OAuthRequestEntry>();
+    public DbSet<OAuthGrantEntry> OAuthGrants => Set<OAuthGrantEntry>();
+    public DbSet<OAuthCodeEntry> OAuthCodes => Set<OAuthCodeEntry>();
+    public DbSet<OAuthTokenEntry> OAuthTokens => Set<OAuthTokenEntry>();
+    public DbSet<OAuthAuditEntry> OAuthAudit => Set<OAuthAuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

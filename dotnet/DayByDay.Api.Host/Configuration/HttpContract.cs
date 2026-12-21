@@ -2,6 +2,7 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Models.Knowledge.Dtos.Question;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.Session;
+using DayByDay.Security.Business.Session.OAuth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.OpenApi;
@@ -94,6 +95,8 @@ internal static class HttpContract
         var path = context.Description.RelativePath;
         var anonymous = context.Description.ActionDescriptor.EndpointMetadata.OfType<IAllowAnonymous>().Any();
         var channel = path == "api/planning/sync/notify";
+        // OAuth registration, tokens and metadata have no owner session and no CSRF cookie.
+        var oauth = OAuthRoutes.IsMachine("/" + path, context.Description.HttpMethod ?? "");
         var push = path == "api/mail/push" || channel;
         var access = new OpenApiSecurityRequirement();
         if (push || !anonymous)
@@ -107,7 +110,7 @@ internal static class HttpContract
                 )
             ] = [];
         }
-        if (!push && context.Description.HttpMethod != "GET")
+        if (!push && !oauth && context.Description.HttpMethod != "GET")
         {
             access[new OpenApiSecuritySchemeReference("Csrf", context.Document)] = [];
         }

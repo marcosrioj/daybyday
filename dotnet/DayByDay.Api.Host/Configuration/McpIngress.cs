@@ -4,6 +4,7 @@ using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message;
 using DayByDay.Planning.Business.TaskItem;
+using DayByDay.Security.Business.Session.OAuth;
 using Microsoft.AspNetCore.Http.Features;
 
 namespace DayByDay.Api.Host.Configuration;
@@ -93,14 +94,18 @@ public sealed class McpIngress(
     {
         var request = context.Request;
         var raw = context.Features.Get<IHttpRequestFeature>()?.RawTarget;
+        var post = request.Method == "POST";
         return hostname != null
-            && request.Method == "POST"
             && !request.QueryString.HasValue
             && string.Equals(request.Host.Value, hostname, StringComparison.OrdinalIgnoreCase)
             && (
-                raw is "/" or McpAccess.Path && request.Path.Value == McpAccess.Path
-                || raw == MailPush.Path && request.Path.Value == MailPush.Path
-                || raw == SyncPush.Path && request.Path.Value == SyncPush.Path
+                // OAuth metadata, registration, tokens and revocation. None of them takes a cookie.
+                OAuthRoutes.IsMachine(request.Path.Value, request.Method)
+                    && raw == request.Path.Value
+                || post && raw is "/"
+                || post && raw == McpAccess.Path && request.Path.Value == McpAccess.Path
+                || post && raw == MailPush.Path && request.Path.Value == MailPush.Path
+                || post && raw == SyncPush.Path && request.Path.Value == SyncPush.Path
             );
     }
 

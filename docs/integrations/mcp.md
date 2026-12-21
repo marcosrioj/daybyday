@@ -19,7 +19,7 @@ The host maintains a single private file at `mcp/mcp.json` under the installatio
 
 ## Configure a client
 
-Use a client that supports [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports), a custom Bearer header and private credential storage. The host supports stateless POST requests. DayByDay has no MCP OAuth issuer.
+Use a client that supports [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports), a custom Bearer header and private credential storage. The host supports stateless POST requests. DayByDay is also an [OAuth server](oauth.md) for assistants that support MCP authorization, so a client can sign in without the static key.
 
 | Connection property | Value                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -299,15 +299,20 @@ Content-Type: application/json
 
 A successful append records the source as `api` for a Bearer request, `web` for a browser write or `mcp` for the MCP tool. The automatic call history covers MCP tool invocations. A REST query does not add a new interaction.
 
+## Sign in with OAuth instead of a key
+
+An assistant that supports MCP authorization needs no key: it reads `/.well-known/oauth-protected-resource`, registers, and asks you to approve it. A token passes the same scope checks as the key and every call is logged in the [activity history](#activity-history) like one made with the key. See [Sign in assistants with OAuth](oauth.md) for the approval page, the connections list, the lifetimes and `DAY_MCP_STATIC_KEY=0`, which switches the static key off.
+
 ## Replace or revoke a key
 
 Open **Settings → MCP access**. Choose **Rotate key** to replace a lost or exposed key, or **Revoke key** to disable all clients. Update every client that used it. Revoking the key stops subsequent calls. Revocation does not undo completed writes.
 
-The owner-only [key controller](../../dotnet/DayByDay.Security.Business.Session/Activity/Controllers/McpAccessController.cs) requires the browser's same-origin and anti-forgery protections for changes. `GET /api/mcp-access` returns `enabled`, `scopes`, the configured `remoteEndpoint` when present and the current `keyId`. It never returns a credential. `POST /api/mcp-access` takes `scopes` and `expectedKeyId` (null on first issuance) and returns the new key once. `DELETE /api/mcp-access?expectedKeyId=...` revokes the matching key. On HTTP 409 refresh the settings before making another change.
+The owner-only [key controller](../../dotnet/DayByDay.Security.Business.Session/Activity/Controllers/McpAccessController.cs) requires the browser's same-origin and anti-forgery protections for changes. `GET /api/mcp-access` returns `enabled`, `scopes`, the configured `remoteEndpoint` when present, the current `keyId`, `staticKeyEnabled` and `oAuthEnabled`. With the static key switched off, `POST` answers `static_key_disabled` (409). It never returns a credential. `POST /api/mcp-access` takes `scopes` and `expectedKeyId` (null on first issuance) and returns the new key once. `DELETE /api/mcp-access?expectedKeyId=...` revokes the matching key. On HTTP 409 refresh the settings before making another change.
 
 ## Troubleshooting and limits
 
-- **HTTP 401.** Check the current key and Bearer header. Reissuing a key invalidates the previous one immediately.
+- **HTTP 401.** Check the current key or token and the Bearer header. An OAuth client reads `WWW-Authenticate` to find where to sign in.
+- **HTTP 401 with a key.** Check the current key and Bearer header. Reissuing a key invalidates the previous one immediately.
 - **HTTP 403.** Check the origin, selected scopes and [tunnel routing](cloudflare-tunnel.md). Rediscover tools after a key change.
 - **HTTP 400 or 422.** Remove query strings, compression, batches, duplicate JSON properties and unknown arguments. Supply `detail` on every write.
 - **HTTP 429.** The host limits MCP to 60 requests per minute. Read the [rate limit contract](#batches-and-the-request-quota) and wait for `Retry-After` seconds before retrying.

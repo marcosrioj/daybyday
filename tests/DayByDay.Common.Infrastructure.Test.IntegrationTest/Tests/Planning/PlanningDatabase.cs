@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.DbContext;
+using DayByDay.Security.Common.Persistence.DbContext;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Xunit;
@@ -77,12 +78,21 @@ public sealed class PlanningDatabase : IAsyncLifetime
         await context.Database.MigrateAsync();
         await using var knowledge = KnowledgeContext(Source);
         await knowledge.Database.MigrateAsync();
+        await using var security = SecurityContext(Source);
+        await security.Database.MigrateAsync();
     }
 
     // Runs the server's own psql tool for maintenance that has no EF Core form, such as collecting planner
     // statistics after a bulk load. It only ever targets this disposable server.
     public Task Maintain(string command) =>
         Run("psql", "-h", root!, "-p", port.ToString(), "-U", "postgres", "-d", "daybyday", "-c", command);
+
+    public static SecurityDbContext SecurityContext(NpgsqlDataSource source) =>
+        new(
+            new DbContextOptionsBuilder<SecurityDbContext>()
+                .UseNpgsql(source, SecurityDbContext.ConfigurePostgres)
+                .Options
+        );
 
     public static KnowledgeDbContext KnowledgeContext(NpgsqlDataSource source) =>
         new(

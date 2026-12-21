@@ -5,6 +5,8 @@ using DayByDay.Models.Mail.Constants;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
+using DayByDay.Security.Business.Session.OAuth.Abstractions;
+using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
@@ -159,7 +161,7 @@ public static class McpAccess
     internal static bool Allows(string[] scopes, string? name) =>
         name != null && Tools.TryGetValue(name, out var tool) && tool.Permits(scopes);
 
-    public static string[] CheckBearer(HttpRequest request)
+    private static string Token(HttpRequest request)
     {
         var authorization = request.Headers.Authorization;
         if (
@@ -170,13 +172,36 @@ public static class McpAccess
         {
             throw ApiErrorException.Denied;
         }
+        return value[7..];
+    }
 
-        return request.HttpContext.RequestServices.GetRequiredService<McpKeyStore>().Authenticate(value[7..]);
+    // The static key only. Local scripts use it, and DAY_MCP_STATIC_KEY=0 turns it off.
+    public static string[] CheckBearer(HttpRequest request) =>
+        request.HttpContext.RequestServices.GetRequiredService<McpKeyStore>().Authenticate(Token(request));
+
+    // Who is calling: the static key or an OAuth access token. Both reach the same scope check.
+    public static async Task<McpPrincipal> Authenticate(HttpRequest request, CancellationToken ct)
+    {
+        var token = Token(request);
+        var services = request.HttpContext.RequestServices;
+        if (services.GetRequiredService<McpKeyStore>().TryAuthenticate(token) is { } scopes)
+        {
+            return new McpPrincipal(OwnerUser.OwnerId, "static_key", null, scopes);
+        }
+        if (
+            services.GetService<IOAuthService>() is { } server
+            && await server.Authenticate(token, ct) is { } oauth
+        )
+        {
+            return new McpPrincipal(oauth.UserId, "oauth", oauth.ClientId, oauth.Scopes);
+        }
+        throw ApiErrorException.Denied;
     }
 
     public static async Task Validate(HttpRequest request, CancellationToken ct)
     {
-        var scopes = CheckBearer(request);
+        var principal = await Authenticate(request, ct);
+        var scopes = principal.Scopes;
         // Authenticate before raising the bound. The tool named in the body must then fit its own bound.
         var limit =
             scopes.Contains(McpScopes.MailSend) || scopes.Contains(McpScopes.MailWrite) ? MaxMailBody
@@ -321,6 +346,7 @@ public static class McpAccess
             Key = key,
             Hash = key == null ? null : Digest(args),
             Scopes = scopes,
+            Principal = principal,
         };
     }
 

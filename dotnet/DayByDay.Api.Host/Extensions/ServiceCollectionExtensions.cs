@@ -24,6 +24,7 @@ using DayByDay.Security.Business.Session.Abstractions;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Controllers;
 using DayByDay.Security.Business.Session.Extensions;
+using DayByDay.Security.Business.Session.OAuth;
 using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -169,6 +170,7 @@ public static class ServiceCollectionExtensions
         {
             "local" or "web" => 600,
             "local-entry" or "web-entry" => 30,
+            "oauth" => 120,
             _ => 60,
         };
 
@@ -177,9 +179,13 @@ public static class ServiceCollectionExtensions
         var remote = McpIngress.IsConnector(context);
         if (remote && context.RequestServices.GetRequiredService<McpIngress>().MachineTarget(context))
         {
-            return context.Request.Path == MailPush.Path || context.Request.Path == SyncPush.Path
-                ? "push"
+            return OAuthRoutes.IsMachine(context.Request.Path.Value, context.Request.Method) ? "oauth"
+                : context.Request.Path == MailPush.Path || context.Request.Path == SyncPush.Path ? "push"
                 : "mcp";
+        }
+        if (OAuthRoutes.IsMachine(context.Request.Path.Value, context.Request.Method))
+        {
+            return "oauth";
         }
         if (!remote && context.Request.Path.Value == McpAccess.Path)
         {

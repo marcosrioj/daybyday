@@ -6,19 +6,9 @@ import { useRoute } from "../../shared/lib/route";
 import type { McpAccess } from "../../shared/types/contracts";
 import { ContextHint, Dialog, State } from "../../shared/ui/controls";
 import { CopyRow } from "../../shared/ui/copy-row";
+import { permissions } from "./permissions";
 import { stillReviewing } from "./settings-route";
-
-const permissions = new Map([
-  ["planning:read", "Read Google tasks and events"],
-  ["planning:write", "Create, edit and delete Google tasks and events"],
-  ["knowledge:read", "Read questions, answers and tags for decisions"],
-  ["knowledge:write", "Create, edit and delete questions, answers and shared tags"],
-  ["activity:read", "Read the activity log"],
-  ["activity:write", "Add details to logged interactions"],
-  ["mail:read", "Search and read Gmail messages, conversations, drafts, labels and files"],
-  ["mail:send", "Send email, replies, forwards and drafts from the connected Gmail account"],
-  ["mail:write", "Manage Gmail drafts, labels, stars, archive, Trash and read status"],
-]);
+import { OAuthConnections, OAuthConsent } from "./mcp-oauth";
 
 function NewKey({ value, close }: { value: string; close: () => void }) {
   const [feedback, setFeedback] = useState("");
@@ -208,6 +198,9 @@ export function McpSettings() {
     window.addEventListener("pagehide", clear);
     return () => window.removeEventListener("pagehide", clear);
   }, []);
+  // An assistant that signs in with OAuth sends the owner here to approve it.
+  if (path[1] === "connect" && path[2]) return <OAuthConsent id={path[2]} />;
+  const staticKey = current?.staticKeyEnabled !== false;
   return (
     <>
       <State pending={access.isPending} error={access.isError} retry={access.refetch}>
@@ -218,12 +211,13 @@ export function McpSettings() {
                 <div>
                   <h2>MCP access</h2>
                   <p>
-                    Use Streamable HTTP and send the same key as a Bearer token for both MCP
-                    endpoints.
+                    {staticKey
+                      ? "Use Streamable HTTP and send the same key as a Bearer token for both MCP endpoints."
+                      : "Use Streamable HTTP. Assistants sign in with OAuth, because the static key is switched off."}
                   </p>
                 </div>
-                <span className={current.enabled ? "badge green" : "badge"}>
-                  {current.enabled ? "Key active" : "No active key"}
+                <span className={current.enabled && staticKey ? "badge green" : "badge"}>
+                  {!staticKey ? "Static key off" : current.enabled ? "Key active" : "No active key"}
                 </span>
               </div>
               <div>
@@ -246,19 +240,22 @@ export function McpSettings() {
                 authentication. Browser access through the tunnel is configured separately.
               </ContextHint>
             </section>
-            <section className="panel stack">
-              {current.keyId && (
-                <div>
-                  <h3>Active key · {current.keyId}</h3>
-                  <p>{current.scopes.join(" · ")}</p>
-                </div>
-              )}
-              {import.meta.env.DEV ? (
-                <ContextHint>Manage keys in the installed app.</ContextHint>
-              ) : (
-                <Grant key={current.keyId} access={current} generated={setSecret} />
-              )}
-            </section>
+            {staticKey && (
+              <section className="panel stack">
+                {current.keyId && (
+                  <div>
+                    <h3>Active key · {current.keyId}</h3>
+                    <p>{current.scopes.join(" · ")}</p>
+                  </div>
+                )}
+                {import.meta.env.DEV ? (
+                  <ContextHint>Manage keys in the installed app.</ContextHint>
+                ) : (
+                  <Grant key={current.keyId} access={current} generated={setSecret} />
+                )}
+              </section>
+            )}
+            {current.oAuthEnabled !== false && <OAuthConnections />}
           </>
         )}
       </State>

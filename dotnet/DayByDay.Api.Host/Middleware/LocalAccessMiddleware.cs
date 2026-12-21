@@ -7,6 +7,7 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Planning.Business.TaskItem;
+using DayByDay.Security.Business.Session.OAuth;
 using Microsoft.AspNetCore.Http.Features;
 
 namespace DayByDay.Api.Host.Middleware;
@@ -53,7 +54,17 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
         }
 
         var syncPush = request.Path.StartsWithSegments(SyncPush.Path, StringComparison.OrdinalIgnoreCase);
-        if (syncPush || request.Path.StartsWithSegments(MailPush.Path, StringComparison.OrdinalIgnoreCase))
+        if (OAuthRoutes.IsMachine(path, request.Method))
+        {
+            // Client registration, tokens and metadata have no session. A cookie or a key here is a mistake or an attack.
+            if (request.Headers.ContainsKey("Cookie") || request.Headers.ContainsKey("Authorization"))
+            {
+                throw ApiErrorException.Denied;
+            }
+        }
+        else if (
+            syncPush || request.Path.StartsWithSegments(MailPush.Path, StringComparison.OrdinalIgnoreCase)
+        )
         {
             // Pub/Sub and Google Calendar reach these routes only through the connector. The feature verifies the
             // OIDC token or the channel secret.
@@ -127,6 +138,11 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
             && context.User.Identity?.AuthenticationType is not ("Mcp" or "LocalScript")
             && request.Path.Value != MailPush.Path
             && request.Path.Value != SyncPush.Path
+            // A client without a cookie has no ambient authority for a forged request to use.
+            && !(
+                OAuthRoutes.IsMachine(request.Path.Value, request.Method)
+                && !request.Headers.ContainsKey("Cookie")
+            )
         )
         {
             if (request.Headers.Origin.ToString() != $"https://{request.Host.Value}")
@@ -153,7 +169,7 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
     // Google's top-level return and the clean redirect to the app both carry cross-site metadata.
     private static bool IsNavigation(HttpRequest request) =>
         HttpMethods.IsGet(request.Method)
-        && request.Path.Value is "/" or SessionCookies.Callback
+        && request.Path.Value is "/" or SessionCookies.Callback or OAuthRoutes.Authorize
         && !request.Headers.ContainsKey("Origin")
         && request.Headers["Sec-Fetch-Mode"] == "navigate"
         && request.Headers["Sec-Fetch-Dest"] == "document";

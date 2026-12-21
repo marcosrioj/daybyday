@@ -1,0 +1,48 @@
+using DayByDay.Models.Security.Dtos.OAuth;
+using DayByDay.Security.Common.Persistence.DbContext;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace DayByDay.Security.Business.Session.OAuth.Queries.AuthenticateAccessToken;
+
+internal sealed class AuthenticateAccessTokenQueryHandler(
+    IDbContextFactory<SecurityDbContext> factory,
+    TimeProvider clock,
+    OAuthOptions options
+) : IRequestHandler<AuthenticateAccessTokenQuery, OAuthPrincipalDto?>
+{
+    public async Task<OAuthPrincipalDto?> Handle(AuthenticateAccessTokenQuery query, CancellationToken ct)
+    {
+        if (!options.Enabled)
+        {
+            return null;
+        }
+        var hash = OAuthSecrets.Hash(query.Token);
+        var now = clock.GetUtcNow();
+        await using var db = await factory.CreateDbContextAsync(ct);
+        // A token counts only for the resource it was issued for, while its connection is open and before it expires.
+        var rows = await db
+            .OAuthTokens.AsNoTracking()
+            .Where(token => token.TokenHash == hash && token.Kind == "access" && token.ExpiresUtc > now)
+            .Join(
+                db.OAuthGrants,
+                token => token.GrantId,
+                grant => grant.Id,
+                (token, grant) => new { token, grant }
+            )
+            .Where(pair => pair.grant.RevokedUtc == null && pair.grant.Resource == options.Resource)
+            .OrderBy(pair => pair.token.TokenHash)
+            .Select(pair => new
+            {
+                pair.grant.Id,
+                pair.grant.UserId,
+                pair.grant.ClientId,
+                pair.token.Scopes,
+            })
+            .Take(1)
+            .ToListAsync(ct);
+        return rows.SingleOrDefault() is { } row
+            ? new OAuthPrincipalDto(row.UserId, row.Id, row.ClientId, OAuthSecrets.SplitScopes(row.Scopes))
+            : null;
+    }
+}

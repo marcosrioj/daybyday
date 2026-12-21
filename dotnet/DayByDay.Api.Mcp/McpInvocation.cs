@@ -26,6 +26,9 @@ internal sealed class McpInvocation(string action, string target, string detail)
     public string? Key { get; init; }
     public string? Hash { get; init; }
     public string[] Scopes { get; init; } = [];
+
+    // The user, the client and the way in. Every tool call carries them.
+    public McpPrincipal? Principal { get; init; }
     public Guid Id { get; private set; }
     public string Target { get; private set; } = target;
     public string Outcome { get; set; } = "Completed.";

@@ -84,12 +84,16 @@ export async function fixtures(
         body: '<meta http-equiv="refresh" content="0; url=/?google=connected">',
       });
     }
+    if (path === "/api/oauth/connections") return ok({ items: [] });
+    if (path === "/api/oauth/audit") return ok({ items: [] });
     if (path === "/api/mcp-access" && req.method() === "GET")
       return ok({
         enabled: false,
         keyId: null,
         remoteEndpoint: "https://example.invalid",
         scopes: [],
+        staticKeyEnabled: true,
+        oAuthEnabled: true,
       });
     if (path === "/api/activity" || path.startsWith("/api/questions")) {
       const handler = path === "/api/activity" ? activity : questions;
