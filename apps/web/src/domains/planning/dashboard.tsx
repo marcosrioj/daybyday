@@ -146,10 +146,7 @@ export function Overview({
         {
           label: "Updated today",
           name: "Questions updated today",
-          value:
-            pulse.pending || pulse.error
-              ? null
-              : pulse.updatedToday + (pulse.updatedTodayTruncated ? "+" : ""),
+          value: pulse.pending || pulse.error ? null : pulse.updatedToday,
           pending: pulse.pending,
           text: "Added or edited",
           action: () => questions({ updatedFrom: today, updatedTo: today }),
@@ -157,8 +154,7 @@ export function Overview({
         {
           label: "This week",
           name: "Questions updated in the last 7 days",
-          value:
-            pulse.pending || pulse.error ? null : pulse.updatedWeek + (pulse.truncated ? "+" : ""),
+          value: pulse.pending || pulse.error ? null : pulse.updatedWeek,
           pending: pulse.pending,
           text: "Last 7 days",
           action: () => questions({ updatedFrom: pulse.days[0].day, updatedTo: today }),

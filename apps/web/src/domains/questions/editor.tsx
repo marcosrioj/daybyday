@@ -64,7 +64,7 @@ export function QuestionEditor({ tag, latest, unavailable, close, saved }: Edito
   }
   const form = (
     <form
-      className="stack portal-form"
+      className="stack field-form"
       onSubmit={(e) => {
         e.preventDefault();
         save();
@@ -173,7 +173,7 @@ export function TagEditor({
       dirty={input !== original.tag}
     >
       <form
-        className="stack portal-form"
+        className="stack field-form"
         onSubmit={(event) => {
           event.preventDefault();
           if (busy || disabled || changed || unavailable) return;

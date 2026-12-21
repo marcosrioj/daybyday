@@ -12,8 +12,8 @@
 }
 
 .shell {
-  --sidebar-width: var(--portal-sidebar-width);
-  --selection-top: calc(var(--portal-control-height) + 26px);
+  --sidebar-width: var(--shell-sidebar-width);
+  --selection-top: calc(var(--shell-control-height) + 26px);
   --gutter: clamp(12px, 2vw, 32px);
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
@@ -510,22 +510,22 @@ button.brand:enabled:hover {
     display: none;
   }
   html {
-    scroll-padding-top: calc(var(--portal-header-height) + 80px);
+    scroll-padding-top: calc(var(--shell-header-height) + 80px);
     scroll-padding-bottom: 5.5rem;
   }
   .shell {
-    --selection-top: calc(var(--portal-header-height) + var(--portal-control-height) + 28px);
+    --selection-top: calc(var(--shell-header-height) + var(--shell-control-height) + 28px);
     display: block;
     height: auto;
     min-height: 100dvh;
-    padding-top: var(--portal-header-height);
+    padding-top: var(--shell-header-height);
   }
   .mobile-header {
     position: fixed;
     inset: 0 0 auto;
     z-index: 20;
     gap: 8px;
-    height: var(--portal-header-height);
+    height: var(--shell-header-height);
     padding-inline: var(--gutter);
     background: var(--canvas);
     border-bottom: 1px solid var(--line);
@@ -548,10 +548,10 @@ button.brand:enabled:hover {
   }
   .workspace {
     overflow: visible;
-    min-height: calc(100dvh - var(--portal-header-height));
+    min-height: calc(100dvh - var(--shell-header-height));
   }
   .page-toolbar {
-    top: var(--portal-header-height);
+    top: var(--shell-header-height);
     padding-block: 10px;
   }
   .drawer {

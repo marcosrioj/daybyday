@@ -151,7 +151,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
     >
       <form
         aria-label="Google task"
-        className="stack planning-editor portal-form"
+        className="stack planning-editor field-form"
         onSubmit={save}
         autoComplete="off"
       >

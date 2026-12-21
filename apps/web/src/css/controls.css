@@ -17,7 +17,7 @@ button {
   border-radius: 8px;
   font-weight: 740;
   line-height: 1.35;
-  min-height: var(--portal-control-height);
+  min-height: var(--shell-control-height);
   padding: 10px 16px;
   text-align: center;
   cursor: pointer;
@@ -34,7 +34,7 @@ button.icon {
   border-color: transparent;
 }
 button.icon {
-  width: var(--portal-control-height);
+  width: var(--shell-control-height);
   flex: none;
   position: relative;
 }
@@ -121,7 +121,7 @@ textarea {
   border: 1px solid var(--control-outline);
   border-radius: 8px;
   line-height: 1.4;
-  min-height: var(--portal-control-height);
+  min-height: var(--shell-control-height);
 }
 label > input,
 label > select,

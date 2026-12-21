@@ -20,9 +20,10 @@ internal sealed class ListTagsQueryHandler(KnowledgeDbContext db)
     internal IQueryable<QuestionTagDto> Build(ListTagsQuery query)
     {
         var groups = Filter(query).GroupBy(tag => new { tag.TagId, tag.Name });
-        var ordered = QuestionRules.TagSort(query.Sort) == QuestionRules.SortCount
-            ? groups.OrderByDescending(group => group.Count()).ThenBy(group => group.Key.Name)
-            : groups.OrderBy(group => group.Key.Name).ThenBy(group => group.Key.TagId);
+        var ordered =
+            QuestionRules.TagSort(query.Sort) == QuestionRules.SortCount
+                ? groups.OrderByDescending(group => group.Count()).ThenBy(group => group.Key.Name)
+                : groups.OrderBy(group => group.Key.Name).ThenBy(group => group.Key.TagId);
         return ordered
             .Skip(query.Offset)
             .Take(query.Limit)
@@ -33,7 +34,9 @@ internal sealed class ListTagsQueryHandler(KnowledgeDbContext db)
     {
         var search = QuestionRules.Search(query.Search, 48, query.Offset, query.Limit);
         QuestionRules.TagSort(query.Sort);
-        var tags = db.QuestionTags.AsNoTracking().Select(link => new TagKey { TagId = link.TagId, Name = link.Tag.Name });
+        var tags = db
+            .QuestionTags.AsNoTracking()
+            .Select(link => new TagKey { TagId = link.TagId, Name = link.Tag.Name });
         if (search != null)
         {
             var term = search.Normalize().ToLowerInvariant();

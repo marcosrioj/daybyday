@@ -298,11 +298,17 @@ assert note["id"] == note_id and note["interactionId"] == task["id"]
 assert request("activity?source=web", **scope)["items"] == [note]
 page = request("activity?limit=1", **scope)
 assert page["total"] == 2 and page["hasMore"]
-assert request("activity?limit=1&offset=1", **scope) == {"items": [task], "hasMore": False, "total": 2}
+assert request("activity?limit=1&offset=1", **scope) == {
+    "items": [task],
+    "hasMore": False,
+    "total": 2,
+}
 # The server matches text without regard to case and treats wildcards literally.
 found = request("activity", **scope, **{"DayByDay-Search": "DISCONNECTED ACCOUNT"})
 assert found["total"] == 2 and {row["id"] for row in found["items"]} == {note["id"], task["id"]}
-assert request("activity", **scope, **{"DayByDay-Search": note["id"][:13].upper()})["items"] == [note]
+assert request("activity", **scope, **{"DayByDay-Search": note["id"][:13].upper()})["items"] == [
+    note
+]
 assert not request("activity", **scope, **{"DayByDay-Search": "%"})["items"]
 assert request("activity", **scope, **{"DayByDay-Search": "no such text"}) == {
     "items": [],

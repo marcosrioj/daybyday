@@ -109,7 +109,7 @@ export function QuestionBoard({ pulse, today, open }: Props) {
           <div className="board-list">
             <h3>
               Updated this week
-              <span>{pulse.updatedWeek + (pulse.truncated ? "+" : "")}</span>
+              <span>{pulse.updatedWeek}</span>
             </h3>
             {pulse.latest.length ? (
               <ul>

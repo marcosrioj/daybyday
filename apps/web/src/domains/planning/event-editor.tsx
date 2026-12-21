@@ -98,7 +98,7 @@ export function EventEditor({ item, close }: { item: CalendarEvent; close: () =>
     <EditorFrame item={item} close={close} busy={busy} dirty={isDirty}>
       <form
         aria-label="Google Calendar event"
-        className="stack planning-editor portal-form"
+        className="stack planning-editor field-form"
         autoComplete="off"
         onSubmit={save}
       >

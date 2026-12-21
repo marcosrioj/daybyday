@@ -36,7 +36,7 @@
   flex-wrap: wrap;
 }
 .activity-changes-filter {
-  min-height: var(--portal-control-height);
+  min-height: var(--shell-control-height);
   cursor: pointer;
 }
 .activity-diff {

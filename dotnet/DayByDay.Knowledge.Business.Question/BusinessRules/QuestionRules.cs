@@ -80,7 +80,9 @@ internal static class QuestionRules
             : throw new ApiErrorException("invalid_question_filter");
 
     public static string? TagSort(string? value) =>
-        value is null or SortName or SortCount ? value : throw new ApiErrorException("invalid_question_filter");
+        value is null or SortName or SortCount
+            ? value
+            : throw new ApiErrorException("invalid_question_filter");
 
     // The range is half open: updatedFrom is included and updatedBefore is not.
     public static void UpdatedRange(DateTimeOffset? from, DateTimeOffset? before)

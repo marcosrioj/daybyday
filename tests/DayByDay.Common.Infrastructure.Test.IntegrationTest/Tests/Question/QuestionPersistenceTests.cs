@@ -135,7 +135,9 @@ public sealed class QuestionPersistenceTests
         var query = new ListQuestionsQuery(null, null, false, 0, 25, Sort: sort);
         var sql = new ListQuestionsQueryHandler(db).Build(query).ToQueryString();
         Assert.Contains(expected, sql);
-        Assert.True(sql.IndexOf("ORDER BY", StringComparison.Ordinal) < sql.IndexOf("LIMIT", StringComparison.Ordinal));
+        Assert.True(
+            sql.IndexOf("ORDER BY", StringComparison.Ordinal) < sql.IndexOf("LIMIT", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -196,7 +198,16 @@ public sealed class QuestionPersistenceTests
         Assert.Contains("updated_utc <", sql);
         Assert.Contains("LIMIT", sql);
         // An offset instant is stored as UTC, so a local-time request matches the same moment.
-        var local = new ListQuestionsQuery(null, null, false, 0, 25, null, from.ToOffset(TimeSpan.FromHours(-8)), null);
+        var local = new ListQuestionsQuery(
+            null,
+            null,
+            false,
+            0,
+            25,
+            null,
+            from.ToOffset(TimeSpan.FromHours(-8)),
+            null
+        );
         var open = new ListQuestionsQueryHandler(db).Build(local).ToQueryString();
         Assert.Contains("updated_utc >=", open);
         Assert.DoesNotContain("updated_utc <", open);

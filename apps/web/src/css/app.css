@@ -15,8 +15,8 @@
 @import "kinds.css";
 @import "calendar.css";
 @import "dashboard.css";
-@import "portal-lists.css";
-@import "portal-forms.css";
+@import "lists.css";
+@import "forms.css";
 @import "record.css";
 @import "edit-page.css";
 @import "action-icon.css";
@@ -39,9 +39,9 @@
   --radius: 14px;
   --shadow-premium-card: 0 2px 4px rgb(19 33 60 / 0.02);
   --shadow-premium-elevated: 0 14px 48px -12px rgb(13 27 52 / 0.2);
-  --portal-control-height: 2.75rem;
-  --portal-sidebar-width: 242px;
-  --portal-header-height: 64px;
+  --shell-control-height: 2.75rem;
+  --shell-sidebar-width: 242px;
+  --shell-header-height: 64px;
   --section-gap: 16px;
   --canvas: light-dark(#ffffff, #101319);
   --surface: light-dark(#ffffff, #191e27);

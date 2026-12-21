@@ -1,6 +1,6 @@
-# Querify backend patterns in DayByDay
+# DayByDay backend patterns
 
-Start with the [agent instructions](../../AGENTS.md) and the [execution guide](../execution-guide.md). The [reference map](../architecture/reference-map.md) lists the Querify examples and documents behind these conventions. The [architecture decision](../architecture/README.md) explains why each installation has one owner, one web process and one PostgreSQL database.
+Start with the [agent instructions](../../AGENTS.md) and the [execution guide](../execution-guide.md). The [reference map](../architecture/reference-map.md) lists the sources behind these conventions. The [architecture decision](../architecture/README.md) explains why each installation has one owner, one web process and one PostgreSQL database.
 
 ## Find the owning project
 

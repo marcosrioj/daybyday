@@ -79,27 +79,28 @@ internal sealed class GetActivityQueryHandler(SecurityDbContext db)
         }
         var total = await rows.CountAsync(ct);
         var expand = query.IncludeChanges && query.InteractionId.HasValue;
-        var items = total <= query.Offset
-            ? []
-            : await rows.OrderByDescending(row => row.StartedUtc)
-            .ThenByDescending(row => row.Id)
-            .Skip(query.Offset)
-            .Take(query.Limit)
-            .Select(row => new ActivityDto(
-                row.Id,
-                row.InteractionId,
-                row.Source,
-                row.Action,
-                row.Status,
-                row.Target,
-                row.Detail,
-                row.Outcome,
-                row.StartedUtc,
-                row.FinishedUtc,
-                row.ChangesJson != null,
-                ReadChanges(expand && row.Id == query.InteractionId ? row.ChangesJson : null)
-            ))
-            .ToArrayAsync(ct);
+        var items =
+            total <= query.Offset
+                ? []
+                : await rows.OrderByDescending(row => row.StartedUtc)
+                    .ThenByDescending(row => row.Id)
+                    .Skip(query.Offset)
+                    .Take(query.Limit)
+                    .Select(row => new ActivityDto(
+                        row.Id,
+                        row.InteractionId,
+                        row.Source,
+                        row.Action,
+                        row.Status,
+                        row.Target,
+                        row.Detail,
+                        row.Outcome,
+                        row.StartedUtc,
+                        row.FinishedUtc,
+                        row.ChangesJson != null,
+                        ReadChanges(expand && row.Id == query.InteractionId ? row.ChangesJson : null)
+                    ))
+                    .ToArrayAsync(ct);
         return new(items, query.Offset + items.Length < total, total);
     }
 

@@ -71,12 +71,12 @@ internal sealed class ListQuestionsQueryHandler(KnowledgeDbContext db)
     private static IOrderedQueryable<QuestionEntry> Order(IQueryable<QuestionEntry> rows, string? sort) =>
         sort switch
         {
-            QuestionRules.SortName => rows
-                .OrderBy(row => EF.Functions.Collate(row.Question.ToLower(), "pg_unicode_fast"))
+            QuestionRules.SortName => rows.OrderBy(row =>
+                    EF.Functions.Collate(row.Question.ToLower(), "pg_unicode_fast")
+                )
                 .ThenByDescending(row => row.UpdatedUtc)
                 .ThenByDescending(row => row.Id),
-            QuestionRules.SortUnanswered => rows
-                .OrderByDescending(row => row.Answer == null)
+            QuestionRules.SortUnanswered => rows.OrderByDescending(row => row.Answer == null)
                 .ThenByDescending(row => row.UpdatedUtc)
                 .ThenByDescending(row => row.Id),
             _ => rows.OrderByDescending(row => row.UpdatedUtc).ThenByDescending(row => row.Id),

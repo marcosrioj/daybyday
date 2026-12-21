@@ -11,7 +11,7 @@
 }
 .list-refine > h2 {
   align-self: start;
-  min-height: var(--portal-control-height);
+  min-height: var(--shell-control-height);
   font-size: 1.1rem;
 }
 .list-field > span,

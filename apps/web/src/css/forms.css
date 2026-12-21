@@ -1,12 +1,12 @@
-.portal-form,
-.portal-form fieldset,
+.field-form,
+.field-form fieldset,
 .form-section,
 .form-field,
 .search-select-control {
   min-width: 0;
 }
-.portal-form,
-.portal-form .stack {
+.field-form,
+.field-form .stack {
   gap: 18px;
 }
 .form-section {
@@ -39,20 +39,20 @@
   max-width: 100%;
   display: block;
 }
-.portal-form .pair {
+.field-form .pair {
   gap: 12px;
 }
-.portal-form .editor-mode {
+.field-form .editor-mode {
   max-width: 100%;
 }
-.portal-form .editor-mode button {
+.field-form .editor-mode button {
   padding: 6px 12px;
   min-height: 34px;
 }
-.portal-form .reminder-controls > .form-field {
+.field-form .reminder-controls > .form-field {
   flex: 1 1 155px;
 }
-.portal-form .hint {
+.field-form .hint {
   line-height: 1.45;
 }
 
@@ -159,7 +159,7 @@
   height: 15px;
 }
 
-.portal-form .editor-actions {
+.field-form .editor-actions {
   padding-top: 0;
   border-top: 0;
 }
@@ -199,7 +199,7 @@ dialog > .form-actions {
   border-color: transparent;
 }
 @media (max-width: 620px) {
-  .portal-form .pair {
+  .field-form .pair {
     grid-template-columns: minmax(0, 1fr);
   }
   .form-actions > span:first-child {
@@ -213,7 +213,7 @@ dialog > .form-actions {
 @media (pointer: coarse) {
   .form-actions.actions > button,
   .search-options button[role="option"],
-  .portal-form .editor-mode button {
+  .field-form .editor-mode button {
     min-height: 44px;
   }
 }
