@@ -72,7 +72,7 @@ test("a weekly series keeps advanced fields and protects series-wide visibility"
   const write = page.waitForRequest(
     (request) => request.method() === "POST" && request.url().endsWith("/api/planning/calendar"),
   );
-  await editor.getByRole("button", { name: "Save to Google Calendar" }).click();
+  await editor.getByRole("button", { name: "Save" }).click();
   expect((await write).postDataJSON()).toMatchObject({
     title: "Studio class",
     recurrence: "weekly",
@@ -92,7 +92,7 @@ test("a weekly series keeps advanced fields and protects series-wide visibility"
     .first()
     .click();
   await page.getByRole("link", { name: "Edit event", exact: true }).click();
-  const form = page.getByRole("form", { name: "Google Calendar event" });
+  const form = page.getByRole("form", { name: "Event" });
   await expect(form.getByText(/only this occurrence/)).toBeVisible();
   await form.getByRole("button", { name: "Detailed" }).click();
   await expect(form.getByLabel("Visibility")).toBeDisabled();
@@ -160,7 +160,7 @@ test("subtasks use an eligible parent in the same list and a separate deadline",
     .first()
     .click();
   await page.getByRole("link", { name: "Edit task", exact: true }).click();
-  const form = page.getByRole("form", { name: "Google task" });
+  const form = page.getByRole("form", { name: "Task" });
   await form.getByRole("button", { name: "Detailed" }).click();
   await form.getByLabel("Deadline", { exact: true }).fill("");
   const change = page.waitForRequest(

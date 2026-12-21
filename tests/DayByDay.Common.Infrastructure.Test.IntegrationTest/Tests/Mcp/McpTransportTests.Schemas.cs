@@ -40,7 +40,7 @@ public sealed partial class McpTransportTests
     public async Task EveryToolDeclaresAnOutputSchemaAndReturnsMatchingStructuredContent()
     {
         var tools = await AllTools();
-        Assert.Equal(46, tools.Length);
+        Assert.Equal(58, tools.Length);
         foreach (var tool in tools)
         {
             var name = tool.GetProperty("name").GetString();
@@ -96,18 +96,18 @@ public sealed partial class McpTransportTests
         {
             Assert.Equal(1, Input(tool, "task.title").GetProperty("minLength").GetInt32());
             Assert.Equal(1024, Input(tool, "task.title").GetProperty("maxLength").GetInt32());
-            Assert.Equal(8192, Input(tool, "task.description").GetProperty("maxLength").GetInt32());
+            Assert.Equal(200_000, Input(tool, "task.description").GetProperty("maxLength").GetInt32());
         }
         Assert.Equal(
-            8192,
+            200_000,
             Input("tasks_batch_update", "items[].task.description").GetProperty("maxLength").GetInt32()
         );
         Assert.Equal(100, Input("tasks_batch_update", "items").GetProperty("maxItems").GetInt32());
         Assert.Equal(1, Input("tasks_batch_create", "items").GetProperty("minItems").GetInt32());
         Assert.Equal(100, Input("tasks_list", "limit").GetProperty("maximum").GetInt32());
         Assert.Equal(100, Input("tasks_list", "search").GetProperty("maxLength").GetInt32());
-        Assert.Equal(240, Input("event_create", "event.title").GetProperty("maxLength").GetInt32());
-        Assert.Equal(10_000, Input("event_update", "event.description").GetProperty("maxLength").GetInt32());
+        Assert.Equal(1024, Input("event_create", "event.title").GetProperty("maxLength").GetInt32());
+        Assert.Equal(200_000, Input("event_update", "event.description").GetProperty("maxLength").GetInt32());
         Assert.Equal(500, Input("question_create", "entry.question").GetProperty("maxLength").GetInt32());
         Assert.Equal(8000, Input("question_update", "entry.answer").GetProperty("maxLength").GetInt32());
         Assert.Equal(

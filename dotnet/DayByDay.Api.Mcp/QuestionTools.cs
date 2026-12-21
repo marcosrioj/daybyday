@@ -115,20 +115,27 @@ internal sealed class QuestionTools
         UseStructuredContent = true
     )]
     [Description(
-        "Answer, correct or retag a question only as explicitly requested by the owner. Read question_get first and preserve unchanged fields. A null answer reopens the question."
+        "Answer, correct or retag a question only as explicitly requested by the owner. Read question_get first. "
+            + "Send only the fields to change: a field you leave out stays as it is, a null answer reopens the question, "
+            + "and answerAppend adds text after the current answer. tags, when sent, replace the whole list. "
+            + "The previous complete update still works. The change is kept in the question's history, so undo_last can reverse it."
             + AnswerHint
     )]
     public static Task<bool> Update(
-        IQuestionService service,
+        IQuestionPatchService service,
         McpInvocation call,
         Guid id,
-        [Description(EntryFields + " Include the latest version.")] QuestionUpdateRequestDto entry,
+        [Description(
+            "Include the latest version. Optional question (1–500 characters), answer (up to 8,000 characters or null), "
+                + "answerAppend and tags (up to 12 labels of 1–48 characters each)."
+        )]
+            QuestionPatchDto entry,
         [Description(McpInvocation.DetailHint)] string detail,
         CancellationToken ct
     )
     {
         call.Outcome = "Question updated.";
-        return service.Update(id, entry, "mcp", ct);
+        return service.Patch(id, entry, "mcp", ct);
     }
 
     [McpServerTool(

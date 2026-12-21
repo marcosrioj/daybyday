@@ -1,3 +1,5 @@
+using DayByDay.Models.Planning.Dtos.Planner;
+
 namespace DayByDay.Models.Planning.Dtos.Calendar;
 
 public sealed record CalendarCreateRequestDto(
@@ -19,5 +21,7 @@ public sealed record CalendarCreateRequestDto(
     int? RecurrenceInterval = null,
     int? RecurrenceCount = null,
     DateOnly? RecurrenceUntil = null,
-    string[]? RecurrenceDays = null
+    string[]? RecurrenceDays = null,
+    CalendarAttendeeDto[]? Attendees = null,
+    string? MeetingLink = null
 );

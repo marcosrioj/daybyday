@@ -17,7 +17,9 @@ internal static class OverviewZone
             || !TimeZoneInfo.TryFindSystemTimeZoneById(zone, out var found)
         )
         {
-            throw new Common.Infrastructure.ApiErrorHandling.Exception.ApiErrorException("invalid_zone");
+            throw new DayByDay.Common.Infrastructure.ApiErrorHandling.Exception.ApiErrorException(
+                "invalid_zone"
+            );
         }
         return found;
     }

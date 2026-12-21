@@ -23,6 +23,7 @@ import { ProviderLink } from "./editor-controls";
 import { useTasks } from "./google-tasks";
 import { useTaskRepeat } from "./task-schedules";
 import { RecordActions } from "./record-actions";
+import { Attachments, Checklist, History, SyncBadge, priorityName } from "./record-extras";
 import { useDescription } from "./description";
 import { recordDestination, type RecordRoute } from "./record-route";
 import type { PlanningProps } from "./rows";
@@ -32,7 +33,7 @@ type Props = Pick<PlanningProps, "today" | "connect" | "open"> & { route: Record
 // The workspace already loads all ordinary tasks. Aliases and accounts above the
 // list limit need an exact read. An event may be well outside the visible month.
 function useRecord({ route: { ref } }: Props) {
-  const { api, session } = useSession();
+  const { api } = useSession();
   const tasks = useTasks();
   const direct =
     ref.kind === "event" ||
@@ -51,16 +52,16 @@ function useRecord({ route: { ref } }: Props) {
       return {
         ...task,
         kind: "task",
-        listName: ref.listId === "@default" ? "Default list" : "Google Tasks",
+        listName: ref.listId === "@default" ? "Default list" : "Tasks",
       };
     },
-    enabled: direct && session.connected,
+    enabled: direct,
     staleTime: 15000,
     refetchInterval: 60000,
     retry: false,
   });
   const read = direct ? query : tasks;
-  const disconnected = !session.connected || (!direct && tasks.isSuccess && !tasks.data.connected);
+  const disconnected = !direct && tasks.isSuccess && !tasks.data.connected;
   // The workspace can still be rendering the previous page when this observer
   // resolves. Read the revision, siblings and loading state from one snapshot.
   const page = !direct && tasks.isSuccess && tasks.data.connected ? tasks.data : undefined;
@@ -123,7 +124,11 @@ function TaskFacts({
   return (
     <>
       <dl className="data record-fields">
-        <Fact name="List">{item.listName || "Google Tasks"}</Fact>
+        <Fact name="List">{item.listName || "Tasks"}</Fact>
+        {Number(item.priority) > 0 && (
+          <Fact name="Priority">{priorityName(Number(item.priority))}</Fact>
+        )}
+        {!!item.estimateMinutes && <Fact name="Estimate">{item.estimateMinutes} min</Fact>}
         <Fact name="Scheduled date">
           {item.dueDate ? <Day value={item.dueDate} /> : "Unscheduled"}
         </Fact>
@@ -132,6 +137,7 @@ function TaskFacts({
         {item.completedUtc && <Fact name="Completed">{stamp(item.completedUtc)}</Fact>}
       </dl>
       {description}
+      {!item.parentId && <Checklist taskId={item.id} total={Number(item.itemsTotal)} />}
       {parent && (
         <div>
           <h3>Parent task</h3>
@@ -229,6 +235,11 @@ function EventFacts({ item, description }: { item: CalendarEvent; description: R
         )}
         {item.location && <Fact name="Location">{item.location}</Fact>}
         {Number(item.attendeeCount) > 0 && <Fact name="Guests">{item.attendeeCount}</Fact>}
+        {!!item.attendees?.length && (
+          <Fact name="Guest list">
+            {item.attendees.map((guest) => guest.name || guest.email).join(", ")}
+          </Fact>
+        )}
         <Fact name="Availability">{item.transparency === "transparent" ? "Free" : "Busy"}</Fact>
         <Fact name="Visibility">
           {!item.visibility || item.visibility === "default"
@@ -239,7 +250,7 @@ function EventFacts({ item, description }: { item: CalendarEvent; description: R
       </dl>
       {description}
       <div className="actions">
-        <ProviderLink href={item.meetingLink}>Join Google Meet</ProviderLink>
+        <ProviderLink href={item.meetingLink}>Join the meeting</ProviderLink>
         {day && (
           <RouteLink className="record-link" page="calendar" path={["day", day]}>
             <CalendarDays aria-hidden />
@@ -312,6 +323,7 @@ function RecordBody({
             </span>
             {recurring && <span className="badge">Recurring</span>}
             {item.readOnly && <span className="badge">Read-only</span>}
+            <SyncBadge state={String(item.syncState)} />
           </div>
           <h2>{item.title || "Untitled " + item.kind}</h2>
         </div>
@@ -325,6 +337,8 @@ function RecordBody({
         <EventFacts item={item} description={description} />
       )}
       {task && !direct && <Repeat item={item} items={items} />}
+      {item.id && <Attachments item={item} />}
+      {item.id && <History item={item} />}
       <ProviderLink href={item.webLink}>
         {task ? "Open Google Tasks" : "Open Google Calendar"}
       </ProviderLink>
@@ -385,11 +399,11 @@ export default function RecordDetails(props: Props) {
                     ? "Connect Google to see the current " + kind + "."
                     : error
                       ? message(error)
-                      : "This " + kind + " is no longer in your Google account."}{" "}
+                      : "This " + kind + " is no longer available."}{" "}
                   You can still review local activity.
                 </p>
                 <div className="actions">
-                  {disconnected && <button onClick={connect}>Open Google settings</button>}
+                  {disconnected && <button onClick={connect}>Open settings</button>}
                   {!disconnected && (
                     <button onClick={retry} disabled={fetching}>
                       <RefreshCw aria-hidden />

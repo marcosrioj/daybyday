@@ -7,6 +7,7 @@ using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Extensions;
+using DayByDay.Planning.Business.TaskItem.Service;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -138,7 +139,7 @@ public sealed class GoogleTaskQueryTests
     public async Task ACallWithoutFiltersReturnsExactlyWhatTheFullListReturns()
     {
         await using var services = Services(Fixture());
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         var all = await tasks.List(default);
         var page = await tasks.Search(new(), default);
         Assert.False(page.HasMore);
@@ -150,7 +151,7 @@ public sealed class GoogleTaskQueryTests
     public async Task StatusAndDateFiltersCombineAndReturnOnlyTheMatchingSubset()
     {
         await using var services = Services(Fixture());
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
 
         async Task<string[]> Ids(GoogleTaskQueryDto filter) =>
             (await tasks.Search(filter, default))
@@ -182,9 +183,7 @@ public sealed class GoogleTaskQueryTests
     public async Task SearchIgnoresCaseAndAccentsInTitleAndDescription(string term, string id)
     {
         await using var services = Services(Fixture());
-        var page = await services
-            .GetRequiredService<IGoogleTasksService>()
-            .Search(new(Search: term), default);
+        var page = await services.GetRequiredService<GoogleTasksService>().Search(new(Search: term), default);
         Assert.Equal([id], page.Tasks.Cast<GoogleTaskDto>().Select(task => task.Id));
     }
 
@@ -192,7 +191,7 @@ public sealed class GoogleTaskQueryTests
     public async Task SummaryOmitsTheDescriptionAndKeepsAnExcerptOfAtMost200Characters()
     {
         await using var services = Services(Fixture());
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         var page = await tasks.Search(new(Fields: "summary", ListId: "personal"), default);
         var summaries = page.Tasks.Cast<GoogleTaskSummaryDto>().ToArray();
         Assert.Equal(3, summaries.Length);
@@ -205,7 +204,20 @@ public sealed class GoogleTaskQueryTests
         Assert.DoesNotContain("\"description\"", json);
         Assert.DoesNotContain(new string('x', 201), json);
         Assert.Equal(
-            ["completed", "deadline", "descriptionExcerpt", "dueDate", "etag", "id", "listId", "title"],
+            [
+                "completed",
+                "deadline",
+                "descriptionExcerpt",
+                "dueDate",
+                "etag",
+                "id",
+                "itemsChecked",
+                "itemsTotal",
+                "listId",
+                "priority",
+                "syncState",
+                "title",
+            ],
             JsonSerializer
                 .SerializeToElement(summaries[0], new JsonSerializerOptions(JsonSerializerDefaults.Web))
                 .EnumerateObject()
@@ -220,7 +232,7 @@ public sealed class GoogleTaskQueryTests
     public async Task PagesReportWhetherMoreTasksRemain()
     {
         await using var services = Services(Fixture());
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         var first = await tasks.Search(new(Limit: 3), default);
         Assert.Equal(3, first.Tasks.Length);
         Assert.True(first.HasMore);
@@ -238,7 +250,7 @@ public sealed class GoogleTaskQueryTests
         var filter =
             field == "status" ? new GoogleTaskQueryDto(Status: value) : new GoogleTaskQueryDto(Fields: value);
         var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            services.GetRequiredService<IGoogleTasksService>().Search(filter, default)
+            services.GetRequiredService<GoogleTasksService>().Search(filter, default)
         );
         Assert.Equal("invalid_filter", error.Message);
         Assert.Equal(field, error.Details!["field"]);
@@ -248,7 +260,7 @@ public sealed class GoogleTaskQueryTests
     public async Task ReversedRangesLongSearchesAndBadPagesAreRejected()
     {
         await using var services = Services(Fixture());
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         foreach (
             var filter in new[]
             {
@@ -275,7 +287,7 @@ public sealed class GoogleTaskQueryTests
     public async Task FindReturnsTheCompleteTaskFromWhicheverListHoldsIt()
     {
         await using var services = Services(Fixture());
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         var task = await tasks.Find("t4", default);
         Assert.Equal("work", task.ListId);
         Assert.Equal("Reunião com o time", task.Description);
@@ -294,7 +306,7 @@ public sealed class GoogleTaskQueryTests
     public async Task FindTreatsAGoogleBadRequestForAnUnknownIdAsMissing()
     {
         await using var services = Services(Fixture(badRequestForUnknown: true));
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         Assert.Equal("work", (await tasks.Find("t4", default)).ListId);
         var missing = await Assert.ThrowsAsync<ApiErrorException>(() => tasks.Find("AbCdEf123", default));
         Assert.Equal(("google_task_missing", 404), (missing.Message, missing.Status));
@@ -324,7 +336,7 @@ public sealed class GoogleTaskQueryTests
             ]
         );
         await using var services = Services(http);
-        var calendar = services.GetRequiredService<ICalendarService>();
+        var calendar = services.GetRequiredService<CalendarService>();
 
         async Task<string[]> Ids(string? search, int limit = 50, int offset = 0) =>
             (

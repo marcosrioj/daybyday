@@ -30,11 +30,11 @@ Both formats exclude [in-app notifications](../frontend/README.md#notifications)
 
 ## Restore from Settings
 
-Use the [installed workspace](https://localhost:7443/) with Docker running. The Vite demo has no database. Open **Settings → Backups**. Choose **Create backup**, then **Download** on the new row. This saves versioned questions and answers, tags, their order on each question, the activity log with linked details and the [mail and OpenAI settings](#settings-in-a-backup). The activity log includes every source: web, local API, MCP and Gmail sorting. The database schema, grants and migration history stay with the installation.
+Use the [installed workspace](https://localhost:7443/) with Docker running. The Vite demo has no database. Open **Settings → Backups**. Choose **Create backup**, then **Download** on the new row. This saves versioned questions and answers, question history, tags, their order on each question, the activity log with linked details, tasks, checklist items, events, attachments with their bytes, the history of each task and event, and the [mail and OpenAI settings](#settings-in-a-backup). The activity log includes every source: web, local API, MCP and Gmail sorting. The database schema, grants and migration history stay with the installation.
 
-New manual backups and safety copies use archive version 3. Check **Settings** in the restore dialog. **Mail and OpenAI** means the copy includes both sets of preferences. **Not included** means it restores only records and leaves the current settings alone. This applies to versions 1 and 2 and to version 3 safety copies made when [settings could not be read](#unreadable-settings).
+New manual backups and safety copies use archive version 4. Version 4 adds tasks, events, attachments and record history. A restore replaces those only when the archive carries them, so a version 1 to 3 copy leaves your current tasks and events alone. Attachments count toward the 32 MiB archive limit. Check **Settings** in the restore dialog. **Mail and OpenAI** means the copy includes both sets of preferences. **Not included** means it restores only records and leaves the current settings alone. This applies to versions 1 and 2 and to version 3 and 4 safety copies made when [settings could not be read](#unreadable-settings).
 
-You can still upload, download and restore version 1 and 2 copies. DayByDay preserves the original file and checksum, including data from retired features. Keep these files private. A new backup after a restore contains the supported records and your current settings.
+You can still upload, download and restore version 1, 2 and 3 copies. DayByDay preserves the original file and checksum, including data from retired features. Keep these files private. A new backup after a restore contains the supported records and your current settings.
 
 1. Choose an existing row or use **Upload backup** to import a trusted `.daybyday.json` file from another installation. DayByDay verifies the file format, version, checksum, fields and relationships before saving it. Uploading creates a separate copy and leaves the current records intact. PostgreSQL archives and SQL scripts require separate tools.
 2. Finish edits and stop automated clients temporarily. Select **Restore**, check the original date, record counts and settings, type `RESTORE` and choose **Restore database**. This replaces the full local collection, including the activity log. It also replaces Mail and OpenAI settings if the selected copy includes them.
@@ -44,7 +44,7 @@ You can still upload, download and restore version 1 and 2 copies. DayByDay pres
 
 ### Settings in a backup
 
-Version 3 adds the settings that DayByDay itself keeps outside the database, without any credential.
+Version 3 added the settings that DayByDay itself keeps outside the database, without any credential.
 
 | Area                  | Saved and restored                                                                                                           |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |

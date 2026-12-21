@@ -10,13 +10,35 @@ BEGIN
     END IF;
 END
 $$;
-GRANT USAGE ON SCHEMA security, knowledge TO dayapp;
+GRANT USAGE ON SCHEMA security, knowledge, planning TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (question, answer, version, updated_utc, source)
     ON knowledge.questions TO dayapp;
 GRANT SELECT, INSERT, DELETE ON knowledge.tags, knowledge.question_tags TO dayapp;
 GRANT UPDATE (name) ON knowledge.tags TO dayapp;
+-- Question history is append-only, except that an undo marks the step it reversed.
+GRANT SELECT, INSERT, DELETE, UPDATE (undone_utc) ON knowledge.question_versions TO dayapp;
 GRANT SELECT, INSERT, UPDATE (status, outcome, finished_utc, target, interaction_id, changes_json)
     ON security.activity TO dayapp;
 -- A confirmed Settings restore replaces local records in one transaction.
 GRANT DELETE ON security.activity TO dayapp;
+-- Tasks, events and their lists live in the planning schema. IDs, owners and creation times never change.
+GRANT SELECT, INSERT, DELETE, UPDATE (title, position, version, updated_utc, deleted_utc, google_id,
+    google_etag, sync_state, last_synced_utc) ON planning.task_lists TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (list_id, parent_id, title, description, due_date, deadline, completed,
+    completed_utc, position, priority, estimate_minutes, reminders_json, recurrence_rule, read_only, links_json,
+    web_link, source, version, updated_utc, deleted_utc, google_id, google_etag, sync_state, last_synced_utc)
+    ON planning.tasks TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (natural_key, text, checked, checked_utc, position, version, updated_utc)
+    ON planning.task_items TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (title, zone, is_primary, version, updated_utc, deleted_utc, google_id,
+    google_etag, sync_state, last_synced_utc) ON planning.calendars TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (calendar_id, title, description, location, start_utc, end_utc, start_date,
+    end_date, zone, recurrence_rule, series_id, original_start_utc, original_start_date, cancelled, visibility,
+    transparency, color_id, reminder_mode, reminders_json, attendees_json, meeting_link, web_link, completed,
+    read_only, source, version, updated_utc, deleted_utc, google_id, google_etag, sync_state, last_synced_utc)
+    ON planning.events TO dayapp;
+GRANT SELECT, INSERT, DELETE ON planning.attachments TO dayapp;
+-- History is append-only, except that an undo marks the step it reversed.
+GRANT SELECT, INSERT, UPDATE (undone_utc) ON planning.record_versions TO dayapp;
+GRANT DELETE ON planning.record_versions TO dayapp;
 COMMIT;

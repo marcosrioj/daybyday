@@ -30,7 +30,7 @@ public static class McpServerExtensions
         + "One detail covers the whole batch and the activity log records it as one operation with the counts. ";
 
     private const string Instructions = """
-        Use the available DayByDay tools for Google Tasks, primary Google Calendar, Gmail, questions and activity.
+        Use the available DayByDay tools for tasks, calendar events, Gmail, questions and activity. Tasks and events are stored in DayByDay and may be synced with Google.
         Before a decision or action, consult relevant saved answers when knowledge:read is available.
         Use question_tags to find a topic, questions_list to search or filter by tag, then question_get
         to verify the answer, source, updatedUtc and version. Source identifies the last editing channel.
@@ -64,7 +64,12 @@ public static class McpServerExtensions
         Start a session with today_context for the day's tasks, events, unanswered questions and unread mail. Use search_all
         to find a word across tasks, events, questions and mail, and changes_since with its cursor to learn what changed.
         Use activity_list to review prior interactions and outcomes. Use activity_append with the original interactionId
-        to add a decision, correction or verified result. Check Google after uncertain writes before retrying.
+        to add a decision, correction or verified result. Check the saved records after uncertain writes before retrying.
+        Edit tasks and events with partial updates: send only the fields to change, null clears a field, and
+        descriptionAppend adds text. Keep a task's steps as checklist items with task_items_list and
+        task_items_batch_upsert, which never overwrites an item the owner ticked. Every change to a task or event is
+        recorded: use record_history to read it and undo_last to reverse the latest operation, including a batch.
+        Use attachments_list, attachment_add and attachment_get for files, and sync_status to see what is synced.
         """;
 
     public static void AddDayByDayMcp(this IServiceCollection services)
@@ -85,6 +90,7 @@ public static class McpServerExtensions
             .AddMcpServer(options => options.ServerInstructions = Instructions)
             .WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
             .WithTools<PlanningTools>(json)
+            .WithTools<PlannerTools>(json)
             .WithTools<QuestionTools>(json)
             .WithTools<ActivityTools>(json)
             .WithTools<OverviewTools>(json)

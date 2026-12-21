@@ -31,13 +31,13 @@ for (const width of [360, 768, 1440]) {
       });
     };
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Plan your day with Google" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Plan your first day" })).toBeVisible();
     await expect(signIn(page)).toHaveCount(0);
-    await expect(page.getByRole("textbox")).toHaveCount(0);
+    await expect(page.getByRole("textbox")).toHaveCount(1);
     await expect(page.locator("html")).toHaveAttribute("lang", "en-CA");
     await shot("start");
     await expect(page.getByRole("progressbar", { name: "Setup progress" })).toBeVisible();
-    await page.getByRole("button", { name: "Open Google settings" }).click();
+    await page.goto("/#/settings/google");
     await expect(signIn(page)).toBeEnabled();
     await shot("google");
     await signIn(page).press("Enter");
@@ -68,7 +68,7 @@ for (const width of [360, 768, 1440]) {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Task details");
     await expect(page.getByRole("heading", { name: sentinel })).toBeVisible();
     await page.getByRole("link", { name: "Edit task", exact: true }).press("Enter");
-    const form = page.getByRole("form", { name: "Google task" });
+    const form = page.getByRole("form", { name: "Task" });
     await expect(form.getByLabel("Title", { exact: true })).toHaveValue(sentinel);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edit task");
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -240,7 +240,7 @@ test("task completion, undo, details and private local search", async ({ context
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await week.getByRole("link", { name: "Appointment" }).click();
   await page.getByRole("link", { name: "Edit task", exact: true }).click();
-  const editor = page.getByRole("form", { name: "Google task" });
+  const editor = page.getByRole("form", { name: "Task" });
   await editor.getByLabel("Description").fill("DBD-SYNTHETIC journal");
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor).toHaveCount(0);
@@ -272,16 +272,17 @@ test("Google Tasks preserves the selected list and deletes with the latest revis
     description: "",
     dueDate: null,
     completed: false,
+    priority: 0,
   });
   await page.getByRole("link", { name: "Edit task · Select a chapter" }).click();
-  const editor = page.getByRole("form", { name: "Google task" });
+  const editor = page.getByRole("form", { name: "Task" });
   await expect(editor.getByRole("combobox", { name: "List", exact: true })).toBeDisabled();
   await editor.getByLabel("Title").fill("Read chapter one");
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("link", { name: "Edit task · Read chapter one" }).click();
   await editor.getByRole("button", { name: "Delete", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Delete task" });
-  await expect(dialog.getByRole("alert")).toContainText("Google Tasks");
+  await expect(dialog.getByRole("alert")).toContainText("Delete this task");
   await dialog.getByRole("button", { name: "Confirm deletion" }).click();
   await expect(page.getByText("Read chapter one")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "No matching entries" })).toBeVisible();
@@ -426,7 +427,7 @@ test("Google Calendar owns event creation, search, edits and confirmed deletion"
   await page.getByRole("button", { name: "New event", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill("Concert");
-  await dialog.getByRole("button", { name: "Save to Google Calendar" }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
   await expect(
     page.getByRole("region", { name: "This week" }).getByText("Concert", { exact: true }),
   ).toBeVisible();
@@ -435,9 +436,9 @@ test("Google Calendar owns event creation, search, edits and confirmed deletion"
   await dialog.getByRole("link", { name: /^Concert/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Event details");
   await page.getByRole("link", { name: "Edit event", exact: true }).click();
-  const editor = page.getByRole("form", { name: "Google Calendar event" });
+  const editor = page.getByRole("form", { name: "Event" });
   await editor.getByLabel("Title").fill("Concert rehearsal");
-  await editor.getByRole("button", { name: "Save to Google Calendar" }).click();
+  await editor.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("heading", { name: "Concert rehearsal" })).toBeVisible();
   await page.getByRole("button", { name: "Calendar", exact: true }).click();
   await page.getByRole("button", { name: /^Thursday, December 17/ }).click();
@@ -572,7 +573,7 @@ test("Google web application client file setup and disconnection both stay in Se
 }) => {
   await fixtures(context, false, false);
   await page.goto("/");
-  await page.getByRole("button", { name: "Open Google settings" }).click();
+  await page.goto("/#/settings/google");
   await expect(
     page.getByText(/For optional email features, also enable the Gmail API/),
   ).toBeVisible();
@@ -606,7 +607,7 @@ test("Google web application client file setup and disconnection both stay in Se
   await expect(page.getByText("Disconnected", { exact: true })).toBeVisible();
   await expect(signIn(page)).toBeEnabled();
   await page.getByRole("button", { name: "Today", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Plan your day with Google" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Plan your first day" })).toBeVisible();
 });
 
 test("Google consent failures return to Settings with safe feedback", async ({ context, page }) => {
@@ -1101,7 +1102,7 @@ test("Settings rejects invalid backup files and keeps restoration separate on na
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await page.goto("/");
-  await button("Open Google settings").click();
+  await page.goto("/#/settings/google");
   await button("Backups").click();
   await button("Next").click();
   await expect(page.getByText("Page 2")).toBeVisible();

@@ -139,7 +139,7 @@ test("opening an overdue repeat from Tasks offers completion for its original da
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/#/calendar/tasks/overdue");
   await page.getByRole("link", { name: "Edit task · " + overdue.title }).click();
-  const editor = page.getByRole("form", { name: "Google task" });
+  const editor = page.getByRole("form", { name: "Task" });
   const action = editor.getByRole("button", { name: "Mark this day’s task as done" });
   await expect(action).toBeEnabled();
   await expect(action).toHaveAccessibleDescription(/2026-12-16.*2026-12-23/);
@@ -204,7 +204,7 @@ test("a regular task returned by Google replaces its schedule preview after day 
   await expect(preview).toBeVisible();
   await page.goto("/#/calendar/tasks/overdue");
   await page.getByRole("link", { name: "Edit task · " + original.title }).click();
-  const editor = page.getByRole("form", { name: "Google task" });
+  const editor = page.getByRole("form", { name: "Task" });
   await editor.getByRole("button", { name: "Mark this day’s task as done" }).click();
   await expect(editor).toHaveCount(0);
   await page.goto("/#/calendar/tasks/future");
@@ -279,7 +279,7 @@ test("a stale task keeps unsaved notes visible and blocks another save or delete
   );
   // A deep link doesn't have the in-memory snapshot provided by clicking a task.
   await page.goto("/#/today/task/edit/" + lists[0].id + "/saved");
-  const editor = page.getByRole("form", { name: "Google task" });
+  const editor = page.getByRole("form", { name: "Task" });
   const notes = editor.getByLabel("Description", { exact: true });
   await notes.fill("Bring the sample");
   await editor.getByRole("button", { name: "Save", exact: true }).click();

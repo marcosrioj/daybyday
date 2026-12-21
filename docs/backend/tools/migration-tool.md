@@ -1,6 +1,6 @@
 # Solution folders and migration tool
 
-DayByDay has one local PostgreSQL database. Security and Knowledge each own an EF Core model. Use the [EF wrapper](../../../ef) to inspect or change one model offline. Use the installation command to upgrade both schemas together. Neither flow needs a tenant identifier or a database catalogue.
+DayByDay has one local PostgreSQL database. Security, Knowledge and Planning each own an EF Core model. Use the [EF wrapper](../../../ef) to inspect or change one model offline. Use the installation command to upgrade both schemas together. Neither flow needs a tenant identifier or a database catalogue.
 
 ## Find the project
 
@@ -9,6 +9,7 @@ The [solution](../../../DayByDay.slnx) groups projects by module and responsibil
 | Solution folder                | Context                                                                                                     | Configuration and history in source control                                                                                                                                            |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Knowledge/Common/Persistence` | [KnowledgeDbContext](../../../dotnet/DayByDay.Knowledge.Common.Persistence/DbContext/KnowledgeDbContext.cs) | [Configurations](../../../dotnet/DayByDay.Knowledge.Common.Persistence/Configurations) and [migrations and snapshot](../../../dotnet/DayByDay.Knowledge.Common.Persistence/Migrations) |
+| `Planning/Common/Persistence`  | [PlanningDbContext](../../../dotnet/DayByDay.Planning.Common.Persistence/DbContext/PlanningDbContext.cs)    | [Configurations](../../../dotnet/DayByDay.Planning.Common.Persistence/Configurations) and [migrations and snapshot](../../../dotnet/DayByDay.Planning.Common.Persistence/Migrations)   |
 | `Security/Common/Persistence`  | [SecurityDbContext](../../../dotnet/DayByDay.Security.Common.Persistence/DbContext/SecurityDbContext.cs)    | [Configurations](../../../dotnet/DayByDay.Security.Common.Persistence/Configurations) and [migrations and snapshot](../../../dotnet/DayByDay.Security.Common.Persistence/Migrations)   |
 
 - `Common/EntityFramework/Core` contains the shared [ModuleDbContext](../../../dotnet/DayByDay.Common.EntityFramework.Core/DbContext/ModuleDbContext.cs). All .NET database operations use EF Core with Npgsql as the PostgreSQL provider. Use LINQ, EF mappings, EF transaction APIs and migration operations. Keep handwritten SQL and direct database commands out of .NET projects.
@@ -74,6 +75,14 @@ Use the [normal update](../../operations/README.md#daily-operation) after a priv
 ### Shared tag privileges
 
 [Renaming a tag](../../business/questions.md#share-a-tag-across-questions) requires the column grant `UPDATE (name)` on `knowledge.tags`. Apply the [normal update](../../operations/README.md#daily-operation) to run the permissions step. No schema migration or new backup format is required. The runtime cannot update tag IDs or link columns. The [native checks](../../../tests/native.sh) verify the grant on fresh and upgraded databases.
+
+## Planning data and question history
+
+- The `planning` schema holds task lists, tasks, checklist items, calendars, events, attachments and record history. Its first migration, `InitialPlanning`, creates the tables and the `migrations` marker at version 2. An earlier planning migration set was retired before release, so a database never has two histories.
+- `20261221161529_QuestionHistory` adds `knowledge.question_versions`. It is an additive Knowledge migration with no data conversion, so a backup from before it stays valid and restores with empty question history.
+- Both migrations are additive. Run the [normal update](../../operations/README.md#daily-operation). The [grants](../../../devops/local/docker/permissions.sql) give the runtime read, insert and delete on every planning table, update only on the columns an edit changes (never `id`, `user_id` or `created_utc`), and `UPDATE (undone_utc)` on the two history tables. [native.sh](../../../tests/native.sh) checks these privileges.
+- Check the model with `./ef migrations-check Planning` and `./ef migrations-check Knowledge`.
+- The existing Google data is not converted by a migration. Import it from **Settings → Google** or `POST /api/planning/sync/import`, which reads Google at run time and can be repeated. See [Import from Google](../../integrations/google-calendar.md#import-from-google).
 
 ## Activity changes
 

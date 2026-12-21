@@ -1,0 +1,37 @@
+using DayByDay.Planning.Common.Persistence.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace DayByDay.Planning.Common.Persistence.Configurations;
+
+internal sealed class TaskListEntryConfiguration : IEntityTypeConfiguration<TaskListEntry>
+{
+    public void Configure(EntityTypeBuilder<TaskListEntry> builder)
+    {
+        builder.ToTable("task_lists", "planning", table =>
+            table.HasCheckConstraint(
+                "task_lists_sync_state",
+                "sync_state IN ('synced', 'pending_push', 'pending_pull', 'conflict', 'local_only')"
+            )
+        );
+        builder.HasKey(row => row.Id).HasName("task_lists_pkey");
+        builder.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(row => row.UserId).HasColumnName("user_id");
+        builder.Property(row => row.Title).HasColumnName("title").HasMaxLength(1024);
+        builder.Property(row => row.Position).HasColumnName("position");
+        builder.Property(row => row.Version).HasColumnName("version").IsConcurrencyToken();
+        builder.Property(row => row.CreatedUtc).HasColumnName("created_utc");
+        builder.Property(row => row.UpdatedUtc).HasColumnName("updated_utc");
+        builder.Property(row => row.DeletedUtc).HasColumnName("deleted_utc");
+        builder.Property(row => row.GoogleId).HasColumnName("google_id").HasMaxLength(256);
+        builder.Property(row => row.GoogleEtag).HasColumnName("google_etag").HasMaxLength(256);
+        builder.Property(row => row.SyncState).HasColumnName("sync_state").HasMaxLength(16);
+        builder.Property(row => row.LastSyncedUtc).HasColumnName("last_synced_utc");
+        builder
+            .HasIndex(row => new { row.UserId, row.GoogleId })
+            .IsUnique()
+            .HasFilter("google_id IS NOT NULL")
+            .HasDatabaseName("task_lists_google");
+        builder.HasIndex(row => new { row.UserId, row.Position }).HasDatabaseName("task_lists_order");
+    }
+}

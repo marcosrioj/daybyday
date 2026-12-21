@@ -43,7 +43,7 @@ internal sealed class McpInvocation(string action, string target, string detail)
     public string CreatedTask(string id)
     {
         Target += $" task={McpTarget.Identifier(id)}";
-        Outcome = "Google task created.";
+        Outcome = "Task created.";
         return id;
     }
 

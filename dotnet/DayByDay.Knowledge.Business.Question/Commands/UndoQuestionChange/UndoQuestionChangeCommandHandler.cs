@@ -1,0 +1,194 @@
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Telemetry;
+using DayByDay.Knowledge.Business.Question.BusinessRules;
+using DayByDay.Knowledge.Business.Question.Persistence;
+using DayByDay.Knowledge.Common.Persistence.DbContext;
+using DayByDay.Knowledge.Common.Persistence.Entities;
+using MediatR;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+
+namespace DayByDay.Knowledge.Business.Question.Commands.UndoQuestionChange;
+
+// Reverses one operation as a whole. A question changed since the operation makes the undo fail untouched.
+internal sealed class UndoQuestionChangeCommandHandler(
+    KnowledgeDbContext db,
+    TimeProvider clock,
+    IHttpContextAccessor http,
+    IChangeLog? log = null
+) : IRequestHandler<UndoQuestionChangeCommand, string>
+{
+    public async Task<string> Handle(UndoQuestionChangeCommand command, CancellationToken ct)
+    {
+        await using var transaction = await QuestionWrites.Begin(db, ct);
+        var open = db.QuestionVersions.Where(row => row.UndoneUtc == null);
+        var operation = command.OperationId;
+        if (operation == null)
+        {
+            if (command.QuestionId is { } id)
+            {
+                open = open.Where(row => row.QuestionId == id);
+            }
+            operation = (
+                await open.OrderByDescending(row => row.CreatedUtc)
+                    .ThenByDescending(row => row.RecordVersion)
+                    .FirstOrDefaultAsync(ct)
+            )?.OperationId
+                ?? throw new ApiErrorException("nothing_to_undo", 404);
+        }
+        var steps = await db
+            .QuestionVersions.Where(row => row.UndoneUtc == null && row.OperationId == operation)
+            .OrderByDescending(row => row.RecordVersion)
+            .ThenByDescending(row => row.CreatedUtc)
+            .ToArrayAsync(ct);
+        if (steps.Length == 0)
+        {
+            throw new ApiErrorException("nothing_to_undo", 404);
+        }
+
+        // Every record must still be in the state the operation left it, or nothing is changed.
+        var stale = new List<string>();
+        foreach (var step in steps)
+        {
+            var row = await db
+                .Questions.AsNoTracking()
+                .Include(item => item.QuestionTags)
+                    .ThenInclude(link => link.Tag)
+                .FirstOrDefaultAsync(item => item.Id == step.QuestionId, ct);
+            var expected = step.Operation == "delete" ? null : (int?)step.RecordVersion;
+            // A question changed and then changed back is in the state the operation left it.
+            var inPlace =
+                row == null
+                    ? expected == null
+                    : row.Version == expected
+                        || QuestionSnapshot.SameContent(
+                            QuestionSnapshot.Of(row),
+                            QuestionSnapshot.Read(step.AfterJson)
+                        );
+            if (!inPlace)
+            {
+                stale.Add(step.QuestionId.ToString("D"));
+            }
+        }
+        if (stale.Count > 0)
+        {
+            throw new ApiErrorException("revision_conflict", 409)
+            {
+                Details = new Dictionary<string, object?> { ["changedSince"] = stale.ToArray() },
+            };
+        }
+
+        var now = clock.GetUtcNow();
+        var next = Guid.NewGuid();
+        var source = http.HttpContext?.Request.Headers.ContainsKey("Authorization") == true ? "mcp" : "web";
+        foreach (var step in steps)
+        {
+            await Restore(step, now, next, source, ct);
+            step.UndoneUtc = now;
+        }
+        await QuestionWrites.Save(db, ct);
+        await transaction.CommitAsync(ct);
+        if (log != null)
+        {
+            await log.Record(
+                "undo_last",
+                $"operation={next:N}",
+                new FieldChange("Undone", null, $"{steps.Length} change{(steps.Length == 1 ? "" : "s")}")
+            );
+        }
+        return next + "|" + string.Join(",", steps.Select(step => step.QuestionId).Distinct());
+    }
+
+    // The undo checked that the question is in the state the step left it, so any version is the right one to restore.
+    private async Task<QuestionEntry> Current(Guid id, CancellationToken ct) =>
+        await db
+            .Questions.Include(item => item.QuestionTags)
+                .ThenInclude(link => link.Tag)
+            .SingleAsync(item => item.Id == id, ct);
+
+    private async Task Restore(
+        QuestionVersionEntry step,
+        DateTimeOffset now,
+        Guid operation,
+        string source,
+        CancellationToken ct
+    )
+    {
+        var before = QuestionSnapshot.Read(step.BeforeJson);
+        if (step.Operation == "create")
+        {
+            // Undoing a create removes the question. Its history stays, so undoing again brings it back.
+            var entry = await Current(step.QuestionId, ct);
+            var tags = entry.QuestionTags.Select(link => link.TagId).ToArray();
+            QuestionHistory.Record(
+                db,
+                entry.Id,
+                entry.Version + 1,
+                "delete",
+                operation,
+                source,
+                QuestionSnapshot.Of(entry),
+                null,
+                now
+            );
+            db.Questions.Remove(entry);
+            await QuestionWrites.Save(db, ct);
+            await QuestionTags.RemoveUnused(db, tags, ct);
+            return;
+        }
+        if (step.Operation == "delete")
+        {
+            var restored = new QuestionEntry
+            {
+                Id = step.QuestionId,
+                Question = before!.Question,
+                Answer = before.Answer,
+                Version = step.RecordVersion,
+                CreatedUtc = before.CreatedUtc,
+                UpdatedUtc = now,
+                Source = source,
+            };
+            await QuestionTags.Assign(db, restored, QuestionRules.Tags(before.Tags), ct);
+            db.Questions.Add(restored);
+            QuestionHistory.Record(
+                db,
+                restored.Id,
+                restored.Version,
+                "create",
+                operation,
+                source,
+                null,
+                new(restored.Question, restored.Answer, before.Tags, before.CreatedUtc, source),
+                now
+            );
+            return;
+        }
+        var row = await Current(step.QuestionId, ct);
+        var current = QuestionSnapshot.Of(row);
+        row.Question = before!.Question;
+        row.Answer = before.Answer;
+        row.Source = source;
+        row.Version++;
+        row.UpdatedUtc = now;
+        QuestionHistory.Record(
+            db,
+            row.Id,
+            row.Version,
+            "update",
+            operation,
+            source,
+            current,
+            new(before.Question, before.Answer, before.Tags, row.CreatedUtc, source),
+            now
+        );
+        if (!current.Tags.SequenceEqual(before.Tags))
+        {
+            var previous = row.QuestionTags.Select(link => link.TagId).ToArray();
+            row.QuestionTags.Clear();
+            await QuestionWrites.Save(db, ct);
+            await QuestionTags.Assign(db, row, QuestionRules.Tags(before.Tags), ct);
+            await QuestionWrites.Save(db, ct);
+            await QuestionTags.RemoveUnused(db, previous, ct);
+        }
+    }
+}

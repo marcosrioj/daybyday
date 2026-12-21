@@ -83,7 +83,7 @@ test("task details use the exact list and return to the filtered page", async ({
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edit task");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
-    page.getByRole("form", { name: "Google task" }).getByLabel("Title", { exact: true }),
+    page.getByRole("form", { name: "Task" }).getByLabel("Title", { exact: true }),
   ).toHaveValue(task.title);
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/#\/calendar\/tasks\/next\/task\/view\/demo\/supplies$/);
@@ -382,7 +382,7 @@ test("a task editor returns to fresh details, completion and deletion retain the
   const record = page.getByRole("article");
   const edit = page.getByRole("link", { name: "Edit task", exact: true });
   await edit.click();
-  const editor = page.getByRole("form", { name: "Google task" });
+  const editor = page.getByRole("form", { name: "Task" });
   await editor.getByLabel("Title", { exact: true }).fill("Order the sketchbooks");
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(record.getByRole("heading", { name: "Order the sketchbooks" })).toBeVisible();

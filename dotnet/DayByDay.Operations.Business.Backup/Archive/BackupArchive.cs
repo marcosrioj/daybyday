@@ -12,8 +12,8 @@ public static class BackupArchive
     public const int MaxBytes = 32 * 1024 * 1024;
     private const string Format = "daybyday";
 
-    // Version 3 adds settings. Versions 1 and 2 stay readable and restore records only.
-    private const int Version = 3;
+    // Version 4 adds tasks, events, attachments and history. Version 3 added settings. Versions 1 to 3 stay readable.
+    private const int Version = 4;
 
     private sealed record Envelope<T>(string Format, int Version, string Sha256, T Data);
 
@@ -53,6 +53,7 @@ public static class BackupArchive
             var snapshot = envelope.Version switch
             {
                 Version => envelope.Data.Deserialize<BackupSnapshot>(ArchiveJson.File) ?? throw Invalid(),
+                3 => ReadVersion3(envelope),
                 2 => ReadVersion2(envelope),
                 1 => ReadLegacy(envelope),
                 _ => throw Invalid(),
@@ -68,6 +69,24 @@ public static class BackupArchive
         {
             throw Invalid();
         }
+    }
+
+    // v3 had settings but no planning data or question history.
+    private static BackupSnapshot ReadVersion3(Envelope<JsonElement> envelope)
+    {
+        var data = envelope.Data.Deserialize<SnapshotV3>(ArchiveJson.File) ?? throw Invalid();
+        if (envelope.Sha256 != Checksum(data))
+        {
+            throw Invalid();
+        }
+        return new BackupSnapshot(
+            data.CreatedUtc,
+            data.Activity,
+            data.Questions,
+            data.Tags,
+            data.QuestionTags,
+            data.Settings
+        );
     }
 
     // v2 had the same records without settings. Its checksum covers exactly those five columns.

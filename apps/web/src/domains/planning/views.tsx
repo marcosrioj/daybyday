@@ -18,7 +18,7 @@ export function PlanningSearchResults({
   return (
     <div className="stack">
       <CalendarContent calendar={calendar}>
-        <ContextHint>Google Tasks and the next 30 days in Google Calendar.</ContextHint>
+        <ContextHint>Tasks and the next 30 days of events.</ContextHint>
       </CalendarContent>
       {query.trim() &&
         !calendar.isPending &&

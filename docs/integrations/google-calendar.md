@@ -1,6 +1,6 @@
 # Connect Google Tasks and Google Calendar
 
-Use the Gmail account chosen during installation to open [DayByDay locally](https://localhost:7443/) or through the [optional browser tunnel](cloudflare-tunnel.md). A first browser setup connects Google Tasks and the primary Google Calendar. Future sign-ins use the saved Web client and request only `openid email`. You can still sign in when the integration grant has expired or you have disconnected it. Your tasks and events stay at Google.
+Use the Gmail account chosen during installation to open [DayByDay locally](https://localhost:7443/) or through the [optional browser tunnel](cloudflare-tunnel.md). A first browser setup connects Google Tasks and the primary Google Calendar. Future sign-ins use the saved Web client and request only `openid email`. You can still sign in when the integration grant has expired or you have disconnected it. DayByDay keeps its own tasks and events. The connection is how you [import](#import-from-google) existing Google records and, for read-only repeat rules, how the [schedule check](#check-task-schedules) works. Nothing the app changes is written back to Google yet.
 
 ## Configure Google Cloud
 
@@ -91,9 +91,23 @@ The installation sets the permitted address in `DAY_HOME/app/owner-email`. Docke
 
 To revoke access at Google, remove DayByDay from [Google Account connections](https://myaccount.google.com/connections). On suspected exposure, follow the [security guide](../security/README.md).
 
+## Import from Google
+
+Tasks and events are local records. Open **Settings → Google → Import from Google** after connecting. **Preview import** runs every step inside a transaction and rolls it back, so you can read the counts first. **Import from Google** keeps the result. The same operations exist as `GET /api/planning/sync/import-preview` and `POST /api/planning/sync/import`.
+
+- The report lists task lists, tasks, subtasks, open tasks, events, repeating series and changed occurrences for DayByDay before, Google and DayByDay after, plus how many records were created, updated, left unchanged or skipped.
+- The import is idempotent. It matches a record by its Google ID, so running it again changes only what Google changed. Google IDs, list order, subtasks, completion, deadlines and links are kept. A repeating task found through the [read-only schedule check](#check-task-schedules) is matched to its list task by list, title and scheduled date. A schedule with no matching task becomes a local repeating task with the Google ID `mcp/<id>`. Events are read as series with their changed and cancelled occurrences.
+- A record you edited in DayByDay after importing it has the sync state `pending_push`. A later import skips it and counts it as skipped. The import never overwrites a local edit.
+- Local descriptions may hold 200,000 characters, well above Google's 8,192. Imported descriptions are never truncated. A future sync that writes to Google must flag any truncation.
+- Disconnected accounts import nothing and report `connected: false`.
+- Verify the importer with the [synthetic import tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Planning/GoogleImportTests.cs). They use fake Google responses and a disposable database. Do not rehearse an import against the owner's live database as a fixture.
+
 ## Use and limits
 
-- The app reads and writes directly at Google. Changes require internet access. It does not queue offline edits.
+- Edits in the app change the local record only. They work offline from Google and never need a Google connection. The import and the schedule check are the only operations that call Google.
+
+The subsections below describe how DayByDay talks to Google. They apply to the import, to the schedule check and to the legacy adapters. They no longer describe edits made in the app, where completing, editing, deleting, repeating and reminders are local operations with [history and undo](../architecture/README.md#planning-data).
+
 - Tasks in **Calendar** load up to 100 lists and 5,000 tasks through the [task adapter](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleTasks.cs). **Block time** drafts a separate event. Assigned tasks are read-only.
 - **Calendar** uses the selected display time zone. The [calendar adapter](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GoogleCalendar.cs) reads up to 62 days, 20 pages and 2,500 events per request. Special events, locked events and entries without confirmed organizer ownership are read-only. Google may notify guests when you edit or delete.
 - Refresh after an external edit. If a [version check](https://developers.google.com/workspace/calendar/api/guides/version-resources) rejects a change, reopen the record and review it. After a timeout, check Google before retrying a creation to avoid duplicates.

@@ -147,7 +147,7 @@ test("edit has its own responsive page and restores the list filter on cancel", 
   await edit.press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edit task");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  const form = page.getByRole("form", { name: "Google task" });
+  const form = page.getByRole("form", { name: "Task" });
   await expect(form.getByLabel("Title", { exact: true })).toHaveValue("Pick up drawing supplies");
   await expect(
     page
@@ -173,9 +173,7 @@ test("a bookmarked editor can cancel after declining to discard a draft", async 
   await page.setViewportSize({ width: 1440, height: 900 });
   // Equivalent links may use different percent encoding for a record identifier.
   await page.goto("/#/calendar/task/view/demo/%77eekend/edit");
-  const title = page
-    .getByRole("form", { name: "Google task" })
-    .getByLabel("Title", { exact: true });
+  const title = page.getByRole("form", { name: "Task" }).getByLabel("Title", { exact: true });
   await title.fill("Draft for the weekend");
   const prompts: string[] = [];
   page.on("dialog", async (dialog) => {

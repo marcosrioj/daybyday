@@ -407,6 +407,16 @@ public sealed partial class McpTransportTests
             )
             .Select(tool => tool.GetProperty("name").GetString())
             .ToArray();
-        Assert.Equal(["event_create", "task_create", "tasks_batch_create"], withKey.Order());
+        Assert.Equal(
+            [
+                "attachment_add",
+                "event_create",
+                "task_create",
+                "task_item_create",
+                "task_items_batch_upsert",
+                "tasks_batch_create",
+            ],
+            withKey.Order()
+        );
     }
 }

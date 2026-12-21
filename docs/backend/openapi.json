@@ -2299,6 +2299,289 @@
         ]
       }
     },
+    "/api/planning/attachments": {
+      "get": {
+        "tags": [
+          "Attachments"
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ownerId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AttachmentDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AttachmentDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AttachmentDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Attachments"
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ownerId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachmentCreateRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachmentCreateRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachmentCreateRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/planning/attachments/{id}": {
+      "get": {
+        "tags": [
+          "Attachments"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentContentDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentContentDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentContentDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Attachments"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
     "/api/planning/calendar": {
       "get": {
         "tags": [
@@ -2432,6 +2715,178 @@
           {
             "Owner": [ ],
             "Csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/planning/calendar/search": {
+      "get": {
+        "tags": [
+          "Calendar"
+        ],
+        "parameters": [
+          {
+            "name": "From",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "To",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "Zone",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Offset",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Limit",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarQueryPageDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarQueryPageDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarQueryPageDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
+      }
+    },
+    "/api/planning/calendar/changes": {
+      "get": {
+        "tags": [
+          "Calendar"
+        ],
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarChangePageDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarChangePageDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarChangePageDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ]
           }
         ]
       }
@@ -2650,6 +3105,95 @@
             "Csrf": [ ]
           }
         ]
+      },
+      "patch": {
+        "tags": [
+          "EventPatch"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventPatchDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventPatchDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventPatchDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/planning/calendar/{id}/completion": {
@@ -2714,6 +3258,413 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/planning/google-tasks/{taskId}/items": {
+      "get": {
+        "tags": [
+          "Checklist"
+        ],
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChecklistDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChecklistDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChecklistDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Checklist"
+        ],
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChecklistItemCreateRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChecklistItemCreateRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChecklistItemCreateRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Checklist"
+        ],
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChecklistItemUpsertDto"
+                }
+              }
+            },
+            "text/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChecklistItemUpsertDto"
+                }
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChecklistItemUpsertDto"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/planning/google-tasks/{taskId}/items/{itemId}": {
+      "patch": {
+        "tags": [
+          "Checklist"
+        ],
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChecklistItemUpdateRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChecklistItemUpdateRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChecklistItemUpdateRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Checklist"
+        ],
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
                 }
               }
             }
@@ -2848,6 +3799,265 @@
           {
             "Owner": [ ],
             "Csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/planning/google-tasks/search": {
+      "get": {
+        "tags": [
+          "GoogleTasks"
+        ],
+        "parameters": [
+          {
+            "name": "ListId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "DueFrom",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "DueTo",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "DeadlineFrom",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "DeadlineTo",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "Search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Fields",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Offset",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Limit",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleTaskQueryPageDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleTaskQueryPageDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleTaskQueryPageDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
+      }
+    },
+    "/api/planning/google-tasks/changes": {
+      "get": {
+        "tags": [
+          "GoogleTasks"
+        ],
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleTaskChangePageDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleTaskChangePageDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleTaskChangePageDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
+      }
+    },
+    "/api/planning/google-tasks/find/{id}": {
+      "get": {
+        "tags": [
+          "GoogleTasks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleTaskDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleTaskDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleTaskDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ]
           }
         ]
       }
@@ -3152,6 +4362,95 @@
             "Csrf": [ ]
           }
         ]
+      },
+      "patch": {
+        "tags": [
+          "TaskPatch"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskPatchDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskPatchDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskPatchDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
       }
     },
     "/api/planning/google-tasks/{id}/completion": {
@@ -3317,6 +4616,344 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/planning/history": {
+      "get": {
+        "tags": [
+          "History"
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recordId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordVersionPageDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordVersionPageDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordVersionPageDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
+      }
+    },
+    "/api/planning/history/undo": {
+      "post": {
+        "tags": [
+          "History"
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recordId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "operation",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/planning/sync/status": {
+      "get": {
+        "tags": [
+          "Sync"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncStatusDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncStatusDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncStatusDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
+      }
+    },
+    "/api/planning/sync/import-preview": {
+      "get": {
+        "tags": [
+          "Sync"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReportDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReportDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReportDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
+      }
+    },
+    "/api/planning/sync/import": {
+      "post": {
+        "tags": [
+          "Sync"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -4250,6 +5887,95 @@
           }
         }
       },
+      "AttachmentContentDto": {
+        "required": [
+          "attachment",
+          "contentBase64"
+        ],
+        "type": "object",
+        "properties": {
+          "attachment": {
+            "$ref": "#/components/schemas/AttachmentDto"
+          },
+          "contentBase64": {
+            "type": "string"
+          }
+        }
+      },
+      "AttachmentCreateRequestDto": {
+        "required": [
+          "fileName"
+        ],
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "contentBase64": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AttachmentDto": {
+        "required": [
+          "id",
+          "kind",
+          "ownerId",
+          "fileName",
+          "contentType",
+          "sizeBytes",
+          "sha256",
+          "createdUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "createdUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "BackupDto": {
         "required": [
           "id",
@@ -4351,6 +6077,81 @@
         "properties": {
           "confirmation": {
             "type": "string"
+          }
+        }
+      },
+      "CalendarAttendeeDto": {
+        "required": [
+          "email"
+        ],
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "response": {
+            "type": "string",
+            "default": "needsAction"
+          },
+          "optional": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "CalendarChangeDto": {
+        "required": [
+          "id",
+          "title",
+          "deleted",
+          "createdUtc",
+          "updatedUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "createdUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "updatedUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CalendarChangePageDto": {
+        "required": [
+          "connected",
+          "changes"
+        ],
+        "type": "object",
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarChangeDto"
+            }
           }
         }
       },
@@ -4494,6 +6295,21 @@
             "items": {
               "type": "string"
             }
+          },
+          "attendees": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CalendarAttendeeDto"
+            }
+          },
+          "meetingLink": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4628,6 +6444,47 @@
           "completed": {
             "type": "boolean",
             "default": false
+          },
+          "attendees": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CalendarAttendeeDto"
+            }
+          },
+          "attachmentCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "recurrence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "syncState": {
+            "type": "string",
+            "default": "local_only"
+          },
+          "lastSyncedUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "calendarId": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4646,6 +6503,37 @@
             "items": {
               "$ref": "#/components/schemas/CalendarEventDto"
             }
+          }
+        }
+      },
+      "CalendarQueryPageDto": {
+        "required": [
+          "connected",
+          "events",
+          "hasMore"
+        ],
+        "type": "object",
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarEventDto"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -4764,6 +6652,21 @@
             "items": {
               "$ref": "#/components/schemas/CalendarReminderDto"
             }
+          },
+          "attendees": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CalendarAttendeeDto"
+            }
+          },
+          "meetingLink": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4822,6 +6725,337 @@
           }
         }
       },
+      "ChecklistDto": {
+        "required": [
+          "taskId",
+          "etag",
+          "itemsTotal",
+          "itemsChecked",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string"
+          },
+          "etag": {
+            "type": "string"
+          },
+          "itemsTotal": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "itemsChecked": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChecklistItemDto"
+            }
+          }
+        }
+      },
+      "ChecklistItemCreateRequestDto": {
+        "required": [
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "checked": {
+            "type": "boolean",
+            "default": false
+          },
+          "position": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ChecklistItemDto": {
+        "required": [
+          "id",
+          "taskId",
+          "key",
+          "text",
+          "checked",
+          "checkedUtc",
+          "position"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "checked": {
+            "type": "boolean"
+          },
+          "checkedUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "position": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ChecklistItemUpdateRequestDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "checked": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "position": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ChecklistItemUpsertDto": {
+        "required": [
+          "key",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "checked": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "EventPatchDto": {
+        "type": "object",
+        "properties": {
+          "etag": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scope": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "descriptionAppend": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "endDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "startUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "location": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "visibility": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "transparency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "colorId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reminderMode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reminders": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CalendarReminderDto"
+            }
+          },
+          "attendees": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CalendarAttendeeDto"
+            }
+          },
+          "meetingLink": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recurrence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recurrenceInterval": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "recurrenceCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "recurrenceUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "recurrenceDays": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "GoogleClientRequestDto": {
         "type": "object",
         "properties": {
@@ -4839,6 +7073,71 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "GoogleTaskChangeDto": {
+        "required": [
+          "id",
+          "listId",
+          "title",
+          "completed",
+          "deleted",
+          "updatedUtc",
+          "completedUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "listId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "updatedUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "createdUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "GoogleTaskChangePageDto": {
+        "required": [
+          "connected",
+          "changes"
+        ],
+        "type": "object",
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleTaskChangeDto"
+            }
           }
         }
       },
@@ -4910,6 +7209,39 @@
               "string"
             ],
             "format": "date"
+          },
+          "priority": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "estimateMinutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "reminders": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TaskReminderDto"
+            }
+          },
+          "recurrence": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -5023,6 +7355,84 @@
             "items": {
               "$ref": "#/components/schemas/GoogleTaskLinkDto"
             }
+          },
+          "priority": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "estimateMinutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "reminders": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TaskReminderDto"
+            }
+          },
+          "itemsTotal": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "itemsChecked": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "attachmentCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "recurrence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "syncState": {
+            "type": "string",
+            "default": "local_only"
+          },
+          "lastSyncedUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "createdUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -5164,6 +7574,41 @@
           }
         }
       },
+      "GoogleTaskQueryPageDto": {
+        "required": [
+          "connected",
+          "lists",
+          "tasks",
+          "hasMore"
+        ],
+        "type": "object",
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "lists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleTaskListDto"
+            }
+          },
+          "tasks": {
+            "type": "array"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          }
+        }
+      },
       "GoogleTaskUpdateRequestDto": {
         "required": [
           "etag",
@@ -5207,6 +7652,169 @@
           "clearDeadline": {
             "type": "boolean",
             "default": false
+          },
+          "priority": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "estimateMinutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "reminders": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TaskReminderDto"
+            }
+          }
+        }
+      },
+      "ImportCountsDto": {
+        "required": [
+          "taskLists",
+          "tasks",
+          "subtasks",
+          "openTasks",
+          "events",
+          "series",
+          "exceptions"
+        ],
+        "type": "object",
+        "properties": {
+          "taskLists": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "tasks": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "subtasks": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "openTasks": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "events": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "series": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "exceptions": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ImportReportDto": {
+        "required": [
+          "connected",
+          "before",
+          "google",
+          "after",
+          "created",
+          "updated",
+          "unchanged",
+          "skipped",
+          "notes"
+        ],
+        "type": "object",
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "before": {
+            "$ref": "#/components/schemas/ImportCountsDto"
+          },
+          "google": {
+            "$ref": "#/components/schemas/ImportCountsDto"
+          },
+          "after": {
+            "$ref": "#/components/schemas/ImportCountsDto"
+          },
+          "created": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "updated": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "unchanged": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "skipped": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -6036,6 +8644,80 @@
           }
         }
       },
+      "RecordVersionDto": {
+        "required": [
+          "id",
+          "kind",
+          "recordId",
+          "version",
+          "operation",
+          "operationId",
+          "source",
+          "createdUtc",
+          "undone",
+          "fields"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "recordId": {
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "operationId": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "createdUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "undone": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RecordVersionPageDto": {
+        "required": [
+          "versions",
+          "hasMore"
+        ],
+        "type": "object",
+        "properties": {
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordVersionDto"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
       "SessionDto": {
         "required": [
           "configured",
@@ -6086,6 +8768,182 @@
             "format": "date-time"
           }
         }
+      },
+      "SyncStatusDto": {
+        "required": [
+          "googleConnected",
+          "lastSyncedUtc",
+          "synced",
+          "pendingPush",
+          "pendingPull",
+          "conflict",
+          "localOnly"
+        ],
+        "type": "object",
+        "properties": {
+          "googleConnected": {
+            "type": "boolean"
+          },
+          "lastSyncedUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "synced": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pendingPush": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pendingPull": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "conflict": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "localOnly": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "TaskPatchDto": {
+        "type": "object",
+        "properties": {
+          "etag": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "listId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "descriptionAppend": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "deadline": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "clearDeadline": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "completed": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "priority": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "estimateMinutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "reminders": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TaskReminderDto"
+            }
+          },
+          "parentId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recurrence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "TaskReminderDto": {
+        "required": [
+          "atUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "atUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -6118,13 +8976,25 @@
       "name": "Activity"
     },
     {
+      "name": "Attachments"
+    },
+    {
       "name": "Backup"
     },
     {
       "name": "Calendar"
     },
     {
+      "name": "Checklist"
+    },
+    {
+      "name": "EventPatch"
+    },
+    {
       "name": "GoogleTasks"
+    },
+    {
+      "name": "History"
     },
     {
       "name": "Mail"
@@ -6140,6 +9010,12 @@
     },
     {
       "name": "Session"
+    },
+    {
+      "name": "Sync"
+    },
+    {
+      "name": "TaskPatch"
     }
   ]
 }

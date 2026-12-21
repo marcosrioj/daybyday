@@ -38,7 +38,8 @@ public static class ApiErrorCatalog
             "access_denied" => new(Unauthorized, "Access was denied. Check the MCP key."),
             "insufficient_scope" => new(
                 Forbidden,
-                "This key does not allow the tool. Ask the owner to change its permissions."
+                "This key does not allow the tool. Ask the owner to change its permissions.",
+                api.Details
             ),
             "rate_limit" => new(
                 RateLimited,

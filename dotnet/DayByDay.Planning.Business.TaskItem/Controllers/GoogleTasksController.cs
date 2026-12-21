@@ -14,6 +14,19 @@ public sealed class GoogleTasksController(IGoogleTasksService service) : Control
     [HttpGet]
     public Task<GoogleTaskPageDto> List(CancellationToken ct) => service.List(ct);
 
+    // Filters, search and paging happen on the server. Fields=summary leaves out descriptions.
+    [HttpGet("search")]
+    public Task<GoogleTaskQueryPageDto> Search([FromQuery] GoogleTaskQueryDto filter, CancellationToken ct) =>
+        service.Search(filter, ct);
+
+    [HttpGet("changes")]
+    public Task<GoogleTaskChangePageDto> Changes([FromQuery] DateTimeOffset since, CancellationToken ct) =>
+        service.Changes(since, ct);
+
+    // One task by its ID, without naming the list.
+    [HttpGet("find/{id}")]
+    public Task<GoogleTaskDto> Find(string id, CancellationToken ct) => service.Find(id, ct);
+
     [HttpGet("occurrences")]
     public Task<GoogleTaskOccurrencePageDto> Occurrences(
         [FromQuery] DateOnly from,

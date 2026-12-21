@@ -58,9 +58,14 @@ internal sealed class GetChangesQueryHandler(
             {
                 unavailable.Add(OverviewTypes.Tasks);
             }
-            // Google keeps only the last state of a task: no creation time and no history of the steps in between.
-            // The state gives deleted, completed or updated. The activity log adds the steps taken through
-            // DayByDay (task_create, task_update, task_completion, task_delete), each as a change of its own.
+            // Tasks live in DayByDay, so the state holds the creation time and the last change, whichever channel
+            // made it: the web app, MCP or an import. It gives created, deleted, completed or updated. The activity
+            // log adds the steps taken through MCP (task_create, task_update, task_completion, task_delete),
+            // each as a change of its own, except a creation the state already reports.
+            var createdIds = new HashSet<string>(
+                page.Changes.Where(item => !item.Deleted && item.CreatedUtc >= since).Select(item => item.Id),
+                StringComparer.Ordinal
+            );
             var titles = page.Changes.ToDictionary(
                 item => item.Id,
                 item => item.Title,
@@ -97,7 +102,14 @@ internal sealed class GetChangesQueryHandler(
                 if (!item.Deleted && !finished)
                 {
                     changes.Add(
-                        new(OverviewTypes.Tasks, item.Id, "updated", item.Title, item.UpdatedUtc, list)
+                        new(
+                            OverviewTypes.Tasks,
+                            item.Id,
+                            createdIds.Contains(item.Id) ? "created" : "updated",
+                            item.Title,
+                            item.UpdatedUtc,
+                            list
+                        )
                     );
                 }
             }
@@ -115,11 +127,11 @@ internal sealed class GetChangesQueryHandler(
                 var id = parts
                     .FirstOrDefault(part => part.StartsWith("task=", StringComparison.Ordinal))
                     ?[5..];
-                if (kind == null || id == null)
+                if (kind == null || id == null || (kind == "created" && createdIds.Contains(id)))
                 {
                     continue;
                 }
-                // A completion record does not say whether the task was finished or reopened. Google's state does.
+                // A completion record does not say whether the task was finished or reopened. The state does.
                 if (kind == "completed" && !finishedIds.Contains(id))
                 {
                     kind = "updated";

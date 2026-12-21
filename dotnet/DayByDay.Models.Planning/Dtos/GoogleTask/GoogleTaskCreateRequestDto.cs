@@ -1,3 +1,5 @@
+using DayByDay.Models.Planning.Dtos.Planner;
+
 namespace DayByDay.Models.Planning.Dtos.GoogleTask;
 
 public sealed record GoogleTaskCreateRequestDto(
@@ -7,5 +9,9 @@ public sealed record GoogleTaskCreateRequestDto(
     DateOnly? DueDate,
     bool Completed,
     string? ParentId = null,
-    DateOnly? Deadline = null
+    DateOnly? Deadline = null,
+    int? Priority = null,
+    int? EstimateMinutes = null,
+    TaskReminderDto[]? Reminders = null,
+    string? Recurrence = null
 );

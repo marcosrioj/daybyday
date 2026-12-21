@@ -6,6 +6,7 @@ using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Extensions;
+using DayByDay.Planning.Business.TaskItem.Service;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -146,9 +147,7 @@ public sealed class GoogleTaskOccurrencesTests
             }
         );
         await using var services = Services(http);
-        var response = await services
-            .GetRequiredService<IGoogleTasksService>()
-            .Occurrences(From, To, default);
+        var response = await services.GetRequiredService<GoogleTasksService>().Occurrences(From, To, default);
         Assert.True(response.Connected);
         Assert.Equal(2, http.Calls);
         Assert.Equal(["mcp/books", "mcp/dues"], response.Occurrences.Select(x => x.Id));
@@ -210,7 +209,7 @@ public sealed class GoogleTaskOccurrencesTests
         );
         await using var services = Services(http);
         var response = await services
-            .GetRequiredService<IGoogleTasksService>()
+            .GetRequiredService<GoogleTasksService>()
             .Occurrences(From, From.AddDays(1), default);
         Assert.Equal(summary, Assert.Single(response.Occurrences).Recurrence);
     }
@@ -283,7 +282,7 @@ public sealed class GoogleTaskOccurrencesTests
         );
         await using var services = Services(http);
         var response = await services
-            .GetRequiredService<IGoogleTasksService>()
+            .GetRequiredService<GoogleTasksService>()
             .Occurrences(current, current.AddDays(1), default);
         var occurrence = Assert.Single(response.Occurrences);
         Assert.Equal(expected, occurrence.NextDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
@@ -294,7 +293,7 @@ public sealed class GoogleTaskOccurrencesTests
     {
         using var http = new Transport((_, _) => throw new InvalidOperationException());
         await using var services = Services(http, null);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         foreach (var end in new[] { From.AddDays(-1), From, From.AddDays(63) })
         {
             var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
@@ -325,7 +324,7 @@ public sealed class GoogleTaskOccurrencesTests
                 }
         );
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         var error = await Assert.ThrowsAsync<ApiErrorException>(() => tasks.Occurrences(From, To, default));
         Assert.Equal(code, error.Message);
         Assert.Equal(1, http.Calls);
@@ -357,7 +356,7 @@ public sealed class GoogleTaskOccurrencesTests
                 }
         );
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         var error = await Assert.ThrowsAsync<ApiErrorException>(() => tasks.Occurrences(From, To, default));
         Assert.Equal(code, error.Message);
         Assert.Equal(1, http.Calls);
@@ -380,7 +379,7 @@ public sealed class GoogleTaskOccurrencesTests
                 )
         );
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         var error = await Assert.ThrowsAsync<ApiErrorException>(() => tasks.Occurrences(From, To, default));
         Assert.Equal(code, error.Message);
         Assert.Equal(calls, http.Calls);

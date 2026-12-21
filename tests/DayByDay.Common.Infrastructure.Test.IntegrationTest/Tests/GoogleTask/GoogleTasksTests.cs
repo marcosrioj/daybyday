@@ -6,6 +6,7 @@ using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Extensions;
+using DayByDay.Planning.Business.TaskItem.Service;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -93,7 +94,7 @@ public sealed class GoogleTasksTests
             );
         });
         await using var services = Services(http);
-        var item = await services.GetRequiredService<IGoogleTasksService>().Get("task-1", listId, default);
+        var item = await services.GetRequiredService<GoogleTasksService>().Get("task-1", listId, default);
         Assert.Equal("task-1", item.Id);
         Assert.Equal(listId, item.ListId);
         Assert.True(item.ReadOnly);
@@ -119,7 +120,7 @@ public sealed class GoogleTasksTests
                 )
         );
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         await Assert.ThrowsAsync<ApiErrorException>(() => tasks.Get("mcp/1", "personal", default));
         await Assert.ThrowsAsync<ApiErrorException>(() => tasks.Get("task-1", "../other", default));
         Assert.Equal(0, http.Calls);
@@ -170,7 +171,7 @@ public sealed class GoogleTasksTests
             }
         );
         await using var services = Services(http);
-        var service = services.GetRequiredService<IGoogleTasksService>();
+        var service = services.GetRequiredService<GoogleTasksService>();
         Assert.Equal(
             "today",
             await service.SetCompletion("today", new("v1", Draft.ListId, Draft.DueDate, completed), default)
@@ -207,7 +208,7 @@ public sealed class GoogleTasksTests
             )
         );
         await using var services = Services(http);
-        var service = services.GetRequiredService<IGoogleTasksService>();
+        var service = services.GetRequiredService<GoogleTasksService>();
         var draft = new GoogleTaskCompletionRequestDto("v1", Draft.ListId, Draft.DueDate, true);
         await Assert.ThrowsAsync<ApiErrorException>(() => service.SetCompletion("mcp/today", draft, default));
         Assert.Equal(0, http.Calls);
@@ -246,7 +247,7 @@ public sealed class GoogleTasksTests
             }
         );
         await using var services = Services(http);
-        var service = services.GetRequiredService<IGoogleTasksService>();
+        var service = services.GetRequiredService<GoogleTasksService>();
         Assert.Equal(
             "today",
             await service.Update(
@@ -262,7 +263,7 @@ public sealed class GoogleTasksTests
     {
         using var http = new Transport();
         await using var services = Services(http, token: null);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         var result = await tasks.List(default);
         Assert.False(result.Connected);
         Assert.Empty(result.Lists);
@@ -399,7 +400,7 @@ public sealed class GoogleTasksTests
             }
         );
         await using var services = Services(http);
-        var result = await services.GetRequiredService<IGoogleTasksService>().List(default);
+        var result = await services.GetRequiredService<GoogleTasksService>().List(default);
         Assert.True(result.Connected);
         Assert.Equal(["a", "b"], result.Lists.Select(x => x.Id));
         Assert.Equal(["1", "3"], result.Tasks.Select(x => x.Id));
@@ -445,10 +446,7 @@ public sealed class GoogleTasksTests
         });
         await using var services = Services(http);
         var draft = Draft with { ParentId = "parent:1=", Deadline = new DateOnly(2026, 12, 20) };
-        Assert.Equal(
-            "child",
-            await services.GetRequiredService<IGoogleTasksService>().Create(draft, default)
-        );
+        Assert.Equal("child", await services.GetRequiredService<GoogleTasksService>().Create(draft, default));
     }
 
     [Theory]
@@ -504,7 +502,7 @@ public sealed class GoogleTasksTests
             }
         );
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         DateOnly? deadline = day is int value ? new DateOnly(2026, 12, value) : null;
         var edit = new GoogleTaskUpdateRequestDto(
             "v1",
@@ -581,7 +579,7 @@ public sealed class GoogleTasksTests
             }
         );
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         Assert.Equal("a", await tasks.Create(Draft, default));
         Assert.Equal("a", await tasks.Update("a", new("v1", "personal", "Packed", "", null, true), default));
         Assert.True(await tasks.Delete("a", "personal", "\"v1\"", default));
@@ -619,7 +617,7 @@ public sealed class GoogleTasksTests
             _ => new(HttpStatusCode.PreconditionFailed)
         );
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         await Assert.ThrowsAsync<ApiErrorException>(() =>
             tasks.Update("a", new("v1", "personal", "New", "", null, false), default)
         );
@@ -669,7 +667,7 @@ public sealed class GoogleTasksTests
             }
         );
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         DateOnly? date = day is int value ? new DateOnly(2026, 12, value) : null;
         await tasks.Update("a", new("v1", "personal", "Revised", "", date, completed), default);
         Assert.Equal(2, http.Calls);
@@ -691,7 +689,7 @@ public sealed class GoogleTasksTests
                 )
         );
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         await Assert.ThrowsAsync<ApiErrorException>(() =>
             tasks.Create(Draft with { ListId = "../lists" }, default)
         );
@@ -723,7 +721,7 @@ public sealed class GoogleTasksTests
         using var http = new Transport(_ => throw new HttpRequestException("Private diagnostic"));
         await using var services = Services(http);
         var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            services.GetRequiredService<IGoogleTasksService>().Create(Draft, default)
+            services.GetRequiredService<GoogleTasksService>().Create(Draft, default)
         );
         Assert.Equal("google_tasks_unavailable", error.Message);
         Assert.Equal(1, http.Calls);

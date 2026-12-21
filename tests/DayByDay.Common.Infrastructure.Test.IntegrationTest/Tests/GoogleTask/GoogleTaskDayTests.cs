@@ -6,6 +6,7 @@ using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Extensions;
+using DayByDay.Planning.Business.TaskItem.Service;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -205,7 +206,7 @@ public sealed class GoogleTaskDayTests
     private static async Task AssertFailure(Transport http, string code, int status, params string[] steps)
     {
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
             tasks.CompleteDay("current", Draft, default)
         );
@@ -227,7 +228,7 @@ public sealed class GoogleTaskDayTests
             http.Following.Add(Copy);
         }
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         Assert.Equal("current", await tasks.CompleteDay("current", Draft, default));
         Assert.Equal(["verify", "recheck", "complete"], http.Steps);
         AssertCompletionLogged(http);
@@ -244,7 +245,7 @@ public sealed class GoogleTaskDayTests
             Schedule = Scheduled with { Link = Link + scheduleQuery },
         };
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         Assert.Equal("current", await tasks.CompleteDay("current", Draft, default));
         Assert.Equal(["verify", "recheck", "complete"], http.Steps);
     }
@@ -291,7 +292,7 @@ public sealed class GoogleTaskDayTests
             return;
         }
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         Assert.Equal("current", await tasks.CompleteDay("current", Draft, default));
         Assert.Equal(["verify", "recheck", "complete"], http.Steps);
     }
@@ -313,7 +314,7 @@ public sealed class GoogleTaskDayTests
             NextDates = [Next with { RecurrenceRule = reordered, ScheduledDate = monday }],
         };
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         var request = Draft with { NextDate = monday };
         Assert.Equal("current", await tasks.CompleteDay("current", request, default));
         Assert.Equal(["verify", "recheck", "complete"], http.Steps);
@@ -396,7 +397,7 @@ public sealed class GoogleTaskDayTests
             Schedule = change == "missing rule" ? Scheduled with { RecurrenceRule = null } : Scheduled,
         };
         await using var services = Services(http, change == "disconnected" ? null : "schedules");
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         var request =
             change == "wrong next date" ? Draft with { NextDate = Draft.DueDate.AddDays(1) } : Draft;
         await Assert.ThrowsAsync<ApiErrorException>(() => tasks.CompleteDay("current", request, default));
@@ -408,7 +409,7 @@ public sealed class GoogleTaskDayTests
     {
         using var http = new Transport();
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         await Assert.ThrowsAsync<ApiErrorException>(() => tasks.CompleteDay("mcp/current", Draft, default));
         await Assert.ThrowsAsync<ApiErrorException>(() =>
             tasks.CompleteDay("current", Draft with { NextDate = Draft.DueDate }, default)
@@ -464,7 +465,7 @@ public sealed class GoogleTaskDayTests
             Readback = () => Reply(Completed with { WebViewLink = Link + "?sa=6" }),
         };
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         Assert.Equal("current", await tasks.CompleteDay("current", Draft, default));
         Assert.Equal(["verify", "recheck", "complete", "readback"], http.Steps);
         AssertCompletionLogged(http);
@@ -545,7 +546,7 @@ public sealed class GoogleTaskDayTests
         using var cts = new CancellationTokenSource();
         using var http = new Transport { AfterVerify = cts.Cancel };
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             tasks.CompleteDay("current", Draft, cts.Token)
         );
@@ -567,7 +568,7 @@ public sealed class GoogleTaskDayTests
             },
         };
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             tasks.CompleteDay("current", Draft, cts.Token)
         );
@@ -590,10 +591,10 @@ public sealed class GoogleTaskDayTests
         };
         await using var services = Services(http);
         using var secondScope = services.CreateScope();
-        var first = services.GetRequiredService<IGoogleTasksService>().CompleteDay("current", Draft, default);
+        var first = services.GetRequiredService<GoogleTasksService>().CompleteDay("current", Draft, default);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var second = secondScope
-            .ServiceProvider.GetRequiredService<IGoogleTasksService>()
+            .ServiceProvider.GetRequiredService<GoogleTasksService>()
             .CompleteDay("current", Draft, default);
         resume.SetResult();
         Assert.Equal("current", await first);

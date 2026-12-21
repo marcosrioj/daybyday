@@ -106,12 +106,17 @@ export async function fixtures(
       expect(req.method()).toBe("GET");
       return ok([]);
     }
-    if (path === "/api/planning/calendar") return ok({ connected, events: [] });
+    // Planning data is local, so it never depends on the Google connection.
+    if (path === "/api/planning/calendar") return ok({ connected: true, events: [] });
     if (path === "/api/planning/google-tasks/occurrences")
       return ok({ connected: occurrencesConnected, occurrences: [] });
     if (path.startsWith("/api/planning/google-tasks")) {
       if (req.method() === "GET")
-        return ok({ connected, lists: connected ? lists : [], tasks: connected ? items : [] });
+        return ok({
+          connected: true,
+          lists: connected ? lists : [],
+          tasks: connected ? items : [],
+        });
       if (req.method() === "POST") {
         const id = "task-" + items.length;
         items.push({ ...req.postDataJSON(), id, etag: '"1"', readOnly: false });

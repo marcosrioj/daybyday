@@ -8,5 +8,6 @@ public sealed record GoogleTaskChangeDto(
     bool Completed,
     bool Deleted,
     DateTimeOffset UpdatedUtc,
-    DateTimeOffset? CompletedUtc
+    DateTimeOffset? CompletedUtc,
+    DateTimeOffset? CreatedUtc = null
 );

@@ -76,6 +76,7 @@ test("checking the last item only offers completion until explicitly accepted", 
     etag: '"v1"',
     dueDate: day,
     completed: false,
+    priority: 0,
     clearDeadline: false,
   });
   await finish.click();
@@ -245,7 +246,7 @@ test("a shared event asks once, preserves the selected occurrence and undoes onl
   await automatic(page).check();
   await last(page).click();
   const dialog = page.getByRole("dialog", { name: "Update shared event" });
-  await expect(dialog).toContainText("Google may notify");
+  await expect(dialog).toContainText("does not email them");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(last(page)).not.toBeChecked();
   expect(writes).toHaveLength(0);

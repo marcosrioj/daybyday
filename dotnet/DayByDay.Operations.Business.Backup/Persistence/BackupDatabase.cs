@@ -3,6 +3,8 @@ using DayByDay.Common.EntityFramework.Core.DbContext;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Operations.Business.Backup.Archive;
 using DayByDay.Operations.Business.Backup.Settings;
+using DayByDay.Planning.Common.Persistence.DbContext;
+using DayByDay.Planning.Common.Persistence.Entities;
 using DayByDay.Security.Common.Persistence.DbContext;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -45,19 +47,43 @@ internal sealed class BackupDatabase(
             throw readError;
         }
 
-        await using var security = await JoinSecurity(tx, ct);
+        await using var security = await Join<SecurityDbContext>(tx, ct);
+        await using var planning = await Join<PlanningDbContext>(tx, ct);
 
         await security.Activity.Where(row => row.InteractionId != null).ExecuteDeleteAsync(ct);
         await security.Activity.ExecuteDeleteAsync(ct);
         await knowledge.QuestionTags.ExecuteDeleteAsync(ct);
         await knowledge.Questions.ExecuteDeleteAsync(ct);
         await knowledge.Tags.ExecuteDeleteAsync(ct);
+        // Only an archive that carries them replaces history and planning data. Older archives leave both alone.
+        if (snapshot.QuestionVersions != null)
+        {
+            await knowledge.QuestionVersions.ExecuteDeleteAsync(ct);
+        }
+        if (snapshot.Planning != null)
+        {
+            await ClearPlanning(planning, ct);
+        }
 
         await Insert(knowledge, snapshot.Questions, ct);
         await Insert(knowledge, snapshot.Tags, ct);
         await Insert(knowledge, snapshot.QuestionTags, ct);
         await Insert(security, snapshot.Activity.Where(row => row.InteractionId == null), ct);
         await Insert(security, snapshot.Activity.Where(row => row.InteractionId != null), ct);
+        if (snapshot.QuestionVersions != null)
+        {
+            await Insert(knowledge, snapshot.QuestionVersions, ct);
+        }
+        if (snapshot.Planning is { } data)
+        {
+            await Insert(planning, data.TaskLists, ct);
+            await Insert(planning, data.Calendars, ct);
+            await Insert(planning, Parents(data.Tasks), ct);
+            await Insert(planning, data.TaskItems, ct);
+            await Insert(planning, Series(data.Events), ct);
+            await Insert(planning, data.Attachments, ct);
+            await Insert(planning, data.Versions, ct);
+        }
 
         // Files are outside the transaction. Minimize the time between applying settings and committing.
         try
@@ -85,7 +111,8 @@ internal sealed class BackupDatabase(
         CancellationToken ct
     )
     {
-        await using var security = await JoinSecurity(tx, ct);
+        await using var security = await Join<SecurityDbContext>(tx, ct);
+        await using var planning = await Join<PlanningDbContext>(tx, ct);
         var reader = new SnapshotReader();
         return new BackupSnapshot(
             clock.GetUtcNow(),
@@ -93,14 +120,59 @@ internal sealed class BackupDatabase(
             await reader.Read(knowledge.Questions, ct),
             await reader.Read(knowledge.Tags, ct),
             await reader.Read(knowledge.QuestionTags, ct),
-            settings
+            settings,
+            await reader.Read(knowledge.QuestionVersions, ct),
+            new PlanningBackup(
+                await reader.Read(planning.TaskLists, ct),
+                await reader.Read(planning.Calendars, ct),
+                await reader.Read(planning.Tasks, ct),
+                await reader.Read(planning.TaskItems, ct),
+                await reader.Read(planning.Events, ct),
+                await reader.Read(planning.Attachments, ct),
+                await reader.Read(planning.RecordVersions, ct)
+            )
         );
     }
 
-    // Both models share one physical connection and transaction.
-    private async Task<SecurityDbContext> JoinSecurity(IDbContextTransaction tx, CancellationToken ct)
+    private static async Task ClearPlanning(PlanningDbContext planning, CancellationToken ct)
     {
-        var context = ModuleDbContext.Create<SecurityDbContext>(knowledge.Database.GetDbConnection());
+        await planning.RecordVersions.ExecuteDeleteAsync(ct);
+        await planning.Attachments.ExecuteDeleteAsync(ct);
+        await planning.TaskItems.ExecuteDeleteAsync(ct);
+        await planning.Tasks.ExecuteDeleteAsync(ct);
+        await planning.Events.ExecuteDeleteAsync(ct);
+        await planning.Calendars.ExecuteDeleteAsync(ct);
+        await planning.TaskLists.ExecuteDeleteAsync(ct);
+    }
+
+    // A subtask is written after its parent and an exception after its series, whatever the batch size.
+    private static IEnumerable<TaskEntry> Parents(TaskEntry[] tasks)
+    {
+        var byId = tasks.ToDictionary(row => row.Id);
+        int Depth(TaskEntry row)
+        {
+            var depth = 0;
+            for (
+                var at = row;
+                at.ParentId is { } parent && byId.TryGetValue(parent, out var next) && depth <= tasks.Length;
+                at = next
+            )
+            {
+                depth++;
+            }
+            return depth;
+        }
+        return tasks.OrderBy(Depth);
+    }
+
+    private static IEnumerable<EventEntry> Series(EventEntry[] events) =>
+        events.Where(row => row.SeriesId == null).Concat(events.Where(row => row.SeriesId != null));
+
+    // Both models share one physical connection and transaction.
+    private async Task<T> Join<T>(IDbContextTransaction tx, CancellationToken ct)
+        where T : ModuleDbContext, IModuleContext<T>
+    {
+        var context = ModuleDbContext.Create<T>(knowledge.Database.GetDbConnection());
         try
         {
             await context.Database.UseTransactionAsync(tx.GetDbTransaction(), ct);

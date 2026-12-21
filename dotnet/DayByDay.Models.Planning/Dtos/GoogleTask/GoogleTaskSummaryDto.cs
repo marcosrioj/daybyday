@@ -8,5 +8,9 @@ public sealed record GoogleTaskSummaryDto(
     DateOnly? DueDate,
     DateOnly? Deadline,
     bool Completed,
-    string DescriptionExcerpt
+    string DescriptionExcerpt,
+    int Priority = 0,
+    int ItemsTotal = 0,
+    int ItemsChecked = 0,
+    string SyncState = "local_only"
 );

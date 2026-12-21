@@ -18,6 +18,14 @@ public sealed class CalendarController(ICalendarService service) : ControllerBas
         CancellationToken ct
     ) => service.List(from, to, zone, ct);
 
+    [HttpGet("search")]
+    public Task<CalendarQueryPageDto> Search([FromQuery] CalendarQueryDto filter, CancellationToken ct) =>
+        service.Search(filter, ct);
+
+    [HttpGet("changes")]
+    public Task<CalendarChangePageDto> Changes([FromQuery] DateTimeOffset since, CancellationToken ct) =>
+        service.Changes(since, ct);
+
     [HttpGet("{id}")]
     public Task<CalendarEventDto> Get(string id, CancellationToken ct) => service.Get(id, ct);
 

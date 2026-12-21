@@ -4,6 +4,7 @@ using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Knowledge.Common.Persistence.Entities;
 using DayByDay.Operations.Business.Backup.Archive;
+using DayByDay.Planning.Common.Persistence.Entities;
 using DayByDay.Security.Common.Persistence.Activity;
 using DayByDay.Security.Common.Persistence.Entities;
 using Xunit;
@@ -37,10 +38,217 @@ public sealed class BackupArchiveTests
         Reject(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(file).Replace("legacy", "changed")));
         Assert.Null(copy.Settings);
         var updated = JsonElement.Parse(BackupArchive.Encode(copy));
-        Assert.Equal(3, updated.GetProperty("version").GetInt32());
+        Assert.Equal(4, updated.GetProperty("version").GetInt32());
         Assert.False(updated.GetProperty("data").TryGetProperty("routines", out _));
         Assert.False(updated.GetProperty("data").TryGetProperty("runs", out _));
         Assert.Equal(JsonValueKind.Null, updated.GetProperty("data").GetProperty("settings").ValueKind);
+        Assert.Equal(JsonValueKind.Null, updated.GetProperty("data").GetProperty("planning").ValueKind);
+    }
+
+    [Fact]
+    public void PlanningDataAndQuestionHistorySurviveTheArchiveAndAreCheckedForReferences()
+    {
+        var user = Guid.NewGuid();
+        var list = new TaskListEntry
+        {
+            Id = Guid.NewGuid(),
+            UserId = user,
+            Title = "Inbox",
+            Version = 1,
+            CreatedUtc = NowUtc,
+            UpdatedUtc = NowUtc,
+            SyncState = "local_only",
+        };
+        var calendar = new CalendarEntry
+        {
+            Id = Guid.NewGuid(),
+            UserId = user,
+            Title = "Main",
+            Zone = "UTC",
+            Primary = true,
+            Version = 1,
+            CreatedUtc = NowUtc,
+            UpdatedUtc = NowUtc,
+            SyncState = "local_only",
+        };
+        var parent = Task(user, list.Id, null);
+        var child = Task(user, list.Id, parent.Id);
+        var bytes = "notes"u8.ToArray();
+        var planning = new PlanningBackup(
+            [list],
+            [calendar],
+            [child, parent],
+            [
+                new TaskItemEntry
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = user,
+                    TaskId = parent.Id,
+                    Text = "Step",
+                    Version = 1,
+                    CreatedUtc = NowUtc,
+                    UpdatedUtc = NowUtc,
+                },
+            ],
+            [
+                new EventEntry
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = user,
+                    CalendarId = calendar.Id,
+                    Title = "Review",
+                    Description = "",
+                    Location = "",
+                    Visibility = "default",
+                    Transparency = "opaque",
+                    ReminderMode = "default",
+                    RemindersJson = "[]",
+                    AttendeesJson = "[]",
+                    Source = "web",
+                    Version = 1,
+                    CreatedUtc = NowUtc,
+                    UpdatedUtc = NowUtc,
+                    SyncState = "local_only",
+                },
+            ],
+            [
+                new AttachmentEntry
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = user,
+                    OwnerKind = "task",
+                    OwnerId = parent.Id,
+                    FileName = "notes.txt",
+                    ContentType = "text/plain",
+                    SizeBytes = bytes.Length,
+                    Sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)),
+                    Content = bytes,
+                    CreatedUtc = NowUtc,
+                },
+            ],
+            [
+                new RecordVersionEntry
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = user,
+                    Kind = "task",
+                    RecordId = parent.Id,
+                    RecordVersion = 1,
+                    Operation = "create",
+                    OperationId = Guid.NewGuid(),
+                    Source = "web",
+                    AfterJson = "{}",
+                    CreatedUtc = NowUtc,
+                },
+            ]
+        );
+        var step = new QuestionVersionEntry
+        {
+            Id = Guid.NewGuid(),
+            QuestionId = Guid.NewGuid(),
+            RecordVersion = 1,
+            Operation = "create",
+            OperationId = Guid.NewGuid(),
+            Source = "web",
+            AfterJson = "{}",
+            CreatedUtc = NowUtc,
+        };
+        var snapshot = Sample() with { Planning = planning, QuestionVersions = [step] };
+
+        var copy = BackupArchive.Decode(BackupArchive.Encode(snapshot));
+        Assert.Equal(2, copy.Planning!.Tasks.Length);
+        Assert.Equal(bytes, Assert.Single(copy.Planning.Attachments).Content);
+        Assert.Equal(step.Id, Assert.Single(copy.QuestionVersions!).Id);
+
+        // A task in a missing list, a missing parent, a changed attachment and a changed size are not restorable.
+        Reject(
+            WithDigest(
+                snapshot with
+                {
+                    Planning = planning with { Tasks = [Task(user, Guid.NewGuid(), null)] },
+                }
+            )
+        );
+        Reject(
+            WithDigest(
+                snapshot with
+                {
+                    Planning = planning with { Tasks = [Task(user, list.Id, Guid.NewGuid())] },
+                }
+            )
+        );
+        Reject(
+            WithDigest(
+                snapshot with
+                {
+                    Planning = planning with { Attachments = [Changed(planning.Attachments[0])] },
+                }
+            )
+        );
+        Reject(
+            WithDigest(
+                snapshot with
+                {
+                    Planning = planning with { Tasks = [Task(user, list.Id, null, "unknown")] },
+                }
+            )
+        );
+    }
+
+    private static AttachmentEntry Changed(AttachmentEntry row) =>
+        new()
+        {
+            Id = row.Id,
+            UserId = row.UserId,
+            OwnerKind = row.OwnerKind,
+            OwnerId = row.OwnerId,
+            FileName = row.FileName,
+            ContentType = row.ContentType,
+            SizeBytes = row.SizeBytes,
+            Sha256 = row.Sha256,
+            Content = "other"u8.ToArray(),
+            CreatedUtc = row.CreatedUtc,
+        };
+
+    private static TaskEntry Task(Guid user, Guid list, Guid? parent, string state = "local_only") =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            UserId = user,
+            ListId = list,
+            ParentId = parent,
+            Title = "Task",
+            Description = "",
+            RemindersJson = "[]",
+            LinksJson = "[]",
+            Source = "web",
+            Version = 1,
+            CreatedUtc = NowUtc,
+            UpdatedUtc = NowUtc,
+            SyncState = state,
+        };
+
+    [Fact]
+    public void VersionThreeArchivesRestoreRecordsAndSettingsAndLeavePlanningAlone()
+    {
+        var sample = Sample();
+        var data = new SnapshotV3(
+            sample.CreatedUtc,
+            sample.Activity,
+            sample.Questions,
+            sample.Tags,
+            sample.QuestionTags,
+            sample.Settings
+        );
+        var file = Envelope(3, data);
+        var copy = BackupArchive.Decode(file);
+        Assert.Equal(sample.Settings, copy.Settings);
+        Assert.Null(copy.Planning);
+        Assert.Null(copy.QuestionVersions);
+        // A version 4 file cannot pass as version 3, and version 3 keeps its own checksum.
+        Reject(Envelope(3, sample));
+        var text = Encoding.UTF8.GetString(file);
+        Reject(Encoding.UTF8.GetBytes(text.Replace("\"work\"", "\"home\"")));
     }
 
     [Fact]
@@ -60,13 +268,13 @@ public sealed class BackupArchiveTests
         Assert.Equal(sample.Activity.Select(row => row.Id), copy.Activity.Select(row => row.Id));
         Assert.Equal("Café", Assert.Single(copy.Questions).Answer);
 
-        // A version 3 file cannot pass as version 2, and version 2 keeps its own checksum.
+        // A version 4 file cannot pass as version 2, and version 2 keeps its own checksum.
         Reject(Envelope(2, sample));
         var text = Encoding.UTF8.GetString(file);
         Assert.Contains("\"work\"", text);
         Reject(Encoding.UTF8.GetBytes(text.Replace("\"work\"", "\"home\"")));
         var json = Encoding.UTF8.GetString(BackupArchive.Encode(sample));
-        Reject(Encoding.UTF8.GetBytes(json.Replace("\"version\":3", "\"version\":2")));
+        Reject(Encoding.UTF8.GetBytes(json.Replace("\"version\":4", "\"version\":2")));
     }
 
     [Fact]
@@ -287,7 +495,7 @@ public sealed class BackupArchiveTests
             json[..^1],
             json + "{}",
             json.Replace("daybyday", "foreign"),
-            json.Replace("\"version\":3", "\"version\":4"),
+            json.Replace("\"version\":4", "\"version\":5"),
             json.Replace("\"activity\":[", "\"runs\":[],\"activity\":["),
             json.Replace("\"work\"", "\"home\""),
             json.Replace("\"data\":", "\"data\":{},\"data\":"),
@@ -392,7 +600,7 @@ public sealed class BackupArchiveTests
         Assert.Equal("invalid_backup", error.Message);
     }
 
-    private static byte[] WithDigest(BackupSnapshot data) => Envelope(3, data);
+    private static byte[] WithDigest(BackupSnapshot data) => Envelope(4, data);
 
     private static byte[] Envelope<T>(int version, T data)
     {

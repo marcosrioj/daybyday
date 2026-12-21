@@ -16,7 +16,32 @@ See the [verification record](../verification.md) before claiming these checks.
 - Decide whether the web app needs its own email composer or mailbox view on task and event details. Sending and mailbox changes currently happen through MCP, and sending through a local script.
 - Restore a version 3 backup with mail and OpenAI settings on a fresh installation, then sign in again and confirm that the restored models and mail settings are used. Rehearse the [recovery checks](../operations/recovery.md#if-a-restore-fails) after an interruption between a private file write and the database commit.
 - Send a disposable message with text, PDF and non-ASCII named attachments through MCP and a local script. Confirm the upload endpoint, the names shown in Gmail and other mail clients, and the time to upload near the 10 MiB bound. Check which assistants can produce base64 files at all.
-- Google Tasks, Google Calendar and Gmail results are filtered, sorted and paged in the browser or by the provider's own page tokens, because those providers cannot count or filter like the local database. Calendar and task lists therefore know their totals only after loading the records, and Gmail search pages have no total.
+- Gmail results are paged by Gmail's own page tokens and have no total. Local tasks and events can be counted and filtered in PostgreSQL, and the REST `search` routes and MCP list tools do so. The web app does not use them yet: it loads up to 5,000 tasks in one request and filters, sorts and pages them in the browser, and the calendar reads a bounded date range. Move the task and event lists to the server `search` routes, with exact totals and server paging, so that large collections stay fast.
 - Measure the question, tag and activity count queries and the `DayByDay-Search` match on a large collection. If the count is slow, index the filtered columns through an EF migration, or cap the count and report `1000+`.
-- Check the [MCP change feed](../integrations/mcp.md#daily-overview-search-and-changes) against a disposable Google account: edit, complete, delete and create tasks and events, then confirm `changes_since` returns each once with the right kind. Time a batch of 100 task updates against Google. Search accented questions on a real PostgreSQL database, and measure `translate()` search on a large collection.
-- Decide whether `tasks_list` should report checklist counts (`itemsTotal` and `itemsChecked`) derived from the Markdown `- [ ]` lines of a description. The owner chose to keep checklists as Markdown, so no task-item record or Google subtask exists.
+- Check the [MCP change feed](../integrations/mcp.md#daily-overview-search-and-changes) with disposable local records: edit, complete, delete and create tasks and events in the web app and through MCP, then confirm `changes_since` returns each once with the right kind. Time a batch of 100 task updates. Search accented questions on a real PostgreSQL database, and measure `translate()` search on a large collection.
+
+## Stage 2: optional Google sync
+
+Tasks and events are now local records. This release only imports from Google. The remaining design is not built:
+
+- Push local changes (`pending_push`) and pull Google changes (`pending_pull`) through a persistent sync queue with retry and exponential backoff. Use Google webhooks (Calendar watch channels) and a polling fallback, because Google Tasks has no push.
+- Resolve a record changed on both sides by a documented policy. Proposed: the record becomes `conflict`, nothing is overwritten and the web app and MCP show both versions. Never discard a local edit silently.
+- Truncate a description to Google's 8,192 characters when pushing, store the full text locally, and flag the record so that the truncation is never silent.
+- Report a `sync_status` summary in the web app and the existing MCP `sync_status` tool. The tool already returns the per-state counts.
+- Leave Gmail on its own connection.
+- Make the import a first step of the same engine so one code path matches records by Google ID.
+
+## Stage 3: multi-user and OAuth
+
+Not built. The `user_id` column on every planning row and the `ICurrentUser` abstraction prepare for it.
+
+- Carry a request context of user ID, scopes, client ID and authentication method. Map every MCP tool to `read`, `write` or `mail:send` and answer `FORBIDDEN` with `details.requiredScope` or `UNAUTHORIZED`. Keep the current static Bearer token working and give it the owner's full scopes.
+- Isolate data per user, store each user's Google credentials encrypted, answer `PROVIDER_NOT_CONNECTED` when a user has none and limit request rates per user.
+- Add an OAuth 2.1 authorization server for MCP clients: protected-resource and authorization-server metadata, PKCE with S256, dynamic client registration, RFC 8707 audience binding, short-lived access tokens, rotating refresh tokens, a consent screen in Portuguese and English, a connections page with revocation, standard OAuth errors and `WWW-Authenticate` with `resource_metadata`. Hash stored tokens, match redirect URIs exactly, protect the consent form from CSRF, make authorization codes single use and keep an audit log.
+- Document how to switch the static Bearer token off.
+- Add a retention limit for record history. It keeps overwritten text today, which an undo needs and which makes backups sensitive.
+
+## Smaller open items
+
+- Task recurrence can be edited through MCP, REST and the data model but the web editor does not offer repeat rules, reminders or attendees yet. Priority, checklist items, attachments, history and import are available in the web app.
+- Task lists and calendars cannot be created, renamed or deleted from the web app. The first task creates the list My Tasks.

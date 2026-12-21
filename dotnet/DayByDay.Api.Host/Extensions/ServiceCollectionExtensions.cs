@@ -79,6 +79,8 @@ public static class ServiceCollectionExtensions
         services.AddMessageBusiness();
         services.AddQuestionBusiness();
         services.AddTaskItemBusiness();
+        services.AddScoped<IAttachmentOwners, QuestionAttachmentOwners>();
+        services.AddScoped<IQuestionHistorySource, QuestionHistorySource>();
         services.AddOverviewBusiness();
         services.AddSessionBusiness();
         return services;

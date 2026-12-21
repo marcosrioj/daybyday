@@ -26,7 +26,9 @@ internal sealed record GoogleEvent(
     string? HtmlLink,
     string? HangoutLink,
     JsonElement[]? Attendees,
-    GoogleEvent.Properties? ExtendedProperties
+    GoogleEvent.Properties? ExtendedProperties,
+    DateTimeOffset? Created = null,
+    DateTimeOffset? Updated = null
 )
 {
     internal const string CompletionKey = "dayByDayCompleted";

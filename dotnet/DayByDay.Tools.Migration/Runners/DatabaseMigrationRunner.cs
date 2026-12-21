@@ -1,5 +1,6 @@
 using DayByDay.Common.EntityFramework.Core.DbContext;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
+using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Persistence.DbContext;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -14,6 +15,7 @@ public static class DatabaseMigrationRunner
         await using var connection = await db.OpenConnectionAsync(ct);
         await using var security = ModuleDbContext.Create<SecurityDbContext>(connection);
         await using var knowledge = ModuleDbContext.Create<KnowledgeDbContext>(connection);
+        await using var planning = ModuleDbContext.Create<PlanningDbContext>(connection);
         await using var catalog = new SchemaCatalogDbContext(
             new DbContextOptionsBuilder<SchemaCatalogDbContext>().UseNpgsql(connection).Options
         );
@@ -22,6 +24,7 @@ public static class DatabaseMigrationRunner
         await using var transaction = await security.Database.BeginTransactionAsync(ct);
         await security.AcquireLock(7443001, ct);
         await knowledge.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
+        await planning.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
         await catalog.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
 
         // A pre-Questions export has Security and the retired schema. Never mistake
@@ -41,7 +44,7 @@ public static class DatabaseMigrationRunner
             );
         }
 
-        ModuleDbContext[] modules = [security, knowledge];
+        ModuleDbContext[] modules = [security, knowledge, planning];
         foreach (var context in modules)
         {
             if (context.Database.HasPendingModelChanges())

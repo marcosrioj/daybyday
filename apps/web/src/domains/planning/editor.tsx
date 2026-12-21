@@ -42,6 +42,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
   const [deadline, setDeadline] = useState(item.deadline ?? "");
   const [completed, setCompleted] = useState(item.completed);
   const [date, setDate] = useState(item.dueDate ?? "");
+  const [priority, setPriority] = useState(String(item.priority ?? 0));
   const siblings = items.filter((task) => task.listId === listId);
   const current = siblings.find((task) => task.id === item.id);
   const stale =
@@ -63,7 +64,8 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
     description !== item.description ||
     listId !== item.listId ||
     date !== (item.dueDate ?? "") ||
-    deadline !== (item.deadline ?? "");
+    deadline !== (item.deadline ?? "") ||
+    priority !== String(item.priority ?? 0);
   const close = () => open(null);
   // Only an unchanged form can submit this action. Keep the original date visible
   // after an error without offering another write against the old snapshot.
@@ -95,6 +97,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
       dueDate: date || null,
       deadline: deadline || null,
       completed,
+      priority: Number(priority),
     };
     const changedDeadline = deadline === (item.deadline ?? "") ? undefined : draft.deadline;
     const completionOnly = item.id && completed !== item.completed && !detailsChanged;
@@ -111,9 +114,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
       <SearchSelect
         label="List"
         description={
-          item.id
-            ? "A saved task stays in its original list."
-            : "Choose the Google Tasks list for this task."
+          item.id ? "A saved task stays in its original list." : "Choose the list for this task."
         }
         placeholder="Find a list"
         options={lists.map((list) => ({
@@ -150,17 +151,15 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
       dirty={detailsChanged || completed !== item.completed}
     >
       <form
-        aria-label="Google task"
+        aria-label="Task"
         className="stack planning-editor field-form"
         onSubmit={save}
         autoComplete="off"
       >
         <div className="between">
           <EditorMode detailed={detailed} change={setDetailed} />
-          {item.id && (
-            <ProviderLink href={item.webLink || "https://tasks.google.com/"}>
-              Open Google Tasks
-            </ProviderLink>
+          {item.id && item.webLink && (
+            <ProviderLink href={item.webLink}>Open Google Tasks</ProviderLink>
           )}
         </div>
         {item.readOnly && <p className="notice">This task is read-only in DayByDay.</p>}
@@ -175,10 +174,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
         )}
         <div className="edit-columns">
           <FormSection title="Task details">
-            <Field
-              label="Title"
-              description="Give the task a short name you can find in Google Tasks."
-            >
+            <Field label="Title" description="Give the task a short name you can find later.">
               <input
                 data-focus={!deleting || undefined}
                 value={title}
@@ -211,7 +207,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 rows={3}
-                maxLength={8192}
+                maxLength={200000}
                 readOnly={readOnly}
               />
             </Field>
@@ -240,7 +236,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
                   </Field>
                   <Field
                     label="Deadline"
-                    description="Set the last day to finish. Google only accepts deadlines for tasks that do not repeat."
+                    description="Set the last day to finish. A repeating task cannot have a deadline."
                   >
                     <input
                       type="date"
@@ -250,6 +246,23 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
                     />
                   </Field>
                 </div>
+
+                <Field
+                  label="Priority"
+                  description="Mark how urgent the task is. Priority never changes the scheduled date."
+                >
+                  <select
+                    name="priority"
+                    disabled={readOnly}
+                    value={priority}
+                    onChange={(event) => setPriority(event.target.value)}
+                  >
+                    <option value="0">None</option>
+                    <option value="1">Low</option>
+                    <option value="2">Medium</option>
+                    <option value="3">High</option>
+                  </select>
+                </Field>
 
                 {!item.id && (
                   <SearchSelect
@@ -325,9 +338,9 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
               this occurrence.
             </>
           ) : item.id ? (
-            "Complete or reopen this task only. Check schedules in Tasks or change repeats in Google Tasks."
+            "Complete or reopen this task only. Check schedules in Tasks."
           ) : (
-            "Save the task, then set repeats in Google Tasks."
+            "Save the task, then add checklist items and attachments from its page."
           )}
         </ContextHint>
         {item.readOnly || stale ? (

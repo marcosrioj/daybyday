@@ -1,3 +1,5 @@
+using DayByDay.Models.Planning.Dtos.Planner;
+
 namespace DayByDay.Models.Planning.Dtos.Calendar;
 
 public sealed record CalendarUpdateRequestDto(
@@ -16,5 +18,7 @@ public sealed record CalendarUpdateRequestDto(
     string? Transparency = null,
     string? ColorId = null,
     string? ReminderMode = null,
-    CalendarReminderDto[]? Reminders = null
+    CalendarReminderDto[]? Reminders = null,
+    CalendarAttendeeDto[]? Attendees = null,
+    string? MeetingLink = null
 );

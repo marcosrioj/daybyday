@@ -96,7 +96,17 @@ public sealed partial class McpTransportTests
         Assert.Equal("name,total\nSample,2\n", mail.Sent.Attachments[1].Text);
 
         // The raised bound belongs to mail_send. Other tools keep the default even with this key.
-        await Tool("task_create", new { task = new { title = new string('x', 70_000) }, detail }, 400);
+        await Tool(
+            "task_delete",
+            new
+            {
+                id = "t",
+                listId = "l",
+                etag = new string('x', 70_000),
+                detail,
+            },
+            400
+        );
         Configure(McpScopes.PlanningWrite, McpScopes.KnowledgeWrite);
         await Tool("mail_send", new { email, detail }, 400);
 

@@ -173,7 +173,7 @@ export function useDescription(
           <Dialog title="Update shared event" close={() => decide(false)}>
             <div className="stack">
               <strong>{item.title}</strong>
-              <p>Guests can see changes to the description of {subject}. Google may notify them.</p>
+              <p>Guests are listed on {subject}. DayByDay does not email them about changes.</p>
               {review.complete && <p>Saving the last check will also mark {subject} done.</p>}
               {stale && (
                 <p role="alert">This event changed. Cancel and review the latest version.</p>

@@ -6,9 +6,12 @@ using DayByDay.Knowledge.Business.Question.BusinessRules;
 using DayByDay.Knowledge.Business.Question.Commands.CreateQuestion;
 using DayByDay.Knowledge.Business.Question.Commands.DeleteQuestion;
 using DayByDay.Knowledge.Business.Question.Commands.DeleteTag;
+using DayByDay.Knowledge.Business.Question.Commands.UndoQuestionChange;
 using DayByDay.Knowledge.Business.Question.Commands.UpdateQuestion;
 using DayByDay.Knowledge.Business.Question.Commands.UpdateTag;
+using DayByDay.Knowledge.Business.Question.Persistence;
 using DayByDay.Knowledge.Business.Question.Queries.GetQuestion;
+using DayByDay.Knowledge.Business.Question.Queries.GetQuestionVersions;
 using DayByDay.Knowledge.Business.Question.Queries.GetTag;
 using DayByDay.Knowledge.Business.Question.Queries.ListQuestions;
 using DayByDay.Knowledge.Business.Question.Queries.ListTags;
@@ -17,7 +20,10 @@ using MediatR;
 
 namespace DayByDay.Knowledge.Business.Question.Service;
 
-internal sealed class QuestionService(ISender sender) : IQuestionService
+internal sealed class QuestionService(ISender sender, QuestionOperation? operation = null)
+    : IQuestionService,
+        IQuestionPatchService,
+        IQuestionHistoryService
 {
     public async Task<QuestionPageDto> List(
         string? search,
@@ -118,6 +124,7 @@ internal sealed class QuestionService(ISender sender) : IQuestionService
     {
         using var activity = FeatureTelemetry.Start("Question.CreateBatch");
         var rows = BatchRules.Items(items);
+        operation?.Begin();
         var results = new QuestionBatchResultDto[rows.Length];
         for (var index = 0; index < rows.Length; index++)
         {
@@ -143,6 +150,7 @@ internal sealed class QuestionService(ISender sender) : IQuestionService
     {
         using var activity = FeatureTelemetry.Start("Question.UpdateBatch");
         var rows = BatchRules.Items(items);
+        operation?.Begin();
         var results = new QuestionBatchResultDto[rows.Length];
         for (var index = 0; index < rows.Length; index++)
         {
@@ -175,5 +183,52 @@ internal sealed class QuestionService(ISender sender) : IQuestionService
     {
         using var activity = FeatureTelemetry.Start("Question.Delete");
         return await sender.Send(new DeleteQuestionCommand(id, version), ct);
+    }
+
+    // A partial edit reads the question, applies the fields that were sent and saves through the same rules as an
+    // update. The version the caller sends guards against a change made in between.
+    public async Task<bool> Patch(Guid id, QuestionPatchDto patch, string source, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(patch);
+        using var activity = FeatureTelemetry.Start("Question.Patch");
+        var current = await sender.Send(new GetQuestionQuery(id), ct);
+        if (patch.Version is not { } version)
+        {
+            throw ApiErrorException.Conflict;
+        }
+        var answer = patch.Has(nameof(QuestionPatchDto.Answer)) ? patch.Answer : current.Answer;
+        if (patch.Has(nameof(QuestionPatchDto.AnswerAppend)) && !string.IsNullOrEmpty(patch.AnswerAppend))
+        {
+            answer = string.IsNullOrEmpty(answer) ? patch.AnswerAppend : answer + "\n" + patch.AnswerAppend;
+        }
+        var request = new QuestionUpdateRequestDto(
+            patch.Has(nameof(QuestionPatchDto.Question)) ? patch.Question ?? "" : current.Question,
+            answer,
+            patch.Has(nameof(QuestionPatchDto.Tags)) ? patch.Tags ?? [] : current.Tags,
+            version
+        );
+        return await sender.Send(new UpdateQuestionCommand(id, request, source), ct);
+    }
+
+    public async Task<QuestionVersionPageDto> Versions(
+        Guid? questionId,
+        int offset,
+        int limit,
+        CancellationToken ct
+    )
+    {
+        using var activity = FeatureTelemetry.Start("Question.Versions");
+        return await sender.Send(new GetQuestionVersionsQuery(questionId, offset, limit), ct);
+    }
+
+    public async Task<QuestionUndoResultDto> Undo(Guid? questionId, Guid? operationId, CancellationToken ct)
+    {
+        using var activity = FeatureTelemetry.Start("Question.Undo");
+        var text = await sender.Send(new UndoQuestionChangeCommand(questionId, operationId), ct);
+        var parts = text.Split('|');
+        return new(
+            Guid.Parse(parts[0]),
+            parts[1].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(Guid.Parse).ToArray()
+        );
     }
 }

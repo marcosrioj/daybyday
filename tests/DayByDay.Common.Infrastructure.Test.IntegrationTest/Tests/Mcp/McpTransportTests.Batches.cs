@@ -98,7 +98,7 @@ public sealed partial class McpTransportTests
             }
         );
         Assert.Equal("new-0", Text(created).GetProperty("results")[0].GetProperty("id").GetString());
-        Assert.Equal("Google tasks batch", activity.Last.Target);
+        Assert.Equal("tasks batch", activity.Last.Target);
 
         var id = Guid.NewGuid();
         var update = await Call(

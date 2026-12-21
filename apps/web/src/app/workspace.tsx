@@ -82,7 +82,12 @@ function useWorkspaceData() {
   const query = useTasks();
   const tasks = query.isSuccess && query.data.connected ? query.data : null;
   const items = tasks ? taskItems(tasks) : [];
-  const lists = tasks?.lists ?? [];
+  // A new installation has no list yet. The first task creates one named My Tasks.
+  const lists = tasks
+    ? tasks.lists.length
+      ? tasks.lists
+      : [{ id: "@default", title: "My Tasks" }]
+    : [];
   return { lists, items, tasksPending: query.isPending };
 }
 

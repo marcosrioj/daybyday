@@ -7,6 +7,7 @@ using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.GoogleTask;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Extensions;
+using DayByDay.Planning.Business.TaskItem.Service;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -67,7 +68,7 @@ public sealed class GoogleCalendarTests
     {
         using var http = new Transport(_ => throw new InvalidOperationException());
         await using var services = Services(http, token: null);
-        var calendar = services.GetRequiredService<ICalendarService>();
+        var calendar = services.GetRequiredService<CalendarService>();
         var page = await calendar.List(Day, Day.AddDays(1), Zone, default);
         Assert.False(page.Connected);
         Assert.Empty(page.Events);
@@ -111,7 +112,7 @@ public sealed class GoogleCalendarTests
             );
         });
         await using var services = Services(http);
-        var item = await services.GetRequiredService<ICalendarService>().Get(Instance, default);
+        var item = await services.GetRequiredService<CalendarService>().Get(Instance, default);
         Assert.Equal(Instance, item.Id);
         Assert.Equal(Id, item.SeriesId);
         Assert.Equal(new DateTimeOffset(2027, 1, 9, 17, 0, 0, TimeSpan.Zero), item.StartUtc);
@@ -139,7 +140,7 @@ public sealed class GoogleCalendarTests
             )
         );
         await using var services = Services(http);
-        var item = await services.GetRequiredService<ICalendarService>().Get(Id, default);
+        var item = await services.GetRequiredService<CalendarService>().Get(Id, default);
         Assert.True(item.Recurring);
         Assert.True(item.ReadOnly);
     }
@@ -168,7 +169,7 @@ public sealed class GoogleCalendarTests
             )
         );
         await using var services = Services(http);
-        var calendar = services.GetRequiredService<ICalendarService>();
+        var calendar = services.GetRequiredService<CalendarService>();
         var error = await Assert.ThrowsAsync<ApiErrorException>(() => calendar.Get(Id, default));
         Assert.Equal(expectedError, error.Message);
         Assert.Equal(expectedStatus, error.Status);
@@ -179,7 +180,7 @@ public sealed class GoogleCalendarTests
     {
         using var http = new Transport(_ => throw new InvalidOperationException());
         await using var services = Services(http);
-        var calendar = services.GetRequiredService<ICalendarService>();
+        var calendar = services.GetRequiredService<CalendarService>();
         var error = await Assert.ThrowsAsync<ApiErrorException>(() => calendar.Get("../other", default));
         Assert.Equal("invalid_calendar_event", error.Message);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
@@ -269,7 +270,7 @@ public sealed class GoogleCalendarTests
             );
         });
         await using var services = Services(http);
-        var calendar = services.GetRequiredService<ICalendarService>();
+        var calendar = services.GetRequiredService<CalendarService>();
         var page = await calendar.List(Day, Day.AddDays(1), Zone, default);
         Assert.True(page.Connected);
         Assert.Equal(2, http.Calls);
@@ -349,7 +350,7 @@ public sealed class GoogleCalendarTests
                 : Reply(new { id = request.Method == HttpMethod.Post ? Id : Instance });
         });
         await using var services = Services(http);
-        var calendar = services.GetRequiredService<ICalendarService>();
+        var calendar = services.GetRequiredService<CalendarService>();
         var instant = new DateTimeOffset(2026, 3, 8, 9, 0, 0, TimeSpan.FromHours(-7));
         var edit = new CalendarUpdateRequestDto(
             Etag,
@@ -462,7 +463,7 @@ public sealed class GoogleCalendarTests
             return Reply(new { id });
         });
         await using var services = Services(http);
-        var calendar = services.GetRequiredService<ICalendarService>();
+        var calendar = services.GetRequiredService<CalendarService>();
         foreach (var completed in new[] { true, false })
         {
             Assert.Equal(id, await calendar.SetCompletion(id, new(Etag, completed), default));
@@ -517,7 +518,7 @@ public sealed class GoogleCalendarTests
             EndUtc: end,
             Location: "Gate 5"
         );
-        Assert.Equal(Id, await services.GetRequiredService<ICalendarService>().Update(Id, edit, default));
+        Assert.Equal(Id, await services.GetRequiredService<CalendarService>().Update(Id, edit, default));
         Assert.Equal(
             new FieldChange("Location", null, "Gate 5"),
             Assert.Single(Assert.Single(http.Log.Entries).Changes)
@@ -571,7 +572,7 @@ public sealed class GoogleCalendarTests
             ReminderMode = "custom",
             Reminders = [new("email", 40320), new("popup", 0)],
         };
-        Assert.Equal(Id, await services.GetRequiredService<ICalendarService>().Create(draft, default));
+        Assert.Equal(Id, await services.GetRequiredService<CalendarService>().Create(draft, default));
     }
 
     [Theory]
@@ -593,7 +594,7 @@ public sealed class GoogleCalendarTests
             RecurrenceCount = count,
             RecurrenceUntil = count == null ? Day.AddMonths(6) : null,
         };
-        Assert.Equal(Id, await services.GetRequiredService<ICalendarService>().Create(draft, default));
+        Assert.Equal(Id, await services.GetRequiredService<CalendarService>().Create(draft, default));
     }
 
     [Theory]
@@ -637,7 +638,7 @@ public sealed class GoogleCalendarTests
             return Reply(new { id = Instance });
         });
         await using var services = Services(http);
-        var calendar = services.GetRequiredService<ICalendarService>();
+        var calendar = services.GetRequiredService<CalendarService>();
         var edit = new CalendarUpdateRequestDto(
             Etag,
             Instance,
@@ -671,7 +672,7 @@ public sealed class GoogleCalendarTests
     {
         using var http = new Transport(_ => throw new InvalidOperationException());
         await using var services = Services(http);
-        var calendar = services.GetRequiredService<ICalendarService>();
+        var calendar = services.GetRequiredService<CalendarService>();
         var weekly = Draft with { Recurrence = "weekly" };
         CalendarCreateRequestDto[] invalid =
         [
@@ -785,7 +786,7 @@ public sealed class GoogleCalendarTests
     {
         using var http = new Transport(_ => throw new InvalidOperationException());
         await using var services = Services(http);
-        var calendar = services.GetRequiredService<ICalendarService>();
+        var calendar = services.GetRequiredService<CalendarService>();
         await Assert.ThrowsAsync<ApiErrorException>(() => calendar.List(Day, Day.AddDays(63), Zone, default));
         await Assert.ThrowsAsync<ApiErrorException>(() =>
             calendar.List(Day, Day.AddDays(1), "invalid", default)
@@ -857,7 +858,7 @@ public sealed class GoogleCalendarTests
                     : Reply(entry);
             });
             await using var services = Services(http);
-            var calendar = services.GetRequiredService<ICalendarService>();
+            var calendar = services.GetRequiredService<CalendarService>();
             var page = await calendar.List(Day, Day.AddDays(1), Zone, default);
             Assert.True(Assert.Single(page.Events).ReadOnly);
             var edit = new CalendarUpdateRequestDto(Etag, Id, "Updated", "", Zone, Day);
@@ -902,7 +903,7 @@ public sealed class GoogleCalendarTests
             );
         });
         await using var services = Services(http);
-        var calendar = services.GetRequiredService<ICalendarService>();
+        var calendar = services.GetRequiredService<CalendarService>();
         var stale = await Assert.ThrowsAsync<ApiErrorException>(() =>
             calendar.SetCompletion(Instance, new(Etag, true), default)
         );
@@ -932,7 +933,7 @@ public sealed class GoogleCalendarTests
                 : new(HttpStatusCode.PreconditionFailed)
         );
         await using var services = Services(http);
-        var calendar = services.GetRequiredService<ICalendarService>();
+        var calendar = services.GetRequiredService<CalendarService>();
         await Assert.ThrowsAsync<ApiErrorException>(() =>
             calendar.Update(Id, new(Etag, Id, "After", "", Zone, Day), default)
         );
@@ -961,7 +962,7 @@ public sealed class GoogleCalendarTests
             Content = new StringContent("private provider error"),
         });
         await using var services = Services(http);
-        var calendar = services.GetRequiredService<ICalendarService>();
+        var calendar = services.GetRequiredService<CalendarService>();
         var error = await Assert.ThrowsAsync<ApiErrorException>(() => calendar.Create(Draft, default));
         Assert.Equal(expectedStatus, error.Status);
         Assert.Equal(expectedCode, error.Message);

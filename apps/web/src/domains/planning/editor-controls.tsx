@@ -132,15 +132,15 @@ export function DeleteConfirmation({
         </div>
         <p role="alert">
           {recurring
-            ? "Delete only this occurrence from Google Calendar?"
+            ? "Delete only this occurrence?"
             : event
-              ? "Delete this event from Google Calendar?"
+              ? "Delete this event?"
               : hasChildren === false
-                ? "Delete this task from Google Tasks?"
-                : "Delete this task and any subtasks from Google Tasks?"}
+                ? "Delete this task?"
+                : "Delete this task and any subtasks?"}
         </p>
         {recurring && <p>All other dates in this series will stay on your calendar.</p>}
-        {event && Number(item.attendeeCount) > 0 && <p>Google may notify guests.</p>}
+        {event && Number(item.attendeeCount) > 0 && <p>DayByDay does not email guests.</p>}
         {error ? (
           <p role="alert">{error}</p>
         ) : (

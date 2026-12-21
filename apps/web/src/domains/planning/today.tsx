@@ -26,8 +26,6 @@ export function TodayActions({
   lists,
 }: Pick<PlanningProps, "open" | "today" | "lists">) {
   const calendar = useCalendar(today, 30);
-  const { session } = useSession();
-  if (!session.connected) return null;
   return (
     <>
       <button
@@ -51,7 +49,6 @@ export function TodayActions({
 
 export function Today(props: TodayProps) {
   const { items, today, open, go } = props;
-  const { session } = useSession();
   const calendar = useCalendar(today, 30);
   const { zone } = useLocale();
   const week = daysWithEvents(calendar.data?.events ?? [], today, 7, zone);
@@ -63,33 +60,29 @@ export function Today(props: TodayProps) {
   const firstUse = !props.checkingSchedules && items.length === 0 && !!props.lists.length;
   return (
     <div className="stack dashboard">
-      {(!session.connected || firstUse) && <SetupFocus connect={props.connect} />}
-      {session.connected && (
-        <Overview {...props} calendar={calendar} periods={periods} pulse={pulse} />
-      )}
+      {firstUse && <SetupFocus />}
+      <Overview {...props} calendar={calendar} periods={periods} pulse={pulse} />
       {props.quickAccess}
-      {session.connected && (
-        <WeekBoard
-          days={week}
-          items={items}
-          today={today}
-          go={go}
-          open={open}
-          lists={props.lists}
-          calendarReady={!!calendar.data?.connected && !calendar.isError}
-        />
-      )}
+      <WeekBoard
+        days={week}
+        items={items}
+        today={today}
+        go={go}
+        open={open}
+        lists={props.lists}
+        calendarReady={!!calendar.data?.connected && !calendar.isError}
+      />
       <QuestionBoard pulse={pulse} today={today} open={props.questions} />
     </div>
   );
 }
 
-function SetupFocus({ connect }: Pick<PlanningProps, "connect">) {
+function SetupFocus() {
   const { session } = useSession();
   const steps = [
-    { label: "Configure Google", done: session.configured },
-    { label: "Connect your account", done: session.connected },
     { label: "Add a task", done: false },
+    { label: "Add an event", done: false },
+    { label: "Bring in Google data (optional)", done: session.connected },
   ];
   const completed = steps.filter((step) => step.done).length;
   return (
@@ -99,11 +92,10 @@ function SetupFocus({ connect }: Pick<PlanningProps, "connect">) {
           <Sparkles aria-hidden />
           Getting started
         </div>
-        <h2>{session.connected ? "Plan your first day" : "Plan your day with Google"}</h2>
+        <h2>Plan your first day</h2>
         <p>
-          {session.connected
-            ? "Add a task for today. Open it to adjust the date or block time on your calendar."
-            : "Connect Google Tasks and Calendar to see your lists and events here. Questions and activity are available now."}
+          Add a task for today. Open it to adjust the date or block time on your calendar. To bring
+          in existing tasks and events, connect Google and import them from Settings.
         </p>
         <ol className="setup-steps">
           {steps.map(({ label, done }) => (
@@ -118,13 +110,8 @@ function SetupFocus({ connect }: Pick<PlanningProps, "connect">) {
         <span className="metric-label">Setup progress</span>
         <div className="between">
           <strong>{Math.round((completed / steps.length) * 100)}%</strong>
-          <button
-            className="primary"
-            onClick={
-              session.connected ? () => document.getElementById("capture")?.focus() : connect
-            }
-          >
-            {session.connected ? "Add first task" : "Open Google settings"} <ArrowRight />
+          <button className="primary" onClick={() => document.getElementById("capture")?.focus()}>
+            Add first task <ArrowRight />
           </button>
         </div>
         <progress

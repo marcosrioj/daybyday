@@ -1,7 +1,11 @@
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Google;
+using DayByDay.Planning.Business.TaskItem.Persistence;
 using DayByDay.Planning.Business.TaskItem.Service;
+using DayByDay.Planning.Common.Persistence.Extensions;
+using DayByDay.Security.Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace DayByDay.Planning.Business.TaskItem.Extensions;
 
@@ -9,8 +13,30 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddTaskItemBusiness(this IServiceCollection services)
     {
-        services.AddScoped<ICalendarService, CalendarService>();
-        services.AddScoped<IGoogleTasksService, GoogleTasksService>();
+        // Planning reads and writes the local database. The Google services stay registered under their own
+        // types for the import and the synchronization, never as the contract that web and MCP use.
+        services.AddPlanningPersistence();
+        services.TryAddSingleton<ICurrentUser, OwnerUser>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddHttpContextAccessor();
+        services.AddScoped<OperationContext>();
+        services.AddScoped<TaskStore>();
+        services.AddScoped<TasksService>();
+        services.AddScoped<IGoogleTasksService>(provider => provider.GetRequiredService<TasksService>());
+        services.AddScoped<ITaskPatchService>(provider => provider.GetRequiredService<TasksService>());
+        services.AddScoped<EventStore>();
+        services.AddScoped<EventsService>();
+        services.AddScoped<ICalendarService>(provider => provider.GetRequiredService<EventsService>());
+        services.AddScoped<IEventPatchService>(provider => provider.GetRequiredService<EventsService>());
+        services.AddScoped<CalendarService>();
+        services.AddScoped<HistoryStore>();
+        services.AddScoped<AttachmentStore>();
+        services.AddScoped<ITaskChecklistService, TaskChecklistService>();
+        services.AddScoped<IRecordHistoryService, RecordHistoryService>();
+        services.AddScoped<IAttachmentService, AttachmentService>();
+        services.AddScoped<ImportStore>();
+        services.AddScoped<IPlanningSyncService, PlanningSyncService>();
+        services.AddScoped<GoogleTasksService>();
         AddGoogleClient<GoogleCalendar>(services);
         AddGoogleClient<GoogleTasks>(services);
         AddGoogleClient<GoogleTaskOccurrences>(services);

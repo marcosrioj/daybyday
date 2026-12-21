@@ -30,12 +30,22 @@ internal static class McpTarget
             "task_update" => $"list={Field("listId", "task")} task={Field("id")}",
             "task_completion" => $"list={Field("listId", "completion")} task={Field("id")}",
             "task_delete" => $"list={Field("listId")} task={Field("id")}",
-            "tasks_batch_create" or "tasks_batch_update" => "Google tasks batch",
+            "tasks_batch_create" or "tasks_batch_update" => "tasks batch",
             "questions_batch_create" or "questions_batch_update" => "questions batch",
             "today_context" => $"zone={Field("zone")}",
             "search_all" => "overview search",
             "changes_since" => "overview changes",
             "task_get" => $"task={Field("id")}",
+            "task_items_list"
+            or "task_item_create"
+            or "task_item_update"
+            or "task_item_delete"
+            or "task_items_batch_upsert" => $"task={Field("taskId")}",
+            "record_history" => Field("kind") == "" ? "history" : $"{Field("kind")}={Field("recordId")}",
+            "undo_last" => Field("kind") == "" ? "undo" : $"{Field("kind")}={Field("recordId")}",
+            "attachments_list" or "attachment_add" => $"{Field("kind")}={Field("ownerId")}",
+            "attachment_get" or "attachment_delete" => $"attachment={Field("id")}",
+            "sync_status" => "sync",
             "task_occurrences" => $"from={Field("from")} to={Field("to")}",
             "tasks_list" when Field("listId") != "" => $"list={Field("listId")}",
             "tasks_list" => "Google task lists",

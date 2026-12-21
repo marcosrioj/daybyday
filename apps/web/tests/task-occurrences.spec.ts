@@ -121,7 +121,7 @@ test("schedules distinguish dates, never write a preview ID and only toggle the 
   await page.goBack();
   await expect(dialog).toHaveCount(0);
   await page.getByRole("link", { name: "Edit task · Check workshop supplies" }).first().click();
-  const form = page.getByRole("form", { name: "Google task" });
+  const form = page.getByRole("form", { name: "Task" });
   await expect(form).toContainText("Every week on Thursday");
   await expect(form).toContainText("only this occurrence");
   expect(writes).toHaveLength(2);
@@ -165,7 +165,7 @@ test("the day action sends one checked request and never falls back to plain com
   const title = page.getByText("Read the last chapter", { exact: true });
   await expect(title).toHaveCount(2);
   await page.getByRole("link", { name: "Edit task · Read the last chapter" }).click();
-  const editor = page.getByRole("form", { name: "Google task" });
+  const editor = page.getByRole("form", { name: "Task" });
   const action = editor.getByRole("button", { name: dayAction });
   await expect(action).toBeEnabled();
   await editor.getByLabel("Description", { exact: true }).fill("New notes");

@@ -108,7 +108,7 @@ export function RepeatOptions({ form }: { form: EventForm }) {
       </div>
       <ContextHint>
         {repeat === "weekly" && "The start day is always included. "}
-        Edit or delete one occurrence here. Manage the entire series in Google Calendar.
+        Edit or delete one occurrence here.
       </ContextHint>
     </fieldset>
   );
@@ -228,11 +228,7 @@ export function EventDetails({ form, item }: { form: EventForm; item: CalendarEv
             </select>
           </Field>
         </div>
-        {item.recurring && (
-          <ContextHint>
-            Visibility applies to the whole series. Change it in Google Calendar.
-          </ContextHint>
-        )}
+        {item.recurring && <ContextHint>Visibility applies to the whole series.</ContextHint>}
       </FormSection>
       <FormSection title="Notifications">
         <Reminders form={form} readOnly={item.readOnly} />

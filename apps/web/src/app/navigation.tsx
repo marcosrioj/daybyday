@@ -26,7 +26,7 @@ export const screens = {
     title: "Calendar",
     icon: CalendarDays,
     group: "Modules",
-    detail: "Plan Google Calendar events and Google Tasks by day, week or list.",
+    detail: "Plan events and tasks by day, week or list.",
   },
   questions: {
     title: "Questions",

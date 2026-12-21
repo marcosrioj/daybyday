@@ -19,6 +19,7 @@ public sealed class KnowledgeDbContext(DbContextOptions<KnowledgeDbContext> opti
 
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<QuestionTag> QuestionTags => Set<QuestionTag>();
+    public DbSet<QuestionVersionEntry> QuestionVersions => Set<QuestionVersionEntry>();
 
     // PostgreSQL's built-in translate(), used to match text without accents. It needs no extension.
     public static string Translate(string text, string from, string to) =>

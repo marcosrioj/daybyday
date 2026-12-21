@@ -10,7 +10,7 @@ type Props = PropsWithChildren<{ item: Entry; close: () => void; busy: boolean; 
 export function EditorFrame({ item, close, busy, dirty, children }: Props) {
   if (!item.etag) {
     return (
-      <Dialog title={item.kind === "task" ? "Google task" : "Google Calendar event"} close={close}>
+      <Dialog title={item.kind === "task" ? "Task" : "Event"} close={close}>
         {children}
       </Dialog>
     );

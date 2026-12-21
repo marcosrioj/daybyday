@@ -23,7 +23,7 @@ test("completing and reopening today's event leaves later occurrences open", asy
       writes.push(request);
   });
   await page.goto("/#/calendar/day/2026-12-17");
-  const editor = page.getByRole("form", { name: "Google Calendar event" });
+  const editor = page.getByRole("form", { name: "Event" });
   const reviews = page.getByRole("link", { name: /^Weekly studio review/ });
   const edits = page.getByRole("link", { name: "Edit event · Weekly studio review" });
   const complete = editor.getByRole("button", { name: "Mark this occurrence done" });
@@ -93,7 +93,7 @@ test("new and locked events have no completion action and stale changes stay unc
   await expect(dialog.getByRole("button", { name: action })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Edit event · Waterfront walk" }).click();
-  const editor = page.getByRole("form", { name: "Google Calendar event" });
+  const editor = page.getByRole("form", { name: "Event" });
   await editor.getByRole("button", { name: "Mark event done" }).click();
   await expect(editor.getByRole("alert")).toContainText("Concurrent change");
   await expect(editor.getByRole("button", { name: "Mark event done" })).toBeEnabled();

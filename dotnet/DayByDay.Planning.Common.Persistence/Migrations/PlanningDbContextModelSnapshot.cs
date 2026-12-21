@@ -16,7 +16,7 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218035609_IndexOutbox";
+    public override string LastMigrationId => "20261221154310_InitialPlanning";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -70,36 +70,74 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                 b.HasData(
                     new
                     {
-                        Version = 1
+                        Version = 2
                     });
             });
 
-        modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.Change", b =>
+        modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.AttachmentEntry", b =>
             {
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid")
                     .HasColumnName("id");
 
-                b.Property<DateTimeOffset?>("CreatedUtc")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("created_utc")
-                    .HasDefaultValueSql("now()");
+                b.Property<byte[]>("Content")
+                    .IsRequired()
+                    .HasColumnType("bytea")
+                    .HasColumnName("content");
 
-                b.Property<Guid?>("ItemId")
+                b.Property<string>("ContentType")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("content_type");
+
+                b.Property<DateTimeOffset>("CreatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_utc");
+
+                b.Property<string>("FileName")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("file_name");
+
+                b.Property<Guid>("OwnerId")
                     .HasColumnType("uuid")
-                    .HasColumnName("item_id");
+                    .HasColumnName("owner_id");
+
+                b.Property<string>("OwnerKind")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)")
+                    .HasColumnName("owner_kind");
+
+                b.Property<string>("Sha256")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("sha256");
+
+                b.Property<long>("SizeBytes")
+                    .HasColumnType("bigint")
+                    .HasColumnName("size_bytes");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
 
                 b.HasKey("Id")
-                    .HasName("outbox_pkey");
+                    .HasName("attachments_pkey");
 
-                b.HasIndex("ItemId")
-                    .HasDatabaseName("outbox_item_id");
+                b.HasIndex("UserId", "OwnerKind", "OwnerId")
+                    .HasDatabaseName("attachments_owner");
 
-                b.ToTable("outbox", "planning");
+                b.ToTable("attachments", "planning", t =>
+                    {
+                        t.HasCheckConstraint("attachments_kind", "owner_kind IN ('task', 'event', 'question')");
+                    });
             });
 
-        modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.Item", b =>
+        modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.CalendarEntry", b =>
             {
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid")
@@ -109,10 +147,551 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_utc");
 
-                b.Property<byte[]>("Payload")
+                b.Property<DateTimeOffset?>("DeletedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("deleted_utc");
+
+                b.Property<string>("GoogleEtag")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("google_etag");
+
+                b.Property<string>("GoogleId")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("google_id");
+
+                b.Property<DateTimeOffset?>("LastSyncedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_synced_utc");
+
+                b.Property<bool>("Primary")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_primary");
+
+                b.Property<string>("SyncState")
                     .IsRequired()
-                    .HasColumnType("bytea")
-                    .HasColumnName("payload");
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("sync_state");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(1024)
+                    .HasColumnType("character varying(1024)")
+                    .HasColumnName("title");
+
+                b.Property<DateTimeOffset>("UpdatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_utc");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<int>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("integer")
+                    .HasColumnName("version");
+
+                b.Property<string>("Zone")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("zone");
+
+                b.HasKey("Id")
+                    .HasName("calendars_pkey");
+
+                b.HasIndex("UserId")
+                    .IsUnique()
+                    .HasDatabaseName("calendars_primary")
+                    .HasFilter("is_primary AND deleted_utc IS NULL");
+
+                b.HasIndex("UserId", "GoogleId")
+                    .IsUnique()
+                    .HasDatabaseName("calendars_google")
+                    .HasFilter("google_id IS NOT NULL");
+
+                b.ToTable("calendars", "planning", t =>
+                    {
+                        t.HasCheckConstraint("calendars_sync_state", "sync_state IN ('synced', 'pending_push', 'pending_pull', 'conflict', 'local_only')");
+                    });
+            });
+
+        modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.EventEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("AttendeesJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("attendees_json");
+
+                b.Property<Guid>("CalendarId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("calendar_id");
+
+                b.Property<bool>("Cancelled")
+                    .HasColumnType("boolean")
+                    .HasColumnName("cancelled");
+
+                b.Property<string>("ColorId")
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)")
+                    .HasColumnName("color_id");
+
+                b.Property<bool>("Completed")
+                    .HasColumnType("boolean")
+                    .HasColumnName("completed");
+
+                b.Property<DateTimeOffset>("CreatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_utc");
+
+                b.Property<DateTimeOffset?>("DeletedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("deleted_utc");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(200000)
+                    .HasColumnType("character varying(200000)")
+                    .HasColumnName("description");
+
+                b.Property<DateOnly?>("EndDate")
+                    .HasColumnType("date")
+                    .HasColumnName("end_date");
+
+                b.Property<DateTimeOffset?>("EndUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("end_utc");
+
+                b.Property<string>("GoogleEtag")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("google_etag");
+
+                b.Property<string>("GoogleId")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("google_id");
+
+                b.Property<DateTimeOffset?>("LastSyncedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_synced_utc");
+
+                b.Property<string>("Location")
+                    .IsRequired()
+                    .HasMaxLength(1024)
+                    .HasColumnType("character varying(1024)")
+                    .HasColumnName("location");
+
+                b.Property<string>("MeetingLink")
+                    .HasMaxLength(2048)
+                    .HasColumnType("character varying(2048)")
+                    .HasColumnName("meeting_link");
+
+                b.Property<DateOnly?>("OriginalStartDate")
+                    .HasColumnType("date")
+                    .HasColumnName("original_start_date");
+
+                b.Property<DateTimeOffset?>("OriginalStartUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("original_start_utc");
+
+                b.Property<bool>("ReadOnly")
+                    .HasColumnType("boolean")
+                    .HasColumnName("read_only");
+
+                b.Property<string>("RecurrenceRule")
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)")
+                    .HasColumnName("recurrence_rule");
+
+                b.Property<string>("ReminderMode")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)")
+                    .HasColumnName("reminder_mode");
+
+                b.Property<string>("RemindersJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("reminders_json");
+
+                b.Property<Guid?>("SeriesId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("series_id");
+
+                b.Property<string>("Source")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)")
+                    .HasColumnName("source");
+
+                b.Property<DateOnly?>("StartDate")
+                    .HasColumnType("date")
+                    .HasColumnName("start_date");
+
+                b.Property<DateTimeOffset?>("StartUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("start_utc");
+
+                b.Property<string>("SyncState")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("sync_state");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(1024)
+                    .HasColumnType("character varying(1024)")
+                    .HasColumnName("title");
+
+                b.Property<string>("Transparency")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("transparency");
+
+                b.Property<DateTimeOffset>("UpdatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_utc");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<int>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("integer")
+                    .HasColumnName("version");
+
+                b.Property<string>("Visibility")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("visibility");
+
+                b.Property<string>("WebLink")
+                    .HasMaxLength(2048)
+                    .HasColumnType("character varying(2048)")
+                    .HasColumnName("web_link");
+
+                b.Property<string>("Zone")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("zone");
+
+                b.HasKey("Id")
+                    .HasName("events_pkey");
+
+                b.HasIndex("CalendarId");
+
+                b.HasIndex("SeriesId")
+                    .HasDatabaseName("events_series");
+
+                b.HasIndex("UserId", "GoogleId")
+                    .IsUnique()
+                    .HasDatabaseName("events_google")
+                    .HasFilter("google_id IS NOT NULL");
+
+                b.HasIndex("UserId", "StartDate")
+                    .HasDatabaseName("events_start_date");
+
+                b.HasIndex("UserId", "StartUtc")
+                    .HasDatabaseName("events_start");
+
+                b.HasIndex("UserId", "UpdatedUtc", "Id")
+                    .HasDatabaseName("events_updated");
+
+                b.ToTable("events", "planning", t =>
+                    {
+                        t.HasCheckConstraint("events_schedule", "(start_utc IS NOT NULL AND end_utc IS NOT NULL AND start_date IS NULL AND end_date IS NULL) OR (start_utc IS NULL AND end_utc IS NULL AND start_date IS NOT NULL AND end_date IS NOT NULL)");
+
+                        t.HasCheckConstraint("events_sync_state", "sync_state IN ('synced', 'pending_push', 'pending_pull', 'conflict', 'local_only')");
+                    });
+            });
+
+        modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.RecordVersionEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("AfterJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("after_json");
+
+                b.Property<string>("BeforeJson")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("before_json");
+
+                b.Property<DateTimeOffset>("CreatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_utc");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)")
+                    .HasColumnName("kind");
+
+                b.Property<string>("Operation")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("operation");
+
+                b.Property<Guid>("OperationId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("operation_id");
+
+                b.Property<Guid>("RecordId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("record_id");
+
+                b.Property<int>("RecordVersion")
+                    .HasColumnType("integer")
+                    .HasColumnName("record_version");
+
+                b.Property<string>("Source")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)")
+                    .HasColumnName("source");
+
+                b.Property<DateTimeOffset?>("UndoneUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("undone_utc");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("record_versions_pkey");
+
+                b.HasIndex("OperationId")
+                    .HasDatabaseName("record_versions_operation");
+
+                b.HasIndex("UserId", "CreatedUtc", "Id")
+                    .HasDatabaseName("record_versions_time");
+
+                b.HasIndex("UserId", "Kind", "RecordId", "RecordVersion")
+                    .IsUnique()
+                    .HasDatabaseName("record_versions_record");
+
+                b.ToTable("record_versions", "planning", t =>
+                    {
+                        t.HasCheckConstraint("record_versions_kind", "kind IN ('task', 'event', 'question')");
+                    });
+            });
+
+        modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.TaskEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<bool>("Completed")
+                    .HasColumnType("boolean")
+                    .HasColumnName("completed");
+
+                b.Property<DateTimeOffset?>("CompletedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("completed_utc");
+
+                b.Property<DateTimeOffset>("CreatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_utc");
+
+                b.Property<DateOnly?>("Deadline")
+                    .HasColumnType("date")
+                    .HasColumnName("deadline");
+
+                b.Property<DateTimeOffset?>("DeletedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("deleted_utc");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(200000)
+                    .HasColumnType("character varying(200000)")
+                    .HasColumnName("description");
+
+                b.Property<DateOnly?>("DueDate")
+                    .HasColumnType("date")
+                    .HasColumnName("due_date");
+
+                b.Property<int?>("EstimateMinutes")
+                    .HasColumnType("integer")
+                    .HasColumnName("estimate_minutes");
+
+                b.Property<string>("GoogleEtag")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("google_etag");
+
+                b.Property<string>("GoogleId")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("google_id");
+
+                b.Property<DateTimeOffset?>("LastSyncedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_synced_utc");
+
+                b.Property<string>("LinksJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("links_json");
+
+                b.Property<Guid>("ListId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("list_id");
+
+                b.Property<Guid?>("ParentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("parent_id");
+
+                b.Property<long>("Position")
+                    .HasColumnType("bigint")
+                    .HasColumnName("position");
+
+                b.Property<short>("Priority")
+                    .HasColumnType("smallint")
+                    .HasColumnName("priority");
+
+                b.Property<bool>("ReadOnly")
+                    .HasColumnType("boolean")
+                    .HasColumnName("read_only");
+
+                b.Property<string>("RecurrenceRule")
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)")
+                    .HasColumnName("recurrence_rule");
+
+                b.Property<string>("RemindersJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("reminders_json");
+
+                b.Property<string>("Source")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)")
+                    .HasColumnName("source");
+
+                b.Property<string>("SyncState")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("sync_state");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(1024)
+                    .HasColumnType("character varying(1024)")
+                    .HasColumnName("title");
+
+                b.Property<DateTimeOffset>("UpdatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_utc");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<int>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("integer")
+                    .HasColumnName("version");
+
+                b.Property<string>("WebLink")
+                    .HasMaxLength(2048)
+                    .HasColumnType("character varying(2048)")
+                    .HasColumnName("web_link");
+
+                b.HasKey("Id")
+                    .HasName("tasks_pkey");
+
+                b.HasIndex("ListId");
+
+                b.HasIndex("ParentId")
+                    .HasDatabaseName("tasks_parent");
+
+                b.HasIndex("UserId", "DueDate")
+                    .HasDatabaseName("tasks_due");
+
+                b.HasIndex("UserId", "GoogleId")
+                    .IsUnique()
+                    .HasDatabaseName("tasks_google")
+                    .HasFilter("google_id IS NOT NULL");
+
+                b.HasIndex("UserId", "ListId", "Position")
+                    .HasDatabaseName("tasks_order");
+
+                b.HasIndex("UserId", "UpdatedUtc", "Id")
+                    .HasDatabaseName("tasks_updated");
+
+                b.ToTable("tasks", "planning", t =>
+                    {
+                        t.HasCheckConstraint("tasks_priority", "priority BETWEEN 0 AND 3");
+
+                        t.HasCheckConstraint("tasks_sync_state", "sync_state IN ('synced', 'pending_push', 'pending_pull', 'conflict', 'local_only')");
+                    });
+            });
+
+        modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.TaskItemEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<bool>("Checked")
+                    .HasColumnType("boolean")
+                    .HasColumnName("checked");
+
+                b.Property<DateTimeOffset?>("CheckedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("checked_utc");
+
+                b.Property<DateTimeOffset>("CreatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_utc");
+
+                b.Property<string>("NaturalKey")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("natural_key");
+
+                b.Property<int>("Position")
+                    .HasColumnType("integer")
+                    .HasColumnName("position");
+
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("task_id");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("text");
+
+                b.Property<DateTimeOffset>("UpdatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_utc");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
 
                 b.Property<int>("Version")
                     .IsConcurrencyToken()
@@ -120,56 +699,133 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("version");
 
                 b.HasKey("Id")
-                    .HasName("items_pkey");
+                    .HasName("task_items_pkey");
 
-                b.HasIndex("CreatedUtc", "Id")
-                    .IsDescending(true, false)
-                    .HasDatabaseName("item_page");
+                b.HasIndex("TaskId", "NaturalKey")
+                    .IsUnique()
+                    .HasDatabaseName("task_items_key")
+                    .HasFilter("natural_key IS NOT NULL");
 
-                b.ToTable("items", "planning", t =>
-                    {
-                        t.HasCheckConstraint("items_version_check", "version > 0");
-                    });
+                b.HasIndex("TaskId", "Position")
+                    .HasDatabaseName("task_items_order");
+
+                b.ToTable("task_items", "planning");
             });
 
-        modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.Revision", b =>
+        modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.TaskListEntry", b =>
             {
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid")
                     .HasColumnName("id");
 
+                b.Property<DateTimeOffset>("CreatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_utc");
+
+                b.Property<DateTimeOffset?>("DeletedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("deleted_utc");
+
+                b.Property<string>("GoogleEtag")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("google_etag");
+
+                b.Property<string>("GoogleId")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("google_id");
+
+                b.Property<DateTimeOffset?>("LastSyncedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_synced_utc");
+
+                b.Property<int>("Position")
+                    .HasColumnType("integer")
+                    .HasColumnName("position");
+
+                b.Property<string>("SyncState")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("sync_state");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(1024)
+                    .HasColumnType("character varying(1024)")
+                    .HasColumnName("title");
+
+                b.Property<DateTimeOffset>("UpdatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_utc");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
                 b.Property<int>("Version")
+                    .IsConcurrencyToken()
                     .HasColumnType("integer")
                     .HasColumnName("version");
 
-                b.Property<byte[]>("Payload")
-                    .IsRequired()
-                    .HasColumnType("bytea")
-                    .HasColumnName("payload");
+                b.HasKey("Id")
+                    .HasName("task_lists_pkey");
 
-                b.HasKey("Id", "Version")
-                    .HasName("history_pkey");
+                b.HasIndex("UserId", "GoogleId")
+                    .IsUnique()
+                    .HasDatabaseName("task_lists_google")
+                    .HasFilter("google_id IS NOT NULL");
 
-                b.ToTable("history", "planning");
+                b.HasIndex("UserId", "Position")
+                    .HasDatabaseName("task_lists_order");
+
+                b.ToTable("task_lists", "planning", t =>
+                    {
+                        t.HasCheckConstraint("task_lists_sync_state", "sync_state IN ('synced', 'pending_push', 'pending_pull', 'conflict', 'local_only')");
+                    });
             });
 
-        modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.Change", b =>
+        modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.EventEntry", b =>
             {
-                b.HasOne("DayByDay.Planning.Common.Persistence.Entities.Item", null)
+                b.HasOne("DayByDay.Planning.Common.Persistence.Entities.CalendarEntry", null)
                     .WithMany()
-                    .HasForeignKey("ItemId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .HasConstraintName("outbox_item_id_fkey");
+                    .HasForeignKey("CalendarId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("events_calendar_fkey");
+
+                b.HasOne("DayByDay.Planning.Common.Persistence.Entities.EventEntry", null)
+                    .WithMany()
+                    .HasForeignKey("SeriesId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("events_series_fkey");
             });
 
-        modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.Revision", b =>
+        modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.TaskEntry", b =>
             {
-                b.HasOne("DayByDay.Planning.Common.Persistence.Entities.Item", null)
+                b.HasOne("DayByDay.Planning.Common.Persistence.Entities.TaskListEntry", null)
                     .WithMany()
-                    .HasForeignKey("Id")
+                    .HasForeignKey("ListId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("tasks_list_fkey");
+
+                b.HasOne("DayByDay.Planning.Common.Persistence.Entities.TaskEntry", null)
+                    .WithMany()
+                    .HasForeignKey("ParentId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("tasks_parent_fkey");
+            });
+
+        modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.TaskItemEntry", b =>
+            {
+                b.HasOne("DayByDay.Planning.Common.Persistence.Entities.TaskEntry", null)
+                    .WithMany()
+                    .HasForeignKey("TaskId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
-                    .HasConstraintName("history_id_fkey");
+                    .HasConstraintName("task_items_task_fkey");
             });
 #pragma warning restore 612, 618
     }

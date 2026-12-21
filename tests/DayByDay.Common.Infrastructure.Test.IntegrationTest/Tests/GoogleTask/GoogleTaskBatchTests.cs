@@ -5,6 +5,7 @@ using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Extensions;
+using DayByDay.Planning.Business.TaskItem.Service;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -98,7 +99,7 @@ public sealed class GoogleTaskBatchTests
             ))
             .ToArray();
 
-        var results = await services.GetRequiredService<IGoogleTasksService>().UpdateBatch(items, default);
+        var results = await services.GetRequiredService<GoogleTasksService>().UpdateBatch(items, default);
 
         Assert.Equal(100, results.Length);
         Assert.Equal(Enumerable.Range(0, 100), results.Select(result => result.Index));
@@ -122,7 +123,7 @@ public sealed class GoogleTaskBatchTests
         http.Etags["t1"] = "v1";
         await using var services = Services(http);
         var results = await services
-            .GetRequiredService<IGoogleTasksService>()
+            .GetRequiredService<GoogleTasksService>()
             .UpdateBatch(
                 [
                     new("missing", Edit("v1")),
@@ -146,7 +147,7 @@ public sealed class GoogleTaskBatchTests
     public async Task ABatchNeedsBetweenOneAndOneHundredItems(int count)
     {
         await using var services = Services(new Google());
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
         var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
             tasks.UpdateBatch(
                 Enumerable.Repeat(new GoogleTaskBatchUpdateItemDto("t", Edit("v")), count).ToArray(),
@@ -172,7 +173,7 @@ public sealed class GoogleTaskBatchTests
         var http = new Google();
         await using var services = Services(http);
         var results = await services
-            .GetRequiredService<IGoogleTasksService>()
+            .GetRequiredService<GoogleTasksService>()
             .CreateBatch(
                 [
                     new(new("list", "A", "", null, false)),
@@ -197,7 +198,7 @@ public sealed class GoogleTaskBatchTests
         await cancelled.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             services
-                .GetRequiredService<IGoogleTasksService>()
+                .GetRequiredService<GoogleTasksService>()
                 .UpdateBatch([new("t1", Edit("v1"))], cancelled.Token)
         );
     }
@@ -208,7 +209,7 @@ public sealed class GoogleTaskBatchTests
         var http = new Google();
         http.Etags["t1"] = "v1";
         await using var services = Services(http);
-        var tasks = services.GetRequiredService<IGoogleTasksService>();
+        var tasks = services.GetRequiredService<GoogleTasksService>();
 
         var create = await Assert.ThrowsAsync<ApiErrorException>(() =>
             tasks.Create(new("list", "A", new string('x', 8193), null, false), default)

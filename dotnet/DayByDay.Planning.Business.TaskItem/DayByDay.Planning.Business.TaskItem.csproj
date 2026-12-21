@@ -3,8 +3,12 @@
     <ProjectReference Include="../DayByDay.Common.Infrastructure.Telemetry/DayByDay.Common.Infrastructure.Telemetry.csproj" />
     <ProjectReference Include="../DayByDay.Security.Common.Domain/DayByDay.Security.Common.Domain.csproj" />
     <ProjectReference Include="../DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />
+    <ProjectReference Include="../DayByDay.Planning.Common.Persistence/DayByDay.Planning.Common.Persistence.csproj" />
     <PackageReference Include="MediatR" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../DayByDay.Common.Infrastructure.ApiErrorHandling/DayByDay.Common.Infrastructure.ApiErrorHandling.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="DayByDay.Common.Infrastructure.Test.IntegrationTest" />
   </ItemGroup>
 </Project>

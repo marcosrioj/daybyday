@@ -10,6 +10,7 @@ namespace DayByDay.Knowledge.Business.Question.Commands.UpdateQuestion;
 internal sealed class UpdateQuestionCommandHandler(
     KnowledgeDbContext db,
     TimeProvider clock,
+    QuestionOperation operation,
     IChangeLog? log = null
 ) : IRequestHandler<UpdateQuestionCommand, bool>
 {
@@ -24,11 +25,23 @@ internal sealed class UpdateQuestionCommandHandler(
         await using var transaction = await QuestionWrites.Begin(db, ct);
         var entry = await QuestionWrites.Load(db, command.Id, request.Version, ct);
         var before = QuestionFields.Capture(entry);
+        var snapshot = QuestionSnapshot.Of(entry);
         entry.Question = question;
         entry.Answer = answer;
         entry.Source = source;
         entry.Version++;
         entry.UpdatedUtc = clock.GetUtcNow();
+        QuestionHistory.Record(
+            db,
+            entry.Id,
+            entry.Version,
+            "update",
+            operation.Next(),
+            source,
+            snapshot,
+            new(question, answer, tags, entry.CreatedUtc, source),
+            entry.UpdatedUtc
+        );
         if (!before.Tags.SequenceEqual(tags))
         {
             // Release old positions before reordering. Both saves are in the same transaction.

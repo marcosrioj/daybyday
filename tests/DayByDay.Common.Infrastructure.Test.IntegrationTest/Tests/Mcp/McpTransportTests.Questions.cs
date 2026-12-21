@@ -241,7 +241,7 @@ public sealed partial class McpTransportTests
         Assert.DoesNotContain("private", log, StringComparison.OrdinalIgnoreCase);
     }
 
-    private sealed class Questions : IQuestionService
+    private sealed class Questions : IQuestionService, IQuestionPatchService
     {
         public Guid Id { get; } = Guid.NewGuid();
         public List<string> Calls { get; } = [];
@@ -323,6 +323,14 @@ public sealed partial class McpTransportTests
             );
             return Task.FromResult(Id);
         }
+
+        public Task<bool> Patch(Guid id, QuestionPatchDto patch, string source, CancellationToken ct) =>
+            Update(
+                id,
+                new(patch.Question ?? "", patch.Answer, patch.Tags ?? [], patch.Version ?? 0),
+                source,
+                ct
+            );
 
         public Task<bool> Update(
             Guid id,

@@ -69,7 +69,7 @@ test("Today links to this week, dates and single-series navigation", async ({ pa
   await edit.click();
   await expect(page).toHaveURL(/#\/calendar\/list\/2026-12-14\/series\/studio\/view\/brief\/edit$/);
   await page.reload();
-  const editor = page.getByRole("form", { name: "Google Calendar event" });
+  const editor = page.getByRole("form", { name: "Event" });
   await expect(editor.getByLabel("Title")).toHaveValue("Weekly studio review");
   await page.goBack();
   await expect(editor).toHaveCount(0);

@@ -41,21 +41,18 @@ export function useTasks(enabled = true) {
   });
 }
 
-export function TaskContent({ children, connect }: { children: ReactNode; connect: () => void }) {
+export function TaskContent({ children }: { children: ReactNode; connect?: () => void }) {
   const query = useTasks();
-  if (query.isPending) return <Skeleton label="Loading Google Tasks…" />;
+  if (query.isPending) return <Skeleton label="Loading tasks…" />;
   if (query.isError || !query.data.connected) {
     return (
       <div className="stack">
         {query.isError ? (
           <p role="alert">{message(query.error)}</p>
         ) : (
-          <p>Connect Google in Settings to view and edit your tasks.</p>
+          <p>Tasks are unavailable. Refresh to try again.</p>
         )}
         <div className="actions">
-          <button className="primary" onClick={connect}>
-            Open Google settings
-          </button>
           <button disabled={query.isFetching} onClick={() => void query.refetch()}>
             Refresh
           </button>
@@ -63,6 +60,5 @@ export function TaskContent({ children, connect }: { children: ReactNode; connec
       </div>
     );
   }
-  if (!query.data.lists.length) return <p>Create a list in Google Tasks, then refresh.</p>;
   return children;
 }

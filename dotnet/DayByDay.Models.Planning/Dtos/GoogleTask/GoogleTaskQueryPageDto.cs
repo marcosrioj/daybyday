@@ -5,5 +5,6 @@ public sealed record GoogleTaskQueryPageDto(
     bool Connected,
     GoogleTaskListDto[] Lists,
     object[] Tasks,
-    bool HasMore
+    bool HasMore,
+    int Total = 0
 );

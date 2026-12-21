@@ -48,6 +48,10 @@
     <Project Path="dotnet/DayByDay.Operations.Business.Backup/DayByDay.Operations.Business.Backup.csproj" />
   </Folder>
   <Folder Name="/Planning/" />
+  <Folder Name="/Planning/Common/" />
+  <Folder Name="/Planning/Common/Persistence/">
+    <Project Path="dotnet/DayByDay.Planning.Common.Persistence/DayByDay.Planning.Common.Persistence.csproj" />
+  </Folder>
   <Folder Name="/Planning/Business/">
     <Project Path="dotnet/DayByDay.Planning.Business.Overview/DayByDay.Planning.Business.Overview.csproj" />
     <Project Path="dotnet/DayByDay.Planning.Business.TaskItem/DayByDay.Planning.Business.TaskItem.csproj" />

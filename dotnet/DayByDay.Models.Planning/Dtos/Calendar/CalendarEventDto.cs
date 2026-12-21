@@ -1,3 +1,5 @@
+using DayByDay.Models.Planning.Dtos.Planner;
+
 namespace DayByDay.Models.Planning.Dtos.Calendar;
 
 public sealed record CalendarEventDto(
@@ -22,5 +24,11 @@ public sealed record CalendarEventDto(
     string? WebLink,
     string? MeetingLink,
     int AttendeeCount,
-    bool Completed = false
+    bool Completed = false,
+    CalendarAttendeeDto[]? Attendees = null,
+    int AttachmentCount = 0,
+    string? Recurrence = null,
+    string SyncState = "local_only",
+    DateTimeOffset? LastSyncedUtc = null,
+    string? CalendarId = null
 );

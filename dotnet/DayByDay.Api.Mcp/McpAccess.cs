@@ -85,6 +85,24 @@ public static class McpAccess
         ["event_update"] = new(McpScopes.PlanningWrite, "event"),
         ["event_completion"] = new(McpScopes.PlanningWrite, "id", "completion"),
         ["event_delete"] = new(McpScopes.PlanningWrite, "id", "etag"),
+        ["task_items_list"] = new(McpScopes.PlanningRead, "taskId"),
+        ["task_item_create"] = new(McpScopes.PlanningWrite, "taskId", "item", "etag", "idempotencyKey"),
+        ["task_item_update"] = new(McpScopes.PlanningWrite, "taskId", "itemId", "item"),
+        ["task_item_delete"] = new(McpScopes.PlanningWrite, "taskId", "itemId"),
+        ["task_items_batch_upsert"] = new(
+            McpScopes.PlanningWrite,
+            "taskId",
+            "items",
+            "etag",
+            "idempotencyKey"
+        ),
+        ["record_history"] = new(McpScopes.PlanningRead, "kind", "recordId", "offset", "limit"),
+        ["undo_last"] = new(McpScopes.PlanningWrite, "kind", "recordId", "operation"),
+        ["attachments_list"] = new(McpScopes.PlanningRead, "kind", "ownerId"),
+        ["attachment_get"] = new(McpScopes.PlanningRead, "id"),
+        ["attachment_add"] = new(McpScopes.PlanningWrite, "kind", "ownerId", "file", "idempotencyKey"),
+        ["attachment_delete"] = new(McpScopes.PlanningWrite, "id"),
+        ["sync_status"] = new(McpScopes.PlanningRead),
         ["mail_send"] = new(McpScopes.MailSend, "email", "idempotencyKey"),
         ["mail_reply"] = new(McpScopes.MailSend, "reply", "idempotencyKey"),
         ["mail_forward"] = new(McpScopes.MailSend, "forward", "idempotencyKey"),
@@ -196,6 +214,13 @@ public static class McpAccess
                 : action switch
                 {
                     "question_create" or "question_update" => MaxQuestionBody,
+                    // A task or event description holds up to 200,000 characters, and a file travels as base64.
+                    "task_create"
+                    or "task_update"
+                    or "event_create"
+                    or "event_update"
+                    or "task_items_batch_upsert"
+                    or "attachment_add" => scopes.Contains(McpScopes.PlanningWrite) ? MaxBatchBody : MaxBody,
                     "tasks_batch_create"
                     or "tasks_batch_update"
                     or "questions_batch_create"

@@ -123,7 +123,7 @@ internal static class McpSchemas
         void Task(string tool, string prefix, bool create)
         {
             Text(tool, prefix + "title", 1, 1024);
-            Text(tool, prefix + "description", null, 8192);
+            Text(tool, prefix + "description", null, 200_000);
             Text(tool, prefix + "listId", 1, 512);
             if (create)
             {
@@ -145,8 +145,8 @@ internal static class McpSchemas
 
         void Event(string tool)
         {
-            Text(tool, "event.title", 1, 240);
-            Text(tool, "event.description", null, 10_000);
+            Text(tool, "event.title", 1, 1024);
+            Text(tool, "event.description", null, 200_000);
             Text(tool, "event.location", null, 1024);
             Text(tool, "event.zone", 1, 100);
             Text(tool, "event.etag", 1, 512);
@@ -217,6 +217,19 @@ internal static class McpSchemas
         Items("search_all", "types", 1, 4);
         Number("search_all", "limit", 1, 25);
         Text("changes_since", "cursor", 1, 64);
+
+        Text("task_items_list", "taskId", 1, 512);
+        Text("task_item_create", "taskId", 1, 512);
+        Text("task_item_create", "item.text", 1, 2000);
+        Text("task_item_create", "item.key", null, 200);
+        Text("task_item_update", "item.text", 1, 2000);
+        Text("task_items_batch_upsert", "taskId", 1, 512);
+        Items("task_items_batch_upsert", "items", 1, 100);
+        Text("task_items_batch_upsert", "items[].key", 1, 200);
+        Text("task_items_batch_upsert", "items[].text", 1, 2000);
+        Page("record_history", 100);
+        Text("attachment_add", "file.fileName", 1, 255);
+        Text("attachment_add", "kind", 1, 16);
 
         Page("activity_list", 100);
 

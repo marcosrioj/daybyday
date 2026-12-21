@@ -16,7 +16,7 @@ partial class KnowledgeDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218180210_RemoveQuestionTagArrays";
+    public override string LastMigrationId => "20261221161529_QuestionHistory";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -144,6 +144,70 @@ partial class KnowledgeDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("question_tags_order");
 
                 b.ToTable("question_tags", "knowledge");
+            });
+
+        modelBuilder.Entity("DayByDay.Knowledge.Common.Persistence.Entities.QuestionVersionEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("AfterJson")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("after_json");
+
+                b.Property<string>("BeforeJson")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("before_json");
+
+                b.Property<DateTimeOffset>("CreatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_utc");
+
+                b.Property<string>("Operation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)")
+                    .HasColumnName("operation");
+
+                b.Property<Guid>("OperationId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("operation_id");
+
+                b.Property<Guid>("QuestionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("question_id");
+
+                b.Property<int>("RecordVersion")
+                    .HasColumnType("integer")
+                    .HasColumnName("record_version");
+
+                b.Property<string>("Source")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)")
+                    .HasColumnName("source");
+
+                b.Property<DateTimeOffset?>("UndoneUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("undone_utc");
+
+                b.HasKey("Id")
+                    .HasName("question_versions_pkey");
+
+                b.HasIndex("CreatedUtc")
+                    .HasDatabaseName("question_versions_created");
+
+                b.HasIndex("OperationId")
+                    .HasDatabaseName("question_versions_operation_id");
+
+                b.HasIndex("QuestionId", "CreatedUtc")
+                    .HasDatabaseName("question_versions_question");
+
+                b.ToTable("question_versions", "knowledge", t =>
+                    {
+                        t.HasCheckConstraint("question_versions_operation", "operation IN ('create', 'update', 'delete')");
+                    });
             });
 
         modelBuilder.Entity("DayByDay.Knowledge.Common.Persistence.Entities.Tag", b =>

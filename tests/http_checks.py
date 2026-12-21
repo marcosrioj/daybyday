@@ -139,8 +139,8 @@ for route in (
     "openapi/v1.json",
 ):
     request(route)
-request("planning/calendar/sample", 503)
-request("planning/google-tasks/sample?listId=personal", 422)
+request("planning/calendar/sample", 404)
+request("planning/google-tasks/sample?listId=personal", 404)
 request("planning/google-tasks/sample", 400)
 request("planning/calendar/sample", 400, method="DELETE", **local)
 request("planning/google-tasks/sample?listId=personal", 400, method="DELETE", **local)
@@ -161,7 +161,7 @@ complete_day = "planning/google-tasks/sample/complete-day"
 day = {"etag": '"task"', "listId": "list", "dueDate": "2026-12-18", "nextDate": "2026-12-19"}
 request(complete_day, 403, day)
 request(complete_day, 400, {k: v for k, v in day.items() if k != "nextDate"}, **local)
-request(complete_day, 422, day, **local)
+request(complete_day, 404, day, **local)
 mail = request("mail")
 assert not mail["connected"] and not mail["watching"] and not mail["triageEnabled"]
 assert request("mail/notifications") == []

@@ -18,6 +18,11 @@ export function createItem(list: TaskList, day: string | null, title = ""): Item
     completedUtc: null,
     links: [],
     readOnly: false,
+    priority: 0,
+    itemsTotal: 0,
+    itemsChecked: 0,
+    attachmentCount: 0,
+    syncState: "local_only",
   };
 }
 

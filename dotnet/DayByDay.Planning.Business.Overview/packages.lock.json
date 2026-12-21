@@ -125,8 +125,18 @@
           "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
           "DayByDay.Models.Planning": "[1.0.0, )",
+          "DayByDay.Planning.Common.Persistence": "[1.0.0, )",
           "DayByDay.Security.Common.Domain": "[1.0.0, )",
           "MediatR": "[12.5.0, )"
+        }
+      },
+      "daybyday.planning.common.persistence": {
+        "type": "Project",
+        "dependencies": {
+          "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }
       },
       "daybyday.security.business.session": {

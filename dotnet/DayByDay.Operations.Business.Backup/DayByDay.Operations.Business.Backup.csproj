@@ -2,6 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="../DayByDay.Models.Operations/DayByDay.Models.Operations.csproj" />
     <ProjectReference Include="../DayByDay.Knowledge.Common.Persistence/DayByDay.Knowledge.Common.Persistence.csproj" />
+    <ProjectReference Include="../DayByDay.Planning.Common.Persistence/DayByDay.Planning.Common.Persistence.csproj" />
     <ProjectReference Include="../DayByDay.Security.Common.Persistence/DayByDay.Security.Common.Persistence.csproj" />
     <ProjectReference Include="../DayByDay.Mail.Business.Message/DayByDay.Mail.Business.Message.csproj" />
     <ProjectReference Include="../DayByDay.Assistant.Business.OpenAi/DayByDay.Assistant.Business.OpenAi.csproj" />

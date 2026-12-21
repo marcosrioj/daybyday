@@ -461,13 +461,14 @@ export function client(
         "PUT",
       ),
     saveItem: (item: Item, changedDeadline?: string | null) => {
-      const { id, listId, title, description, dueDate, completed, etag, parentId } = item;
+      const { id, listId, title, description, dueDate, completed, etag, parentId, priority } = item;
       const draft = {
         listId,
         title,
         description,
         dueDate,
         completed,
+        ...(priority !== undefined && { priority: Number(priority) }),
       };
       if (!id) {
         return send<string>("planning/google-tasks", {
@@ -476,7 +477,7 @@ export function client(
           ...(parentId && { parentId }),
         } satisfies Schema["GoogleTaskCreateRequestDto"]);
       }
-      // A status or schedule edit must never set or clear a Google deadline.
+      // A status or schedule edit must never set or clear a deadline.
       return send<string>(
         "planning/google-tasks/" + encodeURIComponent(id),
         {
@@ -553,6 +554,98 @@ export function client(
     disconnectChatGpt: () => send<boolean>("openai/chatgpt", undefined, "DELETE"),
     savePlatformKey: (data: OpenAiKey) => send<boolean>("openai/platform/key", data, "PUT"),
     removePlatformKey: () => send<boolean>("openai/platform/key", undefined, "DELETE"),
+    checklist: (taskId: string, signal: AbortSignal) =>
+      send<Schema["ChecklistDto"]>(
+        "planning/google-tasks/" + encodeURIComponent(taskId) + "/items",
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      ),
+    addChecklistItem: (taskId: string, text: string, etag?: string) =>
+      send<string>(
+        "planning/google-tasks/" + encodeURIComponent(taskId) + "/items",
+        { text, checked: false } satisfies Schema["ChecklistItemCreateRequestDto"],
+        "POST",
+        undefined,
+        etag,
+      ),
+    updateChecklistItem: (
+      taskId: string,
+      itemId: string,
+      change: Schema["ChecklistItemUpdateRequestDto"],
+    ) =>
+      send<boolean>(
+        "planning/google-tasks/" +
+          encodeURIComponent(taskId) +
+          "/items/" +
+          encodeURIComponent(itemId),
+        change,
+        "PATCH",
+      ),
+    deleteChecklistItem: (taskId: string, itemId: string) =>
+      send<boolean>(
+        "planning/google-tasks/" +
+          encodeURIComponent(taskId) +
+          "/items/" +
+          encodeURIComponent(itemId),
+        undefined,
+        "DELETE",
+      ),
+    attachments: (kind: string, ownerId: string, signal: AbortSignal) =>
+      send<Schema["AttachmentDto"][]>(
+        "planning/attachments?" + new URLSearchParams({ kind, ownerId }),
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      ),
+    attachment: (id: string) =>
+      send<Schema["AttachmentContentDto"]>(
+        "planning/attachments/" + encodeURIComponent(id),
+        undefined,
+        "GET",
+        AbortSignal.timeout(60000),
+      ),
+    addAttachment: (kind: string, ownerId: string, draft: Schema["AttachmentCreateRequestDto"]) =>
+      send<string>(
+        "planning/attachments?" + new URLSearchParams({ kind, ownerId }),
+        draft,
+        "POST",
+        AbortSignal.timeout(120000),
+      ),
+    deleteAttachment: (id: string) =>
+      send<boolean>("planning/attachments/" + encodeURIComponent(id), undefined, "DELETE"),
+    history: (kind: string, recordId: string, signal: AbortSignal) =>
+      send<Schema["RecordVersionPageDto"]>(
+        "planning/history?" + new URLSearchParams({ kind, recordId, limit: "20" }),
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      ),
+    undoChange: (kind: string, recordId: string, operation?: string) =>
+      send<string>(
+        "planning/history/undo?" +
+          new URLSearchParams({ kind, recordId, ...(operation && { operation }) }),
+        undefined,
+        "POST",
+      ),
+    syncStatus: (signal: AbortSignal) =>
+      send<Schema["SyncStatusDto"]>(
+        "planning/sync/status",
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      ),
+    previewImport: () =>
+      send<Schema["ImportReportDto"]>(
+        "planning/sync/import-preview",
+        undefined,
+        "GET",
+        AbortSignal.timeout(300000),
+      ),
+    importGoogle: async () =>
+      JSON.parse(
+        await send<string>("planning/sync/import", undefined, "POST", AbortSignal.timeout(300000)),
+      ) as Schema["ImportReportDto"],
     deleteEvent: (id: string, etag: string) =>
       send<boolean>(
         "planning/calendar/" + encodeURIComponent(id),

@@ -79,6 +79,10 @@ internal sealed class GoogleTaskOccurrences(HttpClient client, IGoogleOccurrence
     internal async Task<List<ScheduledTask>> ReadDay(DateOnly day, CancellationToken ct) =>
         await Read(day, day.AddDays(1), ct) ?? [];
 
+    // Every scheduled row between two dates, or null when the account is not connected.
+    internal Task<List<ScheduledTask>?> ReadRange(DateOnly from, DateOnly to, CancellationToken ct) =>
+        Read(from, to, ct);
+
     private async Task<List<ScheduledTask>?> Read(DateOnly from, DateOnly to, CancellationToken ct)
     {
         if (from == default || to.DayNumber - from.DayNumber is < 1 or > 62)

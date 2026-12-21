@@ -235,6 +235,15 @@
           "MediatR.Contracts": "[2.0.1, )"
         }
       },
+      "daybyday.planning.common.persistence": {
+        "type": "Project",
+        "dependencies": {
+          "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
+        }
+      },
       "daybyday.security.common.domain": {
         "type": "Project",
         "dependencies": {

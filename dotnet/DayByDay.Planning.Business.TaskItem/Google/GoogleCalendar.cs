@@ -93,6 +93,50 @@ internal sealed class GoogleCalendar(
         throw Limit();
     }
 
+    // Series, single events and exceptions as Google holds them, not expanded into occurrences.
+    // Cancelled exceptions are kept because they record a removed occurrence.
+    internal async Task<GoogleEvent[]?> ReadAll(CancellationToken ct)
+    {
+        var token = await credentials.GetAccessToken(ct);
+        if (token == null)
+        {
+            return null;
+        }
+        var query = QueryHelpers.AddQueryString(
+            Events,
+            new Dictionary<string, string?>
+            {
+                ["singleEvents"] = "false",
+                ["showDeleted"] = "true",
+                ["maxResults"] = "250",
+                ["fields"] =
+                    $"nextPageToken,items({TargetFields},htmlLink,hangoutLink,created,updated,attendees(email,displayName,responseStatus,optional))",
+            }
+        );
+        var events = new List<GoogleEvent>();
+        var url = query;
+        for (var i = 0; i < MaxPages; i++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            using var response = await Send(request, token, ct);
+            var page = await Read<GoogleEvent.Page>(response, ct);
+            foreach (var item in page.Items ?? [])
+            {
+                if (events.Count == MaxEvents)
+                {
+                    throw Limit();
+                }
+                events.Add(item);
+            }
+            if (string.IsNullOrEmpty(page.NextPageToken))
+            {
+                return events.ToArray();
+            }
+            url = QueryHelpers.AddQueryString(query, "pageToken", page.NextPageToken);
+        }
+        throw Limit();
+    }
+
     public async Task<CalendarPageDto> List(DateOnly from, DateOnly to, string zone, CancellationToken ct)
     {
         var query = ListUrl(from, to, zone);

@@ -60,7 +60,11 @@ internal static class GoogleTaskFilter
             task.DueDate,
             task.Deadline,
             task.Completed,
-            PlanningText.Excerpt(task.Description)
+            PlanningText.Excerpt(task.Description),
+            task.Priority,
+            task.ItemsTotal,
+            task.ItemsChecked,
+            task.SyncState
         );
 
     // A task without the date cannot satisfy a bound on it.

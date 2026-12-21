@@ -16,6 +16,8 @@ export function eventDefaults() {
     seriesId: null,
     webLink: null,
     meetingLink: null,
+    attachmentCount: 0,
+    syncState: "local_only",
   };
 }
 

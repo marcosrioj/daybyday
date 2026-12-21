@@ -9,6 +9,7 @@ import { parseRoute, routeHash, useRoute } from "../../shared/lib/route";
 import { ContextHint, Dialog, Mark } from "../../shared/ui/controls";
 import { CopyRow } from "../../shared/ui/copy-row";
 import { stillReviewing } from "./settings-route";
+import { GoogleImport } from "./google-import";
 
 function GoogleClientForm({
   taskOccurrences = false,
@@ -265,7 +266,7 @@ export function GoogleSettings({
             <h2>Google Tasks and Calendar</h2>
             <p>
               {session.email ||
-                "Connect one Google account to use your lists and primary calendar."}
+                "Connect one Google account to import your lists and primary calendar."}
             </p>
           </div>
           <span className={session.connected ? "badge green" : "badge"}>
@@ -278,14 +279,14 @@ export function GoogleSettings({
               <ListChecks />
               Tasks
             </h3>
-            <p>Read your Google Tasks lists and manage tasks, due dates and completion.</p>
+            <p>Import your Google Tasks lists, tasks, due dates and completion.</p>
           </div>
           <div>
             <h3>
               <CalendarDays />
               Calendar
             </h3>
-            <p>View and manage events in your primary Google Calendar.</p>
+            <p>Import events from your primary Google Calendar.</p>
           </div>
           <div>
             <h3>
@@ -305,6 +306,7 @@ export function GoogleSettings({
           <GoogleClientForm {...form} error={connectingSchedules ? "" : fileError || error} />
         )}
       </section>
+      {!import.meta.env.DEV && session.connected && <GoogleImport />}
       {!import.meta.env.DEV && session.connected && (
         <section className="panel stack" aria-label="Task schedules and repeats">
           <div className="between">

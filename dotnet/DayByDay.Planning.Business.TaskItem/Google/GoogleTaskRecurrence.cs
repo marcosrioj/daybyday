@@ -174,6 +174,68 @@ internal sealed record GoogleTaskRecurrence(
         return CountLimit is > 0 ? text + $" · {CountLimit} occurrence" + (CountLimit == 1 ? "" : "s") : text;
     }
 
+    // The same rule as local text, so an imported repeating task keeps its schedule.
+    public string? ToRule()
+    {
+        var code = (DailySchedule, WeeklySchedule, MonthlySchedule, YearlySchedule) switch
+        {
+            (not null, null, null, null) => "DAILY",
+            (null, not null, null, null) => "WEEKLY",
+            (null, null, not null, null) => "MONTHLY",
+            (null, null, null, not null) => "YEARLY",
+            _ => null,
+        };
+        if (code == null || CountLimit != null && EndDate != null)
+        {
+            return null;
+        }
+        var parts = new List<string> { "FREQ=" + code };
+        if (Interval is > 1)
+        {
+            parts.Add("INTERVAL=" + Interval.Value.ToString(CultureInfo.InvariantCulture));
+        }
+        if (WeeklySchedule?.DaysOfWeek is { Length: > 0 and <= 7 } days)
+        {
+            var codes = days.Select(day => ParseWeekday(day) is { } weekday ? Code(weekday) : null).ToArray();
+            if (codes.Any(item => item == null))
+            {
+                return null;
+            }
+            parts.Add("BYDAY=" + string.Join(",", codes));
+        }
+        if (MonthlySchedule is { } monthly)
+        {
+            if (monthly.DayOfMonth is { } day and (-1 or (>= 1 and <= 31)))
+            {
+                parts.Add("BYMONTHDAY=" + day.ToString(CultureInfo.InvariantCulture));
+            }
+            else if (
+                monthly.MonthlyDayOfWeek is { } relative
+                && ParseWeekday(relative.DayOfWeek) is { } weekday
+            )
+            {
+                parts.Add(
+                    $"BYDAY={relative.WeekNumber.ToString(CultureInfo.InvariantCulture)}{Code(weekday)}"
+                );
+            }
+            else
+            {
+                return null;
+            }
+        }
+        if (CountLimit is > 0)
+        {
+            parts.Add("COUNT=" + CountLimit.Value.ToString(CultureInfo.InvariantCulture));
+        }
+        if (EndDate is { } end)
+        {
+            parts.Add("UNTIL=" + end.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
+        }
+        return "RRULE:" + string.Join(";", parts);
+    }
+
+    private static string Code(DayOfWeek day) => day.ToString()[..2].ToUpperInvariant();
+
     private static string Weekday(string day) => ParseWeekday(day)?.ToString() ?? throw new JsonException();
 
     private static DayOfWeek? ParseWeekday(string day) =>

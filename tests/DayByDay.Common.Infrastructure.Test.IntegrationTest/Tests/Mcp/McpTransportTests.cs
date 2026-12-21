@@ -10,6 +10,7 @@ using DayByDay.Knowledge.Business.Question.Abstractions;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.GoogleTask;
+using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.Activity;
 using DayByDay.Planning.Business.Overview.Extensions;
@@ -51,7 +52,10 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         builder.Services.AddSingleton<IActivityService>(activity);
         builder.Services.AddSingleton<IGoogleTasksService>(tasks);
         builder.Services.AddSingleton<ICalendarService>(calendar);
+        builder.Services.AddSingleton<ITaskPatchService>(tasks);
+        builder.Services.AddSingleton<IEventPatchService>(calendar);
         builder.Services.AddSingleton<IQuestionService>(questions);
+        builder.Services.AddSingleton<IQuestionPatchService>(questions);
         builder.Services.AddSingleton<IMailService>(mail);
         builder.Services.AddSingleton<TimeProvider>(clock);
         builder.Services.AddOverviewBusiness();
@@ -167,7 +171,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         )
         {
             Assert.True(createEvent.TryGetProperty(field, out _));
-            Assert.False(updateEvent.TryGetProperty(field, out _));
+            Assert.True(updateEvent.TryGetProperty(field, out _));
         }
         Assert.True(updateEvent.TryGetProperty("reminders", out _));
         Assert.False(updateEvent.TryGetProperty("seriesId", out _));
@@ -175,11 +179,14 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         var createTask = Fields("task_create", "task");
         var updateTask = Fields("task_update", "task");
         Assert.True(createTask.TryGetProperty("parentId", out _));
-        Assert.False(updateTask.TryGetProperty("parentId", out _));
+        Assert.True(updateTask.TryGetProperty("parentId", out _));
         Assert.True(createTask.TryGetProperty("deadline", out _));
         Assert.True(updateTask.TryGetProperty("deadline", out _));
         Assert.True(updateTask.TryGetProperty("clearDeadline", out _));
-        Assert.False(createTask.TryGetProperty("recurrence", out _));
+        Assert.True(createTask.TryGetProperty("recurrence", out _));
+        Assert.True(updateTask.TryGetProperty("descriptionAppend", out _));
+        Assert.True(updateTask.TryGetProperty("priority", out _));
+        Assert.True(updateEvent.TryGetProperty("scope", out _));
         Assert.Equal(
             ["completed", "dueDate", "etag", "listId"],
             Fields("task_completion", "completion").EnumerateObject().Select(field => field.Name).Order()
@@ -356,7 +363,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         );
         Assert.Equal(("one", task), Assert.Single(tasks.Completions));
         Assert.Equal("list=sample task=one", activity.Last.Target);
-        Assert.Equal("Google task completed.", activity.Last.Outcome);
+        Assert.Equal("Task completed.", activity.Last.Outcome);
 
         const string id = "series_20260308";
         var missingState = await Tool(
@@ -405,10 +412,15 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         var tools = await Call("tools/list", new { });
         Assert.Equal(
             [
+                "attachment_get",
+                "attachments_list",
                 "changes_since",
                 "events_list",
+                "record_history",
                 "search_all",
+                "sync_status",
                 "task_get",
+                "task_items_list",
                 "task_occurrences",
                 "tasks_list",
                 "today_context",
@@ -433,7 +445,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             .EnumerateArray()
             .Where(tool => tool.GetProperty("name").GetString() is not ("activity_list" or "changes_since"))
             .ToArray();
-        Assert.Equal(11, writes.Length);
+        Assert.Equal(18, writes.Length);
         foreach (var writeTool in writes)
         {
             var required = writeTool.GetProperty("inputSchema").GetProperty("required");
@@ -591,7 +603,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         ) => Task.FromResult(new ActivityPageDto(Entries.ToArray(), false, Entries.Count));
     }
 
-    private sealed class Tasks(Activity activity) : IGoogleTasksService
+    private sealed class Tasks(Activity activity) : IGoogleTasksService, ITaskPatchService
     {
         public bool Delay { get; set; }
         public TaskCompletionSource Started { get; } =
@@ -673,14 +685,11 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             return Task.FromResult("created");
         }
 
-        public List<GoogleTaskBatchUpdateItemDto[]> UpdateBatches { get; } = [];
+        public List<TaskPatchItemDto[]> UpdateBatches { get; } = [];
         public List<GoogleTaskBatchCreateItemDto[]> CreateBatches { get; } = [];
 
         // The batch fake fails every item whose etag is "stale", like Google answering 412.
-        public Task<GoogleTaskBatchResultDto[]> UpdateBatch(
-            GoogleTaskBatchUpdateItemDto[] items,
-            CancellationToken ct
-        )
+        public Task<GoogleTaskBatchResultDto[]> PatchBatch(TaskPatchItemDto[] items, CancellationToken ct)
         {
             Assert.Equal("started", activity.Last.Status);
             UpdateBatches.Add(items);
@@ -715,8 +724,16 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             );
         }
 
-        public Task<string> Update(string id, GoogleTaskUpdateRequestDto request, CancellationToken ct) =>
+        public Task<string> Patch(string id, TaskPatchDto patch, CancellationToken ct) =>
             throw (System.Exception?)UpdateFailure ?? new NotSupportedException();
+
+        public Task<GoogleTaskBatchResultDto[]> UpdateBatch(
+            GoogleTaskBatchUpdateItemDto[] items,
+            CancellationToken ct
+        ) => throw new NotSupportedException();
+
+        public Task<string> Update(string id, GoogleTaskUpdateRequestDto request, CancellationToken ct) =>
+            throw new NotSupportedException();
 
         public Task<string> SetCompletion(
             string id,
@@ -744,9 +761,12 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         public void Advance(TimeSpan span) => now += span;
     }
 
-    private sealed class Calendar : ICalendarService
+    private sealed class Calendar : ICalendarService, IEventPatchService
     {
         public int Creates { get; private set; }
+
+        public Task<string> Patch(string id, EventPatchDto patch, CancellationToken ct) =>
+            throw new NotSupportedException();
 
         public List<(string Id, CalendarCompletionRequestDto Request)> Completions { get; } = [];
 

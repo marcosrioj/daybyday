@@ -97,7 +97,7 @@ export function EventEditor({ item, close }: { item: CalendarEvent; close: () =>
   return (
     <EditorFrame item={item} close={close} busy={busy} dirty={isDirty}>
       <form
-        aria-label="Google Calendar event"
+        aria-label="Event"
         className="stack planning-editor field-form"
         autoComplete="off"
         onSubmit={save}
@@ -105,10 +105,8 @@ export function EventEditor({ item, close }: { item: CalendarEvent; close: () =>
         <div className="between">
           <EditorMode detailed={detailed} change={setDetailed} />
           {item.completed && <span className="badge green">Completed</span>}
-          {item.etag && (
-            <ProviderLink href={item.webLink || "https://calendar.google.com/"}>
-              Open Google Calendar
-            </ProviderLink>
+          {item.etag && item.webLink && (
+            <ProviderLink href={item.webLink}>Open Google Calendar</ProviderLink>
           )}
         </div>
         {item.recurring && (
@@ -122,10 +120,7 @@ export function EventEditor({ item, close }: { item: CalendarEvent; close: () =>
         {readOnly && <p className="notice">This event is read-only in DayByDay.</p>}
         <div className="edit-columns">
           <FormSection title="Event details">
-            <Field
-              label="Title"
-              description="Name the event as it should appear in Google Calendar."
-            >
+            <Field label="Title" description="Name the event as it should appear in your calendar.">
               <input
                 data-focus={!deleting || undefined}
                 {...register("title", {
@@ -168,10 +163,7 @@ export function EventEditor({ item, close }: { item: CalendarEvent; close: () =>
                 </Field>
               )}
               {!item.etag && (
-                <Field
-                  label="Repeat"
-                  description="Choose how often Google Calendar should repeat this event."
-                >
+                <Field label="Repeat" description="Choose how often this event should repeat.">
                   <select {...register("recurrence")}>
                     <option value="none">Never</option>
                     <option value="daily">Daily</option>
@@ -219,8 +211,8 @@ export function EventEditor({ item, close }: { item: CalendarEvent; close: () =>
           <>
             <ContextHint>
               {item.etag
-                ? "Google may notify guests of changes."
-                : "This event will be saved in your primary Google Calendar."}
+                ? "Changes are saved in DayByDay."
+                : "This event will be saved in DayByDay."}
               {item.etag &&
                 !deleting &&
                 (isDirty
@@ -233,7 +225,7 @@ export function EventEditor({ item, close }: { item: CalendarEvent; close: () =>
               close={close}
               busy={busy}
               error={error}
-              saveLabel="Save to Google Calendar"
+              saveLabel="Save"
               deleting={deleting}
               setDeleting={setDeleting}
               remove={
