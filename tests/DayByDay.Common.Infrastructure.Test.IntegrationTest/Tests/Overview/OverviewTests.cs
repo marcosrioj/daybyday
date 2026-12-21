@@ -559,9 +559,15 @@ public sealed class OverviewTests
         Assert.Equal("completed", Kind("tasks", "t-done"));
         Assert.Equal("updated", Kind("tasks", "t-old-done"));
         Assert.Equal("updated", Kind("tasks", "t-edited"));
-        // A task made with task_create is created, unless it was finished or deleted since.
-        Assert.Equal("created", Kind("tasks", "t-made"));
-        Assert.Equal("completed", Kind("tasks", "t-made-done"));
+        // A step taken through DayByDay is a change of its own, next to the state Google holds.
+        string[] Kinds(string id) =>
+            result
+                .Changes.Where(change => change.Type == "tasks" && change.Id == id)
+                .Select(change => change.Kind)
+                .Order()
+                .ToArray();
+        Assert.Equal(["created", "updated"], Kinds("t-made"));
+        Assert.Equal(["completed", "created"], Kinds("t-made-done"));
         Assert.Equal("created", Kind("events", "e-new"));
         Assert.Equal("updated", Kind("events", "e-edit"));
         Assert.Equal("deleted", Kind("events", "e-cancelled"));
@@ -594,6 +600,64 @@ public sealed class OverviewTests
             result.Changes.Select(change => change.Id)
         );
         Assert.Equal(Now, ChangeCursor.Read(result.Cursor, Now));
+    }
+
+    [Fact]
+    public async Task ATaskCreatedEditedCompletedAndDeletedThroughDayByDayShowsEachStep()
+    {
+        var since = Now.AddHours(-1);
+        ActivityDto Step(string action, int minutesAgo) =>
+            new(
+                Guid.NewGuid(),
+                null,
+                "mcp",
+                action,
+                "succeeded",
+                "list=l task=t9",
+                "",
+                "",
+                Now.AddMinutes(-minutesAgo),
+                Now.AddMinutes(-minutesAgo)
+            );
+        var overview = Changes(o =>
+        {
+            // Google keeps only the last state: deleted, and still marked completed.
+            o.Tasks.Answers["Changes"] = _ =>
+                System.Threading.Tasks.Task.FromResult(
+                    new GoogleTaskChangePageDto(
+                        true,
+                        [new("t9", "l", "Final title", true, true, Now.AddMinutes(-10), Now.AddMinutes(-20))]
+                    )
+                );
+            o.Activity.Answers["List"] = args =>
+            {
+                var items = new[]
+                {
+                    Step("task_delete", 10),
+                    Step("task_completion", 20),
+                    Step("task_update", 30),
+                    Step("task_create", 40),
+                };
+                return System.Threading.Tasks.Task.FromResult(
+                    new ActivityPageDto(items, false, items.Length)
+                );
+            };
+        });
+        var result = await overview.Service.Changes(new(Cursor(since), ["tasks"]), default);
+        Assert.Equal(
+            [
+                ("created", "Final title"),
+                ("updated", "Final title"),
+                ("completed", "Final title"),
+                ("deleted", "Final title"),
+            ],
+            result.Changes.Select(change => (change.Kind, change.Title))
+        );
+        Assert.All(result.Changes, change => Assert.Equal("t9", change.Id));
+        Assert.Equal(
+            ["created", "updated", "completed", "deleted"],
+            result.Changes.OrderBy(change => change.AtUtc).Select(change => change.Kind)
+        );
     }
 
     [Fact]

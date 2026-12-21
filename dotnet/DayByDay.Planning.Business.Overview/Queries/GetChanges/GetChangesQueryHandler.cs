@@ -58,38 +58,86 @@ internal sealed class GetChangesQueryHandler(
             {
                 unavailable.Add(OverviewTypes.Tasks);
             }
-            // Google Tasks does not say when a task was created. The activity log names the tasks made with
-            // task_create, so those read as created. Any other new task reads as updated.
-            var made = new HashSet<string>(StringComparer.Ordinal);
-            await foreach (var entry in Entries("task_create", "succeeded", since, ct))
+            // Google keeps only the last state of a task: no creation time and no history of the steps in between.
+            // The state gives deleted, completed or updated. The activity log adds the steps taken through
+            // DayByDay (task_create, task_update, task_completion, task_delete), each as a change of its own.
+            var titles = page.Changes.ToDictionary(
+                item => item.Id,
+                item => item.Title,
+                StringComparer.Ordinal
+            );
+            var finishedIds = new HashSet<string>(
+                page.Changes.Where(item => item.Completed && item.CompletedUtc >= since)
+                    .Select(item => item.Id),
+                StringComparer.Ordinal
+            );
+            foreach (var item in page.Changes)
             {
-                foreach (var part in entry.Target.Split(' '))
+                var list = new Dictionary<string, string?> { ["listId"] = item.ListId };
+                var finished = finishedIds.Contains(item.Id);
+                if (item.Deleted)
                 {
-                    if (part.StartsWith("task=", StringComparison.Ordinal))
-                    {
-                        made.Add(part[5..]);
-                    }
+                    changes.Add(
+                        new(OverviewTypes.Tasks, item.Id, "deleted", item.Title, item.UpdatedUtc, list)
+                    );
+                }
+                if (finished)
+                {
+                    changes.Add(
+                        new(
+                            OverviewTypes.Tasks,
+                            item.Id,
+                            "completed",
+                            item.Title,
+                            item.CompletedUtc!.Value,
+                            list
+                        )
+                    );
+                }
+                if (!item.Deleted && !finished)
+                {
+                    changes.Add(
+                        new(OverviewTypes.Tasks, item.Id, "updated", item.Title, item.UpdatedUtc, list)
+                    );
                 }
             }
-            changes.AddRange(
-                page.Changes.Select(item =>
+            await foreach (var entry in Entries(null, "succeeded", since, ct))
+            {
+                var kind = entry.Action switch
                 {
-                    var finished = item.Completed && item.CompletedUtc >= since;
-                    var kind =
-                        item.Deleted ? "deleted"
-                        : finished ? "completed"
-                        : made.Contains(item.Id) ? "created"
-                        : "updated";
-                    return new ChangeDto(
+                    "task_create" => "created",
+                    "task_update" => "updated",
+                    "task_delete" => "deleted",
+                    "task_completion" => "completed",
+                    _ => null,
+                };
+                var parts = entry.Target.Split(' ');
+                var id = parts
+                    .FirstOrDefault(part => part.StartsWith("task=", StringComparison.Ordinal))
+                    ?[5..];
+                if (kind == null || id == null)
+                {
+                    continue;
+                }
+                // A completion record does not say whether the task was finished or reopened. Google's state does.
+                if (kind == "completed" && !finishedIds.Contains(id))
+                {
+                    kind = "updated";
+                }
+                var listId = parts
+                    .FirstOrDefault(part => part.StartsWith("list=", StringComparison.Ordinal))
+                    ?[5..];
+                changes.Add(
+                    new(
                         OverviewTypes.Tasks,
-                        item.Id,
+                        id,
                         kind,
-                        item.Title,
-                        finished && !item.Deleted ? item.CompletedUtc!.Value : item.UpdatedUtc,
-                        new Dictionary<string, string?> { ["listId"] = item.ListId }
-                    );
-                })
-            );
+                        titles.GetValueOrDefault(id, ""),
+                        entry.FinishedUtc ?? entry.StartedUtc,
+                        new Dictionary<string, string?> { ["listId"] = listId, ["via"] = "activity" }
+                    )
+                );
+            }
         }
 
         if (use.Contains(OverviewTypes.Events))
@@ -213,9 +261,12 @@ internal sealed class GetChangesQueryHandler(
             }
         }
 
-        // Each record appears once, in its latest state. A deletion outranks the rest.
+        // Each record appears once, in its latest state, and a deletion outranks the rest. A task is the exception:
+        // Google keeps no history, so each kind of change to a task appears once with its own time.
         var latest = changes
-            .GroupBy(change => (change.Type, change.Id))
+            .GroupBy(change =>
+                (change.Type, change.Id, Kind: change.Type == OverviewTypes.Tasks ? change.Kind : "")
+            )
             .Select(group =>
                 group.Any(change => change.Kind == "deleted")
                     ? group.Where(change => change.Kind == "deleted").MaxBy(change => change.AtUtc)!
