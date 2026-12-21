@@ -12,6 +12,10 @@ export function asInstant(day: string, time: string, zone: string) {
     .toInstant()
     .toString();
 }
+// The first instant of a calendar day in the given zone.
+export function startOfDay(day: string, zone: string) {
+  return Temporal.PlainDate.from(day).toZonedDateTime(zone).toInstant().toString();
+}
 export function shift(day: string, n: number) {
   return Temporal.PlainDate.from(day).add({ days: n }).toString();
 }

@@ -21,8 +21,10 @@ public sealed class QuestionController(IQuestionService service) : ControllerBas
         [FromQuery] bool unanswered = false,
         [FromQuery] int offset = 0,
         [FromQuery] int limit = 25,
-        [FromQuery] Guid? tagId = null
-    ) => service.List(search, tag, unanswered, offset, limit, ct, tagId);
+        [FromQuery] Guid? tagId = null,
+        [FromQuery] DateTimeOffset? updatedFrom = null,
+        [FromQuery] DateTimeOffset? updatedBefore = null
+    ) => service.List(search, tag, unanswered, offset, limit, ct, tagId, updatedFrom, updatedBefore);
 
     [HttpGet("tags")]
     public Task<QuestionTagPageDto> Tags(

@@ -68,6 +68,15 @@ internal static class QuestionRules
         return string.IsNullOrEmpty(text) ? null : text;
     }
 
+    // The range is half open: updatedFrom is included and updatedBefore is not.
+    public static void UpdatedRange(DateTimeOffset? from, DateTimeOffset? before)
+    {
+        if (from >= before)
+        {
+            throw new ApiErrorException("invalid_question_filter");
+        }
+    }
+
     public static string Source(string value) =>
         value is "web" or "api" or "mcp" ? value : throw new ApiErrorException("invalid_question");
 

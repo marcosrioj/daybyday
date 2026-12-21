@@ -2,9 +2,11 @@ import { ListFilters, ListFilterField } from "../../shared/ui/list-controls";
 import { ListPagination, usePageSize, usePageTarget } from "../../shared/ui/pagination";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleHelp, MessagesSquare, Plus, RefreshCw, Tags, X } from "lucide-react";
+import { CircleHelp, MessagesSquare, PencilLine, Plus, RefreshCw, Tags, X } from "lucide-react";
 import { useRoute, useReviewRoute } from "../../shared/lib/route";
 import { useSession } from "../../providers/session";
+import { useLocale } from "../../providers/preferences";
+import { shift, startOfDay } from "../../shared/lib/time";
 import { ListLayout } from "../../shared/layout/page-layouts";
 import { IconButton, State } from "../../shared/ui/controls";
 import { SelectionBar, useRowSelection } from "../../shared/ui/selection";
@@ -17,18 +19,28 @@ import { TagLookup } from "./tag-lookup";
 import { QuestionEditor } from "./editor";
 import { BulkTags } from "./bulk-tags";
 
-const initial = { search: "", tag: "", unanswered: false };
+const initial = { search: "", tag: "", unanswered: false, updatedFrom: "", updatedTo: "" };
 export function QuestionsPage({
   search: initialSearch = "",
   unanswered: initialUnanswered = false,
+  updatedFrom: initialFrom = "",
+  updatedTo: initialTo = "",
 }: {
   search?: string;
   unanswered?: boolean;
+  updatedFrom?: string;
+  updatedTo?: string;
 }) {
   const { api } = useSession();
+  const { zone, date } = useLocale();
   const cache = useQueryClient();
   const { tag, select } = useTagFilter();
-  const [fields, setFields] = useState({ search: initialSearch, unanswered: initialUnanswered });
+  const [fields, setFields] = useState({
+    search: initialSearch,
+    unanswered: initialUnanswered,
+    updatedFrom: initialFrom,
+    updatedTo: initialTo,
+  });
   const filters = { ...fields, tag };
   const preference = usePageSize("questions");
   const limit = preference.size;
@@ -42,7 +54,19 @@ export function QuestionsPage({
   const { target: results, navigate: changePage } = usePageTarget<HTMLHeadingElement>(setPage);
   const completion = questionSearch(filters.search);
   const search = useSearchTerm(completion?.prefix ?? filters.search);
-  const params = { ...filters, search, offset: limit * page, limit };
+  // Both dates are included: the range runs from the start of the first day to the end of the last.
+  const { updatedFrom, updatedTo, ...rest } = filters;
+  const from = updatedFrom || updatedTo;
+  const to = updatedTo || updatedFrom;
+  const updated = from ? { from, to } : null;
+  const params = {
+    ...rest,
+    search,
+    updatedFrom: updated ? startOfDay(updated.from, zone) : undefined,
+    updatedBefore: updated ? startOfDay(shift(updated.to, 1), zone) : undefined,
+    offset: limit * page,
+    limit,
+  };
   const query = useQuery({
     queryKey: ["questions", params],
     queryFn: ({ signal }) => api.questions(params, signal),
@@ -61,11 +85,17 @@ export function QuestionsPage({
     (row) => row.id + ":" + row.version,
     25,
   );
-  const filtered = !!(filters.search || filters.tag || filters.unanswered);
+  const filtered = !!(filters.search || filters.tag || filters.unanswered || updated);
   function change(update: Partial<typeof initial>) {
     const { tag, ...rest } = update;
     if (tag !== undefined) select(tag);
-    setFields({ ...fields, ...rest });
+    const next = { ...fields, ...rest };
+    // Keep the range in order: moving one end past the other drags the other with it.
+    if (next.updatedFrom && next.updatedTo && next.updatedFrom > next.updatedTo) {
+      if (rest.updatedFrom) next.updatedTo = next.updatedFrom;
+      else next.updatedFrom = next.updatedTo;
+    }
+    setFields(next);
     setPage(0);
   }
   function selectTag(tag: string) {
@@ -85,7 +115,9 @@ export function QuestionsPage({
       filters={
         <ListFilters
           query={filters.search}
-          count={[filters.tag, filters.unanswered, order !== "latest"].filter(Boolean).length}
+          count={
+            [filters.tag, filters.unanswered, updated, order !== "latest"].filter(Boolean).length
+          }
           clearLabel="Clear filters"
           clear={() => {
             change(initial);
@@ -105,6 +137,22 @@ export function QuestionsPage({
             />
           }
         >
+          <ListFilterField label="Updated from">
+            <input
+              type="date"
+              value={filters.updatedFrom}
+              max={filters.updatedTo || undefined}
+              onChange={(e) => change({ updatedFrom: e.target.value })}
+            />
+          </ListFilterField>
+          <ListFilterField label="Updated to">
+            <input
+              type="date"
+              value={filters.updatedTo}
+              min={filters.updatedFrom || undefined}
+              onChange={(e) => change({ updatedTo: e.target.value })}
+            />
+          </ListFilterField>
           <ListFilterField label="Sort this page">
             <select
               aria-label="Sort this page"
@@ -140,6 +188,18 @@ export function QuestionsPage({
                 Unanswered
                 <span>{unanswered}</span>
               </button>
+              {updated && (
+                <button
+                  type="button"
+                  className="selected-tag"
+                  onClick={() => change({ updatedFrom: "", updatedTo: "" })}
+                  title="Questions created or edited on these days"
+                  aria-label={"Remove filter " + range(updated, date)}
+                >
+                  <PencilLine aria-hidden />
+                  {range(updated, date)} <X aria-hidden />
+                </button>
+              )}
               {filters.tag && (
                 <button
                   type="button"
@@ -232,4 +292,9 @@ export function QuestionsPage({
       )}
     </ListLayout>
   );
+}
+
+// "Updated Dec 17" for one day and "Updated Dec 11 – Dec 17" for a longer range.
+function range({ from, to }: { from: string; to: string }, date: (day: string) => string) {
+  return "Updated " + date(from) + (to === from ? "" : " – " + date(to));
 }

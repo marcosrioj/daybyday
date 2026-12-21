@@ -67,6 +67,8 @@
   --overdue-wash: light-dark(#fff0f1, #462431);
   --new-ink: light-dark(#7a3fd1, #cfb0ff);
   --new-wash: light-dark(#f3ecff, #34264f);
+  --updated-ink: light-dark(#0e7490, #67e8f9);
+  --updated-wash: light-dark(#e2f5fa, #12373f);
   --unanswered-ink: light-dark(#854707, #ffca80);
   --unanswered-wash: light-dark(#fff3db, #43301a);
   --answered-ink: var(--task-ink);

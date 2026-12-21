@@ -1,19 +1,23 @@
 import { ArrowRight, MessagesSquare, Plus } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
+import { questionUpdated } from "../../shared/lib/recent";
 import { RouteLink } from "../../shared/ui/route-link";
+import { UpdatedTag } from "../../shared/ui/updated-tag";
 import { AnswerState } from "./question-rows";
 import type { QuestionPulse } from "./question-pulse";
 
-export type QuestionTarget = "all" | "unanswered" | "new";
+// An updated range holds local dates, both included, in the selected time zone.
+export type QuestionTarget =
+  "all" | "unanswered" | "new" | { updatedFrom: string; updatedTo: string };
 type Props = { pulse: QuestionPulse; today: string; open: (target: QuestionTarget) => void };
 
 const plural = (count: number, word: string) => count + " " + word + (count === 1 ? "" : "s");
 
-// Questions on Today: what was added each day, and what still needs an answer.
+// Questions on Today: what changed each day, and what still needs an answer.
 export function QuestionBoard({ pulse, today, open }: Props) {
   const { date, intl } = useLocale();
-  const peak = Math.max(1, ...pulse.days.map(({ added }) => added));
-  const empty = !pulse.pending && !pulse.error && !pulse.addedWeek && !pulse.unanswered.length;
+  const peak = Math.max(1, ...pulse.days.map(({ updated }) => updated));
+  const empty = !pulse.pending && !pulse.error && !pulse.updatedWeek && !pulse.unanswered.length;
   return (
     <section className="panel question-board" aria-label="Questions this week">
       <div className="between">
@@ -46,10 +50,10 @@ export function QuestionBoard({ pulse, today, open }: Props) {
         </p>
       ) : (
         <div className="question-board-body">
-          <div className="added-days">
-            <h3>Added per day</h3>
-            <ol aria-label="Questions added in the last 7 days">
-              {pulse.days.map(({ day, added }) => {
+          <div className="updated-days">
+            <h3>Updated per day</h3>
+            <ol aria-label="Questions updated in the last 7 days">
+              {pulse.days.map(({ day, updated }) => {
                 const name =
                   day === today
                     ? "Today"
@@ -58,16 +62,25 @@ export function QuestionBoard({ pulse, today, open }: Props) {
                   <li
                     key={day}
                     data-today={day === today || undefined}
-                    data-empty={!added || undefined}
-                    aria-label={date(day, true) + ": " + plural(added, "question") + " added"}
+                    data-empty={!updated || undefined}
                   >
-                    <strong>{pulse.pending ? "–" : added}</strong>
-                    <span className="added-bar" aria-hidden>
-                      <i
-                        style={{ blockSize: Math.max(added ? 12 : 0, (added / peak) * 100) + "%" }}
-                      />
-                    </span>
-                    <small>{name}</small>
+                    <button
+                      type="button"
+                      aria-label={date(day, true) + ": " + plural(updated, "question") + " updated"}
+                      title="Show these questions"
+                      disabled={pulse.pending}
+                      onClick={() => open({ updatedFrom: day, updatedTo: day })}
+                    >
+                      <strong>{pulse.pending ? "–" : updated}</strong>
+                      <span className="updated-bar" aria-hidden>
+                        <i
+                          style={{
+                            blockSize: Math.max(updated ? 12 : 0, (updated / peak) * 100) + "%",
+                          }}
+                        />
+                      </span>
+                      <small>{name}</small>
+                    </button>
                   </li>
                 );
               })}
@@ -89,6 +102,7 @@ export function QuestionBoard({ pulse, today, open }: Props) {
                     <RouteLink page="questions" path={["view", item.id]} className="record-link">
                       {item.question}
                     </RouteLink>
+                    {questionUpdated(item) && <UpdatedTag />}
                   </li>
                 ))}
               </ul>
@@ -98,8 +112,8 @@ export function QuestionBoard({ pulse, today, open }: Props) {
           </div>
           <div className="board-list">
             <h3>
-              Added this week
-              <span>{pulse.addedWeek + (pulse.truncated ? "+" : "")}</span>
+              Updated this week
+              <span>{pulse.updatedWeek + (pulse.truncated ? "+" : "")}</span>
             </h3>
             {pulse.latest.length ? (
               <ul>
@@ -108,14 +122,28 @@ export function QuestionBoard({ pulse, today, open }: Props) {
                     <RouteLink page="questions" path={["view", item.id]} className="record-link">
                       {item.question}
                     </RouteLink>
-                    <AnswerState answered={!!item.answer} />
+                    <span className="board-tags">
+                      <AnswerState answered={!!item.answer} />
+                      {questionUpdated(item) && <UpdatedTag />}
+                    </span>
                   </li>
                 ))}
               </ul>
             ) : (
               <p role="status">
-                {pulse.pending ? "Loading…" : "Nothing added in the last 7 days."}
+                {pulse.pending ? "Loading…" : "Nothing updated in the last 7 days."}
               </p>
+            )}
+            {pulse.latest.length > 0 && (
+              <button
+                type="button"
+                className="inline-link"
+                onClick={() =>
+                  open({ updatedFrom: pulse.days[0].day, updatedTo: pulse.days.at(-1)!.day })
+                }
+              >
+                All updated this week <ArrowRight aria-hidden />
+              </button>
             )}
           </div>
         </div>

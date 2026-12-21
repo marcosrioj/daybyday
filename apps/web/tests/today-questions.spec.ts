@@ -31,7 +31,7 @@ async function fits(page: Page) {
 
 const board = (page: Page) => page.getByRole("region", { name: "Questions this week" });
 
-test("Today groups tasks, events and questions and shows what was added each day", async ({
+test("Today groups tasks, events and questions and shows what changed each day", async ({
   context,
   page,
 }, info) => {
@@ -44,24 +44,24 @@ test("Today groups tasks, events and questions and shows what was added each day
     await expect(overview.getByRole("region", { name, exact: true })).toBeVisible();
   const questions = overview.getByRole("region", { name: "Questions", exact: true });
   await expect(questions.getByRole("button", { name: "Questions unanswered: 1" })).toBeVisible();
-  await expect(questions.getByRole("button", { name: "Questions added today: 4" })).toBeVisible();
+  await expect(questions.getByRole("button", { name: "Questions updated today: 4" })).toBeVisible();
   await expect(
-    questions.getByRole("button", { name: "Questions added in the last 7 days: 4" }),
+    questions.getByRole("button", { name: "Questions updated in the last 7 days: 4" }),
   ).toBeVisible();
 
   // One bar for each of the last seven days, with today last.
-  const days = board(page).getByRole("list", { name: "Questions added in the last 7 days" });
+  const days = board(page).getByRole("list", { name: "Questions updated in the last 7 days" });
   await expect(days.getByRole("listitem")).toHaveCount(7);
-  await expect(days.getByRole("listitem").last()).toHaveAccessibleName(
-    "Thursday, December 17: 4 questions added",
+  await expect(days.getByRole("button").last()).toHaveAccessibleName(
+    "Thursday, December 17: 4 questions updated",
   );
-  await expect(days.getByRole("listitem").first()).toHaveAccessibleName(
-    "Friday, December 11: 0 questions added",
+  await expect(days.getByRole("button").first()).toHaveAccessibleName(
+    "Friday, December 11: 0 questions updated",
   );
 
   // What still needs an answer and what arrived lately, both linking to the record.
   await expect(board(page).getByRole("heading", { name: /Needs an answer/ })).toContainText("1");
-  await expect(board(page).getByRole("heading", { name: /Added this week/ })).toContainText("4");
+  await expect(board(page).getByRole("heading", { name: /Updated this week/ })).toContainText("4");
   await expect(board(page).getByRole("link", { name: /weekly review/ })).toHaveCount(2);
   await expect(board(page).getByText("Unanswered", { exact: true })).toBeVisible();
   await expect(board(page).getByText("Answered", { exact: true }).first()).toBeVisible();
@@ -94,11 +94,12 @@ test("Today opens Questions at the list, the editor or the unanswered filter", a
   ).toHaveCount(1);
 
   await page.getByRole("button", { name: "Today", exact: true }).click();
-  await page.getByRole("button", { name: "Questions added today: 4" }).click();
+  await page.getByRole("button", { name: "Questions updated today: 4" }).click();
   await expect(page.getByRole("button", { name: /^Unanswered/ })).toHaveAttribute(
     "aria-pressed",
     "false",
   );
+  await expect(page.getByRole("button", { name: "Remove filter Updated Dec 17" })).toBeVisible();
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await board(page).getByRole("button", { name: "New question" }).click();
   await expect(page).toHaveURL(/#\/questions\/new$/);
@@ -155,4 +156,71 @@ test("Today reports when questions cannot be loaded", async ({ context, page }) 
   await page.unroute("**/api/questions?*");
   await board(page).getByRole("button", { name: "Retry" }).click();
   await expect(board(page).getByRole("alert")).toHaveCount(0);
+});
+
+const list = (page: Page) =>
+  page.getByRole("list", { name: "Questions and answers" }).getByRole("listitem");
+
+test("Each Updated number and bar opens Questions with the same questions", async ({
+  context,
+  page,
+}) => {
+  await fixtures(context);
+  await plan(page);
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/");
+
+  // Updated today: the same four questions, narrowed to one day.
+  await page.getByRole("button", { name: "Questions updated today: 4" }).click();
+  await expect(page).toHaveURL(/#\/questions$/);
+  await expect(list(page)).toHaveCount(4);
+  await expect(page.getByRole("button", { name: "Remove filter Updated Dec 17" })).toBeVisible();
+
+  // The week number keeps its whole range.
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await page.getByRole("button", { name: "Questions updated in the last 7 days: 4" }).click();
+  await expect(list(page)).toHaveCount(4);
+  await expect(
+    page.getByRole("button", { name: "Remove filter Updated Dec 11 – Dec 17" }),
+  ).toBeVisible();
+
+  // A bar opens its own day. A quiet day shows no questions.
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await board(page)
+    .getByRole("button", { name: /^Thursday, December 17: 4/ })
+    .click();
+  await expect(list(page)).toHaveCount(4);
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await board(page)
+    .getByRole("button", { name: /^Friday, December 11: 0/ })
+    .click();
+  await expect(page.getByRole("heading", { name: "No matching questions" })).toBeVisible();
+  await page.getByRole("button", { name: "Remove filter Updated Dec 11" }).click();
+  await expect(list(page)).toHaveCount(4);
+
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await board(page).getByRole("button", { name: "All updated this week" }).click();
+  await expect(list(page)).toHaveCount(4);
+});
+
+test("Questions filters by the days a question was updated", async ({ context, page }) => {
+  await fixtures(context);
+  await page.clock.setFixedTime(new Date(today + "T19:00:00Z"));
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/#/questions");
+  await expect(list(page)).toHaveCount(4);
+  await page.getByRole("button", { name: "Filters" }).click();
+  await page.getByLabel("Updated from").fill("2026-12-18");
+  await expect(page.getByRole("heading", { name: "No matching questions" })).toBeVisible();
+  // Moving the start past the end drags the end along.
+  await page.getByLabel("Updated to").fill("2026-12-19");
+  await page.getByLabel("Updated from").fill("2026-12-20");
+  await expect(page.getByLabel("Updated to")).toHaveValue("2026-12-20");
+  await page.getByLabel("Updated from").fill("2026-12-17");
+  await page.getByLabel("Updated to").fill("2026-12-17");
+  await expect(list(page)).toHaveCount(4);
+  await expect(page.getByRole("button", { name: "Remove filter Updated Dec 17" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByLabel("Updated from")).toHaveValue("");
+  await expect(list(page)).toHaveCount(4);
 });

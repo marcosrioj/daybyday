@@ -9,5 +9,7 @@ internal sealed record ListQuestionsQuery(
     bool Unanswered,
     int Offset,
     int Limit,
-    Guid? TagId = null
+    Guid? TagId = null,
+    DateTimeOffset? UpdatedFrom = null,
+    DateTimeOffset? UpdatedBefore = null
 ) : IRequest<QuestionPageDto>;

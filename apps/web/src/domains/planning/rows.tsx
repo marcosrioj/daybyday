@@ -18,6 +18,7 @@ import type { Entry, CalendarRecord, Item, TaskList } from "../../shared/types/c
 import { shift, dayOf } from "../../shared/lib/time";
 import { conflictingIds, daysLate } from "./outlook";
 import { actionDate, createItem, isOverdue, taskKey } from "./items";
+import { UpdatedTag } from "../../shared/ui/updated-tag";
 import { ProviderLink } from "./editor-controls";
 import { isScheduledItem, type ScheduledItem } from "./scheduled-items";
 
@@ -123,7 +124,13 @@ export function TaskRow({
   today,
   check,
   fresh = false,
-}: { item: Item; check?: (item: Item) => React.ReactNode; fresh?: boolean } & CalendarProps) {
+  updated = false,
+}: {
+  item: Item;
+  check?: (item: Item) => React.ReactNode;
+  fresh?: boolean;
+  updated?: boolean;
+} & CalendarProps) {
   const { date } = useLocale();
   const day = item.dueDate;
   const overdue = isOverdue(item, today);
@@ -156,6 +163,7 @@ export function TaskRow({
             </KindTag>
           )}
           {fresh && !item.completed && <KindTag kind="new" />}
+          {updated && <UpdatedTag />}
           {day && (
             <span className={day < today && !item.completed ? "danger" : ""}>{taskDate(day)}</span>
           )}
@@ -262,14 +270,22 @@ export function Rows({ items, ...props }: ResultsProps) {
 export function TaskRows({
   items,
   fresh,
+  updated,
   ...props
 }: {
   items: Item[];
   fresh?: ReadonlySet<string>;
+  updated?: (item: Item) => boolean;
   check?: (item: Item) => React.ReactNode;
 } & CalendarProps) {
   return items.map((item) => (
-    <TaskRow key={taskKey(item)} item={item} fresh={fresh?.has(taskKey(item))} {...props} />
+    <TaskRow
+      key={taskKey(item)}
+      item={item}
+      fresh={fresh?.has(taskKey(item))}
+      updated={updated?.(item)}
+      {...props}
+    />
   ));
 }
 

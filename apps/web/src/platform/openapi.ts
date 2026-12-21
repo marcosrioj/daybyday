@@ -436,6 +436,8 @@ export interface paths {
           offset?: number | string;
           limit?: number | string;
           tagId?: string;
+          updatedFrom?: string;
+          updatedBefore?: string;
         };
         header?: never;
         path?: never;

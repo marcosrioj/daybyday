@@ -33,7 +33,7 @@ import { Capture, EventRows, TaskRows, type PlanningProps } from "./rows";
 import { useAgendaSelection } from "./agenda-selection";
 import { useTaskSelection } from "./task-batch";
 import { calendarBase, isDay, taskPeriod } from "./planning-route";
-import { useNewTasks } from "./new-tasks";
+import { useRecentTasks } from "./new-tasks";
 import { useRoute } from "../../shared/lib/route";
 import { conflictingIds, taskPeriods, weekStart, type TaskPeriod } from "./outlook";
 
@@ -117,7 +117,7 @@ export function CalendarView({ items, lists, today, open, connect, tasksPending 
   const calendarReady = !!calendar.data?.connected && !calendar.isError;
   const tasksReady = lists.length > 0;
   const selectedList = lists.find((entry) => entry.id === list) ?? lists[0];
-  const fresh = useNewTasks(tasksReady);
+  const { fresh, updated } = useRecentTasks(tasksReady);
 
   // Everything that matches the search and list. Counts and shortcuts read these before the
   // view narrows them to a week, a day or a kind.
@@ -393,6 +393,7 @@ export function CalendarView({ items, lists, today, open, connect, tasksPending 
             <TaskRows
               items={tasks}
               fresh={fresh}
+              updated={updated}
               check={taskSelection.check}
               today={today}
               open={open}

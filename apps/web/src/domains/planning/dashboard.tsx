@@ -144,21 +144,24 @@ export function Overview({
           action: () => questions("unanswered"),
         },
         {
-          label: "Added today",
-          name: "Questions added today",
-          value: pulse.pending || pulse.error ? null : pulse.addedToday,
+          label: "Updated today",
+          name: "Questions updated today",
+          value:
+            pulse.pending || pulse.error
+              ? null
+              : pulse.updatedToday + (pulse.updatedTodayTruncated ? "+" : ""),
           pending: pulse.pending,
-          text: "Saved since midnight",
-          action: () => questions("all"),
+          text: "Added or edited",
+          action: () => questions({ updatedFrom: today, updatedTo: today }),
         },
         {
           label: "This week",
-          name: "Questions added in the last 7 days",
+          name: "Questions updated in the last 7 days",
           value:
-            pulse.pending || pulse.error ? null : pulse.addedWeek + (pulse.truncated ? "+" : ""),
+            pulse.pending || pulse.error ? null : pulse.updatedWeek + (pulse.truncated ? "+" : ""),
           pending: pulse.pending,
-          text: "Added in 7 days",
-          action: () => questions("all"),
+          text: "Last 7 days",
+          action: () => questions({ updatedFrom: pulse.days[0].day, updatedTo: today }),
         },
       ],
     },

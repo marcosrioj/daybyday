@@ -34,17 +34,17 @@ Grant `knowledge:write` only for intentional changes to the reference. The permi
 
 Use `https://localhost:7443` and [trust the local certificate](../operations/README.md#trust-https). The browser makes same-origin requests and sends its CSRF cookie and header on writes. A local program can instead supply `Authorization: Bearer <key>` with the corresponding knowledge scope and no Origin or Cookie. A key with only write permission cannot perform authenticated reads. Browser requests require an [owner session](../backend/README.md#owner-sessions) locally and on the optional [browser hostname](../integrations/cloudflare-tunnel.md). Only local scripts can use a scoped key with these REST routes.
 
-| Method and route                             | Inputs                                                                | Success                                                  |
-| -------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------- |
-| `GET /api/questions`                         | Optional `search`, `tag`, `tagId`, `unanswered`, `offset` and `limit` | 200 with `items` and `hasMore`, newest update first      |
-| `GET /api/questions/tags`                    | Optional `search`, `offset` and `limit`                               | 200 with an alphabetical page of `id`, `tag` and `count` |
-| `GET /api/questions/tags/{id}`               | Tag UUID                                                              | 200 with `id`, `tag`, `count` and `revision`             |
-| `PUT /api/questions/tags/{id}`               | New `tag` and current `revision`                                      | 200 with `true`                                          |
-| `DELETE /api/questions/tags/{id}?revision=…` | Current tag revision                                                  | 200 with `true`                                          |
-| `GET /api/questions/{id}`                    | Question UUID                                                         | 200 with the complete current entry                      |
-| `POST /api/questions`                        | `question`, `tags` and optional `answer`                              | 201 with a UUID                                          |
-| `PUT /api/questions/{id}`                    | Complete replacement plus the current `version`                       | 200 with `true`                                          |
-| `DELETE /api/questions/{id}?version=1`       | Current revision                                                      | 200 with `true`                                          |
+| Method and route                             | Inputs                                                                                                | Success                                                  |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `GET /api/questions`                         | Optional `search`, `tag`, `tagId`, `unanswered`, `updatedFrom`, `updatedBefore`, `offset` and `limit` | 200 with `items` and `hasMore`, newest update first      |
+| `GET /api/questions/tags`                    | Optional `search`, `offset` and `limit`                                                               | 200 with an alphabetical page of `id`, `tag` and `count` |
+| `GET /api/questions/tags/{id}`               | Tag UUID                                                                                              | 200 with `id`, `tag`, `count` and `revision`             |
+| `PUT /api/questions/tags/{id}`               | New `tag` and current `revision`                                                                      | 200 with `true`                                          |
+| `DELETE /api/questions/tags/{id}?revision=…` | Current tag revision                                                                                  | 200 with `true`                                          |
+| `GET /api/questions/{id}`                    | Question UUID                                                                                         | 200 with the complete current entry                      |
+| `POST /api/questions`                        | `question`, `tags` and optional `answer`                                                              | 201 with a UUID                                          |
+| `PUT /api/questions/{id}`                    | Complete replacement plus the current `version`                                                       | 200 with `true`                                          |
+| `DELETE /api/questions/{id}?version=1`       | Current revision                                                                                      | 200 with `true`                                          |
 
 The single-question response includes `tagIds` in the same order as `tags`. The list returns `tagIds: null`. Use `tagId` to page through questions linked to an exact tag even if it gets renamed. Supplying both `tag` and `tagId` requires both filters to match.
 
@@ -70,7 +70,7 @@ For creation, submit JSON like the following through a local browser session or 
 
 - The question must contain 1–500 characters. The optional answer is limited to 8,000. An omitted, blank or null answer becomes `null`. On a full replacement, omitting `answer` clears any previous answer. Supply `[]` for no tags.
 - Supply up to 12 tags. Each trimmed label accepts 1–48 characters including letters, digits, spaces, dots, hyphens and underscores. Tags are Unicode-normalized, lowercased and deduplicated. Filter by one exact tag without the displayed hash mark.
-- `search` matches literal text in the question or answer without regard to case. It accepts up to 100 characters. Tag search in the tags panel matches part of a tag and accepts 48 characters. `unanswered=true` selects only open entries.
+- `search` matches literal text in the question or answer without regard to case. It accepts up to 100 characters. Tag search in the tags panel matches part of a tag and accepts 48 characters. `unanswered=true` selects only open entries. `updatedFrom` and `updatedBefore` take UTC instants such as `2026-12-17T08:00:00Z` and select entries whose update time is at or after the first and before the second, so creating an entry also counts as an update. Send either or both. The browser sends the start of the first and the day after the last chosen day in your time zone. A range that ends at or before its start returns 400 `invalid_question_filter`. The MCP tool `questions_list` has no date filter.
 - `offset` starts at zero. `limit` accepts 1–100, defaulting to 25 for questions and 50 for tags. Advance the offset by the page size until `hasMore` is false. Re-read the entry before editing. An ID, UTC creation and update timestamps, source and integer version accompany each result.
 - On HTTP 409, fetch the current entry and reconcile changes before retrying. HTTP 404 indicates that the record is unavailable. Check invalid fields or missing parameters on 400 or 422. Check the key and scopes on 401 or 403. See [OpenAPI](../backend/openapi.json) and the [HTTP controller](../../dotnet/DayByDay.Knowledge.Business.Question/Controllers/QuestionController.cs).
 

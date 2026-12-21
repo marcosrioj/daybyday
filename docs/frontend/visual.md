@@ -53,9 +53,11 @@ The [action scenarios](../../apps/web/tests/record-actions.spec.ts) cover select
 
 ![Task, event and question totals, quick access and the week board in Today](today.png)
 
-The [Today question scenarios](../../apps/web/tests/today-questions.spec.ts) check the three number groups, the bar for each of the last seven days, the lists of unanswered and recent questions, the links into Questions with the **Unanswered** filter, the board without Google and with a failed request, and the stacked groups on a 360 px phone.
+The [Today question scenarios](../../apps/web/tests/today-questions.spec.ts) check the three number groups, the bar for each of the last seven days, the lists of unanswered and recent questions, the links into Questions with the **Unanswered** filter and with the **Updated from** and **Updated to** dates for **Updated today**, **Last 7 days**, each bar and **All updated this week**, the board without Google and with a failed request, and the stacked groups on a 360 px phone.
 
-![The question board with additions for each of the last seven days](today-questions.png)
+The [recent update scenarios](../../apps/web/tests/recent-updates.spec.ts) check the short **Updated** mark on a task in Calendar, on a task chip and a question row in Today and on a question in Questions. They treat a record as updated for 2 hours, leave out a task or question that is new, and skip completed tasks.
+
+![The Today overview with the Updated today and Last 7 days question numbers](today-questions.png)
 
 ![Today on a phone in dark mode with stacked groups and the question board](today-questions-mobile.png)
 

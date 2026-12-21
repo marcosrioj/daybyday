@@ -206,6 +206,10 @@ a.week-chip:hover {
   font-weight: 750;
   color: light-dark(#9a5a00, #ffca80);
 }
+.week-chip .kind-tag {
+  flex: none;
+  margin-left: auto;
+}
 .week-task {
   display: flex;
   align-items: center;
@@ -372,7 +376,7 @@ button.week-more {
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-.added-days ol {
+.updated-days ol {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 6px;
@@ -380,22 +384,41 @@ button.week-more {
   padding: 0;
   list-style: none;
 }
-.added-days li {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  justify-items: center;
-  gap: 4px;
+.updated-days li {
   min-width: 0;
 }
-.added-days strong {
+.updated-days li > button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-content: stretch;
+  align-items: normal;
+  justify-items: center;
+  gap: 4px;
+  inline-size: 100%;
+  block-size: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 0;
+  font-weight: inherit;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+}
+.updated-days li > button:hover:not(:disabled) {
+  background: var(--soft);
+}
+.updated-days strong {
   font: 650 1rem/1 var(--heading);
   font-variant-numeric: tabular-nums;
 }
-.added-days li[data-empty] strong {
+.updated-days li[data-empty] strong {
   color: var(--muted);
   font-weight: 500;
 }
-.added-bar {
+.updated-bar {
   display: flex;
   align-items: flex-end;
   inline-size: 100%;
@@ -405,21 +428,21 @@ button.week-more {
   border-radius: 8px;
   background: var(--soft);
 }
-.added-bar i {
+.updated-bar i {
   inline-size: 100%;
   border-radius: 8px 8px 0 0;
   background: var(--question-ink);
 }
-.added-days small {
+.updated-days small {
   color: var(--muted);
   font-size: 0.72rem;
   font-weight: 650;
 }
-.added-days li[data-today] small {
+.updated-days li[data-today] small {
   color: var(--accent);
   font-weight: 800;
 }
-.added-days li[data-today] .added-bar {
+.updated-days li[data-today] .updated-bar {
   outline: 2px solid color-mix(in oklab, var(--accent) 45%, transparent);
   outline-offset: 1px;
 }
@@ -460,11 +483,18 @@ button.week-more {
 .board-list .kind-tag {
   flex: none;
 }
+.board-tags {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
 @media (max-width: 920px) {
   .question-board-body {
     grid-template-columns: minmax(0, 1fr);
   }
-  .added-days ol {
+  .updated-days ol {
     height: 6rem;
   }
 }
@@ -472,7 +502,7 @@ button.week-more {
   .question-board-body {
     grid-template-columns: minmax(14rem, 1fr) minmax(0, 1fr);
   }
-  .added-days {
+  .updated-days {
     grid-row: span 2;
   }
 }

@@ -136,6 +136,34 @@ public sealed class QuestionPersistenceTests
         Assert.Contains("OFFSET", sql);
     }
 
+    [Fact]
+    public void UpdatedRangeIncludesItsStartAndExcludesItsEndBeforePaging()
+    {
+        using var db = OfflineDatabase();
+        var from = new DateTimeOffset(2026, 12, 17, 8, 0, 0, TimeSpan.Zero);
+        var before = new DateTimeOffset(2026, 12, 18, 8, 0, 0, TimeSpan.Zero);
+        var query = new ListQuestionsQuery(null, null, false, 0, 25, null, from, before);
+        var sql = new ListQuestionsQueryHandler(db).Build(query).ToQueryString();
+        Assert.Contains("updated_utc >=", sql);
+        Assert.Contains("updated_utc <", sql);
+        Assert.Contains("LIMIT", sql);
+        // An offset instant is stored as UTC, so a local-time request matches the same moment.
+        var local = new ListQuestionsQuery(null, null, false, 0, 25, null, from.ToOffset(TimeSpan.FromHours(-8)), null);
+        var open = new ListQuestionsQueryHandler(db).Build(local).ToQueryString();
+        Assert.Contains("updated_utc >=", open);
+        Assert.DoesNotContain("updated_utc <", open);
+    }
+
+    [Fact]
+    public void UpdatedRangeMustHoldAtLeastOneInstant()
+    {
+        using var db = OfflineDatabase();
+        var handler = new ListQuestionsQueryHandler(db);
+        var moment = new DateTimeOffset(2026, 12, 17, 8, 0, 0, TimeSpan.Zero);
+        Invalid(() => handler.Build(new(null, null, false, 0, 25, null, moment, moment)));
+        Invalid(() => handler.Build(new(null, null, false, 0, 25, null, moment.AddHours(1), moment)));
+    }
+
     [Theory]
     [InlineData(-1, 50)]
     [InlineData(0, 0)]

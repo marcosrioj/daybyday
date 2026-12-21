@@ -175,6 +175,8 @@ export function demoQuestions(
             (!tag || row.tags.includes(tag)) &&
             (!tagId || row.tags.some((name) => directory.get(name)?.id === tagId)) &&
             (q.get("unanswered") !== "true" || !row.answer) &&
+            (!q.get("updatedFrom") || row.updatedUtc >= q.get("updatedFrom")!) &&
+            (!q.get("updatedBefore") || row.updatedUtc < q.get("updatedBefore")!) &&
             [row.question, row.answer].some((text) => text?.toLowerCase().includes(search)),
         ),
         q,

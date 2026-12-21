@@ -2,6 +2,8 @@ import { CircleCheck, CircleHelp, Hash } from "lucide-react";
 import type { Question } from "../../shared/types/contracts";
 import { RouteLink } from "../../shared/ui/route-link";
 import { RowCheck } from "../../shared/ui/selection";
+import { UpdatedTag } from "../../shared/ui/updated-tag";
+import { questionUpdated } from "../../shared/lib/recent";
 import { KnowledgeActions } from "./knowledge-actions";
 import { Revision } from "./revision";
 
@@ -90,6 +92,7 @@ export function QuestionRows({ items, selection, selected, select, typing, fetch
             </RouteLink>
             <div className="q-meta">
               <AnswerState answered={answered} id={"state-" + item.id} />
+              {questionUpdated(item) && <UpdatedTag />}
               <QuestionTags tags={item.tags} selected={selected} select={select} />
             </div>
             <Revision item={item} />

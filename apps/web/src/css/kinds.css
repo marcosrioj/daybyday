@@ -1,5 +1,5 @@
-/* One visual identity for each kind of entry: events, tasks, overdue work and new tasks in
-   Calendar, questions, answers and tags in Questions.
+/* One visual identity for each kind of entry: events, tasks, overdue work, new tasks and recent
+   updates in Calendar, questions, answers and tags in Questions.
    Colour always travels with an icon and a word, so no kind relies on colour alone. */
 :is(.kind-tag, .kind-chip, .count-pill, .item-row, .add-entry)[data-kind="event"] {
   --kind-ink: var(--event-ink);
@@ -16,6 +16,10 @@
 :is(.kind-tag, .kind-chip, .count-pill)[data-kind="new"] {
   --kind-ink: var(--new-ink);
   --kind-wash: var(--new-wash);
+}
+:is(.kind-tag, .kind-chip, .count-pill)[data-kind="updated"] {
+  --kind-ink: var(--updated-ink);
+  --kind-wash: var(--updated-wash);
 }
 :is(.kind-chip, .kind-tag)[data-kind="undated"] {
   --kind-ink: var(--muted);

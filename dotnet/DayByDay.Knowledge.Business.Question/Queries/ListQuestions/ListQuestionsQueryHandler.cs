@@ -19,10 +19,21 @@ internal sealed class ListQuestionsQueryHandler(KnowledgeDbContext db)
     internal IQueryable<QuestionDto> Build(ListQuestionsQuery query)
     {
         var search = QuestionRules.Search(query.Search, 100, query.Offset, query.Limit);
+        QuestionRules.UpdatedRange(query.UpdatedFrom, query.UpdatedBefore);
         var rows = db.Questions.AsNoTracking();
         if (query.Unanswered)
         {
             rows = rows.Where(row => row.Answer == null);
+        }
+        if (query.UpdatedFrom is DateTimeOffset from)
+        {
+            var start = from.ToUniversalTime();
+            rows = rows.Where(row => row.UpdatedUtc >= start);
+        }
+        if (query.UpdatedBefore is DateTimeOffset before)
+        {
+            var end = before.ToUniversalTime();
+            rows = rows.Where(row => row.UpdatedUtc < end);
         }
         if (query.TagId is Guid id)
         {

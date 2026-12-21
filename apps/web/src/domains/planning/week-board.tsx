@@ -11,6 +11,8 @@ import type { daysWithEvents } from "./outlook";
 import type { TodayProps } from "./today";
 import { recordDestination } from "./record-route";
 import { isScheduledItem } from "./scheduled-items";
+import { UpdatedTag } from "../../shared/ui/updated-tag";
+import { useRecentTasks } from "./new-tasks";
 import { useUndo } from "./undo";
 
 // Google Calendar event colours, in the order of their colour IDs.
@@ -56,6 +58,7 @@ function byStart(a: CalendarRecord, b: CalendarRecord) {
 
 export function WeekBoard({ days, items, today, go, open, lists, calendarReady }: Props) {
   const { date, intl } = useLocale();
+  const { updated } = useRecentTasks(items.length > 0);
   const plural = (count: number, word: string) => count + " " + word + (count === 1 ? "" : "s");
   return (
     <section className="panel week-board" aria-label="This week">
@@ -113,6 +116,7 @@ export function WeekBoard({ days, items, today, go, open, lists, calendarReady }
                         key={"t" + entry.task.listId + entry.task.id}
                         item={entry.task}
                         overdue={(actionDate(entry.task) ?? day) < today}
+                        updated={updated(entry.task)}
                         today={today}
                       />
                     ),
@@ -170,7 +174,17 @@ function EventChip({ event }: { event: CalendarRecord }) {
   );
 }
 
-function TaskChip({ item, overdue, today }: { item: Item; overdue: boolean; today: string }) {
+function TaskChip({
+  item,
+  overdue,
+  today,
+  updated,
+}: {
+  item: Item;
+  overdue: boolean;
+  today: string;
+  updated: boolean;
+}) {
   const { page, path } = useRoute();
   const { api, write, busy } = useWrite();
   const remember = useUndo();
@@ -209,6 +223,7 @@ function TaskChip({ item, overdue, today }: { item: Item; overdue: boolean; toda
           {overdue && <CircleAlert className="week-alert" aria-label="Overdue" />}
           <span>{title}</span>
           {item.deadline === today && !overdue && <small>Due</small>}
+          {updated && <UpdatedTag />}
         </RouteLink>
       )}
     </li>

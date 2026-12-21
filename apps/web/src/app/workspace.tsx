@@ -137,6 +137,8 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
     tag: "",
     search: "",
     unanswered: false,
+    updatedFrom: "",
+    updatedTo: "",
     revision: 0,
   });
   const [, tick] = useState(0);
@@ -156,9 +158,19 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
     if (!canLeaveDraft()) return;
     if (
       target !== "questions" &&
-      (questionFilter.tag || questionFilter.search || questionFilter.unanswered)
+      (questionFilter.tag ||
+        questionFilter.search ||
+        questionFilter.unanswered ||
+        questionFilter.updatedFrom)
     ) {
-      setQuestionFilter({ tag: "", search: "", unanswered: false, revision: 0 });
+      setQuestionFilter({
+        tag: "",
+        search: "",
+        unanswered: false,
+        updatedFrom: "",
+        updatedTo: "",
+        revision: 0,
+      });
     }
     setFeedback(null);
     const previous = location.hash;
@@ -186,11 +198,13 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
 
   // Today opens Questions already narrowed, or straight into a new question.
   function openQuestions(target: QuestionTarget) {
-    if (target === "unanswered") {
+    if (target === "unanswered" || typeof target === "object") {
       setQuestionFilter({
         tag: "",
         search: "",
-        unanswered: true,
+        unanswered: target === "unanswered",
+        updatedFrom: typeof target === "object" ? target.updatedFrom : "",
+        updatedTo: typeof target === "object" ? target.updatedTo : "",
         revision: questionFilter.revision + 1,
       });
     }
@@ -322,7 +336,14 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
           </>
         );
       case "questions":
-        return <Questions search={questionFilter.search} unanswered={questionFilter.unanswered} />;
+        return (
+          <Questions
+            search={questionFilter.search}
+            unanswered={questionFilter.unanswered}
+            updatedFrom={questionFilter.updatedFrom}
+            updatedTo={questionFilter.updatedTo}
+          />
+        );
       case "activity":
         return <Activity />;
       case "settings":
@@ -473,6 +494,8 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
                   tag,
                   search: search.slice(0, 100),
                   unanswered: false,
+                  updatedFrom: "",
+                  updatedTo: "",
                   revision: questionFilter.revision + 1,
                 });
                 setFeedback(null);

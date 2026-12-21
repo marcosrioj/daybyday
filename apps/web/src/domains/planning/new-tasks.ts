@@ -1,7 +1,11 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "../../providers/session";
+import { changedRecently } from "../../shared/lib/recent";
+import type { Item } from "../../shared/types/contracts";
+import { taskKey } from "./items";
 import { activityRecord } from "./record-route";
+import { isScheduledItem } from "./scheduled-items";
 
 export const newTaskHours = 2;
 const lookup = { action: "task_create", status: "succeeded", offset: 0, limit: 100 };
@@ -30,4 +34,17 @@ export function useNewTasks(enabled = true) {
     }
     return keys;
   }, [query.data, minute]);
+}
+
+// A task is recently updated when Google changed it in the last 2 hours and DayByDay did not just
+// create it. Google reports no creation time, so a task made directly in Google Tasks within the
+// window cannot be told apart from an edited one and shows as updated.
+export function useRecentTasks(enabled = true) {
+  const fresh = useNewTasks(enabled);
+  const updated = (item: Item) =>
+    !item.completed &&
+    !isScheduledItem(item) &&
+    !fresh.has(taskKey(item)) &&
+    changedRecently(item.updatedUtc);
+  return { fresh, updated };
 }

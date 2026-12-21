@@ -246,7 +246,9 @@ public sealed partial class McpTransportTests
             int offset,
             int limit,
             CancellationToken ct,
-            Guid? tagId = null
+            Guid? tagId = null,
+            DateTimeOffset? updatedFrom = null,
+            DateTimeOffset? updatedBefore = null
         )
         {
             Calls.Add("list");
