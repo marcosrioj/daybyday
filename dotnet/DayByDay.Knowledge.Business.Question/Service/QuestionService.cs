@@ -25,20 +25,37 @@ internal sealed class QuestionService(ISender sender) : IQuestionService
         CancellationToken ct,
         Guid? tagId = null,
         DateTimeOffset? updatedFrom = null,
-        DateTimeOffset? updatedBefore = null
+        DateTimeOffset? updatedBefore = null,
+        string? sort = null
     )
     {
         using var activity = FeatureTelemetry.Start("Question.List");
         return await sender.Send(
-            new ListQuestionsQuery(search, tag, unanswered, offset, limit, tagId, updatedFrom, updatedBefore),
+            new ListQuestionsQuery(
+                search,
+                tag,
+                unanswered,
+                offset,
+                limit,
+                tagId,
+                updatedFrom,
+                updatedBefore,
+                sort
+            ),
             ct
         );
     }
 
-    public async Task<QuestionTagPageDto> Tags(string? search, int offset, int limit, CancellationToken ct)
+    public async Task<QuestionTagPageDto> Tags(
+        string? search,
+        int offset,
+        int limit,
+        CancellationToken ct,
+        string? sort = null
+    )
     {
         using var activity = FeatureTelemetry.Start("Question.Tags");
-        return await sender.Send(new ListTagsQuery(search, offset, limit), ct);
+        return await sender.Send(new ListTagsQuery(search, offset, limit, sort), ct);
     }
 
     public async Task<QuestionTagDetailDto> GetTag(Guid id, CancellationToken ct)

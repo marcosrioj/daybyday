@@ -20,7 +20,7 @@ Select a task or event to open [its details](../frontend/README.md#task-and-even
 
 ## Browse long lists
 
-When a list has more than five records, use **Rows per page** to adjust its size. The browser remembers this choice for each list. Check the displayed range and the status, such as **Page 3 of 8**, or select a page number. A list that does not report its total says **Page 2 of 2+** until you reach the end. With a known total, you can also go to the last page. For more than five known pages, enter a page number and choose **Go**.
+When a list has more than five records, use **Rows per page** to adjust its size. The browser remembers this choice for each list. Check the displayed range and the status, such as **Page 3 of 8**, or select a page number. Every list reports its total from the server, so the status always shows the exact last page and you can go to it. For more than five pages, enter a page number and choose **Go**.
 
 For example, choose 10 rows in **Calendar** and move to page 2 to see matches 11–20. Changing the page or size keeps the selection. Changing filters, the view or the period clears it. [Review changes](../frontend/README.md#review-several-records) before moving on. A larger page still limits a single review to 25 tasks or questions.
 

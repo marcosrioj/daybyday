@@ -248,20 +248,27 @@ public sealed partial class McpTransportTests
             CancellationToken ct,
             Guid? tagId = null,
             DateTimeOffset? updatedFrom = null,
-            DateTimeOffset? updatedBefore = null
+            DateTimeOffset? updatedBefore = null,
+            string? sort = null
         )
         {
             Calls.Add("list");
             Filters = (search, tag, unanswered, offset, limit);
-            return Task.FromResult(new QuestionPageDto([Entry!], false));
+            return Task.FromResult(new QuestionPageDto([Entry!], false, 1));
         }
 
-        public Task<QuestionTagPageDto> Tags(string? search, int offset, int limit, CancellationToken ct)
+        public Task<QuestionTagPageDto> Tags(
+            string? search,
+            int offset,
+            int limit,
+            CancellationToken ct,
+            string? sort = null
+        )
         {
             Calls.Add("tags");
             Assert.Equal(("private", 0, 3), (search, offset, limit));
             return Task.FromResult(
-                new QuestionTagPageDto([new(Guid.NewGuid(), Entry!.Tags.Single(), 1)], false)
+                new QuestionTagPageDto([new(Guid.NewGuid(), Entry!.Tags.Single(), 1)], false, 1)
             );
         }
 

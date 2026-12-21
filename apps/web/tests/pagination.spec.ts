@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fixtures, lists } from "./fixtures";
+import { fixtures, lists, pageOf } from "./fixtures";
 import { backupFixture } from "./backup-fixture";
 import { createItem } from "../src/domains/planning/items";
 import { newEvent } from "../src/domains/planning/calendar";
@@ -97,7 +97,7 @@ test("tag and question paging are independent and recover from a shortened resul
         ? { id: question(i).id, tag: "tag-" + i, count: 1 }
         : question(i),
     );
-    return route.fulfill({ json: { items: items.slice(offset, end), hasMore: end < total } });
+    return route.fulfill({ json: pageOf(items, offset, end - offset) });
   });
   await page.goto("/#/questions");
   const tags = page.getByRole("navigation", { name: "Tag pages" });
@@ -108,7 +108,8 @@ test("tag and question paging are independent and recover from a shortened resul
   await pager.getByRole("button", { name: "Next" }).click();
   await expect(pager).toContainText("6–10");
   await expect(tags).toContainText("11–12");
-  await expect(pager.getByRole("button", { name: "Last page" })).toHaveCount(0);
+  await expect(pager).toContainText("Page 2 of 3");
+  await expect(pager.getByRole("button", { name: "Last page" })).toBeEnabled();
   const view = page.getByRole("link", { name: "View question · Question 6" });
   await view.press("Enter");
   await expect(page.getByRole("heading", { name: "Question 6" })).toBeVisible();
@@ -175,7 +176,7 @@ test("activity and linked details keep separate page sizes and preserve the last
     const params = new URL(route.request().url()).searchParams;
     const start = Number(params.get("offset"));
     const limit = Number(params.get("limit"));
-    return route.fulfill({ json: entries.slice(start, start + limit) });
+    return route.fulfill({ json: pageOf(entries, start, limit) });
   });
   await page.goto("/#/activity");
   const activity = page.getByRole("navigation", { name: "Activity pages" });
@@ -223,7 +224,7 @@ test("the page status shows where you are and how far a list goes", async ({
       startedUtc: "2026-12-17T19:00:00Z",
       finishedUtc: "2026-12-17T19:00:01Z",
     }));
-    return route.fulfill({ json: rows.slice(first, first + Number(query.get("limit"))) });
+    return route.fulfill({ json: pageOf(rows, first, Number(query.get("limit"))) });
   });
 
   // A list with a known total reports an exact last page and a position inside it.
@@ -246,16 +247,21 @@ test("the page status shows where you are and how far a list goes", async ({
   await page.mouse.move(700, 800);
   await page.screenshot({ path: info.outputPath("pagination.png") });
 
-  // A server list without a total shows a minimum until the end is reached.
+  // A server list reports its exact page count from the total of matching rows.
   await page.goto("/#/activity");
   const log = page.getByRole("navigation", { name: "Activity pages" });
   await log.getByLabel("Rows per page").selectOption("25");
-  await expect(log.getByRole("status")).toHaveText(/Page 1 of 2\+/);
+  await expect(log.getByRole("status")).toHaveText(/Page 1 of 3/);
+  await expect(log).toContainText("1–25 of 60");
   await log.getByRole("button", { name: "Next" }).click();
-  await expect(log.getByRole("status")).toHaveText(/Page 2 of 3\+/);
+  await expect(log.getByRole("status")).toHaveText(/Page 2 of 3/);
   await log.getByRole("button", { name: "Next" }).click();
-  await expect(log.getByRole("status")).toHaveText(/Page 3 of 3(?!\+)/);
+  await expect(log.getByRole("status")).toHaveText(/Page 3 of 3/);
+  await expect(log).toContainText("51–60 of 60");
   await expect(log.getByRole("button", { name: "Next" })).toBeDisabled();
+  await log.getByRole("button", { name: "First page" }).click();
+  await log.getByRole("button", { name: "Last page" }).click();
+  await expect(log.getByRole("status")).toHaveText(/Page 3 of 3/);
 
   // On a phone the status sits between Previous and Next with nothing clipped.
   await page.setViewportSize({ width: 360, height: 800 });

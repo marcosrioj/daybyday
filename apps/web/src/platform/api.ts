@@ -13,7 +13,7 @@ import type {
   BackupPage,
   Schema,
   Item,
-  Activity,
+  ActivityPage,
   ActivityAppend,
   ActivityFilters,
   CalendarPage,
@@ -299,9 +299,9 @@ export function client(
   }
   function filtered<T>(
     path: string,
-    filters: ActivityFilters | QuestionFilters,
+    filters: Record<string, unknown>,
     signal: AbortSignal,
-    target?: string,
+    headers?: Record<string, string>,
   ) {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(filters)) {
@@ -313,7 +313,7 @@ export function client(
       {
         method: "GET",
         signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
-        headers: target ? { "DayByDay-Target": target } : undefined,
+        headers,
       },
       readJson<T>,
     );
@@ -396,8 +396,12 @@ export function client(
         undefined,
         "DELETE",
       ),
-    activity: ({ target, ...filters }: ActivityFilters, signal: AbortSignal) =>
-      filtered<Activity[]>("activity", filters, signal, target),
+    activity: ({ target, search, ...filters }: ActivityFilters, signal: AbortSignal) =>
+      // Typed text and record identifiers travel in headers so they stay out of request URLs.
+      filtered<ActivityPage>("activity", filters, signal, {
+        ...(target !== undefined && { "DayByDay-Target": target }),
+        ...(search && { "DayByDay-Search": search }),
+      }),
     appendActivity: (data: ActivityAppend) => send<string>("activity", data),
     task: (listId: string, id: string, signal: AbortSignal) =>
       send<Schema["GoogleTaskDto"]>(

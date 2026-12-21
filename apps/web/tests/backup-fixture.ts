@@ -34,7 +34,11 @@ export async function backupFixture(context: BrowserContext, count = 0, rejectUp
       const offset = Number(searchParams.get("offset"));
       const end = offset + Number(searchParams.get("limit"));
       return route.fulfill({
-        json: { items: backups.slice(offset, end), hasMore: end < backups.length },
+        json: {
+          items: backups.slice(offset, end),
+          hasMore: end < backups.length,
+          total: backups.length,
+        },
       });
     }
     if (request.method() === "GET" && pathname === "/api/backups/" + backups[0].id + "/download")

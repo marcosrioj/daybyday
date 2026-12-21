@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { demoCalendar } from "../dev/calendar";
 import { newEvent } from "../src/domains/planning/calendar";
 import { createItem } from "../src/domains/planning/items";
-import { fixtures, lists } from "./fixtures";
+import { fixtures, lists, pageOf } from "./fixtures";
 
 const today = "2026-12-17";
 const trail = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" });
@@ -273,7 +273,7 @@ test("Activity opens an event outside the current month and preserves the intera
     if (request.method() !== "GET") writes.push(request.method());
   });
   await page.goto("/#/activity");
-  const search = page.getByLabel("Search this activity page");
+  const search = page.getByLabel("Search activity");
   await search.fill("Friday");
   await page
     .getByRole("list", { name: "Interaction log" })
@@ -452,7 +452,7 @@ test("the event and its activity load independently and a retry preserves the cu
       finishedUtc: today + "T19:00:01Z",
       hasChanges: false,
     }));
-    return route.fulfill({ json: rows.slice(offset, offset + Number(params.get("limit"))) });
+    return route.fulfill({ json: pageOf(rows, offset, Number(params.get("limit"))) });
   });
   await page.goto("/#/calendar/week/" + today + "/view/brief");
   const history = activity(page);

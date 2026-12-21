@@ -84,7 +84,7 @@ test("activity search stays local and the append route restores the interaction"
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
   await page.goto("/#/activity");
-  await page.getByRole("textbox", { name: "Search this activity page" }).fill("materials");
+  await page.getByRole("textbox", { name: "Search activity" }).fill("materials");
   const log = page.getByRole("list", { name: "Interaction log" });
   await expect(log.getByRole("listitem")).toHaveCount(1);
   await log.getByRole("button").click();

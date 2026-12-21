@@ -23,7 +23,7 @@ def check_tag_actions(request, browser, bearer):
     tag = request(path, **bearer)
     assert tag == {**work, "revision": tag["revision"]}
     question_scope = {"DayByDay-Target": "question=" + first}
-    (creation,) = request("activity", **question_scope)
+    (creation,) = request("activity", **question_scope)["items"]
     assert creation["action"] == "question_create" and not creation["hasChanges"]
     assert "At home." not in json.dumps(creation)
 
@@ -64,21 +64,21 @@ def check_tag_actions(request, browser, bearer):
     assert after["source"] == "api" and after["answer"] == row["answer"]
     assert request("questions/" + second)["tags"] == []
     tag_scope = {"DayByDay-Target": "tag=" + work["id"]}
-    deleted, edited = request("activity", **tag_scope)
+    deleted, edited = request("activity", **tag_scope)["items"]
     assert [deleted["action"], edited["action"]] == ["tag_delete", "tag_update"]
-    assert request("activity?interactionId=" + edited["id"])[0]["changes"] == [
+    assert request("activity?interactionId=" + edited["id"])["items"][0]["changes"] == [
         {"field": "Tag", "before": "work", "after": "office"}
     ]
     for item in (first, second):
         (update,) = request(
             "activity?source=api&action=question_update", **{"DayByDay-Target": "question=" + item}
-        )
-        assert request("activity?interactionId=" + update["id"])[0]["changes"] == [
+        )["items"]
+        assert request("activity?interactionId=" + update["id"])["items"][0]["changes"] == [
             {"field": "Tag", "before": "office", "after": None}
         ]
     note = {"interactionId": edited["id"], "detail": "Reviewed the linked changes."}
     note_id = request("activity", 200, note, **browser)
-    assert request("activity", **tag_scope)[0]["id"] == note_id
+    assert request("activity", **tag_scope)["items"][0]["id"] == note_id
     assert request("questions/" + first + "?version=3", method="DELETE", **browser)
     assert request("questions/" + second + "?version=4", method="DELETE", **browser)
     assert not request("questions/tags")["items"]
@@ -113,12 +113,14 @@ def check_shared_tags(request, bearer):
 def check_changes(request, invoke, bearer, source, action, item_id, expected):
     query = f"activity?source={source}&action={action}&changesOnly=true"
     scope = {"DayByDay-Target": "question=" + item_id}
-    rows = request(query, **scope)
+    page = request(query, **scope)
+    rows = page["items"]
+    assert page["total"] == 1 and not page["hasMore"]
     assert len(rows) == 1 and rows[0]["hasChanges"] and not rows[0].get("changes")
     assert rows[0]["status"] == "succeeded"
     endpoint = "activity?interactionId=" + rows[0]["id"]
-    assert request(endpoint, **bearer, **scope) == rows
-    assert request(endpoint) == [{**rows[0], "changes": expected}]
+    assert request(endpoint, **bearer, **scope)["items"] == rows
+    assert request(endpoint)["items"] == [{**rows[0], "changes": expected}]
     result = invoke("activity_list", {"interactionId": rows[0]["id"]})
     assert not result.get("isError")
     assert all(
@@ -203,7 +205,21 @@ def check_questions(request, invoke, browser, bearer):
         uuid.UUID(tool("question_create", entry=entry, detail="Save a requested follow-up."))
     )
     assert tag_counts(request("questions/tags?search=REV")) == [("review", 2)]
-    assert request("questions?limit=1")["hasMore"]
+    page = request("questions?limit=1")
+    assert page["hasMore"] and page["total"] == 2 and len(page["items"]) == 1
+    # An offset past the end keeps the real total so a client can step back to the last page.
+    assert request("questions?limit=1&offset=5") == {"items": [], "hasMore": False, "total": 2}
+    assert request("questions?unanswered=true")["total"] == 1
+    names = [row["question"] for row in request("questions?sort=name")["items"]]
+    assert names == sorted(names, key=str.lower) and len(names) == 2
+    assert request("questions?sort=unanswered")["items"][0]["answer"] is None
+    request("questions?sort=oldest", 422)
+    request("questions?updatedFrom=2026-01-02T00:00:00Z&updatedBefore=2026-01-01T00:00:00Z", 422)
+    counted = request("questions/tags?limit=1&sort=count")
+    assert counted["total"] == 2 and counted["hasMore"]
+    assert [(row["tag"], row["count"]) for row in counted["items"]] == [("review", 2)]
+    assert request("questions/tags?limit=1&offset=1&sort=count")["items"][0]["tag"] == "résumé"
+    request("questions/tags?sort=updated", 422)
     assert request("questions?limit=1&offset=1")["items"] == [listed]
     assert request("questions?search=%25")["items"] == [listed]
     assert not request("questions?search=_")["items"]
@@ -223,7 +239,7 @@ def check_questions(request, invoke, browser, bearer):
     assert request(path + "?version=2", method="DELETE", **browser)
     request(path, 404)
     assert request("questions/tags")["items"] == []
-    logged = request("activity?source=mcp&action=question_create", **bearer)
+    logged = request("activity?source=mcp&action=question_create", **bearer)["items"]
     assert logged[0]["status"] == "succeeded" and second_id in logged[0]["target"]
     assert title not in json.dumps(logged)
     check_changes(

@@ -9,7 +9,7 @@ import { useCloseEditor, useRoute } from "../../shared/lib/route";
 import type { Question, TagDetails } from "../../shared/types/contracts";
 import { Skeleton, State } from "../../shared/ui/controls";
 import { FormattedText } from "../../shared/ui/formatted-text";
-import { ListPagination, usePageSize, usePageTarget } from "../../shared/ui/pagination";
+import { ListPagination, lastPage, usePageSize, usePageTarget } from "../../shared/ui/pagination";
 import { RouteLink } from "../../shared/ui/route-link";
 import { RecordActivity } from "../activity/activity";
 import { QuestionEditor, TagEditor } from "./editor";
@@ -87,7 +87,9 @@ function LinkedQuestions({ tag, route }: { tag: TagDetails; route: KnowledgeRout
     staleTime: 0,
   });
   const items = query.data?.items ?? [];
-  if (index && query.isSuccess && !items.length) setIndex(0);
+  const total = Number(query.data?.total ?? 0);
+  if (query.isSuccess && index > lastPage(total, preference.size))
+    setIndex(lastPage(total, preference.size));
   return (
     <div ref={results.target} tabIndex={-1} className="stack">
       <h3>Linked questions</h3>
@@ -113,7 +115,7 @@ function LinkedQuestions({ tag, route }: { tag: TagDetails; route: KnowledgeRout
           label="Linked question pages"
           page={index + 1}
           count={items.length}
-          more={!!query.data?.hasMore}
+          total={total}
           preference={preference}
           change={results.navigate}
         />

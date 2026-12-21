@@ -44,8 +44,8 @@ export function useQuestionPulse(today: string) {
     updatedWeek: week.length,
     truncated,
     unanswered: open.data?.items ?? [],
-    unansweredCount: open.data ? open.data.items.length : null,
-    moreUnanswered: !!open.data?.hasMore,
+    // The server counts every unanswered question, not only the ones listed.
+    unansweredCount: open.data ? Number(open.data.total) : null,
     pending: recent.isPending || open.isPending,
     error: recent.isError || open.isError,
     retry: () => void Promise.all([recent.refetch(), open.refetch()]),

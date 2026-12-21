@@ -302,7 +302,7 @@ internal sealed class ActivityFake : IActivityService
         return Task.FromResult(true);
     }
 
-    public Task<ActivityDto[]> List(
+    public Task<ActivityPageDto> List(
         int offset,
         int limit,
         string? status,
@@ -312,7 +312,8 @@ internal sealed class ActivityFake : IActivityService
         CancellationToken ct,
         bool changesOnly = false,
         bool includeChanges = false,
-        string? target = null
+        string? target = null,
+        string? search = null
     ) => throw new NotSupportedException();
 
     public Task<Guid> Append(

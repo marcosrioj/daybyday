@@ -38,7 +38,7 @@ async function followUpdate(
   await page.screenshot({ path: info.outputPath(kind + "-details.png"), fullPage: true });
 
   await page.goto("/#/activity");
-  const filter = page.getByLabel("Search this activity page");
+  const filter = page.getByLabel("Search activity");
   await filter.fill(note);
   await page.getByRole("list", { name: "Interaction log" }).getByText(note).click();
   const open = dialog.getByRole("link", { name: "View " + kind });

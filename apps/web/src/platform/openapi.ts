@@ -438,6 +438,7 @@ export interface paths {
           tagId?: string;
           updatedFrom?: string;
           updatedBefore?: string;
+          sort?: string;
         };
         header?: never;
         path?: never;
@@ -570,6 +571,7 @@ export interface paths {
           search?: string;
           offset?: number | string;
           limit?: number | string;
+          sort?: string;
         };
         header?: never;
         path?: never;
@@ -3320,6 +3322,7 @@ export interface paths {
         };
         header?: {
           "DayByDay-Target"?: string;
+          "DayByDay-Search"?: string;
         };
         path?: never;
         cookie?: never;
@@ -3332,9 +3335,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "text/plain": components["schemas"]["ActivityDto"][];
-            "application/json": components["schemas"]["ActivityDto"][];
-            "text/json": components["schemas"]["ActivityDto"][];
+            "text/plain": components["schemas"]["ActivityPageDto"];
+            "application/json": components["schemas"]["ActivityPageDto"];
+            "text/json": components["schemas"]["ActivityPageDto"];
           };
         };
         /** @description Missing or invalid credentials, expired session or closed setup. */
@@ -3607,6 +3610,12 @@ export interface components {
       hasChanges: boolean;
       changes?: null | components["schemas"]["ActivityChangeDto"][];
     };
+    ActivityPageDto: {
+      items: components["schemas"]["ActivityDto"][];
+      hasMore: boolean;
+      /** Format: int32 */
+      total: number | string;
+    };
     ApiErrorData: {
       /** Format: uuid */
       correlation: string;
@@ -3638,6 +3647,8 @@ export interface components {
     BackupPageDto: {
       items: components["schemas"]["BackupDto"][];
       hasMore: boolean;
+      /** Format: int32 */
+      total: number | string;
     };
     BackupRestoreRequestDto: {
       confirmation: string;
@@ -3994,6 +4005,8 @@ export interface components {
     QuestionPageDto: {
       items: components["schemas"]["QuestionDto"][];
       hasMore: boolean;
+      /** Format: int32 */
+      total: number | string;
     };
     QuestionTagDetailDto: {
       /** Format: uuid */
@@ -4013,6 +4026,8 @@ export interface components {
     QuestionTagPageDto: {
       items: components["schemas"]["QuestionTagDto"][];
       hasMore: boolean;
+      /** Format: int32 */
+      total: number | string;
     };
     QuestionTagUpdateRequestDto: {
       tag: string;

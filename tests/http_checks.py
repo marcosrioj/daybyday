@@ -126,8 +126,8 @@ assert not session["mailConnected"]
 previous = root / "interaction"
 if sys.argv[2:] == ["--upgraded"]:
     preserved = request("activity?interactionId=" + previous.read_text())
-    assert len(preserved) == 4
-    assert request("questions") == {"items": [], "hasMore": False}
+    assert preserved["total"] == 4 and len(preserved["items"]) == 4
+    assert request("questions") == {"items": [], "hasMore": False, "total": 0}
     print("Existing activity survived the upgrade.")
 csrf = session["csrf"]
 local = {"X-CSRF": csrf}
@@ -248,9 +248,11 @@ request("planning/google-tasks/sample?listId=personal", 401, **bearer)
 request("activity", 403, {"interactionId": interaction, "detail": "No CSRF."})
 request("activity", 200, {"interactionId": interaction, "detail": "Validated from API."}, **bearer)
 request("activity", 200, {"interactionId": interaction, "detail": "Validated from web."}, **local)
-items = request(endpoint, **bearer)
+page = request(endpoint, **bearer)
+items = page["items"]
 assert {item["source"] for item in items} == {"mcp", "api", "web"}
-assert items == request(endpoint)
+assert page["total"] == len(items) and not page["hasMore"]
+assert page == request(endpoint)
 previous.write_text(interaction)
 check_questions(request, invoke, local, bearer)
 check_backups(request, local, bearer, endpoint, root)
@@ -288,22 +290,35 @@ event = invoke("event_completion", {"id": record, "completion": completion, "det
 assert event["isError"]
 assert request("mcp-access?expectedKeyId=" + access_id, method="DELETE", **local)
 scope = {"DayByDay-Target": f"list=personal task={record}"}
-(task,) = request("activity", **scope)
+(task,) = request("activity", **scope)["items"]
 assert task["target"] == scope["DayByDay-Target"] and task["action"] == "task_completion"
 note_id = request("activity", 200, {"interactionId": task["id"], "detail": detail}, **local)
-(note,) = request("activity?limit=1", **scope)
+(note,) = request("activity?limit=1", **scope)["items"]
 assert note["id"] == note_id and note["interactionId"] == task["id"]
-assert request("activity?source=web", **scope) == [note]
-assert request("activity?limit=1&offset=1", **scope) == [task]
-assert not request("activity?offset=2", **scope)
-assert not request("activity?changesOnly=true", **scope)
-assert not request("activity?interactionId=" + event["_meta"]["interactionId"], **scope)
-(event_row,) = request("activity", **{"DayByDay-Target": f"primary event={record}"})
+assert request("activity?source=web", **scope)["items"] == [note]
+page = request("activity?limit=1", **scope)
+assert page["total"] == 2 and page["hasMore"]
+assert request("activity?limit=1&offset=1", **scope) == {"items": [task], "hasMore": False, "total": 2}
+# The server matches text without regard to case and treats wildcards literally.
+found = request("activity", **scope, **{"DayByDay-Search": "DISCONNECTED ACCOUNT"})
+assert found["total"] == 2 and {row["id"] for row in found["items"]} == {note["id"], task["id"]}
+assert request("activity", **scope, **{"DayByDay-Search": note["id"][:13].upper()})["items"] == [note]
+assert not request("activity", **scope, **{"DayByDay-Search": "%"})["items"]
+assert request("activity", **scope, **{"DayByDay-Search": "no such text"}) == {
+    "items": [],
+    "hasMore": False,
+    "total": 0,
+}
+request("activity", 422, **{"DayByDay-Search": "x" * 101})
+assert not request("activity?offset=2", **scope)["items"]
+assert not request("activity?changesOnly=true", **scope)["items"]
+assert not request("activity?interactionId=" + event["_meta"]["interactionId"], **scope)["items"]
+(event_row,) = request("activity", **{"DayByDay-Target": f"primary event={record}"})["items"]
 assert event_row["id"] == event["_meta"]["interactionId"]
-(mail_row,) = request("activity", **{"DayByDay-Target": f"list=personal task={reminder}"})
+(mail_row,) = request("activity", **{"DayByDay-Target": f"list=personal task={reminder}"})["items"]
 assert mail_row["action"] == "mail_send" and mail_row["source"] == "mcp"
 assert mail_row["id"] == sent["_meta"]["interactionId"]
-assert not request("activity?source=gmail")
+assert not request("activity?source=gmail")["items"]
 assert request("session/logout", 200, {}, **local)
 request("activity", 401)
 assert request("session")["configured"]

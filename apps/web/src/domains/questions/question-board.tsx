@@ -89,11 +89,7 @@ export function QuestionBoard({ pulse, today, open }: Props) {
           <div className="board-list">
             <h3>
               Needs an answer
-              <span>
-                {pulse.unansweredCount === null
-                  ? ""
-                  : pulse.unansweredCount + (pulse.moreUnanswered ? "+" : "")}
-              </span>
+              <span>{pulse.unansweredCount ?? ""}</span>
             </h3>
             {pulse.unanswered.length ? (
               <ul>

@@ -13,10 +13,17 @@ public interface IQuestionService
         CancellationToken ct,
         Guid? tagId = null,
         DateTimeOffset? updatedFrom = null,
-        DateTimeOffset? updatedBefore = null
+        DateTimeOffset? updatedBefore = null,
+        string? sort = null
     );
 
-    Task<QuestionTagPageDto> Tags(string? search, int offset, int limit, CancellationToken ct);
+    Task<QuestionTagPageDto> Tags(
+        string? search,
+        int offset,
+        int limit,
+        CancellationToken ct,
+        string? sort = null
+    );
 
     Task<QuestionTagDetailDto> GetTag(Guid id, CancellationToken ct);
 

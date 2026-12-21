@@ -23,16 +23,18 @@ public sealed class QuestionController(IQuestionService service) : ControllerBas
         [FromQuery] int limit = 25,
         [FromQuery] Guid? tagId = null,
         [FromQuery] DateTimeOffset? updatedFrom = null,
-        [FromQuery] DateTimeOffset? updatedBefore = null
-    ) => service.List(search, tag, unanswered, offset, limit, ct, tagId, updatedFrom, updatedBefore);
+        [FromQuery] DateTimeOffset? updatedBefore = null,
+        [FromQuery] string? sort = null
+    ) => service.List(search, tag, unanswered, offset, limit, ct, tagId, updatedFrom, updatedBefore, sort);
 
     [HttpGet("tags")]
     public Task<QuestionTagPageDto> Tags(
         CancellationToken ct,
         [FromQuery] string? search = null,
         [FromQuery] int offset = 0,
-        [FromQuery] int limit = 50
-    ) => service.Tags(search, offset, limit, ct);
+        [FromQuery] int limit = 50,
+        [FromQuery] string? sort = null
+    ) => service.Tags(search, offset, limit, ct, sort);
 
     [HttpGet("tags/{id:guid}")]
     public Task<QuestionTagDetailDto> GetTag(Guid id, CancellationToken ct) => service.GetTag(id, ct);

@@ -106,9 +106,9 @@ def check_backups(request, local, bearer, interaction, root):
     expected = [request(first), request(second)]
     links = request("questions/tags")
     history = request(interaction)
-    change = request("activity?source=web&action=question_update&changesOnly=true")[0]
+    change = request("activity?source=web&action=question_update&changesOnly=true")["items"][0]
     change_path = "activity?interactionId=" + change["id"]
-    fields = request(change_path)[0]["changes"]
+    fields = request(change_path)["items"][0]["changes"]
     assert fields and change["hasChanges"]
 
     # Version 3 archives carry the mail and OpenAI settings, never credentials.
@@ -135,7 +135,7 @@ def check_backups(request, local, bearer, interaction, root):
     saved = page["items"][0]
     assert saved["id"] == original and saved["source"] == "manual" and saved["hasSettings"]
     assert saved["questions"] == 2 and saved["tags"] == 2
-    assert saved["activity"] >= len(history)
+    assert saved["activity"] >= history["total"]
     for retired in ("routines", "runs"):
         assert retired not in saved and retired not in payload["data"]
     assert saved["sizeBytes"] == len(archive)
@@ -184,7 +184,7 @@ def check_backups(request, local, bearer, interaction, root):
     assert [request(first), request(second)] == expected
     assert request("questions/tags") == links
     assert request(interaction) == history
-    assert request(change_path)[0]["changes"] == fields
+    assert request(change_path)["items"][0]["changes"] == fields
 
     # Roll back from the safety copy and confirm machine credentials were left alone.
     request(f"backups/{safety}/restore", 200, confirmation, **local)

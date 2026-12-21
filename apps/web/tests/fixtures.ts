@@ -147,3 +147,12 @@ export async function fixtures(
     return ok([]);
   });
 }
+
+// The server page contract: the rows of one page, whether more follow and how many rows match.
+export function pageOf<T>(rows: T[], offset = 0, limit = rows.length) {
+  return {
+    items: rows.slice(offset, offset + limit),
+    hasMore: offset + limit < rows.length,
+    total: rows.length,
+  };
+}

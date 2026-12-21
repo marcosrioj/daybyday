@@ -51,35 +51,45 @@ it("clamps a shrinking local list and resets after filters change", () => {
   expect(result.current.rows).toHaveLength(25);
 });
 
-it("reports a minimum page count until a server list shows its end", () => {
+it("reports the page count and range from the server total", () => {
   const { result } = renderHook(() => usePageSize("activity"));
-  const view = (more: boolean) => (
-    <ListPagination page={2} count={10} preference={result.current} more={more} change={vi.fn()} />
+  const view = (total: number) => (
+    <ListPagination
+      page={2}
+      count={10}
+      preference={result.current}
+      total={total}
+      change={vi.fn()}
+    />
   );
-  const { rerender } = render(view(true));
-  expect(screen.getByRole("status").textContent).toBe("Page 2 of 3+");
-  expect(screen.getByRole("status").getAttribute("title")).toContain("At least 3 pages");
-  rerender(view(false));
+  const { rerender } = render(view(60));
+  expect(screen.getByRole("status").textContent).toBe("Page 2 of 3");
+  expect(screen.getByText("26–35 of 60")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Last page" }).hasAttribute("disabled")).toBe(false);
+  rerender(view(35));
   expect(screen.getByRole("status").textContent).toBe("Page 2 of 2");
-  expect(screen.getByRole("status").getAttribute("title")).toBeNull();
+  expect(screen.getByRole("button", { name: "Next" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("button", { name: "Last page" }).hasAttribute("disabled")).toBe(true);
 });
 
-it("offers only confirmed destinations on server pages without a total", () => {
+it("moves between pages, to the last page and to a typed page", () => {
   const change = vi.fn();
   const { result } = renderHook(() => usePageSize("activity"));
   render(
-    <ListPagination page={3} count={4} preference={result.current} more={false} change={change} />,
+    <ListPagination page={3} count={4} preference={result.current} total={304} change={change} />,
   );
-  expect(screen.getByRole("status").textContent).toBe("Page 3 of 3");
-  expect(screen.getByText("51–54")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Last page" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Page 4" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Next" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("status").textContent).toBe("Page 3 of 13");
+  expect(screen.getByText("51–54 of 304")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Previous" }));
-  expect(change).toHaveBeenCalledWith(2);
+  expect(change).toHaveBeenLastCalledWith(2);
   fireEvent.click(screen.getByRole("button", { name: "First page" }));
-  expect(change).toHaveBeenCalledWith(1);
-  expect(result.current.options).toEqual([5, 10, 25, 50]);
+  expect(change).toHaveBeenLastCalledWith(1);
+  fireEvent.click(screen.getByRole("button", { name: "Last page" }));
+  expect(change).toHaveBeenLastCalledWith(13);
+  fireEvent.change(screen.getByLabelText("Go to page"), { target: { value: "7" } });
+  fireEvent.click(screen.getByRole("button", { name: "Go" }));
+  expect(change).toHaveBeenLastCalledWith(7);
+  expect(result.current.options).toEqual([5, 10, 25, 50, 100]);
 });
 
 it("retains schedule sizes when all rows fit and resets to page one after resizing", () => {

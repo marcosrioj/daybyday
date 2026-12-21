@@ -27,6 +27,14 @@ public sealed class BackupStorageTests
             var id = await files.Save(snapshot, bytes, "manual", default);
             var saved = Assert.Single(files.List(0, 20).Items);
             Assert.Equal(id, saved.Id);
+            var first = files.List(0, 20);
+            Assert.Equal(1, first.Total);
+            Assert.False(first.HasMore);
+            // An offset past the end keeps the real total so a client can step back.
+            var beyond = files.List(5, 20);
+            Assert.Empty(beyond.Items);
+            Assert.Equal(1, beyond.Total);
+            Assert.False(beyond.HasMore);
             var path = Path.Combine(folder.FullName, id.ToString("N"), "backup.daybyday.json");
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
 

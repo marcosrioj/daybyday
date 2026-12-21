@@ -1,13 +1,4 @@
-import { useEffect, useState } from "react";
-
-export function useSearchTerm(input: string) {
-  const [term, setTerm] = useState(input);
-  useEffect(() => {
-    const timeout = window.setTimeout(() => setTerm(input.trim()), 250);
-    return () => window.clearTimeout(timeout);
-  }, [input]);
-  return input.trim() ? term : "";
-}
+export { useSearchTerm } from "../../shared/lib/search-term";
 
 export function parseTags(tags: string[], input: string) {
   const next = new Set(tags);

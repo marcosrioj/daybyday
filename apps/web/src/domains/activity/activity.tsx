@@ -1,5 +1,5 @@
 import { ListFilters, ListFilterField } from "../../shared/ui/list-controls";
-import { ListPagination, usePageSize, usePageTarget } from "../../shared/ui/pagination";
+import { ListPagination, lastPage, usePageSize, usePageTarget } from "../../shared/ui/pagination";
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -16,6 +16,7 @@ import {
 import { useRoute } from "../../shared/lib/route";
 import { useLocale } from "../../providers/preferences";
 import { useSession, useWrite } from "../../providers/session";
+import { useSearchTerm } from "../../shared/lib/search-term";
 import { ListLayout } from "../../shared/layout/page-layouts";
 import type { Activity, ActivityFilters } from "../../shared/types/contracts";
 import {
@@ -42,22 +43,16 @@ function useActivity(filters: Omit<ActivityFilters, "offset" | "limit">) {
   );
   const [page, setPage] = useState(0);
   const pageSize = preference.size;
-  const params = { ...filters, offset: page * pageSize, limit: pageSize + 1 };
+  const params = { ...filters, offset: page * pageSize, limit: pageSize };
   const query = useQuery({
     queryKey: ["activity", params],
     queryFn: ({ signal }) => api.activity(params, signal),
     refetchInterval: 15_000,
   });
-  const rows = query.data ?? [];
-  if (page && query.isSuccess && !rows.length) setPage(0);
-  return {
-    page,
-    setPage,
-    preference,
-    query,
-    entries: rows.slice(0, pageSize),
-    more: rows.length > pageSize,
-  };
+  const total = Number(query.data?.total ?? 0);
+  // New entries or a smaller filter result can leave this page past the end: go to the last page.
+  if (query.isSuccess && page > lastPage(total, pageSize)) setPage(lastPage(total, pageSize));
+  return { page, setPage, preference, query, entries: query.data?.items ?? [], total };
 }
 
 function Summary({ entry }: { entry: Activity }) {
@@ -136,7 +131,7 @@ function Interaction({
 }) {
   const { path, navigate, returnTo } = useRoute();
   const action = path[root.length];
-  const { page, setPage, preference, query, entries, more } = useActivity({
+  const { page, setPage, preference, query, entries, total } = useActivity({
     interactionId,
     target,
   });
@@ -191,7 +186,7 @@ function Interaction({
             page={page + 1}
             count={entries.length}
             preference={preference}
-            more={more}
+            total={total}
             change={results.navigate}
           />
         </State>
@@ -210,24 +205,14 @@ export function ActivityPage() {
   const [search, setSearch] = useState("");
   const { path, navigate } = useRoute();
   const [action, id] = path;
-  const { page, setPage, preference, query, entries, more } = useActivity(filters);
+  // The server matches the text. It travels in a header, so log text stays out of request URLs.
+  const typed = useSearchTerm(search);
+  const { page, setPage, preference, query, entries, total } = useActivity({
+    ...filters,
+    search: typed || undefined,
+  });
   const results = usePageTarget((next) => setPage(next - 1));
   const { zone } = useLocale();
-  // Log details and target identifiers must stay out of request URLs.
-  const term = search.trim().toLowerCase();
-  const visible = term
-    ? entries.filter((entry) =>
-        [
-          entry.detail,
-          entry.outcome,
-          entry.target,
-          entry.id,
-          entry.interactionId,
-          entry.action,
-          actions.get(entry.action),
-        ].some((value) => value?.toLowerCase().includes(term)),
-      )
-    : entries;
   const count = Object.values(filters).filter(Boolean).length;
   function change(next: Partial<typeof initialFilters>) {
     setPage(0);
@@ -239,17 +224,20 @@ export function ActivityPage() {
         <ListFilters
           query={search}
           count={count}
-          fetching={query.isFetching}
+          fetching={query.isFetching || typed !== search.trim()}
           clear={() => {
             setSearch("");
             change(initialFilters);
           }}
           search={
             <SearchField
-              label="Search this activity page"
-              placeholder="Search this page…"
+              label="Search activity"
+              placeholder="Search activity…"
               value={search}
-              onChange={setSearch}
+              onChange={(value) => {
+                setSearch(value.slice(0, 100));
+                setPage(0);
+              }}
             />
           }
         >
@@ -289,7 +277,6 @@ export function ActivityPage() {
           <div className="kind-scroll">
             <div className="kind-filters" role="group" aria-label="Status">
               {[...statuses].map(([status, [label, Icon]]) => {
-                const shown = entries.filter((entry) => entry.status === status).length;
                 const selected = filters.status === status;
                 return (
                   <button
@@ -297,14 +284,19 @@ export function ActivityPage() {
                     type="button"
                     className="kind-chip"
                     data-kind={status}
-                    data-alert={(status === "failed" && !selected && shown > 0) || undefined}
+                    data-alert={
+                      (status === "failed" &&
+                        !selected &&
+                        entries.some((entry) => entry.status === "failed")) ||
+                      undefined
+                    }
                     aria-pressed={selected}
                     title={selected ? "Show every status" : "Show only " + label.toLowerCase()}
                     onClick={() => change({ status: selected ? "" : status })}
                   >
                     <Icon aria-hidden />
                     {label}
-                    {(selected || !filters.status) && <span>{shown}</span>}
+                    {selected && <span>{total}</span>}
                   </button>
                 );
               })}
@@ -323,12 +315,8 @@ export function ActivityPage() {
               </button>
             </div>
           </div>
-          <small
-            className="overview-note"
-            role="status"
-            title="Text search applies to the current page. Filters apply to the full log."
-          >
-            {visible.length} of {entries.length} on this page · {zone}
+          <small className="overview-note" role="status">
+            {total} {total === 1 ? "entry" : "entries"} · {zone}
           </small>
           <div className="actions overview-actions">
             <IconButton
@@ -343,20 +331,13 @@ export function ActivityPage() {
         <State pending={query.isPending} error={query.isError} retry={query.refetch}>
           {!entries.length ? (
             <p role="status">
-              {count || term || page
+              {count || typed || page
                 ? "No activity matches these filters."
                 : "Interactions and changes will appear here as you use DayByDay."}
             </p>
-          ) : !visible.length ? (
-            <p role="status">
-              No matches on this page.{" "}
-              {more || page > 0
-                ? "Try another page or change your search."
-                : "Try a different search."}
-            </p>
           ) : (
             <ActivityRows
-              entries={visible}
+              entries={entries}
               open={(entry) => navigate(["view", entry.interactionId ?? entry.id])}
             />
           )}
@@ -365,7 +346,7 @@ export function ActivityPage() {
             count={entries.length}
             preference={preference}
             page={page + 1}
-            more={more}
+            total={total}
             change={results.navigate}
           />
         </State>
@@ -413,7 +394,7 @@ export function RecordActivity({
   tail: string[];
 }) {
   const { navigate } = useRoute();
-  const { page, setPage, preference, query, entries, more } = useActivity({ target });
+  const { page, setPage, preference, query, entries, total } = useActivity({ target });
   const results = usePageTarget((next) => setPage(next - 1));
   const [action, id] = tail;
   return (
@@ -462,7 +443,7 @@ export function RecordActivity({
           page={page + 1}
           count={entries.length}
           preference={preference}
-          more={more}
+          total={total}
           change={results.navigate}
         />
       </State>

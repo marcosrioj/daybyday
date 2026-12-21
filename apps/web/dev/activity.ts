@@ -224,7 +224,22 @@ export function demoActivity(today: string, withPlanner = false) {
       target === null
         ? null
         : new Set(entries.filter((entry) => entry.target === target).map((entry) => entry.id));
+    const search = request.headers.get("DayByDay-Search")?.trim().toLowerCase() ?? "";
+    if (search.length > 100)
+      return Response.json({ errorCode: "invalid_activity_filter" }, { status: 422 });
     const filtered = entries.filter((entry) => {
+      if (
+        search &&
+        ![
+          entry.action,
+          entry.detail,
+          entry.outcome,
+          entry.target,
+          entry.id,
+          entry.interactionId,
+        ].some((value) => value?.toLowerCase().includes(search))
+      )
+        return false;
       if (interactions && !interactions.has(entry.interactionId ?? entry.id)) return false;
       if (root && entry.id !== root && entry.interactionId !== root) return false;
       if (params.get("changesOnly") === "true" && !entry.hasChanges) return false;
@@ -232,8 +247,12 @@ export function demoActivity(today: string, withPlanner = false) {
         (key) => !params.has(key) || params.get(key) === entry[key],
       );
     });
-    const page = filtered.slice(offset, offset + limit);
-    return Response.json(root ? page : page.map((entry) => ({ ...entry, changes: null })));
+    const items = filtered.slice(offset, offset + limit);
+    return Response.json({
+      items: root ? items : items.map((entry) => ({ ...entry, changes: null })),
+      hasMore: offset + items.length < filtered.length,
+      total: filtered.length,
+    });
   }
   return Object.assign(handle, { record, recordChange });
 }

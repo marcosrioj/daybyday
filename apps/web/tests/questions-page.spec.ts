@@ -51,7 +51,7 @@ test("answered, unanswered and tagged questions are easy to tell apart", async (
   const unanswered = page.getByRole("button", { name: /^Unanswered/ });
   await expect(unanswered).toContainText("1");
   await expect(unanswered).toHaveAttribute("aria-pressed", "false");
-  await expect(page.getByText("4 on this page", { exact: true })).toBeVisible();
+  await expect(page.getByText("4 questions", { exact: true })).toBeVisible();
 
   const open = rows(page).getByRole("listitem").filter({ hasText: "Which projects" });
   await expect(open.getByText("Unanswered", { exact: true })).toBeVisible();

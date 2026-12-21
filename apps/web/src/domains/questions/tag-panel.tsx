@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Hash, Tags } from "lucide-react";
 import { useSession } from "../../providers/session";
 import { SearchField, State } from "../../shared/ui/controls";
-import { ListPagination, usePageSize, usePageTarget } from "../../shared/ui/pagination";
+import { ListPagination, lastPage, usePageSize, usePageTarget } from "../../shared/ui/pagination";
 import { tagName, useSearchTerm } from "./filters";
 import { KnowledgeActions, questionCount } from "./knowledge-actions";
 
@@ -20,7 +20,12 @@ export function TagPanel({ selected, select }: Props) {
   const results = usePageTarget<HTMLDivElement>((next) => setPage(next - 1));
   const term = tagName(input);
   const search = useSearchTerm(term);
-  const params = { search, limit: preference.size, offset: page * preference.size };
+  const params = {
+    search,
+    sort: order === "count" ? order : undefined,
+    limit: preference.size,
+    offset: page * preference.size,
+  };
   const query = useQuery({
     queryKey: ["question-tags", params],
     queryFn: ({ signal }) => api.questionTags(params, signal),
@@ -30,9 +35,14 @@ export function TagPanel({ selected, select }: Props) {
     staleTime: 0,
   });
   const fetching = query.isFetching || term !== search;
-  const items = [...(query.data?.items ?? [])];
-  if (page && query.isSuccess && !items.length) setPage(page - 1);
-  if (order === "count") items.sort((a, b) => Number(b.count) - Number(a.count));
+  const items = query.data?.items ?? [];
+  const total = Number(query.data?.total ?? 0);
+  if (query.isSuccess && page > lastPage(total, preference.size))
+    setPage(lastPage(total, preference.size));
+  function sort(next: typeof order) {
+    setOrder(next);
+    setPage(0);
+  }
   function find(value: string) {
     setInput(value.slice(0, value.startsWith("#") ? 49 : 48));
     setPage(0);
@@ -65,15 +75,11 @@ export function TagPanel({ selected, select }: Props) {
               Tags
             </span>
           </h2>
-          <div className="tag-sort" role="group" aria-label="Sort this page">
-            <button type="button" aria-pressed={order === "name"} onClick={() => setOrder("name")}>
+          <div className="tag-sort" role="group" aria-label="Sort tags">
+            <button type="button" aria-pressed={order === "name"} onClick={() => sort("name")}>
               A–Z
             </button>
-            <button
-              type="button"
-              aria-pressed={order === "count"}
-              onClick={() => setOrder("count")}
-            >
+            <button type="button" aria-pressed={order === "count"} onClick={() => sort("count")}>
               Most used
             </button>
           </div>
@@ -118,7 +124,7 @@ export function TagPanel({ selected, select }: Props) {
             page={page + 1}
             preference={preference}
             count={items.length}
-            more={!!query.data?.hasMore}
+            total={total}
             change={results.navigate}
           />
         </State>

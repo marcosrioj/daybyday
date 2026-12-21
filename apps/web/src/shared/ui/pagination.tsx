@@ -19,12 +19,7 @@ export type ListName = keyof typeof defaults;
 // Only persist a numeric preference under a fixed key. Never store the search or record IDs.
 export function usePageSize(name: ListName) {
   const key = "dbd.rows." + name;
-  const options =
-    name === "activity" || name === "history" || name === "record"
-      ? [5, 10, 25, 50] // Read one extra row within the API limit to detect the next page.
-      : name === "schedules"
-        ? [5, 10, 20, 25, 50, 100]
-        : [5, 10, 25, 50, 100];
+  const options = name === "schedules" ? [5, 10, 20, 25, 50, 100] : [5, 10, 25, 50, 100];
   const [size, setSize] = useState(() => {
     try {
       const saved = Number(localStorage.getItem(key));
@@ -44,6 +39,11 @@ export function usePageSize(name: ListName) {
     }
   }
   return { size, options, resize };
+}
+
+// The last zero-based page for a server total. An empty list still has one page.
+export function lastPage(total: number | string | undefined, size: number) {
+  return Math.max(0, Math.ceil(Number(total ?? 0) / size) - 1);
 }
 
 export function usePageTarget<T extends HTMLElement = HTMLElement>(change: (page: number) => void) {
@@ -74,26 +74,23 @@ type Props = {
   change: (page: number) => void;
   preference: ReturnType<typeof usePageSize>;
   disabled?: boolean;
-} & ({ total: number; more?: never } | { total?: never; more: boolean });
+  // Every list reports how many rows match its filters, so the page count is always known.
+  total: number;
+};
 
 export function ListPagination({
   label = "Pagination",
   page,
   count,
   total,
-  more,
   change,
   preference: { size, options, resize },
   disabled,
 }: Props) {
-  const pages = total === undefined ? undefined : Math.ceil(total / size);
-  const next = pages === undefined ? more : page < pages;
+  const known = Math.max(1, Math.ceil(total / size));
+  const next = page < known;
   if (page === 1 && !next && count <= options[0]) return null;
   const start = (page - 1) * size;
-  // The last page is known from a total, or once a server page reports nothing after it. Until
-  // then a partial response only confirms the page that follows, so the count is a minimum.
-  const last = pages ?? (next ? undefined : page);
-  const known = last ?? page + 1;
   const first = Math.max(1, Math.min(page - 2, known - 4));
   const numbers = Array.from({ length: Math.min(5, known) }, (_, i) => first + i);
   const progress = Math.round((page / known) * 100);
@@ -101,29 +98,19 @@ export function ListPagination({
     <div className="pager">
       <nav className="list-pagination" aria-label={label}>
         <div className="page-info">
-          <span
-            role="status"
-            className="page-now"
-            title={
-              last === undefined
-                ? "At least " + known + " pages. The end is not known yet."
-                : undefined
-            }
-          >
+          <span role="status" className="page-now">
             Page {page} of {known}
-            {last === undefined && "+"}
           </span>
           {count > 0 && (
             <span className="page-range">
               {start + 1}–{start + count}
-              {total !== undefined && " of " + total}
+              {" of " + total}
             </span>
           )}
           {known > 1 && (
             <span
               className="page-track"
               aria-hidden
-              data-open={last === undefined || undefined}
               style={{ "--progress": progress + "%" } as CSSProperties}
             />
           )}
@@ -175,18 +162,16 @@ export function ListPagination({
               <span aria-hidden>Next</span>
               <ChevronRight aria-hidden />
             </button>
-            {pages !== undefined && (
-              <button
-                type="button"
-                className="page-last"
-                aria-label="Last page"
-                title="Last page"
-                disabled={disabled || !next}
-                onClick={() => change(pages)}
-              >
-                <ChevronLast aria-hidden />
-              </button>
-            )}
+            <button
+              type="button"
+              className="page-last"
+              aria-label="Last page"
+              title="Last page"
+              disabled={disabled || !next}
+              onClick={() => change(known)}
+            >
+              <ChevronLast aria-hidden />
+            </button>
           </div>
         )}
         <label className="page-size">
@@ -204,14 +189,14 @@ export function ListPagination({
             ))}
           </select>
         </label>
-        {pages !== undefined && pages > 5 && (
+        {known > 5 && (
           <form
-            key={page + "-" + pages}
+            key={page + "-" + known}
             className="page-jump"
             onSubmit={(event) => {
               event.preventDefault();
               const dest = Number(new FormData(event.currentTarget).get("page"));
-              if (Number.isInteger(dest) && dest >= 1 && dest <= pages) change(dest);
+              if (Number.isInteger(dest) && dest >= 1 && dest <= known) change(dest);
             }}
           >
             <input
@@ -220,7 +205,7 @@ export function ListPagination({
               name="page"
               type="number"
               min={1}
-              max={pages}
+              max={known}
               defaultValue={page}
               required
             />

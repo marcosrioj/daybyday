@@ -1,5 +1,5 @@
 import { ListFilters, ListFilterField } from "../../shared/ui/list-controls";
-import { ListPagination, usePageSize, usePageTarget } from "../../shared/ui/pagination";
+import { ListPagination, lastPage, usePageSize, usePageTarget } from "../../shared/ui/pagination";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleHelp, MessagesSquare, PencilLine, Plus, RefreshCw, Tags, X } from "lucide-react";
@@ -50,7 +50,7 @@ export function QuestionsPage({
     navigate,
   } = useRoute();
   const [tagging, setTagging] = useReviewRoute<Question[]>("tags");
-  const [order, setOrder] = useState("latest");
+  const [order, setOrder] = useState<"updated" | "name" | "unanswered">("updated");
   const { target: results, navigate: changePage } = usePageTarget<HTMLHeadingElement>(setPage);
   const completion = questionSearch(filters.search);
   const search = useSearchTerm(completion?.prefix ?? filters.search);
@@ -64,6 +64,7 @@ export function QuestionsPage({
     search,
     updatedFrom: updated ? startOfDay(updated.from, zone) : undefined,
     updatedBefore: updated ? startOfDay(shift(updated.to, 1), zone) : undefined,
+    sort: order === "updated" ? undefined : order,
     offset: limit * page,
     limit,
   };
@@ -74,10 +75,21 @@ export function QuestionsPage({
     staleTime: 0,
     refetchInterval: 15_000,
   });
-  const items = [...(query.data?.items ?? [])];
-  if (page && query.isSuccess && !items.length) setPage(page - 1);
-  if (order === "name") items.sort((a, b) => a.question.localeCompare(b.question, "en-CA"));
-  if (order === "unanswered") items.sort((a, b) => Number(!!a.answer) - Number(!!b.answer));
+  const items = query.data?.items ?? [];
+  const total = Number(query.data?.total ?? 0);
+  // Deleting or filtering rows can leave the current page past the end: go to the last page.
+  if (query.isSuccess && page > lastPage(total, limit)) setPage(lastPage(total, limit));
+  // The chip counts every unanswered question that matches the other filters, not only this page.
+  const gaps = { ...params, unanswered: true, sort: undefined, offset: 0, limit: 1 };
+  const open = useQuery({
+    queryKey: ["questions", gaps],
+    queryFn: ({ signal }) => api.questions(gaps, signal),
+    enabled: !filters.unanswered,
+    gcTime: 60_000,
+    staleTime: 0,
+    refetchInterval: 15_000,
+  });
+  const unanswered = filters.unanswered ? total : Number(open.data?.total ?? 0);
   const typing = search !== (completion?.prefix ?? filters.search).trim();
   const selection = useRowSelection(
     typing || query.isError ? [] : items,
@@ -109,19 +121,18 @@ export function QuestionsPage({
     change({ ...initial, tag: tags.includes(filters.tag) ? filters.tag : "" });
     close();
   }
-  const unanswered = items.filter((row) => !row.answer).length;
   return (
     <ListLayout
       filters={
         <ListFilters
           query={filters.search}
           count={
-            [filters.tag, filters.unanswered, updated, order !== "latest"].filter(Boolean).length
+            [filters.tag, filters.unanswered, updated, order !== "updated"].filter(Boolean).length
           }
           clearLabel="Clear filters"
           clear={() => {
             change(initial);
-            setOrder("latest");
+            setOrder("updated");
           }}
           fetching={query.isFetching || typing}
           search={
@@ -153,14 +164,17 @@ export function QuestionsPage({
               onChange={(e) => change({ updatedTo: e.target.value })}
             />
           </ListFilterField>
-          <ListFilterField label="Sort this page">
+          <ListFilterField label="Sort by">
             <select
-              aria-label="Sort this page"
+              aria-label="Sort by"
               value={order}
-              onChange={(e) => setOrder(e.target.value)}
+              onChange={(e) => {
+                setOrder(e.target.value as typeof order);
+                setPage(0);
+              }}
             >
-              <option value="latest">Recently updated</option>
-              <option value="name">A–Z on this page</option>
+              <option value="updated">Recently updated</option>
+              <option value="name">A–Z</option>
               <option value="unanswered">Unanswered first</option>
             </select>
           </ListFilterField>
@@ -181,7 +195,7 @@ export function QuestionsPage({
                 data-kind="unanswered"
                 data-alert={(!filters.unanswered && unanswered > 0) || undefined}
                 aria-pressed={filters.unanswered}
-                title="Questions on this page that still need an answer"
+                title="Questions that still need an answer"
                 onClick={() => change({ unanswered: !filters.unanswered })}
               >
                 <CircleHelp aria-hidden />
@@ -212,7 +226,7 @@ export function QuestionsPage({
               )}
             </div>
             <small className="overview-note" role="status">
-              {items.length} on this page
+              {total} {total === 1 ? "question" : "questions"}
             </small>
             <div className="actions overview-actions">
               <IconButton
@@ -268,7 +282,7 @@ export function QuestionsPage({
             <ListPagination
               label="Question pages"
               page={page + 1}
-              more={!!query.data?.hasMore}
+              total={total}
               count={items.length}
               preference={preference}
               change={(next) => changePage(next - 1)}

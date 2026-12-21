@@ -72,10 +72,6 @@
   border-radius: inherit;
   background: var(--accent);
 }
-/* A server list that has not shown its end yet keeps an open, dashed track. */
-.page-track[data-open] {
-  background: repeating-linear-gradient(90deg, var(--line) 0 4px, transparent 4px 8px);
-}
 .page-size {
   font-size: inherit;
   gap: 8px;
@@ -190,7 +186,8 @@
     opacity: 0.45;
   }
 }
-@container pager (max-width: 20rem) {
+/* First and Last now sit beside Previous and Next, so the words give way to arrows sooner. */
+@container pager (max-width: 26rem) {
   .page-prev span,
   .page-next span {
     display: none;

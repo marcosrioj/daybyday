@@ -8,10 +8,11 @@ using Microsoft.EntityFrameworkCore;
 namespace DayByDay.Security.Business.Session.Activity.Queries.GetActivity;
 
 internal sealed class GetActivityQueryHandler(SecurityDbContext db)
-    : IRequestHandler<GetActivityQuery, ActivityDto[]>
+    : IRequestHandler<GetActivityQuery, ActivityPageDto>
 {
-    public async Task<ActivityDto[]> Handle(GetActivityQuery query, CancellationToken ct)
+    public async Task<ActivityPageDto> Handle(GetActivityQuery query, CancellationToken ct)
     {
+        var search = string.IsNullOrWhiteSpace(query.Search) ? null : query.Search.Trim();
         if (
             query.Offset < 0
             || query.Limit is < 1 or > 100
@@ -22,6 +23,8 @@ internal sealed class GetActivityQueryHandler(SecurityDbContext db)
             || query.InteractionId == Guid.Empty
             || query.Target is { Length: 0 or > 2048 }
             || query.Target?.Any(char.IsControl) == true
+            || search?.Length > 100
+            || search?.Any(char.IsControl) == true
         )
         {
             throw new ApiErrorException("invalid_activity_filter");
@@ -57,8 +60,28 @@ internal sealed class GetActivityQueryHandler(SecurityDbContext db)
         {
             rows = rows.Where(row => row.ChangesJson != null);
         }
+        if (search != null)
+        {
+            // Match the same fields the log shows, ignoring case and treating wildcards literally.
+            const string collation = "pg_unicode_fast";
+            var pattern = LiteralPattern(search);
+            rows = rows.Where(row =>
+                EF.Functions.ILike(EF.Functions.Collate(row.Action, collation), pattern, "!")
+                || EF.Functions.ILike(EF.Functions.Collate(row.Detail, collation), pattern, "!")
+                || EF.Functions.ILike(EF.Functions.Collate(row.Outcome, collation), pattern, "!")
+                || EF.Functions.ILike(EF.Functions.Collate(row.Target, collation), pattern, "!")
+                || EF.Functions.ILike(row.Id.ToString(), pattern, "!")
+                || (
+                    row.InteractionId != null
+                    && EF.Functions.ILike(row.InteractionId.Value.ToString(), pattern, "!")
+                )
+            );
+        }
+        var total = await rows.CountAsync(ct);
         var expand = query.IncludeChanges && query.InteractionId.HasValue;
-        return await rows.OrderByDescending(row => row.StartedUtc)
+        var items = total <= query.Offset
+            ? []
+            : await rows.OrderByDescending(row => row.StartedUtc)
             .ThenByDescending(row => row.Id)
             .Skip(query.Offset)
             .Take(query.Limit)
@@ -77,7 +100,11 @@ internal sealed class GetActivityQueryHandler(SecurityDbContext db)
                 ReadChanges(expand && row.Id == query.InteractionId ? row.ChangesJson : null)
             ))
             .ToArrayAsync(ct);
+        return new(items, query.Offset + items.Length < total, total);
     }
+
+    private static string LiteralPattern(string search) =>
+        "%" + search.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_") + "%";
 
     private static ActivityChangeDto[]? ReadChanges(string? json) =>
         json == null

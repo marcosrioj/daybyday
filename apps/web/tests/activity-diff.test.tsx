@@ -9,9 +9,14 @@ afterEach(cleanup);
 
 it("filters changes before pagination and keeps field values out of the list response", async () => {
   const demo = demoActivity("2026-12-17");
-  const read = async (params: string): Promise<Activity[]> =>
-    (await demo(new Request("https://localhost/api/activity?" + params))).json();
-  const page = await read("changesOnly=true&offset=2&limit=1");
+  const response = async (params: string, headers?: Record<string, string>) =>
+    (await demo(new Request("https://localhost/api/activity?" + params, { headers }))).json();
+  const read = async (params: string): Promise<Activity[]> => (await response(params)).items;
+  const everything = await response("changesOnly=true");
+  const first = await response("changesOnly=true&offset=2&limit=1");
+  // The total counts every matching row, however small the page.
+  expect(first).toMatchObject({ total: everything.total, hasMore: everything.total > 3 });
+  const page = first.items as Activity[];
   expect(page).toHaveLength(1);
   expect(page[0]).toMatchObject({ action: "task_delete", hasChanges: true, changes: null });
   const [row] = await read("interactionId=" + page[0].id);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fixtures, lists } from "./fixtures";
+import { fixtures, lists, pageOf } from "./fixtures";
 import { demoCalendar } from "../dev/calendar";
 import { createItem } from "../src/domains/planning/items";
 
@@ -41,11 +41,11 @@ async function seed(page: Page) {
   // Google Tasks has no creation date, so DayByDay reads its own successful create entries.
   await page.route("**/api/activity?*", (route) =>
     route.fulfill({
-      json: [
+      json: pageOf([
         created("fresh", "2026-12-17T18:00:00Z"),
         created("frame", "2026-12-17T17:30:00Z"),
         created("plants", "2026-12-17T15:00:00Z"),
-      ],
+      ]),
     }),
   );
 }

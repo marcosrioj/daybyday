@@ -4,7 +4,7 @@ namespace DayByDay.Security.Business.Session.Activity.Abstractions;
 
 public interface IActivityService
 {
-    Task<ActivityDto[]> List(
+    Task<ActivityPageDto> List(
         int offset,
         int limit,
         string? status,
@@ -14,7 +14,8 @@ public interface IActivityService
         CancellationToken ct,
         bool changesOnly = false,
         bool includeChanges = false,
-        string? target = null
+        string? target = null,
+        string? search = null
     );
     Task<Guid> Append(ActivityAppendRequestDto request, Guid? mcpEntryId, bool viaApi, CancellationToken ct);
     Task<Guid> Start(

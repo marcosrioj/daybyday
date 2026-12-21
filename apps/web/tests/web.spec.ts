@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { backupFixture, sampleArchive, sampleFileName } from "./backup-fixture";
 import { test, expect, type Page } from "@playwright/test";
-import { fixtures, lists } from "./fixtures";
+import { fixtures, lists, pageOf } from "./fixtures";
 
 const sentinel = "Prepare review <script>oops()</script>";
 const signIn = (page: Page) => page.getByRole("button", { name: "Sign in with Google" });
@@ -528,7 +528,7 @@ test("activity pagination keeps the filters and resets to the first page on chan
       startedUtc: "2026-12-17T19:00:00Z",
       finishedUtc: "2026-12-17T19:00:01Z",
     }));
-    return route.fulfill({ json: rows.slice(first, first + count) });
+    return route.fulfill({ json: pageOf(rows, first, count) });
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Activity", exact: true }).click();
@@ -847,9 +847,7 @@ test("question editor keeps the draft while a concurrent MCP change is reviewed"
   };
   const draft = "Review tasks before scheduling meetings.";
   const current = "Review events as well.";
-  await page.route("**/api/questions?*", (route) =>
-    route.fulfill({ json: { items: [sample], hasMore: false } }),
-  );
+  await page.route("**/api/questions?*", (route) => route.fulfill({ json: pageOf([sample]) }));
   await page.route("**/api/questions/" + sample.id, (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: sample });
     expect(route.request().postDataJSON()).toEqual({

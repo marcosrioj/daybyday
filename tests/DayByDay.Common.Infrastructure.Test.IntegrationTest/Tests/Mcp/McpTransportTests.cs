@@ -511,7 +511,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             return Task.FromResult(Last.Id);
         }
 
-        public Task<ActivityDto[]> List(
+        public Task<ActivityPageDto> List(
             int offset,
             int limit,
             string? status,
@@ -521,8 +521,9 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             CancellationToken ct,
             bool changesOnly = false,
             bool includeChanges = false,
-            string? target = null
-        ) => Task.FromResult(Entries.ToArray());
+            string? target = null,
+            string? search = null
+        ) => Task.FromResult(new ActivityPageDto(Entries.ToArray(), false, Entries.Count));
     }
 
     private sealed class Tasks(Activity activity) : IGoogleTasksService

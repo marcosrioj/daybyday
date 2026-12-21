@@ -8,6 +8,7 @@ export type McpRequest = Schema["McpAccessRequestDto"];
 export type Backup = Schema["BackupDto"];
 export type BackupPage = Schema["BackupPageDto"];
 export type Activity = Schema["ActivityDto"];
+export type ActivityPage = Schema["ActivityPageDto"];
 export type MailStatus = Schema["MailStatusDto"];
 export type MailNotification = Schema["MailNotificationDto"];
 export type MailSettings = Schema["MailSettingsRequestDto"];
@@ -25,6 +26,8 @@ export type ActivityFilters = {
   status?: string;
   interactionId?: string;
   target?: string;
+  // Matches the log text on the server. It travels in a header, never in the URL.
+  search?: string;
   changesOnly?: boolean;
 };
 
@@ -33,11 +36,13 @@ export type Question = Schema["QuestionDto"];
 export type QuestionPage = Schema["QuestionPageDto"];
 export type QuestionTagPage = Schema["QuestionTagPageDto"];
 export type TagDetails = Schema["QuestionTagDetailDto"];
-export type TagFilters = { offset: number; limit: number; search?: string };
-export type QuestionFilters = TagFilters & {
+type PageFilters = { offset: number; limit: number; search?: string };
+export type TagFilters = PageFilters & { sort?: "name" | "count" };
+export type QuestionFilters = PageFilters & {
   tag?: string;
   tagId?: string;
   unanswered?: boolean;
+  sort?: "updated" | "name" | "unanswered";
   // UTC instants: updatedFrom is included and updatedBefore is not.
   updatedFrom?: string;
   updatedBefore?: string;

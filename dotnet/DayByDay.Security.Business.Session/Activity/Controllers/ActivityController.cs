@@ -10,9 +10,10 @@ namespace DayByDay.Security.Business.Session.Activity.Controllers;
 public sealed class ActivityController(IActivityService service) : ControllerBase
 {
     private const string TargetHeader = "DayByDay-Target";
+    private const string SearchHeader = "DayByDay-Search";
 
     [HttpGet]
-    public Task<ActivityDto[]> List(
+    public Task<ActivityPageDto> List(
         CancellationToken ct,
         [FromQuery] int offset = 0,
         [FromQuery] int limit = 50,
@@ -21,7 +22,8 @@ public sealed class ActivityController(IActivityService service) : ControllerBas
         [FromQuery] string? source = null,
         [FromQuery] Guid? interactionId = null,
         [FromQuery] bool changesOnly = false,
-        [FromHeader(Name = TargetHeader)] string? target = null
+        [FromHeader(Name = TargetHeader)] string? target = null,
+        [FromHeader(Name = SearchHeader)] string? search = null
     ) =>
         service.List(
             offset,
@@ -34,7 +36,9 @@ public sealed class ActivityController(IActivityService service) : ControllerBas
             changesOnly,
             includeChanges: interactionId.HasValue && !Request.Headers.ContainsKey("Authorization"),
             // Model binding turns empty values into null. An empty filter must not return all activity.
-            target: Request.Headers.ContainsKey(TargetHeader) ? target ?? "" : null
+            target: Request.Headers.ContainsKey(TargetHeader) ? target ?? "" : null,
+            // The header keeps typed text out of request URLs and logs.
+            search: search
         );
 
     [HttpPost]

@@ -12,7 +12,7 @@ namespace DayByDay.Security.Business.Session.Activity.Service;
 
 internal sealed class ActivityService(ISender sender, IHttpContextAccessor http) : IActivityService
 {
-    public async Task<ActivityDto[]> List(
+    public async Task<ActivityPageDto> List(
         int offset,
         int limit,
         string? status,
@@ -22,7 +22,8 @@ internal sealed class ActivityService(ISender sender, IHttpContextAccessor http)
         CancellationToken ct,
         bool changesOnly = false,
         bool includeChanges = false,
-        string? target = null
+        string? target = null,
+        string? search = null
     )
     {
         using var activity = FeatureTelemetry.Start("Activity.List");
@@ -36,7 +37,8 @@ internal sealed class ActivityService(ISender sender, IHttpContextAccessor http)
                 interactionId,
                 changesOnly,
                 includeChanges,
-                target
+                target,
+                search
             ),
             ct
         );

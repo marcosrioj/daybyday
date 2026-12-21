@@ -66,7 +66,7 @@ export function Overview({
   const attention = !!overdue;
   const quickStart = !checkingSchedules && !!lists.length && !items.length && !events?.length;
   const eventsToday = events?.filter((event) => when(event, zone) === today) ?? null;
-  const open = pulse.unansweredCount === null ? null : pulse.unansweredCount;
+  const open = pulse.unansweredCount;
   // Each kind of entry keeps its own group, so a number is read with its context.
   const groups: {
     key: "task" | "event" | "question";
@@ -137,7 +137,7 @@ export function Overview({
         {
           label: "Unanswered",
           name: "Questions unanswered",
-          value: open === null ? null : open + (pulse.moreUnanswered ? "+" : ""),
+          value: open,
           pending: pulse.pending,
           text: open === 0 ? "All answered" : "Waiting for an answer",
           tone: open ? "amber" : undefined,

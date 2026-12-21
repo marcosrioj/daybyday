@@ -7,7 +7,9 @@ function planner() {
   const request = (path: string, options?: RequestInit) =>
     demo(new Request(new URL("/api/" + path, "https://localhost"), options));
   const history = async (target: string, query = ""): Promise<Activity[]> =>
-    (await request("activity?" + query, { headers: { "DayByDay-Target": target } })).json();
+    (await request("activity?" + query, { headers: { "DayByDay-Target": target } }))
+      .json()
+      .then((page) => page.items);
   return { request, history };
 }
 
@@ -62,7 +64,7 @@ it("renames and removes one shared tag while preserving questions, tag order and
   const [deleted, edited] = await history("tag=" + id);
   expect(deleted.action).toBe("tag_delete");
   expect(edited.action).toBe("tag_update");
-  expect((await get("activity?interactionId=" + edited.id))[0].changes).toEqual([
+  expect((await get("activity?interactionId=" + edited.id)).items[0].changes).toEqual([
     { field: "Tag", before: "work", after: "studio" },
   ]);
 });
@@ -167,6 +169,6 @@ it("matches task list and ID, revealing only changed fields in an interaction", 
   const [edit] = await history(target);
   expect(edit).toMatchObject({ source: "web", changes: null, hasChanges: true });
   expect(await history("list=reading task=supplies")).toEqual([]);
-  const [interaction] = await (await request("activity?interactionId=" + edit.id)).json();
+  const [interaction] = (await (await request("activity?interactionId=" + edit.id)).json()).items;
   expect(interaction.changes).toEqual([{ field: "Title", before: task.title, after: title }]);
 });

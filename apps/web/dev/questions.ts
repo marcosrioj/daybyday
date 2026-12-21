@@ -6,7 +6,11 @@ type NormalizedDraft = Required<QuestionDraft>;
 function page<T>(items: T[], query: URLSearchParams) {
   const offset = Number(query.get("offset") || 0);
   const end = offset + Number(query.get("limit") || 25);
-  return Response.json({ items: items.slice(offset, end), hasMore: end < items.length });
+  return Response.json({
+    items: items.slice(offset, end),
+    hasMore: end < items.length,
+    total: items.length,
+  });
 }
 
 function failure(status: number, errorCode: string) {
@@ -136,10 +140,15 @@ export function demoQuestions(
     const id = pathname.split("/").at(-1);
     if (pathname === "/api/questions/tags") {
       if (method !== "GET") return failure(405, "method_not_allowed");
+      const byCount = q.get("sort") === "count";
       return page(
         [...directory.values()]
           .filter(({ tag }) => tag.includes(search))
-          .sort((a, b) => a.tag.localeCompare(b.tag))
+          .sort((a, b) =>
+            byCount && a.count !== b.count
+              ? Number(b.count) - Number(a.count)
+              : a.tag.localeCompare(b.tag),
+          )
           .map(({ id, tag, count }) => ({ id, tag, count })),
         q,
       );
@@ -169,18 +178,20 @@ export function demoQuestions(
       if (method !== "GET") return failure(405, "method_not_allowed");
       const tag = normalize(q.get("tag"));
       const tagId = q.get("tagId");
-      return page(
-        rows.filter(
-          (row) =>
-            (!tag || row.tags.includes(tag)) &&
-            (!tagId || row.tags.some((name) => directory.get(name)?.id === tagId)) &&
-            (q.get("unanswered") !== "true" || !row.answer) &&
-            (!q.get("updatedFrom") || row.updatedUtc >= q.get("updatedFrom")!) &&
-            (!q.get("updatedBefore") || row.updatedUtc < q.get("updatedBefore")!) &&
-            [row.question, row.answer].some((text) => text?.toLowerCase().includes(search)),
-        ),
-        q,
+      const sort = q.get("sort");
+      const matching = rows.filter(
+        (row) =>
+          (!tag || row.tags.includes(tag)) &&
+          (!tagId || row.tags.some((name) => directory.get(name)?.id === tagId)) &&
+          (q.get("unanswered") !== "true" || !row.answer) &&
+          (!q.get("updatedFrom") || row.updatedUtc >= q.get("updatedFrom")!) &&
+          (!q.get("updatedBefore") || row.updatedUtc < q.get("updatedBefore")!) &&
+          [row.question, row.answer].some((text) => text?.toLowerCase().includes(search)),
       );
+      // Rows are already newest first, and a stable sort keeps that order inside each group.
+      if (sort === "name") matching.sort((a, b) => a.question.localeCompare(b.question, "en-CA"));
+      if (sort === "unanswered") matching.sort((a, b) => Number(!!a.answer) - Number(!!b.answer));
+      return page(matching, q);
     }
     const item = rows.find((row) => row.id === id);
     if (!item) return failure(404, "question_not_found");

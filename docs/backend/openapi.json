@@ -489,6 +489,13 @@
               "type": "string",
               "format": "date-time"
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -671,6 +678,13 @@
               ],
               "format": "int32",
               "default": 50
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -3764,6 +3778,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "DayByDay-Search",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3772,26 +3793,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ActivityDto"
-                  }
+                  "$ref": "#/components/schemas/ActivityPageDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ActivityDto"
-                  }
+                  "$ref": "#/components/schemas/ActivityPageDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ActivityDto"
-                  }
+                  "$ref": "#/components/schemas/ActivityPageDto"
                 }
               }
             }
@@ -4180,6 +4192,33 @@
           }
         }
       },
+      "ActivityPageDto": {
+        "required": [
+          "items",
+          "hasMore",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityDto"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "ApiErrorData": {
         "required": [
           "correlation"
@@ -4280,7 +4319,8 @@
       "BackupPageDto": {
         "required": [
           "items",
-          "hasMore"
+          "hasMore",
+          "total"
         ],
         "type": "object",
         "properties": {
@@ -4292,6 +4332,14 @@
           },
           "hasMore": {
             "type": "boolean"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -5835,7 +5883,8 @@
       "QuestionPageDto": {
         "required": [
           "items",
-          "hasMore"
+          "hasMore",
+          "total"
         ],
         "type": "object",
         "properties": {
@@ -5847,6 +5896,14 @@
           },
           "hasMore": {
             "type": "boolean"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -5907,7 +5964,8 @@
       "QuestionTagPageDto": {
         "required": [
           "items",
-          "hasMore"
+          "hasMore",
+          "total"
         ],
         "type": "object",
         "properties": {
@@ -5919,6 +5977,14 @@
           },
           "hasMore": {
             "type": "boolean"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

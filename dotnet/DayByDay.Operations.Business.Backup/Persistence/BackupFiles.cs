@@ -23,14 +23,13 @@ internal sealed class BackupFiles(string root, TimeProvider clock)
         {
             throw new ApiErrorException("invalid_input");
         }
-        var page = Ids()
+        var rows = Ids()
             .Select(id => ReadIndex(id).Summary)
             .OrderByDescending(row => row.SavedUtc)
             .ThenByDescending(row => row.Id)
-            .Skip(offset)
-            .Take(limit + 1)
             .ToArray();
-        return new BackupPageDto(page.Take(limit).ToArray(), page.Length > limit);
+        var page = rows.Skip(offset).Take(limit).ToArray();
+        return new BackupPageDto(page, offset + page.Length < rows.Length, rows.Length);
     }
 
     public async Task<Guid> Save(BackupSnapshot snapshot, byte[] data, string source, CancellationToken ct)

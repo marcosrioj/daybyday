@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fixtures, lists } from "./fixtures";
+import { fixtures, lists, pageOf } from "./fixtures";
 import { demoCalendar } from "../dev/calendar";
 import { createItem } from "../src/domains/planning/items";
 
@@ -52,7 +52,7 @@ test.beforeEach(async ({ context, page }) => {
     route.fulfill({ json: { connected: true, lists, tasks } }),
   );
   await page.route("**/api/activity?*", (route) =>
-    route.fulfill({ json: [created("fresh", "2026-12-17T18:20:00Z")] }),
+    route.fulfill({ json: pageOf([created("fresh", "2026-12-17T18:20:00Z")]) }),
   );
   const items = [
     question("q-edited", "Edited half an hour ago", "2026-12-15T10:00:00Z", "2026-12-17T18:30:00Z"),
@@ -61,11 +61,9 @@ test.beforeEach(async ({ context, page }) => {
   ];
   await page.route("**/api/questions?*", (route) =>
     route.fulfill({
-      json: {
-        items:
-          new URL(route.request().url()).searchParams.get("unanswered") === "true" ? [] : items,
-        hasMore: false,
-      },
+      json: pageOf(
+        new URL(route.request().url()).searchParams.get("unanswered") === "true" ? [] : items,
+      ),
     }),
   );
 });

@@ -27,7 +27,7 @@ export function useNewTasks(enabled = true) {
   return useMemo(() => {
     const since = minute * 60_000 - newTaskHours * 3_600_000;
     const keys = new Set<string>();
-    for (const entry of query.data ?? []) {
+    for (const entry of query.data?.items ?? []) {
       const record = activityRecord(entry);
       if (record?.kind === "task" && Date.parse(entry.startedUtc) >= since)
         keys.add(record.listId + ":" + record.id);

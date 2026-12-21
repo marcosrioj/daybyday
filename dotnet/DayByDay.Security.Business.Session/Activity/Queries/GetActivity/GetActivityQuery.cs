@@ -12,5 +12,6 @@ internal sealed record GetActivityQuery(
     Guid? InteractionId,
     bool ChangesOnly,
     bool IncludeChanges,
-    string? Target
-) : IRequest<ActivityDto[]>;
+    string? Target,
+    string? Search = null
+) : IRequest<ActivityPageDto>;

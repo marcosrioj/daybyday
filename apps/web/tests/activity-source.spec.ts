@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { demoCalendar } from "../dev/calendar";
-import { fixtures } from "./fixtures";
+import { fixtures, pageOf } from "./fixtures";
 
 async function checkSources(list: Locator, labels: string[]) {
   const sources = list.locator(".activity-source");
@@ -50,14 +50,16 @@ test("task activity names API, unknown and unrecognized sources without losing t
   await fixtures(context, false);
   await page.route("**/api/activity?*", (route) =>
     route.fulfill({
-      json: ["api", "", "Legacy import"].map((source, i) => ({
-        id: String(i),
-        source,
-        action: "task_create",
-        status: "succeeded",
-        target: "list=demo task=supplies",
-        startedUtc: "2026-12-17T15:00:00Z",
-      })),
+      json: pageOf(
+        ["api", "", "Legacy import"].map((source, i) => ({
+          id: String(i),
+          source,
+          action: "task_create",
+          status: "succeeded",
+          target: "list=demo task=supplies",
+          startedUtc: "2026-12-17T15:00:00Z",
+        })),
+      ),
     }),
   );
   await page.setViewportSize({ width: 360, height: 820 });

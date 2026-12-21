@@ -28,9 +28,7 @@ export function QuickAccess({ today, go, search }: Props) {
       api.questions({ unanswered: true, offset: 0, limit: unansweredLimit }, signal),
     staleTime: 30_000,
   });
-  const questions = unanswered.data
-    ? unanswered.data.items.length + (unanswered.data.hasMore ? "+" : "")
-    : null;
+  const questions = unanswered.data ? String(Number(unanswered.data.total)) : null;
   const tiles: { page: Page; stat: string; tone?: string }[] = [
     {
       page: "calendar",

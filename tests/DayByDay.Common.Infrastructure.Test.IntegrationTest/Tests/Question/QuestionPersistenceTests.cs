@@ -124,6 +124,54 @@ public sealed class QuestionPersistenceTests
         Assert.DoesNotContain("answer", sql);
     }
 
+    [Theory]
+    [InlineData(null, "updated_utc DESC")]
+    [InlineData("updated", "updated_utc DESC")]
+    [InlineData("name", "lower(")]
+    [InlineData("unanswered", "answer IS NULL DESC")]
+    public void QuestionOrderIsChosenByTheServerBeforePaging(string? sort, string expected)
+    {
+        using var db = OfflineDatabase();
+        var query = new ListQuestionsQuery(null, null, false, 0, 25, Sort: sort);
+        var sql = new ListQuestionsQueryHandler(db).Build(query).ToQueryString();
+        Assert.Contains(expected, sql);
+        Assert.True(sql.IndexOf("ORDER BY", StringComparison.Ordinal) < sql.IndexOf("LIMIT", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheTotalCountsFilteredRowsWithoutOrderingOrPaging()
+    {
+        using var db = OfflineDatabase();
+        var query = new ListQuestionsQuery("calls", "work", true, 50, 25);
+        var sql = new ListQuestionsQueryHandler(db).Filter(query).ToQueryString();
+        Assert.Contains("ILIKE", sql);
+        Assert.Contains("IS NULL", sql);
+        Assert.DoesNotContain("ORDER BY", sql);
+        Assert.DoesNotContain("LIMIT", sql);
+        Assert.DoesNotContain("OFFSET", sql);
+    }
+
+    [Fact]
+    public void TagsCanBeOrderedByUsageBeforePaging()
+    {
+        using var db = OfflineDatabase();
+        var handler = new ListTagsQueryHandler(db);
+        var count = handler.Build(new(null, 0, 10, "count")).ToQueryString();
+        Assert.Contains("ORDER BY count(*)::int DESC, t.name", count);
+        Assert.Contains("LIMIT", count);
+        var name = handler.Build(new(null, 0, 10)).ToQueryString();
+        Assert.DoesNotContain("DESC", name);
+    }
+
+    [Fact]
+    public void UnknownOrdersAreRejected()
+    {
+        using var db = OfflineDatabase();
+        Invalid(() => new ListQuestionsQueryHandler(db).Build(new(null, null, false, 0, 25, Sort: "oldest")));
+        Invalid(() => new ListTagsQueryHandler(db).Build(new(null, 0, 25, "updated")));
+        Invalid(() => new ListTagsQueryHandler(db).Build(new(null, 0, 25, "unanswered")));
+    }
+
     [Fact]
     public void LinkedQuestionsUseTheExactTagIdBeforePaging()
     {

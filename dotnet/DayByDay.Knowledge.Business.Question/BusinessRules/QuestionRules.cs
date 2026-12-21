@@ -68,6 +68,20 @@ internal static class QuestionRules
         return string.IsNullOrEmpty(text) ? null : text;
     }
 
+    public const string SortUpdated = "updated";
+    public const string SortName = "name";
+    public const string SortUnanswered = "unanswered";
+    public const string SortCount = "count";
+
+    // An omitted order keeps each list's default: newest update for questions and name for tags.
+    public static string? QuestionSort(string? value) =>
+        value is null or SortUpdated or SortName or SortUnanswered
+            ? value
+            : throw new ApiErrorException("invalid_question_filter");
+
+    public static string? TagSort(string? value) =>
+        value is null or SortName or SortCount ? value : throw new ApiErrorException("invalid_question_filter");
+
     // The range is half open: updatedFrom is included and updatedBefore is not.
     public static void UpdatedRange(DateTimeOffset? from, DateTimeOffset? before)
     {
