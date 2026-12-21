@@ -378,7 +378,9 @@ internal sealed class PlannerTools
     )]
     [Description(
         "Read how tasks and events relate to Google: counts that are synced, waiting to be pushed or pulled, in "
-            + "conflict, or local only, the last sync time and whether Google is connected. A local-only record is valid."
+            + "conflict, or local only, the last sync time and whether Google is connected. It also reports whether the "
+            + "optional sync is on, how many records wait for a retry or were pushed with a shortened description, and the "
+            + "next retry and its error code. A local-only record is valid."
     )]
     public static async Task<SyncStatusDto> SyncStatus(
         IPlanningSyncService service,
@@ -390,5 +392,83 @@ internal sealed class PlannerTools
         var status = await service.Status(ct);
         call.Outcome = status.GoogleConnected ? "Google connected." : "Google not connected.";
         return status;
+    }
+
+    [McpServerTool(
+        Name = "sync_conflicts",
+        ReadOnly = true,
+        Destructive = false,
+        OpenWorld = false,
+        UseStructuredContent = true
+    )]
+    [Description(
+        "List the tasks and events that changed here and in Google since they last matched. Each shows both versions: "
+            + "local is the record as saved here and google is Google's copy, or null when Google deleted it. Nothing in a "
+            + "conflict is overwritten until sync_resolve is called."
+    )]
+    public static async Task<SyncConflictPageDto> SyncConflicts(
+        IPlanningSyncService service,
+        McpInvocation call,
+        CancellationToken ct,
+        [Description(McpInvocation.DetailHint)] string? detail = null
+    )
+    {
+        var page = await service.Conflicts(ct);
+        call.Outcome = $"{page.Conflicts.Length} conflict(s).";
+        return page;
+    }
+
+    [McpServerTool(
+        Name = "sync_run",
+        ReadOnly = false,
+        Destructive = false,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
+    [Description(
+        "Run the Google sync once: read what changed in Google, then push the local edits that Google has not seen. A "
+            + "record changed in both places becomes a conflict and is never overwritten. Reports what was pulled, pushed, "
+            + "retried and left in conflict."
+    )]
+    public static async Task<SyncRunDto> SyncRun(
+        IPlanningSyncService service,
+        McpInvocation call,
+        [Description(McpInvocation.DetailHint)] string detail,
+        CancellationToken ct
+    )
+    {
+        var run = (await service.Run(false, ct))!;
+        call.Outcome = run.Connected
+            ? $"Pushed {run.Pushed}, {run.Conflicts} in conflict."
+            : "Google not connected.";
+        return run;
+    }
+
+    [McpServerTool(
+        Name = "sync_resolve",
+        ReadOnly = false,
+        Destructive = true,
+        OpenWorld = false,
+        UseStructuredContent = true
+    )]
+    [Description(
+        "Settle one conflict from sync_conflicts after confirmation. keep=mine keeps the local version and pushes it on the "
+            + "next sync, or keeps the record locally when Google deleted it. keep=google replaces the local version with "
+            + "Google's on the next sync, or deletes the record when Google deleted it. The replaced local version stays in "
+            + "the record history, so undo_last can bring it back."
+    )]
+    public static async Task<bool> SyncResolve(
+        IPlanningSyncService service,
+        McpInvocation call,
+        string kind,
+        string id,
+        string keep,
+        [Description(McpInvocation.DetailHint)] string detail,
+        CancellationToken ct
+    )
+    {
+        var result = await service.Resolve(kind, id, keep, ct);
+        call.Outcome = keep == "mine" ? "Kept the local version." : "Took Google's version.";
+        return result;
     }
 }

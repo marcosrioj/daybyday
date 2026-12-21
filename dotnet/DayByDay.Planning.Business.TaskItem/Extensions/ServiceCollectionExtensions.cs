@@ -2,6 +2,7 @@ using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Google;
 using DayByDay.Planning.Business.TaskItem.Persistence;
 using DayByDay.Planning.Business.TaskItem.Service;
+using DayByDay.Planning.Business.TaskItem.Sync;
 using DayByDay.Planning.Common.Persistence.Extensions;
 using DayByDay.Security.Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,6 +37,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRecordHistoryService, RecordHistoryService>();
         services.AddScoped<IAttachmentService, AttachmentService>();
         services.AddScoped<ImportStore>();
+        services.TryAddSingleton(new SyncOptions());
+        services.AddScoped<IGoogleSync, GoogleSyncGateway>();
+        services.AddScoped(provider => new Lazy<IGoogleSync>(provider.GetRequiredService<IGoogleSync>));
+        services.AddScoped<SyncEngine>();
         services.AddScoped<IPlanningSyncService, PlanningSyncService>();
         services.AddScoped<GoogleTasksService>();
         AddGoogleClient<GoogleCalendar>(services);

@@ -12,7 +12,8 @@ Triage of this document:
 
 - **Needs a live account, a device or another network.** The first block of bullets below (browser alerts, inline edits on a phone, public activation, Google rehearsals, an external MCP client, Docker Desktop on macOS, Gmail, ChatGPT, OpenAI Platform, restore of a version 3 backup on a fresh installation, attachments through a real assistant) cannot be run from a development checkout. They stay open. An agent can only prepare the local part and record what it observed.
 - **Built and verified locally, 21 December 2026.** The measurements on a large collection, the stored search columns, the change-log deadline and the 50,000-task limit; repeat rules and reminders in the web task editor; guests in the web event editor; task list management in REST, MCP and the web app; and the 180-day limit on planning history. Each has a "Done" entry below.
-- **Not built, and why.** Stage 2 (optional Google sync) can only be proved against a live Google account, and its engine needs a background worker that the [architecture test](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/ArchitectureTests.cs) forbids today. Stage 3 (multi-user and OAuth) is a separate release: the [repository rules](../../AGENTS.md) keep multi-user behaviour out until that stage, and an authorization server cannot be rehearsed without an external client. Both stay as written below, with the parts that already exist noted.
+- **Built and verified locally, 21 December 2026 (Stage 2).** Optional two-way Google sync with a persistent queue, retries, conflict choices, description truncation flags, a restore rebuild, REST, MCP and web controls. It has only run against an in-memory Google: see [Done: Stage 2](#done-stage-2-optional-google-sync) and the live checks below.
+- **Not built, and why.** Stage 3 (multi-user and OAuth) is a separate release: the [repository rules](../../AGENTS.md) keep multi-user behaviour out until it is planned.
 
 Completed work and decisions are listed here as they land.
 
@@ -50,6 +51,19 @@ Completed work and decisions are listed here as they land.
 - **Decision: calendars are not managed.** Every event lives in the primary calendar and no event contract names a calendar. Managing calendars needs a `calendarId` on events, on every event route and tool, and a picker in the editor and Calendar. It only matters once events can sync to Google, so it moves to Stage 2.
 - **Proof.** `LocalTaskListsTests` (8), `McpPlannerTests` (list create, rename, delete, a read-only key), updated MCP discovery counts, Playwright `task-lists.spec.ts` (2) and a demo-mode unit test.
 
+### Done: Stage 2 optional Google sync
+
+21 December 2026. Off unless `DAY_SYNC=1` (also `DAY_SYNC_WEBHOOK`, `DAY_SYNC_POLL_MINUTES`; Compose passes all three through). The user-facing rules are in [two-way sync](../integrations/google-calendar.md#two-way-sync) and the design in the [architecture guide](../architecture/README.md).
+
+- **Engine.** [SyncEngine](../../dotnet/DayByDay.Planning.Business.TaskItem/Sync/SyncEngine.cs) reads Google, applies it through the same [ImportStore](../../dotnet/DayByDay.Planning.Business.TaskItem/Persistence/ImportStore.cs) the import uses (one code path matching by Google ID), then pushes the queue in `planning.sync_queue`. Retries double from 30 seconds to 6 hours. An edit made while a push is in flight stays `pending_push`. [SyncWorker](../../dotnet/DayByDay.Api.Host/Sync/SyncWorker.cs) is the only background worker, holds the backup gate lease and does nothing unless enabled.
+- **Conflicts.** Both sides changed, or Google refuses for good: state `conflict`, both versions kept, resolved by `keep=mine|google` in the web app, REST (`sync/conflicts`) or MCP (`sync_conflicts`, `sync_resolve`). Never silent.
+- **Truncation.** Pushed descriptions are cut at 8,192 characters without splitting a surrogate pair, the full text stays local and `push_truncated` shows in the status.
+- **Watch channel.** `POST /api/planning/sync/notify`, connector only, secret stored as a SHA-256 hash.
+- **Restore.** Sync tables are never archived, so there is no new archive version. A restore clears them and marks linked records `pending_pull`. The large-restore measurement and decision (keep version 4 and 32 MiB) are in [recovery](../operations/recovery.md#sync-after-a-restore).
+- **Migration and grants.** `SyncEngine` in Planning, with column-level grants checked by `tests/native.sh`.
+- **Not pushed, by design.** Task list deletes, series repeat rules, task recurrence, new local records (they stay `local_only`).
+- **Proof.** `SyncEngineTests`, `SyncWorkerTests`, `BackupSyncRebuildTests`, the MCP planner tests, the web `google-sync` unit and Playwright tests and the OpenAPI drift test. Results are in the [verification record](../verification.md).
+
 ### Done: a 180-day limit on planning history
 
 21 December 2026. Record history keeps the text a task or event held before each change, so a database or backup copy carries text the owner has since overwritten. [HistoryRetention](../../dotnet/DayByDay.Planning.Common.Persistence/Retention/HistoryRetention.cs) is an EF Core save interceptor on the planning context. The first save of each hour runs one `ExecuteDelete` that removes history steps older than 180 days. It deletes a whole operation at a time and keeps an operation while any of its steps is inside the window, so a batch is never left half undoable. The records themselves are not touched. There is no background worker, so a quiet installation sweeps on its next write; a failed sweep is logged without any record text and tried again at the next interval, and it never fails the save. The runtime already has `DELETE` on `planning.record_versions` ([native.sh](../../tests/native.sh) checks it), so no migration or grant changed. A restore trims an archive's old history on its first save. Proof: [HistoryRetentionTests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Planning/HistoryRetentionTests.cs) (5: old history removed and recent kept, boundary, whole operations, once an interval, undo still works inside the window). **Left open on purpose:** question history ([knowledge.question_versions](../../dotnet/DayByDay.Knowledge.Common.Persistence/Entities/QuestionVersionEntry.cs)) and attachments have no limit, because question text is the owner's own knowledge base and expiring it is a product decision. Add the same interceptor to the Knowledge context if the owner wants it.
@@ -59,6 +73,7 @@ Completed work and decisions are listed here as they land.
 - Check [browser notifications](../frontend/README.md#browser-notifications) and [task reminders](../frontend/README.md#repeat-a-task-and-set-reminders) on a phone and a desktop with real site permissions. Verify background delivery delays, lock screen text and whether selecting an alert opens the bell while leaving the entry unread.
 - Verify [inline edits](../frontend/README.md#edit-formatted-text) on a physical phone and with a disposable Google account. Check guest notifications, an edit from another client between saves and undo on one recurring event occurrence. Confirm that changing a written date preserves the schedule.
 - Confirm [public browser activation](../integrations/cloudflare-tunnel.md#enable-browser-access) from a separate internet connection with the registered Web client. Verify owner-only access, signed-out denials, callback routing, edge cache bypass and sign-out. Check local sign-in independently, then verify the existing machine URL and actual Pub/Sub delivery. Rehearse disabling only the browser hostname. Local OAuth simulations do not establish live reachability.
+- Rehearse the [two-way sync](#stage-2-optional-google-sync) against a disposable account (see that section).
 - Rehearse [Google authorization](../integrations/google-calendar.md), [schedule consent](../integrations/google-calendar.md#check-task-schedules), token renewal and grant revocation with a disposable account. The installed read-only check covered linked repeats and the next week. Use disposable records to check weekly series across daylight saving changes, edits to one occurrence, native subtasks, scheduled dates and deadlines. Compare links and available dates before and after [day completion](../integrations/google-calendar.md#verify-the-next-task-before-completing-this-day), including different occurrence links, count limits, optional list IDs, timing of the next occurrence, receipt contents and a lost response. Confirm the distinction between an earlier standalone copy and a repeating entry. Verify the private calendar marker and reopen one exception without changing adjacent instances. Review publishing status before relying on continued access to Google. Compare the first Tasks list with the account default, and compare the primary calendar access role with the available actions on a direct event read.
 - Test the chosen external client at the [public root](../integrations/cloudflare-tunnel.md#give-a-client-access) with its scoped MCP key. Verify name resolution on the client's network. Confirm its secret storage, discovery, details, failed requests and revocation. A public 401 challenge validates routing only.
 - Validate Docker Desktop on macOS, retention requirements for plaintext exports and activity, recovery with a realistic collection, and keyboard and screen-reader use on real devices.
@@ -74,19 +89,15 @@ Completed work and decisions are listed here as they land.
 
 ## Stage 2: optional Google sync
 
-Tasks and events are now local records. This release only imports from Google. The remaining design is not built:
+Built (see the [progress entry](#done-stage-2-optional-google-sync)). What stays open:
 
-- Push local changes (`pending_push`) and pull Google changes (`pending_pull`) through a persistent sync queue with retry and exponential backoff. Use Google webhooks (Calendar watch channels) and a polling fallback, because Google Tasks has no push.
-- Resolve a record changed on both sides by a documented policy. Proposed: the record becomes `conflict`, nothing is overwritten and the web app and MCP show both versions. Never discard a local edit silently.
-- Truncate a description to Google's 8,192 characters when pushing, store the full text locally, and flag the record so that the truncation is never silent.
-- Report a `sync_status` summary in the web app and the existing MCP `sync_status` tool. The tool already returns the per-state counts.
-- Keep the [Settings backup](../operations/recovery.md#restore-from-settings) working for tasks and the calendar as the sync grows. Archive version 4 already carries task lists, tasks, checklist items, calendars, events, attachments and record history. Any table the sync adds (the queue, sync cursors, watch channels) must go into the archive or be rebuilt after a restore, and each change needs a new archive version that older versions can still be read next to:
-  - After a restore, mark every imported record `pending_pull` and rebuild the cursors, so the next sync compares with Google instead of trusting stale tokens. Do not replay a queued push that was saved before the restore.
-  - Stop the sync during a restore, as for the API, and restart it after the commit.
-  - Never put Google tokens or watch secrets in an archive.
-  - Rehearse a restore of a large collection with tasks, repeating series and attachments near the 32 MiB limit, and decide how to split or compress an archive that exceeds it.
+- Run the sync against a disposable Google account: first run on a copy of real data, an edit on each side, a conflict resolved both ways, a Google-side delete, a revoked grant mid-run and a description over 8,192 characters. Nothing here has touched Google.
+- Open a real Calendar watch channel through the public tunnel with `DAY_SYNC_WEBHOOK` and check the notification, the renewal before expiry and that the channel stops after a restore.
+- Measure Google request quotas under sustained sync and decide whether the 15-minute poll or the batch of 200 pushes needs a lower default.
+- Push what is not pushed today if wanted: task list deletes, series repeat rules (Google Tasks has no repeat API) and creating local-only records in Google.
+- Add a Calendar `calendarId` (see below) so a second calendar can sync.
+- Stream the archive decode if a real collection ever reaches the 32 MiB limit.
 - Leave Gmail on its own connection.
-- Make the import a first step of the same engine so one code path matches records by Google ID.
 
 ## Stage 3: multi-user and OAuth
 
@@ -99,5 +110,5 @@ Not built. The `user_id` column on every planning row and the `ICurrentUser` abs
 
 ## Smaller open items
 
-- The web event editor now sets guests, which are saved with the event and never emailed. The task editor sets [repeat rules and reminders](../frontend/README.md#repeat-a-task-and-set-reminders). A reminder is stored and shown, and an open tab announces it when it falls due, but nothing reaches a phone or computer that has the app closed. Delivery without an open tab would need the background worker that Stage 2 proposes, or a push service.
-- Task lists can be created, renamed and deleted from the web app, REST and MCP. Calendars cannot: every event is stored in one primary calendar and the event contracts name no calendar. Managing calendars needs a `calendarId` on events, on every event route and tool, and a calendar picker in the editor and in Calendar. Build it together with Stage 2, because a second calendar only matters once events can sync to Google.
+- The web event editor now sets guests, which are saved with the event and never emailed. The task editor sets [repeat rules and reminders](../frontend/README.md#repeat-a-task-and-set-reminders). A reminder is stored and shown, and an open tab announces it when it falls due, but nothing reaches a phone or computer that has the app closed. The Stage 2 worker only syncs with Google: delivery without an open tab would need a push service or a new worker job.
+- Task lists can be created, renamed and deleted from the web app, REST and MCP. Calendars cannot: every event is stored in one primary calendar and the event contracts name no calendar. Managing calendars needs a `calendarId` on events, on every event route and tool, and a calendar picker in the editor and in Calendar. Stage 2 now syncs events, so this is the natural next step.

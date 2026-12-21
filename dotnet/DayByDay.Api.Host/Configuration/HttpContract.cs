@@ -48,6 +48,15 @@ internal static class HttpContract
                 Description =
                     "Google-signed Pub/Sub token for the configured service account and audience. Connector only.",
             },
+            ["CalendarChannel"] = new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.ApiKey,
+                Name = "X-Goog-Channel-Token",
+                In = ParameterLocation.Header,
+                Description =
+                    "The secret token that DayByDay gave Google when it started a Calendar watch channel, with the "
+                    + "channel ID in X-Goog-Channel-ID. Connector only.",
+            },
         };
         return Task.CompletedTask;
     }
@@ -84,11 +93,19 @@ internal static class HttpContract
         operation.Responses ??= new OpenApiResponses();
         var path = context.Description.RelativePath;
         var anonymous = context.Description.ActionDescriptor.EndpointMetadata.OfType<IAllowAnonymous>().Any();
-        var push = path == "api/mail/push";
+        var channel = path == "api/planning/sync/notify";
+        var push = path == "api/mail/push" || channel;
         var access = new OpenApiSecurityRequirement();
         if (push || !anonymous)
         {
-            access[new OpenApiSecuritySchemeReference(push ? "GooglePush" : "Owner", context.Document)] = [];
+            access[
+                new OpenApiSecuritySchemeReference(
+                    channel ? "CalendarChannel"
+                        : push ? "GooglePush"
+                        : "Owner",
+                    context.Document
+                )
+            ] = [];
         }
         if (!push && context.Description.HttpMethod != "GET")
         {

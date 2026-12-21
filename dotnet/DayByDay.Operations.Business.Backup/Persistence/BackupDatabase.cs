@@ -76,6 +76,7 @@ internal sealed class BackupDatabase(
         }
         if (snapshot.Planning is { } data)
         {
+            Rebuild(data);
             await Insert(planning, data.TaskLists, ct);
             await Insert(planning, data.Calendars, ct);
             await Insert(planning, Parents(data.Tasks), ct);
@@ -134,8 +135,45 @@ internal sealed class BackupDatabase(
         );
     }
 
+    // Google keeps this many characters of a description. A longer local text was pushed shortened.
+    private const int GoogleDescription = 8192;
+
+    // The sync queue, its cursors and its watch channels are never archived, so a restore starts them again. Every
+    // record that matched Google now waits to be compared with it, because the stored etags may be stale. A record
+    // with an edit that was never pushed keeps that edit and is compared by its etag on the next pull. A conflict
+    // loses its stored Google copy, so it goes back to waiting to be pushed and is detected again.
+    internal static void Rebuild(PlanningBackup data)
+    {
+        static string State(string? googleId, string state) =>
+            googleId == null ? state
+            : state == "synced" ? "pending_pull"
+            : state == "conflict" ? "pending_push"
+            : state;
+        foreach (var row in data.TaskLists)
+        {
+            row.SyncState = State(row.GoogleId, row.SyncState);
+        }
+        foreach (var row in data.Calendars)
+        {
+            row.SyncState = State(row.GoogleId, row.SyncState);
+        }
+        foreach (var row in data.Tasks)
+        {
+            row.SyncState = State(row.GoogleId, row.SyncState);
+            row.PushTruncated = row.GoogleId != null && row.Description.Length > GoogleDescription;
+        }
+        foreach (var row in data.Events)
+        {
+            row.SyncState = State(row.GoogleId, row.SyncState);
+            row.PushTruncated = row.GoogleId != null && row.Description.Length > GoogleDescription;
+        }
+    }
+
     private static async Task ClearPlanning(PlanningDbContext planning, CancellationToken ct)
     {
+        await planning.SyncQueue.ExecuteDeleteAsync(ct);
+        await planning.SyncCursors.ExecuteDeleteAsync(ct);
+        await planning.SyncChannels.ExecuteDeleteAsync(ct);
         await planning.RecordVersions.ExecuteDeleteAsync(ct);
         await planning.Attachments.ExecuteDeleteAsync(ct);
         await planning.TaskItems.ExecuteDeleteAsync(ct);

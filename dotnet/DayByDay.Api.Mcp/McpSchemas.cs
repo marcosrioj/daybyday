@@ -188,6 +188,9 @@ internal static class McpSchemas
         Text("task_list_rename", "title", 1, 200);
         Text("task_list_delete", "id", 1, 512);
         Text("task_list_delete", "moveToListId", 1, 512);
+        Text("sync_resolve", "kind", 1, 16);
+        Text("sync_resolve", "id", 1, 64);
+        Text("sync_resolve", "keep", 1, 8);
         foreach (var tool in new[] { "tasks_batch_create", "tasks_batch_update" })
         {
             Items(tool, "items", 1, 100);

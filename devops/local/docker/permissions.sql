@@ -26,7 +26,7 @@ GRANT SELECT, INSERT, DELETE, UPDATE (title, position, version, updated_utc, del
     google_etag, sync_state, last_synced_utc) ON planning.task_lists TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (list_id, parent_id, title, description, due_date, deadline, completed,
     completed_utc, position, priority, estimate_minutes, reminders_json, recurrence_rule, read_only, links_json,
-    web_link, source, version, updated_utc, deleted_utc, google_id, google_etag, sync_state, last_synced_utc)
+    web_link, source, version, updated_utc, deleted_utc, google_id, google_etag, sync_state, last_synced_utc, push_truncated)
     ON planning.tasks TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (natural_key, text, checked, checked_utc, position, version, updated_utc)
     ON planning.task_items TO dayapp;
@@ -35,10 +35,15 @@ GRANT SELECT, INSERT, DELETE, UPDATE (title, zone, is_primary, version, updated_
 GRANT SELECT, INSERT, DELETE, UPDATE (calendar_id, title, description, location, start_utc, end_utc, start_date,
     end_date, zone, recurrence_rule, series_id, original_start_utc, original_start_date, cancelled, visibility,
     transparency, color_id, reminder_mode, reminders_json, attendees_json, meeting_link, web_link, completed,
-    read_only, source, version, updated_utc, deleted_utc, google_id, google_etag, sync_state, last_synced_utc)
+    read_only, source, version, updated_utc, deleted_utc, google_id, google_etag, sync_state, last_synced_utc, push_truncated)
     ON planning.events TO dayapp;
 GRANT SELECT, INSERT, DELETE ON planning.attachments TO dayapp;
 -- History is append-only, except that an undo marks the step it reversed.
 GRANT SELECT, INSERT, UPDATE (undone_utc) ON planning.record_versions TO dayapp;
 GRANT DELETE ON planning.record_versions TO dayapp;
+-- The optional Google sync keeps its retry state, cursors and watch channels here. None of it is archived.
+GRANT SELECT, INSERT, DELETE, UPDATE (state, attempts, next_attempt_utc, last_error, remote_json, updated_utc)
+    ON planning.sync_queue TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (value, updated_utc) ON planning.sync_cursors TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (resource_id, expires_utc) ON planning.sync_channels TO dayapp;
 COMMIT;

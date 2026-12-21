@@ -16,7 +16,7 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221191344_FoldedSearchColumns";
+    public override string LastMigrationId => "20261221200904_SyncEngine";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -302,6 +302,12 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("original_start_utc");
 
+                b.Property<bool>("PushTruncated")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false)
+                    .HasColumnName("push_truncated");
+
                 b.Property<bool>("ReadOnly")
                     .HasColumnType("boolean")
                     .HasColumnName("read_only");
@@ -493,6 +499,141 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.SyncChannelEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_utc");
+
+                b.Property<DateTimeOffset>("ExpiresUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_utc");
+
+                b.Property<string>("ResourceId")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("resource_id");
+
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("token_hash");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("sync_channels_pkey");
+
+                b.HasIndex("UserId", "ExpiresUtc")
+                    .HasDatabaseName("sync_channels_expiry");
+
+                b.ToTable("sync_channels", "planning");
+            });
+
+        modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.SyncCursorEntry", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<string>("Name")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("name");
+
+                b.Property<DateTimeOffset>("UpdatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_utc");
+
+                b.Property<string>("Value")
+                    .IsRequired()
+                    .HasMaxLength(2048)
+                    .HasColumnType("character varying(2048)")
+                    .HasColumnName("value");
+
+                b.HasKey("UserId", "Name")
+                    .HasName("sync_cursors_pkey");
+
+                b.ToTable("sync_cursors", "planning");
+            });
+
+        modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.SyncQueueEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<int>("Attempts")
+                    .HasColumnType("integer")
+                    .HasColumnName("attempts");
+
+                b.Property<DateTimeOffset>("CreatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_utc");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("kind");
+
+                b.Property<string>("LastError")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("last_error");
+
+                b.Property<DateTimeOffset>("NextAttemptUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("next_attempt_utc");
+
+                b.Property<Guid>("RecordId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("record_id");
+
+                b.Property<string>("RemoteJson")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("remote_json");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("state");
+
+                b.Property<DateTimeOffset>("UpdatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_utc");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("sync_queue_pkey");
+
+                b.HasIndex("UserId", "Kind", "RecordId")
+                    .IsUnique()
+                    .HasDatabaseName("sync_queue_record");
+
+                b.HasIndex("UserId", "State", "NextAttemptUtc")
+                    .HasDatabaseName("sync_queue_due");
+
+                b.ToTable("sync_queue", "planning", t =>
+                    {
+                        t.HasCheckConstraint("sync_queue_kind", "kind IN ('task', 'event', 'task_list')");
+
+                        t.HasCheckConstraint("sync_queue_state", "state IN ('queued', 'conflict')");
+                    });
+            });
+
         modelBuilder.Entity("DayByDay.Planning.Common.Persistence.Entities.TaskEntry", b =>
             {
                 b.Property<Guid>("Id")
@@ -573,6 +714,12 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                 b.Property<short>("Priority")
                     .HasColumnType("smallint")
                     .HasColumnName("priority");
+
+                b.Property<bool>("PushTruncated")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false)
+                    .HasColumnName("push_truncated");
 
                 b.Property<bool>("ReadOnly")
                     .HasColumnType("boolean")

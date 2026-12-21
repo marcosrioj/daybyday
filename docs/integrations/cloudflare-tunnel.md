@@ -2,15 +2,20 @@
 
 Use one route per hostname with **Path left empty** in Cloudflare. Browsers and MCP clients can share the same hostname. In the external MCP client, enter the HTTPS hostname from **Settings → MCP access** without a path. Replace `mcp.example.com` below with your own hostname.
 
-| Where               | Address                                               | Request                                          |
-| ------------------- | ----------------------------------------------------- | ------------------------------------------------ |
-| External MCP client | `https://mcp.example.com`                             | `POST /`                                         |
-| Local MCP client    | `https://localhost:7443/api/mcp`                      | `POST /api/mcp`                                  |
-| Gmail Pub/Sub push  | `https://mcp.example.com/api/mail/push`               | `POST /api/mail/push` with a Google-signed token |
-| Optional browser    | `https://daybyday.marcoslima.ca/`                     | `GET /`, Google sign-in and owner API calls      |
-| Docker origin       | `http://app:8081` or the configured `http://app:8082` | One private listener on the Docker network       |
+| Where               | Address                                               | Request                                                          |
+| ------------------- | ----------------------------------------------------- | ---------------------------------------------------------------- |
+| External MCP client | `https://mcp.example.com`                             | `POST /`                                                         |
+| Local MCP client    | `https://localhost:7443/api/mcp`                      | `POST /api/mcp`                                                  |
+| Gmail Pub/Sub push  | `https://mcp.example.com/api/mail/push`               | `POST /api/mail/push` with a Google-signed token                 |
+| Calendar changes    | `https://mcp.example.com/api/planning/sync/notify`    | `POST /api/planning/sync/notify` with a channel token (optional) |
+| Optional browser    | `https://daybyday.marcoslima.ca/`                     | `GET /`, Google sign-in and owner API calls                      |
+| Docker origin       | `http://app:8081` or the configured `http://app:8082` | One private listener on the Docker network                       |
 
 The MCP hostname also carries [Gmail notifications](gmail.md#receive-new-email). Enabling browser access preserves both machine routes. Keep the connector and server in the same Compose project. Never publish the Docker origin ports, database, development server, loopback HTTPS or ChatGPT callback. Cloudflare terminates HTTPS and can see browser data, session cookies, OAuth exchanges, MCP keys and Gmail notifications. Enable only the routes you need and protect the Cloudflare account and tunnel token.
+
+## Calendar change notifications
+
+Two-way [Google sync](google-calendar.md#two-way-sync) polls Google every 15 minutes. To read Calendar changes sooner, set `DAY_SYNC=1` and `DAY_SYNC_WEBHOOK=https://mcp.example.com/api/planning/sync/notify` before `./daybyday` starts the app. The address must be HTTPS and end exactly with that path. The route is reachable only through the connector, answers 401 to anything without the channel ID and secret that DayByDay gave Google, and changes nothing except a flag that brings the next sync forward. A browser hostname does not carry it. Google Tasks has no notifications, so tasks always wait for the poll. Verify this route with a disposable Google account: no test here reached Google.
 
 ## Enable browser access
 

@@ -57,6 +57,7 @@ internal sealed class TaskEntryConfiguration : IEntityTypeConfiguration<TaskEntr
         builder.Property(row => row.GoogleEtag).HasColumnName("google_etag").HasMaxLength(256);
         builder.Property(row => row.SyncState).HasColumnName("sync_state").HasMaxLength(16);
         builder.Property(row => row.LastSyncedUtc).HasColumnName("last_synced_utc");
+        builder.Property(row => row.PushTruncated).HasColumnName("push_truncated").HasDefaultValue(false);
         builder
             .HasOne<TaskListEntry>()
             .WithMany()

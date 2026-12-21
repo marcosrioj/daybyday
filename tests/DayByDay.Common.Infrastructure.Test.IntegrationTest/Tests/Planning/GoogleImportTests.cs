@@ -233,11 +233,18 @@ public sealed class GoogleImportTests(PlanningDatabase database)
             default
         );
 
+        // Google holds the same version, so the edit keeps waiting to be pushed.
+        var same = await Store(h).Apply(Data(), false, default);
+        Assert.Equal(1, same.Skipped);
+        Assert.Equal("pending_push", (await h.Tasks.Find(parent.Id, default)).SyncState);
+
+        // Google changed it too: both versions survive, and the record becomes a conflict.
         var report = await Store(h).Apply(Data("e9"), false, default);
         Assert.Equal(1, report.Skipped);
+        Assert.Contains(report.Notes, note => note.Contains("Nothing was overwritten"));
         var task = await h.Tasks.Find(parent.Id, default);
         Assert.Equal("Edited here", task.Title);
-        Assert.Equal("pending_push", task.SyncState);
+        Assert.Equal("conflict", task.SyncState);
     }
 
     [PlanningFact]

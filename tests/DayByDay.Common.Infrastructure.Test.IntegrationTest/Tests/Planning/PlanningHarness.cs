@@ -29,18 +29,24 @@ internal sealed class PlanningHarness : IDisposable
 {
     private readonly ServiceProvider services;
 
-    public PlanningHarness(NpgsqlDataSource source, Guid? user = null, DateTimeOffset? now = null)
+    public PlanningHarness(
+        NpgsqlDataSource source,
+        Guid? user = null,
+        DateTimeOffset? now = null,
+        Action<IServiceCollection>? configure = null
+    )
     {
         User = new(user ?? Guid.NewGuid());
         Clock = new(now ?? new DateTimeOffset(2026, 12, 21, 15, 0, 0, TimeSpan.Zero));
         Log = new();
-        services = new ServiceCollection()
+        var collection = new ServiceCollection()
             .AddSingleton(source)
             .AddSingleton<ICurrentUser>(User)
             .AddSingleton<TimeProvider>(Clock)
             .AddSingleton<IChangeLog>(Log)
-            .AddTaskItemBusiness()
-            .BuildServiceProvider();
+            .AddTaskItemBusiness();
+        configure?.Invoke(collection);
+        services = collection.BuildServiceProvider();
         Scope = services.CreateScope();
     }
 

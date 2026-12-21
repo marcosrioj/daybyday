@@ -1,0 +1,84 @@
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Operations.Business.Backup.Persistence;
+using DayByDay.Planning.Business.TaskItem;
+using DayByDay.Planning.Business.TaskItem.Abstractions;
+using DayByDay.Planning.Business.TaskItem.Sync;
+
+namespace DayByDay.Api.Host.Sync;
+
+// The only background worker. It exists for the optional Google sync and does nothing unless DAY_SYNC is 1.
+// Each tick it asks the sync service for a run that is due (a poll, a calendar notification or a retry). A run holds
+// a request lease on the backup gate, so a restore never starts under a sync and a sync never starts under a restore.
+public sealed class SyncWorker(
+    IServiceScopeFactory scopes,
+    BackupGate gate,
+    SyncOptions options,
+    ILogger<SyncWorker> logger
+) : BackgroundService
+{
+    public static readonly TimeSpan Tick = TimeSpan.FromSeconds(30);
+
+    // DAY_SYNC=1 turns the sync on. DAY_SYNC_WEBHOOK is the public HTTPS address of the calendar notification route,
+    // and DAY_SYNC_POLL_MINUTES (1 to 1,440, default 15) is how often Google is read when nothing arrives.
+    public static IServiceCollection AddSync(IServiceCollection services, IConfiguration configuration)
+    {
+        var enabled = configuration["DAY_SYNC"] is "1" or "true" or "True";
+        var webhook = configuration["DAY_SYNC_WEBHOOK"];
+        if (
+            !string.IsNullOrEmpty(webhook)
+            && (
+                !Uri.TryCreate(webhook, UriKind.Absolute, out var address)
+                || address.Scheme != Uri.UriSchemeHttps
+                || address.AbsolutePath != SyncPush.Path
+                || address.Query != ""
+            )
+        )
+        {
+            throw new InvalidOperationException(
+                $"DAY_SYNC_WEBHOOK must be an https address ending in {SyncPush.Path}."
+            );
+        }
+        var poll = int.TryParse(configuration["DAY_SYNC_POLL_MINUTES"], out var minutes) ? minutes : 15;
+        services.AddSingleton(
+            new SyncOptions
+            {
+                Enabled = enabled,
+                WebhookUrl = string.IsNullOrEmpty(webhook) ? null : webhook,
+                PollInterval = TimeSpan.FromMinutes(Math.Clamp(poll, 1, 24 * 60)),
+            }
+        );
+        return services.AddHostedService<SyncWorker>();
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stopping)
+    {
+        if (!options.Enabled)
+        {
+            return;
+        }
+        using var timer = new PeriodicTimer(Tick);
+        do
+        {
+            await Once(stopping);
+        } while (await timer.WaitForNextTickAsync(stopping).ConfigureAwait(false));
+    }
+
+    internal async Task Once(CancellationToken ct)
+    {
+        try
+        {
+            using var lease = gate.EnterRequest();
+            using var scope = scopes.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<IPlanningSyncService>().Run(true, ct);
+        }
+        catch (ApiErrorException error)
+        {
+            // A restore in progress, a Google sign-in that expired or a provider outage. The next tick tries again.
+            logger.LogInformation("Google sync waits ({Reason}).", error.Message);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            logger.LogWarning("Google sync failed ({Reason}).", error.GetType().Name);
+        }
+    }
+}

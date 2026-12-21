@@ -39,4 +39,7 @@ public sealed class EventEntry
     public string? GoogleEtag { get; set; }
     public required string SyncState { get; set; }
     public DateTimeOffset? LastSyncedUtc { get; set; }
+
+    // True when the last push sent a shortened description because Google keeps 8,192 characters. The full text stays here.
+    public bool PushTruncated { get; set; }
 }

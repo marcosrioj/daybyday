@@ -63,7 +63,8 @@ export function GoogleImport() {
           <h2>Import from Google</h2>
           <p>
             Tasks and events live in DayByDay. Import copies your Google Tasks and Calendar here,
-            keeping order, subtasks, repeats and completion. Nothing is written back to Google.
+            keeping order, subtasks, repeats and completion. Edits made here reach Google only when
+            Google sync is on.
           </p>
         </div>
       </div>

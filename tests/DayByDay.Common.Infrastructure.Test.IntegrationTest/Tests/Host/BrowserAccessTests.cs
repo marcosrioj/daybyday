@@ -370,6 +370,7 @@ public sealed class BrowserAccessTests : IAsyncLifetime
                         or "/api/session/login"
                         or "/api/session/setup"
                         or "/api/mail/push"
+                        or "/api/planning/sync/notify"
                 )
                 {
                     continue;
@@ -391,6 +392,8 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         await Send(Public, Session + "/setup", 403, method: "POST");
         await Send(MachineHost, Session, 403);
         await Send(Public, "/api/mail/push", 403, method: "POST");
+        await Send(Public, "/api/planning/sync/notify", 403, method: "POST");
+        await Send(Local, "/api/planning/sync/notify", 401, method: "POST");
         await Send(Public, "/", 403, method: "POST");
         await Send("other.example.test", "/", 403);
     }

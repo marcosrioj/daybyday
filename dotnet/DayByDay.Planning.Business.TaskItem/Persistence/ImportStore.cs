@@ -40,6 +40,9 @@ internal sealed class ImportStore(
         public List<string> Notes { get; } = [];
     }
 
+    private const string ConflictNote =
+        "A record changed here and in Google. Nothing was overwritten. Choose which version to keep.";
+
     public async Task<ImportReportDto> Apply(ImportData? data, bool dryRun, CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
@@ -115,6 +118,26 @@ internal sealed class ImportStore(
             .ToArrayAsync(ct);
         var all = tasks.Concat(events).ToArray();
         int Of(string state) => all.Where(row => row.State == state).Sum(row => row.Count);
+        var waiting = await db
+            .SyncQueue.AsNoTracking()
+            .Where(row => row.UserId == UserId && row.State == SyncQueueEntry.Queued && row.Attempts > 0)
+            .OrderBy(row => row.NextAttemptUtc)
+            .Select(row => new { row.NextAttemptUtc, row.LastError })
+            .ToArrayAsync(ct);
+        var truncated =
+            await db.Tasks.CountAsync(
+                row => row.UserId == UserId && row.DeletedUtc == null && row.PushTruncated,
+                ct
+            )
+            + await db.Events.CountAsync(
+                row => row.UserId == UserId && row.DeletedUtc == null && row.PushTruncated,
+                ct
+            );
+        var pulled = await db
+            .SyncCursors.AsNoTracking()
+            .Where(row => row.UserId == UserId && row.Name == "last_pull")
+            .Select(row => row.Value)
+            .FirstOrDefaultAsync(ct);
         return new(
             connected,
             all.Max(row => row.Last),
@@ -122,7 +145,13 @@ internal sealed class ImportStore(
             Of(SyncStates.PendingPush),
             Of(SyncStates.PendingPull),
             Of(SyncStates.Conflict),
-            Of(SyncStates.LocalOnly)
+            Of(SyncStates.LocalOnly),
+            false,
+            waiting.Length,
+            truncated,
+            waiting.Length > 0 ? waiting[0].NextAttemptUtc : null,
+            waiting.Length > 0 ? waiting[0].LastError : null,
+            DateTimeOffset.TryParse(pulled, out var at) ? at : null
         );
     }
 
@@ -160,6 +189,12 @@ internal sealed class ImportStore(
         );
     }
 
+    // A record that waits to be pulled takes Google's copy like a synced one. One with an edit that was never pushed
+    // keeps it, and is compared with Google by its etag instead.
+    private static bool Applies(string state) => state is SyncStates.Synced or SyncStates.PendingPull;
+
+    private static bool Unpushed(string state) => state is SyncStates.PendingPush or SyncStates.Conflict;
+
     // ---- lists ----
 
     private async Task Lists(
@@ -195,12 +230,13 @@ internal sealed class ImportStore(
                 );
                 tally.Created++;
             }
-            else if (row.DeletedUtc != null || row.SyncState != SyncStates.Synced)
+            else if (row.DeletedUtc != null || !Applies(row.SyncState))
             {
                 tally.Skipped++;
             }
             else if (row.Title == list.Title && row.Position == index)
             {
+                row.SyncState = SyncStates.Synced;
                 tally.Unchanged++;
             }
             else
@@ -260,19 +296,80 @@ internal sealed class ImportStore(
                 existing[task.Id] = created;
                 tally.Created++;
             }
-            else if (row.DeletedUtc != null || row.SyncState != SyncStates.Synced)
+            else if (row.DeletedUtc != null && !Unpushed(row.SyncState))
             {
                 tally.Skipped++;
             }
+            else if (Unpushed(row.SyncState))
+            {
+                tally.Skipped++;
+                if (row.GoogleEtag != task.Etag)
+                {
+                    row.SyncState = SyncStates.Conflict;
+                    await SyncQueues.Conflict(
+                        db,
+                        UserId,
+                        SyncQueues.Task,
+                        row.Id,
+                        PlanningJson.Write(task),
+                        SyncQueues.BothSides,
+                        now,
+                        ct
+                    );
+                    tally.Notes.Add(ConflictNote);
+                }
+            }
             else if (row.GoogleEtag == task.Etag && row.RecurrenceRule == rule)
             {
+                row.SyncState = SyncStates.Synced;
                 tally.Unchanged++;
             }
             else
             {
+                var whole = row.Description;
+                var truncated = row.PushTruncated;
+                // A record that waited to be pulled is replaced by Google's copy. The local copy stays in its
+                // history, so the replacement can be undone.
+                var before =
+                    row.SyncState == SyncStates.PendingPull
+                        ? TaskStore.Snapshot(
+                            row,
+                            await db
+                                .TaskItems.AsNoTracking()
+                                .Where(item => item.TaskId == row.Id)
+                                .ToArrayAsync(ct)
+                        )
+                        : null;
                 Fill(row, task, listId, parent, position, rule, now);
+                row.PushTruncated = SyncQueues.KeepsFullText(truncated, whole, task.Description);
+                if (row.PushTruncated)
+                {
+                    row.Description = whole;
+                }
                 row.Version++;
                 row.UpdatedUtc = now;
+                if (before != null)
+                {
+                    PlanningHistory.Add(
+                        db,
+                        UserId,
+                        PlanningHistory.Task,
+                        row.Id,
+                        row.Version,
+                        "sync",
+                        Guid.NewGuid(),
+                        "system",
+                        before,
+                        TaskStore.Snapshot(
+                            row,
+                            await db
+                                .TaskItems.AsNoTracking()
+                                .Where(item => item.TaskId == row.Id)
+                                .ToArrayAsync(ct)
+                        ),
+                        now
+                    );
+                }
                 tally.Updated++;
             }
         }
@@ -569,13 +666,34 @@ internal sealed class ImportStore(
                 }
                 series = seriesId;
             }
-            if (row != null && (row.DeletedUtc != null || row.SyncState != SyncStates.Synced))
+            if (row != null && Unpushed(row.SyncState))
+            {
+                tally.Skipped++;
+                if (row.GoogleEtag != item.Etag)
+                {
+                    row.SyncState = SyncStates.Conflict;
+                    await SyncQueues.Conflict(
+                        db,
+                        UserId,
+                        SyncQueues.Event,
+                        row.Id,
+                        PlanningJson.Write(item),
+                        SyncQueues.BothSides,
+                        now,
+                        ct
+                    );
+                    tally.Notes.Add(ConflictNote);
+                }
+                continue;
+            }
+            if (row != null && (row.DeletedUtc != null || !Applies(row.SyncState)))
             {
                 tally.Skipped++;
                 continue;
             }
             if (row != null && row.GoogleEtag == item.Etag)
             {
+                row.SyncState = SyncStates.Synced;
                 tally.Unchanged++;
                 continue;
             }
@@ -600,10 +718,18 @@ internal sealed class ImportStore(
                 UpdatedUtc = now,
                 GoogleId = item.Id,
             };
+            var whole = row.Description;
+            var truncated = row.PushTruncated;
+            var before = !isNew && row.SyncState == SyncStates.PendingPull ? EventStore.Snapshot(row) : null;
             if (!Fill(row, item, series, master, calendar, now))
             {
                 tally.Skipped++;
                 continue;
+            }
+            row.PushTruncated = SyncQueues.KeepsFullText(truncated, whole, row.Description);
+            if (row.PushTruncated)
+            {
+                row.Description = whole;
             }
             row.Version++;
             row.UpdatedUtc = now;
@@ -615,6 +741,22 @@ internal sealed class ImportStore(
             }
             else
             {
+                if (before != null)
+                {
+                    PlanningHistory.Add(
+                        db,
+                        UserId,
+                        PlanningHistory.Event,
+                        row.Id,
+                        row.Version,
+                        "sync",
+                        Guid.NewGuid(),
+                        "system",
+                        before,
+                        EventStore.Snapshot(row),
+                        now
+                    );
+                }
                 tally.Updated++;
             }
         }

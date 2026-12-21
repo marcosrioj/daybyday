@@ -1,7 +1,9 @@
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
@@ -32,4 +34,52 @@ public sealed class SyncController(IPlanningSyncService service) : ControllerBas
                 new JsonSerializerOptions(JsonSerializerDefaults.Web)
             )
         );
+
+    // One run of the sync engine: pull what changed in Google, then push the local edits Google has not seen. The
+    // answer is the run report as JSON text.
+    [HttpPost("run")]
+    [Produces("application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status502BadGateway, "application/json")]
+    [ProducesResponseType<string>(StatusCodes.Status200OK)]
+    public async Task<JsonResult> Run(CancellationToken ct) =>
+        new(
+            JsonSerializer.Serialize(
+                await service.Run(false, ct),
+                new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            )
+        );
+
+    // Records changed in this app and in Google. Each carries both versions.
+    [HttpGet("conflicts")]
+    public Task<SyncConflictPageDto> Conflicts(CancellationToken ct) => service.Conflicts(ct);
+
+    // keep=mine pushes this app's version over Google's. keep=google replaces this app's version with Google's.
+    [HttpPost("conflicts/{kind}/{id}")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status404NotFound, "application/json")]
+    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
+    public Task<bool> Resolve(string kind, string id, [FromQuery] string keep, CancellationToken ct) =>
+        service.Resolve(kind, id, keep, ct);
+
+    // Reached only through the private connector. The service checks the channel ID and its secret token.
+    [AllowAnonymous]
+    [HttpPost("notify")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status401Unauthorized, "application/json")]
+    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
+    public async Task<bool> Notify(CancellationToken ct)
+    {
+        var headers = Request.Headers;
+        if (
+            !Guid.TryParse(headers["X-Goog-Channel-ID"].ToString(), out var channel)
+            || !await service.Notify(
+                channel,
+                headers["X-Goog-Channel-Token"].ToString(),
+                headers["X-Goog-Resource-State"].ToString(),
+                ct
+            )
+        )
+        {
+            throw new ApiErrorException("invalid_sync_channel", 401);
+        }
+        return true;
+    }
 }

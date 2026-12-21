@@ -21,6 +21,9 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
     public DbSet<EventEntry> Events => Set<EventEntry>();
     public DbSet<AttachmentEntry> Attachments => Set<AttachmentEntry>();
     public DbSet<RecordVersionEntry> RecordVersions => Set<RecordVersionEntry>();
+    public DbSet<SyncQueueEntry> SyncQueue => Set<SyncQueueEntry>();
+    public DbSet<SyncCursorEntry> SyncCursors => Set<SyncCursorEntry>();
+    public DbSet<SyncChannelEntry> SyncChannels => Set<SyncChannelEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

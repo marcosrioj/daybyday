@@ -319,6 +319,58 @@ public sealed class McpPlannerTests : IAsyncLifetime
     }
 
     [PlanningFact]
+    public async Task SyncToolsListConflictsRefuseUnknownChoicesAndNeedWriteAccess()
+    {
+        Configure(McpScopes.PlanningWrite, McpScopes.PlanningRead);
+        var page = Data(await Tool("sync_conflicts", new { }));
+        Assert.Empty(page.GetProperty("conflicts").EnumerateArray());
+
+        var unknown = await Tool(
+            "sync_resolve",
+            new
+            {
+                kind = "task",
+                id = Guid.NewGuid().ToString("D"),
+                keep = "both",
+                detail = Detail,
+            }
+        );
+        Assert.True(unknown.GetProperty("isError").GetBoolean());
+        Assert.Contains("VALIDATION_ERROR", unknown.ToString());
+        var none = await Tool(
+            "sync_resolve",
+            new
+            {
+                kind = "task",
+                id = Guid.NewGuid().ToString("D"),
+                keep = "mine",
+                detail = Detail,
+            }
+        );
+        Assert.True(none.GetProperty("isError").GetBoolean());
+        Assert.Contains("NOT_FOUND", none.ToString());
+
+        Configure(McpScopes.PlanningRead);
+        Assert.Contains("FORBIDDEN", (await Tool("sync_run", new { detail = Detail }, 403)).ToString());
+        Assert.Contains(
+            "FORBIDDEN",
+            (
+                await Tool(
+                    "sync_resolve",
+                    new
+                    {
+                        kind = "task",
+                        id = Guid.NewGuid().ToString("D"),
+                        keep = "mine",
+                        detail = Detail,
+                    },
+                    403
+                )
+            ).ToString()
+        );
+    }
+
+    [PlanningFact]
     public async Task ADescriptionAboveTheOldGoogleLimitIsAcceptedThroughMcp()
     {
         Configure(McpScopes.PlanningWrite, McpScopes.PlanningRead);

@@ -40,7 +40,7 @@ public sealed partial class McpTransportTests
     public async Task EveryToolDeclaresAnOutputSchemaAndReturnsMatchingStructuredContent()
     {
         var tools = await AllTools();
-        Assert.Equal(61, tools.Length);
+        Assert.Equal(64, tools.Length);
         foreach (var tool in tools)
         {
             var name = tool.GetProperty("name").GetString();

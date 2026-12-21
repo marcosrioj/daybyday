@@ -6,6 +6,7 @@ using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message;
 using DayByDay.Models.Security.Constants;
+using DayByDay.Planning.Business.TaskItem;
 using Microsoft.AspNetCore.Http.Features;
 
 namespace DayByDay.Api.Host.Middleware;
@@ -51,10 +52,12 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
             throw new ApiErrorException("invalid_origin", 403);
         }
 
-        if (request.Path.StartsWithSegments(MailPush.Path, StringComparison.OrdinalIgnoreCase))
+        var syncPush = request.Path.StartsWithSegments(SyncPush.Path, StringComparison.OrdinalIgnoreCase);
+        if (syncPush || request.Path.StartsWithSegments(MailPush.Path, StringComparison.OrdinalIgnoreCase))
         {
-            // Pub/Sub reaches this route only through the connector. The feature verifies its OIDC token.
-            if (!connector || path != MailPush.Path)
+            // Pub/Sub and Google Calendar reach these routes only through the connector. The feature verifies the
+            // OIDC token or the channel secret.
+            if (!connector || path != (syncPush ? SyncPush.Path : MailPush.Path))
             {
                 throw ApiErrorException.Denied;
             }
@@ -123,6 +126,7 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
             request.Method is not ("GET" or "HEAD")
             && context.User.Identity?.AuthenticationType is not ("Mcp" or "LocalScript")
             && request.Path.Value != MailPush.Path
+            && request.Path.Value != SyncPush.Path
         )
         {
             if (request.Headers.Origin.ToString() != $"https://{request.Host.Value}")

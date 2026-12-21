@@ -141,12 +141,16 @@ SELECT bool_and(
   AND NOT has_table_privilege('planning.attachments', 'UPDATE')
   AND has_column_privilege('planning.record_versions', 'undone_utc', 'UPDATE')
   AND NOT has_column_privilege('planning.record_versions', 'after_json', 'UPDATE')
+  AND has_column_privilege('planning.sync_queue', 'state', 'UPDATE')
+  AND NOT has_column_privilege('planning.sync_queue', 'record_id', 'UPDATE')
+  AND NOT has_column_privilege('planning.sync_channels', 'token_hash', 'UPDATE')
 FROM (VALUES
     ('knowledge.questions', true), ('knowledge.tags', true), ('knowledge.question_tags', true),
     ('security.activity', true), ('knowledge.question_versions', true),
     ('planning.task_lists', true), ('planning.tasks', true), ('planning.task_items', true),
     ('planning.calendars', true), ('planning.events', true), ('planning.attachments', true),
-    ('planning.record_versions', true),
+    ('planning.record_versions', true), ('planning.sync_queue', true), ('planning.sync_cursors', true),
+    ('planning.sync_channels', true),
     ('knowledge.ef_migrations', false), ('knowledge.migrations', false),
     ('planning.ef_migrations', false), ('planning.migrations', false),
     ('security.ef_migrations', false), ('security.migrations', false)

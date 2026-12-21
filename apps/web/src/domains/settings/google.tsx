@@ -10,6 +10,7 @@ import { ContextHint, Dialog, Mark } from "../../shared/ui/controls";
 import { CopyRow } from "../../shared/ui/copy-row";
 import { stillReviewing } from "./settings-route";
 import { GoogleImport } from "./google-import";
+import { GoogleSync } from "./google-sync";
 
 function GoogleClientForm({
   taskOccurrences = false,
@@ -307,6 +308,7 @@ export function GoogleSettings({
         )}
       </section>
       {!import.meta.env.DEV && session.connected && <GoogleImport />}
+      {!import.meta.env.DEV && session.connected && <GoogleSync />}
       {!import.meta.env.DEV && session.connected && (
         <section className="panel stack" aria-label="Task schedules and repeats">
           <div className="between">

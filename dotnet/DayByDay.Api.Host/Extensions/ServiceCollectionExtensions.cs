@@ -16,6 +16,7 @@ using DayByDay.Mail.Business.Message.Extensions;
 using DayByDay.Operations.Business.Backup.Controllers;
 using DayByDay.Operations.Business.Backup.Extensions;
 using DayByDay.Planning.Business.Overview.Extensions;
+using DayByDay.Planning.Business.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Controllers;
 using DayByDay.Planning.Business.TaskItem.Extensions;
@@ -176,7 +177,9 @@ public static class ServiceCollectionExtensions
         var remote = McpIngress.IsConnector(context);
         if (remote && context.RequestServices.GetRequiredService<McpIngress>().MachineTarget(context))
         {
-            return context.Request.Path == MailPush.Path ? "push" : "mcp";
+            return context.Request.Path == MailPush.Path || context.Request.Path == SyncPush.Path
+                ? "push"
+                : "mcp";
         }
         if (!remote && context.Request.Path.Value == McpAccess.Path)
         {

@@ -36,6 +36,21 @@ export class ApiFailure extends Error {
     super("HTTP " + status);
   }
 }
+// The run report arrives as JSON text, like the import report, so the schema has no entry for it.
+export type SyncRun = {
+  connected: boolean;
+  paused: boolean;
+  created: number;
+  updated: number;
+  unchanged: number;
+  skipped: number;
+  pushed: number;
+  retrying: number;
+  conflicts: number;
+  truncated: number;
+  notes: string[];
+};
+
 export function message(error: unknown) {
   const status = error instanceof ApiFailure ? error.status : 0;
   if (error instanceof ApiFailure) {
@@ -113,6 +128,10 @@ export function message(error: unknown) {
         return "The description is longer than 200,000 characters. Shorten it.";
       case "invalid_google_task":
         return "Check the task fields and list. Repeating tasks cannot have a deadline.";
+      case "sync_conflict_missing":
+        return "This conflict is already settled. Refresh to see the current ones.";
+      case "invalid_sync_resolution":
+        return "Choose the version to keep for this record.";
       case "invalid_task_list":
         return "Check the list name. It needs 1 to 200 characters and must differ from your other lists.";
       case "task_list_not_empty":
@@ -685,6 +704,24 @@ export function client(
       JSON.parse(
         await send<string>("planning/sync/import", undefined, "POST", AbortSignal.timeout(300000)),
       ) as Schema["ImportReportDto"],
+    syncRun: async () =>
+      JSON.parse(
+        await send<string>("planning/sync/run", undefined, "POST", AbortSignal.timeout(300000)),
+      ) as SyncRun,
+    syncConflicts: (signal: AbortSignal) =>
+      send<Schema["SyncConflictPageDto"]>(
+        "planning/sync/conflicts",
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      ),
+    resolveConflict: (kind: string, id: string, keep: "mine" | "google") =>
+      send<boolean>(
+        `planning/sync/conflicts/${encodeURIComponent(kind)}/${encodeURIComponent(id)}?` +
+          new URLSearchParams({ keep }),
+        undefined,
+        "POST",
+      ),
     deleteEvent: (id: string, etag: string) =>
       send<boolean>(
         "planning/calendar/" + encodeURIComponent(id),

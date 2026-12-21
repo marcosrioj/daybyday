@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message;
+using DayByDay.Planning.Business.TaskItem;
 using Microsoft.AspNetCore.Http.Features;
 
 namespace DayByDay.Api.Host.Configuration;
@@ -99,6 +100,7 @@ public sealed class McpIngress(
             && (
                 raw is "/" or McpAccess.Path && request.Path.Value == McpAccess.Path
                 || raw == MailPush.Path && request.Path.Value == MailPush.Path
+                || raw == SyncPush.Path && request.Path.Value == SyncPush.Path
             );
     }
 
@@ -161,6 +163,7 @@ public sealed class McpIngress(
             || headers.ContainsKey("Authorization")
             || request.Path.StartsWithSegments(McpAccess.Path)
             || request.Path.StartsWithSegments(MailPush.Path)
+            || request.Path.StartsWithSegments(SyncPush.Path)
             || !await TrustedConnector(context)
         )
         {

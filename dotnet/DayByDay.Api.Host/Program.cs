@@ -1,6 +1,7 @@
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Extensions;
 using DayByDay.Api.Host.Middleware;
+using DayByDay.Api.Host.Sync;
 using DayByDay.Api.Mcp;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Tools.Migration.Runners;
@@ -41,6 +42,7 @@ internal static class Program
             options.Limits.MaxRequestBodySize = 65536;
         });
         builder.Services.AddSingleton(machine).AddSingleton(db).AddFeatures().AddWebServices();
+        SyncWorker.AddSync(builder.Services, builder.Configuration);
 
         var app = builder.Build();
 

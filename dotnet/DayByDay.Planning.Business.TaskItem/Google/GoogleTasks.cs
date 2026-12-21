@@ -555,6 +555,23 @@ internal sealed class GoogleTasks(
         return !version.Equals(tag) ? new(day.Id) : throw DayUnconfirmed();
     }
 
+    // Renames a task list. Google keeps no etag precondition for a list title, so the last write wins.
+    public async Task RenameList(string listId, string title, CancellationToken ct)
+    {
+        if (!ValidId(listId))
+        {
+            throw Invalid();
+        }
+        using var request = new HttpRequestMessage(
+            HttpMethod.Patch,
+            $"{Root}/users/@me/lists/{listId}?fields=id"
+        )
+        {
+            Content = JsonContent.Create(new { title }),
+        };
+        using var response = await Send(request, await RequireToken(ct), ct);
+    }
+
     public async Task<bool> Delete(string id, string listId, string etag, CancellationToken ct)
     {
         var resource = Resource(listId, id);

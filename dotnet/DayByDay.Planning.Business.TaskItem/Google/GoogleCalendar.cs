@@ -333,6 +333,53 @@ internal sealed class GoogleCalendar(
         return true;
     }
 
+    // A watch channel tells this app when the primary calendar changes. Google calls the address with the token it was
+    // given. The channel lives for at most a week and has to be renewed.
+    public sealed record Channel(string Id, string ResourceId, DateTimeOffset Expires);
+
+    private sealed record ChannelReceipt(string? Id, string? ResourceId, string? Expiration);
+
+    public async Task<Channel> Watch(Guid channelId, string address, string token, CancellationToken ct)
+    {
+        var body = new JsonObject
+        {
+            ["id"] = channelId.ToString("D"),
+            ["type"] = "web_hook",
+            ["address"] = address,
+            ["token"] = token,
+            ["params"] = new JsonObject { ["ttl"] = "604800" },
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, Events + "/watch")
+        {
+            Content = JsonContent.Create(body),
+        };
+        using var response = await Send(request, await RequireAccess(ct), ct);
+        var receipt = await Read<ChannelReceipt>(response, ct);
+        if (
+            receipt.Id != channelId.ToString("D")
+            || string.IsNullOrEmpty(receipt.ResourceId)
+            || !long.TryParse(receipt.Expiration, out var millis)
+        )
+        {
+            throw Unavailable();
+        }
+        return new(receipt.Id, receipt.ResourceId, DateTimeOffset.FromUnixTimeMilliseconds(millis));
+    }
+
+    public async Task StopChannel(Guid channelId, string resourceId, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            "https://www.googleapis.com/calendar/v3/channels/stop"
+        )
+        {
+            Content = JsonContent.Create(
+                new JsonObject { ["id"] = channelId.ToString("D"), ["resourceId"] = resourceId }
+            ),
+        };
+        using var response = await Send(request, await RequireAccess(ct), ct);
+    }
+
     private static void CheckId(string id)
     {
         if (

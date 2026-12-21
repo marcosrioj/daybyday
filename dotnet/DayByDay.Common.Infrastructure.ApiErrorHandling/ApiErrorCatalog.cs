@@ -147,6 +147,15 @@ public static class ApiErrorCatalog
                 api,
                 "The list request was rejected. Check details.field and details.reason."
             ),
+            "invalid_sync_resolution" => Invalid(
+                api,
+                "Use kind task or event, the record ID from sync_conflicts and keep mine or google."
+            ),
+            "sync_conflict_missing" => new(
+                NotFound,
+                "This record has no open conflict. Call sync_conflicts to list the current ones.",
+                api.Details
+            ),
             "gmail_missing" => new(
                 NotFound,
                 "Gmail could not find this message, conversation, draft, label or attachment.",

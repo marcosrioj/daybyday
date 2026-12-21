@@ -1,5 +1,16 @@
 # Verification record
 
+## Optional Google sync (Stage 2)
+
+Linux, 21 December 2026, after `b2922b1`, with the changes not yet committed. Every record is synthetic. The .NET tests ran against a disposable PostgreSQL 19 from `.tools/postgres`, Google was an in-memory fake, and the browser tests ran in Chromium against the production build with mocked API routes. No live Google account, public tunnel or phone was used.
+
+- **Observed.** The locked Release build had no warnings. The integration project passed with 773 tests (3 skipped: the native HTTPS fixture, which `tests/native.sh` covers, and the two scale measurements) and the tool tests passed with 33. `./ef migrations-check` reported no drift for Security, Knowledge and Planning, and `bash tests/native.sh` passed, including the new column grants. The OpenAPI drift test and `api:generate` agreed. In the web app, `tsc`, ESLint, Prettier, the locale check, the build, 211 vitest tests and 162 Chromium scenarios (1 skipped) passed. The launcher tests (`test_ops.py` 26, `test_setup.py` 14, the restore drill) passed after the Compose change.
+- **New behaviour covered.** `SyncEngineTests` (push once, an edit during a push, deletes, backoff, conflicts on both sides and both resolutions, Google-deleted records, truncation across a surrogate pair, event pushes, list renames, a disconnect mid-run, permanent refusals, watch channel hashing, renewal and notification, the poll interval, pulls with history), `SyncWorkerTests`, `BackupSyncRebuildTests`, the MCP `sync_*` tools and the web `google-sync` tests. The webhook route answers 403 from a public listener and 401 without the channel secret.
+- **Measured.** Archive size and restore time near the 32 MiB limit are in [recovery](operations/recovery.md#sync-after-a-restore). The decision is to keep version 4 and the limit.
+- **Defects found and fixed during the run.** The formatter flagged the new OpenAPI security scheme code, and an earlier run found the tests listing conflicts through an eager Google gateway, now resolved lazily.
+- **Assumptions.** Google's real responses, quota behaviour and the Calendar watch lifecycle match what the adapters expect. Task list deletes, series repeat rules and new local records are deliberately not pushed.
+- **Not verified.** Any real Google account, a Calendar watch through the public tunnel, sustained quota use, Firefox and WebKit, and a phone. These stay in [remaining work](future/README.md#stage-2-optional-google-sync). Stage 3 is untouched.
+
 ## Task repeat and reminders, event guests, task lists and a limit on planning history
 
 Linux, 21 December 2026, after `aa3faf4`, with the changes not yet committed. Every record is synthetic. The .NET tests ran against a disposable PostgreSQL 19 from `.tools/postgres` on a private socket and the browser tests ran in Chromium against the production build with mocked API routes. No live Google or Gmail service, no phone and none of the owner's data was used. The [progress log](future/README.md#done-repeat-rules-and-reminders-in-the-web-task-editor) describes each change.
