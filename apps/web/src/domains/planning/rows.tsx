@@ -1,14 +1,23 @@
 import { RecordLink } from "./record-link";
 import { RecordActions } from "./record-actions";
 import { useState, type FormEvent } from "react";
-import { CalendarClock, ListChecks, Plus, Repeat2, CornerDownRight, MapPin } from "lucide-react";
+import {
+  CalendarClock,
+  CircleAlert,
+  CornerDownRight,
+  ListChecks,
+  MapPin,
+  Plus,
+  Repeat2,
+  Sparkles,
+} from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useWrite } from "../../providers/session";
 
 import type { Entry, CalendarRecord, Item, TaskList } from "../../shared/types/contracts";
 import { shift, dayOf } from "../../shared/lib/time";
-import { conflictingIds } from "./outlook";
-import { createItem } from "./items";
+import { conflictingIds, daysLate } from "./outlook";
+import { actionDate, createItem, isOverdue, taskKey } from "./items";
 import { ProviderLink } from "./editor-controls";
 import { isScheduledItem, type ScheduledItem } from "./scheduled-items";
 
@@ -21,7 +30,39 @@ export type PlanningProps = {
 };
 type CalendarProps = Pick<PlanningProps, "today" | "open">;
 
-export function Capture({ day, list }: { day: string | null; list: TaskList }) {
+const kinds = {
+  event: { icon: CalendarClock, label: "Event" },
+  task: { icon: ListChecks, label: "Task" },
+  overdue: { icon: CircleAlert, label: "Overdue" },
+  new: { icon: Sparkles, label: "New" },
+};
+
+// Text and a shape accompany every colour, so a kind is never identified by colour alone.
+export function KindTag({
+  kind,
+  children,
+}: {
+  kind: keyof typeof kinds;
+  children?: React.ReactNode;
+}) {
+  const { icon: Icon, label } = kinds[kind];
+  return (
+    <span className="kind-tag" data-kind={kind}>
+      <Icon aria-hidden />
+      {children ?? label}
+    </span>
+  );
+}
+
+export function Capture({
+  day,
+  list,
+  when,
+}: {
+  day: string | null;
+  list: TaskList;
+  when?: string;
+}) {
   const { api, busy, error, write } = useWrite();
   const [title, setTitle] = useState("");
   function submit(e: FormEvent) {
@@ -42,7 +83,7 @@ export function Capture({ day, list }: { day: string | null; list: TaskList }) {
         <input
           id="capture"
           aria-label="New task"
-          placeholder={"Add a task to " + list.title + "…"}
+          placeholder={"Add a task to " + list.title + (when ? " for " + when : "") + "…"}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           maxLength={1024}
@@ -81,10 +122,12 @@ export function TaskRow({
   item,
   today,
   check,
-}: { item: Item; check?: (item: Item) => React.ReactNode } & CalendarProps) {
+  fresh = false,
+}: { item: Item; check?: (item: Item) => React.ReactNode; fresh?: boolean } & CalendarProps) {
   const { date } = useLocale();
   const day = item.dueDate;
-  const overdue = !!day && day < today && !item.completed;
+  const overdue = isOverdue(item, today);
+  const late = overdue ? daysLate(actionDate(item)!, today) : 0;
   const taskDate = (value: string) => {
     if (value === today) return "Today";
     const year = value.slice(0, 4);
@@ -92,20 +135,29 @@ export function TaskRow({
   };
   if (isScheduledItem(item)) return <ScheduledRow item={item} date={taskDate(item.dueDate)} />;
   return (
-    <div className={"row item-row " + (item.completed ? "done" : "")}>
+    <div
+      className={"row item-row task-row" + (item.completed ? " done" : "")}
+      data-kind="task"
+      data-overdue={overdue || undefined}
+      data-new={(fresh && !item.completed) || undefined}
+    >
       {check?.(item) ?? (
         <span className="icon-block" aria-hidden>
-          <ListChecks />
+          {overdue ? <CircleAlert /> : <ListChecks />}
         </span>
       )}
       <RecordLink item={item}>
         <strong>{item.title || "Untitled task"}</strong>
         <span className="meta">
+          <KindTag kind="task" />
+          {overdue && (
+            <KindTag kind="overdue">
+              Overdue · {late} {late === 1 ? "day" : "days"}
+            </KindTag>
+          )}
+          {fresh && !item.completed && <KindTag kind="new" />}
           {day && (
-            <span className={overdue ? "danger" : ""}>
-              {overdue && "Overdue · "}
-              {taskDate(day)}
-            </span>
+            <span className={day < today && !item.completed ? "danger" : ""}>{taskDate(day)}</span>
           )}
           {item.deadline && (
             <span className={!item.completed && item.deadline < today ? "danger" : ""}>
@@ -150,7 +202,7 @@ function EventRow({
   const item = { ...event, kind: "event" as const };
 
   return (
-    <div className={"row item-row event-row" + (event.completed ? " done" : "")}>
+    <div className={"row item-row event-row" + (event.completed ? " done" : "")} data-kind="event">
       {check ? (
         check(event)
       ) : (
@@ -161,6 +213,7 @@ function EventRow({
       <RecordLink item={item}>
         <strong>{event.title || "Untitled event"}</strong>
         <span className="meta">
+          <KindTag kind="event" />
           <span>
             {first && (first === today ? "Today" : date(first))}{" "}
             {event.startUtc ? time(event.startUtc) : "All day"}
@@ -199,7 +252,7 @@ export type ResultsProps = { items: Entry[] } & CalendarProps;
 export function Rows({ items, ...props }: ResultsProps) {
   return items.map((item) =>
     item.kind === "task" ? (
-      <TaskRow key={item.listId + ":" + item.id} item={item} {...props} />
+      <TaskRow key={taskKey(item)} item={item} {...props} />
     ) : (
       <EventRow key={"google-" + item.id} event={item} {...props} />
     ),
@@ -208,12 +261,16 @@ export function Rows({ items, ...props }: ResultsProps) {
 
 export function TaskRows({
   items,
+  fresh,
   ...props
 }: {
   items: Item[];
+  fresh?: ReadonlySet<string>;
   check?: (item: Item) => React.ReactNode;
 } & CalendarProps) {
-  return items.map((item) => <TaskRow key={item.listId + ":" + item.id} item={item} {...props} />);
+  return items.map((item) => (
+    <TaskRow key={taskKey(item)} item={item} fresh={fresh?.has(taskKey(item))} {...props} />
+  ));
 }
 
 export function EventRows({

@@ -293,11 +293,11 @@ details[open] > * + * {
   background: light-dark(#f0f2f7, #303949);
   width: fit-content;
   align-self: flex-start;
-  font-size: 0.78rem;
-  font-weight: 760;
-  padding: 3px 8px;
+  font-size: 0.76rem;
+  font-weight: 780;
+  padding: 2px 10px;
   gap: 5px;
-  border-radius: 8px;
+  border-radius: 999px;
 }
 .badge.green {
   background: light-dark(#e5f7ef, #143b31);

@@ -7,7 +7,19 @@ import {
   type ButtonHTMLAttributes,
 } from "react";
 import { createPortal } from "react-dom";
-import { Info, X, RefreshCw, Search, CircleAlert, Inbox } from "lucide-react";
+import {
+  Ban,
+  CircleAlert,
+  CircleCheck,
+  CircleHelp,
+  Clock3,
+  Inbox,
+  Info,
+  RefreshCw,
+  Search,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 
 export function Mark() {
   return (
@@ -227,14 +239,20 @@ export function State({
   if (pending) return <Skeleton />;
   return children;
 }
-const statuses = new Map([
-  ["failed", ["Failed", "red"]],
-  ["started", ["Started", "blue"]],
-  ["succeeded", ["Succeeded", "green"]],
-  ["cancelled", ["Cancelled", ""]],
+// Each outcome has an icon, a word and a colour, so none depends on colour alone.
+export const statuses = new Map<string, readonly [string, LucideIcon]>([
+  ["failed", ["Failed", CircleAlert]],
+  ["started", ["Started", Clock3]],
+  ["succeeded", ["Succeeded", CircleCheck]],
+  ["cancelled", ["Cancelled", Ban]],
 ]);
 
 export function Status({ status }: { status: string }) {
-  const [label, tone] = statuses.get(status) ?? ["Unknown", ""];
-  return <span className={"badge " + tone}>{label}</span>;
+  const [label, Icon] = statuses.get(status) ?? ["Unknown", CircleHelp];
+  return (
+    <span className="kind-tag" data-kind={statuses.has(status) ? status : "cancelled"}>
+      <Icon aria-hidden />
+      {label}
+    </span>
+  );
 }

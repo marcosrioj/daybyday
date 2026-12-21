@@ -29,7 +29,7 @@
 .workspace {
   min-width: 0;
   overflow-y: auto;
-  scroll-padding-block: 86px 16px;
+  scroll-padding-block: 86px 84px;
 }
 .workspace-content,
 .toolbar-inner {
@@ -462,7 +462,6 @@ button.brand:enabled:hover {
   font-size: 0.7rem;
 }
 .day-toolbar,
-.appearance,
 .workspace-content > [role="alert"] {
   margin-bottom: var(--section-gap);
 }
@@ -485,10 +484,6 @@ button.brand:enabled:hover {
 }
 .day-toolbar p > svg {
   color: var(--accent);
-}
-.appearance {
-  display: flex;
-  justify-content: flex-end;
 }
 .page-launcher {
   display: grid;
@@ -516,6 +511,7 @@ button.brand:enabled:hover {
   }
   html {
     scroll-padding-top: calc(var(--portal-header-height) + 80px);
+    scroll-padding-bottom: 5.5rem;
   }
   .shell {
     --selection-top: calc(var(--portal-header-height) + var(--portal-control-height) + 28px);

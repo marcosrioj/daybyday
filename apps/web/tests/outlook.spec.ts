@@ -24,15 +24,13 @@ test.beforeEach(async ({ context, page }) => {
   );
 });
 
-test("Today links to upcoming events, dates and single-series navigation", async ({
-  page,
-}, info) => {
+test("Today links to this week, dates and single-series navigation", async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto("/");
-  const upcoming = page
+  const thisWeek = page
     .getByRole("region", { name: "Planning overview" })
-    .getByRole("button", { name: /Upcoming/ });
-  await expect(upcoming).toContainText("7");
+    .getByRole("button", { name: /Events this week/ });
+  await expect(thisWeek).toContainText("3");
   await page.evaluate(() => document.fonts.ready);
   // The desktop workspace scrolls independently. Include the whole dashboard in the review.
   const height = await page.getByRole("main").evaluate((area) => area.scrollHeight + 32);
@@ -50,10 +48,11 @@ test("Today links to upcoming events, dates and single-series navigation", async
   await expect(page.locator(".week-board")).toHaveCount(0);
   await expect(page.getByText("Art supply delivery")).toBeVisible();
   await page.goBack();
-  await upcoming.click();
-  await expect(page).toHaveURL(/#\/calendar\/upcoming$/);
+  await thisWeek.click();
+  await expect(page).toHaveURL(/#\/calendar$/);
   await expect(page.locator(".week-board")).toHaveCount(0);
-  await expect(page.getByText("Weekly studio review", { exact: true })).toHaveCount(2);
+  await expect(page.getByRole("navigation", { name: "Calendar view" })).toHaveCount(0);
+  await expect(page.getByText("Weekly studio review", { exact: true })).toHaveCount(1);
   await expect(page.getByText("Waterfront walk")).toBeVisible();
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByLabel("Event type").selectOption("recurring");
@@ -64,11 +63,11 @@ test("Today links to upcoming events, dates and single-series navigation", async
     .click();
   await expect(page.getByRole("button", { name: "Series · Weekly studio review" })).toBeVisible();
   await page.getByLabel("Find events").fill("studio 4");
-  await expect(page.getByText("Weekly studio review", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("Weekly studio review", { exact: true })).toHaveCount(3);
   await page.screenshot({ path: info.outputPath("series.png"), fullPage: true });
   const edit = page.getByRole("link", { name: "Edit event · Weekly studio review" }).first();
   await edit.click();
-  await expect(page).toHaveURL(/#\/calendar\/upcoming\/series\/studio\/view\/brief-next\/edit$/);
+  await expect(page).toHaveURL(/#\/calendar\/list\/2026-12-14\/series\/studio\/view\/brief\/edit$/);
   await page.reload();
   const editor = page.getByRole("form", { name: "Google Calendar event" });
   await expect(editor.getByLabel("Title")).toHaveValue("Weekly studio review");
@@ -78,10 +77,10 @@ test("Today links to upcoming events, dates and single-series navigation", async
   await page.goForward();
   await expect(editor).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Next 30 days" }).click();
-  await expect(page).toHaveURL(/upcoming\/2027-01-16\/series\/studio$/);
+  await page.getByRole("button", { name: "Next 30 days" }).first().click();
+  await expect(page).toHaveURL(/list\/2027-01-13\/series\/studio$/);
   await page.reload();
-  await expect(page.getByLabel("Date", { exact: true })).toHaveValue("2027-01-16");
+  await expect(page.getByLabel("Date", { exact: true })).toHaveValue("2027-01-13");
 });
 
 test("future tasks span all lists and dates and keep the filter after closing the editor", async ({
@@ -101,10 +100,8 @@ test("future tasks span all lists and dates and keep the filter after closing th
   await expect(page.getByRole("region", { name: "Future tasks" })).toHaveCount(0);
   await page.goto("/#/calendar/tasks/future");
   await page.getByRole("button", { name: "Filters", exact: true }).click();
-  await expect(page.getByRole("button", { name: /All future 4/ })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(page.getByLabel("Task dates")).toHaveValue("future");
+  await expect(page.getByRole("heading", { name: "All future tasks" })).toBeVisible();
   await page.getByRole("link", { name: "Edit task · Renew membership" }).click();
   await expect(page).toHaveURL(/#\/calendar\/tasks\/future\/task\/view\/books\/renew\/edit$/);
   await page.reload();
@@ -112,7 +109,7 @@ test("future tasks span all lists and dates and keep the filter after closing th
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/#\/calendar\/tasks\/future$/);
   await page.getByRole("button", { name: "Filters", exact: true }).click();
-  await page.getByRole("button", { name: /Next 7 days/ }).click();
+  await page.getByLabel("Task dates").selectOption("next");
   await expect(page.getByText("Renew membership")).toHaveCount(0);
   await expect(page.getByText("Return books", { exact: true })).toBeVisible();
 });
@@ -138,10 +135,10 @@ test("a completed occurrence stays out of future tasks and is findable without r
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("combobox", { name: "List", exact: true }).click();
   await page.getByRole("option", { name: "Reading", exact: true }).click();
-  await page.getByRole("button", { name: /All dates/ }).click();
+  await page.getByLabel("Task dates").selectOption("any");
   await page.getByLabel("Find events and tasks").fill("missing");
   await expect(page.getByRole("link", { name: "Check repeats in Google Tasks" })).toBeVisible();
-  await page.getByRole("button", { name: /All future/ }).click();
+  await page.getByLabel("Task dates").selectOption("future");
   await page.getByLabel("Find events and tasks").fill("dues");
   await page.getByRole("button", { name: "Show completed matches across all dates (1)" }).click();
   await expect(page.getByLabel("Task status", { exact: true })).toHaveValue("done");
@@ -169,14 +166,14 @@ test("bulk rescheduling respects filters, locks, revisions, partial failures and
       : route.fulfill({ status: 409, json: { errorCode: "revision_conflict" } });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: /Overdue 2/ }).click();
+  await page.getByRole("button", { name: "Tasks overdue: 2" }).click();
   await expect(page).toHaveURL(/#\/calendar\/tasks\/overdue$/);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   const check = page.getByLabel("Select matching tasks");
   await check.check();
   await expect(page.getByText("2 of 2 selected")).toBeVisible();
   await page.getByRole("button", { name: "Filters", exact: true }).click();
-  await page.getByRole("button", { name: /All dates/ }).click();
+  await page.getByLabel("Task dates").selectOption("any");
   await expect(check).not.toBeChecked();
   await expect(page.getByLabel(/Select task/)).toHaveCount(4);
   await page.getByLabel("Find events and tasks").fill("book");
@@ -203,7 +200,7 @@ test("bulk rescheduling respects filters, locks, revisions, partial failures and
 });
 
 test("copying a selection previews titles and dates without calendar writes", async ({ page }) => {
-  await page.goto("/#/calendar/upcoming");
+  await page.goto("/#/calendar");
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await page.getByLabel("Select event · Waterfront walk").check();
   await page.getByLabel("Select event · Art supply delivery").check();
@@ -217,7 +214,7 @@ test("copying a selection previews titles and dates without calendar writes", as
   await expect(dialog).toHaveCount(0);
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByLabel("Event type").selectOption("recurring");
-  await expect(page.getByText("0 of 2 selected")).toBeVisible();
+  await expect(page.getByText("0 of 1 selected")).toBeVisible();
 });
 
 test("phone routes support task edits and clear bulk approvals when reloaded", async ({ page }) => {
@@ -238,17 +235,14 @@ test("phone routes support task edits and clear bulk approvals when reloaded", a
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
-test("a day chosen from Upcoming keeps its open events and empty days accept blank searches", async ({
+test("a day chosen in the week shows only that day and empty days accept blank searches", async ({
   page,
 }) => {
-  await page.goto("/#/calendar/list/2026-12-17");
-  await page.getByRole("button", { name: "Filters", exact: true }).click();
-  await page.getByLabel("Event status").selectOption("completed");
-  const views = page.getByRole("navigation", { name: "Calendar view" });
-  await views.getByRole("button", { name: "Upcoming" }).click();
-  await expect(page.getByLabel("Event status")).toHaveCount(0);
+  await page.goto("/#/calendar/week/2026-12-17");
   await page.getByRole("button", { name: /Friday, December 18 · 1 event/ }).click();
+  await expect(page).toHaveURL(/#\/calendar\/day\/2026-12-18$/);
   await expect(page.getByText("Art supply delivery")).toBeVisible();
+  await expect(page.getByText("Waterfront walk")).toHaveCount(0);
   await page.getByLabel("Date", { exact: true }).fill("2026-12-20");
   await expect(page).toHaveURL(/#\/calendar\/day\/2026-12-20$/);
   await page.getByLabel("Find events").fill("   ");
@@ -263,7 +257,7 @@ test("Today keeps its four totals, quick add and planning actions across screen 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   const overview = page.getByRole("region", { name: "Planning overview" });
-  await expect(overview.getByRole("button", { name: /Next 7 days 1/ })).toBeVisible();
+  await expect(overview.getByRole("button", { name: "Tasks in the next 7 days: 1" })).toBeVisible();
   await expect(
     overview.getByRole("progressbar", { name: "Tasks completed for today" }),
   ).toBeVisible();
@@ -273,16 +267,21 @@ test("Today keeps its four totals, quick add and planning actions across screen 
   await expect(page.locator("body")).toHaveCSS("font-family", /Manrope/);
   await expect(page.locator("h1")).toHaveCSS("font-family", /Sora/);
   await expect(page.locator(".mark")).toHaveCSS("font-family", /Rubik/);
+  // Tasks, events and questions each keep their own group of numbers.
   const metrics = overview.locator(".readout");
+  const groups = overview.locator(".readout-group");
   const rowCounts = () =>
-    metrics.evaluateAll(
-      (buttons) => new Set(buttons.map((button) => button.getBoundingClientRect().top)).size,
+    groups.evaluateAll(
+      (nodes) => new Set(nodes.map((node) => node.getBoundingClientRect().top)).size,
     );
-  await expect(metrics).toHaveCount(4);
+  await expect(metrics).toHaveCount(8);
+  await expect(groups).toHaveCount(3);
+  for (const name of ["Tasks", "Events", "Questions"])
+    await expect(overview.getByRole("region", { name, exact: true })).toBeVisible();
   expect(await rowCounts()).toBe(1);
   await page.setViewportSize({ width: 360, height: 800 });
   await expect(page.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
-  expect(await rowCounts()).toBe(2);
+  expect(await rowCounts()).toBe(3);
   await overview.getByRole("button", { name: "Review overdue" }).click();
   await expect(page).toHaveURL(/#\/calendar\/tasks\/overdue$/);
   await page.goBack();

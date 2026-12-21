@@ -1,9 +1,4 @@
 /* Today: quick access to every module and a week board that shows events and tasks together. */
-.dashboard {
-  --task-ink: light-dark(#13804f, #6fdcaa);
-  --event-ink: var(--accent);
-}
-
 .quick-access {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
@@ -49,7 +44,10 @@
   min-width: 0;
 }
 .tile-text strong {
+  overflow: hidden;
   font-weight: 740;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tile-text small {
   font-size: 0.78rem;
@@ -64,20 +62,11 @@
 .tile-text small[data-tone="green"] {
   color: var(--task-ink);
 }
-.quick-access [data-page="inbox"] {
-  --tile: light-dark(#d97706, #fbbf24);
-}
-.quick-access [data-page="tasks"] {
-  --tile: light-dark(#15803d, #4ade80);
-}
 .quick-access [data-page="calendar"] {
   --tile: light-dark(#2457f5, #8baeff);
 }
 .quick-access [data-page="questions"] {
-  --tile: light-dark(#7c3aed, #c4b5fd);
-}
-.quick-access [data-page="tags"] {
-  --tile: light-dark(#db2777, #f9a8d4);
+  --tile: var(--question-ink);
 }
 .quick-access [data-page="activity"] {
   --tile: light-dark(#0891b2, #67e8f9);
@@ -339,5 +328,151 @@ button.week-more {
   }
   .quick-access button:enabled:hover {
     transform: none;
+  }
+}
+
+/* Questions on Today: additions per day, what still needs an answer and what was saved lately */
+.question-board {
+  --kind-ink: var(--question-ink);
+  --kind-wash: var(--question-wash);
+  border-top: 3px solid var(--kind-ink);
+}
+.question-board .between h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  font-size: 1.15rem;
+}
+.board-title {
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.question-board-body {
+  display: grid;
+  grid-template-columns: minmax(15rem, 1.1fr) repeat(2, minmax(0, 1fr));
+  gap: 16px 22px;
+  margin-top: 12px;
+}
+.question-board h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 0.86rem;
+}
+.board-list h3 span {
+  min-width: 1.7rem;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--soft);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.added-days ol {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  height: 7.5rem;
+  padding: 0;
+  list-style: none;
+}
+.added-days li {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.added-days strong {
+  font: 650 1rem/1 var(--heading);
+  font-variant-numeric: tabular-nums;
+}
+.added-days li[data-empty] strong {
+  color: var(--muted);
+  font-weight: 500;
+}
+.added-bar {
+  display: flex;
+  align-items: flex-end;
+  inline-size: 100%;
+  max-inline-size: 2.6rem;
+  block-size: 100%;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--soft);
+}
+.added-bar i {
+  inline-size: 100%;
+  border-radius: 8px 8px 0 0;
+  background: var(--question-ink);
+}
+.added-days small {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+.added-days li[data-today] small {
+  color: var(--accent);
+  font-weight: 800;
+}
+.added-days li[data-today] .added-bar {
+  outline: 2px solid color-mix(in oklab, var(--accent) 45%, transparent);
+  outline-offset: 1px;
+}
+.board-list ul {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+.board-list li {
+  --kind-ink: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--kind-ink);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.board-list li[data-kind="unanswered"] {
+  --kind-ink: var(--unanswered-ink);
+}
+.board-list li[data-kind="answered"] {
+  --kind-ink: var(--answered-ink);
+}
+.board-list .record-link {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+.board-list .kind-tag {
+  flex: none;
+}
+@media (max-width: 920px) {
+  .question-board-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .added-days ol {
+    height: 6rem;
+  }
+}
+@media (min-width: 921px) and (max-width: 1180px) {
+  .question-board-body {
+    grid-template-columns: minmax(14rem, 1fr) minmax(0, 1fr);
+  }
+  .added-days {
+    grid-row: span 2;
   }
 }

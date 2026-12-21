@@ -1,17 +1,18 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { shift } from "../../shared/lib/time";
 import type { CalendarRecord, Item } from "../../shared/types/contracts";
 import { eventsOnDay } from "./calendar";
-import { actionDate, isOverdue } from "./items";
+import { actionDate, isOverdue, taskKey } from "./items";
 
-export type TaskPeriod = "any" | "overdue" | "today" | "next" | "future" | "undated" | "deadline";
+export type TaskPeriod =
+  "any" | "overdue" | "new" | "today" | "next" | "future" | "undated" | "deadline";
 export type PlanningTarget = {
   period?: TaskPeriod;
   tasks?: boolean;
   calendarDay?: string;
-  upcoming?: boolean;
 };
 
-export function taskPeriods(items: Item[], today: string) {
+export function taskPeriods(items: Item[], today: string, fresh: ReadonlySet<string> = new Set()) {
   const through = shift(today, 7);
   const filters: { key: TaskPeriod; label: string; matches: (item: Item) => boolean }[] = [
     { key: "any", label: "All dates", matches: () => true },
@@ -19,6 +20,11 @@ export function taskPeriods(items: Item[], today: string) {
       key: "overdue",
       label: "Overdue",
       matches: (item) => isOverdue(item, today),
+    },
+    {
+      key: "new",
+      label: "New",
+      matches: (item) => fresh.has(taskKey(item)),
     },
     { key: "today", label: "Today", matches: (item) => actionDate(item) === today },
     {
@@ -80,4 +86,15 @@ export function daysWithEvents(
     const day = shift(first, index);
     return { day, entries: eventsOnDay(events, day, zone) };
   });
+}
+
+// The calendar week runs Monday to Sunday and always holds seven days.
+export function weekStart(day: string) {
+  return shift(day, 1 - Temporal.PlainDate.from(day).dayOfWeek);
+}
+
+export function daysLate(day: string, today: string) {
+  return Temporal.PlainDate.from(today).since(Temporal.PlainDate.from(day), {
+    largestUnit: "days",
+  }).days;
 }

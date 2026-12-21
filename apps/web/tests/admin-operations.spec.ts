@@ -11,11 +11,11 @@ test("question selection edits only the reviewed tags and clears on filters", as
   await button("Questions").click();
   const select = page.getByRole("checkbox", { name: "Select this page" });
   await select.check();
-  await page.getByRole("button", { name: "Filters", exact: true }).click();
-  await button("Unanswered").click();
+  const unanswered = page.getByRole("button", { name: /^Unanswered/ });
+  await unanswered.click();
   await expect(select).not.toBeChecked();
   await expect(button("Edit tags")).toHaveCount(0);
-  await button("Unanswered").click();
+  await unanswered.click();
   await page.getByRole("checkbox", { name: /Select How should I group/ }).check();
   await page.getByRole("checkbox", { name: /Select Which projects/ }).check();
   await button("Edit tags").click();

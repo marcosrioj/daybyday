@@ -201,11 +201,31 @@
 .settings-layout .grid:has(> :only-child) {
   grid-template-columns: minmax(0, 1fr);
 }
+/* Below the wide layout the sections form one row of tabs that scrolls sideways. */
 .settings-layout .settings-nav {
-  display: grid;
-  padding: 8px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+  display: flex;
   gap: 4px;
+  padding: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.settings-nav > button {
+  flex: none;
+}
+.settings-nav[data-end="true"] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+}
+.settings-nav[data-start="true"] {
+  mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent);
+}
+.settings-nav[data-start="true"][data-end="true"] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 36px,
+    #000 calc(100% - 36px),
+    transparent
+  );
 }
 .settings-nav > button {
   margin: 0;
@@ -227,6 +247,10 @@
     grid-template-columns: 220px minmax(0, 1fr);
   }
   .settings-layout .settings-nav {
+    display: grid;
     grid-template-columns: minmax(0, 1fr);
+    padding: 8px;
+    overflow: visible;
+    mask-image: none;
   }
 }

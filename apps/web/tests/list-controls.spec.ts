@@ -24,7 +24,7 @@ test("the overdue filter survives Back and Forward while task rows adapt to the 
   await expect(filters).toHaveAttribute("aria-expanded", "false");
   await filters.click();
   await expect(
-    page.getByRole("group", { name: "Filter by date" }).getByRole("button", { name: /Overdue/ }),
+    page.getByRole("group", { name: "Task shortcuts" }).getByRole("button", { name: /Overdue/ }),
   ).toHaveAttribute("aria-pressed", "true");
   for (const width of [320, 360, 375, 414, 768, 1024, 1279, 1280, 1440]) {
     await page.setViewportSize({ width, height: 800 });

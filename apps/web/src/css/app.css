@@ -12,6 +12,8 @@
 @import "planning-editor.css";
 @import "admin-operations.css";
 @import "outlook.css";
+@import "kinds.css";
+@import "calendar.css";
 @import "dashboard.css";
 @import "portal-lists.css";
 @import "portal-forms.css";
@@ -56,6 +58,23 @@
   --selected-ink: light-dark(#204bdb, #afc9ff);
   --control-outline: light-dark(#c5ccda, #5b6b81);
   --risk: light-dark(#ad293a, #ff99a8);
+  /* One identity for each kind of entry, shared by Today and Calendar. */
+  --event-ink: var(--accent);
+  --event-wash: light-dark(#e9f0ff, #243a61);
+  --task-ink: light-dark(#13804f, #6fdcaa);
+  --task-wash: light-dark(#e5f7ef, #143b31);
+  --overdue-ink: light-dark(#b42336, #ff9fae);
+  --overdue-wash: light-dark(#fff0f1, #462431);
+  --new-ink: light-dark(#7a3fd1, #cfb0ff);
+  --new-wash: light-dark(#f3ecff, #34264f);
+  --unanswered-ink: light-dark(#854707, #ffca80);
+  --unanswered-wash: light-dark(#fff3db, #43301a);
+  --answered-ink: var(--task-ink);
+  --answered-wash: var(--task-wash);
+  --question-ink: light-dark(#0e7490, #67e8f9);
+  --question-wash: light-dark(#e2f5fa, #12373f);
+  --tag-ink: light-dark(#a1215c, #f7abd0);
+  --tag-wash: light-dark(#fdebf4, #4a2236);
   --panel-pad: clamp(16px, 1.5vw, 24px);
   --heading: "Sora Variable", "Helvetica Neue", sans-serif;
   --body: "Manrope Variable", "Helvetica Neue", sans-serif;

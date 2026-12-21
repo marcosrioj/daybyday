@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from "lucide-react";
 import "../../css/pagination.css";
 
@@ -8,7 +8,6 @@ const defaults = {
   search: 25,
   questions: 25,
   tags: 10,
-  tagList: 25,
   linkedQuestions: 5,
   activity: 25,
   history: 25,
@@ -91,119 +90,146 @@ export function ListPagination({
   const next = pages === undefined ? more : page < pages;
   if (page === 1 && !next && count <= options[0]) return null;
   const start = (page - 1) * size;
-  // A partial server response only confirms the immediately following page.
-  const known = pages ?? page + Number(next);
+  // The last page is known from a total, or once a server page reports nothing after it. Until
+  // then a partial response only confirms the page that follows, so the count is a minimum.
+  const last = pages ?? (next ? undefined : page);
+  const known = last ?? page + 1;
   const first = Math.max(1, Math.min(page - 2, known - 4));
   const numbers = Array.from({ length: Math.min(5, known) }, (_, i) => first + i);
+  const progress = Math.round((page / known) * 100);
   return (
-    <nav className="list-pagination" aria-label={label}>
-      <div className="page-info">
-        <span role="status">
-          Page {page}
-          {pages !== undefined && " of " + pages}
-        </span>
-        {count > 0 && (
-          <span>
-            {start + 1}–{start + count}
-            {total !== undefined && " of " + total}
+    <div className="pager">
+      <nav className="list-pagination" aria-label={label}>
+        <div className="page-info">
+          <span
+            role="status"
+            className="page-now"
+            title={
+              last === undefined
+                ? "At least " + known + " pages. The end is not known yet."
+                : undefined
+            }
+          >
+            Page {page} of {known}
+            {last === undefined && "+"}
           </span>
-        )}
-      </div>
-      <label className="page-size">
-        Rows per page
-        <select
-          disabled={disabled}
-          value={size}
-          onChange={(event) => {
-            resize(Number(event.target.value));
-            change(1);
-          }}
-        >
-          {options.map((value) => (
-            <option key={value}>{value}</option>
-          ))}
-        </select>
-      </label>
-      {known > 1 && (
-        <div className="page-buttons">
-          <button
-            type="button"
-            aria-label="First page"
-            title="First page"
-            disabled={disabled || page === 1}
-            onClick={() => change(1)}
-          >
-            <ChevronFirst aria-hidden />
-          </button>
-          <button
-            type="button"
-            aria-label="Previous"
-            title="Previous page"
-            disabled={disabled || page === 1}
-            onClick={() => change(page - 1)}
-          >
-            <ChevronLeft aria-hidden />
-          </button>
-          {numbers.map((number) => (
-            <button
-              type="button"
-              key={number}
-              className="page-number"
-              aria-label={"Page " + number}
-              aria-current={page === number ? "page" : undefined}
-              disabled={disabled}
-              onClick={() => change(number)}
-            >
-              {number}
-            </button>
-          ))}
-          <button
-            type="button"
-            aria-label="Next"
-            title="Next page"
-            disabled={disabled || !next}
-            onClick={() => change(page + 1)}
-          >
-            <ChevronRight aria-hidden />
-          </button>
-          {pages !== undefined && (
-            <button
-              type="button"
-              aria-label="Last page"
-              title="Last page"
-              disabled={disabled || !next}
-              onClick={() => change(pages)}
-            >
-              <ChevronLast aria-hidden />
-            </button>
+          {count > 0 && (
+            <span className="page-range">
+              {start + 1}–{start + count}
+              {total !== undefined && " of " + total}
+            </span>
+          )}
+          {known > 1 && (
+            <span
+              className="page-track"
+              aria-hidden
+              data-open={last === undefined || undefined}
+              style={{ "--progress": progress + "%" } as CSSProperties}
+            />
           )}
         </div>
-      )}
-      {pages !== undefined && pages > 5 && (
-        <form
-          key={page + "-" + pages}
-          className="page-jump"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const dest = Number(new FormData(event.currentTarget).get("page"));
-            if (Number.isInteger(dest) && dest >= 1 && dest <= pages) change(dest);
-          }}
-        >
-          <input
-            aria-label="Go to page"
+        {known > 1 && (
+          <div className="page-buttons">
+            <button
+              type="button"
+              className="page-first"
+              aria-label="First page"
+              title="First page"
+              disabled={disabled || page === 1}
+              onClick={() => change(1)}
+            >
+              <ChevronFirst aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="page-prev"
+              aria-label="Previous"
+              title="Previous page"
+              disabled={disabled || page === 1}
+              onClick={() => change(page - 1)}
+            >
+              <ChevronLeft aria-hidden />
+              <span aria-hidden>Previous</span>
+            </button>
+            {numbers.map((number) => (
+              <button
+                type="button"
+                key={number}
+                className="page-number"
+                aria-label={"Page " + number}
+                aria-current={page === number ? "page" : undefined}
+                disabled={disabled}
+                onClick={() => change(number)}
+              >
+                {number}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="page-next"
+              aria-label="Next"
+              title="Next page"
+              disabled={disabled || !next}
+              onClick={() => change(page + 1)}
+            >
+              <span aria-hidden>Next</span>
+              <ChevronRight aria-hidden />
+            </button>
+            {pages !== undefined && (
+              <button
+                type="button"
+                className="page-last"
+                aria-label="Last page"
+                title="Last page"
+                disabled={disabled || !next}
+                onClick={() => change(pages)}
+              >
+                <ChevronLast aria-hidden />
+              </button>
+            )}
+          </div>
+        )}
+        <label className="page-size">
+          Rows per page
+          <select
             disabled={disabled}
-            name="page"
-            type="number"
-            min={1}
-            max={pages}
-            defaultValue={page}
-            required
-          />
-          <button disabled={disabled} type="submit">
-            Go
-          </button>
-        </form>
-      )}
-    </nav>
+            value={size}
+            onChange={(event) => {
+              resize(Number(event.target.value));
+              change(1);
+            }}
+          >
+            {options.map((value) => (
+              <option key={value}>{value}</option>
+            ))}
+          </select>
+        </label>
+        {pages !== undefined && pages > 5 && (
+          <form
+            key={page + "-" + pages}
+            className="page-jump"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const dest = Number(new FormData(event.currentTarget).get("page"));
+              if (Number.isInteger(dest) && dest >= 1 && dest <= pages) change(dest);
+            }}
+          >
+            <input
+              aria-label="Go to page"
+              disabled={disabled}
+              name="page"
+              type="number"
+              min={1}
+              max={pages}
+              defaultValue={page}
+              required
+            />
+            <button disabled={disabled} type="submit">
+              Go
+            </button>
+          </form>
+        )}
+      </nav>
+    </div>
   );
 }

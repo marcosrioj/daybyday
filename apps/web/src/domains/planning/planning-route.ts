@@ -2,9 +2,9 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Page } from "../../shared/constants/app";
 import type { Entry } from "../../shared/types/contracts";
 import { when } from "../../shared/lib/time";
-import type { TaskPeriod } from "./outlook";
+import { weekStart, type TaskPeriod } from "./outlook";
 
-const periods: TaskPeriod[] = ["today", "overdue", "next", "future", "undated", "deadline"];
+const periods: TaskPeriod[] = ["today", "overdue", "new", "next", "future", "undated", "deadline"];
 export function taskPeriod(path: string[]): TaskPeriod {
   return periods.find((period) => period === path[0]) ?? "any";
 }
@@ -18,11 +18,19 @@ export function isDay(value: string) {
   }
 }
 
-// Day views carry a date. The task view carries an optional task group such as overdue.
+// A week opens on its first date. A day selects one date inside that week. The list shows a series
+// over 30 days. The task view carries an optional task group such as overdue.
 export function calendarBase(path: string[]) {
   if (path[0] === "tasks") return path.slice(0, taskPeriod(path.slice(1)) !== "any" ? 2 : 1);
-  if (!["day", "week", "list", "upcoming"].includes(path[0])) return [];
+  if (!["day", "week", "list"].includes(path[0])) return [];
   return path.slice(0, isDay(path[1]) ? 2 : 1);
+}
+
+// Choosing a day inside a week is not a new view, so it keeps the scroll position and focus.
+export function calendarSection(base: string[], today: string) {
+  if (!base.length || base[0] === "day" || base[0] === "week")
+    return ["week", weekStart(isDay(base[1]) ? base[1] : today)];
+  return base;
 }
 
 export function planningRoute(page: Page, path: string[]) {

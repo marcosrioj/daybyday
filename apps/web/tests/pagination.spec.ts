@@ -121,7 +121,7 @@ test("tag and question paging are independent and recover from a shortened resul
   await expect(pager).toHaveCount(0);
   await expect(tags).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Question 0", exact: true })).toBeVisible();
-  await expect(page.getByRole("option", { name: /tag-0/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^#tag-0 · / })).toBeVisible();
 });
 
 test("a short last page keeps the backup actions stable under the sticky toolbar", async ({
@@ -194,4 +194,84 @@ test("activity and linked details keep separate page sizes and preserve the last
   await page.keyboard.press("Escape");
   await expect(activity).toContainText("11–11");
   await expect(activity.getByLabel("Rows per page")).toHaveValue("10");
+});
+
+test("the page status shows where you are and how far a list goes", async ({
+  page,
+  context,
+}, info) => {
+  await fixtures(context);
+  const tasks = Array.from({ length: 52 }, (_, i) => ({
+    ...createItem(lists[0], null, "Entry " + String(i).padStart(2, "0")),
+    id: String(i),
+  }));
+  await page.route("**/api/planning/google-tasks", (route) =>
+    route.fulfill({ json: { connected: true, lists, tasks } }),
+  );
+  await page.route("**/api/activity?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const first = Number(query.get("offset"));
+    const rows = Array.from({ length: 60 }, (_, index) => ({
+      id: String(index),
+      interactionId: null,
+      source: "mcp",
+      action: "task_update",
+      status: "succeeded",
+      target: "",
+      outcome: "Task updated.",
+      detail: "Workshop " + (index + 1),
+      startedUtc: "2026-12-17T19:00:00Z",
+      finishedUtc: "2026-12-17T19:00:01Z",
+    }));
+    return route.fulfill({ json: rows.slice(first, first + Number(query.get("limit"))) });
+  });
+
+  // A list with a known total reports an exact last page and a position inside it.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/calendar/tasks");
+  const tasksPager = page.getByRole("navigation", { name: "Calendar pages" });
+  await tasksPager.getByLabel("Rows per page").selectOption("10");
+  await expect(tasksPager.getByRole("status")).toHaveText(/Page 1 of 6/);
+  await expect(tasksPager).toContainText("1–10 of 52");
+  await tasksPager.getByRole("button", { name: "Page 2" }).click();
+  await expect(tasksPager.getByRole("status")).toHaveText(/Page 2 of 6/);
+  await expect(tasksPager.getByRole("button", { name: "Page 2" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await tasksPager.getByRole("button", { name: "Last page" }).click();
+  await expect(tasksPager.getByRole("status")).toHaveText(/Page 6 of 6/);
+  await expect(tasksPager.getByRole("button", { name: "Next" })).toBeDisabled();
+  await page.evaluate(() => document.fonts.ready);
+  await page.mouse.move(700, 800);
+  await page.screenshot({ path: info.outputPath("pagination.png") });
+
+  // A server list without a total shows a minimum until the end is reached.
+  await page.goto("/#/activity");
+  const log = page.getByRole("navigation", { name: "Activity pages" });
+  await log.getByLabel("Rows per page").selectOption("25");
+  await expect(log.getByRole("status")).toHaveText(/Page 1 of 2\+/);
+  await log.getByRole("button", { name: "Next" }).click();
+  await expect(log.getByRole("status")).toHaveText(/Page 2 of 3\+/);
+  await log.getByRole("button", { name: "Next" }).click();
+  await expect(log.getByRole("status")).toHaveText(/Page 3 of 3(?!\+)/);
+  await expect(log.getByRole("button", { name: "Next" })).toBeDisabled();
+
+  // On a phone the status sits between Previous and Next with nothing clipped.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await log.getByRole("button", { name: "Previous" }).click();
+  await expect(log.getByRole("status")).toHaveText(/Page 2 of 3/);
+  const [previous, status, next] = await Promise.all(
+    [
+      log.getByRole("button", { name: "Previous" }),
+      log.getByRole("status"),
+      log.getByRole("button", { name: "Next" }),
+    ].map((item) => item.boundingBox()),
+  );
+  expect(previous!.x + previous!.width).toBeLessThanOrEqual(status!.x + 1);
+  expect(status!.x + status!.width).toBeLessThanOrEqual(next!.x + 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await log.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("pagination-mobile.png") });
 });

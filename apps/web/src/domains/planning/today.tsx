@@ -3,6 +3,8 @@ import { useSession } from "../../providers/session";
 import { createItem } from "./items";
 import { newEvent } from "./calendar";
 import { Overview } from "./dashboard";
+import { QuestionBoard, type QuestionTarget } from "../questions/question-board";
+import { useQuestionPulse } from "../questions/question-pulse";
 import { daysWithEvents, taskPeriods, type PlanningTarget } from "./outlook";
 import { WeekBoard } from "./week-board";
 import { useLocale } from "../../providers/preferences";
@@ -14,6 +16,7 @@ export type TodayProps = PlanningProps & {
   tasksPending: boolean;
   checkingSchedules: boolean;
   go: (target?: PlanningTarget) => void;
+  questions: (target: QuestionTarget) => void;
   quickAccess?: ReactNode;
 };
 
@@ -56,11 +59,14 @@ export function Today(props: TodayProps) {
     items.filter((item) => !item.completed),
     today,
   );
+  const pulse = useQuestionPulse(today);
   const firstUse = !props.checkingSchedules && items.length === 0 && !!props.lists.length;
   return (
     <div className="stack dashboard">
       {(!session.connected || firstUse) && <SetupFocus connect={props.connect} />}
-      {session.connected && <Overview {...props} calendar={calendar} periods={periods} />}
+      {session.connected && (
+        <Overview {...props} calendar={calendar} periods={periods} pulse={pulse} />
+      )}
       {props.quickAccess}
       {session.connected && (
         <WeekBoard
@@ -73,6 +79,7 @@ export function Today(props: TodayProps) {
           calendarReady={!!calendar.data?.connected && !calendar.isError}
         />
       )}
+      <QuestionBoard pulse={pulse} today={today} open={props.questions} />
     </div>
   );
 }

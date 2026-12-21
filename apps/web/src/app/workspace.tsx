@@ -16,18 +16,18 @@ import type { Page } from "../shared/constants/app";
 import type { GoogleResult } from "../platform/google";
 import type { Entry } from "../shared/types/contracts";
 import { Dialog } from "../shared/ui/controls";
-import { ThemePicker } from "../shared/ui/theme-picker";
 import { PageHeader } from "../shared/layout/page-layouts";
 
 import { TagFilter } from "../domains/questions/tag-filter";
 import { knowledgeRoute, legacyQuestion } from "../domains/questions/knowledge-route";
 import { RecordTrail } from "../domains/planning/record-trail";
 import { recordDestination, recordRoute } from "../domains/planning/record-route";
-import { editorPath, planningRoute } from "../domains/planning/planning-route";
+import { calendarSection, editorPath, planningRoute } from "../domains/planning/planning-route";
 import { canLeaveDraft, parseRoute, useRoute, visit } from "../shared/lib/route";
 import type { PlanningTarget } from "../domains/planning/outlook";
 import { Today, TodayActions } from "../domains/planning/today";
 import { QuickAccess } from "./quick-access";
+import type { QuestionTarget } from "../domains/questions/question-board";
 
 import { useTasks } from "../domains/planning/google-tasks";
 import { OriginalTasks, useTaskOutlook } from "../domains/planning/task-schedules";
@@ -72,7 +72,6 @@ const Questions = lazy(() =>
   import("../domains/questions/questions").then((mod) => ({ default: mod.QuestionsPage })),
 );
 
-const Tags = lazy(() => import("../domains/questions/tag-list"));
 const KnowledgeDetails = lazy(() => import("../domains/questions/knowledge-details"));
 
 const Activity = lazy(() =>
@@ -134,7 +133,12 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
     if (!editor || editor.key !== snapshot.current?.key) snapshot.current = null;
   }, [editor]);
   const [feedback, setFeedback] = useState<GoogleResult>(googleResult);
-  const [questionFilter, setQuestionFilter] = useState({ tag: "", search: "", revision: 0 });
+  const [questionFilter, setQuestionFilter] = useState({
+    tag: "",
+    search: "",
+    unanswered: false,
+    revision: 0,
+  });
   const [, tick] = useState(0);
   const main = useRef<HTMLElement>(null);
   const today = Temporal.Now.plainDateISO(zone).toString();
@@ -150,8 +154,11 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
 
   function changePage(target: Page, next: string[]) {
     if (!canLeaveDraft()) return;
-    if (target !== "questions" && questionFilter.tag) {
-      setQuestionFilter({ tag: "", search: "", revision: 0 });
+    if (
+      target !== "questions" &&
+      (questionFilter.tag || questionFilter.search || questionFilter.unanswered)
+    ) {
+      setQuestionFilter({ tag: "", search: "", unanswered: false, revision: 0 });
     }
     setFeedback(null);
     const previous = location.hash;
@@ -164,7 +171,7 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
     }
   }
 
-  function go(target: Page, { period, tasks, calendarDay, upcoming }: PlanningTarget = {}) {
+  function go(target: Page, { period, tasks, calendarDay }: PlanningTarget = {}) {
     changePage(
       target,
       period && period !== "any"
@@ -173,14 +180,30 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
           ? ["tasks"]
           : calendarDay
             ? ["day", calendarDay]
-            : upcoming
-              ? ["upcoming"]
-              : [],
+            : [],
     );
   }
 
+  // Today opens Questions already narrowed, or straight into a new question.
+  function openQuestions(target: QuestionTarget) {
+    if (target === "unanswered") {
+      setQuestionFilter({
+        tag: "",
+        search: "",
+        unanswered: true,
+        revision: questionFilter.revision + 1,
+      });
+    }
+    changePage("questions", target === "new" ? ["new"] : []);
+  }
+
   // Reset the scroll position for page navigation, preserving it for editors and overlays.
-  const section = page === "calendar" ? JSON.stringify(base) : page === "settings" ? path[0] : "";
+  const section =
+    page === "calendar"
+      ? JSON.stringify(calendarSection(base, today))
+      : page === "settings"
+        ? path[0]
+        : "";
   const lastView = useRef<{
     page: Page;
     section: string;
@@ -299,9 +322,7 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
           </>
         );
       case "questions":
-        return <Questions search={questionFilter.search} />;
-      case "tags":
-        return <Tags />;
+        return <Questions search={questionFilter.search} unanswered={questionFilter.unanswered} />;
       case "activity":
         return <Activity />;
       case "settings":
@@ -315,6 +336,7 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
               checkingSchedules={outlook.checking}
               {...display}
               go={(target) => go("calendar", target)}
+              questions={openQuestions}
               quickAccess={
                 <QuickAccess
                   today={today}
@@ -403,11 +425,6 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
           >
             <div className="workspace-content">
               <PreservedView mode={record ? "hidden" : "visible"}>
-                {page === "settings" && (
-                  <div className="appearance">
-                    <ThemePicker />
-                  </div>
-                )}
                 {page === "today" && (
                   <div className="day-toolbar">
                     <p>
@@ -455,6 +472,7 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
                 setQuestionFilter({
                   tag,
                   search: search.slice(0, 100),
+                  unanswered: false,
                   revision: questionFilter.revision + 1,
                 });
                 setFeedback(null);

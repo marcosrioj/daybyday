@@ -1,20 +1,35 @@
 import {
   ArrowRight,
-  CalendarRange,
+  CalendarClock,
   CircleAlert,
   ListChecks,
   ArrowUpRight,
-  CalendarClock,
+  MessagesSquare,
+  type LucideIcon,
 } from "lucide-react";
 import { Hint } from "../../shared/ui/controls";
 import type { TodayProps } from "./today";
+import { shift, when } from "../../shared/lib/time";
+import { useLocale } from "../../providers/preferences";
 import { actionDate } from "./items";
 import { Capture } from "./rows";
 import { TaskContent } from "./google-tasks";
 import type { useCalendar } from "./google-calendar";
-import { type taskPeriods, upcomingEvents, type TaskPeriod } from "./outlook";
+import type { QuestionPulse } from "../questions/question-pulse";
+import { type taskPeriods, upcomingEvents, weekStart, type TaskPeriod } from "./outlook";
 
-type Props = TodayProps & { calendar: ReturnType<typeof useCalendar> };
+type Props = TodayProps & { calendar: ReturnType<typeof useCalendar>; pulse: QuestionPulse };
+
+type Readout = {
+  label: string;
+  name: string;
+  value: number | string | null;
+  pending: boolean;
+  text: string;
+  urgent?: boolean;
+  tone?: "amber";
+  action: () => void;
+};
 
 function taskStatus(remaining: number | null, pending: boolean, overdue: boolean) {
   if (remaining === null) return pending ? "Checking tasks" : "Tasks unavailable";
@@ -32,6 +47,8 @@ export function Overview({
   connect,
   tasksPending,
   checkingSchedules,
+  pulse,
+  questions,
 }: Props & { periods: ReturnType<typeof taskPeriods> }) {
   const count = (period: TaskPeriod) =>
     lists.length ? periods.find((filter) => filter.key === period)!.items.length : null;
@@ -43,41 +60,107 @@ export function Overview({
     calendar.isSuccess && calendar.data.connected
       ? upcomingEvents(calendar.data.events, today, Date.now())
       : null;
+  const { zone } = useLocale();
+  const sunday = shift(weekStart(today), 6);
+  const thisWeek = events?.filter((event) => (when(event, zone) ?? "") <= sunday) ?? null;
   const attention = !!overdue;
   const quickStart = !checkingSchedules && !!lists.length && !items.length && !events?.length;
-  const readouts = [
+  const eventsToday = events?.filter((event) => when(event, zone) === today) ?? null;
+  const open = pulse.unansweredCount === null ? null : pulse.unansweredCount;
+  // Each kind of entry keeps its own group, so a number is read with its context.
+  const groups: {
+    key: "task" | "event" | "question";
+    label: string;
+    icon: LucideIcon;
+    readouts: Readout[];
+  }[] = [
     {
-      label: "Tasks today",
-      value: remaining,
-      pending: tasksPending,
-      text: total ? done + " of " + total + " done" : "Scheduled or due",
+      key: "task",
+      label: "Tasks",
       icon: ListChecks,
-      action: () => go({ period: "today" }),
+      readouts: [
+        {
+          label: "Today",
+          name: "Tasks today",
+          value: remaining,
+          pending: tasksPending,
+          text: total ? done + " of " + total + " done" : "Scheduled or due",
+          action: () => go({ period: "today" }),
+        },
+        {
+          label: "Overdue",
+          name: "Tasks overdue",
+          value: overdue,
+          pending: tasksPending,
+          text: "Open from earlier dates",
+          urgent: attention,
+          action: () => go({ period: "overdue" }),
+        },
+        {
+          label: "Next 7 days",
+          name: "Tasks in the next 7 days",
+          value: checkingSchedules ? null : count("next"),
+          pending: tasksPending || checkingSchedules,
+          text: "Starting tomorrow",
+          action: () => go({ period: "next" }),
+        },
+      ],
     },
     {
-      label: "Overdue",
-      value: overdue,
-      pending: tasksPending,
-      text: "Open tasks from earlier dates",
-      icon: CircleAlert,
-      urgent: attention,
-      action: () => go({ period: "overdue" }),
-    },
-    {
-      label: "Next 7 days",
-      value: checkingSchedules ? null : count("next"),
-      pending: tasksPending || checkingSchedules,
-      text: "Tasks starting tomorrow",
-      icon: CalendarRange,
-      action: () => go({ period: "next" }),
-    },
-    {
-      label: "Upcoming",
-      value: events?.length ?? null,
-      pending: calendar.isPending,
-      text: "Events in the next 30 days",
+      key: "event",
+      label: "Events",
       icon: CalendarClock,
-      action: () => go({ upcoming: true }),
+      readouts: [
+        {
+          label: "Today",
+          name: "Events today",
+          value: eventsToday?.length ?? null,
+          pending: calendar.isPending,
+          text: "Still ahead today",
+          action: () => go({ calendarDay: today }),
+        },
+        {
+          label: "This week",
+          name: "Events this week",
+          value: thisWeek?.length ?? null,
+          pending: calendar.isPending,
+          text: "Still ahead until Sunday",
+          action: () => go(),
+        },
+      ],
+    },
+    {
+      key: "question",
+      label: "Questions",
+      icon: MessagesSquare,
+      readouts: [
+        {
+          label: "Unanswered",
+          name: "Questions unanswered",
+          value: open === null ? null : open + (pulse.moreUnanswered ? "+" : ""),
+          pending: pulse.pending,
+          text: open === 0 ? "All answered" : "Waiting for an answer",
+          tone: open ? "amber" : undefined,
+          action: () => questions("unanswered"),
+        },
+        {
+          label: "Added today",
+          name: "Questions added today",
+          value: pulse.pending || pulse.error ? null : pulse.addedToday,
+          pending: pulse.pending,
+          text: "Saved since midnight",
+          action: () => questions("all"),
+        },
+        {
+          label: "This week",
+          name: "Questions added in the last 7 days",
+          value:
+            pulse.pending || pulse.error ? null : pulse.addedWeek + (pulse.truncated ? "+" : ""),
+          pending: pulse.pending,
+          text: "Added in 7 days",
+          action: () => questions("all"),
+        },
+      ],
     },
   ];
   return (
@@ -93,22 +176,38 @@ export function Overview({
         </div>
       ) : (
         <>
-          <div className="readout-list">
-            {readouts.map(({ label, value, pending, text, icon: Icon, urgent, action }) => (
-              <button
-                className="readout"
-                key={label}
-                data-urgent={urgent || undefined}
-                onClick={action}
-                disabled={value === null}
-              >
-                <span className="metric-label">
-                  <Icon aria-hidden /> {label}
-                  <ArrowUpRight className="metric-link" aria-hidden />
-                </span>
-                <strong>{value ?? "—"}</strong>
-                <small>{value === null ? (pending ? "Loading…" : "Unavailable") : text}</small>
-              </button>
+          <div className="readout-groups">
+            {groups.map(({ key, label, icon: GroupIcon, readouts }) => (
+              <section className="readout-group" data-kind={key} aria-label={label} key={key}>
+                <h3 className="kind-tag" data-kind={key}>
+                  <GroupIcon aria-hidden />
+                  {label}
+                </h3>
+                <div className="readout-list">
+                  {readouts.map(({ label, name, value, pending, text, urgent, tone, action }) => (
+                    <button
+                      className="readout"
+                      key={name}
+                      data-urgent={urgent || undefined}
+                      data-tone={tone}
+                      aria-label={name + ": " + (value ?? "unavailable")}
+                      title={
+                        name +
+                        " · " +
+                        (value === null ? (pending ? "Loading…" : "Unavailable") : text)
+                      }
+                      onClick={action}
+                      disabled={value === null}
+                    >
+                      <span className="metric-label">{label}</span>
+                      <strong>{value ?? "—"}</strong>
+                      <small>
+                        {value === null ? (pending ? "Loading…" : "Unavailable") : text}
+                      </small>
+                    </button>
+                  ))}
+                </div>
+              </section>
             ))}
           </div>
           <div className="focus-summary">

@@ -46,7 +46,6 @@ export function QuickAccess({ today, go, search }: Props) {
             : questions + " unanswered",
       tone: questions && questions !== "0" ? "amber" : undefined,
     },
-    { page: "tags", stat: "Browse topics" },
     { page: "activity", stat: "Recent changes" },
     {
       page: "settings",

@@ -1,5 +1,40 @@
 # Verification record
 
+## Questions with Tags, Activity, Settings, page status and Today
+
+Linux, 20 December 2026, after `90e6b80`. The web interface only changed. No .NET code, API contract or MCP tool changed. All records are synthetic.
+
+- **Questions and Tags** are one **Questions** page. Tags live in a panel beside the rows, and each tag keeps view, rename and delete. The Tags menu item and page are gone, and the old `#/tags` addresses open Today. Tag records open at `#/questions/tag/view/<id>`.
+- **Activity** shows rows with a status that always has an icon, a word and a colour, plus status buttons with counts and a **Changes only** button. **Settings** moved the theme choice into **Preferences → Appearance**. Below 1280 px its sections form one row of tabs that scrolls sideways and keeps the open tab in view.
+- **Page status** reads **Page N of M** when a total or the last page is known and **Page N of M+** while a server list may continue. A progress bar, the row range and, on phones, **Previous** and **Next** beside the status complete the controls. Activity, Questions, tags and backups report no total, so their count is a minimum until the last page loads. An exact total would need an API change and was not made.
+- **Today** groups its numbers into **Tasks**, **Events** and **Questions**. A **Questions** board shows the questions added in each of the last seven days, the ones that need an answer and the newest ones. It also appears with Google disconnected.
+
+Checks that ran:
+
+- TypeScript, ESLint, Prettier, the locale check and the production build passed.
+- 182 component and unit tests passed, including the page count rules and the minimum shown for server lists, and the OpenAPI client check.
+- The Playwright suite passed on Chromium and Firefox against the production build: 290 scenarios in the final run, after the last edit. New files cover [Today questions](../apps/web/tests/today-questions.spec.ts), [Settings tabs](../apps/web/tests/settings-layout.spec.ts) and [Questions](../apps/web/tests/questions-page.spec.ts). The page status scenario sits in [pagination](../apps/web/tests/pagination.spec.ts). They check fit at 320, 360, 820 and 1440 px, the unanswered filter reached from Today, and a failed question request with a retry.
+- A first full run found two failures. At 320 px the first and last page buttons had been hidden, which broke jumping to the last page. They were restored and the full run was repeated.
+- Screenshots in the [visual review](frontend/visual.md) were regenerated from that run. The light, dark, phone, tablet and desktop layouts were also inspected in the local sample-data demo, including long titles and many tags.
+- `python3 -B tests/docs.py` and `git diff --check` passed.
+
+Not verified: WebKit still cannot start here because `libavif.so.16` is missing. The .NET suites, the OpenAPI document check and the MCP scope check were not run, since no backend file changed. The question counts on Today come from the first 100 recent questions, so a heavy week of edits can hide older additions, and the board then shows a `+`. These checks ran against the production build served from the repository, not against the installed application.
+
+## Calendar by week with clear kinds
+
+Linux, 20 December 2026, after `90e6b80`. [Calendar](frontend/README.md#today-and-upcoming-events) lost its **List · 30 days**, **Upcoming**, **Day**, **Week** and **Tasks** links. It opens on the current week, Monday to Sunday. A day button narrows the list to that day and a second choice restores the week, so week navigation is unchanged. All records are synthetic.
+
+Events, tasks, overdue tasks and new tasks now carry a label, an icon and a colour in the rows, the day buttons and the shortcut buttons. Overdue tasks form a panel above the days while today is in view. **New** means a successful create entry in Activity within the last 2 hours, because Google Tasks reports no creation time. Tasks added directly in Google Tasks are therefore never marked.
+
+Checks that ran:
+
+- TypeScript, ESLint, Prettier, the locale check and the production build passed.
+- 179 component and unit tests passed, including the new week, overdue-day and **New** period rules.
+- The Playwright suite passed on Chromium and Firefox against the production build. A [new scenario file](../apps/web/tests/calendar-week.spec.ts) covers choosing and clearing a day, week navigation, keeping the day after opening a record, the four labels, the day counts, the shortcut buttons and a 360 px phone. The older scenarios were rewritten for the removed links.
+- Screenshots in the [visual review](frontend/visual.md) were regenerated from that run, and a light, dark and phone layout was inspected in the local sample-data demo.
+
+Not verified: WebKit still cannot start on this machine because `libavif.so.16` is missing. The two-hour window was checked against a fixed clock, not over real elapsed time. The installed application was not updated, because `./setup.sh` needs an interactive terminal.
+
 ## One Calendar for events and tasks
 
 Linux, 20 December 2026, after `d997416`. The [frontend guide](frontend/README.md#today-and-upcoming-events) describes the merged screen. Today no longer lists Today and overdue, Today's agenda or Future tasks. The separate Inbox and Tasks pages are gone, and their addresses open Today. All records are synthetic.

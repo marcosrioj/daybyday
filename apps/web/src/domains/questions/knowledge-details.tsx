@@ -15,6 +15,7 @@ import { RecordActivity } from "../activity/activity";
 import { QuestionEditor, TagEditor } from "./editor";
 import { KnowledgeActions, questionCount } from "./knowledge-actions";
 import { relatedDestination, type KnowledgeRoute } from "./knowledge-route";
+import { AnswerState } from "./question-rows";
 import { sourceLabel } from "./revision";
 
 function QuestionFacts({ item, route }: { item: Question; route: KnowledgeRoute }) {
@@ -101,9 +102,7 @@ function LinkedQuestions({ tag, route }: { tag: TagDetails; route: KnowledgeRout
                 >
                   {item.question} <ChevronRight aria-hidden />
                 </RouteLink>
-                <span className={item.answer ? "badge green" : "badge amber"}>
-                  {item.answer ? "Answered" : "Unanswered"}
-                </span>
+                <AnswerState answered={!!item.answer} />
               </li>
             ))}
           </ul>
@@ -157,11 +156,12 @@ function Overview({
         </span>
         <div>
           {question ? (
-            <span className={item.answer ? "badge green" : "badge amber"}>
-              {item.answer ? "Answered" : "Unanswered"}
-            </span>
+            <AnswerState answered={!!item.answer} />
           ) : (
-            <span className="badge blue">{questionCount(item.count)}</span>
+            <span className="kind-tag" data-kind="tag">
+              <Tags aria-hidden />
+              {questionCount(item.count)}
+            </span>
           )}
           <h2>{question ? item.question : "#" + item.tag}</h2>
         </div>

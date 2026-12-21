@@ -54,17 +54,18 @@
   align-items: center;
   gap: 6px;
 }
-:is(.task-table, .questions-table, .tags-table) .list-row,
-.item-row {
+.task-table .list-row,
+.item-row,
+.q-row {
   position: relative;
 }
-:is(.list-row, .item-row) .record-title::after {
+:is(.list-row, .item-row, .q-row) .record-title::after {
   content: "";
   position: absolute;
   inset: 0;
 }
-:is(.list-row, .item-row) label.row-check,
-.questions-table .question-tags button,
+:is(.list-row, .item-row, .q-row) label.row-check,
+.q-row .question-tags button,
 .record-actions {
   position: relative;
   z-index: 1;
@@ -89,7 +90,7 @@
 }
 /* Keep the action columns aligned even when a task has no matching repeat. */
 @media (min-width: 1280px) {
-  :is(.task-table, .questions-table, .tags-table) .list-row {
+  .task-table .list-row {
     align-items: center;
     padding-block: 9px;
   }

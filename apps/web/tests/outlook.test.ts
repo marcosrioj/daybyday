@@ -2,8 +2,19 @@ import { it, expect } from "vitest";
 import { parseRoute } from "../src/shared/lib/route";
 import { actionDate, createItem } from "../src/domains/planning/items";
 import { eventsOnDay, newEvent } from "../src/domains/planning/calendar";
-import { conflictingIds, taskPeriods, upcomingEvents } from "../src/domains/planning/outlook";
-import { isDay, planningRoute } from "../src/domains/planning/planning-route";
+import {
+  conflictingIds,
+  daysLate,
+  taskPeriods,
+  upcomingEvents,
+  weekStart,
+} from "../src/domains/planning/outlook";
+import {
+  calendarBase,
+  calendarSection,
+  isDay,
+  planningRoute,
+} from "../src/domains/planning/planning-route";
 
 const today = "2026-12-17";
 
@@ -16,6 +27,7 @@ it("treats deadlines as independent dates without counting a task twice", () => 
   expect(Object.fromEntries(periods.map(({ key, items }) => [key, items.length]))).toEqual({
     any: 4,
     overdue: 1,
+    new: 0,
     today: 1,
     next: 1,
     future: 1,
@@ -99,4 +111,40 @@ it("decodes each opaque route segment once and safely handles invalid dates or e
   }
   expect(isDay("2026-02-29")).toBe(false);
   expect(isDay("2028-02-29")).toBe(true);
+});
+
+it("lists recently created tasks under New without hiding them from their dates", () => {
+  const list = { id: "one", title: "Home" };
+  const created = { ...createItem(list, "2026-12-19", "Water the plants"), id: "a" };
+  const undated = { ...createItem(list, null, "Book a dentist"), id: "b" };
+  const older = { ...createItem(list, "2026-12-19", "Renew a pass"), id: "c" };
+  const periods = taskPeriods([created, undated, older], today, new Set(["one:a", "one:b"]));
+  expect(periods.find((p) => p.key === "new")?.items).toEqual([created, undated]);
+  expect(periods.find((p) => p.key === "next")?.items).toEqual([created, older]);
+  expect(periods.find((p) => p.key === "undated")?.items).toEqual([undated]);
+  expect(taskPeriods([created], today).find((p) => p.key === "new")?.items).toEqual([]);
+});
+
+it("starts each week on Monday and counts the days an open task is late", () => {
+  expect(weekStart("2026-12-20")).toBe("2026-12-14");
+  expect(weekStart("2026-12-14")).toBe("2026-12-14");
+  expect(weekStart("2026-12-21")).toBe("2026-12-21");
+  expect(daysLate("2026-12-16", today)).toBe(1);
+  expect(daysLate("2026-12-10", today)).toBe(7);
+});
+
+it("keeps a chosen day in its week and ignores the retired views", () => {
+  expect(calendarBase(["day", "2026-12-23", "task", "view", "one", "a"])).toEqual([
+    "day",
+    "2026-12-23",
+  ]);
+  expect(calendarBase(["tasks", "new"])).toEqual(["tasks", "new"]);
+  expect(calendarBase(["upcoming", "2026-12-17"])).toEqual([]);
+  // Choosing another day of the same week keeps the scroll position and focus.
+  const week = calendarSection(["week", "2026-12-21"], today);
+  expect(calendarSection(["day", "2026-12-23"], today)).toEqual(week);
+  expect(calendarSection(["day", "2026-12-28"], today)).not.toEqual(week);
+  // The default address is the current week.
+  expect(calendarSection([], today)).toEqual(calendarSection(["day", "2026-12-14"], today));
+  expect(calendarSection(["tasks", "overdue"], today)).toEqual(["tasks", "overdue"]);
 });

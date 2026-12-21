@@ -80,7 +80,7 @@ test("Today and Tasks count open schedules once and keep day eight outside Next 
   await schedules(page, [tomorrow, { ...done, completed: true }, saved, last, later], saved);
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto("/#/today");
-  const next = page.getByRole("button", { name: /Next 7 days 3/ });
+  const next = page.getByRole("button", { name: "Tasks in the next 7 days: 3" });
   await expect(next).toBeVisible();
 
   await next.click();
@@ -95,7 +95,7 @@ test("Today and Tasks count open schedules once and keep day eight outside Next 
   await expect(page.getByLabel(/Select task/)).toHaveCount(1);
   await expect(page.getByLabel("Select task · " + saved.title)).toBeEnabled();
   await page.getByRole("button", { name: "Filters", exact: true }).click();
-  await page.getByRole("button", { name: /All future 4/ }).click();
+  await page.getByLabel("Task dates").selectOption("future");
   await expect(page).toHaveURL(/#\/calendar\/tasks\/future$/);
   await expect(page.getByText(later.title, { exact: true })).toBeVisible();
   await expect(page.getByText(saved.title, { exact: true })).toHaveCount(1);
@@ -116,7 +116,7 @@ test("a future schedule appears on Today even when there are no regular tasks", 
   const repeat = weekly("books", "Return books", "2026-12-18");
   await schedules(page, [repeat]);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: /Next 7 days 1/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tasks in the next 7 days: 1" })).toBeVisible();
   await page.goto("/#/calendar/tasks/future");
   await expect(page.locator(".week-board")).toHaveCount(0);
   await expect(page.getByText(repeat.title, { exact: true })).toBeVisible();
@@ -257,8 +257,8 @@ test("an uncertain day request refreshes both sources without replaying the old 
   await expect.poll(() => scheduleReads).toBeGreaterThan(0);
   await editor.getByRole("button", { name: "Back to planner" }).click();
   await page.goto("/#/today");
-  await expect(page.getByRole("button", { name: /Tasks today 0/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Next 7 days 1/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tasks today: 0" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tasks in the next 7 days: 1" })).toBeVisible();
   expect(writes).toEqual(["POST /api/planning/google-tasks/saved/complete-day"]);
 });
 

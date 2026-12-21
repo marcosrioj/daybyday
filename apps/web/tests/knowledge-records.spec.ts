@@ -115,13 +115,14 @@ test("renaming a tag keeps its ID, linked questions, filtered list and exact his
 }, info) => {
   await fixtures(context, false, false);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/#/tags");
-  const search = page.getByLabel("Search tags");
+  await page.goto("/#/questions");
+  const search = page.getByLabel("Find a tag");
+  const tags = page.getByRole("region", { name: "Browse and manage tags" });
   await search.fill("plan");
-  await expect(page.getByRole("link", { name: "errands", exact: true })).toHaveCount(0);
-  const view = page.getByRole("link", { name: "View tag · planning" });
+  await expect(tags.getByRole("link", { name: "View tag · errands" })).toHaveCount(0);
+  const view = tags.getByRole("link", { name: "View tag · planning" });
   await view.press("Enter");
-  await expect(page).toHaveURL(/#\/tags\/view\/[\da-f-]{36}$/);
+  await expect(page).toHaveURL(/#\/questions\/tag\/view\/[\da-f-]{36}$/);
   const details = page.url();
   const article = page.getByRole("article");
   const errands = article.getByRole("link", { name: /How should I group errands/ });
@@ -139,16 +140,16 @@ test("renaming a tag keeps its ID, linked questions, filtered list and exact his
   await expect(article.getByRole("link", { name: /Which projects/ })).toBeVisible();
 
   await errands.click();
-  await expect(page).toHaveURL(/#\/tags\/view\/[\da-f-]+\/question\/view\/[\da-f-]+$/);
+  await expect(page).toHaveURL(/#\/questions\/tag\/view\/[\da-f-]+\/question\/view\/[\da-f-]+$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Question details");
   await expect(article).toContainText("planning ahead");
   await expect(activity(page)).toContainText("Update question");
   await expect(activity(page)).not.toContainText("Update tag");
   await trail(page).getByRole("link", { name: "Tag details" }).click();
   await expect(page).toHaveURL(details);
-  await trail(page).getByRole("link", { name: "Tags", exact: true }).click();
+  await trail(page).getByRole("link", { name: "Questions", exact: true }).click();
   await expect(search).toHaveValue("plan");
-  await page.getByRole("link", { name: "planning ahead", exact: true }).click();
+  await tags.getByRole("link", { name: "View tag · planning ahead" }).click();
   await expect(page).toHaveURL(details);
   await followUpdate(page, info, "tag", "planning ahead", "Reviewed both linked questions.");
 });
@@ -194,7 +195,8 @@ test("the phone editor keeps a tag draft on cancellation and deletion leaves the
   });
   await page.setViewportSize({ width: 320, height: 720 });
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
-  await page.goto("/#/tags");
+  await page.goto("/#/questions");
+  await page.getByRole("button", { name: "Browse tags" }).click();
   const edit = page.getByRole("link", { name: "Edit tag · work" });
   await edit.press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edit tag");
@@ -214,7 +216,7 @@ test("the phone editor keeps a tag draft on cancellation and deletion leaves the
   expect(writes).toHaveLength(0);
 
   await page.getByRole("button", { name: "Delete tag · work" }).click();
-  await expect(page).toHaveURL(/#\/tags$/);
+  await expect(page).toHaveURL(/#\/questions$/);
   await dialog.getByRole("button", { name: "Confirm deletion" }).click();
   await expect(edit).toHaveCount(0);
   expect(writes).toEqual(["DELETE"]);
@@ -237,7 +239,7 @@ test("a tag cannot be deleted after another tab changes its linked questions", a
   context,
 }) => {
   await fixtures(context, false);
-  await page.goto("/#/tags");
+  await page.goto("/#/questions");
   await page.getByRole("button", { name: "Delete tag · planning" }).click();
   const dialog = page.getByRole("dialog");
   const confirm = dialog.getByRole("button", { name: "Confirm deletion" });
@@ -260,7 +262,7 @@ test("a tag cannot be deleted after another tab changes its linked questions", a
   await expect(dialog).toContainText("This item changed");
   await other.close();
   await dialog.getByRole("button", { name: "Cancel" }).click();
-  await page.getByRole("link", { name: "planning", exact: true }).click();
+  await page.getByRole("link", { name: "View tag · planning" }).click();
   await expect(page.getByRole("article")).toContainText("Which projects");
   await expect(page.getByRole("article")).not.toContainText("How should I group errands");
 });
@@ -270,7 +272,7 @@ test("a duplicate name leaves the tag draft and both existing tags intact", asyn
   context,
 }) => {
   await fixtures(context, false);
-  await page.goto("/#/tags");
+  await page.goto("/#/questions");
   await page.getByRole("link", { name: "Edit tag · planning" }).click();
   const field = page.getByLabel("Tag name", { exact: true });
   await field.fill("Work");
@@ -278,6 +280,6 @@ test("a duplicate name leaves the tag draft and both existing tags intact", asyn
   await expect(page.getByRole("article")).toContainText("already exists");
   await expect(field).toHaveValue("Work");
   await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByRole("link", { name: "planning", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "work", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View tag · planning" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View tag · work" })).toBeVisible();
 });

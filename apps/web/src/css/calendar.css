@@ -1,0 +1,251 @@
+/* Heading, week navigation and the overview of what is in view */
+.calendar-head {
+  align-items: flex-start;
+}
+.calendar-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}
+.calendar-title h2 {
+  font-size: 1.45rem;
+}
+.calendar-title .hint {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 0.8rem;
+}
+/* Seven days, each one a button that narrows the list to its date */
+.day-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+.day-strip button {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 2px;
+  min-height: 104px;
+  padding: 10px 4px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.day-strip button strong {
+  font: 650 1.5rem/1.15 var(--heading);
+  color: var(--ink);
+}
+.day-strip button:enabled:hover {
+  background: var(--soft);
+  border-color: var(--accent);
+  color: var(--muted);
+}
+.day-strip button[aria-current] {
+  border-color: color-mix(in oklab, var(--accent) 60%, var(--line));
+}
+.day-strip button[aria-current] .day-name {
+  color: var(--accent);
+  font-weight: 800;
+}
+.day-strip button[aria-pressed="true"],
+.day-strip button[aria-pressed="true"]:enabled:hover {
+  border-color: var(--accent);
+  background: var(--selected);
+  box-shadow: 0 0 0 1.5px var(--accent);
+  color: var(--selected-ink);
+}
+.day-strip button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 28% 0;
+  height: 4px;
+  border-radius: 4px 4px 0 0;
+  background: var(--accent);
+}
+.day-counts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+  margin-top: 4px;
+}
+.count-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px 1px 5px;
+  border-radius: 999px;
+  background: var(--kind-wash);
+  color: var(--kind-ink);
+  font-size: 0.74rem;
+  font-weight: 780;
+  font-variant-numeric: tabular-nums;
+}
+.count-pill svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.day-free {
+  font-size: 0.74rem;
+  font-weight: 600;
+  opacity: 0.75;
+}
+.day-hint {
+  max-width: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 0.86rem;
+}
+.day-hint strong {
+  color: inherit;
+}
+.day-hint:has(button) {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--selected);
+  color: var(--selected-ink);
+}
+
+/* Day panels and the rows inside them */
+.day-panel[data-today] {
+  border-color: color-mix(in oklab, var(--accent) 50%, var(--line));
+}
+.day-panel[data-selected] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--accent);
+}
+.day-panel[data-overdue] {
+  border-color: color-mix(in oklab, var(--overdue-ink) 45%, var(--line));
+  background: color-mix(in oklab, var(--overdue-wash) 40%, var(--surface));
+}
+.day-panel[data-overdue] h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--overdue-ink);
+}
+.day-panel[data-overdue] h2 > svg {
+  width: 22px;
+  height: 22px;
+}
+.add-entries {
+  flex: none;
+  gap: 4px;
+}
+button.add-entry {
+  min-height: 34px;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--kind-ink);
+  font-size: 0.84rem;
+}
+button.add-entry:enabled:hover {
+  background: var(--kind-wash);
+  color: var(--kind-ink);
+  border-color: color-mix(in oklab, var(--kind-ink) 40%, var(--line));
+}
+.add-entry svg {
+  width: 17px;
+  height: 17px;
+}
+.day-panel .bar {
+  flex-wrap: wrap;
+}
+.day-panel .day-empty {
+  flex: 1 1 8rem;
+  margin: 0;
+  font-size: 0.88rem;
+}
+/* A day with nothing in it stays one slim line so a week never turns into a long scroll. */
+.panel.day-panel[data-empty] {
+  padding-block: 8px;
+}
+.day-panel[data-empty] h2 {
+  font-size: 1.02rem;
+}
+.panel.day-panel .item-row {
+  margin-top: 8px;
+  padding: 10px 10px 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--kind-ink, var(--line));
+  border-radius: 12px;
+  background: var(--surface);
+}
+.panel.day-panel .item-row:last-child {
+  padding-bottom: 10px;
+}
+.panel.day-panel .item-row .icon-block {
+  background: var(--kind-wash, var(--selected));
+  color: var(--kind-ink, var(--accent));
+}
+.panel.day-panel .item-row[data-new] {
+  border-color: color-mix(in oklab, var(--new-ink) 55%, var(--line));
+  border-left-color: var(--kind-ink);
+  background: color-mix(in oklab, var(--new-wash) 55%, var(--surface));
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--new-ink) 30%, transparent);
+}
+.panel.day-panel .item-row .meta {
+  align-items: center;
+  gap: 4px 10px;
+}
+
+@media (max-width: 640px) {
+  .add-entry span {
+    display: none;
+  }
+  /* Keep a quiet day on one block: the date and note on the left, the add buttons on the right. */
+  .day-panel[data-empty] .bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 10px;
+  }
+  .day-panel[data-empty] .bar h2,
+  .day-panel[data-empty] .day-empty {
+    grid-column: 1;
+  }
+  .day-panel[data-empty] .add-entries {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+@media (max-width: 780px) {
+  .day-strip {
+    gap: 4px;
+  }
+  .day-strip button {
+    min-height: 92px;
+    padding-inline: 1px;
+    font-size: 0.72rem;
+  }
+  .day-strip button strong {
+    font-size: 1.2rem;
+  }
+  .day-counts {
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+  .count-pill {
+    padding-inline: 4px 5px;
+    font-size: 0.7rem;
+  }
+  .calendar-title h2 {
+    font-size: 1.2rem;
+  }
+}
+@media (max-width: 480px) {
+  .panel.day-panel .item-row {
+    padding: 8px 6px 8px 8px;
+  }
+}

@@ -61,3 +61,7 @@ export function byDate(a: Item, b: Item) {
     (actionDate(a) ?? "z").localeCompare(actionDate(b) ?? "z") || a.title.localeCompare(b.title)
   );
 }
+
+export function taskKey(item: Pick<Item, "listId" | "id">) {
+  return item.listId + ":" + item.id;
+}

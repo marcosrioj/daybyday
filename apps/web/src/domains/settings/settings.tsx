@@ -5,6 +5,7 @@ import type { GoogleResult } from "../../platform/google";
 import { SettingsLayout } from "../../shared/layout/page-layouts";
 import { useRoute } from "../../shared/lib/route";
 import { TimeZoneField } from "../../shared/ui/search-select";
+import { ThemePicker } from "../../shared/ui/theme-picker";
 import { BackupSettings } from "./backups";
 import { GoogleSettings } from "./google";
 import { MailSettings } from "./mail";
@@ -60,6 +61,16 @@ function Preferences() {
   const { zone, setZone } = useLocale();
   return (
     <>
+      <section className="panel">
+        <div>
+          <h2>Appearance</h2>
+          <p>
+            Follow this device or always use a light or dark theme. The choice is saved in this
+            browser.
+          </p>
+        </div>
+        <ThemePicker />
+      </section>
       <section className="panel">
         <div>
           <h2>Dates and times</h2>

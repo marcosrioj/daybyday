@@ -3,11 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Check, Hash, Search } from "lucide-react";
 import { useSession } from "../../providers/session";
 import type { QuestionTagPage } from "../../shared/types/contracts";
-import { ListPagination, usePageSize, usePageTarget } from "../../shared/ui/pagination";
 import { tagName, useSearchTerm } from "./filters";
 
 type TagLookupProps = {
-  mode: "directory" | "editor" | "search" | "workspace";
+  mode: "editor" | "search" | "workspace";
   label: string;
   placeholder: string;
   value: string;
@@ -23,24 +22,14 @@ type TagLookupProps = {
 
 const suggestionCount = 6;
 
-function emptyMessage(
-  mode: TagLookupProps["mode"],
-  input: string,
-  exclude: string[],
-  page: number,
-) {
+function emptyMessage(mode: TagLookupProps["mode"], input: string, exclude: string[]) {
   if (mode === "editor" && exclude.includes(input)) return "This tag is already on the question.";
   if (mode === "editor" && input) return "No other matching tags. Press Enter to add your own.";
-  if (mode === "directory" && !input && !page)
-    return "Tags appear here when you add them to a question.";
   return "No tags found.";
 }
 
 function useMatchingTags(
   input: string,
-  directory: boolean,
-  page: number,
-  pageSize: number,
   exclude: string[],
   enabled: boolean,
   selectionTags: TagLookupProps["selectionTags"],
@@ -49,24 +38,21 @@ function useMatchingTags(
   const search = useSearchTerm(input);
   const filters = {
     search,
-    limit: directory ? pageSize : suggestionCount + Math.min(exclude.length, 12),
-    offset: page * pageSize,
+    limit: suggestionCount + Math.min(exclude.length, 12),
+    offset: 0,
   };
   const query = useQuery({
     queryKey: ["question-tags", filters],
     queryFn: ({ signal }) => api.questionTags(filters, signal),
     enabled: enabled && !selectionTags && search === input,
     gcTime: 0,
-    refetchInterval: directory ? 15_000 : false,
   });
   const loading = !selectionTags && (search !== input || query.isPending);
   const items =
     !enabled || loading
       ? []
       : (selectionTags?.filter((row) => row.tag.includes(input)) ?? query.data?.items ?? []);
-  const options = directory
-    ? items
-    : items.filter(({ tag }) => !exclude.includes(tag)).slice(0, suggestionCount);
+  const options = items.filter(({ tag }) => !exclude.includes(tag)).slice(0, suggestionCount);
   return { query, loading, options };
 }
 
@@ -85,28 +71,15 @@ export function TagLookup({
   add,
 }: TagLookupProps) {
   const listId = useId();
-  const directory = mode === "directory";
   const editor = mode === "editor";
   const workspace = mode === "workspace";
   const explicitTag = (mode === "search" || workspace) && term !== undefined;
-  const [page, setPage] = useState(0);
-  const preference = usePageSize("tags");
-  const results = usePageTarget<HTMLInputElement>((next) => setPage(next - 1));
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState("");
   const input = tagName(term ?? value);
-  const lookup = directory || (open && !error && (editor || !!value.trim()) && input.length <= 48);
-  const { query, loading, options } = useMatchingTags(
-    input,
-    directory,
-    page,
-    preference.size,
-    exclude,
-    lookup,
-    selectionTags,
-  );
-  if (page && query.isSuccess && !loading && !options.length) setPage(0);
-  const expanded = lookup && (directory || editor || !!options.length || explicitTag);
+  const lookup = open && !error && (editor || !!value.trim()) && input.length <= 48;
+  const { query, loading, options } = useMatchingTags(input, exclude, lookup, selectionTags);
+  const expanded = lookup && (editor || !!options.length || explicitTag);
   const active = options.findIndex(({ tag }) => tag === highlight);
   const activeId = active < 0 ? undefined : listId + "-" + active;
 
@@ -123,7 +96,6 @@ export function TagLookup({
     select(tag);
   }
   function change(text: string) {
-    setPage(0);
     setHighlight("");
     setOpen(true);
     onChange(text);
@@ -131,9 +103,8 @@ export function TagLookup({
   function navigate(event: KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing) return;
     const { key } = event;
-    if (key === "Escape" && (directory ? value || highlight : expanded)) {
+    if (key === "Escape" && expanded) {
       event.preventDefault();
-      if (directory) change("");
       close();
     } else if (key === "ArrowDown" || key === "ArrowUp") {
       event.preventDefault();
@@ -145,7 +116,7 @@ export function TagLookup({
           ? options.length - 1
           : (active + step + options.length) % options.length;
       setHighlight(options[next].tag);
-    } else if (key === "Enter" && options.length && (active >= 0 || directory || explicitTag)) {
+    } else if (key === "Enter" && options.length && (active >= 0 || explicitTag)) {
       event.preventDefault();
       choose(options[Math.max(active, 0)].tag);
     } else if (add && (key === "Enter" || key === ",")) {
@@ -157,7 +128,6 @@ export function TagLookup({
 
   const inputField = (
     <input
-      ref={results.target}
       role="combobox"
       data-focus={workspace || undefined}
       id={editor ? "new-tag" : undefined}
@@ -189,8 +159,8 @@ export function TagLookup({
         </div>
       )}
       {expanded && (
-        <div className={directory || workspace ? "tag-results" : "tag-popup"}>
-          {!directory && !!options.length && (
+        <div className={workspace ? "tag-results" : "tag-popup"}>
+          {!!options.length && (
             <small>
               {selectionTags
                 ? "Tags on selected questions"
@@ -229,31 +199,14 @@ export function TagLookup({
           {loading ? (
             <p role="status">Finding tags…</p>
           ) : !selectionTags && query.isError ? (
-            <p role="alert">
-              Tags unavailable.{" "}
-              {directory && (
-                <button type="button" onClick={() => void query.refetch()}>
-                  Retry
-                </button>
-              )}
-            </p>
+            <p role="alert">Tags unavailable.</p>
           ) : !options.length ? (
             <p role="status">
               {selectionTags
                 ? "No matching tags on the selection."
-                : emptyMessage(mode, input, exclude, page)}
+                : emptyMessage(mode, input, exclude)}
             </p>
           ) : null}
-          {directory && !loading && !query.isError && (
-            <ListPagination
-              label="Tag pages"
-              page={page + 1}
-              preference={preference}
-              more={!!query.data?.hasMore}
-              count={options.length}
-              change={results.navigate}
-            />
-          )}
         </div>
       )}
     </div>

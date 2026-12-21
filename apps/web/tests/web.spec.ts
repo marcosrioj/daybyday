@@ -99,21 +99,19 @@ for (const width of [360, 768, 1440]) {
     await expect(page.getByText("Updated via MCP", { exact: true })).toBeVisible();
     await expect(page.getByText("Saved", { exact: true })).toHaveCount(0, { timeout: 7500 });
     await shot("questions");
+    // Tags live beside the questions and open from one button on a narrow screen.
+    if (width < 960) await page.getByRole("button", { name: "Browse tags" }).click();
+    const tags = page.getByRole("region", { name: "Browse and manage tags" });
+    await page.mouse.move(0, 0);
+    await expect(tags.getByRole("link", { name: "View tag · work" })).toBeVisible();
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await shot("tags");
     if (width === 360) {
-      await page.getByRole("button", { name: "Browse tags" }).click();
-      await page
-        .getByRole("region", { name: "Browse by tag" })
-        .getByRole("option", { name: /^work/ })
-        .click();
+      await tags.getByRole("button", { name: /^#work · / }).click();
       await expect(page.getByRole("button", { name: "Remove filter work" })).toBeVisible();
       await expect(page.getByText("Updated via API", { exact: true })).toHaveCount(0);
       await shot("questions-work");
     }
-    await go("Tags");
-    await page.mouse.move(0, 0);
-    await expect(page.getByRole("link", { name: "work", exact: true })).toBeVisible();
-    await expect(page.getByRole("tooltip")).toHaveCount(0);
-    await shot("tags");
     await go("Settings");
     await page.getByRole("button", { name: "MCP access" }).click();
     await expect(page.getByText("No active key")).toBeVisible();
@@ -168,15 +166,18 @@ test("theme overrides persist across reloads and System follows the browser", as
   const dark = page.getByRole("radio", { name: "Dark" });
   const background = () =>
     page.locator("body").evaluate((el) => getComputedStyle(el).backgroundColor);
+  const preferences = page.getByRole("button", { name: "Preferences" });
   await settings.click();
+  await expect(page.getByRole("radio", { name: "Dark" })).toHaveCount(0);
+  await preferences.click();
   const light = await background();
   await dark.check();
   const night = await background();
   expect(night).not.toBe(light);
   await page.reload();
   await settings.click();
+  await preferences.click();
   await expect(dark).toBeChecked();
-  await page.getByRole("button", { name: "Preferences" }).click();
   await expect(page.getByRole("heading", { name: "Dates and times" })).toBeVisible();
   expect(await background()).toBe(night);
   await page.evaluate(() => document.fonts.ready);
@@ -210,12 +211,16 @@ test("mobile navigation and calendar views work by keyboard", async ({ page, con
   await menu.press("Enter");
   await page.getByRole("button", { name: "Calendar", exact: true }).press("Enter");
   await expect(page.getByRole("main")).toBeFocused();
-  const view = page.getByRole("navigation", { name: "Calendar view" });
-  await view.getByRole("button", { name: "Week" }).press("Enter");
-  await expect(page.getByRole("button", { name: "New event", exact: true })).toHaveCount(7);
+  await expect(page.getByRole("navigation", { name: "Calendar view" })).toHaveCount(0);
+  const addEvent = page.getByRole("button", { name: /^New event ·/ });
+  await expect(addEvent).toHaveCount(7);
   await page.setViewportSize({ width: 812, height: 375 });
-  await view.getByRole("button", { name: "Day", exact: true }).press("Enter");
-  await page.getByRole("button", { name: "New event", exact: true }).press("Enter");
+  const day = page.getByRole("group", { name: "Days of this week" }).getByRole("button").nth(2);
+  await day.press("Enter");
+  await expect(day).toHaveAttribute("aria-pressed", "true");
+  await expect(day).toBeFocused();
+  await expect(addEvent).toHaveCount(1);
+  await addEvent.press("Enter");
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Title")).toBeFocused();
   await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeInViewport();
@@ -251,10 +256,7 @@ test("Google Tasks preserves the selected list and deletes with the latest revis
   await fixtures(context);
   await page.goto("/");
   await page.getByRole("button", { name: "Calendar", exact: true }).click();
-  await page
-    .getByRole("navigation", { name: "Calendar view" })
-    .getByRole("button", { name: "Tasks", exact: true })
-    .click();
+  await page.getByRole("button", { name: /^No date/ }).click();
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("combobox", { name: "List", exact: true }).click();
   await page.getByRole("option", { name: "Reading", exact: true }).click();
@@ -352,10 +354,7 @@ test("tasks paginate locally and filtering returns to the first page", async ({
   );
   await page.goto("/");
   await page.getByRole("button", { name: "Calendar", exact: true }).click();
-  await page
-    .getByRole("navigation", { name: "Calendar view" })
-    .getByRole("button", { name: "Tasks", exact: true })
-    .click();
+  await page.getByRole("button", { name: /^No date/ }).click();
   const pager = page.getByRole("navigation", { name: "Calendar pages" });
   await expect(pager).toContainText("Page 1 of 2");
   await pager.getByRole("button", { name: "Next" }).click();
@@ -441,21 +440,18 @@ test("Google Calendar owns event creation, search, edits and confirmed deletion"
   await editor.getByRole("button", { name: "Save to Google Calendar" }).click();
   await expect(page.getByRole("heading", { name: "Concert rehearsal" })).toBeVisible();
   await page.getByRole("button", { name: "Calendar", exact: true }).click();
-  await page
-    .getByRole("navigation", { name: "Calendar view" })
-    .getByRole("button", { name: "Day", exact: true })
-    .click();
+  await page.getByRole("button", { name: /^Thursday, December 17/ }).click();
   await page.getByRole("link", { name: "Edit event · Concert rehearsal" }).click();
   await editor.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(dialog).toContainText("Concert rehearsal");
   expect(writes).toEqual(["POST", "PUT"]);
   await dialog.getByRole("button", { name: "Confirm deletion" }).click();
   await expect(page.getByText(/Nothing scheduled/)).toBeVisible();
-  await page.getByRole("button", { name: "List · 30 days" }).click();
-  await expect(page.getByText("Nothing in this period")).toBeVisible();
+  await page.getByRole("button", { name: "Show the whole week" }).click();
+  await expect(page.getByText(/Nothing scheduled/)).toHaveCount(7);
   expect(writes).toEqual(["POST", "PUT", "DELETE"]);
   expect(taskWrites).toBe(0);
-  expect(ranges).toContain("2026-12-17/2026-12-18");
+  expect(ranges).toContain("2026-12-14/2026-12-21");
   expect(ranges).toContain("2026-12-17/2027-01-16");
   expect(
     await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)),
@@ -478,7 +474,7 @@ test("activity filters, linked details and keyboard focus work together", async 
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByLabel("Action", { exact: true }).selectOption("event_create");
   await page.getByLabel("Source", { exact: true }).selectOption("mcp");
-  await page.getByLabel("Status", { exact: true }).selectOption("failed");
+  await page.getByRole("button", { name: /^Failed/ }).click();
   await expect(rows).toHaveCount(1);
   const row = list.getByRole("button", { name: /Create event/ });
   await row.press("Enter");
@@ -648,13 +644,12 @@ test("questions, answers and tags work with Google disconnected", async ({ page,
   await input("Tags").fill("Work");
   await button("Save question").click();
   await expect(question).toBeVisible();
-  const directory = page.getByRole("region", { name: "Browse by tag" });
-  await expect(directory.getByRole("option", { name: /^work\s*4$/ })).toBeVisible();
+  const directory = page.getByRole("region", { name: "Browse and manage tags" });
+  await expect(directory.getByRole("button", { name: "#work · 4 questions" })).toBeVisible();
   await input("Find a tag").fill("STUD");
-  await expect(directory.getByRole("option")).toHaveCount(1);
-  await directory.getByRole("option").click();
-  await page.getByRole("button", { name: "Filters", exact: true }).click();
-  await button("Unanswered").click();
+  await expect(directory.getByRole("listitem")).toHaveCount(1);
+  await directory.getByRole("button", { name: /^#studio · / }).click();
+  await page.getByRole("button", { name: /^Unanswered/ }).click();
   await expect(page.locator(".question-list li")).toHaveCount(1);
   await question.press("Enter");
   await page.getByRole("link", { name: "Add answer" }).click();
@@ -748,21 +743,15 @@ test("tag suggestions support creation, reuse, filtering and keyboard navigation
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const lookup = (name: string) => page.getByRole("combobox", { name, exact: true });
   await button("Questions").click();
-  const directory = lookup("Find a tag");
-  await directory.fill("#PlAn");
-  const planning = page.getByRole("option", { name: /^planning\s*2$/ });
+  const directory = page.getByRole("region", { name: "Browse and manage tags" });
+  await page.getByRole("textbox", { name: "Find a tag" }).fill("#PlAn");
+  const planning = directory.getByRole("button", { name: "#planning · 2 questions" });
   await expect(planning).toBeVisible();
-  await directory.press("ArrowDown");
-  await expect(directory).toHaveAttribute(
-    "aria-activedescendant",
-    (await planning.getAttribute("id")) as string,
-  );
-  await directory.press("Enter");
+  await expect(directory.getByRole("listitem")).toHaveCount(1);
+  await planning.click();
   await expect(button("Remove filter planning")).toBeVisible();
-  await expect(planning).toHaveAttribute("aria-selected", "true");
+  await expect(planning).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".question-list li")).toHaveCount(2);
-  await directory.press("Escape");
-  await expect(directory).toHaveValue("");
   await button("Clear filters").click();
 
   const search = lookup("Search questions and answers");
@@ -822,8 +811,8 @@ test.describe("Mobile tag suggestions", () => {
     await button("Menu").tap();
     await button("Questions").tap();
     await button("Browse tags").tap();
-    await page.getByRole("combobox", { name: "Find a tag" }).fill("work");
-    await page.getByRole("option", { name: /^work/ }).tap();
+    await page.getByRole("textbox", { name: "Find a tag" }).fill("work");
+    await page.getByRole("button", { name: /^#work · / }).tap();
     await expect(button("Remove filter work")).toBeVisible();
     await button("New question").tap();
     const tags = page.getByRole("combobox", { name: "Tags", exact: true });

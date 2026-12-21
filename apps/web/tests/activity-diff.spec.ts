@@ -17,7 +17,7 @@ test("Activity filters changes and shows only changed or removed lines in the in
   await expect(log.getByText("Changes", { exact: true })).toHaveCount(3);
   await expect(page.getByText("Sketch in pencil")).toHaveCount(0);
   await page.getByRole("button", { name: "Filters", exact: true }).click();
-  await page.getByRole("checkbox", { name: "Changes only" }).check();
+  await page.getByRole("button", { name: "Changes only" }).click();
   await expect(log.getByRole("listitem")).toHaveCount(3);
   expect(requests.some((url) => url.searchParams.get("changesOnly") === "true")).toBe(true);
   const update = log.getByRole("button", { name: /Update event/ });

@@ -3,7 +3,15 @@ import type { Activity } from "../../shared/types/contracts";
 
 type Kind = "question" | "tag";
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
-const kinds = { questions: "question", tags: "tag" } as const;
+const record = {
+  question: (id: string) => ["view", id],
+  tag: (id: string) => ["tag", "view", id],
+} as const;
+
+// Tags are records of the Questions page: #/questions/tag/view/{tagId}.
+export function knowledgePath(kind: Kind, id: string) {
+  return record[kind](id);
+}
 
 export function knowledgeActivity({ action, target }: Pick<Activity, "action" | "target">) {
   if (!target) return;
@@ -20,9 +28,15 @@ export function knowledgeActivity({ action, target }: Pick<Activity, "action" | 
 
 export function knowledgeRoute(page: Page, path: string[]) {
   const interaction = page === "activity" && path[0] === "view" && uuid.test(path[1]);
-  const kind = interaction ? path[2] : page === "questions" || page === "tags" ? kinds[page] : null;
+  const kind = interaction
+    ? path[2]
+    : page === "questions"
+      ? path[0] === "tag"
+        ? "tag"
+        : "question"
+      : null;
   if (kind !== "question" && kind !== "tag") return;
-  const start = interaction ? 3 : 0;
+  const start = interaction ? 3 : kind === "tag" ? 1 : 0;
   if (path[start] !== "view" || !uuid.test(path[start + 1])) return;
   const end = start + 2;
   const related = kind === "question" ? "tag" : "question";
@@ -45,8 +59,7 @@ export type KnowledgeRoute = NonNullable<ReturnType<typeof knowledgeRoute>>;
 export function relatedDestination(page: Page, route: KnowledgeRoute, kind: Kind, id: string) {
   if (!route.parent) return { page, path: [...route.root, kind, "view", id] };
   if (id === route.base.at(-1)) return { page, path: route.base, back: true };
-  const destination: Page = kind === "question" ? "questions" : "tags";
-  return { page: destination, path: ["view", id] };
+  return { page: "questions" as const, path: knowledgePath(kind, id) };
 }
 
 export function legacyQuestion(path: string[]) {

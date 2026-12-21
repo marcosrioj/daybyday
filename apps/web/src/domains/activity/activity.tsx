@@ -1,10 +1,4 @@
-import {
-  ListFilters,
-  ListFilterField,
-  ListTable,
-  ListResultSummary,
-  ListRow,
-} from "../../shared/ui/list-controls";
+import { ListFilters, ListFilterField } from "../../shared/ui/list-controls";
 import { ListPagination, usePageSize, usePageTarget } from "../../shared/ui/pagination";
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -13,12 +7,11 @@ import {
   ChevronRight,
   Diff,
   History,
-  Tags,
   ListChecks,
-  MessageSquareText,
   MessagesSquare,
   Plus,
   RefreshCw,
+  Tags,
 } from "lucide-react";
 import { useRoute } from "../../shared/lib/route";
 import { useLocale } from "../../providers/preferences";
@@ -32,67 +25,15 @@ import {
   SearchField,
   State,
   Status,
+  statuses,
 } from "../../shared/ui/controls";
 import { RouteLink } from "../../shared/ui/route-link";
 import { activityRecord, recordDestination } from "../planning/record-route";
 import { ActionIcon } from "../../shared/ui/action-icon";
 import { knowledgeActivity } from "../questions/knowledge-route";
 import { ActivityDiff } from "./activity-diff";
-
-const actions = new Map([
-  ["tasks_list", "List tasks"],
-  ["task_occurrences", "List task occurrences"],
-  ["task_create", "Create task"],
-  ["task_update", "Update task"],
-  ["task_completion", "Complete or reopen task"],
-  ["task_complete_day", "Complete task for one day"],
-  ["task_delete", "Delete task"],
-  ["events_list", "List events"],
-  ["event_create", "Create event"],
-  ["event_update", "Update event"],
-  ["event_completion", "Complete or reopen event"],
-  ["event_delete", "Delete event"],
-  ["questions_list", "List questions"],
-  ["question_get", "Read question"],
-  ["question_tags", "List question tags"],
-  ["question_create", "Create question"],
-  ["question_update", "Update question"],
-  ["question_delete", "Delete question"],
-  ["tag_update", "Update tag"],
-  ["tag_delete", "Delete tag"],
-  ["activity_list", "Read activity"],
-  ["activity_append", "Add details"],
-  ["mail_send", "Send email"],
-  ["mail_search", "Search email"],
-  ["mail_get", "Read email"],
-  ["mail_thread_get", "Read conversation"],
-  ["mail_attachment_get", "Read email attachment"],
-  ["mail_labels_list", "List Gmail labels"],
-  ["mail_drafts_list", "List drafts"],
-  ["mail_draft_get", "Read draft"],
-  ["mail_reply", "Reply to email"],
-  ["mail_forward", "Forward email"],
-  ["mail_draft_create", "Create draft"],
-  ["mail_draft_update", "Update draft"],
-  ["mail_draft_delete", "Delete draft"],
-  ["mail_draft_send", "Send draft"],
-  ["mail_label_create", "Create Gmail label"],
-  ["mail_label_update", "Update Gmail label"],
-  ["mail_label_delete", "Delete Gmail label"],
-  ["mail_modify", "Organize email"],
-  ["mail_trash", "Move email to or from Trash"],
-]);
-const sources = new Map([
-  ["mcp", "MCP"],
-  ["web", "Web"],
-  ["api", "API"],
-  ["gmail", "Gmail"],
-]);
-
-function sourceLabel(value: string) {
-  const source = value?.trim();
-  return source ? (sources.get(source.toLowerCase()) ?? source) : "Unknown";
-}
+import { actionIcon, actions, sourceLabel, sources } from "./activity-labels";
+import { ActivityRows } from "./activity-rows";
 
 function useActivity(filters: Omit<ActivityFilters, "offset" | "limit">) {
   const { api } = useSession();
@@ -121,15 +62,7 @@ function useActivity(filters: Omit<ActivityFilters, "offset" | "limit">) {
 
 function Summary({ entry }: { entry: Activity }) {
   const { stamp } = useLocale();
-  const Icon = entry.action.startsWith("task")
-    ? ListChecks
-    : entry.action.startsWith("event")
-      ? CalendarDays
-      : entry.action.startsWith("question")
-        ? MessagesSquare
-        : entry.action.startsWith("tag_")
-          ? Tags
-          : MessageSquareText;
+  const Icon = actionIcon(entry.action);
   return (
     <span className="activity-summary">
       <span className="icon-block">
@@ -279,7 +212,7 @@ export function ActivityPage() {
   const [action, id] = path;
   const { page, setPage, preference, query, entries, more } = useActivity(filters);
   const results = usePageTarget((next) => setPage(next - 1));
-  const { zone, stamp } = useLocale();
+  const { zone } = useLocale();
   // Log details and target identifiers must stay out of request URLs.
   const term = search.trim().toLowerCase();
   const visible = term
@@ -334,20 +267,6 @@ export function ActivityPage() {
               ))}
             </select>
           </ListFilterField>
-          <ListFilterField label="Status">
-            <select
-              aria-label="Status"
-              value={filters.status}
-              onChange={(e) => change({ status: e.target.value })}
-            >
-              <option value="">All statuses</option>
-              {["Started", "Succeeded", "Failed", "Cancelled"].map((label) => (
-                <option value={label.toLowerCase()} key={label}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </ListFilterField>
           <ListFilterField label="Source">
             <select
               aria-label="Source"
@@ -362,30 +281,56 @@ export function ActivityPage() {
               ))}
             </select>
           </ListFilterField>
-          <label className="activity-changes-filter">
-            <input
-              type="checkbox"
-              checked={filters.changesOnly}
-              onChange={(event) => change({ changesOnly: event.target.checked })}
-            />
-            Changes only
-          </label>
         </ListFilters>
       }
     >
-      <section className="panel list-results" ref={results.target} tabIndex={-1}>
-        <State pending={query.isPending} error={query.isError} retry={query.refetch}>
-          <ListResultSummary
-            items={[
-              {
-                label: "On this page",
-                value: visible.length + " of " + entries.length,
-                description:
-                  "Text search applies to the current page. Filters apply to the full log.",
-              },
-              { label: "Time zone", value: zone },
-            ]}
+      <section className="panel list-results activity-results" ref={results.target} tabIndex={-1}>
+        <div className="overview-bar activity-overview">
+          <div className="kind-scroll">
+            <div className="kind-filters" role="group" aria-label="Status">
+              {[...statuses].map(([status, [label, Icon]]) => {
+                const shown = entries.filter((entry) => entry.status === status).length;
+                const selected = filters.status === status;
+                return (
+                  <button
+                    key={status}
+                    type="button"
+                    className="kind-chip"
+                    data-kind={status}
+                    data-alert={(status === "failed" && !selected && shown > 0) || undefined}
+                    aria-pressed={selected}
+                    title={selected ? "Show every status" : "Show only " + label.toLowerCase()}
+                    onClick={() => change({ status: selected ? "" : status })}
+                  >
+                    <Icon aria-hidden />
+                    {label}
+                    {(selected || !filters.status) && <span>{shown}</span>}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="kind-filters" role="group" aria-label="Changes">
+              <button
+                type="button"
+                className="kind-chip"
+                data-kind="changes"
+                aria-pressed={filters.changesOnly}
+                title="Show only interactions that changed a task, event, question or tag"
+                onClick={() => change({ changesOnly: !filters.changesOnly })}
+              >
+                <Diff aria-hidden />
+                Changes only
+              </button>
+            </div>
+          </div>
+          <small
+            className="overview-note"
+            role="status"
+            title="Text search applies to the current page. Filters apply to the full log."
           >
+            {visible.length} of {entries.length} on this page · {zone}
+          </small>
+          <div className="actions overview-actions">
             <IconButton
               label="Refresh activity"
               onClick={() => void query.refetch()}
@@ -393,7 +338,9 @@ export function ActivityPage() {
             >
               <RefreshCw />
             </IconButton>
-          </ListResultSummary>
+          </div>
+        </div>
+        <State pending={query.isPending} error={query.isError} retry={query.refetch}>
           {!entries.length ? (
             <p role="status">
               {count || term || page
@@ -408,35 +355,10 @@ export function ActivityPage() {
                 : "Try a different search."}
             </p>
           ) : (
-            <ListTable
-              label="Interaction log"
-              className="activity-table"
-              columns={["Action", "Source", "Started", "Status", "Details"]}
-            >
-              {visible.map((entry) => (
-                <ListRow
-                  key={entry.id}
-                  open={() => navigate(["view", entry.interactionId ?? entry.id])}
-                  cells={[
-                    <span className="activity-action">
-                      <strong>{actions.get(entry.action) ?? entry.action}</strong>
-                      {entry.hasChanges && (
-                        <span className="badge blue">
-                          <Diff aria-hidden /> Changes
-                        </span>
-                      )}
-                    </span>,
-                    <span>{sourceLabel(entry.source)}</span>,
-                    <time dateTime={entry.startedUtc}>{stamp(entry.startedUtc)}</time>,
-                    <Status status={entry.status} />,
-                    <span className="list-preview">
-                      <span>{entry.detail || entry.outcome || entry.target || "—"}</span>
-                      <ChevronRight aria-hidden />
-                    </span>,
-                  ]}
-                />
-              ))}
-            </ListTable>
+            <ActivityRows
+              entries={visible}
+              open={(entry) => navigate(["view", entry.interactionId ?? entry.id])}
+            />
           )}
           <ListPagination
             label="Activity pages"

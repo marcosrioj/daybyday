@@ -1,0 +1,179 @@
+/* One visual identity for each kind of entry: events, tasks, overdue work and new tasks in
+   Calendar, questions, answers and tags in Questions.
+   Colour always travels with an icon and a word, so no kind relies on colour alone. */
+:is(.kind-tag, .kind-chip, .count-pill, .item-row, .add-entry)[data-kind="event"] {
+  --kind-ink: var(--event-ink);
+  --kind-wash: var(--event-wash);
+}
+:is(.kind-tag, .kind-chip, .count-pill, .item-row, .add-entry)[data-kind="task"] {
+  --kind-ink: var(--task-ink);
+  --kind-wash: var(--task-wash);
+}
+:is(.kind-tag, .kind-chip, .count-pill)[data-kind="overdue"] {
+  --kind-ink: var(--overdue-ink);
+  --kind-wash: var(--overdue-wash);
+}
+:is(.kind-tag, .kind-chip, .count-pill)[data-kind="new"] {
+  --kind-ink: var(--new-ink);
+  --kind-wash: var(--new-wash);
+}
+:is(.kind-chip, .kind-tag)[data-kind="undated"] {
+  --kind-ink: var(--muted);
+  --kind-wash: var(--soft);
+}
+.task-row[data-overdue] {
+  --kind-ink: var(--overdue-ink);
+  --kind-wash: var(--overdue-wash);
+}
+:is(.kind-tag, .kind-chip)[data-kind="unanswered"] {
+  --kind-ink: var(--unanswered-ink);
+  --kind-wash: var(--unanswered-wash);
+}
+:is(.kind-tag, .kind-chip)[data-kind="answered"] {
+  --kind-ink: var(--answered-ink);
+  --kind-wash: var(--answered-wash);
+}
+:is(.kind-tag, .kind-chip)[data-kind="succeeded"] {
+  --kind-ink: var(--answered-ink);
+  --kind-wash: var(--answered-wash);
+}
+:is(.kind-tag, .kind-chip)[data-kind="failed"] {
+  --kind-ink: var(--overdue-ink);
+  --kind-wash: var(--overdue-wash);
+}
+:is(.kind-tag, .kind-chip)[data-kind="started"] {
+  --kind-ink: var(--event-ink);
+  --kind-wash: var(--event-wash);
+}
+:is(.kind-tag, .kind-chip)[data-kind="cancelled"] {
+  --kind-ink: var(--muted);
+  --kind-wash: var(--soft);
+}
+:is(.kind-tag, .kind-chip)[data-kind="changes"] {
+  --kind-ink: var(--new-ink);
+  --kind-wash: var(--new-wash);
+}
+:is(.kind-tag, .kind-chip)[data-kind="question"] {
+  --kind-ink: var(--question-ink);
+  --kind-wash: var(--question-wash);
+}
+:is(.kind-tag, .kind-chip)[data-kind="tag"] {
+  --kind-ink: var(--tag-ink);
+  --kind-wash: var(--tag-wash);
+}
+.kind-chip,
+.kind-tag,
+.count-pill {
+  --on-kind: light-dark(#fff, #101319);
+}
+
+.kind-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px 1px 6px;
+  border-radius: 999px;
+  color: var(--kind-ink);
+  background: var(--kind-wash);
+  font-size: 0.72rem;
+  font-weight: 780;
+  line-height: 1.55;
+  white-space: nowrap;
+}
+.kind-tag svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+/* The overview row: what is in view, the filters that narrow it and its actions */
+.overview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--soft);
+}
+.kind-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.kind-filters + .kind-filters {
+  padding-inline-start: 20px;
+  border-inline-start: 1px solid var(--line);
+}
+.overview-actions {
+  margin-inline-start: auto;
+}
+button.kind-chip {
+  min-height: 38px;
+  gap: 7px;
+  padding: 3px 5px 3px 11px;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in oklab, var(--kind-ink) 40%, var(--line));
+  background: var(--surface);
+  color: var(--kind-ink);
+  font-weight: 760;
+}
+.kind-chip svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+.kind-chip span {
+  min-width: 1.7rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--kind-wash);
+  color: var(--kind-ink);
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+button.kind-chip:enabled:hover {
+  background: var(--kind-wash);
+  color: var(--kind-ink);
+  border-color: var(--kind-ink);
+}
+button.kind-chip[aria-pressed="true"] {
+  background: var(--kind-ink);
+  border-color: var(--kind-ink);
+  color: var(--on-kind);
+}
+.kind-chip[aria-pressed="true"] span {
+  background: color-mix(in oklab, var(--on-kind) 24%, transparent);
+  color: inherit;
+}
+.kind-chip[data-alert]:not([aria-pressed="true"]) {
+  background: var(--kind-wash);
+  border-color: var(--kind-ink);
+}
+.kind-chip[data-alert]:not([aria-pressed="true"]) span {
+  background: var(--kind-ink);
+  color: var(--on-kind);
+}
+
+@media (max-width: 780px) {
+  .overview-actions {
+    margin-inline-start: 0;
+  }
+  .kind-filters + .kind-filters {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+}
+@media (max-width: 640px) {
+  button.kind-chip {
+    min-height: 34px;
+    padding-left: 9px;
+  }
+}
+@media (max-width: 480px) {
+  .overview-bar {
+    padding: 8px;
+  }
+}

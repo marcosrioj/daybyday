@@ -1,18 +1,32 @@
+/* Every list says where you are and where the list ends. The status is first, the controls follow,
+   and on a wide screen the bar stays at the bottom edge while a long list scrolls past. */
+.pager {
+  container: pager / inline-size;
+  min-width: 0;
+  margin-inline: calc(-1 * var(--pager-bleed, 0px));
+}
+.panel {
+  --pager-bleed: var(--panel-pad);
+}
+.panel.question-results,
+.panel.tag-panel {
+  --pager-bleed: 12px;
+}
 .list-pagination {
-  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 16px;
+  gap: 8px 16px;
   min-width: 0;
   border-top: 1px solid var(--line);
-  padding-top: 12px;
+  padding: 10px var(--pager-bleed, 0px);
+  background: var(--surface);
   font-size: 0.8125rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.backup-list + .list-pagination {
+.backup-list + .pager {
   margin-top: 12px;
 }
 .page-info,
@@ -26,12 +40,41 @@
   gap: 4px;
 }
 .page-info {
-  gap: 2px 12px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 3px 12px;
   margin-inline-end: auto;
+  min-width: min(100%, 11rem);
 }
-.page-info [role="status"] {
-  font-weight: 600;
+.page-now {
   color: var(--ink);
+  font-size: 0.95rem;
+  font-weight: 760;
+  white-space: nowrap;
+}
+.page-range {
+  white-space: nowrap;
+}
+.page-track {
+  grid-column: 1 / -1;
+  position: relative;
+  overflow: hidden;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+}
+.page-track::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--progress);
+  border-radius: inherit;
+  background: var(--accent);
+}
+/* A server list that has not shown its end yet keeps an open, dashed track. */
+.page-track[data-open] {
+  background: repeating-linear-gradient(90deg, var(--line) 0 4px, transparent 4px 8px);
 }
 .page-size {
   font-size: inherit;
@@ -39,8 +82,8 @@
 }
 .list-pagination :is(button, select, input) {
   width: auto;
-  min-height: 34px;
-  min-width: 34px;
+  min-height: 36px;
+  min-width: 36px;
   margin: 0;
   padding: 4px 6px;
   font-size: inherit;
@@ -53,28 +96,118 @@
   background: transparent;
 }
 .page-buttons button[aria-current] {
-  color: var(--selected-ink);
-  background: var(--selected);
-  border-color: color-mix(in oklab, var(--brand) 30%, var(--line));
+  color: light-dark(#fff, #101319);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 760;
 }
-@container (max-width: 33rem) {
+.page-buttons button[aria-current]:enabled:hover {
+  color: light-dark(#fff, #101319);
+  background: color-mix(in oklab, var(--accent) 88%, var(--ink));
+}
+.page-prev span,
+.page-next span {
+  display: none;
+}
+
+/* Medium: status and row size on one line, the controls under them. */
+@container pager (max-width: 44rem) {
+  .page-info {
+    flex: 1 1 12rem;
+  }
+  .page-buttons {
+    order: 3;
+    flex: 1 0 100%;
+    justify-content: center;
+  }
+}
+
+/* Narrow: Previous and Next flank the status so the thumb finds them first. */
+@container pager (max-width: 33rem) {
+  .list-pagination {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px 4px;
+  }
+  .page-buttons,
+  .page-buttons .page-number {
+    display: contents;
+  }
   .page-buttons .page-number {
     display: none;
   }
+  .page-info {
+    grid-column: 3;
+    grid-row: 1;
+    justify-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    text-align: center;
+    margin: 0;
+    min-width: 0;
+  }
+  .page-first {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .page-prev {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .page-next {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .page-last {
+    grid-column: 5;
+    grid-row: 1;
+  }
+  .page-prev span,
+  .page-next span {
+    display: inline;
+  }
+  .page-size {
+    grid-column: 1 / 4;
+    grid-row: 2;
+  }
+  .page-jump {
+    grid-column: 4 / -1;
+    grid-row: 2;
+    justify-self: end;
+  }
   .list-pagination :is(button, select, input) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .list-pagination :is(.page-size select, .page-jump input) {
     min-height: 40px;
-    min-width: 40px;
+  }
+  .page-buttons button {
+    border-color: var(--line);
+    background: var(--surface);
+  }
+  .page-buttons button:disabled {
+    opacity: 0.45;
   }
 }
-@container (max-width: 20rem) {
-  .page-info {
-    flex-direction: column;
-    align-items: start;
+@container pager (max-width: 20rem) {
+  .page-prev span,
+  .page-next span {
+    display: none;
   }
-  .page-buttons {
-    gap: 0;
+  .page-size {
+    gap: 4px;
   }
   .list-pagination .page-jump input {
     width: 3rem;
+  }
+}
+
+@media (min-width: 640px) {
+  .pager {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    box-shadow: 0 -10px 14px -12px rgb(0 0 0 / 22%);
   }
 }

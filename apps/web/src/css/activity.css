@@ -118,3 +118,182 @@
     justify-self: start;
   }
 }
+
+/* Activity: dense rows that follow the outcome of each interaction */
+.activity-overview .overview-note {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.panel.activity-results {
+  padding: 12px;
+}
+.panel.activity-results > * + * {
+  margin-top: 10px;
+}
+.activity-list {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  container: activity / inline-size;
+}
+.a-row {
+  --kind-ink: var(--muted);
+  --kind-wash: var(--soft);
+  --on-kind: light-dark(#fff, #101319);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--kind-ink);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.a-row[data-status="succeeded"] {
+  --kind-ink: var(--answered-ink);
+  --kind-wash: var(--answered-wash);
+}
+.a-row[data-status="failed"] {
+  --kind-ink: var(--overdue-ink);
+  --kind-wash: var(--overdue-wash);
+  background: color-mix(in oklab, var(--overdue-wash) 45%, var(--surface));
+}
+.a-row[data-status="started"] {
+  --kind-ink: var(--event-ink);
+  --kind-wash: var(--event-wash);
+}
+.a-row:hover {
+  border-color: color-mix(in oklab, var(--kind-ink) 45%, var(--line));
+}
+.a-open {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "icon title title chev" "icon detail detail chev" "icon meta status chev";
+  align-items: center;
+  gap: 1px 10px;
+  width: 100%;
+  min-height: 0;
+  padding: 8px 8px 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-weight: 500;
+  text-align: left;
+}
+.a-open:enabled:hover {
+  background: transparent;
+  color: inherit;
+}
+.a-icon {
+  grid-area: icon;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--kind-wash);
+  color: var(--kind-ink);
+}
+.a-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.a-title {
+  grid-area: title;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.a-title strong {
+  font-size: 0.95rem;
+}
+.a-detail {
+  grid-area: detail;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.a-meta {
+  grid-area: meta;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+.a-meta span {
+  color: var(--ink);
+  font-weight: 700;
+}
+.a-meta span + time {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: 8px;
+}
+.a-status {
+  grid-area: status;
+  justify-self: end;
+  padding-block: 3px 0;
+}
+.a-chevron {
+  grid-area: chev;
+  align-self: center;
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+@container activity (min-width: 44rem) {
+  .a-open {
+    grid-template-columns: auto minmax(0, 1fr) minmax(13rem, 15rem) 7.5rem auto;
+    grid-template-areas: "icon title meta status chev" "icon detail meta status chev";
+    gap: 1px 14px;
+  }
+  .a-detail {
+    -webkit-line-clamp: 1;
+  }
+  .a-meta {
+    flex-direction: column;
+  }
+  .a-meta span + time {
+    border: 0;
+    padding: 0;
+  }
+  .a-status {
+    justify-self: start;
+  }
+}
+.kind-scroll {
+  display: contents;
+}
+@media (max-width: 640px) {
+  .kind-scroll {
+    display: flex;
+    gap: 6px 10px;
+    flex: 1 0 100%;
+    min-width: 0;
+    overflow-x: auto;
+    padding-block: 2px;
+    scrollbar-width: thin;
+  }
+  .kind-scroll > .kind-filters {
+    flex-wrap: nowrap;
+    flex: none;
+  }
+  .kind-scroll > .kind-filters + .kind-filters {
+    padding-inline-start: 10px;
+    border-inline-start: 1px solid var(--line);
+  }
+}
+@media (max-width: 480px) {
+  .a-open {
+    padding-inline: 6px 4px;
+    column-gap: 8px;
+  }
+  .a-icon {
+    width: 30px;
+    height: 30px;
+  }
+}

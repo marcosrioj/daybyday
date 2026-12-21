@@ -10,7 +10,7 @@ import { Dialog } from "../../shared/ui/controls";
 import { ActionBar } from "../../shared/ui/form-fields";
 import { ActivityJump } from "../activity/activity";
 import { useTagFilter } from "./tag-filter";
-import type { KnowledgeRoute } from "./knowledge-route";
+import { knowledgePath, type KnowledgeRoute } from "./knowledge-route";
 
 type TagRow = QuestionTagPage["items"][number];
 type Item = Question | TagRow | TagDetails;
@@ -132,8 +132,8 @@ export function KnowledgeActions({
   const question = "question" in item;
   const title = question ? item.question : item.tag;
   const kind = question ? "question" : "tag";
-  const destination = route ? page : question ? "questions" : "tags";
-  const root = route?.root ?? ["view", item.id];
+  const destination = route ? page : "questions";
+  const root = route?.root ?? knowledgePath(kind, item.id);
   const label = (text: string) => (route ? text : text + " · " + title);
   const edit = question && !item.answer ? "Add answer" : "Edit " + kind;
   const legacyDelete = route?.tail[0] === "delete";

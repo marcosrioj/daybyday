@@ -51,13 +51,26 @@ it("clamps a shrinking local list and resets after filters change", () => {
   expect(result.current.rows).toHaveLength(25);
 });
 
+it("reports a minimum page count until a server list shows its end", () => {
+  const { result } = renderHook(() => usePageSize("activity"));
+  const view = (more: boolean) => (
+    <ListPagination page={2} count={10} preference={result.current} more={more} change={vi.fn()} />
+  );
+  const { rerender } = render(view(true));
+  expect(screen.getByRole("status").textContent).toBe("Page 2 of 3+");
+  expect(screen.getByRole("status").getAttribute("title")).toContain("At least 3 pages");
+  rerender(view(false));
+  expect(screen.getByRole("status").textContent).toBe("Page 2 of 2");
+  expect(screen.getByRole("status").getAttribute("title")).toBeNull();
+});
+
 it("offers only confirmed destinations on server pages without a total", () => {
   const change = vi.fn();
   const { result } = renderHook(() => usePageSize("activity"));
   render(
     <ListPagination page={3} count={4} preference={result.current} more={false} change={change} />,
   );
-  expect(screen.getByRole("status").textContent).toBe("Page 3");
+  expect(screen.getByRole("status").textContent).toBe("Page 3 of 3");
   expect(screen.getByText("51–54")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Last page" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Page 4" })).toBeNull();

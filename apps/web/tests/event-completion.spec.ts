@@ -26,7 +26,6 @@ test("completing and reopening today's event leaves later occurrences open", asy
   const editor = page.getByRole("form", { name: "Google Calendar event" });
   const reviews = page.getByRole("link", { name: /^Weekly studio review/ });
   const edits = page.getByRole("link", { name: "Edit event · Weekly studio review" });
-  const views = page.getByRole("navigation", { name: "Calendar view" });
   const complete = editor.getByRole("button", { name: "Mark this occurrence done" });
   await edits.click();
   await editor.getByRole("button", { name: "Detailed" }).click();
@@ -42,14 +41,18 @@ test("completing and reopening today's event leaves later occurrences open", asy
   await complete.click();
   await expect(editor).toHaveCount(0);
   await expect(page.getByRole("link", { name: /^Weekly studio review.*Completed/ })).toBeVisible();
-  await views.getByRole("button", { name: "Upcoming" }).click();
-  await expect(reviews).toHaveCount(2);
+  await page.getByRole("button", { name: "Next week" }).click();
+  await expect(reviews).toHaveCount(1);
   await edits.first().click();
   await expect(editor.getByLabel("Date", { exact: true })).toHaveValue("2026-12-24");
   await expect(complete).toBeEnabled();
   await page.keyboard.press("Escape");
 
-  await views.getByRole("button", { name: /List/ }).click();
+  await page.getByRole("button", { name: "Previous week" }).click();
+  await page
+    .getByRole("button", { name: /Show series/ })
+    .first()
+    .click();
   await page.reload();
   await expect(reviews).toHaveCount(3);
   await page.getByRole("button", { name: "Filters", exact: true }).click();
@@ -65,8 +68,8 @@ test("completing and reopening today's event leaves later occurrences open", asy
   await expect(reviews).toHaveCount(0);
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.locator(".day-panel").getByText("Completed", { exact: true })).toHaveCount(0);
-  await views.getByRole("button", { name: "Upcoming" }).click();
-  await expect(reviews).toHaveCount(3);
+  await expect(page).toHaveURL(/#\/calendar\/week\/2026-12-14$/);
+  await expect(reviews).toHaveCount(1);
   expect(writes).toHaveLength(2);
   for (const [index, request] of writes.entries()) {
     expect(request.method()).toBe("PUT");
@@ -85,7 +88,7 @@ test("new and locked events have no completion action and stale changes stay unc
   await page.goto("/#/calendar/day/2026-12-17");
   const dialog = page.getByRole("dialog");
   const action = /Mark .* done|Reopen/;
-  await page.getByRole("button", { name: "New event", exact: true }).click();
+  await page.getByRole("button", { name: "Event", exact: true }).click();
   await expect(dialog.getByLabel("Title")).toBeVisible();
   await expect(dialog.getByRole("button", { name: action })).toHaveCount(0);
   await page.keyboard.press("Escape");
