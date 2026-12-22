@@ -68,7 +68,6 @@ async function admin(page: Page) {
             webOrigin: "https://day.example.test",
             mcpOrigin: "https://mcp.example.test",
             mcpPort: 8081,
-            openAiCallbackOpen: true,
           },
           storage: {
             provider: "s3",

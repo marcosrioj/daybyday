@@ -11,24 +11,20 @@ namespace DayByDay.Mail.Business.Message.Extensions;
 
 public static class ServiceCollectionExtensions
 {
-    public static IServiceCollection AddMessageBusiness(
-        this IServiceCollection services,
-        string? directory = null
-    )
+    public static IServiceCollection AddMessageBusiness(this IServiceCollection services)
     {
-        var root = directory ?? Environment.GetEnvironmentVariable("DAY_GOOGLE_DIR");
         services.TryAddSingleton<ICurrentUser, OwnerUser>();
         // Each request reads and writes the mail state of the user it acts for.
         services.AddScoped(provider => new MailStore(
-            MailFolders.For(root, provider.GetRequiredService<ICurrentUser>().UserId)
+            provider.GetRequiredService<IUserDocuments>(),
+            provider.GetRequiredService<ICurrentUser>().UserId
         ));
         services.AddScoped(provider => new MailInstallation(
             UserRoles.IsOwner(provider.GetRequiredService<ICurrentUser>().UserId)
                 ? provider.GetRequiredService<MailStore>()
-                : new MailStore(root)
+                : new MailStore(provider.GetRequiredService<IUserDocuments>(), OwnerUser.OwnerId)
         ));
-        services.AddSingleton(new MailMailboxes(root));
-        services.AddSingleton<IUserDataEraser>(new MailEraser(root));
+        services.AddSingleton(provider => new MailMailboxes(provider.GetRequiredService<IUserDocuments>()));
         services.AddSingleton(new MailEndpoint(Environment.GetEnvironmentVariable("DAY_MCP_HOSTNAME")));
         services.AddSingleton<MailGate>();
         services.AddSingleton(provider => new PushToken(

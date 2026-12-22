@@ -5,7 +5,6 @@ using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Mail.Business.Message.Abstractions;
-using DayByDay.Models.Assistant.Constants;
 using DayByDay.Models.Assistant.Dtos.OpenAi;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.GoogleTask;
@@ -162,14 +161,7 @@ internal sealed class OpenAiFake : IOpenAiService
     public Queue<string> Outputs { get; } = new();
     public List<OpenAiPrompt> Prompts { get; } = [];
     public Exception? Failure { get; set; }
-    public OpenAiStatusDto Current { get; set; } =
-        new(
-            OpenAiProviders.ChatGpt,
-            true,
-            null,
-            new ChatGptStatusDto(true, true, "owner@example.test", "sample-model", "low", "idle", null, null),
-            new PlatformStatusDto(false, null, null, null, null)
-        );
+    public OpenAiStatusDto Current { get; set; } = new(true, null, "sample-model", "low");
 
     public Task<OpenAiStatusDto> Status(CancellationToken ct) => Task.FromResult(Current);
 
@@ -182,38 +174,7 @@ internal sealed class OpenAiFake : IOpenAiService
         }
         return Outputs.TryDequeue(out var output)
             ? Task.FromResult(output)
-            : throw new ApiErrorException("chatgpt_quota", 429);
-    }
-
-    public Task<OpenAiModelDto[]> Models(string provider, CancellationToken ct) =>
-        throw new NotSupportedException();
-
-    public Task<bool> Configure(OpenAiSettingsRequestDto request, CancellationToken ct) =>
-        throw new NotSupportedException();
-
-    public Task<string> BeginChatGpt(CancellationToken ct) => throw new NotSupportedException();
-
-    public Task<bool> DisconnectChatGpt(CancellationToken ct) => throw new NotSupportedException();
-
-    public Task<bool> SavePlatformKey(OpenAiKeyRequestDto request, CancellationToken ct) =>
-        throw new NotSupportedException();
-
-    public Task<bool> RemovePlatformKey(CancellationToken ct) => throw new NotSupportedException();
-
-    public Task<OpenAiChoiceDto> CaptureChoice(CancellationToken ct) => throw new NotSupportedException();
-
-    public List<OpenAiChoiceDto> Restored { get; } = [];
-
-    public Task<bool> RestoreChoice(OpenAiChoiceDto choice, CancellationToken ct)
-    {
-        Restored.Add(choice);
-        Current = Current with
-        {
-            Provider = choice.Provider,
-            ChatGpt = Current.ChatGpt with { Model = choice.ChatGptModel, Effort = choice.ChatGptEffort },
-            Platform = Current.Platform with { Model = choice.PlatformModel, Effort = choice.PlatformEffort },
-        };
-        return Task.FromResult(true);
+            : throw new ApiErrorException("openai_quota", 429);
     }
 }
 

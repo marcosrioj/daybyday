@@ -3,13 +3,8 @@ import { gmailLink, mailProblem } from "../src/domains/settings/mail-problems";
 
 describe("mail problems", () => {
   it("explains known codes with an action where the owner can fix them", () => {
-    expect(mailProblem("chatgpt_quota")).toMatchObject({
-      title: "ChatGPT plan limit reached",
-      tone: "red",
-      action: { href: "https://chatgpt.com/#settings/Usage" },
-    });
     expect(mailProblem("openai_quota")).toMatchObject({
-      title: "OpenAI Platform credit or limit reached",
+      title: "OpenAI credit or limit reached",
       action: { href: "https://platform.openai.com/usage" },
     });
     expect(mailProblem("openai_timeout").action).toEqual({
@@ -22,14 +17,17 @@ describe("mail problems", () => {
     expect(mailProblem("history_expired").action).toBeUndefined();
   });
 
-  it("still explains codes saved before the OpenAI settings", () => {
-    for (const [old, current] of [
-      ["chatgpt_timeout", "openai_timeout"],
-      ["chatgpt_model_required", "openai_model_required"],
-      ["chatgpt_invalid_output", "openai_invalid_output"],
-      ["chatgpt_unavailable", "openai_unavailable"],
-    ])
-      expect(mailProblem(old)).toEqual(mailProblem(current));
+  it("explains an OpenAI host that is not set up with one message", () => {
+    for (const code of ["openai_key_required", "openai_model_required", "openai_reasoning_invalid"])
+      expect(mailProblem(code)).toMatchObject({
+        title: "OpenAI is not set up",
+        action: { tab: "openai" },
+      });
+  });
+
+  it("no longer knows the ChatGPT codes", () => {
+    for (const code of ["chatgpt_quota", "chatgpt_disconnected"])
+      expect(mailProblem(code).title).toBe("A message could not be sorted");
   });
 
   it("falls back to a generic failure for unknown or inherited names", () => {

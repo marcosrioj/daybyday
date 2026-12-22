@@ -5,7 +5,7 @@ using MediatR;
 namespace DayByDay.Security.Business.Session.Commands.AuthorizeGoogle;
 
 public sealed record AuthorizeGoogleCommand(
-    GoogleClientRequestDto Client,
+    GoogleConnectRequestDto Request,
     string Browser,
     string Origin,
     GooglePurpose Purpose,

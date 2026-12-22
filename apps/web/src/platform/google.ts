@@ -24,17 +24,3 @@ export function consumeGoogleResult() {
   return result === "connected" || result === "full" || result === "limited" ? result : "failed";
 }
 export type GoogleResult = ReturnType<typeof consumeGoogleResult>;
-
-export async function readGoogleClient(file: File) {
-  if (!file.size || file.size > 64 * 1024) throw new Error("Invalid Google web client file");
-  const data = JSON.parse(await file.text());
-  const { client_id, client_secret } = data?.web ?? {};
-  if (
-    typeof client_id !== "string" ||
-    !client_id.trim() ||
-    typeof client_secret !== "string" ||
-    !client_secret.trim()
-  )
-    throw new Error("Invalid Google web client file");
-  return { clientId: client_id.trim(), clientSecret: client_secret.trim() };
-}

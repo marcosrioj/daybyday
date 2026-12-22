@@ -2,7 +2,6 @@
 
 import argparse
 import base64
-import hashlib
 import http.client
 import io
 import json
@@ -54,11 +53,12 @@ class Client:
             cookies=self.cookies,
         )
 
-    def sign_in(self, *, setup=False):
+    def sign_in(self):
+        # The host's environment holds the Google client, so the owner signs in like everyone else.
         state = self.browser("/api/session")
         cli.check(
             state["authenticated"] is False
-            and state["configured"] is not setup
+            and state["configured"] is True
             and not state["email"]
             and state["csrf"] == self.cookies["__Host-Anti"],
             "Unexpected anonymous session.",
@@ -67,23 +67,14 @@ class Client:
         self.browser("/api/backups", status=401)
         self.browser("/api/openapi/v1.json", status=401)
         self.browser("/api/mcp-access", {}, status=401)
-        if setup:
-            url = self.browser(
-                "/api/session/setup",
-                {
-                    "clientId": "fixture-2026.apps.googleusercontent.com",
-                    "clientSecret": "synthetic",
-                },
-            )
-            destination = "/#/today"
-        else:
-            destination = "/#/questions"
-            url = self.browser("/api/session/login", {"returnTo": destination})
+        self.browser("/api/session/setup", {}, status=401)
+        destination = "/#/questions"
+        url = self.browser("/api/session/login", {"returnTo": destination})
         query = parse_qs(urlsplit(url).query)
         cli.check(
             query["redirect_uri"] == [f"https://{self.host}/api/session/google/callback"]
             and query["code_challenge_method"] == ["S256"]
-            and (setup or query["scope"] == ["openid email"]),
+            and query["scope"] == ["openid email"],
             "Unexpected Google redirect, scope or PKCE method.",
         )
         code = "~".join((query["nonce"][0], query["code_challenge"][0], self.host))
@@ -92,8 +83,6 @@ class Client:
         )
         cli.check(self.browser(callback, status=302) == destination, "Synthetic sign-in failed.")
         cli.check(self.browser("/api/session")["authenticated"], "Missing browser session.")
-        if setup:
-            self.browser("/api/session/google", method="DELETE")
         cli.check(not self.browser("/api/session")["connected"], "Unexpected integration grant.")
 
     def issue(self, scopes):
@@ -510,39 +499,8 @@ def check_object_store(home, compose, client, backup):
         and backup.replace("-", "") in archives,
         "The backups are not in the object store.",
     )
-    # The files are private to the object store: not on the app's disk, and the app has no backup folder.
-    cli.check(
-        not any((home / "backups").iterdir()) if (home / "backups").exists() else True,
-        "A backup was written to the host folder.",
-    )
-
-    # An upgrade from a release that kept archives in a folder: build that folder from a stored archive, then run the
-    # same step that ./daybyday up runs once.
-    original = next(
-        name for name in files if name.endswith(f"{backup.replace('-', '')}/summary.json")
-    )
-    data = files[original.replace("summary.json", "backup.daybyday.json")]
-    index = json.loads(files[original])
-    legacy = uuid.uuid4()
-    index["Summary"]["Id"] = str(legacy)
-    index["Summary"]["Source"] = "upload"
-    index["Digest"] = hashlib.sha256(data).hexdigest().upper()
-    folder = home / "backups" / legacy.hex
-    cli.make_dir(home / "backups")
-    folder.mkdir(mode=0o700)
-    cli.write(folder / "backup.daybyday.json", data)
-    cli.write(folder / "summary.json", json.dumps(index))
-    (home / "imported").unlink()
-    cli.import_files(home)
-    cli.check((home / "imported").exists(), "The copy into the store was not recorded.")
-    listed = {item["id"]: item for item in client.browser("/api/backups")["items"]}
-    cli.check(
-        str(legacy) in listed and listed[str(legacy)]["questions"] == index["Summary"]["Questions"],
-        "The archive of the earlier release was not copied into the store.",
-    )
-    client.browser(f"/api/backups/{legacy}/download")
-    cli.import_files(home)
-    cli.check(len(client.browser("/api/backups")["items"]) == 3, "The copy ran twice.")
+    # The files are private to the object store: nothing was written to the installation folder either.
+    cli.check(not (home / "backups").exists(), "A backup was written to the host folder.")
 
     # While the store is stopped files answer 503 and nothing else breaks. When it returns, nothing was lost.
     compose("stop", "storage")
@@ -552,14 +510,14 @@ def check_object_store(home, compose, client, backup):
     finally:
         compose("up", "-d", "--no-build", "--wait", "--wait-timeout", "90", "storage")
     cli.check(
-        len(client.browser("/api/backups")["items"]) == 3,
+        len(client.browser("/api/backups")["items"]) == 2,
         "A backup was lost across a store restart.",
     )
 
     # The tar moves the store to a clean one: stop nothing, import into the same bucket and read it back.
     again = export_store(compose)
     cli.check(
-        set(files) <= set(again) and len(again) == len(files) + 2,
+        set(files) == set(again),
         "The export changed unexpectedly.",
     )
     with tempfile.NamedTemporaryFile() as stream:
@@ -598,7 +556,7 @@ def check_admin(client):
     areas = {area["name"]: area for area in storage["areas"]}
     cli.check(
         set(areas) == {"attachments", "backups"}
-        and areas["backups"]["objects"] >= 6
+        and areas["backups"]["objects"] >= 4
         and areas["backups"]["unreferenced"] == 0
         and areas["attachments"]["pending"] == 0,
         "Unexpected Admin storage report.",
@@ -742,6 +700,18 @@ def run(home, *, database_only, origin_port):
     cli.create_installation(home, "daybyday.fixture@gmail.com")
     project = json.loads(cli.read(home / "config.json"))["project"]
     cli.settings(home, project)
+    # The host's Google client and OpenAI settings are environment variables. The fixture values never leave this
+    # disposable project, and the OpenAI key is a placeholder because nothing here calls OpenAI.
+    cli.write_operator_settings(
+        home,
+        {
+            "DAY_GOOGLE_CLIENT_ID": "fixture-2026.apps.googleusercontent.com",
+            "DAY_GOOGLE_CLIENT_SECRET": "synthetic",
+            "DAY_OPENAI_API_KEY": "sk-synthetic-placeholder-0000000000",
+            "DAY_OPENAI_MODEL": "sample-model",
+            "DAY_OPENAI_REASONING": "low",
+        },
+    )
     folder = fixture(home)
     overlay = home / "test-ports.yml"
     cli.write(
@@ -755,7 +725,7 @@ def run(home, *, database_only, origin_port):
       SSL_CERT_FILE: /run/fixture.crt
     volumes:
       - "{folder}/tls.crt:/run/fixture.crt:ro"
-    networks: !override [fixture, storage]
+    networks: !override [fixture, storage, database]
     ports: !override []
   tunnel:
     image: node:24.15.0-bookworm-slim@sha256:4e6b70dd6cbfc88c8157ba19aa3d9f9cce6ba4703576d55459e45efcbc9c5f5d
@@ -790,17 +760,28 @@ networks:
     cli.check(
         config["name"] == project
         and not app.get("ports")
-        and set(app["networks"]) == {"fixture", "storage"}
+        and set(app["networks"]) == {"fixture", "storage", "database"}
         and config["networks"]["fixture"]["internal"]
         and config["networks"]["storage"]["internal"]
+        and config["networks"]["database"]["internal"]
         and not config["services"]["storage"].get("ports")
         and set(config["services"]["storage"]["networks"]) == {"storage"}
+        and not config["services"]["postgres"].get("ports")
+        and set(config["services"]["postgres"]["networks"]) == {"database"}
         and len(ports) == 2
         and all(port["host_ip"] == "127.0.0.1" for port in ports)
         and {int(port["published"]) for port in ports} == {PORT, MCP_PORT}
-        and config["services"]["postgres"]["network_mode"] == "none"
         and all(v["name"].startswith(project + "_") for v in config["volumes"].values()),
         "The disposable project is not isolated.",
+    )
+    # The application has no volume but the test's own certificate, and no setting that names a folder or a file.
+    cli.check(
+        [volume["target"] for volume in app.get("volumes", [])] == ["/run/fixture.crt"]
+        and not {"DAY_CONFIG", "DAY_GOOGLE_DIR", "DAY_MCP_DIR", "DAY_OPENAI_DIR"}
+        & set(app["environment"])
+        and app["environment"]["PGHOST"] == "postgres"
+        and app["environment"]["PGUSER"] == "dayapp",
+        "The application receives a folder or a file.",
     )
     cli.check(not cli.database_volume_exists(project), "The temporary project already exists.")
     try:
@@ -814,7 +795,13 @@ networks:
         compose("up", "-d", "--no-build", "--no-deps", "app", "tunnel")
         client = Client(home)
         client.wait()
-        client.sign_in(setup=True)
+        client.sign_in()
+        openai = client.browser("/api/openai")
+        cli.check(
+            openai == {"ready": True, "problem": None, "model": "sample-model", "effort": "low"}
+            and "sk-synthetic" not in json.dumps(openai),
+            "The OpenAI settings from the environment were not reported.",
+        )
         check_access(client)
         interaction = check_planning_and_activity(client)
         entry = {
@@ -867,7 +854,7 @@ networks:
     finally:
         compose("down", "--volumes", "--timeout", "15")
     print(
-        "Disposable HTTPS, Google sign-in, peer authentication, migration, Settings backup, "
+        "Disposable HTTPS, Google sign-in, password authentication, migration, Settings backup, "
         "object store, Admin, activity, MCP and signed Gmail push checks passed."
     )
 

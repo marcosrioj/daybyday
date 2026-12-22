@@ -4,19 +4,21 @@ using System.Text.Json.Serialization;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.McpAccess;
+using DayByDay.Security.Common.Domain;
 
 namespace DayByDay.Security.Business.Session.Activity;
 
-public sealed class McpKeyStore(string directory, Func<bool> switchedOn)
+// The owner's static MCP key. Only a SHA-256 hash of the key is kept, in the owner's private documents. The key itself
+// is shown once when it is issued and cannot be read back.
+public sealed class McpKeyStore(IUserDocuments documents, Func<bool> switchedOn)
 {
-    public McpKeyStore(string directory, bool enabled = true)
-        : this(directory, () => enabled) { }
+    public McpKeyStore(IUserDocuments documents, bool enabled = true)
+        : this(documents, () => enabled) { }
 
-    private const UnixFileMode Private = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-    private readonly string path = Path.Combine(directory, "mcp.json");
+    internal const string Document = "mcp-key";
     private readonly Lock gate = new();
 
-    private sealed record KeyFile(string Key, string[] Scopes);
+    private sealed record KeyFile(string KeyHash, string[] Scopes);
 
     private static readonly JsonSerializerOptions FileOptions = new()
     {
@@ -26,12 +28,13 @@ public sealed class McpKeyStore(string directory, Func<bool> switchedOn)
         MaxDepth = 3,
     };
 
-    private static bool ValidKey(string? key) => key is { Length: 64 } && key.All(char.IsAsciiHexDigitLower);
+    private static bool ValidHex(string? value) =>
+        value is { Length: 64 } && value.All(char.IsAsciiHexDigitLower);
 
-    private static string? KeyId(KeyFile? file) =>
-        file == null
-            ? null
-            : Convert.ToHexStringLower(SHA256.HashData(Convert.FromHexString(file.Key)))[..16];
+    // The first 16 characters of the key's hash. It names a key without revealing it.
+    private static string? KeyId(KeyFile? file) => file?.KeyHash[..16];
+
+    private static byte[] Hash(string hexKey) => SHA256.HashData(Convert.FromHexString(hexKey));
 
     // The owner switches the static key off with DAY_MCP_STATIC_KEY in Admin. OAuth tokens keep working. The switch is
     // read every time, so it takes effect at once.
@@ -41,26 +44,19 @@ public sealed class McpKeyStore(string directory, Func<bool> switchedOn)
 
     public string[]? TryAuthenticate(string bearer)
     {
-        if (!Enabled)
+        if (!Enabled || !ValidHex(bearer))
         {
             return null;
         }
         lock (gate)
         {
             var file = Read();
-            if (
+            return
                 file != null
-                && ValidKey(bearer)
-                && CryptographicOperations.FixedTimeEquals(
-                    Convert.FromHexString(file.Key),
-                    Convert.FromHexString(bearer)
-                )
-            )
-            {
-                return file.Scopes;
-            }
+                && CryptographicOperations.FixedTimeEquals(Convert.FromHexString(file.KeyHash), Hash(bearer))
+                ? file.Scopes
+                : null;
         }
-        return null;
     }
 
     // The owner's key and scopes with the address to hand to an assistant, or none while no tunnel is configured.
@@ -86,10 +82,6 @@ public sealed class McpKeyStore(string directory, Func<bool> switchedOn)
         {
             throw new ApiErrorException("invalid_scopes");
         }
-        if (OperatingSystem.IsWindows())
-        {
-            throw ApiErrorException.Denied;
-        }
         if (!Enabled)
         {
             throw new ApiErrorException("static_key_disabled", 409);
@@ -102,33 +94,16 @@ public sealed class McpKeyStore(string directory, Func<bool> switchedOn)
                 throw ApiErrorException.Conflict;
             }
             var key = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
-            var temporary = Path.Combine(directory, Path.GetRandomFileName());
-            try
-            {
-                using (
-                    var output = new FileStream(
-                        temporary,
-                        new FileStreamOptions
-                        {
-                            Mode = FileMode.CreateNew,
-                            Access = FileAccess.Write,
-                            Share = FileShare.None,
-                            UnixCreateMode = Private,
-                        }
-                    )
+            ct.ThrowIfCancellationRequested();
+            documents.Write(
+                OwnerUser.OwnerId,
+                Document,
+                JsonSerializer.Serialize(
+                    new KeyFile(Convert.ToHexStringLower(Hash(key)), request.Scopes),
+                    FileOptions
                 )
-                {
-                    JsonSerializer.Serialize(output, new KeyFile(key, request.Scopes), FileOptions);
-                    output.Flush(flushToDisk: true);
-                }
-                ct.ThrowIfCancellationRequested();
-                File.Move(temporary, path, overwrite: true);
-                return key;
-            }
-            finally
-            {
-                File.Delete(temporary);
-            }
+            );
+            return key;
         }
     }
 
@@ -141,7 +116,7 @@ public sealed class McpKeyStore(string directory, Func<bool> switchedOn)
                 throw ApiErrorException.Conflict;
             }
             ct.ThrowIfCancellationRequested();
-            File.Delete(path);
+            documents.Delete(OwnerUser.OwnerId, Document);
             return true;
         }
     }
@@ -150,36 +125,14 @@ public sealed class McpKeyStore(string directory, Func<bool> switchedOn)
     {
         try
         {
-            if (
-                OperatingSystem.IsWindows()
-                || File.GetUnixFileMode(path) != Private
-                || File.ResolveLinkTarget(path, false) != null
-                || new FileInfo(path).Length > 4096
-            )
-            {
-                return null;
-            }
-            var file = JsonSerializer.Deserialize<KeyFile>(File.ReadAllBytes(path), FileOptions);
-            if (file?.Scopes == null || !ValidKey(file.Key))
-            {
-                return null;
-            }
-            // Older installations can have both retired and active grants on the same key.
-            // Ignore only those two grants, and reject malformed files or an empty remainder.
-            if (!McpScopes.IsValid(file.Scopes))
-            {
-                if (file.Scopes.Distinct(StringComparer.Ordinal).Count() != file.Scopes.Length)
-                {
-                    return null;
-                }
-                var active = file
-                    .Scopes.Where(scope => scope is not ("automation:read" or "automation:write"))
-                    .ToArray();
-                return McpScopes.IsValid(active) ? file with { Scopes = active } : null;
-            }
-            return file;
+            var file = documents.Read(OwnerUser.OwnerId, Document) is { } text
+                ? JsonSerializer.Deserialize<KeyFile>(text, FileOptions)
+                : null;
+            return file?.Scopes != null && ValidHex(file.KeyHash) && McpScopes.IsValid(file.Scopes)
+                ? file
+                : null;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        catch (JsonException)
         {
             return null;
         }

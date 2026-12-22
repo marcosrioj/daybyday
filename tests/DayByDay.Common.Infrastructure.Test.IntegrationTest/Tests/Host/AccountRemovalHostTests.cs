@@ -60,12 +60,14 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(Errors);
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        var machine = new Machine(root.FullName);
-        File.WriteAllText(Path.Combine(root.FullName, "owner-email"), GoogleConnectionTests.Email);
         File.WriteAllText(Path.Combine(root.FullName, "wwwroot", "index.html"), "public shell");
-        var grants = new GoogleGrantStore(machine, root.FullName);
+        var clients = new GoogleClients(
+            GoogleConnectionTests.Email,
+            GoogleConnectionTests.Client,
+            "fixture-secret"
+        );
         builder
-            .Services.AddSingleton(machine)
+            .Services.AddSingleton(clients)
             .AddSingleton(own.Source)
             .AddSingleton(new McpIngress(MachineHost, Public))
             .AddSingleton(
@@ -76,7 +78,7 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
             .AddWebServices()
             .AddSingleton<TimeProvider>(TimeProvider.System)
             .AddSingleton<IGoogleConnection>(services => new GoogleConnection(
-                grants,
+                clients,
                 TimeProvider.System,
                 new HttpClient(provider),
                 services.GetRequiredService<IUserDirectory>(),
@@ -146,7 +148,7 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
 
     private sealed record Browser(string Cookies, string Csrf);
 
-    // Signs in through the fixture provider, as the owner (setup) or as the person whose email the provider reports.
+    // Signs in through the fixture provider, as the owner or as the person whose email the provider reports.
     private async Task<Browser> SignIn(bool owner, string? email = null)
     {
         using var first = await Send("/api/session", 200);
@@ -157,19 +159,17 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
         provider.PersonEmail = email;
         provider.PersonSubject = email == null ? null : "sub-" + email;
         using var begin = await Send(
-            "/api/session" + (owner ? "/setup" : "/login"),
+            "/api/session/login",
             200,
             anti,
             status.Csrf,
-            owner
-                ? new { clientId = GoogleConnectionTests.Client, clientSecret = "fixture-secret" }
-                : new { returnTo = "/#/questions" },
+            new { returnTo = "/#/questions" },
             "POST"
         );
         var state = provider.Record(
             (await begin.Content.ReadFromJsonAsync<string>())!,
             "https://" + Local,
-            login: !owner
+            login: true
         );
         var binding = CookieOf(begin, SessionCookies.Google + state);
         using var done = await Send($"{SessionCookies.Callback}?state={state}&code={state}", 302, binding);

@@ -80,12 +80,6 @@ export function Overview({ open }: { open: (tab: string) => void }) {
                 <dt>Private assistant port</dt>
                 <dd>{data.deployment.mcpPort}</dd>
               </div>
-              <div>
-                <dt>ChatGPT sign-in callback</dt>
-                <dd>
-                  {data.deployment.openAiCallbackOpen ? "Open to the host" : "This computer only"}
-                </dd>
-              </div>
             </dl>
             <ContextHint>
               The addresses, the port and the storage keys belong to the host, so they need a

@@ -12,7 +12,7 @@ public sealed class AuthorizeGoogleCommandHandler(IGoogleConnection google, ICur
         ct.ThrowIfCancellationRequested();
         return Task.FromResult(
             google.Begin(
-                command.Client,
+                command.Request,
                 command.Browser,
                 command.Origin,
                 command.Purpose,

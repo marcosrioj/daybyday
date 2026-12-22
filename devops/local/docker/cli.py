@@ -33,13 +33,19 @@ def check(condition, message):
         raise SystemExit(message)
 
 
-def call(*args, data=None, capture=False, **options):
+def call(*args, data=None, capture=False, private=None, **options):
+    # The private values reach only the one process that needs them, as environment variables.
     return sp.run(
         args,
         input=data,
         check=True,
         stdout=sp.PIPE if capture else options.pop("stdout", None),
-        env={**os.environ, "COMPOSE_DISABLE_ENV_FILE": "1", "COMPOSE_PARALLEL_LIMIT": "2"},
+        env={
+            **os.environ,
+            **(private or {}),
+            "COMPOSE_DISABLE_ENV_FILE": "1",
+            "COMPOSE_PARALLEL_LIMIT": "2",
+        },
         **options,
     ).stdout
 
@@ -641,6 +647,7 @@ def compose(*args, include_tunnel=False, **options):
         HERE / "compose.yml",
         *overlay,
         *args,
+        private=runtime_environment(Path(os.environ["DAY_HOME"])),
         **options,
     )
 
@@ -658,69 +665,109 @@ def owner_address(address):
     return normalized
 
 
+# What the application and its database receive as environment variables. Each value is read from a private file on
+# this computer when a command starts Compose. A container never gets a file, a folder or a socket for them.
+RUNTIME_FILES = {
+    "DAY_OWNER_EMAIL": "owner-email",
+    "DAY_TLS_CERT": "tls.crt",
+    "DAY_TLS_KEY": "tls.key",
+    "DAY_STORAGE_ACCESS_KEY": "storage-access-key",
+    "DAY_STORAGE_SECRET_KEY": "storage-secret-key",
+    "DAY_DB_APP_PASSWORD": "database-app-password",
+    "DAY_DB_MIGRATOR_PASSWORD": "database-migrator-password",
+    "DAY_VAULT_KEY": "vault-key",
+}
+# The values the owner chooses, one NAME=value line each in DAY_HOME/day.env. Nothing else is accepted there.
+OPERATOR_KEYS = (
+    "DAY_OPENAI_API_KEY",
+    "DAY_OPENAI_MODEL",
+    "DAY_OPENAI_REASONING",
+    "DAY_GOOGLE_CLIENT_ID",
+    "DAY_GOOGLE_CLIENT_SECRET",
+    "DAY_GOOGLE_SCHEDULE_CLIENT_ID",
+    "DAY_GOOGLE_SCHEDULE_CLIENT_SECRET",
+)
+
+
+def read_operator_settings(home):
+    path = home / "day.env"
+    if not path.exists() and not path.is_symlink():
+        return {}
+    values = {}
+    for number, line in enumerate(read(path).decode().splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, equals, value = line.partition("=")
+        name, value = name.strip(), value.strip()
+        check(
+            equals and name in OPERATOR_KEYS and name not in values,
+            f"Line {number} of day.env is not a supported NAME=value setting.",
+        )
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        check(
+            all(32 <= ord(c) < 127 for c in value) and len(value) <= 1024,
+            f"Line {number} of day.env has an unsupported value.",
+        )
+        values[name] = value
+    return values
+
+
+def write_operator_settings(home, values):
+    replace_private(
+        home / "day.env",
+        "# Settings for the DayByDay application. Values are passed as environment variables.\n"
+        + "".join(f"{name}={values[name]}\n" for name in OPERATOR_KEYS if values.get(name)),
+    )
+
+
+def runtime_environment(home):
+    values = {}
+    for name, file in RUNTIME_FILES.items():
+        path = home / "app" / file
+        if path.exists() or path.is_symlink():
+            values[name] = read(path).decode().strip()
+    return {**values, **read_operator_settings(home)}
+
+
 def prepare_storage(home):
-    # Attachments and backups live in the object store. Its data folder and its two keys are private to this installation.
-    # An installation from before the store gets them here, and the keys are never replaced once they exist.
+    # Attachments and backups live in the object store. Its data folder is private to this installation, and its two keys
+    # are generated once and never replaced.
     folder = home / "storage"
     if not folder.exists():
         make_dir(folder)
     validate(folder)
     check(os.access(folder, os.W_OK | os.X_OK), "Cannot write to the storage folder.")
-    # The tools service mounts the folder an earlier release kept backups in, read-only, for the one-time copy. A new
-    # installation has an empty one, so the mount source always exists.
-    legacy = home / "backups"
-    if not legacy.exists():
-        make_dir(legacy)
-    validate(legacy)
     for name, size in (("storage-access-key", 10), ("storage-secret-key", 20)):
         key = home / "app" / name
         if not key.exists():
             write(key, secrets.token_hex(size))
 
 
-def import_files(home):
-    # A release that kept backups in a folder and attachments in the database copies both into the object store once.
-    # The old folder and the database bytes stay until the owner removes them, and the marker is written only after the
-    # copy was verified, so an interrupted upgrade runs the copy again.
-    marker = home / "imported"
-    if marker.exists():
-        return
-    legacy = home / "backups"
-    if not legacy.exists():
-        make_dir(legacy)
-    validate(legacy)
-    compose("up", "-d", "--no-build", "--wait", "storage")
-    compose("run", "--rm", "--no-deps", "-T", "files", "--import-files")
-    write(marker, "imported")
-    print("Attachments and backups are now in the object store.")
-
-
-def prepare_openai(home):
-    # The OpenAI folder holds the ChatGPT plan tokens, the Platform API key and the chosen connection.
-    # Installations from before the OpenAI settings keep the plan tokens in a chatgpt folder: move it.
-    folder = home / "openai"
-    previous = home / "chatgpt"
-    if not folder.exists() and previous.exists():
-        validate(previous)
-        previous.rename(folder)
-    if not folder.exists():
-        make_dir(folder)
-    validate(folder)
-    check(os.access(folder, os.W_OK | os.X_OK), "Cannot write to the OpenAI folder.")
+def prepare_secrets(home):
+    # The database passwords and the key that encrypts every stored Google grant. They are generated once, an
+    # installation from an earlier release gets them here, and they are never replaced.
+    for name, value in (
+        ("database-app-password", lambda: secrets.token_hex(24)),
+        ("database-migrator-password", lambda: secrets.token_hex(24)),
+        ("vault-key", lambda: base64.b64encode(secrets.token_bytes(32)).decode()),
+    ):
+        path = home / "app" / name
+        if not path.exists():
+            write(path, value())
 
 
 def create_installation(home, owner, previous=None):
     make_dir(home)
     make_dir(home / "app")
-    make_dir(home / "google")
-    make_dir(home / "mcp")
-    prepare_openai(home)
     write(home / "app/owner-email", owner_address(owner))
     if previous:
         for name in (
             "app/ca.crt",
             "app/tls.crt",
             "app/tls.key",
+            "day.env",
             "tunnel-hostname",
             "tunnel-token",
             "tunnel-port",
@@ -731,38 +778,13 @@ def create_installation(home, owner, previous=None):
     if not (home / "app/tls.key").exists():
         issue(home / "app")
     prepare_storage(home)
-    # A new installation has nothing to copy from an older release.
-    write(home / "imported", "new")
+    prepare_secrets(home)
     write(
         home / "config.json", json.dumps(dict(format=2, project="daybyday-" + secrets.token_hex(8)))
     )
 
 
-def mark_google_configured(folder):
-    # A deleted client must never re-enable first use on an upgraded installation.
-    marker = folder / ".configured"
-    if not marker.exists():
-        write(marker, "true")
-
-
-def prepare_google(home):
-    folder = home / "google"
-    if folder.exists():
-        validate(folder)
-        previous = {
-            "primary",
-            "google-client.json",
-            "google-refresh.json",
-            "google-owner.json",
-            "google-occurrences-client.json",
-            "google-occurrences-refresh.json",
-        }
-        if any(item.name in previous for item in folder.iterdir()):
-            mark_google_configured(folder)
-
-
 def configure_google(path):
-    check("app" not in running_services(), "Run ./daybyday down before importing a Web client.")
     check(
         path.is_file()
         and not path.is_symlink()
@@ -790,22 +812,37 @@ def configure_google(path):
                 and callback in client["redirect_uris"],
                 f"Register {callback} and download the client again.",
             )
-    folder = HOME / "google"
-    validate(folder)
-    # Browser setup publishes a directory in one rename. Legacy clients stay in place.
-    primary = folder / "primary"
-    if primary.exists() or primary.is_symlink():
-        validate(primary)
-    else:
-        primary = folder
-    replace_private(
-        primary / "google-client.json",
-        json.dumps({"web": {"client_id": identifier, "client_secret": secret}}),
-    )
-    mark_google_configured(folder)
+    values = read_operator_settings(HOME)
+    values.update(DAY_GOOGLE_CLIENT_ID=identifier, DAY_GOOGLE_CLIENT_SECRET=secret)
+    write_operator_settings(HOME, values)
     print(
-        "Google Web client saved. Run ./daybyday up, sign in locally and check Settings → Google."
+        "Google Web client saved in DAY_HOME/day.env. Run ./daybyday up, then sign in locally and "
+        "check Settings → Google."
     )
+
+
+def configure_openai(model, reasoning):
+    check(
+        re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", model)
+        and reasoning in (None, "none", "minimal", "low", "medium", "high", "xhigh", "max"),
+        "Use a model name and one reasoning level: none, minimal, low, medium, high, xhigh or max.",
+    )
+    check(
+        sys.stdin.isatty() and sys.stdout.isatty(),
+        "Use an interactive terminal to enter the OpenAI key.",
+    )
+    key = read_hidden("Paste the OpenAI Platform API key for all of DayByDay")
+    check(
+        re.fullmatch(r"[A-Za-z0-9_-]{20,512}", key),
+        "That is not an OpenAI Platform API key. Paste only the key.",
+    )
+    values = read_operator_settings(HOME)
+    values.update(DAY_OPENAI_API_KEY=key, DAY_OPENAI_MODEL=model)
+    values.pop("DAY_OPENAI_REASONING", None)
+    if reasoning:
+        values["DAY_OPENAI_REASONING"] = reasoning
+    write_operator_settings(HOME, values)
+    print("OpenAI settings saved in DAY_HOME/day.env. Run ./daybyday up to apply them.")
 
 
 def wait_for_tls(home):
@@ -826,7 +863,8 @@ def wait_for_tls(home):
                     print("Local HTTPS ready at https://localhost:7443/")
                     if not session["configured"]:
                         print(
-                            "Choose the Google Web client JSON and sign in as the installation owner."
+                            "Google is not configured. Run ./daybyday google configure --client FILE, "
+                            "then ./daybyday up."
                         )
                     return
         except ssl.SSLCertVerificationError:
@@ -852,14 +890,11 @@ def migrate():
 
 
 def check_mounts(home):
-    # A replaced directory may still point to its previous inode on Docker Desktop.
-    # Resolve the new sources through the local Docker CLI before Compose uses them.
-    mounts = []
-    for name in ("app", "google", "mcp", "openai", "storage"):
-        source = home / name
-        validate(source)
-        field = ("source=" + str(source)).replace('"', '""')
-        mounts.extend(["--mount", f'type=bind,"{field}",target=/run/{name},readonly'])
+    # A replaced directory may still point to its previous inode on Docker Desktop. Resolve the object store's data
+    # folder through the local Docker CLI before Compose uses it. It is the only folder any service mounts.
+    source = home / "storage"
+    validate(source)
+    field = ("source=" + str(source)).replace('"', '""')
     call(
         "docker",
         "run",
@@ -871,14 +906,13 @@ def check_mounts(home):
         f"{os.getuid()}:{os.getgid()}",
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
-        *mounts,
+        "--mount",
+        f'type=bind,"{field}",target=/run/storage,readonly',
         "--entrypoint",
         "/bin/sh",
         "daybyday-host:google",
         "-ec",
-        "test -s /run/app/owner-email && test -s /run/app/tls.key && "
-        "test -s /run/app/storage-access-key && test -s /run/app/storage-secret-key && "
-        "test -x /run/google && test -x /run/mcp && test -x /run/openai && test -x /run/storage",
+        "test -x /run/storage",
     )
 
 
@@ -886,11 +920,9 @@ def up():
     hostname = configured_tunnel(HOME)
     web = configured_web(HOME) if hostname else None
     prepare_storage(HOME)
-    prepare_openai(HOME)
+    prepare_secrets(HOME)
     migrate()
     check_mounts(HOME)
-    prepare_google(HOME)
-    import_files(HOME)
     os.environ["DAY_MCP_HOSTNAME"] = hostname
     os.environ["DAY_WEB_HOSTNAME"] = web or ""
     os.environ["DAY_MCP_PORT"] = tunnel_port(HOME)
@@ -1169,8 +1201,20 @@ def command_parser():
         dest="action", required=True
     )
     command(
-        "configure", "Import the downloaded Web application client.", group=google
+        "configure",
+        "Save the downloaded Web application client as environment settings.",
+        group=google,
     ).add_argument("--client", type=Path, required=True)
+    openai = command("openai", "Manage the one OpenAI Platform key.").add_subparsers(
+        dest="action", required=True
+    )
+    configure = command(
+        "configure", "Save the model and the key (entered at a hidden prompt).", group=openai
+    )
+    configure.add_argument("--model", required=True)
+    configure.add_argument(
+        "--reasoning", choices=["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+    )
     return parser
 
 
@@ -1204,6 +1248,8 @@ def main():
     local_docker()
     if cmd == "google":
         return configure_google(args.client)
+    if cmd == "openai":
+        return configure_openai(args.model, args.reasoning)
     if cmd == "tunnel":
         return tunnel(args)
     if cmd == "status":

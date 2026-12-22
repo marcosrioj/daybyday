@@ -30,10 +30,7 @@ public sealed class OpenApiTests
         );
         builder.Logging.ClearProviders();
         builder
-            .Services.AddSingleton(
-                new Machine(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")))
-            )
-            .AddSingleton(new McpIngress(null))
+            .Services.AddSingleton(new McpIngress(null))
             .AddSingleton<IObjectStore>(new MemoryObjectStore())
             .AddFeatures()
             .AddWebServices();
@@ -63,7 +60,11 @@ public sealed class OpenApiTests
         Assert.Contains("/api/planning/google-tasks/{id}/complete-day", document.Paths.Keys);
         Assert.Contains("/api/planning/calendar", document.Paths.Keys);
         Assert.DoesNotContain("/api/session/unlock", document.Paths.Keys);
-        Assert.Contains("/api/session/setup", document.Paths.Keys);
+        // The host's Google client comes from its environment, so there is no setup route. The owner signs in like anyone.
+        Assert.DoesNotContain("/api/session/setup", document.Paths.Keys);
+        Assert.Contains("/api/session/login", document.Paths.Keys);
+        Assert.DoesNotContain("/api/openai/chatgpt", document.Paths.Keys);
+        Assert.Contains("/api/openai", document.Paths.Keys);
         Assert.DoesNotContain("/api/planning/google/connect", document.Paths.Keys);
         document.Servers = [new OpenApiServer { Url = "https://localhost:7443" }];
         var json = await document.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_2);

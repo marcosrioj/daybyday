@@ -2,10 +2,9 @@ using System.Text.Json.Serialization;
 
 namespace DayByDay.Security.Common.Domain;
 
-// This private token file lives outside the web root and the read-only app configuration.
+// A user's Google grant. It is stored sealed in the database and never leaves the host.
 public sealed class GoogleCalendarGrant
 {
-    public const string FileName = "google-refresh.json";
     public const string Scope = "https://www.googleapis.com/auth/calendar.events.owned";
     public const string TasksScope = "https://www.googleapis.com/auth/tasks";
     public const string MailSendScope = "https://www.googleapis.com/auth/gmail.send";
@@ -21,6 +20,9 @@ public sealed class GoogleCalendarGrant
     // Granted scopes. Grants saved before Gmail support have none recorded and no Gmail access.
     public string[]? Scopes { get; init; }
 
+    // The owner's optional read-only schedule grant, given to the separate schedule client. Only the owner has one.
+    public GoogleScheduleGrant? Schedule { get; init; }
+
     [JsonIgnore]
     public bool AllowsMail =>
         Scopes != null && Scopes.Contains(MailSendScope) && Scopes.Contains(MailReadScope);
@@ -29,3 +31,6 @@ public sealed class GoogleCalendarGrant
     [JsonIgnore]
     public bool AllowsMailModify => AllowsMail && Scopes!.Contains(MailModifyScope);
 }
+
+// The refresh token that the schedule client received. It belongs to the same Google account as the grant that holds it.
+public sealed record GoogleScheduleGrant(string ClientId, string RefreshToken);

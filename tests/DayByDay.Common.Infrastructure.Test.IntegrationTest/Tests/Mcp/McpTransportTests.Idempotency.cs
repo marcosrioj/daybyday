@@ -306,14 +306,9 @@ public sealed partial class McpTransportTests
                 idempotencyKey = Key,
             }
         );
-        var file = Path.Combine(folder.FullName, "idempotency.json");
-        var stored = await File.ReadAllTextAsync(file);
+        var stored = records.Dump();
         Assert.DoesNotContain("Private sample", stored);
         Assert.DoesNotContain("Pay the", stored);
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
-        }
 
         clock.Advance(TimeSpan.FromHours(23));
         await Tool(

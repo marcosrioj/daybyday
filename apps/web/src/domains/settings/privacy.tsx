@@ -39,7 +39,7 @@ export function PrivacyStatement() {
           If you connect Google: a Google token for your account, kept encrypted. If you allow
           Gmail: your sorting settings, recent message IDs and notifications.
         </li>
-        <li>If you add an OpenAI key: the key and your model choice. Backups you create.</li>
+        <li>Backups you create.</li>
       </ul>
       <h3>What leaves this installation</h3>
       <ul>
@@ -49,10 +49,10 @@ export function PrivacyStatement() {
         </li>
         <li>
           If you turn on email sorting, DayByDay reads each new inbox message and sends its sender,
-          recipients, subject and up to 12,000 characters of text to OpenAI, using your own OpenAI
-          key, to decide whether it becomes a task or an event. It does not keep the message. The
-          activity log can keep message IDs, subjects and the text of mail you send or change
-          through an assistant.
+          recipients, subject and up to 12,000 characters of text to OpenAI, using the one OpenAI
+          key of this installation that the owner provides and pays for, to decide whether it
+          becomes a task or an event. It does not keep the message. The activity log can keep
+          message IDs, subjects and the text of mail you send or change through an assistant.
         </li>
         <li>
           Your browser reaches this installation through the connection the owner chose, for example
@@ -64,10 +64,9 @@ export function PrivacyStatement() {
         The People page shows the owner your email, when you joined and when you last signed in. The
         application never shows your questions, tasks, mail or activity to the owner or to other
         members. The owner does run the computer and the database, so they can read files and
-        backups on it. Your Google token is encrypted with a key kept on the same computer, which
-        protects a copied database but not an administrator of that computer. Your OpenAI key is
-        kept the same way, encrypted in the database with that key. Only share what you are
-        comfortable with the owner being able to reach.
+        backups on it. Your Google token is encrypted in the database with a key that the host keeps
+        in its environment, which protects a copied database but not an administrator of that
+        computer. Only share what you are comfortable with the owner being able to reach.
       </p>
       <h3>Keeping, copying and deleting</h3>
       <ul>
@@ -78,8 +77,8 @@ export function PrivacyStatement() {
         </li>
         <li>
           <strong>Remove my account</strong> in this section deletes your questions, planning data,
-          activity, connections, Google token, Gmail files, OpenAI key and backups. The owner can
-          also remove you from People.
+          activity, connections, Google token, Gmail settings and backups. The owner can also remove
+          you from People.
         </li>
         <li>
           Copies the owner made of the whole database, or that you downloaded, stay until they are
@@ -145,8 +144,7 @@ function RemoveAccount() {
           <form className="stack" onSubmit={remove} autoComplete="off">
             <p>
               Your questions, planning data, activity, assistant connections, Google token, Gmail
-              files, OpenAI key and backups are deleted at once. Download a backup first if you want
-              a copy.
+              settings and backups are deleted at once. Download a backup first if you want a copy.
             </p>
             <label>
               Type {email} to confirm

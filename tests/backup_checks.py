@@ -51,45 +51,84 @@ def check_rollback(request, restore, confirmation, local, interaction, history, 
     assert request("mail")["zone"] == "UTC"
 
 
-def check_settings_recovery(request, local, root, archive, restore, confirmation):
-    # A well-formed archive with an unsupported model name fails after writing Mail.
-    # Keep the serializer's exact bytes for all other fields in this synthetic fixture.
+OWNER = "00000000-0000-4000-8000-0000000d4b01"
+
+
+def sql(statement, **values):
+    # The migrator owns the tables, so this reaches rows that the runtime role may only change through the host.
+    return subprocess.run(
+        [
+            "psql",
+            "-XqwAt",
+            "-v",
+            "ON_ERROR_STOP=1",
+            *[f"-v{name}={value}" for name, value in values.items()],
+        ],
+        input=statement,
+        env={**os.environ, "PGUSER": "migrator"},
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def sealed(archive, old, new):
+    # Keep the serializer's exact bytes for every other field, then seal the edited data with its new digest.
     header, data = archive[:-1].split(b'"data":', 1)
-    data = data.replace(b'"chatGptModel":null', b'"chatGptModel":"bad model"', 1)
+    assert data.count(old) == 1
+    data = data.replace(old, new)
     digest = hashlib.sha256(data).hexdigest().upper().encode()
     header = header.replace(json.loads(archive)["sha256"].encode(), digest)
-    invalid = request("backups/upload", 201, header + b'"data":' + data + b"}", **local)
-    request(f"backups/{invalid}/restore", 422, confirmation, **local)
-    assert request("mail")["zone"] == "UTC"
-    assert request("questions")["items"] == []
+    return header + b'"data":' + data + b"}"
 
-    for directory, name in (("google", "gmail.json"), ("openai", "openai.json")):
-        folder = root / directory
-        if os.environ.get(f"DAY_{directory.upper()}_DIR") != str(folder) or folder.is_symlink():
-            raise SystemExit("Expected a disposable settings directory.")
-        path = folder / name
-        previous = folder / (name + ".fixture")
-        if path.exists():
-            path.rename(previous)
-        try:
-            with path.open("xb") as file:
-                file.write(b"{")
-            path.chmod(0o600)
-            request("backups", 503, method="POST", **local)
-            request(restore, 503, confirmation, **local)
-            assert request("questions")["items"] == []
-            safety = request("backups?limit=1")["items"][0]
-            assert safety["source"] == "safety" and not safety["hasSettings"]
-            copy = json.loads(request(f"backups/{safety['id']}/download", download=True))
-            assert copy["version"] == 4 and copy["data"]["settings"] is None
-            # Records can still be restored without replacing the unreadable file.
-            request(f"backups/{safety['id']}/restore", 200, confirmation, **local)
-            assert path.read_bytes() == b"{"
-        finally:
-            path.unlink(missing_ok=True)
-            if previous.exists():
-                previous.rename(path)
-        assert request("mail")["zone"] == "UTC"
+
+def check_settings_recovery(request, local, root, archive, restore, confirmation):
+    # An archive saved while OpenAI was part of the settings still opens, and its OpenAI section is ignored.
+    zone = b'"zone":"America/Toronto"}'
+    section = (
+        b',"openAi":{"provider":"chatgpt","chatGptModel":"sample-model","chatGptEffort":"low",'
+    )
+    section += b'"platformModel":null,"platformEffort":null}'
+    earlier = request("backups/upload", 201, sealed(archive, zone, zone + section), **local)
+    assert request(f"backups/{earlier}/download", download=True).count(b"sample-model") == 1
+    invalid = section.replace(b'"chatgpt"', b'"other"')
+    request("backups/upload", 422, sealed(archive, zone, zone + invalid), **local)
+
+    # The mail settings live in the database. A damaged document must stop the backup and the restore without
+    # losing anything, and a restore of records alone must still work.
+    original = sql(
+        "SELECT content FROM security.user_documents WHERE user_id = :'owner' AND name = 'gmail'",
+        owner=OWNER,
+    )
+    assert original.startswith("{")
+    try:
+        sql(
+            "UPDATE security.user_documents SET content = '{' WHERE user_id = :'owner' AND name = 'gmail'",
+            owner=OWNER,
+        )
+        request("backups", 503, method="POST", **local)
+        request(restore, 503, confirmation, **local)
+        assert request("questions")["items"] == []
+        safety = request("backups?limit=1")["items"][0]
+        assert safety["source"] == "safety" and not safety["hasSettings"]
+        copy = json.loads(request(f"backups/{safety['id']}/download", download=True))
+        assert copy["version"] == 4 and copy["data"]["settings"] is None
+        # Records can still be restored without replacing the damaged document.
+        request(f"backups/{safety['id']}/restore", 200, confirmation, **local)
+        assert (
+            sql(
+                "SELECT content FROM security.user_documents WHERE user_id = :'owner' AND name = 'gmail'",
+                owner=OWNER,
+            )
+            == "{"
+        )
+    finally:
+        sql(
+            "UPDATE security.user_documents SET content = :'content' WHERE user_id = :'owner' AND name = 'gmail'",
+            owner=OWNER,
+            content=original,
+        )
+    assert request("mail")["zone"] == "UTC"
 
 
 def check_backups(request, local, bearer, interaction, root):
@@ -138,7 +177,7 @@ def check_backups(request, local, bearer, interaction, root):
     fields = request(change_path)["items"][0]["changes"]
     assert fields and change["hasChanges"]
 
-    # Archives carry records, planning data and the mail and OpenAI settings, never credentials.
+    # Archives carry records, planning data and the mail settings, never credentials. The host chooses OpenAI.
     configure_zone(request, local, "America/Toronto", LONG_NAMES)
 
     request("backups", 401, **bearer)
@@ -158,7 +197,7 @@ def check_backups(request, local, bearer, interaction, root):
     assert len(planning["versions"]) >= 2 and len(payload["data"]["questionVersions"]) >= 2
     settings = payload["data"]["settings"]
     assert settings["mail"] == {**LONG_NAMES, "taskListId": None, "zone": "America/Toronto"}
-    assert settings["openAi"]["provider"] == "chatgpt"
+    assert list(settings) == ["mail"]
     entry = next(row for row in payload["data"]["activity"] if row["id"] == change["id"])
     assert json.loads(entry["changesJson"]) == fields
     assert b"Friday afternoon" in archive

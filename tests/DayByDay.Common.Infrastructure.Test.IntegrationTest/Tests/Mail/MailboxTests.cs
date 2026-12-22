@@ -10,6 +10,7 @@ using DayByDay.Mail.Business.Message.Sync;
 using DayByDay.Models.Mail.Dtos.Mail;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
+using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
@@ -22,7 +23,7 @@ public sealed class MailboxTests : IDisposable
 {
     private const string Original = "Could we review the quarterly plan?\nThe file is attached.";
     private const string Csv = "name,total\nSample,2\n";
-    private readonly string folder = Directory.CreateTempSubdirectory().FullName;
+    private readonly MemoryDocuments documents = new();
     private readonly GmailFake gmail = new();
     private readonly ChangeLogFake log = new();
     private readonly MailCredentials credentials = new() { Modify = true };
@@ -36,7 +37,8 @@ public sealed class MailboxTests : IDisposable
         var planner = new PlannerFake();
         services = new ServiceCollection()
             .AddMessageBusiness()
-            .AddSingleton(new MailStore(folder))
+            .AddSingleton<IUserDocuments>(documents)
+            .AddSingleton(new MailStore(documents, OwnerUser.OwnerId))
             .AddSingleton(new MailEndpoint(null))
             .AddSingleton(TimeProvider.System)
             .AddSingleton<IHttpClientFactory>(gmail)
@@ -73,7 +75,6 @@ public sealed class MailboxTests : IDisposable
     public void Dispose()
     {
         services.Dispose();
-        Directory.Delete(folder, true);
     }
 
     [Fact]

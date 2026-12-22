@@ -64,7 +64,7 @@ internal static class ArchiveJson
                 "taskListId",
                 "zone",
             ],
-            var t when t == typeof(BackupOpenAiSettings) =>
+            var t when t == typeof(BackupLegacyOpenAiSettings) =>
             [
                 "provider",
                 "chatGptModel",
@@ -274,8 +274,11 @@ internal static class ArchiveJson
             if (order >= 0)
             {
                 property.Order = order;
-                // Older archives can omit changesJson.
-                if (type.Type == typeof(ActivityEntry) && property.Name == "changesJson")
+                // Older archives can omit changesJson. A new archive leaves the retired OpenAI settings out.
+                if (
+                    type.Type == typeof(ActivityEntry) && property.Name == "changesJson"
+                    || type.Type == typeof(BackupSettings) && property.Name == "openAi"
+                )
                 {
                     property.ShouldSerialize = (_, value) => value != null;
                 }

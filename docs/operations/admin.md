@@ -4,7 +4,7 @@
 
 ## Overview
 
-A summary of the installation: members and disabled members, assistant connections, whether sign-up, OAuth, the static MCP key and Google sync are on, how many variables are saved, whether the file store answers, and the **host settings**: the browser address, the assistant address, the private assistant port and whether the ChatGPT sign-in callback is open. Host settings are read-only here because changing one needs a restart or a new tunnel (see [what stays a host setting](#what-stays-a-host-setting)). Each summary line opens the page that changes it.
+A summary of the installation: members and disabled members, assistant connections, whether sign-up, OAuth, the static MCP key and Google sync are on, how many variables are saved, whether the file store answers, and the **host settings**: the browser address, the assistant address, and the private assistant port. Host settings are read-only here because changing one needs a restart or a new tunnel (see [what stays a host setting](#what-stays-a-host-setting)). Each summary line opens the page that changes it.
 
 ## Variables
 
@@ -54,29 +54,33 @@ REST: `GET /api/admin/storage`, `POST /api/admin/storage/{area}/move` and `POST 
 
 These are not variables. They decide who can reach the installation or where secrets sit, so they come from the host (Compose and `./daybyday`) and a restart:
 
-| Setting                                                         | Why it is not in Admin                                           | Where                                                       |
-| --------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------- |
-| `DAY_WEB_HOSTNAME`, `DAY_MCP_HOSTNAME`                          | They define the public origins, the tunnel and the OAuth issuer. | [Cloudflare Tunnel](../integrations/cloudflare-tunnel.md)   |
-| `DAY_MCP_PORT`, `DAY_CHATGPT_CALLBACK_ADDRESS`                  | Loopback ports and callback bindings that Docker publishes.      | [ChatGPT](../integrations/chatgpt.md)                       |
-| `DAY_CONFIG`, `DAY_GOOGLE_DIR`, `DAY_MCP_DIR`, `DAY_OPENAI_DIR` | Container paths of the private folders, fixed by Compose.        | [Operations](README.md)                                     |
-| `DAY_STORAGE_*`                                                 | The endpoint and keys decide who can read every file.            | [Object storage](../backend/object-storage.md#configure-it) |
+| Setting                                                          | Why it is not in Admin                                                                 | Where                                                                    |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `DAY_WEB_HOSTNAME`, `DAY_MCP_HOSTNAME`                           | They define the public origins, the tunnel and the OAuth issuer.                       | [Cloudflare Tunnel](../integrations/cloudflare-tunnel.md)                |
+| `DAY_MCP_PORT`                                                   | The loopback port that Docker publishes for the connector.                             | [Cloudflare Tunnel](../integrations/cloudflare-tunnel.md)                |
+| `DAY_OWNER_EMAIL`, `DAY_GOOGLE_*`, `DAY_VAULT_KEY`               | Who may be the owner, the Google client and the key that seals every stored grant.     | [Google](../integrations/google-calendar.md#give-the-client-to-the-host) |
+| `DAY_OPENAI_API_KEY`, `DAY_OPENAI_MODEL`, `DAY_OPENAI_REASONING` | The one OpenAI Platform key and model for the whole installation.                      | [OpenAI](../integrations/openai.md)                                      |
+| `DAY_TLS_CERT`, `DAY_TLS_KEY`, `PG*`                             | The local HTTPS certificate as PEM text and the database connection with its password. | [Operations](README.md#give-the-host-its-settings)                       |
+| `DAY_STORAGE_*`                                                  | The endpoint and keys decide who can read every file.                                  | [Object storage](../backend/object-storage.md#configure-it)              |
+
+The application reads no folder and no file for any of them. In Docker, `./daybyday` reads the values from private files on the host computer (`DAY_HOME/day.env` and `DAY_HOME/app`) when it starts Compose. Secrets are never variables in Admin and are never shown in it.
 
 ## Survey: what is administered where
 
-| Concern                                             | Where it is                                                                                                                              |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Sign-up, member limits, assistant access, sync      | **Admin → Variables** (built)                                                                                                            |
-| Members: list, disable, enable, remove              | **Admin → People** (built)                                                                                                               |
-| Attachments and backups: where they are, move, tidy | **Admin → Storage** (built)                                                                                                              |
-| Installation state and host settings                | **Admin → Overview** (built)                                                                                                             |
-| Google client, schedule consent and Pub/Sub topic   | **Settings → Google** and **Mail**. The owner-only parts could move to Admin. Not moved: members use the same tabs for their own grants. |
-| Static MCP key rotation, OAuth connections          | **Settings → MCP access**. Owner-only controls could move to Admin.                                                                      |
-| Activity, history and the change log                | [Activity](../frontend/README.md#activity)                                                                                               |
-| Private folders (Google, MCP, OpenAI, Gmail state)  | Still files on the host. See [open work](../future/README.md).                                                                           |
+| Concern                                             | Where it is                                                                                                                                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sign-up, member limits, assistant access, sync      | **Admin → Variables** (built)                                                                                                                                                        |
+| Members: list, disable, enable, remove              | **Admin → People** (built)                                                                                                                                                           |
+| Attachments and backups: where they are, move, tidy | **Admin → Storage** (built)                                                                                                                                                          |
+| Installation state and host settings                | **Admin → Overview** (built)                                                                                                                                                         |
+| Google consent and Pub/Sub topic                    | **Settings → Google** and **Mail**. The Google client itself is a host setting. The owner-only parts could move to Admin. Not moved: members use the same tabs for their own grants. |
+| Static MCP key rotation, OAuth connections          | **Settings → MCP access**. Owner-only controls could move to Admin.                                                                                                                  |
+| Activity, history and the change log                | [Activity](../frontend/README.md#activity)                                                                                                                                           |
+| Google, MCP, Gmail state and OpenAI settings        | Rows in PostgreSQL and environment variables. The backend keeps no file. See [Operations](README.md#give-the-host-its-settings).                                                     |
 
 ## Upgrade note for an existing installation
 
-Compose no longer passes the thirteen variables in the table above, so a value an earlier release took from the shell or from `DAY_HOME` through Compose no longer reaches the application. Open **Admin → Variables** and save any value that differs from its default (for example `DAY_SIGNUP=0` or a changed limit). Until then the default applies. The first `./daybyday up` after the upgrade also creates the storage folder and keys and copies backups and attachments into the object store once ([how](../backend/object-storage.md#upgrade-from-files-and-database-bytes)). `DAY_BACKUP_DIR` is gone: backups are in the store.
+Compose no longer passes the thirteen variables in the table above, so a value an earlier release took from the shell or from `DAY_HOME` through Compose no longer reaches the application. Open **Admin → Variables** and save any value that differs from its default (for example `DAY_SIGNUP=0` or a changed limit). Until then the default applies. `DAY_BACKUP_DIR` is gone: backups are in the [object store](../backend/object-storage.md). For an installation that kept private folders, see [upgrading from a release that kept private folders](README.md#maintenance-incidents-and-removal).
 
 ## Verify
 

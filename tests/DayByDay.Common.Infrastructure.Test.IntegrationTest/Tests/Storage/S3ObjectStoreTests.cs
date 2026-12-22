@@ -102,20 +102,4 @@ public sealed class S3ObjectStoreTests
         Assert.Equal(("storage_unavailable", 503), (error.Message, error.Status));
         Assert.False((await closed.Status(default)).Reachable);
     }
-
-    [S3Fact]
-    public async Task PrivateFilesWriteThroughAndNewIsExact()
-    {
-        var files = new ObjectPrivateFiles(Create());
-        var key = "contract/private-" + Guid.NewGuid().ToString("N");
-        Assert.Null(files.Read(key));
-        Assert.True(files.WriteNew(key, [1, 2]));
-        Assert.False(files.WriteNew(key, [3]));
-        Assert.Equal(new byte[] { 1, 2 }, files.Read(key));
-        files.Write(key, [4]);
-        Assert.Equal(new byte[] { 4 }, new ObjectPrivateFiles(Create()).Read(key));
-        Assert.True(files.Delete(key));
-        Assert.False(files.Delete(key));
-        Assert.False(files.Exists(key));
-    }
 }

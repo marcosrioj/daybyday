@@ -1,10 +1,5 @@
 namespace DayByDay.Models.Assistant.Dtos.OpenAi;
 
-// Provider is the connection every OpenAI request uses. Problem names a stable reason when it is not ready.
-public sealed record OpenAiStatusDto(
-    string Provider,
-    bool Ready,
-    string? Problem,
-    ChatGptStatusDto ChatGpt,
-    PlatformStatusDto Platform
-);
+// Ready says whether the host has the OpenAI Platform key and model it needs. Problem names a stable reason when it
+// does not. Model and Effort are the host's choice. The key never leaves the host.
+public sealed record OpenAiStatusDto(bool Ready, string? Problem, string? Model, string? Effort);

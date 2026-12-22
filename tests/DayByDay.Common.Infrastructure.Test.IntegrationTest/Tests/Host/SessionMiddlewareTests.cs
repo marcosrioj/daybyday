@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
 using DayByDay.Mail.Business.Message;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.McpAccess;
@@ -357,13 +358,13 @@ public sealed class SessionMiddlewareTests
 
     private sealed class LocalApiKey : IDisposable
     {
-        private readonly string folder = Directory.CreateTempSubdirectory().FullName;
+        private readonly MemoryDocuments documents = new();
         private readonly string key;
         private readonly ServiceProvider services;
 
         public LocalApiKey(params string[] scopes)
         {
-            var store = new McpKeyStore(folder);
+            var store = new McpKeyStore(documents);
             key = store.Issue(new McpAccessRequestDto(scopes, null), default);
             services = new ServiceCollection().AddSingleton(store).BuildServiceProvider();
         }
@@ -376,12 +377,12 @@ public sealed class SessionMiddlewareTests
             return context;
         }
 
-        public void Revoke() => File.Delete(Path.Combine(folder, "mcp.json"));
+        public void Revoke() =>
+            documents.Delete(DayByDay.Security.Common.Domain.OwnerUser.OwnerId, "mcp-key");
 
         public void Dispose()
         {
             services.Dispose();
-            Directory.Delete(folder, recursive: true);
         }
     }
 

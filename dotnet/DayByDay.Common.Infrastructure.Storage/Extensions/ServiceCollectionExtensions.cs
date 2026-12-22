@@ -22,10 +22,6 @@ public static class ServiceCollectionExtensions
                 ? new S3ObjectStore(settings)
                 : new UnavailableObjectStore()
         );
-        services.TryAddSingleton<IPrivateFiles>(provider => new ObjectPrivateFiles(
-            provider.GetRequiredService<IObjectStore>(),
-            provider.GetRequiredService<TimeProvider>()
-        ));
         return services;
     }
 }

@@ -107,6 +107,7 @@ internal sealed class McpInvocation(string action, string target, string detail)
                 Key == null
                     ? null
                     : (store ?? throw new ApiErrorException("idempotency_unavailable", 503)).Begin(
+                        (Principal ?? throw ApiErrorException.Denied).UserId,
                         Key,
                         Action,
                         Hash!
@@ -128,12 +129,12 @@ internal sealed class McpInvocation(string action, string target, string detail)
                     response = AsStructured(response);
                     if (reserved)
                     {
-                        store!.Abandon(Key!);
+                        store!.Abandon(Principal!.UserId, Key!);
                     }
                 }
                 else if (reserved)
                 {
-                    store!.Complete(Key!, Stored.Write(response));
+                    store!.Complete(Principal!.UserId, Key!, Stored.Write(response));
                 }
             }
             if (response.IsError == true)
@@ -172,7 +173,7 @@ internal sealed class McpInvocation(string action, string target, string detail)
             // A rejected request changed nothing, so its key can be used again. Any other end is uncertain.
             if (reserved && error is ApiErrorException { Status: >= 400 and < 500 and not 429 })
             {
-                store!.Abandon(Key!);
+                store!.Abandon(Principal!.UserId, Key!);
             }
         }
         finally

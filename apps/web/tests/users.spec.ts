@@ -82,7 +82,7 @@ test("People states how many places are left and how fast accounts may be create
   await expect(page.getByText("At most 10 new accounts can be created in an hour.")).toBeVisible();
 });
 
-test("a member sees their own Google, Gmail, OpenAI key, backups and preferences", async ({
+test("a member sees their own Google, Gmail, the OpenAI status, backups and preferences", async ({
   page,
   context,
 }) => {
@@ -116,30 +116,20 @@ test("a member sees their own Google, Gmail, OpenAI key, backups and preferences
   await expect(page.getByRole("heading", { name: "Your Google account" })).toBeVisible();
   await expect(page.getByText("Connected as member@example.invalid")).toBeVisible();
   await expect(page.getByRole("button", { name: "Allow Gmail" })).toBeVisible();
-  // A member's OpenAI tab offers an API key only. Signing in with ChatGPT is the owner's.
+  // A member only sees whether the host's OpenAI key works. There is nothing for them to set up.
   await page.route("**/api/openai", (route) =>
     route.fulfill({
-      json: {
-        provider: "platform",
-        ready: false,
-        problem: "openai_key_required",
-        chatGpt: {
-          connected: false,
-          planEnabled: false,
-          email: null,
-          model: null,
-          effort: null,
-          signIn: "idle",
-          signInError: null,
-          renewByUtc: null,
-        },
-        platform: { connected: false, keyHint: null, model: null, effort: null, savedUtc: null },
-      },
+      json: { ready: true, problem: null, model: "gpt-sample", effort: "low" },
     }),
   );
   await nav.getByRole("button", { name: "OpenAI", exact: true }).click();
-  await expect(page.getByText("Your OpenAI API key is kept private to your account")).toBeVisible();
-  await expect(page.getByRole("group", { name: "Connection" })).toHaveCount(0);
+  const panel = page.getByRole("region", { name: "OpenAI connection" });
+  await expect(
+    panel.getByText("The person who runs DayByDay chooses the OpenAI key"),
+  ).toBeVisible();
+  await expect(panel.getByText("gpt-sample")).toBeVisible();
+  await expect(panel).not.toContainText("DAY_OPENAI_API_KEY");
+  await expect(panel.getByRole("textbox")).toHaveCount(0);
 });
 
 async function asMember(page: Page) {

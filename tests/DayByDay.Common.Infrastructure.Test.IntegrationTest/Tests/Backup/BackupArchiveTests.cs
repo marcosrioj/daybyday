@@ -286,21 +286,45 @@ public sealed class BackupArchiveTests
         Assert.Equal(snapshot.Settings, copy.Settings);
         Assert.Equal(bytes, BackupArchive.Encode(copy));
         var settings = JsonElement.Parse(bytes).GetProperty("data").GetProperty("settings");
-        Assert.Equal(
-            ["mail", "openAi"],
-            settings.EnumerateObject().Select(property => property.Name).ToArray()
-        );
+        // OpenAI is the host's choice, so a new archive carries no section for it.
+        Assert.Equal(["mail"], settings.EnumerateObject().Select(property => property.Name).ToArray());
         Assert.Equal(
             ["topic", "subscription", "serviceAccount", "triageEnabled", "taskListId", "zone"],
             settings.GetProperty("mail").EnumerateObject().Select(property => property.Name).ToArray()
         );
-        Assert.Equal(
-            ["provider", "chatGptModel", "chatGptEffort", "platformModel", "platformEffort"],
-            settings.GetProperty("openAi").EnumerateObject().Select(property => property.Name).ToArray()
-        );
         var json = Encoding.UTF8.GetString(bytes);
         Reject(Encoding.UTF8.GetBytes(json.Replace("\"zone\":", "\"key\":\"sk-fixture\",\"zone\":")));
-        Reject(Encoding.UTF8.GetBytes(json.Replace("sample-model", "other-model")));
+        // Any edit to the settings breaks the digest.
+        Reject(Encoding.UTF8.GetBytes(json.Replace("daybyday-mail", "other-mail")));
+    }
+
+    private static readonly BackupLegacyOpenAiSettings Legacy = new(
+        "chatgpt",
+        "sample-model",
+        "low",
+        null,
+        null
+    );
+
+    [Fact]
+    public void AnArchiveWithTheEarlierOpenAiSectionStillOpensAndTheSectionIsIgnored()
+    {
+        var mail = Sample().Settings!.Mail;
+        var earlier = Sample() with { Settings = new BackupSettings(mail, Legacy) };
+        var decoded = BackupArchive.Decode(WithDigest(earlier));
+        Assert.Equal(Legacy, decoded.Settings!.OpenAi);
+        Assert.Equal(mail, decoded.Settings.Mail);
+        // The configuration writer reads only Mail, so nothing of the section is applied.
+        Assert.Equal(
+            ["mail"],
+            JsonElement
+                .Parse(BackupArchive.Encode(Sample()))
+                .GetProperty("data")
+                .GetProperty("settings")
+                .EnumerateObject()
+                .Select(p => p.Name)
+                .ToArray()
+        );
     }
 
     [Fact]
@@ -309,21 +333,18 @@ public sealed class BackupArchiveTests
         var settings = Sample().Settings!;
         BackupSettings[] invalid =
         [
+            // An earlier archive's OpenAi section is read and ignored, but it must still have the right shape.
             settings with
             {
-                OpenAi = settings.OpenAi with { Provider = "other" },
+                OpenAi = Legacy with { Provider = "other" },
             },
             settings with
             {
-                OpenAi = settings.OpenAi with { ChatGptModel = null },
+                OpenAi = Legacy with { PlatformModel = "" },
             },
             settings with
             {
-                OpenAi = settings.OpenAi with { PlatformModel = "" },
-            },
-            settings with
-            {
-                OpenAi = settings.OpenAi with { PlatformModel = new string('m', 129) },
+                OpenAi = Legacy with { PlatformModel = new string('m', 129) },
             },
             settings with
             {
@@ -353,7 +374,7 @@ public sealed class BackupArchiveTests
         var empty = settings with
         {
             Mail = new BackupMailSettings(null, null, null, false, null, "UTC"),
-            OpenAi = new BackupOpenAiSettings("platform", null, null, null, null),
+            OpenAi = null,
         };
         Assert.Equal(empty, BackupArchive.Decode(WithDigest(Sample() with { Settings = empty })).Settings);
     }
@@ -674,7 +695,7 @@ public sealed class BackupArchiveTests
                 "sample-list",
                 "America/Vancouver"
             ),
-            new BackupOpenAiSettings("chatgpt", "sample-model", "low", null, null)
+            null
         );
         return new BackupSnapshot(NowUtc, [addition, call], [question], [tag], [link], settings);
     }

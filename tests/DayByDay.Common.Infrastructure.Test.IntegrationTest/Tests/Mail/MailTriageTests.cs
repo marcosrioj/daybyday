@@ -3,6 +3,7 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.Google;
 using DayByDay.Mail.Business.Message.Sync;
+using DayByDay.Security.Common.Domain;
 using Microsoft.IdentityModel.Tokens;
 using Xunit;
 
@@ -24,9 +25,9 @@ public sealed class MailTriageTests : IDisposable
     private readonly OpenAiFake openai = new();
     private readonly PlannerFake planner = new();
     private readonly ActivityFake activity = new();
-    private readonly string folder = Directory.CreateTempSubdirectory().FullName;
+    private readonly MemoryDocuments documents = new();
 
-    public void Dispose() => Directory.Delete(folder, true);
+    public void Dispose() { }
 
     private MailTriage Triage() =>
         new(
@@ -35,7 +36,7 @@ public sealed class MailTriageTests : IDisposable
             planner,
             planner,
             activity,
-            new MailStore(folder),
+            new MailStore(documents, OwnerUser.OwnerId),
             clock
         );
 
@@ -524,7 +525,7 @@ public sealed class MailTriageTests : IDisposable
         await Triage().Handle(Access, "m1", Settings, "sample-model", default);
         await Triage().Handle(Access, "m2", Settings, "sample-model", default);
 
-        var receipts = new MailStore(folder).Notifications();
+        var receipts = new MailStore(documents, OwnerUser.OwnerId).Notifications();
         Assert.Equal(["[redacted]", "Reply " + new string('x', 194)], receipts.Select(item => item.Title));
     }
 
@@ -544,7 +545,7 @@ public sealed class MailTriageTests : IDisposable
         );
         Assert.Equal("mail_triage_failed", error.Message);
         Assert.Equal("failed", Assert.Single(activity.Entries).Status);
-        Assert.Empty(new MailStore(folder).Notifications());
+        Assert.Empty(new MailStore(documents, OwnerUser.OwnerId).Notifications());
     }
 
     [Fact]

@@ -9,7 +9,7 @@ public static class ObjectKeys
     public const int MaxLength = 512;
 
     // The top-level areas of the installation's bucket. An export or a migration to another provider copies exactly these.
-    public static readonly string[] Roots = ["attachments/", "backups/", "private/"];
+    public static readonly string[] Roots = ["attachments/", "backups/"];
 
     public static bool Valid(string? key) =>
         key is { Length: > 0 and <= MaxLength }

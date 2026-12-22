@@ -12,9 +12,7 @@
   "paths": {
     "/api/openai": {
       "get": {
-        "tags": [
-          "OpenAi"
-        ],
+        "tags": ["OpenAi"],
         "responses": {
           "200": {
             "description": "OK",
@@ -37,7 +35,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -55,368 +53,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
-          }
-        ]
-      }
-    },
-    "/api/openai/models": {
-      "get": {
-        "tags": [
-          "OpenAi"
-        ],
-        "parameters": [
-          {
-            "name": "provider",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/OpenAiModelDto"
-                  }
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/OpenAiModelDto"
-                  }
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/OpenAiModelDto"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
-          },
-          "403": {
-            "description": "Invalid origin, anti-forgery check or insufficient permissions."
-          },
-          "default": {
-            "description": "Application error with a stable code and correlation ID.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResult"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "Owner": [ ]
-          }
-        ]
-      }
-    },
-    "/api/openai/settings": {
-      "put": {
-        "tags": [
-          "OpenAi"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OpenAiSettingsRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OpenAiSettingsRequestDto"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/OpenAiSettingsRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
-          },
-          "403": {
-            "description": "Invalid origin, anti-forgery check or insufficient permissions."
-          },
-          "default": {
-            "description": "Application error with a stable code and correlation ID.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResult"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "Owner": [ ],
-            "Csrf": [ ]
-          }
-        ]
-      }
-    },
-    "/api/openai/chatgpt/connect": {
-      "post": {
-        "tags": [
-          "OpenAi"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
-          },
-          "403": {
-            "description": "Invalid origin, anti-forgery check or insufficient permissions."
-          },
-          "default": {
-            "description": "Application error with a stable code and correlation ID.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResult"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "Owner": [ ],
-            "Csrf": [ ]
-          }
-        ]
-      }
-    },
-    "/api/openai/chatgpt": {
-      "delete": {
-        "tags": [
-          "OpenAi"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
-          },
-          "403": {
-            "description": "Invalid origin, anti-forgery check or insufficient permissions."
-          },
-          "default": {
-            "description": "Application error with a stable code and correlation ID.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResult"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "Owner": [ ],
-            "Csrf": [ ]
-          }
-        ]
-      }
-    },
-    "/api/openai/platform/key": {
-      "put": {
-        "tags": [
-          "OpenAi"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OpenAiKeyRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OpenAiKeyRequestDto"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/OpenAiKeyRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
-          },
-          "403": {
-            "description": "Invalid origin, anti-forgery check or insufficient permissions."
-          },
-          "default": {
-            "description": "Application error with a stable code and correlation ID.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResult"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "Owner": [ ],
-            "Csrf": [ ]
-          }
-        ]
-      },
-      "delete": {
-        "tags": [
-          "OpenAi"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "boolean"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
-          },
-          "403": {
-            "description": "Invalid origin, anti-forgery check or insufficient permissions."
-          },
-          "default": {
-            "description": "Application error with a stable code and correlation ID.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResult"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/questions": {
       "get": {
-        "tags": [
-          "Question"
-        ],
+        "tags": ["Question"],
         "parameters": [
           {
             "name": "search",
@@ -445,10 +89,7 @@
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "type": ["integer", "string"],
               "format": "int32",
               "default": 0
             }
@@ -458,10 +99,7 @@
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "type": ["integer", "string"],
               "format": "int32",
               "default": 25
             }
@@ -520,7 +158,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -538,17 +176,15 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           },
           {
-            "LocalScript": [ ]
+            "LocalScript": []
           }
         ]
       },
       "post": {
-        "tags": [
-          "Question"
-        ],
+        "tags": ["Question"],
         "requestBody": {
           "content": {
             "application/json": {
@@ -614,7 +250,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -632,20 +268,18 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           },
           {
-            "LocalScript": [ ]
+            "LocalScript": []
           }
         ]
       }
     },
     "/api/questions/tags": {
       "get": {
-        "tags": [
-          "Question"
-        ],
+        "tags": ["Question"],
         "parameters": [
           {
             "name": "search",
@@ -659,10 +293,7 @@
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "type": ["integer", "string"],
               "format": "int32",
               "default": 0
             }
@@ -672,10 +303,7 @@
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "type": ["integer", "string"],
               "format": "int32",
               "default": 50
             }
@@ -710,7 +338,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -728,19 +356,17 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           },
           {
-            "LocalScript": [ ]
+            "LocalScript": []
           }
         ]
       }
     },
     "/api/questions/tags/{id}": {
       "get": {
-        "tags": [
-          "Question"
-        ],
+        "tags": ["Question"],
         "parameters": [
           {
             "name": "id",
@@ -774,7 +400,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -792,17 +418,15 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           },
           {
-            "LocalScript": [ ]
+            "LocalScript": []
           }
         ]
       },
       "put": {
-        "tags": [
-          "Question"
-        ],
+        "tags": ["Question"],
         "parameters": [
           {
             "name": "id",
@@ -886,7 +510,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -904,18 +528,16 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           },
           {
-            "LocalScript": [ ]
+            "LocalScript": []
           }
         ]
       },
       "delete": {
-        "tags": [
-          "Question"
-        ],
+        "tags": ["Question"],
         "parameters": [
           {
             "name": "id",
@@ -987,7 +609,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -1005,20 +627,18 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           },
           {
-            "LocalScript": [ ]
+            "LocalScript": []
           }
         ]
       }
     },
     "/api/questions/{id}": {
       "get": {
-        "tags": [
-          "Question"
-        ],
+        "tags": ["Question"],
         "parameters": [
           {
             "name": "id",
@@ -1052,7 +672,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -1070,17 +690,15 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           },
           {
-            "LocalScript": [ ]
+            "LocalScript": []
           }
         ]
       },
       "put": {
-        "tags": [
-          "Question"
-        ],
+        "tags": ["Question"],
         "parameters": [
           {
             "name": "id",
@@ -1164,7 +782,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -1182,18 +800,16 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           },
           {
-            "LocalScript": [ ]
+            "LocalScript": []
           }
         ]
       },
       "delete": {
-        "tags": [
-          "Question"
-        ],
+        "tags": ["Question"],
         "parameters": [
           {
             "name": "id",
@@ -1210,10 +826,7 @@
             "required": true,
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "type": ["integer", "string"],
               "format": "int32"
             }
           }
@@ -1270,7 +883,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -1288,20 +901,18 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           },
           {
-            "LocalScript": [ ]
+            "LocalScript": []
           }
         ]
       }
     },
     "/api/mail": {
       "get": {
-        "tags": [
-          "Mail"
-        ],
+        "tags": ["Mail"],
         "responses": {
           "200": {
             "description": "OK",
@@ -1324,7 +935,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -1342,16 +953,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/mail/notifications": {
       "get": {
-        "tags": [
-          "Mail"
-        ],
+        "tags": ["Mail"],
         "responses": {
           "200": {
             "description": "OK",
@@ -1393,7 +1002,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -1411,16 +1020,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/mail/notifications/read": {
       "put": {
-        "tags": [
-          "Mail"
-        ],
+        "tags": ["Mail"],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1483,7 +1090,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -1501,17 +1108,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/mail/messages": {
       "post": {
-        "tags": [
-          "Mail"
-        ],
+        "tags": ["Mail"],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1544,7 +1149,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -1562,20 +1167,18 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           },
           {
-            "LocalScript": [ ]
+            "LocalScript": []
           }
         ]
       }
     },
     "/api/mail/settings": {
       "put": {
-        "tags": [
-          "Mail"
-        ],
+        "tags": ["Mail"],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1618,7 +1221,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -1636,17 +1239,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/mail/watch": {
       "post": {
-        "tags": [
-          "Mail"
-        ],
+        "tags": ["Mail"],
         "responses": {
           "200": {
             "description": "OK",
@@ -1669,7 +1270,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -1687,15 +1288,13 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       },
       "delete": {
-        "tags": [
-          "Mail"
-        ],
+        "tags": ["Mail"],
         "responses": {
           "200": {
             "description": "OK",
@@ -1718,7 +1317,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -1736,17 +1335,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/mail/push": {
       "post": {
-        "tags": [
-          "Mail"
-        ],
+        "tags": ["Mail"],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1831,26 +1428,21 @@
         },
         "security": [
           {
-            "GooglePush": [ ]
+            "GooglePush": []
           }
         ]
       }
     },
     "/api/backups": {
       "get": {
-        "tags": [
-          "Backup"
-        ],
+        "tags": ["Backup"],
         "parameters": [
           {
             "name": "offset",
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "type": ["integer", "string"],
               "format": "int32",
               "default": 0
             }
@@ -1860,10 +1452,7 @@
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "type": ["integer", "string"],
               "format": "int32",
               "default": 20
             }
@@ -1891,7 +1480,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -1909,14 +1498,12 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       },
       "post": {
-        "tags": [
-          "Backup"
-        ],
+        "tags": ["Backup"],
         "responses": {
           "201": {
             "description": "Created",
@@ -1982,7 +1569,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -2000,17 +1587,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/backups/upload": {
       "post": {
-        "tags": [
-          "Backup"
-        ],
+        "tags": ["Backup"],
         "requestBody": {
           "description": "DayByDay Settings backup, up to 32 MiB.",
           "content": {
@@ -2088,7 +1673,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -2106,17 +1691,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/backups/{id}/download": {
       "get": {
-        "tags": [
-          "Backup"
-        ],
+        "tags": ["Backup"],
         "parameters": [
           {
             "name": "id",
@@ -2141,7 +1724,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -2159,16 +1742,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/backups/{id}/restore": {
       "post": {
-        "tags": [
-          "Backup"
-        ],
+        "tags": ["Backup"],
         "parameters": [
           {
             "name": "id",
@@ -2275,7 +1856,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -2293,17 +1874,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/planning/attachments": {
       "get": {
-        "tags": [
-          "Attachments"
-        ],
+        "tags": ["Attachments"],
         "parameters": [
           {
             "name": "kind",
@@ -2353,7 +1932,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -2371,14 +1950,12 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       },
       "post": {
-        "tags": [
-          "Attachments"
-        ],
+        "tags": ["Attachments"],
         "parameters": [
           {
             "name": "kind",
@@ -2439,7 +2016,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -2457,17 +2034,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/planning/attachments/{id}": {
       "get": {
-        "tags": [
-          "Attachments"
-        ],
+        "tags": ["Attachments"],
         "parameters": [
           {
             "name": "id",
@@ -2500,7 +2075,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -2518,14 +2093,12 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       },
       "delete": {
-        "tags": [
-          "Attachments"
-        ],
+        "tags": ["Attachments"],
         "parameters": [
           {
             "name": "id",
@@ -2558,7 +2131,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -2576,17 +2149,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/planning/calendar": {
       "get": {
-        "tags": [
-          "Calendar"
-        ],
+        "tags": ["Calendar"],
         "parameters": [
           {
             "name": "from",
@@ -2637,7 +2208,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -2655,14 +2226,12 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       },
       "post": {
-        "tags": [
-          "Calendar"
-        ],
+        "tags": ["Calendar"],
         "requestBody": {
           "content": {
             "application/json": {
@@ -2695,7 +2264,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -2713,17 +2282,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/planning/calendar/search": {
       "get": {
-        "tags": [
-          "Calendar"
-        ],
+        "tags": ["Calendar"],
         "parameters": [
           {
             "name": "From",
@@ -2764,10 +2331,7 @@
             "required": true,
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "type": ["integer", "string"],
               "format": "int32"
             }
           },
@@ -2777,10 +2341,7 @@
             "required": true,
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "type": ["integer", "string"],
               "format": "int32"
             }
           }
@@ -2807,7 +2368,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -2825,16 +2386,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/planning/calendar/changes": {
       "get": {
-        "tags": [
-          "Calendar"
-        ],
+        "tags": ["Calendar"],
         "parameters": [
           {
             "name": "since",
@@ -2868,7 +2427,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -2886,16 +2445,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/planning/calendar/{id}": {
       "get": {
-        "tags": [
-          "Calendar"
-        ],
+        "tags": ["Calendar"],
         "parameters": [
           {
             "name": "id",
@@ -2928,7 +2485,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -2946,14 +2503,12 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       },
       "put": {
-        "tags": [
-          "Calendar"
-        ],
+        "tags": ["Calendar"],
         "parameters": [
           {
             "name": "id",
@@ -2996,7 +2551,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -3014,15 +2569,13 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       },
       "delete": {
-        "tags": [
-          "Calendar"
-        ],
+        "tags": ["Calendar"],
         "parameters": [
           {
             "name": "id",
@@ -3083,7 +2636,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -3101,15 +2654,13 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       },
       "patch": {
-        "tags": [
-          "EventPatch"
-        ],
+        "tags": ["EventPatch"],
         "parameters": [
           {
             "name": "id",
@@ -3172,7 +2723,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -3190,17 +2741,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/planning/calendar/{id}/completion": {
       "put": {
-        "tags": [
-          "Calendar"
-        ],
+        "tags": ["Calendar"],
         "parameters": [
           {
             "name": "id",
@@ -3263,7 +2812,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -3281,17 +2830,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/planning/google-tasks/{taskId}/items": {
       "get": {
-        "tags": [
-          "Checklist"
-        ],
+        "tags": ["Checklist"],
         "parameters": [
           {
             "name": "taskId",
@@ -3324,7 +2871,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -3342,14 +2889,12 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       },
       "post": {
-        "tags": [
-          "Checklist"
-        ],
+        "tags": ["Checklist"],
         "parameters": [
           {
             "name": "taskId",
@@ -3409,7 +2954,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -3427,15 +2972,13 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       },
       "put": {
-        "tags": [
-          "Checklist"
-        ],
+        "tags": ["Checklist"],
         "parameters": [
           {
             "name": "taskId",
@@ -3514,7 +3057,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -3532,17 +3075,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/planning/google-tasks/{taskId}/items/{itemId}": {
       "patch": {
-        "tags": [
-          "Checklist"
-        ],
+        "tags": ["Checklist"],
         "parameters": [
           {
             "name": "taskId",
@@ -3603,7 +3144,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -3621,15 +3162,13 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       },
       "delete": {
-        "tags": [
-          "Checklist"
-        ],
+        "tags": ["Checklist"],
         "parameters": [
           {
             "name": "taskId",
@@ -3670,7 +3209,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -3688,17 +3227,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/planning/google-tasks": {
       "get": {
-        "tags": [
-          "GoogleTasks"
-        ],
+        "tags": ["GoogleTasks"],
         "responses": {
           "200": {
             "description": "OK",
@@ -3721,7 +3258,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -3739,14 +3276,12 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       },
       "post": {
-        "tags": [
-          "GoogleTasks"
-        ],
+        "tags": ["GoogleTasks"],
         "requestBody": {
           "content": {
             "application/json": {
@@ -3779,7 +3314,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -3797,17 +3332,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/planning/google-tasks/search": {
       "get": {
-        "tags": [
-          "GoogleTasks"
-        ],
+        "tags": ["GoogleTasks"],
         "parameters": [
           {
             "name": "ListId",
@@ -3875,10 +3408,7 @@
             "required": true,
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "type": ["integer", "string"],
               "format": "int32"
             }
           },
@@ -3888,10 +3418,7 @@
             "required": true,
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "type": ["integer", "string"],
               "format": "int32"
             }
           }
@@ -3918,7 +3445,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -3936,16 +3463,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/planning/google-tasks/changes": {
       "get": {
-        "tags": [
-          "GoogleTasks"
-        ],
+        "tags": ["GoogleTasks"],
         "parameters": [
           {
             "name": "since",
@@ -3979,7 +3504,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -3997,16 +3522,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/planning/google-tasks/find/{id}": {
       "get": {
-        "tags": [
-          "GoogleTasks"
-        ],
+        "tags": ["GoogleTasks"],
         "parameters": [
           {
             "name": "id",
@@ -4039,7 +3562,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -4057,16 +3580,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/planning/google-tasks/occurrences": {
       "get": {
-        "tags": [
-          "GoogleTasks"
-        ],
+        "tags": ["GoogleTasks"],
         "parameters": [
           {
             "name": "from",
@@ -4109,7 +3630,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -4127,16 +3648,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/planning/google-tasks/{id}": {
       "get": {
-        "tags": [
-          "GoogleTasks"
-        ],
+        "tags": ["GoogleTasks"],
         "parameters": [
           {
             "name": "id",
@@ -4177,7 +3696,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -4195,14 +3714,12 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       },
       "put": {
-        "tags": [
-          "GoogleTasks"
-        ],
+        "tags": ["GoogleTasks"],
         "parameters": [
           {
             "name": "id",
@@ -4245,7 +3762,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -4263,15 +3780,13 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       },
       "delete": {
-        "tags": [
-          "GoogleTasks"
-        ],
+        "tags": ["GoogleTasks"],
         "parameters": [
           {
             "name": "id",
@@ -4340,7 +3855,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -4358,15 +3873,13 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       },
       "patch": {
-        "tags": [
-          "TaskPatch"
-        ],
+        "tags": ["TaskPatch"],
         "parameters": [
           {
             "name": "id",
@@ -4429,7 +3942,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -4447,17 +3960,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/planning/google-tasks/{id}/completion": {
       "put": {
-        "tags": [
-          "GoogleTasks"
-        ],
+        "tags": ["GoogleTasks"],
         "parameters": [
           {
             "name": "id",
@@ -4520,7 +4031,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -4538,17 +4049,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/planning/google-tasks/{id}/complete-day": {
       "post": {
-        "tags": [
-          "GoogleTasks"
-        ],
+        "tags": ["GoogleTasks"],
         "parameters": [
           {
             "name": "id",
@@ -4631,7 +4140,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -4649,17 +4158,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/planning/history": {
       "get": {
-        "tags": [
-          "History"
-        ],
+        "tags": ["History"],
         "parameters": [
           {
             "name": "kind",
@@ -4681,10 +4188,7 @@
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "type": ["integer", "string"],
               "format": "int32",
               "default": 0
             }
@@ -4694,10 +4198,7 @@
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "type": ["integer", "string"],
               "format": "int32",
               "default": 20
             }
@@ -4725,7 +4226,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -4743,16 +4244,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/planning/history/undo": {
       "post": {
-        "tags": [
-          "History"
-        ],
+        "tags": ["History"],
         "parameters": [
           {
             "name": "kind",
@@ -4808,7 +4307,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -4826,17 +4325,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/planning/sync/status": {
       "get": {
-        "tags": [
-          "Sync"
-        ],
+        "tags": ["Sync"],
         "responses": {
           "200": {
             "description": "OK",
@@ -4859,7 +4356,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -4877,16 +4374,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/planning/sync/import-preview": {
       "get": {
-        "tags": [
-          "Sync"
-        ],
+        "tags": ["Sync"],
         "responses": {
           "200": {
             "description": "OK",
@@ -4919,7 +4414,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -4937,16 +4432,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/planning/sync/import": {
       "post": {
-        "tags": [
-          "Sync"
-        ],
+        "tags": ["Sync"],
         "responses": {
           "200": {
             "description": "OK",
@@ -4969,7 +4462,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -4987,17 +4480,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/planning/sync/run": {
       "post": {
-        "tags": [
-          "Sync"
-        ],
+        "tags": ["Sync"],
         "responses": {
           "200": {
             "description": "OK",
@@ -5020,7 +4511,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -5038,17 +4529,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/planning/sync/conflicts": {
       "get": {
-        "tags": [
-          "Sync"
-        ],
+        "tags": ["Sync"],
         "responses": {
           "200": {
             "description": "OK",
@@ -5071,7 +4560,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -5089,16 +4578,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/planning/sync/conflicts/{kind}/{id}": {
       "post": {
-        "tags": [
-          "Sync"
-        ],
+        "tags": ["Sync"],
         "parameters": [
           {
             "name": "kind",
@@ -5157,7 +4644,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -5175,17 +4662,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/planning/sync/notify": {
       "post": {
-        "tags": [
-          "Sync"
-        ],
+        "tags": ["Sync"],
         "responses": {
           "200": {
             "description": "OK",
@@ -5233,16 +4718,14 @@
         },
         "security": [
           {
-            "CalendarChannel": [ ]
+            "CalendarChannel": []
           }
         ]
       }
     },
     "/api/planning/task-lists": {
       "post": {
-        "tags": [
-          "TaskLists"
-        ],
+        "tags": ["TaskLists"],
         "requestBody": {
           "content": {
             "application/json": {
@@ -5285,7 +4768,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -5303,17 +4786,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/planning/task-lists/{id}": {
       "put": {
-        "tags": [
-          "TaskLists"
-        ],
+        "tags": ["TaskLists"],
         "parameters": [
           {
             "name": "id",
@@ -5376,7 +4857,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -5394,15 +4875,13 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       },
       "delete": {
-        "tags": [
-          "TaskLists"
-        ],
+        "tags": ["TaskLists"],
         "parameters": [
           {
             "name": "id",
@@ -5470,7 +4949,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -5488,17 +4967,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/account/removal": {
       "post": {
-        "tags": [
-          "Account"
-        ],
+        "tags": ["Account"],
         "requestBody": {
           "content": {
             "application/json": {
@@ -5561,7 +5038,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -5579,17 +5056,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/users": {
       "get": {
-        "tags": [
-          "Users"
-        ],
+        "tags": ["Users"],
         "responses": {
           "200": {
             "description": "OK",
@@ -5612,7 +5087,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -5630,16 +5105,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/users/{id}/disabled": {
       "post": {
-        "tags": [
-          "Users"
-        ],
+        "tags": ["Users"],
         "parameters": [
           {
             "name": "id",
@@ -5681,7 +5154,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -5699,17 +5172,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/users/{id}": {
       "delete": {
-        "tags": [
-          "Users"
-        ],
+        "tags": ["Users"],
         "parameters": [
           {
             "name": "id",
@@ -5743,7 +5214,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -5761,17 +5232,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/oauth/authorize": {
       "get": {
-        "tags": [
-          "OAuth"
-        ],
+        "tags": ["OAuth"],
         "responses": {
           "200": {
             "description": "OK"
@@ -5790,14 +5259,12 @@
             }
           }
         },
-        "security": [ ]
+        "security": []
       }
     },
     "/api/oauth/register": {
       "post": {
-        "tags": [
-          "OAuth"
-        ],
+        "tags": ["OAuth"],
         "requestBody": {
           "content": {
             "application/json": {
@@ -5838,14 +5305,12 @@
             }
           }
         },
-        "security": [ ]
+        "security": []
       }
     },
     "/api/oauth/token": {
       "post": {
-        "tags": [
-          "OAuth"
-        ],
+        "tags": ["OAuth"],
         "responses": {
           "200": {
             "description": "OK",
@@ -5871,14 +5336,12 @@
             }
           }
         },
-        "security": [ ]
+        "security": []
       }
     },
     "/api/oauth/revoke": {
       "post": {
-        "tags": [
-          "OAuth"
-        ],
+        "tags": ["OAuth"],
         "responses": {
           "200": {
             "description": "OK",
@@ -5914,14 +5377,12 @@
             }
           }
         },
-        "security": [ ]
+        "security": []
       }
     },
     "/api/oauth/requests/{id}": {
       "get": {
-        "tags": [
-          "OAuth"
-        ],
+        "tags": ["OAuth"],
         "parameters": [
           {
             "name": "id",
@@ -5954,7 +5415,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -5972,14 +5433,12 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       },
       "post": {
-        "tags": [
-          "OAuth"
-        ],
+        "tags": ["OAuth"],
         "parameters": [
           {
             "name": "id",
@@ -6022,7 +5481,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -6040,17 +5499,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/oauth/connections": {
       "get": {
-        "tags": [
-          "OAuth"
-        ],
+        "tags": ["OAuth"],
         "responses": {
           "200": {
             "description": "OK",
@@ -6073,7 +5530,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -6091,16 +5548,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/oauth/connections/{id}": {
       "delete": {
-        "tags": [
-          "OAuth"
-        ],
+        "tags": ["OAuth"],
         "parameters": [
           {
             "name": "id",
@@ -6134,7 +5589,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -6152,17 +5607,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/oauth/audit": {
       "get": {
-        "tags": [
-          "OAuth"
-        ],
+        "tags": ["OAuth"],
         "responses": {
           "200": {
             "description": "OK",
@@ -6185,7 +5638,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -6203,16 +5656,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/.well-known/oauth-protected-resource": {
       "get": {
-        "tags": [
-          "OAuthMetadata"
-        ],
+        "tags": ["OAuthMetadata"],
         "responses": {
           "200": {
             "description": "OK"
@@ -6231,14 +5682,12 @@
             }
           }
         },
-        "security": [ ]
+        "security": []
       }
     },
     "/.well-known/oauth-protected-resource/{user}": {
       "get": {
-        "tags": [
-          "OAuthMetadata"
-        ],
+        "tags": ["OAuthMetadata"],
         "parameters": [
           {
             "name": "user",
@@ -6267,14 +5716,12 @@
             }
           }
         },
-        "security": [ ]
+        "security": []
       }
     },
     "/.well-known/oauth-authorization-server": {
       "get": {
-        "tags": [
-          "OAuthMetadata"
-        ],
+        "tags": ["OAuthMetadata"],
         "responses": {
           "200": {
             "description": "OK"
@@ -6293,14 +5740,12 @@
             }
           }
         },
-        "security": [ ]
+        "security": []
       }
     },
     "/api/session": {
       "get": {
-        "tags": [
-          "Session"
-        ],
+        "tags": ["Session"],
         "responses": {
           "200": {
             "description": "OK",
@@ -6336,14 +5781,12 @@
             }
           }
         },
-        "security": [ ]
+        "security": []
       }
     },
     "/api/session/login": {
       "post": {
-        "tags": [
-          "Session"
-        ],
+        "tags": ["Session"],
         "requestBody": {
           "content": {
             "application/json": {
@@ -6391,91 +5834,29 @@
         },
         "security": [
           {
-            "Csrf": [ ]
-          }
-        ]
-      }
-    },
-    "/api/session/setup": {
-      "post": {
-        "tags": [
-          "Session"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GoogleClientRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GoogleClientRequestDto"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/GoogleClientRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
-          },
-          "403": {
-            "description": "Invalid origin, anti-forgery check or insufficient permissions."
-          },
-          "default": {
-            "description": "Application error with a stable code and correlation ID.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResult"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "Csrf": [ ]
+            "Csrf": []
           }
         ]
       }
     },
     "/api/session/google": {
       "post": {
-        "tags": [
-          "Session"
-        ],
+        "tags": ["Session"],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GoogleClientRequestDto"
+                "$ref": "#/components/schemas/GoogleConnectRequestDto"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/GoogleClientRequestDto"
+                "$ref": "#/components/schemas/GoogleConnectRequestDto"
               }
             },
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/GoogleClientRequestDto"
+                "$ref": "#/components/schemas/GoogleConnectRequestDto"
               }
             }
           },
@@ -6493,7 +5874,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -6511,15 +5892,13 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       },
       "delete": {
-        "tags": [
-          "Session"
-        ],
+        "tags": ["Session"],
         "responses": {
           "200": {
             "description": "OK",
@@ -6542,7 +5921,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -6560,17 +5939,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/session/google/callback": {
       "get": {
-        "tags": [
-          "Session"
-        ],
+        "tags": ["Session"],
         "responses": {
           "302": {
             "description": "Found"
@@ -6589,14 +5966,12 @@
             }
           }
         },
-        "security": [ ]
+        "security": []
       }
     },
     "/api/session/logout": {
       "post": {
-        "tags": [
-          "Session"
-        ],
+        "tags": ["Session"],
         "responses": {
           "200": {
             "description": "OK",
@@ -6619,7 +5994,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -6637,17 +6012,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/admin/overview": {
       "get": {
-        "tags": [
-          "Admin"
-        ],
+        "tags": ["Admin"],
         "responses": {
           "200": {
             "description": "OK",
@@ -6670,7 +6043,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -6688,16 +6061,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/admin/variables": {
       "get": {
-        "tags": [
-          "Admin"
-        ],
+        "tags": ["Admin"],
         "responses": {
           "200": {
             "description": "OK",
@@ -6720,7 +6091,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -6738,16 +6109,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/admin/variables/{name}": {
       "put": {
-        "tags": [
-          "Admin"
-        ],
+        "tags": ["Admin"],
         "parameters": [
           {
             "name": "name",
@@ -6800,7 +6169,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -6818,15 +6187,13 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       },
       "delete": {
-        "tags": [
-          "Admin"
-        ],
+        "tags": ["Admin"],
         "parameters": [
           {
             "name": "name",
@@ -6859,7 +6226,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -6877,17 +6244,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/admin/storage": {
       "get": {
-        "tags": [
-          "Admin"
-        ],
+        "tags": ["Admin"],
         "responses": {
           "200": {
             "description": "OK",
@@ -6910,7 +6275,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -6928,16 +6293,14 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       }
     },
     "/api/admin/storage/{area}/move": {
       "post": {
-        "tags": [
-          "Admin"
-        ],
+        "tags": ["Admin"],
         "parameters": [
           {
             "name": "area",
@@ -6970,7 +6333,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -6988,17 +6351,15 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/admin/storage/{area}/sweep": {
       "post": {
-        "tags": [
-          "Admin"
-        ],
+        "tags": ["Admin"],
         "parameters": [
           {
             "name": "area",
@@ -7031,7 +6392,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -7049,27 +6410,22 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
     },
     "/api/activity": {
       "get": {
-        "tags": [
-          "Activity"
-        ],
+        "tags": ["Activity"],
         "parameters": [
           {
             "name": "offset",
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "type": ["integer", "string"],
               "format": "int32",
               "default": 0
             }
@@ -7079,10 +6435,7 @@
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "type": ["integer", "string"],
               "format": "int32",
               "default": 50
             }
@@ -7161,7 +6514,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -7179,17 +6532,15 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           },
           {
-            "LocalScript": [ ]
+            "LocalScript": []
           }
         ]
       },
       "post": {
-        "tags": [
-          "Activity"
-        ],
+        "tags": ["Activity"],
         "requestBody": {
           "content": {
             "application/json": {
@@ -7235,7 +6586,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -7253,20 +6604,18 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           },
           {
-            "LocalScript": [ ]
+            "LocalScript": []
           }
         ]
       }
     },
     "/api/mcp-access": {
       "get": {
-        "tags": [
-          "McpAccess"
-        ],
+        "tags": ["McpAccess"],
         "responses": {
           "200": {
             "description": "OK",
@@ -7289,7 +6638,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -7307,14 +6656,12 @@
         },
         "security": [
           {
-            "Owner": [ ]
+            "Owner": []
           }
         ]
       },
       "post": {
-        "tags": [
-          "McpAccess"
-        ],
+        "tags": ["McpAccess"],
         "requestBody": {
           "content": {
             "application/json": {
@@ -7347,7 +6694,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -7365,15 +6712,13 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       },
       "delete": {
-        "tags": [
-          "McpAccess"
-        ],
+        "tags": ["McpAccess"],
         "parameters": [
           {
             "name": "expectedKeyId",
@@ -7406,7 +6751,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials, expired session or closed setup."
+            "description": "Missing or invalid credentials or an expired session."
           },
           "403": {
             "description": "Invalid origin, anti-forgery check or insufficient permissions."
@@ -7424,8 +6769,8 @@
         },
         "security": [
           {
-            "Owner": [ ],
-            "Csrf": [ ]
+            "Owner": [],
+            "Csrf": []
           }
         ]
       }
@@ -7434,9 +6779,7 @@
   "components": {
     "schemas": {
       "AccountRemovalRequestDto": {
-        "required": [
-          "confirmation"
-        ],
+        "required": ["confirmation"],
         "type": "object",
         "properties": {
           "confirmation": {
@@ -7445,10 +6788,7 @@
         }
       },
       "ActivityAppendRequestDto": {
-        "required": [
-          "interactionId",
-          "detail"
-        ],
+        "required": ["interactionId", "detail"],
         "type": "object",
         "properties": {
           "interactionId": {
@@ -7461,27 +6801,17 @@
         }
       },
       "ActivityChangeDto": {
-        "required": [
-          "field",
-          "before",
-          "after"
-        ],
+        "required": ["field", "before", "after"],
         "type": "object",
         "properties": {
           "field": {
             "type": "string"
           },
           "before": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "after": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           }
         }
       },
@@ -7505,10 +6835,7 @@
             "format": "uuid"
           },
           "interactionId": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "uuid"
           },
           "source": {
@@ -7534,10 +6861,7 @@
             "format": "date-time"
           },
           "finishedUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "hasChanges": {
@@ -7545,10 +6869,7 @@
             "default": false
           },
           "changes": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": ["null", "array"],
             "items": {
               "$ref": "#/components/schemas/ActivityChangeDto"
             }
@@ -7556,11 +6877,7 @@
         }
       },
       "ActivityPageDto": {
-        "required": [
-          "items",
-          "hasMore",
-          "total"
-        ],
+        "required": ["items", "hasMore", "total"],
         "type": "object",
         "properties": {
           "items": {
@@ -7574,10 +6891,7 @@
           },
           "total": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           }
         }
@@ -7599,26 +6913,17 @@
         "properties": {
           "members": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "disabledMembers": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "assistantConnections": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "signupOpen": {
@@ -7635,10 +6940,7 @@
           },
           "savedVariables": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "deployment": {
@@ -7650,9 +6952,7 @@
         }
       },
       "ApiErrorData": {
-        "required": [
-          "correlation"
-        ],
+        "required": ["correlation"],
         "type": "object",
         "properties": {
           "correlation": {
@@ -7662,11 +6962,7 @@
         }
       },
       "ApiErrorResult": {
-        "required": [
-          "errorCode",
-          "messageError",
-          "data"
-        ],
+        "required": ["errorCode", "messageError", "data"],
         "type": "object",
         "properties": {
           "errorCode": {
@@ -7681,10 +6977,7 @@
         }
       },
       "AttachmentContentDto": {
-        "required": [
-          "attachment",
-          "contentBase64"
-        ],
+        "required": ["attachment", "contentBase64"],
         "type": "object",
         "properties": {
           "attachment": {
@@ -7696,31 +6989,20 @@
         }
       },
       "AttachmentCreateRequestDto": {
-        "required": [
-          "fileName"
-        ],
+        "required": ["fileName"],
         "type": "object",
         "properties": {
           "fileName": {
             "type": "string"
           },
           "contentType": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "text": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "contentBase64": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           }
         }
       },
@@ -7754,10 +7036,7 @@
           },
           "sizeBytes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int64"
           },
           "sha256": {
@@ -7796,10 +7075,7 @@
           },
           "sizeBytes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int64"
           },
           "source": {
@@ -7807,26 +7083,17 @@
           },
           "questions": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "tags": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "activity": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "hasSettings": {
@@ -7836,11 +7103,7 @@
         }
       },
       "BackupPageDto": {
-        "required": [
-          "items",
-          "hasMore",
-          "total"
-        ],
+        "required": ["items", "hasMore", "total"],
         "type": "object",
         "properties": {
           "items": {
@@ -7854,18 +7117,12 @@
           },
           "total": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "limit": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32",
             "default": 100
           },
@@ -7876,9 +7133,7 @@
         }
       },
       "BackupRestoreRequestDto": {
-        "required": [
-          "confirmation"
-        ],
+        "required": ["confirmation"],
         "type": "object",
         "properties": {
           "confirmation": {
@@ -7887,19 +7142,14 @@
         }
       },
       "CalendarAttendeeDto": {
-        "required": [
-          "email"
-        ],
+        "required": ["email"],
         "type": "object",
         "properties": {
           "email": {
             "type": "string"
           },
           "name": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "response": {
             "type": "string",
@@ -7912,13 +7162,7 @@
         }
       },
       "CalendarChangeDto": {
-        "required": [
-          "id",
-          "title",
-          "deleted",
-          "createdUtc",
-          "updatedUtc"
-        ],
+        "required": ["id", "title", "deleted", "createdUtc", "updatedUtc"],
         "type": "object",
         "properties": {
           "id": {
@@ -7931,10 +7175,7 @@
             "type": "boolean"
           },
           "createdUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "updatedUtc": {
@@ -7944,10 +7185,7 @@
         }
       },
       "CalendarChangePageDto": {
-        "required": [
-          "connected",
-          "changes"
-        ],
+        "required": ["connected", "changes"],
         "type": "object",
         "properties": {
           "connected": {
@@ -7962,10 +7200,7 @@
         }
       },
       "CalendarCompletionRequestDto": {
-        "required": [
-          "etag",
-          "completed"
-        ],
+        "required": ["etag", "completed"],
         "type": "object",
         "properties": {
           "etag": {
@@ -7977,12 +7212,7 @@
         }
       },
       "CalendarCreateRequestDto": {
-        "required": [
-          "id",
-          "title",
-          "description",
-          "zone"
-        ],
+        "required": ["id", "title", "description", "zone"],
         "type": "object",
         "properties": {
           "id": {
@@ -7998,31 +7228,19 @@
             "type": "string"
           },
           "dueDate": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "endDate": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "startUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "endUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "recurrence": {
@@ -8030,92 +7248,54 @@
             "default": "none"
           },
           "location": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "visibility": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "transparency": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "colorId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "reminderMode": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "reminders": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": ["null", "array"],
             "items": {
               "$ref": "#/components/schemas/CalendarReminderDto"
             }
           },
           "recurrenceInterval": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
+            "type": ["null", "integer", "string"],
             "format": "int32"
           },
           "recurrenceCount": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
+            "type": ["null", "integer", "string"],
             "format": "int32"
           },
           "recurrenceUntil": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "recurrenceDays": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": ["null", "array"],
             "items": {
               "type": "string"
             }
           },
           "attendees": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": ["null", "array"],
             "items": {
               "$ref": "#/components/schemas/CalendarAttendeeDto"
             }
           },
           "meetingLink": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           }
         }
       },
@@ -8158,31 +7338,19 @@
             "type": "string"
           },
           "dueDate": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "endDate": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "startUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "endUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "recurring": {
@@ -8195,10 +7363,7 @@
             "type": "string"
           },
           "zone": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "visibility": {
             "type": "string"
@@ -8207,10 +7372,7 @@
             "type": "string"
           },
           "colorId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "reminderMode": {
             "type": "string"
@@ -8222,29 +7384,17 @@
             }
           },
           "seriesId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "webLink": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "meetingLink": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "attendeeCount": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "completed": {
@@ -8252,53 +7402,35 @@
             "default": false
           },
           "attendees": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": ["null", "array"],
             "items": {
               "$ref": "#/components/schemas/CalendarAttendeeDto"
             }
           },
           "attachmentCount": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32",
             "default": 0
           },
           "recurrence": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "syncState": {
             "type": "string",
             "default": "local_only"
           },
           "lastSyncedUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "calendarId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           }
         }
       },
       "CalendarPageDto": {
-        "required": [
-          "connected",
-          "events"
-        ],
+        "required": ["connected", "events"],
         "type": "object",
         "properties": {
           "connected": {
@@ -8313,11 +7445,7 @@
         }
       },
       "CalendarQueryPageDto": {
-        "required": [
-          "connected",
-          "events",
-          "hasMore"
-        ],
+        "required": ["connected", "events", "hasMore"],
         "type": "object",
         "properties": {
           "connected": {
@@ -8334,20 +7462,14 @@
           },
           "total": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32",
             "default": 0
           }
         }
       },
       "CalendarReminderDto": {
-        "required": [
-          "method",
-          "minutes"
-        ],
+        "required": ["method", "minutes"],
         "type": "object",
         "properties": {
           "method": {
@@ -8355,22 +7477,13 @@
           },
           "minutes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           }
         }
       },
       "CalendarUpdateRequestDto": {
-        "required": [
-          "etag",
-          "id",
-          "title",
-          "description",
-          "zone"
-        ],
+        "required": ["etag", "id", "title", "description", "zone"],
         "type": "object",
         "properties": {
           "etag": {
@@ -8389,31 +7502,19 @@
             "type": "string"
           },
           "dueDate": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "endDate": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "startUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "endUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "recurrence": {
@@ -8421,124 +7522,39 @@
             "default": "none"
           },
           "location": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "visibility": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "transparency": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "colorId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "reminderMode": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "reminders": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": ["null", "array"],
             "items": {
               "$ref": "#/components/schemas/CalendarReminderDto"
             }
           },
           "attendees": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": ["null", "array"],
             "items": {
               "$ref": "#/components/schemas/CalendarAttendeeDto"
             }
           },
           "meetingLink": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "ChatGptStatusDto": {
-        "required": [
-          "connected",
-          "planEnabled",
-          "email",
-          "model",
-          "effort",
-          "signIn",
-          "signInError",
-          "renewByUtc"
-        ],
-        "type": "object",
-        "properties": {
-          "connected": {
-            "type": "boolean"
-          },
-          "planEnabled": {
-            "type": "boolean"
-          },
-          "email": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "model": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "effort": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "signIn": {
-            "type": "string"
-          },
-          "signInError": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "renewByUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
+            "type": ["null", "string"]
           }
         }
       },
       "ChecklistDto": {
-        "required": [
-          "taskId",
-          "etag",
-          "itemsTotal",
-          "itemsChecked",
-          "items"
-        ],
+        "required": ["taskId", "etag", "itemsTotal", "itemsChecked", "items"],
         "type": "object",
         "properties": {
           "taskId": {
@@ -8549,18 +7565,12 @@
           },
           "itemsTotal": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "itemsChecked": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "items": {
@@ -8572,19 +7582,14 @@
         }
       },
       "ChecklistItemCreateRequestDto": {
-        "required": [
-          "text"
-        ],
+        "required": ["text"],
         "type": "object",
         "properties": {
           "text": {
             "type": "string"
           },
           "key": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "checked": {
             "type": "boolean",
@@ -8592,25 +7597,13 @@
           },
           "position": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
+            "type": ["null", "integer", "string"],
             "format": "int32"
           }
         }
       },
       "ChecklistItemDto": {
-        "required": [
-          "id",
-          "taskId",
-          "key",
-          "text",
-          "checked",
-          "checkedUtc",
-          "position"
-        ],
+        "required": ["id", "taskId", "key", "text", "checked", "checkedUtc", "position"],
         "type": "object",
         "properties": {
           "id": {
@@ -8620,10 +7613,7 @@
             "type": "string"
           },
           "key": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "text": {
             "type": "string"
@@ -8632,18 +7622,12 @@
             "type": "boolean"
           },
           "checkedUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "position": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           }
         }
@@ -8652,33 +7636,20 @@
         "type": "object",
         "properties": {
           "text": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "checked": {
-            "type": [
-              "null",
-              "boolean"
-            ]
+            "type": ["null", "boolean"]
           },
           "position": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
+            "type": ["null", "integer", "string"],
             "format": "int32"
           }
         }
       },
       "ChecklistItemUpsertDto": {
-        "required": [
-          "key",
-          "text"
-        ],
+        "required": ["key", "text"],
         "type": "object",
         "properties": {
           "key": {
@@ -8694,12 +7665,7 @@
         }
       },
       "DeploymentDto": {
-        "required": [
-          "webOrigin",
-          "mcpOrigin",
-          "mcpPort",
-          "openAiCallbackOpen"
-        ],
+        "required": ["webOrigin", "mcpOrigin", "mcpPort"],
         "type": "object",
         "properties": {
           "webOrigin": {
@@ -8710,14 +7676,8 @@
           },
           "mcpPort": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
-          },
-          "openAiCallbackOpen": {
-            "type": "boolean"
           }
         }
       },
@@ -8725,201 +7685,107 @@
         "type": "object",
         "properties": {
           "etag": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "id": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "scope": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "title": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "description": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "descriptionAppend": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "zone": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "dueDate": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "endDate": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "startUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "endUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "location": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "visibility": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "transparency": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "colorId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "reminderMode": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "reminders": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": ["null", "array"],
             "items": {
               "$ref": "#/components/schemas/CalendarReminderDto"
             }
           },
           "attendees": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": ["null", "array"],
             "items": {
               "$ref": "#/components/schemas/CalendarAttendeeDto"
             }
           },
           "meetingLink": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "recurrence": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "recurrenceInterval": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
+            "type": ["null", "integer", "string"],
             "format": "int32"
           },
           "recurrenceCount": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
+            "type": ["null", "integer", "string"],
             "format": "int32"
           },
           "recurrenceUntil": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "recurrenceDays": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": ["null", "array"],
             "items": {
               "type": "string"
             }
           }
         }
       },
-      "GoogleClientRequestDto": {
+      "GoogleConnectRequestDto": {
         "type": "object",
         "properties": {
           "taskOccurrences": {
             "type": "boolean"
-          },
-          "clientId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "clientSecret": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
       "GoogleTaskChangeDto": {
-        "required": [
-          "id",
-          "listId",
-          "title",
-          "completed",
-          "deleted",
-          "updatedUtc",
-          "completedUtc"
-        ],
+        "required": ["id", "listId", "title", "completed", "deleted", "updatedUtc", "completedUtc"],
         "type": "object",
         "properties": {
           "id": {
@@ -8942,26 +7808,17 @@
             "format": "date-time"
           },
           "completedUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "createdUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           }
         }
       },
       "GoogleTaskChangePageDto": {
-        "required": [
-          "connected",
-          "changes"
-        ],
+        "required": ["connected", "changes"],
         "type": "object",
         "properties": {
           "connected": {
@@ -8976,12 +7833,7 @@
         }
       },
       "GoogleTaskCompletionRequestDto": {
-        "required": [
-          "etag",
-          "listId",
-          "dueDate",
-          "completed"
-        ],
+        "required": ["etag", "listId", "dueDate", "completed"],
         "type": "object",
         "properties": {
           "etag": {
@@ -8991,10 +7843,7 @@
             "type": "string"
           },
           "dueDate": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "completed": {
@@ -9003,13 +7852,7 @@
         }
       },
       "GoogleTaskCreateRequestDto": {
-        "required": [
-          "listId",
-          "title",
-          "description",
-          "dueDate",
-          "completed"
-        ],
+        "required": ["listId", "title", "description", "dueDate", "completed"],
         "type": "object",
         "properties": {
           "listId": {
@@ -9022,70 +7865,42 @@
             "type": "string"
           },
           "dueDate": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "completed": {
             "type": "boolean"
           },
           "parentId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "deadline": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "priority": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
+            "type": ["null", "integer", "string"],
             "format": "int32"
           },
           "estimateMinutes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
+            "type": ["null", "integer", "string"],
             "format": "int32"
           },
           "reminders": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": ["null", "array"],
             "items": {
               "$ref": "#/components/schemas/TaskReminderDto"
             }
           },
           "recurrence": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           }
         }
       },
       "GoogleTaskDayRequestDto": {
-        "required": [
-          "etag",
-          "listId",
-          "dueDate",
-          "nextDate"
-        ],
+        "required": ["etag", "listId", "dueDate", "nextDate"],
         "type": "object",
         "properties": {
           "etag": {
@@ -9139,10 +7954,7 @@
             "type": "string"
           },
           "dueDate": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "completed": {
@@ -9152,36 +7964,21 @@
             "type": "boolean"
           },
           "parentId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "deadline": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "webLink": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "updatedUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "completedUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "links": {
@@ -9192,90 +7989,58 @@
           },
           "priority": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32",
             "default": 0
           },
           "estimateMinutes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
+            "type": ["null", "integer", "string"],
             "format": "int32"
           },
           "reminders": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": ["null", "array"],
             "items": {
               "$ref": "#/components/schemas/TaskReminderDto"
             }
           },
           "itemsTotal": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32",
             "default": 0
           },
           "itemsChecked": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32",
             "default": 0
           },
           "attachmentCount": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32",
             "default": 0
           },
           "recurrence": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "syncState": {
             "type": "string",
             "default": "local_only"
           },
           "lastSyncedUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "createdUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           }
         }
       },
       "GoogleTaskLinkDto": {
-        "required": [
-          "type",
-          "description",
-          "url"
-        ],
+        "required": ["type", "description", "url"],
         "type": "object",
         "properties": {
           "type": {
@@ -9290,10 +8055,7 @@
         }
       },
       "GoogleTaskListDto": {
-        "required": [
-          "id",
-          "title"
-        ],
+        "required": ["id", "title"],
         "type": "object",
         "properties": {
           "id": {
@@ -9331,32 +8093,20 @@
             "type": "boolean"
           },
           "recurrence": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "webLink": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "updatedUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "readOnly": {
             "type": "boolean"
           },
           "nextDate": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "countLimited": {
@@ -9366,10 +8116,7 @@
         }
       },
       "GoogleTaskOccurrencePageDto": {
-        "required": [
-          "connected",
-          "occurrences"
-        ],
+        "required": ["connected", "occurrences"],
         "type": "object",
         "properties": {
           "connected": {
@@ -9384,11 +8131,7 @@
         }
       },
       "GoogleTaskPageDto": {
-        "required": [
-          "connected",
-          "lists",
-          "tasks"
-        ],
+        "required": ["connected", "lists", "tasks"],
         "type": "object",
         "properties": {
           "connected": {
@@ -9409,12 +8152,7 @@
         }
       },
       "GoogleTaskQueryPageDto": {
-        "required": [
-          "connected",
-          "lists",
-          "tasks",
-          "hasMore"
-        ],
+        "required": ["connected", "lists", "tasks", "hasMore"],
         "type": "object",
         "properties": {
           "connected": {
@@ -9434,24 +8172,14 @@
           },
           "total": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32",
             "default": 0
           }
         }
       },
       "GoogleTaskUpdateRequestDto": {
-        "required": [
-          "etag",
-          "listId",
-          "title",
-          "description",
-          "dueDate",
-          "completed"
-        ],
+        "required": ["etag", "listId", "title", "description", "dueDate", "completed"],
         "type": "object",
         "properties": {
           "etag": {
@@ -9467,20 +8195,14 @@
             "type": "string"
           },
           "dueDate": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "completed": {
             "type": "boolean"
           },
           "deadline": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "clearDeadline": {
@@ -9489,36 +8211,22 @@
           },
           "priority": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
+            "type": ["null", "integer", "string"],
             "format": "int32"
           },
           "estimateMinutes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
+            "type": ["null", "integer", "string"],
             "format": "int32"
           },
           "reminders": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": ["null", "array"],
             "items": {
               "$ref": "#/components/schemas/TaskReminderDto"
             }
           },
           "recurrence": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           }
         }
       },
@@ -9536,58 +8244,37 @@
         "properties": {
           "taskLists": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "tasks": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "subtasks": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "openTasks": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "events": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "series": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "exceptions": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           }
         }
@@ -9620,34 +8307,22 @@
           },
           "created": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "updated": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "unchanged": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "skipped": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "notes": {
@@ -9658,53 +8333,35 @@
           }
         }
       },
-      "JsonElement": { },
+      "JsonElement": {},
       "LoginRequestDto": {
         "type": "object",
         "properties": {
           "returnTo": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           }
         }
       },
       "MailAttachmentDto": {
-        "required": [
-          "fileName"
-        ],
+        "required": ["fileName"],
         "type": "object",
         "properties": {
           "fileName": {
             "type": "string"
           },
           "contentType": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "text": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "base64": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           }
         }
       },
       "MailFailureDto": {
-        "required": [
-          "messageId",
-          "failedUtc",
-          "code"
-        ],
+        "required": ["messageId", "failedUtc", "code"],
         "type": "object",
         "properties": {
           "messageId": {
@@ -9720,15 +8377,7 @@
         }
       },
       "MailNotificationDto": {
-        "required": [
-          "id",
-          "kind",
-          "title",
-          "recordId",
-          "listId",
-          "createdUtc",
-          "read"
-        ],
+        "required": ["id", "kind", "title", "recordId", "listId", "createdUtc", "read"],
         "type": "object",
         "properties": {
           "id": {
@@ -9745,10 +8394,7 @@
             "type": "string"
           },
           "listId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "createdUtc": {
             "type": "string",
@@ -9760,9 +8406,7 @@
         }
       },
       "MailNotificationsReadRequestDto": {
-        "required": [
-          "ids"
-        ],
+        "required": ["ids"],
         "type": "object",
         "properties": {
           "ids": {
@@ -9775,27 +8419,19 @@
         }
       },
       "MailPushMessageDto": {
-        "required": [
-          "data"
-        ],
+        "required": ["data"],
         "type": "object",
         "properties": {
           "data": {
             "type": "string"
           },
           "messageId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           }
         }
       },
       "MailPushRequestDto": {
-        "required": [
-          "message",
-          "subscription"
-        ],
+        "required": ["message", "subscription"],
         "type": "object",
         "properties": {
           "message": {
@@ -9807,11 +8443,7 @@
         }
       },
       "MailSendRequestDto": {
-        "required": [
-          "to",
-          "subject",
-          "body"
-        ],
+        "required": ["to", "subject", "body"],
         "type": "object",
         "properties": {
           "to": {
@@ -9827,46 +8459,28 @@
             "type": "string"
           },
           "cc": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": ["null", "array"],
             "items": {
               "type": "string"
             }
           },
           "bcc": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": ["null", "array"],
             "items": {
               "type": "string"
             }
           },
           "listId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "taskId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "eventId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "attachments": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": ["null", "array"],
             "items": {
               "$ref": "#/components/schemas/MailAttachmentDto"
             }
@@ -9885,31 +8499,19 @@
         "type": "object",
         "properties": {
           "topic": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "subscription": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "serviceAccount": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "triageEnabled": {
             "type": "boolean"
           },
           "taskListId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "zone": {
             "type": "string"
@@ -9945,112 +8547,70 @@
             "type": "boolean"
           },
           "email": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "pushConfigured": {
             "type": "boolean"
           },
           "pushEndpoint": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "topic": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "subscription": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "serviceAccount": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "watching": {
             "type": "boolean"
           },
           "watchExpiresUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "triageEnabled": {
             "type": "boolean"
           },
           "taskListId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "zone": {
             "type": "string"
           },
           "lastSyncUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "lastChecked": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "lastSkipped": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "lastIgnored": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "lastCreated": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "lastFailed": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "lastError": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "failures": {
             "type": "array",
@@ -10085,16 +8645,10 @@
             }
           },
           "remoteEndpoint": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "keyId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "staticKeyEnabled": {
             "type": "boolean"
@@ -10105,10 +8659,7 @@
         }
       },
       "McpAccessRequestDto": {
-        "required": [
-          "scopes",
-          "expectedKeyId"
-        ],
+        "required": ["scopes", "expectedKeyId"],
         "type": "object",
         "properties": {
           "scopes": {
@@ -10118,20 +8669,12 @@
             }
           },
           "expectedKeyId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           }
         }
       },
       "OAuthAuditDto": {
-        "required": [
-          "timeUtc",
-          "event",
-          "clientName",
-          "detail"
-        ],
+        "required": ["timeUtc", "event", "clientName", "detail"],
         "type": "object",
         "properties": {
           "timeUtc": {
@@ -10150,9 +8693,7 @@
         }
       },
       "OAuthAuditPageDto": {
-        "required": [
-          "items"
-        ],
+        "required": ["items"],
         "type": "object",
         "properties": {
           "items": {
@@ -10164,13 +8705,7 @@
         }
       },
       "OAuthConnectionDto": {
-        "required": [
-          "id",
-          "clientName",
-          "scopes",
-          "createdUtc",
-          "lastUsedUtc"
-        ],
+        "required": ["id", "clientName", "scopes", "createdUtc", "lastUsedUtc"],
         "type": "object",
         "properties": {
           "id": {
@@ -10191,18 +8726,13 @@
             "format": "date-time"
           },
           "lastUsedUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           }
         }
       },
       "OAuthConnectionPageDto": {
-        "required": [
-          "items"
-        ],
+        "required": ["items"],
         "type": "object",
         "properties": {
           "items": {
@@ -10214,10 +8744,7 @@
         }
       },
       "OAuthDecisionDto": {
-        "required": [
-          "approve",
-          "scopes"
-        ],
+        "required": ["approve", "scopes"],
         "type": "object",
         "properties": {
           "approve": {
@@ -10232,14 +8759,7 @@
         }
       },
       "OAuthRequestDto": {
-        "required": [
-          "id",
-          "clientName",
-          "redirectHost",
-          "requested",
-          "available",
-          "expiresUtc"
-        ],
+        "required": ["id", "clientName", "redirectHost", "requested", "available", "expiresUtc"],
         "type": "object",
         "properties": {
           "id": {
@@ -10269,146 +8789,33 @@
           }
         }
       },
-      "OpenAiKeyRequestDto": {
-        "required": [
-          "key"
-        ],
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string"
-          }
-        }
-      },
-      "OpenAiModelDto": {
-        "required": [
-          "id",
-          "title",
-          "efforts"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "efforts": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      },
-      "OpenAiSettingsRequestDto": {
-        "required": [
-          "provider",
-          "model",
-          "effort"
-        ],
-        "type": "object",
-        "properties": {
-          "provider": {
-            "type": "string"
-          },
-          "model": {
-            "type": "string"
-          },
-          "effort": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "OpenAiStatusDto": {
-        "required": [
-          "provider",
-          "ready",
-          "problem",
-          "chatGpt",
-          "platform"
-        ],
+        "required": ["ready", "problem", "model", "effort"],
         "type": "object",
         "properties": {
-          "provider": {
-            "type": "string"
-          },
           "ready": {
             "type": "boolean"
           },
           "problem": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "chatGpt": {
-            "$ref": "#/components/schemas/ChatGptStatusDto"
-          },
-          "platform": {
-            "$ref": "#/components/schemas/PlatformStatusDto"
-          }
-        }
-      },
-      "PlatformStatusDto": {
-        "required": [
-          "connected",
-          "keyHint",
-          "model",
-          "effort",
-          "savedUtc"
-        ],
-        "type": "object",
-        "properties": {
-          "connected": {
-            "type": "boolean"
-          },
-          "keyHint": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "model": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "effort": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "savedUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
+            "type": ["null", "string"]
           }
         }
       },
       "QuestionCreateRequestDto": {
-        "required": [
-          "question",
-          "tags"
-        ],
+        "required": ["question", "tags"],
         "type": "object",
         "properties": {
           "question": {
             "type": "string"
           },
           "answer": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "tags": {
             "type": "array",
@@ -10439,10 +8846,7 @@
             "type": "string"
           },
           "answer": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "tags": {
             "type": "array",
@@ -10452,10 +8856,7 @@
           },
           "version": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "createdUtc": {
@@ -10470,10 +8871,7 @@
             "type": "string"
           },
           "tagIds": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": ["null", "array"],
             "items": {
               "type": "string",
               "format": "uuid"
@@ -10482,11 +8880,7 @@
         }
       },
       "QuestionPageDto": {
-        "required": [
-          "items",
-          "hasMore",
-          "total"
-        ],
+        "required": ["items", "hasMore", "total"],
         "type": "object",
         "properties": {
           "items": {
@@ -10500,21 +8894,13 @@
           },
           "total": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           }
         }
       },
       "QuestionTagDetailDto": {
-        "required": [
-          "id",
-          "tag",
-          "count",
-          "revision"
-        ],
+        "required": ["id", "tag", "count", "revision"],
         "type": "object",
         "properties": {
           "id": {
@@ -10526,10 +8912,7 @@
           },
           "count": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "revision": {
@@ -10538,11 +8921,7 @@
         }
       },
       "QuestionTagDto": {
-        "required": [
-          "id",
-          "tag",
-          "count"
-        ],
+        "required": ["id", "tag", "count"],
         "type": "object",
         "properties": {
           "id": {
@@ -10554,20 +8933,13 @@
           },
           "count": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           }
         }
       },
       "QuestionTagPageDto": {
-        "required": [
-          "items",
-          "hasMore",
-          "total"
-        ],
+        "required": ["items", "hasMore", "total"],
         "type": "object",
         "properties": {
           "items": {
@@ -10581,19 +8953,13 @@
           },
           "total": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           }
         }
       },
       "QuestionTagUpdateRequestDto": {
-        "required": [
-          "tag",
-          "revision"
-        ],
+        "required": ["tag", "revision"],
         "type": "object",
         "properties": {
           "tag": {
@@ -10605,21 +8971,14 @@
         }
       },
       "QuestionUpdateRequestDto": {
-        "required": [
-          "question",
-          "tags",
-          "version"
-        ],
+        "required": ["question", "tags", "version"],
         "type": "object",
         "properties": {
           "question": {
             "type": "string"
           },
           "answer": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "tags": {
             "type": "array",
@@ -10629,10 +8988,7 @@
           },
           "version": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           }
         }
@@ -10663,10 +9019,7 @@
           },
           "version": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "operation": {
@@ -10694,10 +9047,7 @@
         }
       },
       "RecordVersionPageDto": {
-        "required": [
-          "versions",
-          "hasMore"
-        ],
+        "required": ["versions", "hasMore"],
         "type": "object",
         "properties": {
           "versions": {
@@ -10712,14 +9062,7 @@
         }
       },
       "SessionDto": {
-        "required": [
-          "configured",
-          "connected",
-          "csrf",
-          "email",
-          "authenticated",
-          "expiresUtc"
-        ],
+        "required": ["configured", "connected", "csrf", "email", "authenticated", "expiresUtc"],
         "type": "object",
         "properties": {
           "configured": {
@@ -10732,10 +9075,7 @@
             "type": "string"
           },
           "email": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "occurrencesConfigured": {
             "type": "boolean",
@@ -10754,10 +9094,7 @@
             "default": false
           },
           "expiresUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "role": {
@@ -10767,14 +9104,7 @@
         }
       },
       "StorageAreaDto": {
-        "required": [
-          "name",
-          "objects",
-          "bytes",
-          "pending",
-          "pendingBytes",
-          "unreferenced"
-        ],
+        "required": ["name", "objects", "bytes", "pending", "pendingBytes", "unreferenced"],
         "type": "object",
         "properties": {
           "name": {
@@ -10782,42 +9112,27 @@
           },
           "objects": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "bytes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int64"
           },
           "pending": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "pendingBytes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int64"
           },
           "unreferenced": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           }
         }
@@ -10850,10 +9165,7 @@
             "type": "boolean"
           },
           "problem": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "areas": {
             "type": "array",
@@ -10864,15 +9176,7 @@
         }
       },
       "SyncConflictDto": {
-        "required": [
-          "kind",
-          "id",
-          "title",
-          "reason",
-          "detectedUtc",
-          "local",
-          "google"
-        ],
+        "required": ["kind", "id", "title", "reason", "detectedUtc", "local", "google"],
         "type": "object",
         "properties": {
           "kind": {
@@ -10914,9 +9218,7 @@
         }
       },
       "SyncConflictPageDto": {
-        "required": [
-          "conflicts"
-        ],
+        "required": ["conflicts"],
         "type": "object",
         "properties": {
           "conflicts": {
@@ -10943,50 +9245,32 @@
             "type": "boolean"
           },
           "lastSyncedUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "synced": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "pendingPush": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "pendingPull": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "conflict": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "localOnly": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "syncEnabled": {
@@ -10995,66 +9279,43 @@
           },
           "retrying": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32",
             "default": 0
           },
           "truncated": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32",
             "default": 0
           },
           "nextAttemptUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "lastError": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "lastPullUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "overLimitTasks": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32",
             "default": 0
           },
           "overLimitEvents": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32",
             "default": 0
           }
         }
       },
       "TaskListWriteRequestDto": {
-        "required": [
-          "title"
-        ],
+        "required": ["title"],
         "type": "object",
         "properties": {
           "title": {
@@ -11066,106 +9327,60 @@
         "type": "object",
         "properties": {
           "etag": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "listId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "title": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "description": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "descriptionAppend": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "dueDate": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "deadline": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date"
           },
           "clearDeadline": {
-            "type": [
-              "null",
-              "boolean"
-            ]
+            "type": ["null", "boolean"]
           },
           "completed": {
-            "type": [
-              "null",
-              "boolean"
-            ]
+            "type": ["null", "boolean"]
           },
           "priority": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
+            "type": ["null", "integer", "string"],
             "format": "int32"
           },
           "estimateMinutes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
+            "type": ["null", "integer", "string"],
             "format": "int32"
           },
           "reminders": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": ["null", "array"],
             "items": {
               "$ref": "#/components/schemas/TaskReminderDto"
             }
           },
           "parentId": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           },
           "recurrence": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": ["null", "string"]
           }
         }
       },
       "TaskReminderDto": {
-        "required": [
-          "atUtc"
-        ],
+        "required": ["atUtc"],
         "type": "object",
         "properties": {
           "atUtc": {
@@ -11175,14 +9390,7 @@
         }
       },
       "UserDto": {
-        "required": [
-          "id",
-          "email",
-          "role",
-          "createdUtc",
-          "lastSeenUtc",
-          "disabledUtc"
-        ],
+        "required": ["id", "email", "role", "createdUtc", "lastSeenUtc", "disabledUtc"],
         "type": "object",
         "properties": {
           "id": {
@@ -11200,28 +9408,17 @@
             "format": "date-time"
           },
           "lastSeenUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           },
           "disabledUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           }
         }
       },
       "UserPageDto": {
-        "required": [
-          "items",
-          "signupOpen",
-          "maxMembers",
-          "signupsPerHour"
-        ],
+        "required": ["items", "signupOpen", "maxMembers", "signupsPerHour"],
         "type": "object",
         "properties": {
           "items": {
@@ -11235,18 +9432,12 @@
           },
           "maxMembers": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "signupsPerHour": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           }
         }
@@ -11289,33 +9480,22 @@
           },
           "min": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "max": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": ["integer", "string"],
             "format": "int32"
           },
           "updatedUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": ["null", "string"],
             "format": "date-time"
           }
         }
       },
       "VariablePageDto": {
-        "required": [
-          "items"
-        ],
+        "required": ["items"],
         "type": "object",
         "properties": {
           "items": {
@@ -11327,9 +9507,7 @@
         }
       },
       "VariableValueDto": {
-        "required": [
-          "value"
-        ],
+        "required": ["value"],
         "type": "object",
         "properties": {
           "value": {

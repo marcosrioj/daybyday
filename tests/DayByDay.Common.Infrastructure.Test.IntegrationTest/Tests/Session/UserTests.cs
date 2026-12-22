@@ -94,20 +94,32 @@ public sealed class UserTests(PlanningDatabase database)
     private static string Email() => $"person-{Guid.NewGuid():N}@example.test";
 
     [PlanningFact]
-    public async Task TheOwnerKeepsTheFixedIdAndFollowsTheirGoogleAccount()
+    public async Task TheOwnerKeepsTheFixedIdAndTheFirstSignInPinsTheirGoogleAccount()
     {
-        using var server = new Server(database.Source!, signup: false);
+        // A database of its own, so the pin never reaches the tests that sign the owner in with their own subject.
+        await using var own = await database.Isolated();
+        using var server = new Server(own.Source, signup: false);
         var email = Email();
         Assert.Equal(
             OwnerUser.OwnerId,
             await server.Directory.SignIn(Subject(), email, owner: true, default)
         );
-        var again = Subject();
-        Assert.Equal(OwnerUser.OwnerId, await server.Directory.SignIn(again, email, owner: true, default));
-        await using var db = PlanningDatabase.SecurityContext(database.Source!);
+        await using var db = PlanningDatabase.SecurityContext(own.Source);
         var row = await db.Users.SingleAsync(user => user.Id == OwnerUser.OwnerId);
-        Assert.Equal(again, row.GoogleSubject);
+        var pinned = row.GoogleSubject;
         Assert.Equal(UserRoles.Owner, row.Role);
+        // The same Google account signs in again as the owner.
+        Assert.Equal(OwnerUser.OwnerId, await server.Directory.SignIn(pinned, email, owner: true, default));
+        // Another Google account behind the owner's address never becomes the owner and changes nothing.
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            server.Directory.SignIn(Subject(), email, owner: true, default)
+        );
+        Assert.Equal("google_consent_invalid", error.Message);
+        await using var after = PlanningDatabase.SecurityContext(own.Source);
+        Assert.Equal(
+            pinned,
+            (await after.Users.SingleAsync(user => user.Id == OwnerUser.OwnerId)).GoogleSubject
+        );
     }
 
     [PlanningFact]
@@ -337,7 +349,6 @@ public sealed class UserTests(PlanningDatabase database)
     [InlineData("/api/session/logout", "POST", true)]
     [InlineData("/api/session/google", "POST", true)]
     [InlineData("/api/session/google", "DELETE", true)]
-    [InlineData("/api/session/setup", "POST", false)]
     [InlineData("/api/planning/sync/run", "POST", true)]
     [InlineData("/api/mail", "GET", true)]
     [InlineData("/api/mail/notifications", "GET", true)]
@@ -351,10 +362,9 @@ public sealed class UserTests(PlanningDatabase database)
     [InlineData("/api/account/removal", "GET", false)]
     [InlineData("/api/account", "DELETE", false)]
     [InlineData("/api/openai", "GET", true)]
-    [InlineData("/api/openai/models", "GET", true)]
-    [InlineData("/api/openai/settings", "PUT", true)]
-    [InlineData("/api/openai/platform/key", "PUT", true)]
-    [InlineData("/api/openai/platform/key", "DELETE", true)]
+    [InlineData("/api/openai", "PUT", false)]
+    [InlineData("/api/openai/settings", "PUT", false)]
+    [InlineData("/api/openai/platform/key", "PUT", false)]
     [InlineData("/api/openai/chatgpt/connect", "POST", false)]
     [InlineData("/api/openai/chatgpt", "DELETE", false)]
     [InlineData("/api/backups", "GET", true)]

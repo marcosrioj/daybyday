@@ -6,7 +6,7 @@ public interface ISessionService
 {
     Task<SessionDto> Get(string csrf, DateTimeOffset? expiresUtc, CancellationToken ct);
     Task<string> Begin(
-        GoogleClientRequestDto client,
+        GoogleConnectRequestDto request,
         string browser,
         string origin,
         GooglePurpose purpose,

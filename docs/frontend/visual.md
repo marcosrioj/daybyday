@@ -5,7 +5,7 @@ The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production b
 | Scenario          | What the browser tests exercise                                                                                                                                                                                                                   |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Owner entry       | Shows only setup or sign-in until the owner is authenticated. Signed-in owners can use Questions with its tags, Settings, Activity and MCP controls with the Google grant disconnected.                                                           |
-| Google            | Web application client file validation, same-tab connection through a simulated Google page, callback status handling and confirmed disconnection.                                                                                                |
+| Google            | Redirect addresses to register, same-tab connection through a simulated Google page, callback status handling, a host with no client and confirmed disconnection.                                                                                 |
 | MCP               | Local and remote endpoint display, default scopes, confirmation, one-time copy fallback, key rotation and revocation.                                                                                                                             |
 | Backups           | Create, download, choose a file, upload, reject invalid files, paginate and review the restore confirmation. Check keyboard cancellation, the required confirmation text and the safety copy after restoration.                                   |
 | Responsive layout | First use, Today, editor, calendar, Questions with its tags, Activity and settings at 360, 768 and 1440 px. The 768 px test uses dark mode. Enlarged text is checked separately at 720 × 450 px.                                                  |
@@ -15,13 +15,13 @@ The [Playwright suite](../../apps/web/tests/web.spec.ts) serves the production b
 | Activity          | Status buttons with counts, combined filters, changed lines, deletion on a narrow screen, keyboard return, pagination, linked details, preserving a rejected draft and displaying markup as plain text.                                           |
 | Appearance        | System, Light and Dark choices under Settings → Preferences. An explicit choice survives reload. System removes the override. The [component tests](../../apps/web/tests/web.test.tsx) check 12 text and background combinations in both themes.  |
 
-The [sign-in scenarios](../../apps/web/tests/sign-in.spec.ts) intercept requests to both HTTPS addresses and Google. They check first use, a rejected owner and retry, opening a bookmarked page, access before authentication, same-origin sign-out across tabs, HTTP 401, expiry, damaged credentials and ChatGPT setup guidance on the remote page. These are browser simulations.
+The [sign-in scenarios](../../apps/web/tests/sign-in.spec.ts) intercept requests to both HTTPS addresses and Google. They check a host with no Google client (no form, a disabled button and the variable names), a rejected owner and retry, opening a bookmarked page, access before authentication, same-origin sign-out across tabs, HTTP 401, expiry, a damaged client message and the read-only OpenAI status on the remote page. These are browser simulations.
 
 The [question and tag scenarios](../../apps/web/tests/knowledge-records.spec.ts) follow links between records and Activity. They check returning to filtered lists, editing from a row or details, a duplicate name and a phone confirmation that shows the number of questions that will keep their answers. The [Questions page scenarios](../../apps/web/tests/questions-page.spec.ts) check that tags have no menu entry of their own, that every tag action sits beside its name, that answered, unanswered and tagged rows are easy to tell apart, and that a row keeps every field without horizontal scrolling at 360, 820 and 1440 px.
 
 The [dashboard tests](../../apps/web/tests/outlook.spec.ts) check week navigation into Calendar, future tasks across years in Tasks, completed matches, series navigation, agenda copying, locked rows and partial failures. The [editor tests](../../apps/web/tests/planning-editors.spec.ts) cover weekly rules and subtasks. The [admin scenarios](../../apps/web/tests/admin-operations.spec.ts) exercise tag changes and selection resets. The [Settings link tests](../../apps/web/tests/settings-routes.spec.ts) reopen MCP and backup reviews without replaying a write. [OpenAI reviews](README.md#local-routes) depend on the panel shown.
 
-The [Mail and OpenAI scenarios](../../apps/web/tests/mail-settings.spec.ts) check a failed refresh followed by a successful retry with an unsaved draft, Gmail watch controls, failure cards, model selection, key removal and both outcomes of ChatGPT revocation. The [link checks](../../apps/web/tests/linked-text.test.tsx) keep unsupported addresses such as `ftp://www.example.invalid` intact as plain text.
+The [Mail and OpenAI scenarios](../../apps/web/tests/mail-settings.spec.ts) check a failed refresh followed by a successful retry with an unsaved draft, Gmail watch controls, failure cards and the read-only OpenAI panel for an owner and a member. The [link checks](../../apps/web/tests/linked-text.test.tsx) keep unsupported addresses such as `ftp://www.example.invalid` intact as plain text.
 
 The [task schedule scenarios](../../apps/web/tests/task-occurrences.spec.ts) distinguish occurrences with identical titles and verify that unmatched dates are read-only. They check the separate day action, unsaved edits, refresh of both sources, failed verification and the open schedule on the next date. The [event completion tests](../../apps/web/tests/event-completion.spec.ts) check the selected ID, stale versions, reopening and the remaining series. The [schedule connection tests](../../apps/web/tests/google-settings.spec.ts) exercise a second client with intercepted consent.
 
@@ -41,11 +41,11 @@ The [action scenarios](../../apps/web/tests/record-actions.spec.ts) cover select
 
 ## Chromium captures
 
-![First-use client form at the simulated public address on a phone](setup-mobile.png)
+![A host with no Google client explains what to set and offers no form on a phone](not-configured-mobile.png)
 
-![Sign-in with an existing client](sign-in.png)
+![Sign-in with Google](sign-in.png)
 
-![Google connection in Settings](google.png)
+![Google connection and the redirect addresses to register in Settings](google.png)
 
 ![Today after signing in with Google integrations disconnected on a 360 pixel screen](start-mobile.png)
 
@@ -127,9 +127,9 @@ The [formatted text checks](../../apps/web/tests/record-details.spec.ts) compare
 
 ![Database backups with manual, uploaded and safety copies in Settings](backups.png)
 
-![Manual backup confirmation showing that Mail and OpenAI settings will be replaced](restore-mobile.png)
+![Manual backup confirmation showing that mail settings will be replaced](restore-mobile.png)
 
-![Safety copy confirmation showing that current Mail and OpenAI settings will stay unchanged](restore-records-mobile.png)
+![Safety copy confirmation showing that current mail settings will stay unchanged](restore-records-mobile.png)
 
 ![Appearance, time zone and keyboard shortcuts in Preferences in the dark theme](settings-dark.png)
 

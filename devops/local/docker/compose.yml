@@ -19,18 +19,21 @@ x-host: &host
     context: ../../..
     dockerfile: devops/local/docker/App.Dockerfile
 
+# The database is on an internal network and its two roles sign in with passwords. The values come from the CLI's own
+# environment, so no secret is a file inside a container. PGPASSWORD is set for each service below.
 x-pg: &pg
-  PGHOST: /var/run/postgresql
+  PGHOST: postgres
+  PGPORT: "5432"
   PGDATABASE: daybyday
-  PGUSER: migrator
+  PGSSLMODE: disable
 
-# Where attachments and backups live. The keys are files the setup command generated, never environment values.
+# Where attachments and backups live. The keys reach the container as environment variables.
 x-store: &store
   DAY_STORAGE_ENDPOINT: http://storage:9000
   DAY_STORAGE_BUCKET: daybyday
   DAY_STORAGE_REGION: us-east-1
-  DAY_STORAGE_ACCESS_KEY_FILE: /run/day/storage-access-key
-  DAY_STORAGE_SECRET_KEY_FILE: /run/day/storage-secret-key
+  DAY_STORAGE_ACCESS_KEY: "${DAY_STORAGE_ACCESS_KEY:-}"
+  DAY_STORAGE_SECRET_KEY: "${DAY_STORAGE_SECRET_KEY:-}"
 
 services:
   postgres:
@@ -39,13 +42,13 @@ services:
     build:
       context: ../../..
       dockerfile: devops/local/docker/Postgres.Dockerfile
-    network_mode: none
+    networks: [database]
     restart: unless-stopped
     environment:
-      APP_UID: "${DAY_UID}"
+      POSTGRES_APP_PASSWORD: "${DAY_DB_APP_PASSWORD:-}"
+      POSTGRES_MIGRATOR_PASSWORD: "${DAY_DB_MIGRATOR_PASSWORD:-}"
     volumes:
       - pgdata:/var/lib/postgresql
-      - socket:/var/run/postgresql
     healthcheck:
       test:
         [
@@ -67,22 +70,30 @@ services:
   migrate:
     <<: *host
     profiles: [tools]
-    network_mode: none
-    user: "22017:22017"
-    environment: *pg
+    networks: [database]
+    user: "${DAY_UID}:${DAY_GID}"
+    environment:
+      <<: *pg
+      PGUSER: migrator
+      PGPASSWORD: "${DAY_DB_MIGRATOR_PASSWORD:-}"
     command: ["--migrate"]
-    volumes: ["socket:/var/run/postgresql:ro"]
+    depends_on:
+      postgres: { condition: service_healthy }
 
   permissions:
     <<: *private
     profiles: [tools]
     image: daybyday-postgres:google
     pull_policy: never
-    network_mode: none
-    user: "22017:22017"
-    environment: *pg
+    networks: [database]
+    user: "${DAY_UID}:${DAY_GID}"
+    environment:
+      <<: *pg
+      PGUSER: migrator
+      PGPASSWORD: "${DAY_DB_MIGRATOR_PASSWORD:-}"
     entrypoint: ["psql", "-X", "-w", "-f", "/opt/day/permissions.sql"]
-    volumes: ["socket:/var/run/postgresql:ro"]
+    depends_on:
+      postgres: { condition: service_healthy }
 
   # Attachments and backups. It speaks the S3 API, has no published port and sits on a network with no way out, so only the
   # app can reach it. Replace it with Amazon S3 or Azure by pointing DAY_STORAGE_* at another service. See
@@ -99,20 +110,12 @@ services:
     restart: unless-stopped
     environment:
       HOME: /tmp
+      MINIO_ROOT_USER: "${DAY_STORAGE_ACCESS_KEY:-}"
+      MINIO_ROOT_PASSWORD: "${DAY_STORAGE_SECRET_KEY:-}"
     volumes:
       - type: bind
         source: "${DAY_HOME}/storage"
         target: /data
-        bind: { create_host_path: false }
-      - type: bind
-        source: "${DAY_HOME}/app/storage-access-key"
-        target: /run/storage/access-key
-        read_only: true
-        bind: { create_host_path: false }
-      - type: bind
-        source: "${DAY_HOME}/app/storage-secret-key"
-        target: /run/storage/secret-key
-        read_only: true
         bind: { create_host_path: false }
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/ready"]
@@ -120,76 +123,46 @@ services:
       timeout: 3s
       retries: 30
 
-  # One-shot helper for the offline file commands: --import-files (upgrade from files and database bytes), --export-store
-  # and --import-store (tar of every stored file, for backups and moves to another provider).
+  # One-shot helper for the offline file commands: --export-store and --import-store (tar of every stored file, for backups
+  # and moves to another provider). It talks to the object store only.
   files:
     <<: *host
     profiles: [tools]
     user: "${DAY_UID}:${DAY_GID}"
     networks: [storage]
-    environment:
-      <<: [*pg, *store]
-      PGUSER: dayapp
-      DAY_IMPORT_BACKUP_DIR: /run/legacy-backups
+    environment: *store
     depends_on:
-      postgres: { condition: service_healthy }
       storage: { condition: service_healthy }
-    volumes:
-      - socket:/var/run/postgresql:ro
-      - type: bind
-        source: "${DAY_HOME}/app"
-        target: /run/day
-        read_only: true
-        bind: { create_host_path: false }
-      - type: bind
-        source: "${DAY_HOME}/backups"
-        target: /run/legacy-backups
-        read_only: true
-        bind: { create_host_path: false }
 
+  # The application has no volume and no file of its own: every setting is an environment variable.
   app:
     <<: *host
     user: "${DAY_UID}:${DAY_GID}"
-    networks: [web, storage]
+    networks: [web, storage, database]
     restart: unless-stopped
     depends_on:
       postgres: { condition: service_healthy }
       storage: { condition: service_healthy }
-    # 1456 receives the Sign in with ChatGPT browser callback. Both ports stay on loopback.
-    ports: ["127.0.0.1:7443:8443", "127.0.0.1:1456:1456"]
+    ports: ["127.0.0.1:7443:8443"]
     environment:
       <<: [*pg, *store]
       PGUSER: dayapp
+      PGPASSWORD: "${DAY_DB_APP_PASSWORD:-}"
       DAY_MCP_HOSTNAME: ""
       DAY_WEB_HOSTNAME: ""
-      DAY_CONFIG: /run/day
-      DAY_GOOGLE_DIR: /run/google
-      DAY_MCP_DIR: /run/mcp
-      DAY_OPENAI_DIR: /run/openai
-      DAY_CHATGPT_CALLBACK_ADDRESS: "0.0.0.0"
+      DAY_OWNER_EMAIL: "${DAY_OWNER_EMAIL:-}"
+      DAY_VAULT_KEY: "${DAY_VAULT_KEY:-}"
+      DAY_TLS_CERT: "${DAY_TLS_CERT:-}"
+      DAY_TLS_KEY: "${DAY_TLS_KEY:-}"
+      DAY_OPENAI_API_KEY: "${DAY_OPENAI_API_KEY:-}"
+      DAY_OPENAI_MODEL: "${DAY_OPENAI_MODEL:-}"
+      DAY_OPENAI_REASONING: "${DAY_OPENAI_REASONING:-}"
+      DAY_GOOGLE_CLIENT_ID: "${DAY_GOOGLE_CLIENT_ID:-}"
+      DAY_GOOGLE_CLIENT_SECRET: "${DAY_GOOGLE_CLIENT_SECRET:-}"
+      DAY_GOOGLE_SCHEDULE_CLIENT_ID: "${DAY_GOOGLE_SCHEDULE_CLIENT_ID:-}"
+      DAY_GOOGLE_SCHEDULE_CLIENT_SECRET: "${DAY_GOOGLE_SCHEDULE_CLIENT_SECRET:-}"
       ASPNETCORE_URLS: https://+:8443
-      ASPNETCORE_Kestrel__Certificates__Default__Path: /run/day/tls.crt
-      ASPNETCORE_Kestrel__Certificates__Default__KeyPath: /run/day/tls.key
       HOME: /tmp
-    volumes:
-      - socket:/var/run/postgresql:ro
-      - type: bind
-        source: "${DAY_HOME}/app"
-        target: /run/day
-        read_only: true
-        bind: { create_host_path: false }
-      - type: bind
-        source: "${DAY_HOME}/mcp"
-        target: /run/mcp
-        bind: { create_host_path: false }
-      - type: bind
-        source: "${DAY_HOME}/google"
-        target: /run/google
-        bind: { create_host_path: false }
-      - type: bind
-        source: "${DAY_HOME}/openai"
-        target: /run/openai
-        bind: { create_host_path: false }
 
 networks:
   web:
@@ -200,6 +173,9 @@ networks:
   storage:
     driver: bridge
     internal: true
+  # The database and the services that use it. Nothing on it reaches the internet or the host.
+  database:
+    driver: bridge
+    internal: true
 volumes:
   pgdata:
-  socket:

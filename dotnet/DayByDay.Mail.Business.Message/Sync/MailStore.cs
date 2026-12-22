@@ -2,32 +2,27 @@ using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message.BusinessRules;
 using DayByDay.Models.Mail.Dtos.Mail;
+using DayByDay.Security.Common.Domain;
 
 namespace DayByDay.Mail.Business.Message.Sync;
 
-// Private files beside the Google grant. Writes replace each file atomically under one lock.
-internal sealed class MailStore(string? directory)
+// One user's Gmail state and notifications, two private documents in the database. Writes replace a whole document
+// under one lock for the user.
+internal sealed class MailStore(IUserDocuments documents, Guid userId)
 {
     public const int NotificationLimit = 100;
-    private const string FileName = "gmail.json";
-    private const string NotificationFile = "notifications.json";
-    private const UnixFileMode Private = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+    internal const string StateName = "gmail";
+    private const string NotificationName = "notifications";
 
-    // One lock for each folder, because a store is created for each request and the files are shared.
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lock> Gates = new();
-    private readonly Lock gate = Gates.GetOrAdd(directory ?? "", _ => new Lock());
-
-    private bool Available =>
-        !OperatingSystem.IsWindows()
-        && !string.IsNullOrEmpty(directory)
-        && Path.IsPathFullyQualified(directory)
-        && Directory.Exists(directory);
+    // One lock for each user, because a store is created for each request and the documents are shared.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, Lock> Gates = new();
+    private readonly Lock gate = Gates.GetOrAdd(userId, _ => new Lock());
 
     public MailState Read()
     {
         lock (gate)
         {
-            return Load(FileName, new MailState());
+            return Load(StateName, new MailState());
         }
     }
 
@@ -35,8 +30,8 @@ internal sealed class MailStore(string? directory)
     {
         lock (gate)
         {
-            var next = change(Load(FileName, new MailState()));
-            Save(FileName, next);
+            var next = change(Load(StateName, new MailState()));
+            Save(StateName, next);
             return next;
         }
     }
@@ -69,7 +64,7 @@ internal sealed class MailStore(string? directory)
             {
                 return;
             }
-            Save(NotificationFile, current.Prepend(receipt).Take(NotificationLimit).ToArray());
+            Save(NotificationName, current.Prepend(receipt).Take(NotificationLimit).ToArray());
         }
     }
 
@@ -90,14 +85,14 @@ internal sealed class MailStore(string? directory)
             }
             if (changed)
             {
-                Save(NotificationFile, items);
+                Save(NotificationName, items);
             }
         }
     }
 
     private MailNotificationDto[] LoadNotifications()
     {
-        var items = Load<MailNotificationDto[]>(NotificationFile, []);
+        var items = Load<MailNotificationDto[]>(NotificationName, []);
         if (items.Length > NotificationLimit || items.Any(item => !MailRules.ValidNotification(item)))
         {
             throw Unavailable();
@@ -105,77 +100,31 @@ internal sealed class MailStore(string? directory)
         return items;
     }
 
-    private T Load<T>(string fileName, T empty)
+    private T Load<T>(string name, T empty)
         where T : class
     {
-        if (OperatingSystem.IsWindows() || !Available)
+        var text = documents.Read(userId, name);
+        if (text == null)
         {
             return empty;
         }
-        var target = Path.Combine(directory!, fileName);
+        // Notifications are a short list. A larger document is damaged, not a list to read.
+        if (name == NotificationName && text.Length > 512 * 1024)
+        {
+            throw Unavailable();
+        }
         try
         {
-            if (File.GetUnixFileMode(target) != Private || File.ResolveLinkTarget(target, false) != null)
-            {
-                throw Unavailable();
-            }
-            using var input = File.OpenRead(target);
-            if (fileName == NotificationFile && input.Length > 512 * 1024)
-            {
-                throw Unavailable();
-            }
-            return JsonSerializer.Deserialize<T>(input) ?? throw Unavailable();
+            return JsonSerializer.Deserialize<T>(text) ?? throw Unavailable();
         }
-        catch (FileNotFoundException)
-        {
-            return empty;
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        catch (JsonException)
         {
             throw Unavailable();
         }
     }
 
-    private void Save<T>(string fileName, T state)
-    {
-        if (OperatingSystem.IsWindows() || !Available)
-        {
-            throw Unavailable();
-        }
-        var target = Path.Combine(directory!, fileName);
-        var temporary = target + "." + Guid.NewGuid().ToString("N");
-        try
-        {
-            try
-            {
-                using (
-                    var file = new FileStream(
-                        temporary,
-                        new FileStreamOptions
-                        {
-                            Mode = FileMode.CreateNew,
-                            Access = FileAccess.Write,
-                            Share = FileShare.None,
-                            UnixCreateMode = Private,
-                        }
-                    )
-                )
-                {
-                    JsonSerializer.Serialize(file, state);
-                    file.Flush(flushToDisk: true);
-                }
-                File.Move(temporary, target, overwrite: true);
-            }
-            finally
-            {
-                File.Delete(temporary);
-            }
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            throw Unavailable();
-        }
-    }
+    private void Save<T>(string name, T state) =>
+        documents.Write(userId, name, JsonSerializer.Serialize(state));
 
     private static ApiErrorException Unavailable() => new("mail_unavailable", 503);
 }

@@ -70,8 +70,8 @@ export function People() {
         </ul>
       </State>
       <ContextHint>
-        Members have their own questions, planning, activity, Google connection, Gmail, OpenAI key
-        and backups. The Google client, the Pub/Sub topic, ChatGPT sign-in and the MCP key stay with
+        Members have their own questions, planning, activity, Google connection, Gmail and backups.
+        The Google client, the OpenAI key, the Pub/Sub topic and the MCP key stay with the host and
         you. Open or close sign-up and set the member and hourly limits under Variables. Members can
         also remove themselves.
       </ContextHint>

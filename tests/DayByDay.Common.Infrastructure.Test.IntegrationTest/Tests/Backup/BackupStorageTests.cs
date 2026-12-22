@@ -348,10 +348,7 @@ public sealed class BackupStorageTests
         Assert.False(listed.HasSettings);
         Assert.Equal(snapshot.CreatedUtc, (await files.Load(id, default)).CreatedUtc);
 
-        var settings = new BackupSettings(
-            new BackupMailSettings(null, null, null, false, null, "UTC"),
-            new BackupOpenAiSettings("chatgpt", null, null, null, null)
-        );
+        var settings = new BackupSettings(new BackupMailSettings(null, null, null, false, null, "UTC"));
         var withSettings = snapshot with { Settings = settings };
         await files.Save(withSettings, BackupArchive.Encode(withSettings), "manual", default);
         Assert.Contains((await files.List(0, 20, default)).Items, item => item.HasSettings);

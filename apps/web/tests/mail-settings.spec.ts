@@ -164,9 +164,9 @@ test("mail settings explain failures with an action and link each message to Gma
     lastIgnored: 1,
     lastCreated: 0,
     lastFailed: 2,
-    lastError: "chatgpt_quota",
+    lastError: "openai_quota",
     failures: [
-      { messageId: "sample-message-2", failedUtc: "2026-12-18T20:00:00Z", code: "chatgpt_quota" },
+      { messageId: "sample-message-2", failedUtc: "2026-12-18T20:00:00Z", code: "openai_quota" },
       { messageId: "sample-message-1", failedUtc: "2026-12-18T19:00:00Z", code: "openai_timeout" },
     ],
     canModify: true,
@@ -186,17 +186,19 @@ test("mail settings explain failures with an action and link each message to Gma
     await expect(row.locator("dd")).toHaveText(count);
   }
   await expect(review.getByText(/mail from your own address/)).toBeVisible();
-  const card = page.getByRole("alert").filter({ hasText: "ChatGPT plan limit reached" });
-  await expect(card).toContainText("Your plan's allowance for apps is used up.");
-  await expect(card.getByRole("link", { name: "Check ChatGPT usage" })).toHaveAttribute(
+  const card = page.getByRole("alert").filter({ hasText: "OpenAI credit or limit reached" });
+  await expect(card).toContainText("The OpenAI account has no credit left");
+  await expect(card.getByRole("link", { name: "Check OpenAI usage" })).toHaveAttribute(
     "href",
-    "https://chatgpt.com/#settings/Usage",
+    "https://platform.openai.com/usage",
   );
-  await expect(card.getByText("chatgpt_quota", { exact: true })).toBeVisible();
+  await expect(card.getByText("openai_quota", { exact: true })).toBeVisible();
 
   const failures = page.getByRole("list", { name: "Recent failures" });
   await expect(failures.getByRole("listitem")).toHaveCount(2);
-  await expect(failures.getByRole("listitem").first()).toContainText("ChatGPT plan limit reached");
+  await expect(failures.getByRole("listitem").first()).toContainText(
+    "OpenAI credit or limit reached",
+  );
   await expect(failures.getByRole("listitem").last()).toContainText("OpenAI took too long");
   await expect(failures.getByRole("link", { name: "Open in Gmail" }).first()).toHaveAttribute(
     "href",
@@ -215,221 +217,37 @@ test("mail settings explain failures with an action and link each message to Gma
   await expect(page.getByRole("region", { name: "OpenAI connection" })).toBeVisible();
 });
 
-function openAiStatus(): OpenAiStatus {
-  return {
-    provider: "chatgpt",
-    ready: false,
-    problem: "openai_model_required",
-    chatGpt: {
-      connected: true,
-      planEnabled: true,
-      email: "owner@example.invalid",
-      model: null,
-      effort: null,
-      signIn: "idle",
-      signInError: null,
-      renewByUtc: "2027-01-17T20:00:00Z",
-    },
-    platform: { connected: false, keyHint: null, model: null, effort: null, savedUtc: null },
-  };
+function openAiStatus(ready = false): OpenAiStatus {
+  return ready
+    ? { ready: true, problem: null, model: "gpt-sample", effort: "low" }
+    : { ready: false, problem: "openai_key_required", model: null, effort: null };
 }
 
-// A small stand-in for the server: saving a model selects its connection.
-async function openAiRoutes(
-  page: import("@playwright/test").Page,
-  status: OpenAiStatus,
-  writes: { method: string; path: string; body?: unknown }[],
-  revoked = true,
-) {
-  await page.route("**/api/openai**", async (route) => {
-    const request = route.request();
-    const url = new URL(request.url());
-    const path = url.pathname;
-    if (path === "/api/openai/models")
-      return route.fulfill({
-        json:
-          url.searchParams.get("provider") === "platform"
-            ? [
-                { id: "gpt-sample", title: "gpt-sample", efforts: ["low", "high"] },
-                { id: "gpt-sample-chat", title: "gpt-sample-chat", efforts: [] },
-              ]
-            : [
-                { id: "sample-large", title: "Sample Large", efforts: ["medium", "high"] },
-                { id: "sample-mini", title: "Sample Mini", efforts: ["low", "medium"] },
-              ],
-      });
-    if (request.method() === "GET") return route.fulfill({ json: status });
-    expect(request.headers()["x-csrf"]).toBe("unit-test");
-    const body = request.postData() ? request.postDataJSON() : undefined;
-    writes.push({ method: request.method(), path, body });
-    if (path === "/api/openai/settings") {
-      const { provider, model, effort } = body as {
-        provider: string;
-        model: string;
-        effort: string | null;
-      };
-      Object.assign(provider === "platform" ? status.platform : status.chatGpt, { model, effort });
-      Object.assign(status, { provider, ready: true, problem: null });
-    }
-    if (path === "/api/openai/chatgpt" && request.method() === "DELETE") {
-      Object.assign(status.chatGpt, { connected: false, email: null });
-      if (status.provider === "chatgpt")
-        Object.assign(status, { ready: false, problem: "chatgpt_disconnected" });
-      return route.fulfill({ json: revoked });
-    }
-    if (path === "/api/openai/platform/key") {
-      const saved = request.method() === "PUT";
-      Object.assign(status.platform, {
-        connected: saved,
-        keyHint: saved ? "wxyz" : null,
-        savedUtc: saved ? "2026-12-18T20:00:00Z" : null,
-      });
-      if (!saved && status.provider === "platform")
-        Object.assign(status, { ready: false, problem: "openai_key_required" });
-    }
-    if (path === "/api/openai/chatgpt/connect")
-      return route.fulfill({
-        json:
-          "https://auth.openai.com/api/accounts/authorize?" +
-          new URLSearchParams({ redirect_uri: "http://127.0.0.1:1456/auth/callback" }),
-      });
-    return route.fulfill({ json: true });
+test("OpenAI settings only report the host's key and offer no way to type one", async ({
+  page,
+  context,
+}) => {
+  await fixtures(context);
+  const writes: string[] = [];
+  let status = openAiStatus();
+  await page.route("**/api/openai**", (route) => {
+    if (route.request().method() !== "GET") writes.push(route.request().method());
+    return route.fulfill({ json: status });
   });
-}
-
-test("OpenAI settings choose a ChatGPT plan model and disconnect only after review", async ({
-  page,
-  context,
-}) => {
-  await fixtures(context);
-  const writes: { method: string; path: string; body?: unknown }[] = [];
-  const status = openAiStatus();
-  await context.route("https://auth.openai.com/**", (route) =>
-    route.fulfill({ contentType: "text/html", body: "<h1>ChatGPT sign-in fixture</h1>" }),
-  );
-  await openAiRoutes(page, status, writes);
-  const button = (name: string) => page.getByRole("button", { name, exact: true });
-  // Links saved before the rename still open the OpenAI tab.
-  await page.goto("/#/settings/chatgpt");
-  await expect(page).toHaveURL(/#\/settings\/openai$/);
-  await expect(page.getByRole("button", { name: "OpenAI", exact: true })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
-  await expect(
-    page.getByRole("alert").filter({ hasText: "is selected but not ready" }),
-  ).toBeVisible();
-  await expect(page.getByRole("radio", { name: /ChatGPT plan/ })).toBeChecked();
-  await expect(
-    page.getByText("Choose a model before DayByDay can sort incoming email."),
-  ).toBeVisible();
-  await page.getByRole("combobox", { name: "Model", exact: true }).selectOption("sample-mini");
-  await expect(page.getByRole("combobox", { name: "Reasoning", exact: true })).toHaveValue("low");
-  await button("Save model").click();
-  await expect(page.getByText("Current: sample-mini · Low")).toBeVisible();
-  await expect(page.getByText("In use: ChatGPT plan · sample-mini · Low")).toBeVisible();
-
-  await button("Disconnect ChatGPT").click();
-  await expect(page).toHaveURL(/#\/settings\/openai\/disconnect$/);
-  await page
-    .getByRole("dialog", { name: "Disconnect ChatGPT" })
-    .getByRole("button", { name: "Confirm disconnection" })
-    .click();
-  await expect(page.getByText("Disconnected", { exact: true })).toBeVisible();
-  await expect(page.getByText("ChatGPT disconnected.", { exact: true })).toBeVisible();
-  await expect(page.getByText(/OpenAI did not confirm revocation/)).toHaveCount(0);
-
-  await button("Sign in with ChatGPT").click();
-  await expect(page).toHaveURL(/^https:\/\/auth\.openai\.com\/api\/accounts\/authorize\?/);
-  expect(writes).toEqual([
-    {
-      method: "PUT",
-      path: "/api/openai/settings",
-      body: { provider: "chatgpt", model: "sample-mini", effort: "low" },
-    },
-    { method: "DELETE", path: "/api/openai/chatgpt" },
-    { method: "POST", path: "/api/openai/chatgpt/connect" },
-  ]);
-});
-
-test("local ChatGPT disconnection warns when OpenAI cannot confirm revocation", async ({
-  page,
-  context,
-}) => {
-  await fixtures(context);
-  const writes: { method: string; path: string; body?: unknown }[] = [];
-  await openAiRoutes(page, openAiStatus(), writes, false);
   await page.goto("/#/settings/openai");
-  await page.getByRole("button", { name: "Disconnect ChatGPT" }).click();
-  await page.getByRole("button", { name: "Confirm disconnection" }).click();
-  await expect(page.getByText("Disconnected", { exact: true })).toBeVisible();
-  await expect(page.getByText(/OpenAI did not confirm revocation/)).toContainText(
-    "Remove DayByDay in ChatGPT connection settings.",
-  );
-  await expect(page.getByText("Saved", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("ChatGPT disconnected.", { exact: true })).toHaveCount(0);
-  expect(writes).toEqual([{ method: "DELETE", path: "/api/openai/chatgpt" }]);
-});
+  const panel = page.getByRole("region", { name: "OpenAI connection" });
+  await expect(panel.getByText("Not ready")).toBeVisible();
+  await expect(panel.getByRole("alert")).toContainText("OpenAI is not set up on this host");
+  await expect(panel).toContainText("DAY_OPENAI_API_KEY");
+  await expect(panel.getByRole("textbox")).toHaveCount(0);
+  await expect(panel.getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "API keys" })).toBeVisible();
 
-test("OpenAI settings save a Platform key, use its model and remove it only after review", async ({
-  page,
-  context,
-}) => {
-  await fixtures(context);
-  const writes: { method: string; path: string; body?: unknown }[] = [];
-  const status = openAiStatus();
-  Object.assign(status, { ready: true, problem: null });
-  Object.assign(status.chatGpt, { model: "sample-mini", effort: "low" });
-  await openAiRoutes(page, status, writes);
-  const button = (name: string) => page.getByRole("button", { name, exact: true });
-  const key = "sk-proj-SYNTHETIC0000000000000000wxyz";
-  await page.goto("/#/settings/openai");
-  await expect(page.getByText("In use: ChatGPT plan · sample-mini · Low")).toBeVisible();
-
-  await page.getByRole("radio", { name: /OpenAI Platform/ }).check();
-  const platform = page.getByRole("region", { name: "OpenAI Platform" });
-  await expect(platform.getByText("No key", { exact: true })).toBeVisible();
-  await expect(page.getByText("DayByDay uses the ChatGPT plan now.")).toBeVisible();
-  await expect(platform.getByRole("link", { name: "Limits" })).toHaveAttribute(
-    "href",
-    "https://platform.openai.com/settings/organization/limits",
-  );
-  const field = platform.getByLabel("API key");
-  await expect(field).toHaveAttribute("type", "password");
-  await field.fill("not-a-key");
-  await expect(button("Save key")).toBeDisabled();
-  await field.fill(" " + key + " ");
-  await button("Save key").click();
-  await expect(platform.getByText("Key ending in wxyz")).toBeVisible();
-  await expect(field).toHaveCount(0);
-
-  const model = page.getByRole("region", { name: "OpenAI Platform model" });
-  await model.getByRole("combobox", { name: "Model", exact: true }).selectOption("gpt-sample");
-  await expect(model.getByRole("combobox", { name: "Reasoning", exact: true })).toHaveValue("");
-  await model.getByRole("combobox", { name: "Reasoning", exact: true }).selectOption("low");
-  await button("Use OpenAI Platform").click();
-  await expect(page.getByText("In use: OpenAI Platform · gpt-sample · Low")).toBeVisible();
-  await expect(page.getByRole("radio", { name: /OpenAI Platform/ })).toBeChecked();
-
-  await button("Remove key").click();
-  await expect(page).toHaveURL(/#\/settings\/openai\/remove-key$/);
-  await page
-    .getByRole("dialog", { name: "Remove API key" })
-    .getByRole("button", { name: "Confirm removal" })
-    .click();
-  await expect(
-    page.getByRole("alert").filter({ hasText: "Add an OpenAI Platform API key" }),
-  ).toBeVisible();
-  expect(writes).toEqual([
-    { method: "PUT", path: "/api/openai/platform/key", body: { key } },
-    {
-      method: "PUT",
-      path: "/api/openai/settings",
-      body: { provider: "platform", model: "gpt-sample", effort: "low" },
-    },
-    { method: "DELETE", path: "/api/openai/platform/key" },
-  ]);
-  expect(
-    JSON.stringify(await page.evaluate(() => ({ ...localStorage, ...sessionStorage }))),
-  ).not.toContain(key);
+  status = openAiStatus(true);
+  await page.reload();
+  await expect(panel.getByText("Ready", { exact: true })).toBeVisible();
+  await expect(panel.getByText("gpt-sample")).toBeVisible();
+  await expect(panel.getByText("Low", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  expect(writes).toEqual([]);
 });

@@ -13,16 +13,15 @@ using Microsoft.AspNetCore.WebUtilities;
 namespace DayByDay.Api.Host.Configuration;
 
 public sealed class GoogleConnection(
-    GoogleGrantStore grants,
+    GoogleClients clients,
     TimeProvider clock,
     HttpClient http,
-    IUserDirectory? users = null,
-    IGoogleGrantVault? vault = null
+    IUserDirectory users,
+    IGoogleGrantVault vault
 ) : IGoogleConnection, IDisposable
 {
     internal const string TokenUrl = "https://oauth2.googleapis.com/token";
     private const string AuthorizeUrl = "https://accounts.google.com/o/oauth2/v2/auth";
-    private readonly GoogleGrantStore occurrences = grants.ForOccurrences();
     private static readonly string[] OccurrenceScopes = [GoogleCalendarGrant.TasksScope + ".readonly"];
     private static readonly string[] StandardScopes =
     [
@@ -49,10 +48,9 @@ public sealed class GoogleConnection(
         string origin,
         GooglePurpose purpose,
         string destination,
-        GoogleGrantStore store,
+        bool schedule,
         string[] scopes,
-        GoogleGrantStore.Client? original,
-        GoogleGrantStore.Client client,
+        GoogleClient client,
         DateTimeOffset expires
     )
     {
@@ -60,11 +58,10 @@ public sealed class GoogleConnection(
         public GooglePurpose Purpose { get; } = purpose;
         public string Destination { get; } = destination;
         public ITimer? Expiry { get; set; }
-        public GoogleGrantStore Store { get; } = store;
+        public bool Schedule { get; } = schedule;
         public string[] Scopes { get; } = scopes;
         public string Browser { get; } = browser;
-        public GoogleGrantStore.Client? Original { get; } = original;
-        public GoogleGrantStore.Client Client { get; } = client;
+        public GoogleClient Client { get; } = client;
         public DateTimeOffset ExpiresUtc { get; } = expires;
         public Guid? UserId { get; init; }
         public string Verifier { get; } = RandomToken();
@@ -79,56 +76,18 @@ public sealed class GoogleConnection(
         string? Scope
     );
 
-    public SessionDto Status(string csrf, bool authenticated)
-    {
-        if (!authenticated)
-        {
-            // Anonymous visitors need only the entry mode. Never read grant contents here.
-            return new SessionDto(!grants.CanSetUp(), false, csrf, null);
-        }
-        var client = grants.Settings();
-        try
-        {
-            var grant = client == null ? null : grants.Read(client);
-            var extra = occurrences.Settings();
-            var connected = false;
-            if (grant != null && extra != null)
-            {
-                try
-                {
-                    connected = occurrences.Read(extra) != null;
-                }
-                catch (Exception error)
-                    when (error
-                            is IOException
-                                or UnauthorizedAccessException
-                                or JsonException
-                                or ApiErrorException
-                    )
-                {
-                    // The optional read grant must not interrupt ordinary Tasks or Calendar access.
-                }
-            }
-            return new SessionDto(
-                client != null,
-                grant != null,
-                csrf,
-                grant?.Email,
-                extra != null,
-                connected,
-                grant?.AllowsMail == true
-            );
-        }
-        catch (Exception error)
-            when (error is IOException or UnauthorizedAccessException or JsonException or ApiErrorException)
-        {
-            // Provider configuration must never prevent opening the local workspace.
-            return new SessionDto(client != null, false, csrf, null);
-        }
-    }
+    // The host either has a Google client or it has not. Grants are read for the signed-in user by the caller.
+    public SessionDto Status(string csrf, bool authenticated) =>
+        new(
+            clients.Standard != null,
+            false,
+            csrf,
+            null,
+            OccurrencesConfigured: authenticated && clients.Schedule != null
+        );
 
     public string Begin(
-        GoogleClientRequestDto request,
+        GoogleConnectRequestDto request,
         string browser,
         string origin,
         GooglePurpose purpose,
@@ -136,18 +95,9 @@ public sealed class GoogleConnection(
         Guid? userId = null
     )
     {
-        // A member connects only their own Calendar and Tasks, with the owner's Google client.
-        var member = userId is { } who && !UserRoles.IsOwner(who);
-        if (
-            member
-            && (
-                purpose != GooglePurpose.Integration
-                || request.TaskOccurrences
-                || request.ClientId != null
-                || request.ClientSecret != null
-                || vault == null
-            )
-        )
+        var who = userId ?? OwnerUser.OwnerId;
+        // A member connects only their own Calendar and Tasks. The schedule consent is the owner's.
+        if (!UserRoles.IsOwner(who) && (purpose != GooglePurpose.Integration || request.TaskOccurrences))
         {
             throw new ApiErrorException("owner_only", 403);
         }
@@ -162,6 +112,19 @@ public sealed class GoogleConnection(
         {
             throw InvalidConsent();
         }
+        if (purpose == GooglePurpose.Login && request.TaskOccurrences)
+        {
+            throw new ApiErrorException("google_setup_invalid");
+        }
+        var client = (request.TaskOccurrences ? clients.Schedule : clients.Standard)
+            ?? throw new ApiErrorException(
+                request.TaskOccurrences ? "google_occurrence_client_invalid" : "google_setup_invalid"
+            );
+        // The schedule consent adds to the owner's Google grant, so it needs one first.
+        if (request.TaskOccurrences && vault.Peek(OwnerUser.OwnerId) == null)
+        {
+            throw new ApiErrorException("google_occurrence_client_invalid");
+        }
 
         Pending attempt;
         lock (gate)
@@ -170,52 +133,25 @@ public sealed class GoogleConnection(
             {
                 throw new ApiErrorException("rate_limit", 429);
             }
-            if (purpose == GooglePurpose.Setup && !grants.CanSetUp())
-            {
-                throw new ApiErrorException("google_setup_invalid", 401);
-            }
-            if (
-                purpose != GooglePurpose.Integration && request.TaskOccurrences
-                || purpose == GooglePurpose.Login
-                    && (request.ClientId != null || request.ClientSecret != null)
-            )
-            {
-                throw new ApiErrorException("google_setup_invalid");
-            }
             var destination = purpose switch
             {
-                GooglePurpose.Setup when returnTo == null => "/#/today",
                 GooglePurpose.Login => LoginDestination(returnTo),
                 GooglePurpose.Integration when returnTo == null => "/?google=connected",
                 _ => throw InvalidConsent(),
             };
-            var store = request.TaskOccurrences ? occurrences : grants;
-            var original = store.Settings();
-            var client = store.Resolve(request, original);
-            if (
-                purpose != GooglePurpose.Login
-                && (
-                    !store.CanUse(client)
-                    || !request.TaskOccurrences && occurrences.Settings()?.Id == client.Id
-                )
-            )
-            {
-                throw new ApiErrorException("google_occurrence_client_invalid");
-            }
             var scopes = request.TaskOccurrences ? OccurrenceScopes : StandardScopes;
             attempt = new Pending(
                 browser,
                 origin,
                 purpose,
                 destination,
-                store,
+                request.TaskOccurrences,
                 scopes,
-                original,
                 client,
                 clock.GetUtcNow().Add(Lifetime)
             )
             {
-                UserId = member ? userId : null,
+                UserId = purpose == GooglePurpose.Integration ? who : null,
             };
             pending.Add(attempt.State, attempt);
             attempt.Expiry = clock.CreateTimer(Expire, attempt.State, Lifetime, Timeout.InfiniteTimeSpan);
@@ -238,10 +174,7 @@ public sealed class GoogleConnection(
         {
             query["scope"] +=
                 " "
-                + string.Join(
-                    " ",
-                    attempt.Store == occurrences ? attempt.Scopes : [.. attempt.Scopes, .. MailScopes]
-                );
+                + string.Join(" ", attempt.Schedule ? attempt.Scopes : [.. attempt.Scopes, .. MailScopes]);
             query["access_type"] = "offline";
             query["prompt"] = "consent select_account";
         }
@@ -314,12 +247,7 @@ public sealed class GoogleConnection(
             attempt = current;
             version = revision;
         }
-        if (
-            string.IsNullOrWhiteSpace(code)
-            || code.Length > 4096
-            || attempt.Purpose == GooglePurpose.Setup && !grants.CanSetUp()
-            || attempt.Purpose == GooglePurpose.Login && grants.Settings() != attempt.Client
-        )
+        if (string.IsNullOrWhiteSpace(code) || code.Length > 4096)
         {
             throw InvalidConsent();
         }
@@ -327,10 +255,12 @@ public sealed class GoogleConnection(
         {
             var (subject, email, grant) = await Exchange(attempt.Client, attempt, code, ct);
             var owner = string.Equals(email, attempt.Client.Owner, StringComparison.OrdinalIgnoreCase);
-            if (attempt.UserId is { } member)
+            Guid? signedIn = null;
+            if (attempt.Purpose == GooglePurpose.Integration)
             {
-                // The Google account must be the one this member signed in with.
-                if (users == null || vault == null || !await users.OwnsSubject(member, subject, ct))
+                // The Google account must be the one this user signed in with. For the owner that is the subject
+                // the first sign-in pinned.
+                if (!await users.OwnsSubject(attempt.UserId!.Value, subject, ct))
                 {
                     throw InvalidConsent();
                 }
@@ -345,42 +275,17 @@ public sealed class GoogleConnection(
                 {
                     throw InvalidConsent();
                 }
-                if (attempt.Purpose == GooglePurpose.Login)
-                {
-                    // Only the owner is checked against the installation's confirmed subject.
-                    if (owner)
-                    {
-                        grants.SignIn(attempt.Client, subject);
-                    }
-                }
-                else if (attempt.Purpose == GooglePurpose.Setup)
-                {
-                    grants.SetUp(attempt.Client, grant!, ct);
-                }
-                else if (attempt.UserId == null)
-                {
-                    attempt.Store.Save(attempt.Original, attempt.Client, grant!, ct);
-                }
             }
-            if (attempt.UserId is { } saved && attempt.Purpose == GooglePurpose.Integration)
+            if (attempt.Purpose == GooglePurpose.Login)
             {
-                await vault!.Save(saved, grant!, ct);
+                // A sign-in always names its user. Only the owner's address becomes the owner.
+                signedIn = await users.SignIn(subject, email, owner, ct);
             }
-            Guid? user = null;
-            if (attempt.Purpose is GooglePurpose.Login or GooglePurpose.Setup)
+            else
             {
-                // First-use setup proves the owner's email, so it always names the owner.
-                user =
-                    users == null
-                        ? OwnerUser.OwnerId
-                        : await users.SignIn(
-                            subject,
-                            email,
-                            owner || attempt.Purpose == GooglePurpose.Setup,
-                            ct
-                        );
+                await Save(attempt, grant!, subject, ct);
             }
-            return new GoogleCompletion(attempt.Destination, user);
+            return new GoogleCompletion(attempt.Destination, signedIn);
         }
         catch (ApiErrorException error) when (error.Message is "signup_full" or "signup_limited")
         {
@@ -393,21 +298,71 @@ public sealed class GoogleConnection(
         }
     }
 
-    public bool Disconnect()
+    // Keeps one grant for each user. The owner's schedule grant lives inside the owner's grant and is carried across a
+    // reconnect, and it can only be added by the same Google account.
+    private async Task Save(Pending attempt, GoogleCalendarGrant grant, string subject, CancellationToken ct)
+    {
+        var user = attempt.UserId!.Value;
+        var existing = await ReadOrNull(user, ct);
+        if (attempt.Schedule)
+        {
+            if (existing == null || existing.Subject != subject)
+            {
+                throw InvalidConsent();
+            }
+            await vault.Save(
+                user,
+                grant: new GoogleCalendarGrant
+                {
+                    Email = existing.Email,
+                    Subject = existing.Subject,
+                    ClientId = existing.ClientId,
+                    RefreshToken = existing.RefreshToken,
+                    Scopes = existing.Scopes,
+                    Schedule = new GoogleScheduleGrant(grant.ClientId, grant.RefreshToken),
+                },
+                ct
+            );
+            return;
+        }
+        if (existing != null && existing.Subject != subject)
+        {
+            // Another Google account may not replace this user's grant. Disconnect first to change account.
+            throw InvalidConsent();
+        }
+        await vault.Save(
+            user,
+            new GoogleCalendarGrant
+            {
+                Email = grant.Email,
+                Subject = grant.Subject,
+                ClientId = grant.ClientId,
+                RefreshToken = grant.RefreshToken,
+                Scopes = grant.Scopes,
+                Schedule = existing?.Schedule,
+            },
+            ct
+        );
+    }
+
+    private async Task<GoogleCalendarGrant?> ReadOrNull(Guid user, CancellationToken ct)
     {
         try
         {
-            lock (gate)
-            {
-                Reset(keepLogins: true);
-                grants.Disconnect();
-                occurrences.Disconnect();
-            }
-            return true;
+            return await vault.Get(user, ct);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        catch (ApiErrorException error) when (error.Message == "google_reconnect")
         {
-            throw new ApiErrorException("google_unavailable", 503);
+            // A grant that cannot be opened is replaced by the one the user is making now.
+            return null;
+        }
+    }
+
+    public void CancelPending()
+    {
+        lock (gate)
+        {
+            Reset(keepLogins: true);
         }
     }
 
@@ -441,7 +396,7 @@ public sealed class GoogleConnection(
     }
 
     private async Task<(string Subject, string Email, GoogleCalendarGrant? Grant)> Exchange(
-        GoogleGrantStore.Client client,
+        GoogleClient client,
         Pending attempt,
         string code,
         CancellationToken ct
@@ -468,14 +423,14 @@ public sealed class GoogleConnection(
         {
             throw ApiErrorException.Denied;
         }
-        // Member sign-in is open only while DAY_SIGNUP is on. The Google client and its integrations stay the owner's.
+        // Member sign-in is open only while DAY_SIGNUP is on. The Google client stays the owner's.
         var (subject, email) = await identity.Verify(
             result.IdToken,
             client,
             attempt.Nonce,
             ct,
-            allowOthers: attempt.Purpose == GooglePurpose.Login && users?.SignupOpen == true
-                || attempt.UserId != null
+            allowOthers: attempt.Purpose == GooglePurpose.Login && users.SignupOpen
+                || attempt.UserId is { } who && !UserRoles.IsOwner(who)
         );
         if (attempt.Purpose == GooglePurpose.Login)
         {
@@ -492,7 +447,7 @@ public sealed class GoogleConnection(
         }
 
         if (
-            attempt.Store == occurrences
+            attempt.Schedule
             && result
                 .Scope.Split(' ', StringSplitOptions.RemoveEmptyEntries)
                 .Any(scope =>
@@ -508,13 +463,11 @@ public sealed class GoogleConnection(
         var grant = new GoogleCalendarGrant
         {
             ClientId = client.Id,
-            Email = attempt.UserId == null ? client.Owner : email,
+            Email =
+                attempt.UserId is { } integrating && UserRoles.IsOwner(integrating) ? client.Owner : email,
             Subject = subject,
             RefreshToken = result.RefreshToken,
-            Scopes =
-                attempt.Store == occurrences
-                    ? null
-                    : [.. StandardScopes, .. MailScopes.Where(granted.Contains)],
+            Scopes = attempt.Schedule ? null : [.. StandardScopes, .. MailScopes.Where(granted.Contains)],
         };
         return (subject, email, grant);
     }

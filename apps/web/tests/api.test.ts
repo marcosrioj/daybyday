@@ -233,7 +233,7 @@ describe("owner session", () => {
       await expect(getSession()).rejects.toBeInstanceOf(ApiFailure);
     }
   });
-  it("keeps login, setup, and logout requests separate and refuses to fetch after disposal", async () => {
+  it("keeps login, Google consent, and logout requests separate and refuses to fetch after disposal", async () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(Response.json("auth"))
@@ -242,13 +242,13 @@ describe("owner session", () => {
     vi.stubGlobal("fetch", fetch);
     const api = client(session, () => {});
     const login = { returnTo: "/#/calendar/upcoming" };
-    const first = { clientId: "synthetic", clientSecret: "sample" };
+    const consent = { taskOccurrences: true };
     await api.login(login);
-    await api.setupGoogle(first);
+    await api.connectGoogle(consent);
     await api.logout();
     for (const [path, data] of [
       ["login", login],
-      ["setup", first],
+      ["google", consent],
       ["logout", undefined],
     ]) {
       expect(fetch).toHaveBeenCalledWith(

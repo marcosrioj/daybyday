@@ -44,16 +44,16 @@ public sealed class SyncWorker(
         }
         try
         {
-            // The owner first, then each member who connected Google, up to Parallel at the same time. Each user runs in
-            // a scope of their own, and one failing account never stops the others.
+            // The owner first (null), then each member who connected Google, up to Parallel at the same time. Each
+            // user runs in a scope of their own, and one failing account never stops the others.
             var users = new List<Guid?> { null };
             try
             {
                 using var scope = scopes.CreateScope();
                 users.AddRange(
-                    (await scope.ServiceProvider.GetRequiredService<IGoogleGrantVault>().Users(ct)).Select(
-                        member => (Guid?)member
-                    )
+                    (await scope.ServiceProvider.GetRequiredService<IGoogleGrantVault>().Users(ct))
+                        .Where(user => !UserRoles.IsOwner(user))
+                        .Select(member => (Guid?)member)
                 );
             }
             catch (Exception error) when (error is not OperationCanceledException)

@@ -47,28 +47,21 @@ public sealed class SessionController(ISessionService service) : ControllerBase
     public Task<JsonResult> Login([FromBody] LoginRequestDto login, CancellationToken ct) =>
         Begin(new(), GooglePurpose.Login, login.ReturnTo, ct);
 
-    [AllowAnonymous]
-    [HttpPost("setup")]
-    [Produces("application/json")]
-    [ProducesResponseType<string>(StatusCodes.Status200OK)]
-    public Task<JsonResult> Setup([FromBody] GoogleClientRequestDto client, CancellationToken ct) =>
-        Begin(client, GooglePurpose.Setup, null, ct);
-
     [HttpPost("google")]
     [Produces("application/json")]
     [ProducesResponseType<string>(StatusCodes.Status200OK)]
-    public Task<JsonResult> Google([FromBody] GoogleClientRequestDto client, CancellationToken ct) =>
-        Begin(client, GooglePurpose.Integration, null, ct);
+    public Task<JsonResult> Google([FromBody] GoogleConnectRequestDto request, CancellationToken ct) =>
+        Begin(request, GooglePurpose.Integration, null, ct);
 
     private async Task<JsonResult> Begin(
-        GoogleClientRequestDto client,
+        GoogleConnectRequestDto request,
         GooglePurpose purpose,
         string? returnTo,
         CancellationToken ct
     )
     {
         var browser = RandomToken();
-        var url = await service.Begin(client, Binding(browser), Origin, purpose, returnTo, ct);
+        var url = await service.Begin(request, Binding(browser), Origin, purpose, returnTo, ct);
         // Each tab keeps its own binding, even during simultaneous consent or login attempts.
         var state = QueryHelpers.ParseQuery(new Uri(url).Query)["state"].ToString();
         if (!IsToken(state))

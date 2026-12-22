@@ -76,8 +76,7 @@ internal static class ProviderHttp
             && !address.Equals(IPAddress.Parse("168.63.129.16"));
     }
 
-    internal static bool AllowedHost(string host) =>
-        host is "auth.openai.com" or "api.openai.com" or "www.googleapis.com" or "oauth2.googleapis.com";
+    internal static bool AllowedHost(string host) => host is "www.googleapis.com" or "oauth2.googleapis.com";
 
     public static string Segment(string s) =>
         s is "" or "." or ".." || s.Contains('/') || s.Contains('\\') || s.Length > 2048
@@ -128,10 +127,7 @@ internal static class ProviderHttp
         using (var response = await client.SendAsync(message, ct))
         {
             Check(response);
-            if (
-                response.Content.Headers.ContentType?.MediaType
-                is not ("application/json" or "application/jwk-set+json")
-            )
+            if (response.Content.Headers.ContentType?.MediaType is not "application/json")
             {
                 throw new ProviderError("invalid_type");
             }

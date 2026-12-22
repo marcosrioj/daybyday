@@ -28,8 +28,10 @@ GRANT SELECT, INSERT, DELETE, UPDATE (last_used_utc, revoked_utc) ON security.oa
 GRANT SELECT, INSERT, DELETE, UPDATE (used_utc) ON security.oauth_codes, security.oauth_tokens TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (google_subject, email, last_seen_utc, disabled_utc) ON security.users TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (payload, updated_utc) ON security.google_grants TO dayapp;
--- A member's OpenAI key and model choice are one encrypted payload for each user. The user never changes.
-GRANT SELECT, INSERT, DELETE, UPDATE (payload, updated_utc) ON security.openai_keys TO dayapp;
+-- The small private documents that used to be files (Gmail state, notifications, the owner's MCP key hash), and the
+-- MCP create results kept for 24 hours. A row's owner, name and key never change.
+GRANT SELECT, INSERT, DELETE, UPDATE (content, updated_utc) ON security.user_documents TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (result) ON security.mcp_idempotency TO dayapp;
 -- The owner's Admin settings: one row for each variable that replaces its environment variable. Only the value changes.
 GRANT SELECT, INSERT, DELETE, UPDATE (value, updated_utc, updated_by) ON security.variables TO dayapp;
 -- Tasks, events and their lists live in the planning schema. IDs, owners and creation times never change.

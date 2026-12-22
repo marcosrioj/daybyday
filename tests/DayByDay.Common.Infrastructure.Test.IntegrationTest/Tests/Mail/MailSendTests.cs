@@ -8,6 +8,7 @@ using DayByDay.Mail.Business.Message.Sync;
 using DayByDay.Models.Mail.Dtos.Mail;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
+using DayByDay.Security.Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -15,7 +16,7 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
 
 public sealed class MailSendTests : IDisposable
 {
-    private readonly string folder = Directory.CreateTempSubdirectory().FullName;
+    private readonly MemoryDocuments documents = new();
     private readonly GmailFake gmail = new();
     private readonly ChangeLogFake log = new();
     private readonly PlannerFake planner = new();
@@ -28,7 +29,8 @@ public sealed class MailSendTests : IDisposable
     {
         services = new ServiceCollection()
             .AddMessageBusiness()
-            .AddSingleton(new MailStore(folder))
+            .AddSingleton<IUserDocuments>(documents)
+            .AddSingleton(new MailStore(documents, OwnerUser.OwnerId))
             .AddSingleton(new MailEndpoint(null))
             .AddSingleton(TimeProvider.System)
             .AddSingleton<IHttpClientFactory>(gmail)
@@ -51,7 +53,6 @@ public sealed class MailSendTests : IDisposable
     public void Dispose()
     {
         services.Dispose();
-        Directory.Delete(folder, true);
     }
 
     [Fact]

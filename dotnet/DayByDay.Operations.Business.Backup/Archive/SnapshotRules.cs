@@ -342,7 +342,7 @@ internal static class SnapshotRules
         }
     }
 
-    // Shape checks only. Mail and Assistant validate changes offline when applying a restore.
+    // Shape checks only. Mail validates changes offline when applying a restore.
     private static void Settings(BackupSettings? settings)
     {
         if (settings == null)
@@ -355,12 +355,13 @@ internal static class SnapshotRules
         Require(Line(mail.Topic, 302) && Line(mail.Subscription, 309) && Line(mail.ServiceAccount, 300));
         Require(Line(mail.TaskListId, 512) && (!mail.TriageEnabled || mail.TaskListId != null));
         Require(Line(mail.Zone, 100) && mail.Zone.Length > 0);
-        var ai = settings.OpenAi;
-        Require(ai != null && ai.Provider is "chatgpt" or "platform");
-        Require(Line(ai.ChatGptModel, 128) && Line(ai.ChatGptEffort, 32));
-        Require(Line(ai.PlatformModel, 128) && Line(ai.PlatformEffort, 32));
-        Require(ai.ChatGptModel != null || ai.ChatGptEffort == null);
-        Require(ai.PlatformModel != null || ai.PlatformEffort == null);
+        // Earlier archives carry an OpenAI section. It is checked for shape and then ignored.
+        if (settings.OpenAi is { } ai)
+        {
+            Require(ai.Provider is "chatgpt" or "platform");
+            Require(Line(ai.ChatGptModel, 128) && Line(ai.ChatGptEffort, 32));
+            Require(Line(ai.PlatformModel, 128) && Line(ai.PlatformEffort, 32));
+        }
     }
 
     private static bool Line(string? value, int limit) =>

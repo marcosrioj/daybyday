@@ -17,8 +17,9 @@ public sealed class SecurityDbContext(DbContextOptions<SecurityDbContext> option
     public DbSet<ActivityEntry> Activity => Set<ActivityEntry>();
     public DbSet<UserEntry> Users => Set<UserEntry>();
     public DbSet<GoogleGrantEntry> GoogleGrants => Set<GoogleGrantEntry>();
-    public DbSet<OpenAiKeyEntry> OpenAiKeys => Set<OpenAiKeyEntry>();
     public DbSet<VariableEntry> Variables => Set<VariableEntry>();
+    public DbSet<UserDocumentEntry> UserDocuments => Set<UserDocumentEntry>();
+    public DbSet<McpIdempotencyEntry> McpIdempotency => Set<McpIdempotencyEntry>();
 
     // The user whose activity this context sees. Empty matches nothing, so a context nobody scoped fails closed.
     // Maintenance code that must see every user's rows asks for it with IgnoreQueryFilters.

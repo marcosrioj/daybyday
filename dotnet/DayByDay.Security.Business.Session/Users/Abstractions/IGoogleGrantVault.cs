@@ -2,7 +2,7 @@ using DayByDay.Security.Common.Domain;
 
 namespace DayByDay.Security.Business.Session.Users.Abstractions;
 
-// Each member's Google grant, kept encrypted. The owner's grant stays in the private files it always used.
+// Each user's Google grant, the owner's included, kept encrypted in the database.
 public interface IGoogleGrantVault
 {
     Task<GoogleCalendarGrant?> Get(Guid userId, CancellationToken ct);
@@ -14,6 +14,6 @@ public interface IGoogleGrantVault
 
     Task<bool> Remove(Guid userId, CancellationToken ct);
 
-    // The members who have connected Google, for the sync worker.
+    // The users who have connected Google, for the sync worker.
     Task<Guid[]> Users(CancellationToken ct);
 }

@@ -9,6 +9,7 @@ using DayByDay.Api.Host.Extensions;
 using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.Storage.Abstractions;
 using DayByDay.Common.Infrastructure.Storage.Memory;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Security.Business.Session.Activity;
@@ -42,6 +43,7 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
             UseCookies = false,
         }
     );
+    private readonly MemoryDocuments documents = new();
     private McpKeyStore keys = null!;
     private WebApplication app = null!;
 
@@ -60,10 +62,9 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
         );
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        keys = new McpKeyStore(root.FullName);
+        keys = new McpKeyStore(documents);
         builder
-            .Services.AddSingleton(new Machine(root.FullName))
-            .AddSingleton(database.Source)
+            .Services.AddSingleton(database.Source)
             .AddSingleton(new McpIngress(MachineHost, Public))
             .AddSingleton(
                 new OAuthOptions { Issuer = $"https://{MachineHost}", AuthorizeBase = $"https://{Public}" }
@@ -708,7 +709,7 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
         using var accepted = await Send(MachineHost, "/", HttpMethod.Post, Rpc("tools/list"), key);
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
 
-        var off = new McpKeyStore(root.FullName, enabled: false);
+        var off = new McpKeyStore(documents, enabled: false);
         Assert.Null(off.TryAuthenticate(key));
         Assert.False(off.Status(null).StaticKeyEnabled);
         var issue =

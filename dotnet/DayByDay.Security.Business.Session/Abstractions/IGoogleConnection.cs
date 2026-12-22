@@ -4,9 +4,10 @@ namespace DayByDay.Security.Business.Session.Abstractions;
 
 public interface IGoogleConnection
 {
+    // Whether the host has a Google client, and the page's anti-forgery token. Grants are read by the caller.
     SessionDto Status(string csrf, bool authenticated);
     string Begin(
-        GoogleClientRequestDto client,
+        GoogleConnectRequestDto request,
         string browser,
         string origin,
         GooglePurpose purpose,
@@ -21,5 +22,7 @@ public interface IGoogleConnection
         string code,
         CancellationToken ct
     );
-    bool Disconnect();
+
+    // Ends the consent attempts that are still open, so one begun before a disconnect cannot finish after it.
+    void CancelPending();
 }

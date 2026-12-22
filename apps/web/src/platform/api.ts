@@ -7,7 +7,7 @@ import type {
   QuestionFilters,
   TagDetails,
   TagFilters,
-  GoogleClient,
+  GoogleConnect,
   McpAccess,
   McpRequest,
   BackupPage,
@@ -23,11 +23,7 @@ import type {
   MailNotification,
   MailSettings,
   OpenAiStatus,
-  OpenAiModel,
-  OpenAiSettings,
-  OpenAiKey,
 } from "../shared/types/contracts";
-import type { OpenAiProvider } from "./openai";
 export class ApiFailure extends Error {
   constructor(
     readonly status: number,
@@ -123,7 +119,7 @@ export function message(error: unknown) {
       case "revision_conflict":
         return "Concurrent change. Refresh and review the latest version before trying again.";
       case "google_setup_invalid":
-        return "Check your Google web application client file and redirect URI.";
+        return "Google is not set up on this host. Whoever runs DayByDay adds the Google client to its environment.";
       case "google_consent_invalid":
         return "Sign-in expired or was cancelled. Try again.";
       case "google_tasks_busy":
@@ -186,44 +182,24 @@ export function message(error: unknown) {
       case "mail_push_unconfigured":
         return "Save the Pub/Sub settings and configure the tunnel hostname before starting notifications.";
       case "mail_unavailable":
-        return "Mail settings are unavailable. Check the Google folder on the host computer.";
-      case "openai_storage_unavailable":
-        return "OpenAI settings are unavailable. Check the OpenAI folder on the host computer.";
+        return "Mail settings are unavailable. Check the database on the host computer.";
       case "openai_unavailable":
-      case "chatgpt_unavailable":
         return "OpenAI is unavailable. Try again later.";
-      case "openai_provider_invalid":
-        return "Choose the ChatGPT plan or the OpenAI Platform.";
-      case "chatgpt_callback_unavailable":
-        return "The ChatGPT sign-in port 1456 is unavailable on this computer. Close other sign-ins and try again.";
-      case "chatgpt_disconnected":
-      case "chatgpt_reconnect":
-        return "Sign in with ChatGPT under Settings → OpenAI.";
-      case "chatgpt_plan_disabled":
-        return "This ChatGPT account does not allow apps to use the plan. Check the plan and workspace settings.";
-      case "openai_model_invalid":
-      case "chatgpt_model_invalid":
-        return "OpenAI does not accept this model or reasoning level. Choose another one from the current list.";
-      case "openai_model_required":
-      case "chatgpt_model_required":
-        return "Choose a model under Settings → OpenAI.";
-      case "chatgpt_quota":
-        return "Your ChatGPT plan limit has been reached. Try again later.";
-      case "openai_quota":
-        return "The OpenAI Platform account has no credit left or reached a limit. Check its billing and limits.";
       case "openai_key_required":
-        return "Add an OpenAI Platform API key under Settings → OpenAI.";
+      case "openai_model_required":
+      case "openai_reasoning_invalid":
+        return "OpenAI is not set up on this host. Whoever runs DayByDay sets the key and model in its environment. See Settings → OpenAI.";
+      case "openai_quota":
+        return "The OpenAI account has no credit left or reached a limit. Check its billing and limits.";
       case "openai_key_invalid":
-        return "OpenAI does not accept this API key. Check that it is complete and not revoked.";
+        return "OpenAI does not accept the host's API key. Whoever runs DayByDay needs to replace it.";
       case "openai_key_denied":
-        return "This API key is not allowed to do this. Check its permissions and the project's allowed models.";
+        return "The host's API key is not allowed to do this. Check its permissions and the project's allowed models.";
       case "openai_rejected":
-        return "OpenAI rejected the request. Check the model under Settings → OpenAI.";
+        return "OpenAI rejected the request. Check the model that the host uses.";
       case "openai_timeout":
-      case "chatgpt_timeout":
-        return "OpenAI took longer than 45 seconds. Choose a smaller model or a lower reasoning level.";
+        return "OpenAI took longer than 45 seconds. Try again, or ask the host for a smaller model or a lower reasoning level.";
       case "openai_outcome_unknown":
-      case "chatgpt_outcome_unknown":
         return "OpenAI did not confirm a result. It is not retried automatically.";
       case "openai_failed":
       case "openai_incomplete":
@@ -231,8 +207,6 @@ export function message(error: unknown) {
         return "OpenAI gave no usable answer. It is not retried automatically.";
       case "openai_refused":
         return "OpenAI declined to answer.";
-      case "chatgpt_busy":
-        return "ChatGPT is renewing access. Try again in a moment.";
     }
   }
   if (status === 404) return "The record was not found. Refresh the list.";
@@ -363,9 +337,8 @@ export function client(
     dispose: () => lifetime.abort(),
     disposed: () => lifetime.signal.aborted,
     login: (data: Schema["LoginRequestDto"]) => send<string>("session/login", data),
-    setupGoogle: (data: GoogleClient) => send<string>("session/setup", data),
     logout: () => send<boolean>("session/logout", undefined, "POST"),
-    connectGoogle: (data: GoogleClient) => send<string>("session/google", data),
+    connectGoogle: (data: GoogleConnect) => send<string>("session/google", data),
     disconnectGoogle: () => send<boolean>("session/google", undefined, "DELETE"),
     backups: (offset: number, limit: number, signal: AbortSignal) =>
       filtered<BackupPage>("backups", { offset, limit }, signal),
@@ -651,20 +624,6 @@ export function client(
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(10000)]),
       ),
-    openAiModels: (provider: OpenAiProvider, signal: AbortSignal) =>
-      send<OpenAiModel[]>(
-        "openai/models?provider=" + encodeURIComponent(provider),
-        undefined,
-        "GET",
-        AbortSignal.any([signal, AbortSignal.timeout(30000)]),
-      ),
-    // A Platform model is checked with one short request before it is saved.
-    saveOpenAi: (data: OpenAiSettings) =>
-      send<boolean>("openai/settings", data, "PUT", AbortSignal.timeout(90000)),
-    connectChatGpt: () => send<string>("openai/chatgpt/connect", undefined, "POST"),
-    disconnectChatGpt: () => send<boolean>("openai/chatgpt", undefined, "DELETE"),
-    savePlatformKey: (data: OpenAiKey) => send<boolean>("openai/platform/key", data, "PUT"),
-    removePlatformKey: () => send<boolean>("openai/platform/key", undefined, "DELETE"),
     checklist: (taskId: string, signal: AbortSignal) =>
       send<Schema["ChecklistDto"]>(
         "planning/google-tasks/" + encodeURIComponent(taskId) + "/items",

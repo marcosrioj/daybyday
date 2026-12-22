@@ -3,7 +3,6 @@ using DayByDay.Api.Host.Extensions;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Api.Host.Sync;
 using DayByDay.Api.Mcp;
-using DayByDay.Security.Common.Domain;
 using DayByDay.Tools.Migration.Runners;
 
 namespace DayByDay.Api.Host;
@@ -12,7 +11,6 @@ internal static class Program
 {
     public static async Task Main(string[] args)
     {
-        var machine = new Machine(Environment.GetEnvironmentVariable("DAY_CONFIG") ?? "/run/day");
         await using var db = LocalDatabase.Create();
         if (args.Length != 0)
         {
@@ -22,9 +20,6 @@ internal static class Program
                 {
                     case ["--migrate"]:
                         await DatabaseMigrationRunner.Update(db);
-                        break;
-                    case ["--import-files"]:
-                        Environment.ExitCode = await FileImport.Run(machine, db);
                         break;
                     case ["--export-store"]:
                         // The tar goes to standard output. Only a count goes to standard error.
@@ -69,8 +64,12 @@ internal static class Program
         {
             options.AddServerHeader = false;
             options.Limits.MaxRequestBodySize = 65536;
+            if (TlsCertificate.FromEnvironment() is { } certificate)
+            {
+                options.ConfigureHttpsDefaults(https => https.ServerCertificate = certificate);
+            }
         });
-        builder.Services.AddSingleton(machine).AddSingleton(db).AddFeatures().AddWebServices();
+        builder.Services.AddSingleton(db).AddFeatures().AddWebServices();
         SyncWorker.AddSync(builder.Services);
 
         var app = builder.Build();

@@ -52,8 +52,12 @@ internal sealed class UserDirectory(
             }
             else
             {
-                // The installation proved the owner's subject already. The directory only follows it.
-                row.GoogleSubject = subject;
+                // The first sign-in pinned the owner's Google subject. The same address with another subject is not the
+                // owner, so a reused or taken-over address never becomes the owner.
+                if (row.GoogleSubject != subject)
+                {
+                    throw new ApiErrorException("google_consent_invalid");
+                }
                 row.Email = email;
                 row.LastSeenUtc = now;
                 row.DisabledUtc = null;

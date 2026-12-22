@@ -1,7 +1,9 @@
+using System.Security.Cryptography;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Common.Domain;
@@ -45,111 +47,86 @@ public sealed class McpAccessTests
     [Fact]
     public async Task ReadsOnlyAValidScopedKeyAndChecksForRevocationOnEveryRequest()
     {
-        var folder = Directory.CreateTempSubdirectory();
-        var file = Path.Combine(folder.FullName, "mcp.json");
+        var documents = new MemoryDocuments();
+        var keys = new McpKeyStore(documents);
+        await using var services = new ServiceCollection().AddSingleton(keys).BuildServiceProvider();
+        Task Validate(string authorization)
+        {
+            var context = new DefaultHttpContext { RequestServices = services };
+            var request = context.Request;
+            request.Method = "POST";
+            request.ContentType = "application/json";
+            request.Headers.Authorization = authorization;
+            request.Body = new MemoryStream("""{"method":"tools/list"}"""u8.ToArray());
+            return McpAccess.Validate(request, default);
+        }
+
         var key = new string('f', 64);
-        await using var services = new ServiceCollection()
-            .AddSingleton(new McpKeyStore(folder.FullName))
-            .BuildServiceProvider();
-        try
+        var bearer = "Bearer " + key;
+        await Assert.ThrowsAsync<ApiErrorException>(() => Validate(bearer));
+        // A stored hash with scopes that are repeated, unknown, retired or missing opens nothing.
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Convert.FromHexString(key)));
+        foreach (
+            var scopes in new[]
+            {
+                new[] { "planning:write", "planning:write" },
+                new[] { "today:read" },
+                new[] { "automation:read" },
+                new[] { "automation:write", "knowledge:read", "unknown:write" },
+                new[] { "automation:read", "automation:read", "planning:write" },
+                Array.Empty<string>(),
+            }
+        )
         {
-            Task Validate(string authorization)
-            {
-                var context = new DefaultHttpContext { RequestServices = services };
-                var request = context.Request;
-                request.Method = "POST";
-                request.ContentType = "application/json";
-                request.Headers.Authorization = authorization;
-                request.Body = new MemoryStream("""{"method":"tools/list"}"""u8.ToArray());
-                return McpAccess.Validate(request, default);
-            }
-
-            var bearer = "Bearer " + key;
-            if (OperatingSystem.IsWindows())
-            {
-                return;
-            }
-
-            await Assert.ThrowsAsync<ApiErrorException>(() => Validate(bearer));
-            foreach (
-                var scopes in new[]
-                {
-                    new[] { "planning:write", "planning:write" },
-                    new[] { "today:read" },
-                    new[] { "automation:read" },
-                    new[] { "automation:write", "knowledge:read", "unknown:write" },
-                    new[] { "automation:read", "automation:read", "planning:write" },
-                    Array.Empty<string>(),
-                }
-            )
-            {
-                File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(new { key, scopes }));
-                File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-                await Assert.ThrowsAsync<ApiErrorException>(() => Validate(bearer));
-            }
-            var legacy = new
-            {
-                key,
-                scopes = new[] { "automation:read", McpScopes.ActivityRead, "automation:write" },
-            };
-            File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(legacy));
-            var store = services.GetRequiredService<McpKeyStore>();
-            Assert.Equal([McpScopes.ActivityRead], store.Status(null).Scopes);
-            Assert.Equal([McpScopes.ActivityRead], store.Authenticate(key));
-            await Validate(bearer);
-            await Assert.ThrowsAsync<ApiErrorException>(() => Validate("Bearer " + new string('e', 64)));
-            await Assert.ThrowsAsync<ApiErrorException>(() => Validate("Basic " + key));
-            await Assert.ThrowsAsync<ApiErrorException>(() => Validate("Bearer " + key.ToUpperInvariant()));
-            File.WriteAllText(file, "{");
-            await Assert.ThrowsAsync<ApiErrorException>(() => Validate(bearer));
-            File.Delete(file);
+            documents.Write(
+                OwnerUser.OwnerId,
+                "mcp-key",
+                System.Text.Json.JsonSerializer.Serialize(new { keyHash = hash, scopes })
+            );
             await Assert.ThrowsAsync<ApiErrorException>(() => Validate(bearer));
         }
-        finally
-        {
-            folder.Delete(true);
-        }
+        // A key kept in the clear, as the files of earlier releases did, is not a key.
+        documents.Write(
+            OwnerUser.OwnerId,
+            "mcp-key",
+            System.Text.Json.JsonSerializer.Serialize(new { key, scopes = new[] { McpScopes.ActivityRead } })
+        );
+        await Assert.ThrowsAsync<ApiErrorException>(() => Validate(bearer));
+
+        documents.Delete(OwnerUser.OwnerId, "mcp-key");
+        var issued = keys.Issue(new([McpScopes.ActivityRead], null), default);
+        await Validate("Bearer " + issued);
+        await Assert.ThrowsAsync<ApiErrorException>(() => Validate("Bearer " + new string('e', 64)));
+        await Assert.ThrowsAsync<ApiErrorException>(() => Validate("Basic " + issued));
+        await Assert.ThrowsAsync<ApiErrorException>(() => Validate("Bearer " + issued.ToUpperInvariant()));
+        documents.Write(OwnerUser.OwnerId, "mcp-key", "{");
+        await Assert.ThrowsAsync<ApiErrorException>(() => Validate("Bearer " + issued));
+        documents.Delete(OwnerUser.OwnerId, "mcp-key");
+        await Assert.ThrowsAsync<ApiErrorException>(() => Validate("Bearer " + issued));
     }
 
     [Fact]
-    public void KeyStoreRequiresMatchingRevisionAndPrivateFiles()
+    public void KeyStoreRequiresMatchingRevisionAndKeepsOnlyAHash()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        var folder = Directory.CreateTempSubdirectory();
-        try
-        {
-            var keys = new McpKeyStore(folder.FullName);
-            var file = Path.Combine(folder.FullName, "mcp.json");
-            Assert.False(keys.Status(null).Enabled);
-            var token = keys.Issue(new([McpScopes.ActivityRead], null), default);
-            var current = keys.Status(McpAddress.Remote(Host, OwnerUser.OwnerId));
-            Assert.Equal($"https://mcp.example.com/{OwnerUser.OwnerId}", current.RemoteEndpoint);
-            Assert.DoesNotContain(token, System.Text.Json.JsonSerializer.Serialize(current));
-            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
-            Assert.Equal([McpScopes.ActivityRead], keys.Authenticate(token));
-            Assert.Throws<ApiErrorException>(() =>
-                keys.Issue(new([McpScopes.KnowledgeWrite], null), default)
-            );
-            var next = keys.Issue(new([McpScopes.PlanningRead], current.KeyId), default);
-            Assert.Throws<ApiErrorException>(() => keys.Authenticate(token));
-            Assert.Throws<ApiErrorException>(() => keys.Revoke(current.KeyId!, default));
-            File.SetUnixFileMode(
-                file,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead
-            );
-            Assert.Throws<ApiErrorException>(() => keys.Authenticate(next));
-            File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            Assert.True(keys.Revoke(keys.Status(null).KeyId!, default));
-            Assert.False(File.Exists(file));
-        }
-        finally
-        {
-            folder.Delete(true);
-        }
+        var documents = new MemoryDocuments();
+        var keys = new McpKeyStore(documents);
+        Assert.False(keys.Status(null).Enabled);
+        var token = keys.Issue(new([McpScopes.ActivityRead], null), default);
+        var current = keys.Status(McpAddress.Remote(Host, OwnerUser.OwnerId));
+        Assert.Equal($"https://mcp.example.com/{OwnerUser.OwnerId}", current.RemoteEndpoint);
+        Assert.DoesNotContain(token, System.Text.Json.JsonSerializer.Serialize(current));
+        // The key itself is shown once. The owner's private document holds only its hash.
+        var stored = documents.Read(OwnerUser.OwnerId, "mcp-key")!;
+        Assert.DoesNotContain(token, stored);
+        Assert.Equal(1, documents.Count);
+        Assert.Equal([McpScopes.ActivityRead], keys.Authenticate(token));
+        Assert.Throws<ApiErrorException>(() => keys.Issue(new([McpScopes.KnowledgeWrite], null), default));
+        var next = keys.Issue(new([McpScopes.PlanningRead], current.KeyId), default);
+        Assert.Throws<ApiErrorException>(() => keys.Authenticate(token));
+        Assert.Throws<ApiErrorException>(() => keys.Revoke(current.KeyId!, default));
+        Assert.Equal([McpScopes.PlanningRead], keys.Authenticate(next));
+        Assert.True(keys.Revoke(keys.Status(null).KeyId!, default));
+        Assert.Equal(0, documents.Count);
     }
 
     [Theory]

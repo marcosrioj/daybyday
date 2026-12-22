@@ -32,7 +32,8 @@ const tabs = [
   ["privacy", "Privacy", ShieldCheck],
   ["preferences", "Preferences", SlidersHorizontal],
 ] as const;
-// A member keeps their own Google account, Gmail, OpenAI key, assistant connections, backups and preferences.
+// A member keeps their own Google account, Gmail, assistant connections, backups and preferences. OpenAI is the
+// host's one key, so the member only sees whether it works.
 // Running the installation (variables, people and storage) lives in Admin and belongs to the owner.
 const memberTabs = new Set<string>([
   "google",
@@ -52,9 +53,7 @@ export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismis
   const { session } = useSession();
   const member = session.role === "member";
   const visible = tabs.filter(([id]) => !member || memberTabs.has(id));
-  // Links from before the OpenAI settings still open them.
-  const wanted = tab === "chatgpt" ? "openai" : tab;
-  const current = visible.find(([id]) => id === wanted)?.[0] ?? visible[0][0];
+  const current = visible.find(([id]) => id === tab)?.[0] ?? visible[0][0];
   // People moved to Admin. An old link opens it there for the owner.
   const moved = tab === "users" && !member;
   useLayoutEffect(() => {

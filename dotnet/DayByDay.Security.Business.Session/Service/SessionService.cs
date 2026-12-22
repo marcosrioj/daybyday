@@ -20,7 +20,7 @@ public sealed class SessionService(ISender sender, SignedInUser signedIn) : ISes
     }
 
     public async Task<string> Begin(
-        GoogleClientRequestDto client,
+        GoogleConnectRequestDto request,
         string browser,
         string origin,
         GooglePurpose purpose,
@@ -29,7 +29,7 @@ public sealed class SessionService(ISender sender, SignedInUser signedIn) : ISes
     )
     {
         using var activity = FeatureTelemetry.Start("Google.Authorize");
-        return await sender.Send(new AuthorizeGoogleCommand(client, browser, origin, purpose, returnTo), ct);
+        return await sender.Send(new AuthorizeGoogleCommand(request, browser, origin, purpose, returnTo), ct);
     }
 
     public async Task<string> Complete(

@@ -16,7 +16,7 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222014921_Variables";
+    public override string LastMigrationId => "20261222033058_PrivateState";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -172,6 +172,49 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                     .HasName("google_grants_pkey");
 
                 b.ToTable("google_grants", "security");
+            });
+
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.McpIdempotencyEntry", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<string>("Key")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("key");
+
+                b.Property<string>("Action")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("action");
+
+                b.Property<DateTimeOffset>("CreatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_utc");
+
+                b.Property<string>("Hash")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("hash");
+
+                b.Property<string>("Result")
+                    .HasColumnType("text")
+                    .HasColumnName("result");
+
+                b.HasKey("UserId", "Key")
+                    .HasName("mcp_idempotency_pkey");
+
+                b.HasIndex("CreatedUtc")
+                    .HasDatabaseName("mcp_idempotency_created_idx");
+
+                b.ToTable("mcp_idempotency", "security", t =>
+                    {
+                        t.HasCheckConstraint("mcp_idempotency_size", "char_length(result) <= 1048576");
+                    });
             });
 
         modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.OAuthAuditEntry", b =>
@@ -448,30 +491,33 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("oauth_tokens", "security");
             });
 
-        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.OpenAiKeyEntry", b =>
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.UserDocumentEntry", b =>
             {
                 b.Property<Guid>("UserId")
                     .HasColumnType("uuid")
                     .HasColumnName("user_id");
 
-                b.Property<DateTimeOffset>("CreatedUtc")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("created_utc");
+                b.Property<string>("Name")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("name");
 
-                b.Property<byte[]>("Payload")
+                b.Property<string>("Content")
                     .IsRequired()
-                    .HasMaxLength(8192)
-                    .HasColumnType("bytea")
-                    .HasColumnName("payload");
+                    .HasColumnType("text")
+                    .HasColumnName("content");
 
                 b.Property<DateTimeOffset>("UpdatedUtc")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("updated_utc");
 
-                b.HasKey("UserId")
-                    .HasName("openai_keys_pkey");
+                b.HasKey("UserId", "Name")
+                    .HasName("user_documents_pkey");
 
-                b.ToTable("openai_keys", "security");
+                b.ToTable("user_documents", "security", t =>
+                    {
+                        t.HasCheckConstraint("user_documents_size", "char_length(content) <= 1048576");
+                    });
             });
 
         modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.UserEntry", b =>

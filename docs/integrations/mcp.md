@@ -10,7 +10,7 @@ Tasks and events are local DayByDay records, so planning tools work without a Go
 2. Choose the minimum permissions for your client. The default selection is `planning:read` and `activity:read`. Add write scopes only when the client should be able to make changes.
 3. Choose **Generate key**, confirm and store the key immediately in the MCP client's private credential store. The interface shows it once. Keep it out of URLs, command arguments, chat, screenshots and project files. Review how the client and any model provider handle personal information.
 
-The host maintains a single private file at `mcp/mcp.json` under the installation directory with mode `0600`. It checks the Bearer token on every MCP request, before a tool runs and before returning its result. A missing, unreadable or malformed file disables access. The key has no automatic expiry. Protect the installation directory and its copies. The database contains no MCP key.
+The host keeps the owner's static key as one document named `mcp-key` in `security.user_documents`, and stores only the SHA-256 hash of the key with its scopes. The key itself is shown once and cannot be read back, so a database export reveals no key. The host checks the Bearer token against that hash on every MCP request, in constant time, before a tool runs and before returning its result. A missing, unreadable or malformed document disables access. The key has no automatic expiry. The backend keeps no MCP file.
 
 ## Choose an endpoint
 
@@ -216,7 +216,7 @@ A rejected request creates no activity record. Wait `retryAfterSeconds`, then re
 
 - The same key with a different request fails with `IDEMPOTENCY_KEY_REUSED`. The comparison ignores `detail` and the key itself, and the order of properties.
 - A call that failed with a rejection before reaching the provider (a validation error, for example) releases its key. A call whose outcome is unknown keeps it pending: repeating it fails with `IDEMPOTENCY_KEY_IN_PROGRESS`. Check Google or Gmail for the record first, then use a new key.
-- Keys are kept in a private file `idempotency.json` (mode 0600) in the MCP directory of the host, with the stored result of each call, for 24 hours and at most 2,000 keys. The file holds the result returned to the client, so keep it private like the MCP keys. A replay is logged as its own call with the outcome `Returned the result stored for this idempotencyKey. Nothing was created again.`
+- Keys are kept in `security.mcp_idempotency`, one row for each user and key, with a hash of the request and the stored result of each call, for 24 hours and at most 2,000 keys for each user. Expired rows are deleted as new keys arrive. The row holds the result returned to the client, so it is as private as the records themselves and is deleted with the user's account. A database that cannot be reached answers `idempotency_unavailable` (503) and the call is not made. A replay is logged as its own call with the outcome `Returned the result stored for this idempotencyKey. Nothing was created again.`
 - A call without a key behaves as before. A repeated `mail_send` sends another message.
 
 ## Errors, limits and schemas

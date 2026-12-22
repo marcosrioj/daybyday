@@ -9,20 +9,19 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Security.Business.Session.Users;
 
-// The member's Google grant, sealed by the shared GrantCipher with the user ID as associated data, so a payload
-// cannot be moved to another user. The key is a private file next to the other Google files.
+// Each user's Google grant, the owner's included, sealed by the GrantCipher with the user ID as associated data, so a
+// payload cannot be moved to another user. The key is the host's DAY_VAULT_KEY.
 public sealed class GoogleGrantVault(
     Lazy<IDbContextFactory<SecurityDbContext>> database,
     TimeProvider clock,
-    string? directory = null
+    string? vaultKey = null
 ) : IGoogleGrantVault
 {
     // The database is resolved on first use, so a host without one still serves the owner.
     private IDbContextFactory<SecurityDbContext> factory => database.Value;
 
-    private readonly GrantCipher cipher = GrantCipher.For(
-        directory ?? Environment.GetEnvironmentVariable("DAY_GOOGLE_DIR")
-    );
+    private readonly GrantCipher cipher =
+        vaultKey == null ? GrantCipher.FromEnvironment() : GrantCipher.For(vaultKey);
 
     public async Task<GoogleCalendarGrant?> Get(Guid userId, CancellationToken ct)
     {
@@ -63,7 +62,7 @@ public sealed class GoogleGrantVault(
         }
         catch (Exception error) when (error is CryptographicException or JsonException)
         {
-            // A lost or changed key makes every stored grant unreadable. The member connects Google again.
+            // A lost or changed key makes every stored grant unreadable. The user connects Google again.
             throw new ApiErrorException("google_reconnect", 503);
         }
         catch (GrantKeyException error)

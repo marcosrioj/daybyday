@@ -36,14 +36,6 @@ internal static class Program
         throw new ProviderError("invalid_input");
     }
 
-    private static void Confirm(string label)
-    {
-        if (Prompt(label + " Type YES to continue.") != "YES")
-        {
-            throw new OperationCanceledException();
-        }
-    }
-
     private static int Pick(string[] list)
     {
         for (int i = 0; i < list.Length; i++)
@@ -57,24 +49,11 @@ internal static class Program
             : throw new ProviderError("invalid_selection");
     }
 
-    private static string Home =>
-        Environment.GetEnvironmentVariable("DAY_HOME")
-        ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            ".local",
-            "share",
-            "daybyday"
-        );
-
     private static async Task CalendarsAsync(string action, HttpClient http, CancellationToken ct)
     {
-        var login = new Authorization(
-            AccountProvider.Google,
-            Prompt("Desktop app client ID"),
-            TimeProvider.System
-        );
+        var login = new Authorization(Prompt("Desktop app client ID"), TimeProvider.System);
         string secret = Secret("Desktop app client secret (optional)");
-        var google = new GoogleCalendar(http, await login.LoginAsync(http, default, secret, null, ct));
+        var google = new GoogleCalendar(http, await login.LoginAsync(http, secret, ct));
         var sources = await google.ListAsync(ct);
         Console.WriteLine($"{sources.Length} calendars available to read.");
         if (action != "read")
@@ -87,83 +66,11 @@ internal static class Program
         Console.WriteLine($"Read {result.Events.Count} records into memory. The calendar is unchanged.");
     }
 
-    private static async Task ChatAsync(string action, HttpClient http, CancellationToken ct)
-    {
-        if (!File.Exists(Path.Combine(Home, "config.json")))
-        {
-            throw new ProviderError("setup_required");
-        }
-
-        using var state = new ChatStore(Home);
-        var profile = await state.OpenAsync();
-        if (profile.Last is { } receipt)
-        {
-            Console.WriteLine(
-                $"Last attempt {receipt.Attempt:D} — {receipt.StartedUtc:u} — {receipt.State} — reported tokens {receipt.Tokens?.ToString() ?? "?"}"
-            );
-        }
-        else
-        {
-            Console.WriteLine("No inference attempts recorded.");
-        }
-
-        if (action == "status")
-        {
-            return;
-        }
-
-        var login = new Authorization(AccountProvider.ChatGpt, profile.Client, TimeProvider.System);
-        var grant = await login.LoginAsync(http, profile.HostId, null, profile.Subject, ct);
-        try
-        {
-            profile.Client = grant.Client;
-            profile.Subject = grant.Subject;
-            await state.SaveAsync(profile);
-            var plan = new ChatPlan(http, grant, TimeProvider.System);
-            var models = await plan.CatalogAsync(ct);
-            var names = models
-                .Select(m => $"{m.Id}, reasoning effort {m.Effort ?? "unverified"} • {m.Title}")
-                .ToArray();
-            if (action == "check")
-            {
-                foreach (var name in names)
-                {
-                    Console.WriteLine(JsonSerializer.Serialize(name));
-                }
-
-                Console.WriteLine(
-                    $"Received {names.Length} models from the catalogue. No inference requested."
-                );
-                return;
-            }
-            var model = models[Pick(names)];
-            Console.WriteLine($"Model {model.Id}, reasoning effort {model.Effort ?? "unverified"}");
-            Console.WriteLine("Synthetic test preview — " + ChatPlan.Fixture);
-            Confirm("This request may use ChatGPT quota or credits. Check your usage before submitting.");
-            var order = await plan.SuggestAsync(model, profile, () => state.SaveAsync(profile), ct);
-            Console.WriteLine($"Suggested order — {string.Join(", ", order)}. No tasks changed.");
-        }
-        finally
-        {
-            using var close = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            try
-            {
-                await Authorization.RevokeAsync(http, grant, close.Token);
-            }
-            catch
-            {
-                Console.Error.WriteLine(
-                    "Could not confirm remote revocation. Review your connections in ChatGPT."
-                );
-            }
-        }
-    }
-
     private static async Task<int> Main(string[] args)
     {
-        if (args is not (["chatgpt", "check" or "suggest" or "status"] or ["google", "check" or "read"]))
+        if (args is not ["google", "check" or "read"])
         {
-            Console.WriteLine("chatgpt check|suggest|status • google check|read");
+            Console.WriteLine("google check|read");
             return args is ["--help"] ? 0 : 2;
         }
         if (Console.IsInputRedirected || Console.IsOutputRedirected)
@@ -180,15 +87,7 @@ internal static class Program
         };
         try
         {
-            switch (args[0])
-            {
-                case "chatgpt":
-                    await ChatAsync(args[1], http, stop.Token);
-                    break;
-                default:
-                    await CalendarsAsync(args[1], http, stop.Token);
-                    break;
-            }
+            await CalendarsAsync(args[1], http, stop.Token);
             return 0;
         }
         catch (Exception error)

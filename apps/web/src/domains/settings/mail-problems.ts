@@ -25,15 +25,10 @@ const slow: MailProblem = {
   tone: "red",
   action: openAiSettings,
 };
-const noModel: MailProblem = {
-  title: "No OpenAI model chosen",
-  detail: "Choose a model for the selected connection so that DayByDay can sort new mail.",
-  tone: "red",
-  action: openAiSettings,
-};
-const signedOut: MailProblem = {
-  title: "ChatGPT is disconnected",
-  detail: "Sign in with ChatGPT again, or switch to the OpenAI Platform, to resume sorting.",
+const notSetUp: MailProblem = {
+  title: "OpenAI is not set up",
+  detail:
+    "The host has no OpenAI key, model or reasoning level that works. Whoever runs DayByDay sets them in its environment, and mail is sorted again after a restart.",
   tone: "red",
   action: openAiSettings,
 };
@@ -48,60 +43,28 @@ const refused: MailProblem = {
   tone: "red",
 };
 
-// Stable server codes only. Provider text never reaches the page. Older chatgpt_ codes stay readable
-// because earlier failures keep the code they were saved with.
+// Stable server codes only. Provider text never reaches the page.
 const problems = new Map<string, MailProblem>([
-  [
-    "chatgpt_quota",
-    {
-      title: "ChatGPT plan limit reached",
-      detail:
-        "Your plan's allowance for apps is used up. Mail that arrives before it resets is not sorted or retried.",
-      tone: "red",
-      action: { label: "Check ChatGPT usage", href: "https://chatgpt.com/#settings/Usage" },
-    },
-  ],
   [
     "openai_quota",
     {
-      title: "OpenAI Platform credit or limit reached",
+      title: "OpenAI credit or limit reached",
       detail:
-        "The Platform account has no credit left, reached its budget or hit a rate limit. Mail that arrives meanwhile is not sorted or retried.",
+        "The OpenAI account has no credit left, reached its budget or hit a rate limit. Mail that arrives meanwhile is not sorted or retried.",
       tone: "red",
-      action: { label: "Check Platform usage", href: "https://platform.openai.com/usage" },
+      action: { label: "Check OpenAI usage", href: "https://platform.openai.com/usage" },
     },
   ],
   ["openai_timeout", slow],
-  ["chatgpt_timeout", slow],
-  ["openai_model_required", noModel],
-  ["chatgpt_model_required", noModel],
-  ["chatgpt_reconnect", signedOut],
-  ["chatgpt_disconnected", signedOut],
-  [
-    "chatgpt_plan_disabled",
-    {
-      title: "ChatGPT plan access is off",
-      detail:
-        "This account does not allow apps to use the plan. Check the plan and workspace settings.",
-      tone: "red",
-      action: openAiSettings,
-    },
-  ],
-  [
-    "openai_key_required",
-    {
-      title: "No OpenAI Platform key",
-      detail:
-        "The OpenAI Platform is selected but has no API key. Add one or use the ChatGPT plan.",
-      tone: "red",
-      action: openAiSettings,
-    },
-  ],
+  ["openai_key_required", notSetUp],
+  ["openai_model_required", notSetUp],
+  ["openai_reasoning_invalid", notSetUp],
   [
     "openai_key_invalid",
     {
-      title: "The OpenAI Platform key stopped working",
-      detail: "OpenAI no longer accepts the saved key. Add a new key to resume sorting.",
+      title: "The OpenAI key stopped working",
+      detail:
+        "OpenAI no longer accepts the host's key. Whoever runs DayByDay replaces it and restarts the host to resume sorting.",
       tone: "red",
       action: openAiSettings,
     },
@@ -109,9 +72,9 @@ const problems = new Map<string, MailProblem>([
   [
     "openai_key_denied",
     {
-      title: "The OpenAI Platform key lacks permission",
+      title: "The OpenAI key lacks permission",
       detail:
-        "Allow the key to read models and write responses, and allow the chosen model in its project.",
+        "Allow the key to write responses, and allow the chosen model in its project. Then restart the host.",
       tone: "red",
       action: openAiSettings,
     },
@@ -120,31 +83,17 @@ const problems = new Map<string, MailProblem>([
     "openai_rejected",
     {
       title: "OpenAI rejected the request",
-      detail: "The selected model may no longer be available. Choose a model again.",
+      detail: "The host's model may no longer be available. Whoever runs DayByDay chooses another.",
       tone: "red",
       action: openAiSettings,
     },
   ],
-  [
-    "openai_storage_unavailable",
-    {
-      title: "OpenAI settings are unavailable",
-      detail: "DayByDay could not read its OpenAI folder on the host computer.",
-      tone: "red",
-    },
-  ],
   ["openai_unavailable", unavailable],
-  ["chatgpt_unavailable", unavailable],
   ["openai_outcome_unknown", noAnswer],
   ["openai_failed", noAnswer],
   ["openai_incomplete", noAnswer],
   ["openai_invalid_output", noAnswer],
-  ["chatgpt_outcome_unknown", noAnswer],
-  ["chatgpt_failed", noAnswer],
-  ["chatgpt_incomplete", noAnswer],
-  ["chatgpt_invalid_output", noAnswer],
   ["openai_refused", refused],
-  ["chatgpt_refused", refused],
   [
     "gmail_disconnected",
     {

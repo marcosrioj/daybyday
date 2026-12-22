@@ -31,7 +31,7 @@ export interface paths {
             "text/json": components["schemas"]["OpenAiStatusDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -59,362 +59,6 @@ export interface paths {
     put?: never;
     post?: never;
     delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/openai/models": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query: {
-          provider: string;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "text/plain": components["schemas"]["OpenAiModelDto"][];
-            "application/json": components["schemas"]["OpenAiModelDto"][];
-            "text/json": components["schemas"]["OpenAiModelDto"][];
-          };
-        };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
-        401: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
-        403: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        /** @description Application error with a stable code and correlation ID. */
-        default: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ApiErrorResult"];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/openai/settings": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["OpenAiSettingsRequestDto"];
-          "text/json": components["schemas"]["OpenAiSettingsRequestDto"];
-          "application/*+json": components["schemas"]["OpenAiSettingsRequestDto"];
-        };
-      };
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "text/plain": boolean;
-            "application/json": boolean;
-            "text/json": boolean;
-          };
-        };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
-        401: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
-        403: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        /** @description Application error with a stable code and correlation ID. */
-        default: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ApiErrorResult"];
-          };
-        };
-      };
-    };
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/openai/chatgpt/connect": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": string;
-          };
-        };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
-        401: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
-        403: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        /** @description Application error with a stable code and correlation ID. */
-        default: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ApiErrorResult"];
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/openai/chatgpt": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "text/plain": boolean;
-            "application/json": boolean;
-            "text/json": boolean;
-          };
-        };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
-        401: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
-        403: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        /** @description Application error with a stable code and correlation ID. */
-        default: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ApiErrorResult"];
-          };
-        };
-      };
-    };
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/openai/platform/key": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["OpenAiKeyRequestDto"];
-          "text/json": components["schemas"]["OpenAiKeyRequestDto"];
-          "application/*+json": components["schemas"]["OpenAiKeyRequestDto"];
-        };
-      };
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "text/plain": boolean;
-            "application/json": boolean;
-            "text/json": boolean;
-          };
-        };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
-        401: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
-        403: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        /** @description Application error with a stable code and correlation ID. */
-        default: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ApiErrorResult"];
-          };
-        };
-      };
-    };
-    post?: never;
-    delete: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "text/plain": boolean;
-            "application/json": boolean;
-            "text/json": boolean;
-          };
-        };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
-        401: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
-        403: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        /** @description Application error with a stable code and correlation ID. */
-        default: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ApiErrorResult"];
-          };
-        };
-      };
-    };
     options?: never;
     head?: never;
     patch?: never;
@@ -457,7 +101,7 @@ export interface paths {
             "text/json": components["schemas"]["QuestionPageDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -518,7 +162,7 @@ export interface paths {
             "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -590,7 +234,7 @@ export interface paths {
             "text/json": components["schemas"]["QuestionTagPageDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -652,7 +296,7 @@ export interface paths {
             "text/json": components["schemas"]["QuestionTagDetailDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -705,7 +349,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -791,7 +435,7 @@ export interface paths {
             "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -868,7 +512,7 @@ export interface paths {
             "text/json": components["schemas"]["QuestionDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -921,7 +565,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -1007,7 +651,7 @@ export interface paths {
             "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -1082,7 +726,7 @@ export interface paths {
             "text/json": components["schemas"]["MailStatusDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -1142,7 +786,7 @@ export interface paths {
             "text/json": components["schemas"]["MailNotificationDto"][];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -1218,7 +862,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -1301,7 +945,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -1366,7 +1010,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -1427,7 +1071,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -1472,7 +1116,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -1611,7 +1255,7 @@ export interface paths {
             "text/json": components["schemas"]["BackupPageDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -1657,7 +1301,7 @@ export interface paths {
             "text/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -1758,7 +1402,7 @@ export interface paths {
             "text/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -1852,7 +1496,7 @@ export interface paths {
             "application/octet-stream": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -1922,7 +1566,7 @@ export interface paths {
             "text/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -2028,7 +1672,7 @@ export interface paths {
             "text/json": components["schemas"]["AttachmentDto"][];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -2081,7 +1725,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -2150,7 +1794,7 @@ export interface paths {
             "text/json": components["schemas"]["AttachmentContentDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -2199,7 +1843,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -2260,7 +1904,7 @@ export interface paths {
             "text/json": components["schemas"]["CalendarPageDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -2310,7 +1954,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -2375,7 +2019,7 @@ export interface paths {
             "text/json": components["schemas"]["CalendarQueryPageDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -2437,7 +2081,7 @@ export interface paths {
             "text/json": components["schemas"]["CalendarChangePageDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -2499,7 +2143,7 @@ export interface paths {
             "text/json": components["schemas"]["CalendarEventDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -2550,7 +2194,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -2609,7 +2253,7 @@ export interface paths {
             "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -2671,7 +2315,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -2750,7 +2394,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -2829,7 +2473,7 @@ export interface paths {
             "text/json": components["schemas"]["ChecklistDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -2884,7 +2528,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -2946,7 +2590,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -3019,7 +2663,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -3075,7 +2719,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -3129,7 +2773,7 @@ export interface paths {
             "text/json": components["schemas"]["GoogleTaskPageDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -3179,7 +2823,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -3248,7 +2892,7 @@ export interface paths {
             "text/json": components["schemas"]["GoogleTaskQueryPageDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -3310,7 +2954,7 @@ export interface paths {
             "text/json": components["schemas"]["GoogleTaskChangePageDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -3372,7 +3016,7 @@ export interface paths {
             "text/json": components["schemas"]["GoogleTaskDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -3435,7 +3079,7 @@ export interface paths {
             "text/json": components["schemas"]["GoogleTaskOccurrencePageDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -3499,7 +3143,7 @@ export interface paths {
             "text/json": components["schemas"]["GoogleTaskDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -3550,7 +3194,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -3611,7 +3255,7 @@ export interface paths {
             "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -3673,7 +3317,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -3752,7 +3396,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -3846,7 +3490,7 @@ export interface paths {
             "application/json": components["schemas"]["ApiErrorResult"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -3936,7 +3580,7 @@ export interface paths {
             "text/json": components["schemas"]["RecordVersionPageDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -4000,7 +3644,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -4076,7 +3720,7 @@ export interface paths {
             "text/json": components["schemas"]["SyncStatusDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -4136,7 +3780,7 @@ export interface paths {
             "text/json": components["schemas"]["ImportReportDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -4205,7 +3849,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -4272,7 +3916,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -4339,7 +3983,7 @@ export interface paths {
             "text/json": components["schemas"]["SyncConflictPageDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -4406,7 +4050,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -4541,7 +4185,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -4615,7 +4259,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -4682,7 +4326,7 @@ export interface paths {
             "application/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -4774,7 +4418,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -4850,7 +4494,7 @@ export interface paths {
             "text/json": components["schemas"]["UserPageDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -4916,7 +4560,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -4979,7 +4623,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -5247,7 +4891,7 @@ export interface paths {
             "text/json": components["schemas"]["OAuthRequestDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -5299,7 +4943,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -5357,7 +5001,7 @@ export interface paths {
             "text/json": components["schemas"]["OAuthConnectionPageDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -5422,7 +5066,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -5479,7 +5123,7 @@ export interface paths {
             "text/json": components["schemas"]["OAuthAuditPageDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -5771,70 +5415,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/session/setup": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["GoogleClientRequestDto"];
-          "text/json": components["schemas"]["GoogleClientRequestDto"];
-          "application/*+json": components["schemas"]["GoogleClientRequestDto"];
-        };
-      };
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": string;
-          };
-        };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
-        401: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
-        403: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        /** @description Application error with a stable code and correlation ID. */
-        default: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ApiErrorResult"];
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/session/google": {
     parameters: {
       query?: never;
@@ -5853,9 +5433,9 @@ export interface paths {
       };
       requestBody: {
         content: {
-          "application/json": components["schemas"]["GoogleClientRequestDto"];
-          "text/json": components["schemas"]["GoogleClientRequestDto"];
-          "application/*+json": components["schemas"]["GoogleClientRequestDto"];
+          "application/json": components["schemas"]["GoogleConnectRequestDto"];
+          "text/json": components["schemas"]["GoogleConnectRequestDto"];
+          "application/*+json": components["schemas"]["GoogleConnectRequestDto"];
         };
       };
       responses: {
@@ -5868,7 +5448,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -5913,7 +5493,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -6021,7 +5601,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -6079,7 +5659,7 @@ export interface paths {
             "text/json": components["schemas"]["AdminOverviewDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -6139,7 +5719,7 @@ export interface paths {
             "text/json": components["schemas"]["VariablePageDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -6208,7 +5788,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -6256,7 +5836,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -6313,7 +5893,7 @@ export interface paths {
             "text/json": components["schemas"]["StorageDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -6377,7 +5957,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -6439,7 +6019,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -6508,7 +6088,7 @@ export interface paths {
             "text/json": components["schemas"]["ActivityPageDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -6560,7 +6140,7 @@ export interface paths {
             "text/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -6618,7 +6198,7 @@ export interface paths {
             "text/json": components["schemas"]["McpAccessDto"];
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -6668,7 +6248,7 @@ export interface paths {
             "application/json": string;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -6715,7 +6295,7 @@ export interface paths {
             "text/json": boolean;
           };
         };
-        /** @description Missing or invalid credentials, expired session or closed setup. */
+        /** @description Missing or invalid credentials or an expired session. */
         401: {
           headers: {
             [name: string]: unknown;
@@ -7011,17 +6591,6 @@ export interface components {
       attendees?: null | components["schemas"]["CalendarAttendeeDto"][];
       meetingLink?: null | string;
     };
-    ChatGptStatusDto: {
-      connected: boolean;
-      planEnabled: boolean;
-      email: null | string;
-      model: null | string;
-      effort: null | string;
-      signIn: string;
-      signInError: null | string;
-      /** Format: date-time */
-      renewByUtc: null | string;
-    };
     ChecklistDto: {
       taskId: string;
       etag: string;
@@ -7067,7 +6636,6 @@ export interface components {
       mcpOrigin: string;
       /** Format: int32 */
       mcpPort: number | string;
-      openAiCallbackOpen: boolean;
     };
     EventPatchDto: {
       etag?: null | string;
@@ -7102,10 +6670,8 @@ export interface components {
       recurrenceUntil?: null | string;
       recurrenceDays?: null | string[];
     };
-    GoogleClientRequestDto: {
+    GoogleConnectRequestDto: {
       taskOccurrences?: boolean;
-      clientId?: null | string;
-      clientSecret?: null | string;
     };
     GoogleTaskChangeDto: {
       id: string;
@@ -7437,33 +7003,11 @@ export interface components {
       /** Format: date-time */
       expiresUtc: string;
     };
-    OpenAiKeyRequestDto: {
-      key: string;
-    };
-    OpenAiModelDto: {
-      id: string;
-      title: string;
-      efforts: string[];
-    };
-    OpenAiSettingsRequestDto: {
-      provider: string;
-      model: string;
-      effort: null | string;
-    };
     OpenAiStatusDto: {
-      provider: string;
       ready: boolean;
       problem: null | string;
-      chatGpt: components["schemas"]["ChatGptStatusDto"];
-      platform: components["schemas"]["PlatformStatusDto"];
-    };
-    PlatformStatusDto: {
-      connected: boolean;
-      keyHint: null | string;
       model: null | string;
       effort: null | string;
-      /** Format: date-time */
-      savedUtc: null | string;
     };
     QuestionCreateRequestDto: {
       question: string;

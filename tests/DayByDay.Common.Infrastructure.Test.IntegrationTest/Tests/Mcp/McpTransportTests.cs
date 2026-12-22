@@ -6,6 +6,7 @@ using DayByDay.Api.Host.Middleware;
 using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
 using DayByDay.Knowledge.Business.Question.Abstractions;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Models.Planning.Dtos.Calendar;
@@ -27,7 +28,6 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mcp;
 
 public sealed partial class McpTransportTests : IAsyncLifetime
 {
-    private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory();
     private readonly HttpClient http = new(new SocketsHttpHandler { UseProxy = false });
     private readonly Activity activity = new();
     private readonly Calendar calendar = new();
@@ -35,19 +35,20 @@ public sealed partial class McpTransportTests : IAsyncLifetime
     private readonly Mail mail = new();
     private readonly Tasks tasks;
     private readonly McpKeyStore keys;
+    private readonly MemoryIdempotencyRecords records = new();
     private readonly StepClock clock = new();
     private readonly WebApplication app;
 
     public McpTransportTests()
     {
-        keys = new McpKeyStore(folder.FullName);
+        keys = new McpKeyStore(new MemoryDocuments());
         tasks = new Tasks(activity);
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 64 * 1024);
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddSingleton(keys);
-        builder.Services.AddSingleton(new McpIdempotencyStore(folder.FullName, clock));
+        builder.Services.AddSingleton(new McpIdempotencyStore(records, clock));
         builder.Services.AddScoped<RequestCorrelation>();
         builder.Services.AddSingleton<IActivityService>(activity);
         builder.Services.AddSingleton<IGoogleTasksService>(tasks);
@@ -86,10 +87,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             http.Dispose();
             await app.DisposeAsync();
         }
-        finally
-        {
-            folder.Delete(true);
-        }
+        finally { }
     }
 
     private void Configure(params string[] scopes)

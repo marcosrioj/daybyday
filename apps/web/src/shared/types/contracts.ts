@@ -2,7 +2,7 @@ import type { components } from "../../platform/openapi";
 export type Schema = components["schemas"];
 
 export type Session = Schema["SessionDto"];
-export type GoogleClient = Schema["GoogleClientRequestDto"];
+export type GoogleConnect = Schema["GoogleConnectRequestDto"];
 export type McpAccess = Schema["McpAccessDto"];
 export type McpRequest = Schema["McpAccessRequestDto"];
 export type Backup = Schema["BackupDto"];
@@ -14,9 +14,6 @@ export type MailNotification = Schema["MailNotificationDto"];
 export type MailSettings = Schema["MailSettingsRequestDto"];
 export type MailFailure = Schema["MailFailureDto"];
 export type OpenAiStatus = Schema["OpenAiStatusDto"];
-export type OpenAiModel = Schema["OpenAiModelDto"];
-export type OpenAiSettings = Schema["OpenAiSettingsRequestDto"];
-export type OpenAiKey = Schema["OpenAiKeyRequestDto"];
 export type ActivityAppend = Schema["ActivityAppendRequestDto"];
 export type ActivityFilters = {
   offset: number;

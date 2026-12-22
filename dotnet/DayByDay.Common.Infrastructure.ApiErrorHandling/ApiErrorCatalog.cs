@@ -191,8 +191,7 @@ public static class ApiErrorCatalog
     private static bool IsProvider(string code) =>
         code.StartsWith("google_", StringComparison.Ordinal)
         || code.StartsWith("gmail_", StringComparison.Ordinal)
-        || code.StartsWith("openai_", StringComparison.Ordinal)
-        || code.StartsWith("chatgpt_", StringComparison.Ordinal);
+        || code.StartsWith("openai_", StringComparison.Ordinal);
 
     private static string ProviderOf(string code) =>
         code.StartsWith("gmail_", StringComparison.Ordinal) ? "gmail"

@@ -12,11 +12,10 @@ internal sealed class GoogleIdentity(HttpClient http, TimeProvider clock) : IDis
     private IList<SecurityKey>? keys;
     private DateTimeOffset expires;
 
-    // allowOthers lets any verified Google account through, for member sign-in. Setup and integrations
-    // still need the owner's email.
+    // allowOthers lets any verified Google account through, for member sign-in. The owner needs the owner's email.
     public async Task<(string Subject, string Email)> Verify(
         string idToken,
-        GoogleGrantStore.Client client,
+        GoogleClient client,
         string nonce,
         CancellationToken ct,
         bool allowOthers = false

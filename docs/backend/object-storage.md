@@ -10,12 +10,12 @@ The application keeps no attachment or backup on its own disk. Both live in an S
 | `backups`     | `backups/<user>/<archive>/backup.daybyday.json` and `summary.json` | [BackupFiles](../../dotnet/DayByDay.Operations.Business.Backup/Persistence/BackupFiles.cs)                         |
 
 - `<user>` is the user's ID without dashes. The owner and every member have a prefix of their own, so a request can only name keys under its own user ([AttachmentKeys](../../dotnet/DayByDay.Planning.Common.Persistence/Storage/AttachmentKeys.cs), [BackupKeys](../../dotnet/DayByDay.Operations.Business.Backup/Persistence/BackupKeys.cs)). The client never supplies a key: it names an attachment or archive ID and the server derives the key.
-- A key holds only `A-Za-z0-9._-` and `/`, at most 512 characters, and starts with a known root (`attachments/`, `backups/` or `private/`) ([ObjectKeys](../../dotnet/DayByDay.Common.Infrastructure.Storage/ObjectKeys.cs)). Anything else is refused before it reaches the provider, so a hostile name cannot walk out of the bucket.
+- A key holds only `A-Za-z0-9._-` and `/`, at most 512 characters, and starts with a known root (`attachments/` or `backups/`) ([ObjectKeys](../../dotnet/DayByDay.Common.Infrastructure.Storage/ObjectKeys.cs)). Anything else is refused before it reaches the provider, so a hostile name cannot walk out of the bucket.
 - A backup is two objects. The data is written first and `summary.json` (the index) last. An archive without its index is not listed and `Sweep` removes it, so a crash between the two writes never shows a half archive.
 - The database row of an attachment keeps its metadata and `storage_key` and a SHA-256 of the bytes. A check constraint (`attachments_bytes_in_one_place`) says the bytes are in the database (`content`, rows written before the store existed) or in the store (`storage_key`), never both and never neither. A read verifies the hash.
 - The 10 MB attachment limit and the 32 MiB archive limit are unchanged.
 
-What is **not** in the store: the private files that hold secrets and sign-in state (`DAY_HOME/google`, `mcp`, `openai`, the Gmail state of each user and `user-grants.key`). Those still sit on the host's disk and are open work in the [remaining work](../future/README.md). The key that encrypts Google grants and OpenAI keys should stay a host secret even after they move: a store breach would otherwise carry the key with the data it protects. [IPrivateFiles](../../dotnet/DayByDay.Common.Infrastructure.Storage/Abstractions/IPrivateFiles.cs) and `ObjectPrivateFiles` (a write-through cache over `private/`) exist for that move and nothing uses them yet.
+What is **not** in the store: secrets and sign-in state. The backend keeps no file and no directory for them, so they never travel with the objects. Each user's Google grant (sealed with `DAY_VAULT_KEY`), Gmail state, the owner's MCP key hash and the MCP idempotency keys are rows in PostgreSQL ([how](../operations/README.md#give-the-host-its-settings)), and the Google client, the OpenAI key and the vault key are environment variables. A store breach therefore carries no key to a grant.
 
 ## How the code reaches the store
 
@@ -31,34 +31,27 @@ Reads and writes of one record are not wrapped in a database transaction with th
 
 The settings belong to the installation, not to Admin, because the endpoint and keys decide who can read every file.
 
-| Variable                                            | Default     | Meaning                                                                                     |
-| --------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------- |
-| `DAY_STORAGE_ENDPOINT`                              | none        | `http(s)://host:port` of an S3-compatible service. Leave empty for Amazon S3.               |
-| `DAY_STORAGE_BUCKET`                                | `daybyday`  | Bucket name (3 to 63 lower-case letters, digits, `-` or `.`).                               |
-| `DAY_STORAGE_REGION`                                | `us-east-1` | Signing region.                                                                             |
-| `DAY_STORAGE_ACCESS_KEY` / `DAY_STORAGE_SECRET_KEY` | none        | The credentials. Either name can end in `_FILE` to read the key from a mounted secret file. |
-| `DAY_STORAGE_PATH_STYLE`                            | on          | `0` switches to virtual-hosted addressing (what Amazon S3 prefers).                         |
+| Variable                                            | Default     | Meaning                                                                       |
+| --------------------------------------------------- | ----------- | ----------------------------------------------------------------------------- |
+| `DAY_STORAGE_ENDPOINT`                              | none        | `http(s)://host:port` of an S3-compatible service. Leave empty for Amazon S3. |
+| `DAY_STORAGE_BUCKET`                                | `daybyday`  | Bucket name (3 to 63 lower-case letters, digits, `-` or `.`).                 |
+| `DAY_STORAGE_REGION`                                | `us-east-1` | Signing region.                                                               |
+| `DAY_STORAGE_ACCESS_KEY` / `DAY_STORAGE_SECRET_KEY` | none        | The credentials. Read from the environment only.                              |
+| `DAY_STORAGE_PATH_STYLE`                            | on          | `0` switches to virtual-hosted addressing (what Amazon S3 prefers).           |
 
-Compose sets the endpoint to the bundled service and mounts the two key files. Nothing else about the store is configurable from the browser, and no screen or log shows a key.
+Compose sets the endpoint to the bundled service and passes the two keys as environment variables, read from the installer's private files when `./daybyday` starts Compose. Nothing else about the store is configurable from the browser, and no screen or log shows a key.
 
 ## The bundled store
 
 The Compose project runs a `storage` service built from the last upstream release of MinIO (`RELEASE.2025-10-15T17-29-55Z`). MinIO's upstream repository is archived and no longer publishes an official image, and this installation does not pull third-party rebuilds of it. [Storage.Dockerfile](../../devops/local/docker/Storage.Dockerfile) therefore builds an unmodified copy from the upstream source with a pinned Go image and a pinned Alpine base. MinIO is AGPL-3.0: the service is unmodified, is reached only through the S3 API, and the Dockerfile names the exact source tag. Because the source is archived it gets no new fixes, which is the reason the service is kept off the internet and the app speaks only the S3 API: replacing it is a configuration change.
 
 - **Isolation.** The service has no published port and sits on an `internal` Compose network that only the app and the one-shot `files` tool join, so it cannot reach out and nothing outside the project can reach it. The console and update checks are off, and the container is read-only, runs as the installation's user, drops all capabilities and has no new privileges, like the other private services.
-- **Data and keys.** Objects are under `DAY_HOME/storage`. The access and secret keys (20 and 40 random hex characters) are created on first start in `DAY_HOME/app/storage-access-key` and `storage-secret-key`, mode `0600`, and mounted into the service and the app. Before it starts the stack, `./daybyday` checks that the storage folder is private to the installing user and that both key files exist and are not empty, using the same read-only mount check as the other private folders.
+- **Data and keys.** Objects are under `DAY_HOME/storage`. The access and secret keys (20 and 40 random hex characters) are created on first start in `DAY_HOME/app/storage-access-key` and `storage-secret-key`, mode `0600`, on the host computer. `./daybyday` passes them to the service and the app as environment variables, so neither container mounts them. Before it starts the stack, `./daybyday` checks that the storage folder is private to the installing user and that both key files exist and are not empty. The storage folder is the data directory of the `storage` service and of nothing else: the application container has no volume.
 - **Start order.** The app waits for the store to be healthy, so a normal start never answers `storage_unavailable`.
 
-## Upgrade from files and database bytes
+## Attachment bytes from earlier releases
 
-Earlier releases kept backups in `DAY_HOME/backups` and attachment bytes in the database. `./daybyday up` (and `start`) runs one step, once, recorded by the `DAY_HOME/imported` marker, that copies both into the store:
-
-1. Backups are read from the old folder (mounted read-only), their digests and sizes are checked, the data object is written, then the index, and the stored copy is read back and compared. An archive that fails any check is skipped and reported, and an archive already indexed in the store is skipped, so the step can run again.
-2. Attachment bytes in the database are moved by the same logic as **Admin → Storage → Move**: copy, read back, compare the hash and only then clear `content` and set `storage_key`.
-
-The marker is written only when nothing failed, so a failed copy stops startup and is tried again on the next start. The old `backups/` folder and the database bytes are **not** deleted by the step. After checking Admin → Storage the owner removes the folder; the database `content` column is already empty for moved rows. A new installation writes the marker with the value `new` and imports nothing.
-
-The step runs the application's own offline switch: `dotnet DayByDay.Api.Host.dll --import-files` (the `files` Compose service). It is the only way a host process touches the old folder, and it never accepts a path from the browser.
+Attachments written before the store existed keep their bytes in the database (`content`). **Admin → Storage → Move** copies them into the store, reads each one back, compares the hash and only then clears `content` and sets `storage_key`. Nothing else is imported: this release has no `--import-files` switch, no `imported` marker and no read-only mount of an old `backups` folder. A release from before the object store must be upgraded through the release that imported its backups first (its upgrade copied them), or its backups must be uploaded again with **Settings → Backups → Upload backup**.
 
 ## Move to another provider
 
@@ -75,8 +68,8 @@ For **Azure Blob Storage** the store needs an adapter: add one class that implem
 
 ## Verify
 
-- `ObjectStoreContract` ([tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Storage)) is one set of checks that runs against the memory store on every build and against a real S3 service when the three variables `DAY_TEST_S3_ENDPOINT`, `DAY_TEST_S3_ACCESS_KEY` and `DAY_TEST_S3_SECRET_KEY` are set. It covers a 12 MB object, listing past 1,000 keys, a wrong secret, a closed endpoint and the private-file facade. Run it against the bundled service with a disposable container (see [local verification](../quality/local-verification.md#object-store)).
-- `LegacyBackupImportTests` check the import of the earlier backup folder, `StoreArchiveTests` the tar export and import (a round trip, hostile names, an empty store), and `AdminTests` the Admin report, move and sweep.
-- `devops/local/docker/test-compose.py` runs the real images: backups land in the store and not on the host's disk, a folder from the earlier release is imported once, stopping the store answers `503` without breaking anything else and a store started again has lost nothing, and a hostile tar is refused without changing the store. The `files` and `storage` assertions are in `test_ops.py`.
+- `ObjectStoreContract` ([tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Storage)) is one set of checks that runs against the memory store on every build and against a real S3 service when the three variables `DAY_TEST_S3_ENDPOINT`, `DAY_TEST_S3_ACCESS_KEY` and `DAY_TEST_S3_SECRET_KEY` are set. It covers a 12 MB object, listing past 1,000 keys, a wrong secret and a closed endpoint. Run it against the bundled service with a disposable container (see [local verification](../quality/local-verification.md#object-store)).
+- `StoreArchiveTests` check the tar export and import (a round trip, hostile names, an empty store), and `AdminTests` the Admin report, move and sweep.
+- `devops/local/docker/test-compose.py` runs the real images: backups land in the store and not on the host's disk, the application container has no volume, stopping the store answers `503` without breaking anything else and a store started again has lost nothing, and a hostile tar is refused without changing the store. The `files` and `storage` assertions are in `test_ops.py`.
 
 Observed, not assumed: the contract ran against MinIO built from the pinned source in a disposable container. **Not run** against Amazon S3, Azure or any other provider.

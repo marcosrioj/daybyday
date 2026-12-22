@@ -33,6 +33,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace DayByDay.Api.Host.Extensions;
 
@@ -57,37 +58,25 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddFeatures(this IServiceCollection services)
     {
         services.AddSingleton(TimeProvider.System);
-        services.AddSingleton<GoogleGrantStore>();
-        services.AddSingleton(provider => new GoogleCalendarCredentials(
-            provider.GetRequiredService<GoogleGrantStore>(),
-            provider.GetRequiredService<TimeProvider>(),
-            ProviderClient()
-        ));
-        services.AddSingleton(provider => new MemberCalendarCredentials(
+        // The Google clients and the owner's address come from the host's environment.
+        services.TryAddSingleton(_ => GoogleClients.FromEnvironment());
+        services.AddSingleton(provider => new GoogleAccessTokens(
             provider.GetRequiredService<IGoogleGrantVault>(),
-            provider.GetRequiredService<GoogleGrantStore>(),
+            provider.GetRequiredService<GoogleClients>(),
             provider.GetRequiredService<TimeProvider>(),
             ProviderClient()
         ));
         // A request reads Google as the user it acts for.
         services.AddScoped<IGoogleCalendarCredentials, UserCalendarCredentials>();
-        services.AddSingleton<IGoogleOccurrenceCredentials>(provider => new GoogleOccurrenceCredentials(
-            provider.GetRequiredService<GoogleGrantStore>(),
-            provider.GetRequiredService<TimeProvider>(),
-            ProviderClient()
-        ));
+        services.AddSingleton<IGoogleOccurrenceCredentials, GoogleOccurrenceCredentials>();
         services.AddSingleton<IGoogleConnection>(provider => new GoogleConnection(
-            provider.GetRequiredService<GoogleGrantStore>(),
+            provider.GetRequiredService<GoogleClients>(),
             provider.GetRequiredService<TimeProvider>(),
             ProviderClient(),
             provider.GetRequiredService<IUserDirectory>(),
             provider.GetRequiredService<IGoogleGrantVault>()
         ));
         services.AddScoped<IGoogleMailCredentials, UserMailCredentials>();
-        services.AddSingleton(provider => new GoogleMailCredentials(
-            provider.GetRequiredService<GoogleGrantStore>(),
-            provider.GetRequiredService<GoogleCalendarCredentials>()
-        ));
         services.AddActivityBusiness();
         services.AddBackupBusiness();
         services.AddOpenAiBusiness();
@@ -226,10 +215,7 @@ public static class ServiceCollectionExtensions
         var action = context.GetEndpoint()?.Metadata.GetMetadata<ControllerActionDescriptor>();
         if (
             action?.ControllerTypeInfo.AsType() == typeof(SessionController)
-            && action.ActionName
-                is nameof(SessionController.Login)
-                    or nameof(SessionController.Setup)
-                    or nameof(SessionController.Callback)
+            && action.ActionName is nameof(SessionController.Login) or nameof(SessionController.Callback)
         )
         {
             return remote ? "web-entry" : "local-entry";

@@ -1,6 +1,6 @@
 namespace DayByDay.Security.Common.Persistence.Entities;
 
-// One member's Google grant. The payload is encrypted with a key that never enters the database,
+// One user's Google grant, the owner's included. The payload is encrypted with a key that never enters the database,
 // so a database copy or a backup alone does not reveal a refresh token.
 public sealed class GoogleGrantEntry
 {

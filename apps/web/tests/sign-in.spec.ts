@@ -46,22 +46,16 @@ async function installation(context: BrowserContext, origin: string, configured 
         email: state.authenticated ? "owner@example.invalid" : null,
       });
     if (req.method() !== "GET") expect(req.headers()["x-csrf"]).toBe("unit-test");
-    if (path === "/api/session/setup" || path === "/api/session/login") {
+    if (path === "/api/session/login") {
       expect(req.method()).toBe("POST");
-      if (path.endsWith("/setup")) {
-        expect(state.configured).toBe(false);
-        expect(req.postDataJSON()).toEqual({ clientId: "synthetic", clientSecret: "fixture-only" });
-        destination = "/#/today";
-      } else {
-        expect(state.configured).toBe(true);
-        if (state.damaged)
-          return route.fulfill({
-            status: 422,
-            json: { errorCode: "google_setup_invalid", messageError: "private sentinel" },
-          });
-        destination = req.postDataJSON().returnTo;
-        expect(destination).toMatch(/^\/#\/[a-z]+/);
-      }
+      expect(state.configured).toBe(true);
+      if (state.damaged)
+        return route.fulfill({
+          status: 422,
+          json: { errorCode: "google_setup_invalid", messageError: "private sentinel" },
+        });
+      destination = req.postDataJSON().returnTo;
+      expect(destination).toMatch(/^\/#\/[a-z]+/);
       const query = new URLSearchParams({
         redirect_uri: host + "/api/session/google/callback",
         state: "fixture",
@@ -71,8 +65,6 @@ async function installation(context: BrowserContext, origin: string, configured 
     if (path === "/api/session/google/callback") {
       if (!state.reject) {
         state.authenticated = true;
-        if (!state.configured) state.connected = true;
-        state.configured = true;
       }
       const next = state.reject ? "/?google=failed&detail=private-sentinel" : destination;
       return route.fulfill({
@@ -97,55 +89,25 @@ async function installation(context: BrowserContext, origin: string, configured 
 
 for (const origin of [local, remote]) {
   test(
-    "first use only offers setup, then opens Today at " + origin,
+    "a host without a Google client explains it and offers nothing to type at " + origin,
     async ({ context, page }, info) => {
       const state = await installation(context, origin, false);
       await page.setViewportSize({ width: 360, height: 800 });
       await page.goto(origin + "/#/settings/backups");
-      const input = page.getByLabel("Web application client JSON");
-      await expect(input).toBeVisible();
-      await expect(page.getByText(origin + "/api/session/google/callback")).toBeVisible();
+      await expect(page.getByRole("status")).toContainText("DAY_GOOGLE_CLIENT_ID");
+      await expect(signIn(page)).toBeDisabled();
       await expect(workspace(page)).toHaveCount(0);
-      await expect(page.getByRole("textbox")).toHaveCount(0);
-      await expect(page.getByRole("checkbox")).toHaveCount(0);
+      await expect(page.locator("input")).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         360,
       );
       await page.evaluate(() => document.fonts.ready);
-      await page.screenshot({ path: info.outputPath("setup.png"), fullPage: true });
-      const upload = () =>
-        input.setInputFiles({
-          name: "sample.json",
-          mimeType: "application/json",
-          buffer: Buffer.from(
-            JSON.stringify({
-              web: { client_id: "synthetic", client_secret: "fixture-only" },
-              ignored: "sample",
-            }),
-          ),
-        });
-      state.reject = true;
-      await upload();
-      await signIn(page).click();
-      await continueAsOwner(page).click();
-      await expect(page.getByRole("alert")).toBeVisible();
-      await expect(page.locator("body")).not.toContainText("private-sentinel");
-      expect(new URL(page.url()).search).toBe("");
-      await expect(input).toHaveValue("");
-      state.reject = false;
-      await upload();
-      await signIn(page).press("Enter");
-      await continueAsOwner(page).click();
-      await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
-      await expect(page).toHaveURL(origin + "/#/today");
-      expect(
-        await page.evaluate(() => JSON.stringify([localStorage, sessionStorage])),
-      ).not.toContain("fixture-only");
+      await page.screenshot({ path: info.outputPath("not-configured.png"), fullPage: true });
       expect(state.privateRequests).toEqual([]);
     },
   );
 
-  test("saved client, deep link and sign out at " + origin, async ({ context, page }, info) => {
+  test("deep link and sign out at " + origin, async ({ context, page }, info) => {
     const state = await installation(context, origin);
     await page.goto(origin + "/#/questions");
     await expect(signIn(page)).toBeVisible();
@@ -216,12 +178,12 @@ test("the privacy statement opens before sign-in and leads back", async ({ conte
   expect(state.privateRequests).toEqual([]);
 });
 
-test("a damaged client never offers anonymous replacement", async ({ context, page }) => {
+test("a damaged host client never offers anonymous replacement", async ({ context, page }) => {
   const state = await installation(context, remote);
   state.damaged = true;
   await page.goto(remote);
   await signIn(page).click();
-  await expect(page.getByRole("alert")).toContainText("host computer");
+  await expect(page.getByRole("alert")).toContainText("host's environment");
   await expect(page.locator("body")).not.toContainText("private sentinel");
   await expect(page.locator("input")).toHaveCount(0);
   expect(state.privateRequests).toEqual([]);
@@ -244,7 +206,7 @@ test("session expiry closes the workspace without waiting for the next API poll"
   await expect(page.getByText("Updated via MCP", { exact: true })).toHaveCount(0);
 });
 
-test("a remote owner gets host guidance for ChatGPT sign-in", async ({ context, page }) => {
+test("a remote owner reads the OpenAI status and has no key to type", async ({ context, page }) => {
   const state = await installation(context, remote);
   state.authenticated = true;
   const demo = createDemo("2026-12-18");
@@ -253,7 +215,8 @@ test("a remote owner gets host guidance for ChatGPT sign-in", async ({ context, 
     return route.fulfill({ json: await response.json() });
   });
   await page.goto(remote + "/#/settings/openai");
-  const panel = page.getByRole("region", { name: "ChatGPT plan", exact: true });
-  await expect(panel).toContainText("https://localhost:7443/");
-  await expect(panel.getByRole("button", { name: "Sign in with ChatGPT" })).toHaveCount(0);
+  const panel = page.getByRole("region", { name: "OpenAI connection", exact: true });
+  await expect(panel).toContainText("DAY_OPENAI_API_KEY");
+  await expect(panel.getByRole("textbox")).toHaveCount(0);
+  await expect(panel.getByRole("button")).toHaveCount(0);
 });

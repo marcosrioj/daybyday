@@ -10,7 +10,6 @@ using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.Extensions;
 using DayByDay.Mail.Business.Message.Google;
 using DayByDay.Mail.Business.Message.Sync;
-using DayByDay.Models.Assistant.Constants;
 using DayByDay.Models.Mail.Dtos.Mail;
 using DayByDay.Operations.Business.Backup.Persistence;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
@@ -32,7 +31,7 @@ public sealed class MailReceiveTests : IDisposable
     private const string Account = "daybyday-push@sample-project.iam.gserviceaccount.com";
     private const string Topic = "projects/sample-project/topics/daybyday-mail";
     private const string Subscription = "projects/sample-project/subscriptions/daybyday-push";
-    private readonly string folder = Directory.CreateTempSubdirectory().FullName;
+    private readonly MemoryDocuments documents = new();
     private readonly RSA key = RSA.Create(2048);
     private readonly MailClock clock = new(new DateTimeOffset(2026, 12, 18, 20, 0, 0, TimeSpan.Zero));
     private readonly GmailFake gmail = new();
@@ -47,9 +46,10 @@ public sealed class MailReceiveTests : IDisposable
 
     public MailReceiveTests()
     {
-        store = new MailStore(folder);
+        store = new MailStore(documents, OwnerUser.OwnerId);
         services = new ServiceCollection()
             .AddMessageBusiness()
+            .AddSingleton<IUserDocuments>(documents)
             .AddSingleton(store)
             .AddSingleton(new MailEndpoint(Host))
             .AddSingleton(new PushToken(new HttpClient(new Certificates(this)), clock))
@@ -84,7 +84,6 @@ public sealed class MailReceiveTests : IDisposable
     {
         services.Dispose();
         key.Dispose();
-        Directory.Delete(folder, true);
     }
 
     private sealed class Certificates(MailReceiveTests test) : HttpMessageHandler
@@ -261,14 +260,15 @@ public sealed class MailReceiveTests : IDisposable
         IMailService Owner,
         IMailService Member,
         Guid Id,
-        string Folder,
+        MailStore MemberStore,
         IServiceScope Scope
     ) Installation()
     {
         var member = Guid.NewGuid();
-        var memberFolder = Path.Combine(folder, "users", member.ToString("N"));
+        var memberStore = new MailStore(documents, member);
         var shared = new ServiceCollection()
-            .AddMessageBusiness(folder)
+            .AddMessageBusiness()
+            .AddSingleton<IUserDocuments>(documents)
             .AddScoped<ActingUser>()
             .AddScoped<ICurrentUser>(provider => new TestUser(
                 provider.GetRequiredService<ActingUser>().Id ?? OwnerUser.OwnerId
@@ -297,7 +297,7 @@ public sealed class MailReceiveTests : IDisposable
             owner,
             memberScope.ServiceProvider.GetRequiredService<IMailService>(),
             member,
-            memberFolder,
+            memberStore,
             memberScope
         );
     }
@@ -309,7 +309,7 @@ public sealed class MailReceiveTests : IDisposable
         {
             return;
         }
-        var (shared, owner, mine, member, memberFolder, memberScope) = Installation();
+        var (shared, owner, mine, member, memberStore, memberScope) = Installation();
         using var _ = shared;
         using var __ = memberScope;
         // The owner sets up the installation's push details. A member chooses only their own triage settings.
@@ -333,7 +333,7 @@ public sealed class MailReceiveTests : IDisposable
             )
         );
         Assert.True(await mine.Watch(default));
-        var memberState = new MailStore(memberFolder).Read();
+        var memberState = memberStore.Read();
         Assert.Null(memberState.Topic);
         Assert.Equal(
             ("member@example.test", true, "member-list"),
@@ -349,7 +349,7 @@ public sealed class MailReceiveTests : IDisposable
         Assert.Null(status.PushEndpoint);
         Assert.Equal($"https://{Host}/api/mail/push", (await owner.Status(default)).PushEndpoint);
         Assert.False((await owner.Status(default)).Watching);
-        Assert.Null(new MailStore(folder).Read().WatchEmail);
+        Assert.Null(store.Read().WatchEmail);
 
         gmail.Messages["m1"] = GmailFake.Message(
             "m1",
@@ -370,11 +370,11 @@ public sealed class MailReceiveTests : IDisposable
         Assert.True(await owner.Receive(Push(120, "member@example.test"), Token(), default));
         Assert.Single(planner.CreatedTasks);
         Assert.Single(openai.Prompts);
-        Assert.Equal(120UL, new MailStore(memberFolder).Read().HistoryId);
-        Assert.Equal(["m1"], new MailStore(memberFolder).Read().Handled);
+        Assert.Equal(120UL, memberStore.Read().HistoryId);
+        Assert.Equal(["m1"], memberStore.Read().Handled);
         Assert.Equal("Pay the sample invoice", Assert.Single(await mine.Notifications(default)).Title);
         Assert.Empty(await owner.Notifications(default));
-        Assert.Null(new MailStore(folder).Read().HistoryId);
+        Assert.Null(store.Read().HistoryId);
         Assert.Equal("member-list", planner.CreatedTasks[0].ListId);
     }
 
@@ -537,7 +537,7 @@ public sealed class MailReceiveTests : IDisposable
         Assert.Single(planner.CreatedTasks);
         Assert.Equal(2, openai.Prompts.Count);
         Assert.Contains(
-            "after OpenAI triage with sample-model (low) through the ChatGPT plan.",
+            "after OpenAI triage with sample-model (low) through the OpenAI Platform.",
             Assert.Single(activity.Entries).Detail
         );
         var status = await service.Status(default);
@@ -576,17 +576,7 @@ public sealed class MailReceiveTests : IDisposable
         Assert.Equal("Pay the sample invoice", receipt.Title);
         Assert.Equal(reviewed, receipt.CreatedUtc);
         Assert.False(receipt.Read);
-        Assert.DoesNotContain(
-            "Pay the sample invoice",
-            await File.ReadAllTextAsync(Path.Combine(folder, "gmail.json"))
-        );
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Equal(
-                UnixFileMode.UserRead | UnixFileMode.UserWrite,
-                File.GetUnixFileMode(Path.Combine(folder, "gmail.json"))
-            );
-        }
+        Assert.DoesNotContain("Pay the sample invoice", documents.Read(OwnerUser.OwnerId, "gmail"));
     }
 
     [Fact]
@@ -619,20 +609,15 @@ public sealed class MailReceiveTests : IDisposable
         var read = new MailNotificationsReadRequestDto([visit.Id, visit.Id, Guid.NewGuid()]);
         Assert.True(await service.MarkNotificationsRead(read, default));
         Assert.True(await service.MarkNotificationsRead(read, default));
-        var updated = new MailStore(folder).Notifications();
+        var updated = store.Notifications();
         Assert.Equal([receipts[0], visit with { Read = true }], updated);
         Assert.Equal(calls, gmail.Calls.Count);
         Assert.Equal(2, openai.Prompts.Count);
         Assert.Equal(2, activity.Entries.Count);
-        var path = Path.Combine(folder, "notifications.json");
-        var stored = await File.ReadAllTextAsync(path);
+        var stored = documents.Read(OwnerUser.OwnerId, "notifications")!;
         Assert.DoesNotContain("desk@example.test", stored);
         Assert.DoesNotContain("Private notes", stored);
         Assert.DoesNotContain("Appointment", stored);
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
-        }
     }
 
     [Theory]
@@ -669,7 +654,7 @@ public sealed class MailReceiveTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             service.MarkNotificationsRead(new([Guid.NewGuid()]), cancelled)
         );
-        Assert.Empty(Directory.GetFiles(folder));
+        Assert.Equal(0, documents.Count);
     }
 
     [Fact]
@@ -707,13 +692,8 @@ public sealed class MailReceiveTests : IDisposable
     }
 
     [Fact]
-    public async Task InvalidOrUnprotectedNotificationFilesAreNeverExposed()
+    public async Task InvalidNotificationDocumentsAreNeverExposed()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-        var path = Path.Combine(folder, "notifications.json");
         var item = new MailNotificationDto(
             Guid.NewGuid(),
             "task",
@@ -723,11 +703,6 @@ public sealed class MailReceiveTests : IDisposable
             clock.Now,
             false
         );
-        await File.WriteAllTextAsync(path, "[]");
-        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.OtherRead);
-        await Assert.ThrowsAsync<ApiErrorException>(() => service.Notifications(default));
-
-        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         string[] invalid =
         [
             "[null]",
@@ -738,7 +713,7 @@ public sealed class MailReceiveTests : IDisposable
         ];
         foreach (var json in invalid)
         {
-            await File.WriteAllTextAsync(path, json);
+            documents.Write(OwnerUser.OwnerId, "notifications", json);
             var error = await Assert.ThrowsAsync<ApiErrorException>(() => service.Notifications(default));
             Assert.Equal((503, "mail_unavailable"), (error.Status, error.Message));
         }
@@ -748,12 +723,7 @@ public sealed class MailReceiveTests : IDisposable
     public async Task UnavailableNotificationStorageCannotTurnAConfirmedCreationIntoARetry()
     {
         await Configure();
-        var path = Path.Combine(folder, "notifications.json");
-        await File.WriteAllTextAsync(path, "damaged");
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        }
+        documents.Write(OwnerUser.OwnerId, "notifications", "damaged");
         gmail.Messages["reply"] = GmailFake.Message("reply", "desk@example.test", "Reply", "Details");
         openai.Outputs.Enqueue(
             """{"decision":"task","reason":"Request","title":"Reply to Sam","notes":"","date":null,"start_time":null,"end_time":null,"location":null}"""
@@ -772,7 +742,7 @@ public sealed class MailReceiveTests : IDisposable
             service.MarkNotificationsRead(new([Guid.NewGuid()]), default)
         );
         Assert.Equal(503, update.Status);
-        Assert.Equal("damaged", await File.ReadAllTextAsync(path));
+        Assert.Equal("damaged", documents.Read(OwnerUser.OwnerId, "notifications"));
     }
 
     [Fact]
@@ -982,7 +952,7 @@ public sealed class MailReceiveTests : IDisposable
         History("m1");
         Assert.True(await service.Receive(Push(120), Token(), default));
         var status = await service.Status(default);
-        Assert.Equal((1, 0, 0, 0, 1, "chatgpt_quota"), Review(status));
+        Assert.Equal((1, 0, 0, 0, 1, "openai_quota"), Review(status));
         Assert.Equal(["m1"], store.Read().Handled);
 
         // An unexpected failure is counted against its message instead of ending the sync unrecorded.
@@ -998,7 +968,7 @@ public sealed class MailReceiveTests : IDisposable
         openai.Failure = null;
         // Recent failures keep only the message ID, time and code, newest first.
         Assert.Equal(
-            [("m3", "mail_triage_failed"), ("m1", "chatgpt_quota")],
+            [("m3", "mail_triage_failed"), ("m1", "openai_quota")],
             status.Failures.Select(failure => (failure.MessageId, failure.Code))
         );
         Assert.All(status.Failures, failure => Assert.Equal(clock.Now, failure.FailedUtc));
@@ -1010,13 +980,8 @@ public sealed class MailReceiveTests : IDisposable
         Assert.DoesNotContain("GET /messages/m9", gmail.Calls);
         Assert.Equal(120UL, store.Read().HistoryId);
 
-        // The selected connection's problem is reported instead of calling OpenAI.
-        openai.Current = openai.Current with
-        {
-            Provider = OpenAiProviders.Platform,
-            Ready = false,
-            Problem = "openai_key_required",
-        };
+        // What the host is missing is reported instead of calling OpenAI.
+        openai.Current = openai.Current with { Ready = false, Problem = "openai_key_required" };
         await service.StopWatch(default);
         await Configure();
         History("m8");

@@ -56,8 +56,11 @@ def drill(base):
         try:
             cli.check(not cli.running_services(), "Restore should be offline.")
             cli.check(not cli.configured_tunnel(destination), "Unexpected remote access.")
-            cli.check(not any((destination / "mcp").iterdir()), "Unexpected key.")
-            cli.check(not any((destination / "google").iterdir()), "Unexpected grant.")
+            cli.check(not (destination / "day.env").exists(), "Unexpected owner settings.")
+            cli.check(
+                cli.read(destination / "app/vault-key") != cli.read(source / "app/vault-key"),
+                "Restore reused the source vault key.",
+            )
             cli.check(
                 cli.read(destination / "app/storage-secret-key")
                 != cli.read(source / "app/storage-secret-key"),

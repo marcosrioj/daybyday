@@ -1,3 +1,4 @@
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Security.Business.Session.Activity;
@@ -85,10 +86,8 @@ public sealed class McpAddressTests
     [Fact]
     public async Task AMemberSeesTheirOwnAddressAndNeverTheOwnersKey()
     {
-        var folder = Directory.CreateTempSubdirectory();
-        try
         {
-            var keys = new McpKeyStore(folder.FullName);
+            var keys = new McpKeyStore(new MemoryDocuments());
             keys.Issue(new([McpScopes.PlanningRead], null), default);
             var oauth = new OAuthOptions { Enabled = true };
 
@@ -110,10 +109,6 @@ public sealed class McpAddressTests
             Assert.Null(member.KeyId);
             Assert.False(member.StaticKeyEnabled);
             Assert.True(member.OAuthEnabled);
-        }
-        finally
-        {
-            folder.Delete(true);
         }
     }
 }

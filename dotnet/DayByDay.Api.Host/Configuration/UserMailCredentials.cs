@@ -5,34 +5,22 @@ using DayByDay.Security.Common.Domain;
 
 namespace DayByDay.Api.Host.Configuration;
 
-// Gmail for the user a request acts for. The owner keeps the installation's grant. A member uses their own encrypted
-// grant and its Gmail permissions, so nobody reads or sends from another person's mailbox.
-public sealed class UserMailCredentials(
-    ICurrentUser user,
-    GoogleMailCredentials owner,
-    IGoogleGrantVault vault,
-    MemberCalendarCredentials member
-) : IGoogleMailCredentials
+// Gmail for the user a request acts for. It shares the user's Tasks and Calendar grant: reading and sending are
+// required and managing mail is optional (the gmail.modify scope). Nobody reads or sends from another person's mailbox.
+public sealed class UserMailCredentials(ICurrentUser user, IGoogleGrantVault vault, GoogleAccessTokens tokens)
+    : IGoogleMailCredentials
 {
-    public string? Account() =>
-        UserRoles.IsOwner(user.UserId) ? owner.Account()
-        : Grant() is { AllowsMail: true } grant ? grant.Email
-        : null;
+    public string? Account() => Grant() is { AllowsMail: true } grant ? grant.Email : null;
 
-    public bool CanModify() =>
-        UserRoles.IsOwner(user.UserId) ? owner.CanModify() : Grant()?.AllowsMailModify == true;
+    public bool CanModify() => Grant()?.AllowsMailModify == true;
 
     public async ValueTask<GoogleMailAccess?> GetAccess(CancellationToken ct)
     {
-        if (UserRoles.IsOwner(user.UserId))
-        {
-            return await owner.GetAccess(ct);
-        }
         if (Grant() is not { AllowsMail: true } grant)
         {
             return null;
         }
-        return await member.GetAccessToken(user.UserId, ct) is { } token
+        return await tokens.GetAccessToken(user.UserId, ct) is { } token
             ? new GoogleMailAccess(grant.Email, token, grant.AllowsMailModify)
             : null;
     }

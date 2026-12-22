@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Host;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Mail.Business.Message.Sync;
 using DayByDay.Models.Mail.Dtos.Mail;
@@ -24,7 +25,7 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Session;
 public sealed class MemberGoogleTests(PlanningDatabase database) : IDisposable
 {
     private const string Local = "https://localhost:7443";
-    private readonly string folder = Directory.CreateTempSubdirectory().FullName;
+    private readonly string vaultKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
     private readonly GoogleConnectionTests.Provider provider = new();
 
     private sealed class Clock : TimeProvider
@@ -36,7 +37,7 @@ public sealed class MemberGoogleTests(PlanningDatabase database) : IDisposable
     {
         public required ServiceProvider Services { get; init; }
         public required GoogleConnection Connection { get; init; }
-        public required GoogleGrantStore Grants { get; init; }
+        public required GoogleClients Clients { get; init; }
         public required IGoogleGrantVault Vault { get; init; }
         public required IUserDirectory Directory { get; init; }
 
@@ -47,9 +48,19 @@ public sealed class MemberGoogleTests(PlanningDatabase database) : IDisposable
         }
     }
 
+    private GoogleGrantVault VaultFor(ServiceProvider services, string? key) =>
+        new(
+            new Lazy<IDbContextFactory<DayByDay.Security.Common.Persistence.DbContext.SecurityDbContext>>(
+                services.GetRequiredService<
+                    IDbContextFactory<DayByDay.Security.Common.Persistence.DbContext.SecurityDbContext>
+                >
+            ),
+            new Clock(),
+            key
+        );
+
     private async Task<Rig> Owner()
     {
-        File.WriteAllText(Path.Combine(folder, "owner-email"), GoogleConnectionTests.Email);
         var clock = new Clock();
         var services = new ServiceCollection()
             .AddSingleton(database.Source!)
@@ -64,44 +75,30 @@ public sealed class MemberGoogleTests(PlanningDatabase database) : IDisposable
             )
             .AddSecurityPersistence()
             .AddSingleton<IUserDirectory, UserDirectory>()
-            .AddSingleton<IGoogleGrantVault>(provider => new GoogleGrantVault(
-                new Lazy<IDbContextFactory<DayByDay.Security.Common.Persistence.DbContext.SecurityDbContext>>(
-                    provider.GetRequiredService<
-                        IDbContextFactory<DayByDay.Security.Common.Persistence.DbContext.SecurityDbContext>
-                    >
-                ),
-                clock,
-                folder
-            ))
             .BuildServiceProvider();
-        var grants = new GoogleGrantStore(new Machine(folder), folder);
+        var vault = VaultFor(services, vaultKey);
+        var clients = new GoogleClients(
+            GoogleConnectionTests.Email,
+            GoogleConnectionTests.Client,
+            "fixture-secret"
+        );
         var rig = new Rig
         {
             Services = services,
-            Grants = grants,
-            Vault = services.GetRequiredService<IGoogleGrantVault>(),
+            Clients = clients,
+            Vault = vault,
             Directory = services.GetRequiredService<IUserDirectory>(),
             Connection = new GoogleConnection(
-                grants,
+                clients,
                 clock,
                 new HttpClient(provider),
                 services.GetRequiredService<IUserDirectory>(),
-                services.GetRequiredService<IGoogleGrantVault>()
+                vault
             ),
         };
-        // The owner sets the installation up, which creates the Google client the members share.
-        var url = rig.Connection.Begin(
-            new GoogleClientRequestDto
-            {
-                ClientId = GoogleConnectionTests.Client,
-                ClientSecret = "fixture-secret",
-            },
-            "b",
-            Local,
-            GooglePurpose.Setup,
-            null
-        );
-        var state = provider.Record(url, Local);
+        // The owner signs in with the Google client the members share.
+        var url = rig.Connection.Begin(new(), "b", Local, GooglePurpose.Login, null);
+        var state = provider.Record(url, Local, login: true);
         var done = await rig.Connection.CompleteSignIn("b", Local, state, state, default);
         Assert.Equal(OwnerUser.OwnerId, done.UserId);
         return rig;
@@ -136,7 +133,7 @@ public sealed class MemberGoogleTests(PlanningDatabase database) : IDisposable
         Assert.Equal(email, grant.Email);
         // Members consent to Gmail like the owner does, and the consent page lets them skip managing mail.
         Assert.True(grant.AllowsMail);
-        // The owner's files were not touched, and the database holds no readable token.
+        // The owner's grant was not touched, and the database holds no readable token.
         Assert.Null(await rig.Vault.Get(OwnerUser.OwnerId, default));
         await using var db = PlanningDatabase.SecurityContext(database.Source!);
         var stored = await db.GoogleGrants.AsNoTracking().SingleAsync(row => row.UserId == member);
@@ -159,11 +156,12 @@ public sealed class MemberGoogleTests(PlanningDatabase database) : IDisposable
         await rig.Vault.Remove(thief, default);
 
         Assert.Contains(member, await rig.Vault.Users(default));
-        var key = Path.Combine(folder, "user-grants.key");
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(key));
-        }
+
+        // Another vault key cannot open it, and a host with no key opens nothing.
+        var wrongKey = VaultFor(rig.Services, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+        var denied = await Assert.ThrowsAsync<ApiErrorException>(() => wrongKey.Get(member, default));
+        Assert.Equal("google_reconnect", denied.Message);
+        await Assert.ThrowsAsync<ApiErrorException>(() => VaultFor(rig.Services, " ").Get(member, default));
     }
 
     [PlanningFact]
@@ -176,18 +174,7 @@ public sealed class MemberGoogleTests(PlanningDatabase database) : IDisposable
             "sub-" + Guid.NewGuid().ToString("N")
         );
 
-        // Their own Google client, the occurrences consent and setup are the owner's.
-        var client = Assert.Throws<ApiErrorException>(() =>
-            rig.Connection.Begin(
-                new GoogleClientRequestDto { ClientId = GoogleConnectionTests.Client, ClientSecret = "x" },
-                "m",
-                Local,
-                GooglePurpose.Integration,
-                null,
-                member
-            )
-        );
-        Assert.Equal("owner_only", client.Message);
+        // The schedule consent is the owner's.
         Assert.Throws<ApiErrorException>(() =>
             rig.Connection.Begin(
                 new() { TaskOccurrences = true },
@@ -222,28 +209,22 @@ public sealed class MemberGoogleTests(PlanningDatabase database) : IDisposable
         var state = provider.Record(url, Local);
         await rig.Connection.CompleteSignIn("m", Local, state, state, default);
 
-        using var credentials = new MemberCalendarCredentials(
+        using var tokens = new GoogleAccessTokens(
             rig.Vault,
-            rig.Grants,
+            rig.Clients,
             new Clock(),
             new HttpClient(provider)
         );
-        Assert.Equal("fixture-access", await credentials.GetAccessToken(member, default));
-        Assert.Equal("fixture-access", await credentials.GetAccessToken(member, default));
+        Assert.Equal("fixture-access", await tokens.GetAccessToken(member, default));
+        Assert.Equal("fixture-access", await tokens.GetAccessToken(member, default));
         Assert.Equal(1, provider.Refreshes);
         // A member with no grant has no access, and never borrows the owner's.
-        Assert.Null(await credentials.GetAccessToken(Guid.NewGuid(), default));
+        Assert.Null(await tokens.GetAccessToken(Guid.NewGuid(), default));
         Assert.Equal(1, provider.Refreshes);
 
         // Disconnecting removes only that member's grant.
         Assert.True(await rig.Vault.Remove(member, default));
-        Assert.Null(await credentials.GetAccessToken(member, default));
-    }
-
-    private sealed class OwnerCalendar : IGoogleCalendarCredentials
-    {
-        public ValueTask<string?> GetAccessToken(CancellationToken ct) =>
-            ValueTask.FromResult<string?>("owner-access");
+        Assert.Null(await tokens.GetAccessToken(member, default));
     }
 
     [PlanningFact]
@@ -262,14 +243,13 @@ public sealed class MemberGoogleTests(PlanningDatabase database) : IDisposable
         var state = provider.Record(url, Local);
         await rig.Connection.CompleteSignIn("m", Local, state, state, default);
 
-        using var tokens = new MemberCalendarCredentials(
+        using var tokens = new GoogleAccessTokens(
             rig.Vault,
-            rig.Grants,
+            rig.Clients,
             new Clock(),
             new HttpClient(provider)
         );
-        var ownerMail = new GoogleMailCredentials(rig.Grants, new OwnerCalendar());
-        UserMailCredentials For(Guid id) => new(new TestUser(id), ownerMail, rig.Vault, tokens);
+        UserMailCredentials For(Guid id) => new(new TestUser(id), rig.Vault, tokens);
 
         var mine = For(member);
         Assert.Equal(email, mine.Account());
@@ -285,13 +265,10 @@ public sealed class MemberGoogleTests(PlanningDatabase database) : IDisposable
         Assert.False(theirs.CanModify());
         Assert.Null(await theirs.GetAccess(default));
 
-        // The owner keeps the installation's grant, with the owner's token.
+        // The owner has not connected Google, so the owner has no mailbox either.
         var owner = For(OwnerUser.OwnerId);
-        Assert.NotEqual(email, owner.Account());
-        if (await owner.GetAccess(default) is { } ownerAccess)
-        {
-            Assert.Equal("owner-access", ownerAccess.Token);
-        }
+        Assert.Null(owner.Account());
+        Assert.Null(await owner.GetAccess(default));
 
         // Disconnecting Google takes the mailbox away with it.
         Assert.True(await rig.Vault.Remove(member, default));
@@ -300,15 +277,14 @@ public sealed class MemberGoogleTests(PlanningDatabase database) : IDisposable
     }
 
     [PlanningFact]
-    public async Task MailStateAndNotificationsAreKeptApartForEachUser()
+    public Task MailStateAndNotificationsAreKeptApartForEachUser()
     {
+        var documents = new MemoryDocuments();
         var first = Guid.NewGuid();
         var second = Guid.NewGuid();
-        var owner = new MailStore(MailFolders.For(folder, OwnerUser.OwnerId));
-        var one = new MailStore(MailFolders.For(folder, first));
-        var two = new MailStore(MailFolders.For(folder, second));
-        Assert.Equal(folder, MailFolders.For(folder, OwnerUser.OwnerId));
-        Assert.NotEqual(MailFolders.For(folder, first), MailFolders.For(folder, second));
+        var owner = new MailStore(documents, OwnerUser.OwnerId);
+        var one = new MailStore(documents, first);
+        var two = new MailStore(documents, second);
 
         one.Update(state => state with { TriageEnabled = true, Zone = "America/Toronto" });
         one.Notify(
@@ -328,32 +304,16 @@ public sealed class MemberGoogleTests(PlanningDatabase database) : IDisposable
         Assert.Empty(two.Notifications());
         Assert.False(owner.Read().TriageEnabled);
         Assert.Empty(owner.Notifications());
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Equal(
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
-                File.GetUnixFileMode(MailFolders.For(folder, first)!)
-            );
-        }
 
         // Removing a member removes their mail state and nothing of anyone else's.
-        await new MailEraser(folder).Erase(first, default);
-        Assert.False(Directory.Exists(Path.Combine(folder, "users", first.ToString("N"))));
-        Assert.Empty(new MailStore(MailFolders.For(folder, first)).Notifications());
-        Assert.False(new MailStore(MailFolders.For(folder, first)).Read().TriageEnabled);
         two.Update(state => state with { TriageEnabled = true });
-        await new MailEraser(folder).Erase(first, default);
+        documents.DeleteAll(first);
+        Assert.Empty(one.Notifications());
+        Assert.False(one.Read().TriageEnabled);
         Assert.True(two.Read().TriageEnabled);
-
-        // With nowhere safe to keep a member's files the store is unavailable, and never the owner's.
-        var nowhere = new MailStore(MailFolders.For(Path.Combine(folder, "missing"), first));
-        Assert.ThrowsAny<Exception>(() => nowhere.Update(state => state with { TriageEnabled = true }));
         Assert.False(owner.Read().TriageEnabled);
+        return Task.CompletedTask;
     }
 
-    public void Dispose()
-    {
-        provider.Dispose();
-        Directory.Delete(folder, true);
-    }
+    public void Dispose() => provider.Dispose();
 }

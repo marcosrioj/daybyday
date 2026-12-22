@@ -17,15 +17,14 @@ public sealed class StoreArchiveTests
         await source.Put("attachments/user/one", new byte[] { 1, 2, 3 }, null, default);
         await source.Put("backups/user/id/summary.json", "{}"u8.ToArray(), null, default);
         await source.Put("backups/user/id/backup.daybyday.json", big, null, default);
-        await source.Put("private/area/note", new byte[] { 0 }, null, default);
         // Anything outside the installation's areas is not part of it.
         await source.Put("contract/other", new byte[] { 9 }, null, default);
 
         using var tar = new MemoryStream();
-        Assert.Equal(4, await StoreArchive.Export(source, tar, default));
+        Assert.Equal(3, await StoreArchive.Export(source, tar, default));
         tar.Position = 0;
         var target = new MemoryObjectStore();
-        Assert.Equal((4, 0), await StoreArchive.Import(target, tar, default));
+        Assert.Equal((3, 0), await StoreArchive.Import(target, tar, default));
 
         Assert.Equal(
             (await source.List("attachments/", default)).Select(item => item.Key),

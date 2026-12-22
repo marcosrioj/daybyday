@@ -31,12 +31,7 @@ internal sealed class GetAdminOverviewQueryHandler(
             variables.Flag(Variables.McpStaticKey),
             variables.Flag(Variables.Sync),
             totals.SavedVariables,
-            new DeploymentDto(
-                oauth.AuthorizeBase,
-                oauth.Issuer,
-                port,
-                Environment.GetEnvironmentVariable("DAY_CHATGPT_CALLBACK_ADDRESS") == "0.0.0.0"
-            ),
+            new DeploymentDto(oauth.AuthorizeBase, oauth.Issuer, port),
             await GetStorageQueryHandler.Describe(store, areas, ct)
         );
     }

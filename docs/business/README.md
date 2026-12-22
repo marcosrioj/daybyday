@@ -10,7 +10,7 @@ Select **Check schedules** to inspect dates and available rules with [optional r
 
 ## Turn email into tasks and events
 
-To [sort incoming mail](../integrations/gmail.md#receive-new-email), connect Gmail, configure the tunnel and Pub/Sub, and choose a ready [OpenAI connection](../integrations/openai.md) through ChatGPT or the Platform. In **Settings → Mail**, enable sorting, choose a task list and time zone, save and start notifications. Connecting the accounts alone leaves sorting off.
+To [sort incoming mail](../integrations/gmail.md#receive-new-email), connect Gmail, configure the tunnel and Pub/Sub, and make sure the host has a ready [OpenAI Platform key](../integrations/openai.md) (the owner sets it once for everyone). In **Settings → Mail**, enable sorting, choose a task list and time zone, save and start notifications. Connecting the accounts alone leaves sorting off.
 
 DayByDay filters new inbox messages and asks the selected model to identify requests and appointments. It can create a task in the chosen list or an event on your primary calendar. When Google confirms creation, open [Notifications](../frontend/README.md#notifications) and choose the title. The description includes a link to the Gmail conversation and, when the email asks you to bring, read or arrange something beforehand, a short **Prepare** checklist. Review the result before acting, especially links, payment requests, unfamiliar senders and overnight events. The [sorting guide](../integrations/gmail.md#how-daybyday-sorts-a-message) explains the limits. The record's activity shows **Gmail** as its source. Edit or delete the record as usual.
 

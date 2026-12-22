@@ -250,20 +250,10 @@ export function createDemo(today: string) {
       } satisfies MailStatus);
     if (path === "/api/openai" && request.method === "GET")
       return Response.json({
-        provider: "chatgpt",
-        ready: false,
-        problem: "chatgpt_disconnected",
-        chatGpt: {
-          connected: false,
-          planEnabled: false,
-          email: null,
-          model: null,
-          effort: null,
-          signIn: "idle",
-          signInError: null,
-          renewByUtc: null,
-        },
-        platform: { connected: false, keyHint: null, model: null, effort: null, savedUtc: null },
+        ready: true,
+        problem: null,
+        model: "sample-model",
+        effort: "low",
       } satisfies OpenAiStatus);
     if (path.startsWith("/api/questions")) return questions(request);
     if (path === "/api/activity") return activity(request);

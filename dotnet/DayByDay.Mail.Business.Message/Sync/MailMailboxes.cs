@@ -1,45 +1,33 @@
+using System.Text.Json;
 using DayByDay.Security.Common.Domain;
 
 namespace DayByDay.Mail.Business.Message.Sync;
 
 // Finds whose mailbox a Gmail push notification is for. The owner's cursor is checked by the caller first. Each member's
-// own folder names the mailbox they watch. A folder that cannot be read is skipped, so one broken file never hides the rest.
-internal sealed class MailMailboxes(string? root)
+// own state names the mailbox they watch. A document that cannot be read is skipped, so one broken record never hides
+// the rest.
+internal sealed class MailMailboxes(IUserDocuments documents)
 {
     public Guid? Find(string emailAddress)
     {
-        if (
-            OperatingSystem.IsWindows()
-            || string.IsNullOrEmpty(root)
-            || !Directory.Exists(Path.Combine(root, "users"))
-        )
+        foreach (var (user, content) in documents.All(MailStore.StateName))
         {
-            return null;
-        }
-        foreach (var folder in Directory.EnumerateDirectories(Path.Combine(root, "users")))
-        {
-            if (!Guid.TryParseExact(Path.GetFileName(folder), "N", out var user) || UserRoles.IsOwner(user))
+            if (UserRoles.IsOwner(user))
             {
                 continue;
             }
             try
             {
-                var state = new MailStore(folder).Read();
+                var state = JsonSerializer.Deserialize<MailState>(content);
                 if (
-                    state.HistoryId != null
-                    && state.WatchEmail != null
+                    state is { HistoryId: not null, WatchEmail: not null }
                     && state.WatchEmail.Equals(emailAddress, StringComparison.OrdinalIgnoreCase)
                 )
                 {
                     return user;
                 }
             }
-            catch (Exception error)
-                when (error
-                        is IOException
-                            or UnauthorizedAccessException
-                            or Common.Infrastructure.ApiErrorHandling.Exception.ApiErrorException
-                )
+            catch (JsonException)
             {
                 // Skip it.
             }

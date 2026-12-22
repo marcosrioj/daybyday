@@ -1,5 +1,5 @@
 #!/bin/sh
-# Disposable passwordless PostgreSQL and HTTPS. Nothing is read from DAY_HOME.
+# Disposable passwordless PostgreSQL and HTTPS. Nothing is read from DAY_HOME, and the host holds no private file.
 set -eu
 umask 077
 cd "$(dirname "$0")/.."
@@ -20,11 +20,13 @@ done
 tmp=$(mktemp -d /tmp/day-test.XXXXXXXX)
 unset PGHOSTADDR PGPASSWORD PGSERVICE PGOPTIONS DAY_WEB_HOSTNAME DAY_MCP_HOSTNAME PGUSER PGPASSFILE
 export PGHOST="$tmp" PGPORT=55439 PGUSER=postgres PGDATABASE=daybyday
-export DAY_CONFIG="$tmp/app" DAY_GOOGLE_DIR="$tmp/google"
-export DAY_MCP_DIR="$tmp/mcp" DAY_OPENAI_DIR="$tmp/openai"
 export ASPNETCORE_URLS=https://127.0.0.1:17443
-export ASPNETCORE_Kestrel__Certificates__Default__Path="$tmp/app/tls.crt"
-export ASPNETCORE_Kestrel__Certificates__Default__KeyPath="$tmp/app/tls.key"
+# Every host setting is an environment variable. The host reads no private folder and writes no file.
+export DAY_OWNER_EMAIL=daybyday.test.fixture@gmail.com
+export DAY_GOOGLE_CLIENT_ID=fixture-2026.apps.googleusercontent.com
+export DAY_GOOGLE_CLIENT_SECRET=fixture-secret
+DAY_VAULT_KEY=$(python3 -B -c 'import base64,os;print(base64.b64encode(os.urandom(32)).decode())')
+export DAY_VAULT_KEY
 cleanup(){
  if test -n "${pid:-}"; then kill "$pid" 2>/dev/null || true; wait "$pid" || true; fi
  if test -f "$tmp/data/postmaster.pid"; then pg_ctl -D "$tmp/data" -m fast -w stop >/dev/null; fi
@@ -32,7 +34,8 @@ cleanup(){
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
-mkdir "$DAY_CONFIG" "$DAY_GOOGLE_DIR" "$DAY_MCP_DIR" "$DAY_OPENAI_DIR"
+# The test client trusts the issuer in $tmp/app. The host receives the certificate and key as PEM text.
+mkdir "$tmp/app"
 python3 -B - "$tmp" <<'PY'
 import socket,sys
 from pathlib import Path
@@ -41,10 +44,11 @@ import cli
 with socket.socket() as sock:
     sock.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
     sock.bind(("127.0.0.1",17443))
-app=Path(sys.argv[1])/"app"
-cli.issue(app)
-cli.write(app/"owner-email","daybyday.test.fixture@gmail.com")
+cli.issue(Path(sys.argv[1])/"app")
 PY
+DAY_TLS_CERT=$(cat "$tmp/app/tls.crt")
+DAY_TLS_KEY=$(cat "$tmp/app/tls.key")
+export DAY_TLS_CERT DAY_TLS_KEY
 initdb -D "$tmp/data" --username=postgres --auth-local=peer --auth-host=reject --locale=C -E UTF8 >/dev/null
 printf 'local all all peer map=fixture\n' > "$tmp/data/pg_hba.conf"
 for role in postgres dayapp migrator; do
@@ -63,11 +67,13 @@ check_tag_upgrade() (
  pg_restore --exit-on-error --dbname=array_tags "$tmp/before.dump"
  export PGDATABASE=array_tags
  PGUSER=migrator psql -XqwAt -v ON_ERROR_STOP=1 > "$tmp/activity-before" <<'SQL'
+-- PrivateState came after Variables, so take it back first. It replaced the OpenAiKeys table, which comes back empty.
+DROP TABLE security.user_documents, security.mcp_idempotency;
+DELETE FROM security.ef_migrations WHERE "MigrationId" LIKE '%_PrivateState';
 -- Variables came after OpenAiKeys, so take it back first.
 DROP TABLE security.variables;
 DELETE FROM security.ef_migrations WHERE "MigrationId" LIKE '%_Variables';
--- OpenAiKeys came after GoogleGrants, so take it back first.
-DROP TABLE security.openai_keys;
+-- OpenAiKeys came after GoogleGrants. PrivateState dropped its table, so only its history row goes.
 DELETE FROM security.ef_migrations WHERE "MigrationId" LIKE '%_OpenAiKeys';
 -- GoogleGrants came after Users, so take it back first.
 DROP TABLE security.google_grants;
@@ -171,8 +177,10 @@ SELECT bool_and(
   AND NOT has_column_privilege('planning.sync_channels', 'token_hash', 'UPDATE')
   AND has_column_privilege('security.google_grants', 'payload', 'UPDATE')
   AND NOT has_column_privilege('security.google_grants', 'user_id', 'UPDATE')
-  AND has_column_privilege('security.openai_keys', 'payload', 'UPDATE')
-  AND NOT has_column_privilege('security.openai_keys', 'user_id', 'UPDATE')
+  AND has_column_privilege('security.user_documents', 'content', 'UPDATE')
+  AND NOT has_column_privilege('security.user_documents', 'name', 'UPDATE')
+  AND has_column_privilege('security.mcp_idempotency', 'result', 'UPDATE')
+  AND NOT has_column_privilege('security.mcp_idempotency', 'hash', 'UPDATE')
   AND has_column_privilege('security.users', 'disabled_utc', 'UPDATE')
   AND NOT has_column_privilege('security.users', 'role', 'UPDATE')
   AND NOT has_column_privilege('security.users', 'id', 'UPDATE')
@@ -191,7 +199,8 @@ FROM (VALUES
     ('planning.record_versions', true), ('planning.sync_queue', true), ('planning.sync_cursors', true),
     ('planning.sync_channels', true), ('security.oauth_clients', true), ('security.oauth_requests', true),
     ('security.oauth_grants', true), ('security.oauth_codes', true), ('security.oauth_tokens', true),
-    ('security.oauth_audit', true), ('security.users', true), ('security.google_grants', true), ('security.openai_keys', true),
+    ('security.oauth_audit', true), ('security.users', true), ('security.google_grants', true), ('security.user_documents', true),
+    ('security.mcp_idempotency', true),
     ('security.variables', true),
     ('knowledge.ef_migrations', false), ('knowledge.migrations', false),
     ('planning.ef_migrations', false), ('planning.migrations', false),

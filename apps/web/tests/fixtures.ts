@@ -20,7 +20,8 @@ export async function fixtures(
   const questions = demoQuestions("2026-12-17", activity.recordChange);
   const items: TaskRecord[] = [];
   const csrf = "unit-test";
-  let occurrencesConfigured = false;
+  // The host's environment holds the Google client and the separate client for task schedules.
+  const occurrencesConfigured = true;
   let occurrencesConnected = false;
   let connectingSchedules = false;
   // Respond entirely in the test context. No Google API or sign-in request leaves the browser.
@@ -60,10 +61,7 @@ export async function fixtures(
       const body = req.postDataJSON();
       connectingSchedules = body.taskOccurrences === true;
       if (connectingSchedules) expect(connected).toBe(true);
-      else
-        expect(body).toEqual(
-          configured ? {} : { clientId: "synthetic", clientSecret: "fixture-only" },
-        );
+      else expect(body).toEqual({});
       const query = new URLSearchParams({
         redirect_uri: origin + "/api/session/google/callback",
         state: "fixture",
@@ -73,10 +71,8 @@ export async function fixtures(
     if (path === "/api/session/google/callback") {
       if (connectingSchedules) {
         occurrencesConnected = true;
-        occurrencesConfigured = true;
       } else {
         connected = true;
-        configured = true;
       }
       // WebKit cannot fulfil an intercepted request with a 302.
       return route.fulfill({

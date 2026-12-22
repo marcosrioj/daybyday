@@ -69,9 +69,9 @@ class InfrastructureTests(unittest.TestCase):
         self.assertEqual(app["environment"]["ASPNETCORE_URLS"], "https://+:8443")
         self.assertEqual(
             {(port["target"], port["host_ip"], port["published"]) for port in app["ports"]},
-            {(8443, "127.0.0.1", "7443"), (1456, "127.0.0.1", "1456")},
+            {(8443, "127.0.0.1", "7443")},
         )
-        self.assertEqual(set(app["networks"]), {"web", "mcp", "storage"})
+        self.assertEqual(set(app["networks"]), {"web", "mcp", "storage", "database"})
         self.assertTrue(graph["networks"]["mcp"]["internal"])
         self.assertEqual(set(connector["networks"]), {"mcp", "egress"})
         self.assertFalse(connector.get("ports"))
@@ -89,7 +89,8 @@ class InfrastructureTests(unittest.TestCase):
         self.assertFalse(token["bind"]["create_host_path"])
         self.assertEqual(connector["command"][-3:], ["run", "--token-file", token["target"]])
         self.assertEqual(connector["healthcheck"]["test"][-2:], ["127.0.0.1:20241", "ready"])
-        self.assertEqual(graph["services"]["postgres"]["network_mode"], "none")
+        self.assertEqual(set(graph["services"]["postgres"]["networks"]), {"database"})
+        self.assertTrue(graph["networks"]["database"]["internal"])
 
     def test_browser_tunnel_preserves_machine_host_port_and_token(self):
         self.app()
@@ -126,7 +127,7 @@ class InfrastructureTests(unittest.TestCase):
                 self.assertEqual(app["environment"]["DAY_WEB_HOSTNAME"], target)
                 self.assertEqual(app["environment"]["DAY_MCP_HOSTNAME"], "mcp.example.com")
                 self.assertEqual(app["environment"]["DAY_MCP_PORT"], "8082")
-                self.assertEqual({port["target"] for port in app["ports"]}, {1456, 8443})
+                self.assertEqual({port["target"] for port in app["ports"]}, {8443})
                 self.assertEqual(cli.read(self.base / "tunnel-token").decode(), token)
                 self.assertNotIn(token, str(output.call_args_list))
             enable.hostname = "https://localhost:7443/"
@@ -218,7 +219,7 @@ class InfrastructureTests(unittest.TestCase):
             self.assertEqual(app["environment"]["DAY_WEB_HOSTNAME"], "daybyday.marcoslima.ca")
             self.assertEqual(app["environment"]["DAY_MCP_HOSTNAME"], "mcp.example.com")
             self.assertEqual(app["environment"]["DAY_MCP_PORT"], "8082")
-            self.assertEqual({port["target"] for port in app["ports"]}, {1456, 8443})
+            self.assertEqual({port["target"] for port in app["ports"]}, {8443})
 
     def test_setup_respects_cancellation_and_an_opt_out_during_build(self):
         with self.guided_setup() as build:
@@ -421,40 +422,67 @@ class InfrastructureTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 cli.validate(unsafe, exists=False)
 
-    def test_compose_isolates_postgres_and_limits_private_mounts(self):
+    def test_the_application_has_no_volume_and_every_setting_is_an_environment_variable(self):
         cli.settings(self.base, "daybyday-" + "1" * 16)
-        graph = json.loads(
-            cli.compose("--profile", "tools", "config", "--format", "json", capture=True)
-        )
+        secrets = {
+            "DAY_DB_APP_PASSWORD": "app-password",
+            "DAY_DB_MIGRATOR_PASSWORD": "migrator-password",
+            "DAY_VAULT_KEY": "vault",
+            "DAY_TLS_CERT": "-----BEGIN CERTIFICATE-----\nsynthetic\n-----END CERTIFICATE-----",
+            "DAY_OWNER_EMAIL": "owner@gmail.com",
+            "DAY_OPENAI_API_KEY": "synthetic-openai",
+            "DAY_STORAGE_ACCESS_KEY": "access",
+            "DAY_STORAGE_SECRET_KEY": "secret",
+        }
+        with patch.object(cli, "runtime_environment", return_value=secrets):
+            graph = json.loads(
+                cli.compose("--profile", "tools", "config", "--format", "json", capture=True)
+            )
         services = graph["services"]
         self.assertEqual(
             set(services), {"app", "files", "migrate", "permissions", "postgres", "storage"}
         )
         for name, service in services.items():
-            self.assertFalse(any("PASS" in k for k in service.get("environment", {})))
-            mounts = {volume["target"]: volume for volume in service["volumes"]}
-            if name not in ("app", "storage", "files"):
+            mounts = {volume["target"]: volume for volume in service.get("volumes", [])}
+            if name != "app":
                 self.assertFalse(service.get("ports"))
-                self.assertEqual(service["network_mode"], "none")
-            self.assertNotIn("/run/backups", mounts)
             if name not in ("postgres", "storage"):
-                self.assertTrue(mounts["/var/run/postgresql"]["read_only"])
+                # Only the database and the object store keep data. No other service has any volume.
+                self.assertEqual(mounts, {})
             if name in ("migrate", "permissions"):
-                self.assertEqual(service["user"], "22017:22017")
-                self.assertEqual(len(mounts), 1)
+                self.assertEqual(service["environment"]["PGUSER"], "migrator")
+                self.assertEqual(service["environment"]["PGPASSWORD"], "migrator-password")
+                self.assertEqual(set(service["networks"]), {"database"})
+            if name == "postgres":
+                self.assertEqual(set(mounts), {"/var/lib/postgresql"})
+                self.assertEqual(set(service["networks"]), {"database"})
+                self.assertFalse(service.get("ports"))
+                self.assertEqual(service["environment"]["POSTGRES_APP_PASSWORD"], "app-password")
             if name == "app":
-                self.assertEqual(service["environment"]["DAY_MCP_HOSTNAME"], "")
-                self.assertEqual(service["environment"]["DAY_WEB_HOSTNAME"], "")
-                self.assertTrue(mounts["/run/day"]["read_only"])
-                self.assertEqual(mounts["/run/openai"]["source"], str(self.base / "openai"))
-                self.assertEqual(service["environment"]["DAY_OPENAI_DIR"], "/run/openai")
-                self.assertEqual(
-                    {m for m in mounts if not mounts[m].get("read_only")},
-                    {"/run/google", "/run/mcp", "/run/openai"},
-                )
-                # The settings the owner changes in Admin are no longer host environment, and nothing is a file path for backups.
                 environment = service["environment"]
-                for moved in (
+                self.assertEqual(environment["DAY_MCP_HOSTNAME"], "")
+                self.assertEqual(environment["DAY_WEB_HOSTNAME"], "")
+                self.assertEqual(environment["PGHOST"], "postgres")
+                self.assertEqual(environment["PGUSER"], "dayapp")
+                self.assertEqual(environment["PGPASSWORD"], "app-password")
+                self.assertEqual(environment["DAY_VAULT_KEY"], "vault")
+                self.assertEqual(environment["DAY_OWNER_EMAIL"], "owner@gmail.com")
+                self.assertEqual(environment["DAY_TLS_CERT"], secrets["DAY_TLS_CERT"])
+                self.assertEqual(environment["DAY_OPENAI_API_KEY"], "synthetic-openai")
+                self.assertEqual(environment["DAY_STORAGE_ENDPOINT"], "http://storage:9000")
+                self.assertEqual(environment["DAY_STORAGE_ACCESS_KEY"], "access")
+                self.assertEqual(environment["DAY_STORAGE_SECRET_KEY"], "secret")
+                # Nothing names a folder or a file, and the settings the owner changes in Admin are not host environment.
+                for retired in (
+                    "DAY_CONFIG",
+                    "DAY_GOOGLE_DIR",
+                    "DAY_MCP_DIR",
+                    "DAY_OPENAI_DIR",
+                    "DAY_BACKUP_DIR",
+                    "DAY_IMPORT_BACKUP_DIR",
+                    "DAY_CHATGPT_CALLBACK_ADDRESS",
+                    "DAY_STORAGE_ACCESS_KEY_FILE",
+                    "DAY_STORAGE_SECRET_KEY_FILE",
                     "DAY_SIGNUP",
                     "DAY_MAX_MEMBERS",
                     "DAY_SIGNUPS_PER_HOUR",
@@ -468,48 +496,28 @@ class InfrastructureTests(unittest.TestCase):
                     "DAY_SYNC_WEBHOOK",
                     "DAY_SYNC_POLL_MINUTES",
                     "DAY_SYNC_PARALLEL",
-                    "DAY_BACKUP_DIR",
                 ):
-                    self.assertNotIn(moved, environment)
-                self.assertEqual(environment["DAY_STORAGE_ENDPOINT"], "http://storage:9000")
-                self.assertEqual(
-                    environment["DAY_STORAGE_ACCESS_KEY_FILE"], "/run/day/storage-access-key"
-                )
-                self.assertEqual(
-                    environment["DAY_STORAGE_SECRET_KEY_FILE"], "/run/day/storage-secret-key"
-                )
-                self.assertFalse(
-                    any("SECRET_KEY" in k and not k.endswith("_FILE") for k in environment)
-                )
-                self.assertEqual(set(service["networks"]), {"web", "storage"})
+                    self.assertNotIn(retired, environment)
+                self.assertEqual(set(service["networks"]), {"web", "storage", "database"})
                 self.assertIn("storage", service["depends_on"])
+                self.assertEqual({port["target"] for port in service["ports"]}, {8443})
             if name == "storage":
-                # The store has no port, no way out, no capabilities and no key in its environment.
+                # The store has no port, no way out and no capabilities. Its keys are environment variables.
                 self.assertFalse(service.get("ports"))
                 self.assertEqual(set(service["networks"]), {"storage"})
                 self.assertTrue(service["read_only"])
                 self.assertEqual(service["cap_drop"], ["ALL"])
-                self.assertEqual(service["environment"], {"HOME": "/tmp"})
+                self.assertEqual(set(mounts), {"/data"})
                 self.assertEqual(mounts["/data"]["source"], str(self.base / "storage"))
                 self.assertFalse(mounts["/data"].get("read_only"))
-                for key in ("access", "secret"):
-                    mount = mounts[f"/run/storage/{key}-key"]
-                    self.assertEqual(mount["source"], str(self.base / f"app/storage-{key}-key"))
-                    self.assertTrue(mount["read_only"])
+                self.assertEqual(service["environment"]["MINIO_ROOT_USER"], "access")
             if name == "files":
                 self.assertEqual(set(service["networks"]), {"storage"})
-                self.assertEqual(
-                    mounts["/run/legacy-backups"]["source"], str(self.base / "backups")
-                )
-                self.assertTrue(mounts["/run/legacy-backups"]["read_only"])
-                self.assertTrue(mounts["/run/day"]["read_only"])
         self.assertTrue(graph["networks"]["storage"]["internal"])
+        self.assertTrue(graph["networks"]["database"]["internal"])
 
-    def test_up_moves_the_chatgpt_folder_of_earlier_installations(self):
+    def test_up_generates_the_database_passwords_and_vault_key_once(self):
         self.app()
-        previous = self.base / "chatgpt"
-        cli.make_dir(previous)
-        cli.write(previous / "chatgpt.json", "synthetic")
         with (
             patch.object(cli, "HOME", self.base),
             patch.object(cli, "migrate"),
@@ -518,9 +526,19 @@ class InfrastructureTests(unittest.TestCase):
             patch.object(cli, "wait_for_tls"),
         ):
             cli.up()
-        self.assertFalse(previous.exists())
-        self.assertEqual(cli.read(self.base / "openai/chatgpt.json"), b"synthetic")
-        self.assertEqual((self.base / "openai").stat().st_mode & 0o777, 0o700)
+            first = {
+                name: cli.read(self.base / "app" / name)
+                for name in ("database-app-password", "database-migrator-password", "vault-key")
+            }
+            cli.up()
+        self.assertRegex(first["database-app-password"].decode(), "^[0-9a-f]{48}$")
+        self.assertNotEqual(first["database-app-password"], first["database-migrator-password"])
+        self.assertEqual(len(base64.b64decode(first["vault-key"], validate=True)), 32)
+        for name, value in first.items():
+            self.assertEqual(cli.read(self.base / "app" / name), value)
+        # None of the folders an earlier release mounted into the application is created again.
+        for folder in ("google", "mcp", "openai", "backups", "chatgpt"):
+            self.assertFalse((self.base / folder).exists())
 
     def test_up_provisions_the_object_store_for_existing_installations(self):
         self.app()
@@ -535,58 +553,55 @@ class InfrastructureTests(unittest.TestCase):
         ):
             cli.up()
             self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
-            self.assertEqual((self.base / "openai").stat().st_mode & 0o777, 0o700)
             access = cli.read(self.base / "app/storage-access-key")
             secret = cli.read(self.base / "app/storage-secret-key")
             self.assertRegex(access.decode(), "^[0-9a-f]{20}$")
             self.assertRegex(secret.decode(), "^[0-9a-f]{40}$")
-            # The folder an earlier release used is only read, once, to copy it into the store.
-            copies = [c for c in compose.call_args_list if "--import-files" in c.args]
-            self.assertEqual(len(copies), 1)
-            self.assertEqual(copies[0].args[:5], ("run", "--rm", "--no-deps", "-T", "files"))
-            self.assertEqual(cli.read(self.base / "imported"), b"imported")
             cli.write(folder / "saved", "synthetic")
-            cli.write(self.base / "openai/platform.json", "synthetic")
             cli.up()
-            # Keys and data survive a second start, and the copy is not repeated.
+            # Keys and data survive a second start.
             self.assertEqual(cli.read(self.base / "app/storage-access-key"), access)
             self.assertEqual(cli.read(self.base / "app/storage-secret-key"), secret)
             self.assertEqual(cli.read(folder / "saved"), b"synthetic")
-            self.assertEqual(cli.read(self.base / "openai/platform.json"), b"synthetic")
-            self.assertEqual(
-                len([c for c in compose.call_args_list if "--import-files" in c.args]), 1
-            )
+            self.assertFalse(any("--import-files" in c.args for c in compose.call_args_list))
             self.assertFalse((self.base / "exports").exists())
 
-    def test_a_failed_copy_into_the_store_stops_startup_and_is_tried_again(self):
+    def test_runtime_environment_reads_private_files_and_the_owners_day_env(self):
         self.app()
-        with (
-            patch.object(cli, "HOME", self.base),
-            patch.object(cli, "migrate"),
-            patch.object(cli, "check_mounts"),
-            patch.object(cli, "compose") as compose,
-            patch.object(cli, "wait_for_tls") as ready,
-            patch("builtins.print"),
-        ):
-
-            def run(*args, **kwargs):
-                if "--import-files" in args:
-                    raise OSError("synthetic failure")
-
-            compose.side_effect = run
-            with self.assertRaises(OSError):
-                cli.up()
-            ready.assert_not_called()
-            self.assertFalse((self.base / "imported").exists())
-            self.assertFalse(
-                any(
-                    call.args[:1] == ("up",) and "app" in call.args
-                    for call in compose.call_args_list
-                )
+        with patch.object(cli, "HOME", self.base):
+            cli.write(self.base / "app/owner-email", "owner@gmail.com")
+            cli.write(self.base / "app/tls.crt", "-----BEGIN CERTIFICATE-----\nsynthetic\n")
+            cli.write(self.base / "app/vault-key", "vault\n")
+            self.assertEqual(
+                cli.runtime_environment(self.base),
+                {
+                    "DAY_OWNER_EMAIL": "owner@gmail.com",
+                    "DAY_TLS_CERT": "-----BEGIN CERTIFICATE-----\nsynthetic",
+                    "DAY_VAULT_KEY": "vault",
+                },
             )
-            compose.side_effect = None
-            cli.up()
-            self.assertTrue((self.base / "imported").exists())
+            cli.write(
+                self.base / "day.env",
+                "# A comment\nDAY_OPENAI_API_KEY='synthetic-key'\n\nDAY_OPENAI_MODEL=synthetic-model\n",
+            )
+            environment = cli.runtime_environment(self.base)
+            self.assertEqual(environment["DAY_OPENAI_API_KEY"], "synthetic-key")
+            self.assertEqual(environment["DAY_OPENAI_MODEL"], "synthetic-model")
+            # A name that is not a documented setting, a repeat and a loose line stop the start.
+            for invalid in (
+                "DAY_UNKNOWN=1\n",
+                "DAY_OPENAI_MODEL=a\nDAY_OPENAI_MODEL=b\n",
+                "not a setting\n",
+                "DAY_OPENAI_MODEL=a\x07b\n",
+            ):
+                cli.replace_private(self.base / "day.env", invalid)
+                with self.assertRaises(SystemExit):
+                    cli.read_operator_settings(self.base)
+            # A file other accounts can read is refused, like every other private file.
+            (self.base / "day.env").chmod(0o644)
+            with self.assertRaises(SystemExit):
+                cli.read_operator_settings(self.base)
+            self.assertFalse((self.base / "google").exists())
 
     def test_unsafe_storage_mount_stops_startup_before_migration(self):
         self.app()
@@ -608,23 +623,13 @@ class InfrastructureTests(unittest.TestCase):
             compose.assert_not_called()
 
     def test_google_import_requires_local_web_client(self):
-        (self.base / "google").mkdir()
         client_path = self.base / "download.json"
         client = {
             "client_id": "synthetic-app.apps.googleusercontent.com",
             "client_secret": "synthetic",
             "redirect_uris": ["https://localhost:7443/api/session/google/callback"],
         }
-        saved = self.base / "google/google-client.json"
-        with (
-            patch.object(cli, "HOME", self.base),
-            patch("builtins.print") as output,
-            patch.object(cli, "running_services", return_value={"app"}) as running,
-        ):
-            client_path.write_text(json.dumps({"web": client}))
-            with self.assertRaisesRegex(SystemExit, "daybyday down"):
-                cli.configure_google(client_path)
-            running.return_value = set()
+        with patch.object(cli, "HOME", self.base), patch("builtins.print") as output:
             for invalid in (
                 {"installed": client},
                 {"web": {**client, "redirect_uris": []}},
@@ -634,60 +639,51 @@ class InfrastructureTests(unittest.TestCase):
                 client_path.write_text(json.dumps(invalid))
                 with self.assertRaises(SystemExit):
                     cli.configure_google(client_path)
-                self.assertFalse(saved.exists())
-                self.assertFalse((saved.parent / ".configured").exists())
+                self.assertFalse((self.base / "day.env").exists())
             client_path.write_text(json.dumps({"web": client}))
             cli.configure_google(client_path)
-            self.assertTrue((saved.parent / ".configured").exists())
             self.assertNotIn("synthetic", str(output.call_args_list))
-            self.assertEqual(
-                json.loads(cli.read(saved)),
-                {
-                    "web": {
-                        "client_id": client["client_id"],
-                        "client_secret": client["client_secret"],
-                    }
-                },
+            settings = cli.read_operator_settings(self.base)
+            self.assertEqual(settings["DAY_GOOGLE_CLIENT_ID"], client["client_id"])
+            self.assertEqual(settings["DAY_GOOGLE_CLIENT_SECRET"], "synthetic")
+            self.assertEqual((self.base / "day.env").stat().st_mode & 0o777, 0o600)
+            # The browser route must be registered too, and the other settings stay.
+            cli.write_operator_settings(
+                self.base, {**settings, "DAY_OPENAI_MODEL": "synthetic-model"}
             )
-            # Recover the current layout without altering the account binding or grant.
-            primary = saved.parent / "primary"
-            cli.make_dir(primary)
-            saved.rename(primary / saved.name)
-            cli.replace_private(primary / saved.name, "damaged")
-            cli.write(primary / "google-owner.json", "binding")
-            cli.write(primary / "google-refresh.json", "grant")
             cli.write(self.base / "tunnel-web-hostname", "web.example.com")
             with self.assertRaisesRegex(SystemExit, "https://web.example.com"):
                 cli.configure_google(client_path)
             client["redirect_uris"].append("https://web.example.com/api/session/google/callback")
             client_path.write_text(json.dumps({"web": client}))
             cli.configure_google(client_path)
-            self.assertFalse(saved.exists())
             self.assertEqual(
-                json.loads(cli.read(primary / saved.name))["web"]["client_id"], client["client_id"]
+                cli.read_operator_settings(self.base)["DAY_OPENAI_MODEL"], "synthetic-model"
             )
-            self.assertEqual(cli.read(primary / "google-owner.json"), b"binding")
-            self.assertEqual(cli.read(primary / "google-refresh.json"), b"grant")
 
-    def test_up_remembers_damaged_legacy_configuration_after_removal(self):
-        self.app()
-        google = self.base / "google"
-        cli.make_dir(google)
+    def test_openai_settings_ask_for_the_key_at_a_hidden_prompt(self):
         with (
             patch.object(cli, "HOME", self.base),
-            patch.object(cli, "migrate"),
-            patch.object(cli, "check_mounts"),
-            patch.object(cli, "compose"),
-            patch.object(cli, "wait_for_tls"),
+            patch.object(cli.sys.stdin, "isatty", return_value=True),
+            patch.object(cli.sys.stdout, "isatty", return_value=True),
+            patch.object(cli, "read_hidden", return_value="sk-" + "a" * 40),
+            patch("builtins.print") as output,
         ):
-            cli.up()
-            self.assertEqual(list(google.iterdir()), [])
-            cli.write(google / "google-client.json", "unreadable")
-            cli.up()
-            self.assertEqual(cli.read(google / "google-client.json"), b"unreadable")
-            (google / "google-client.json").unlink()
-            cli.up()
-            self.assertTrue((google / ".configured").exists())
+            cli.configure_openai("synthetic-model", "low")
+            settings = cli.read_operator_settings(self.base)
+            self.assertEqual(settings["DAY_OPENAI_API_KEY"], "sk-" + "a" * 40)
+            self.assertEqual(settings["DAY_OPENAI_MODEL"], "synthetic-model")
+            self.assertEqual(settings["DAY_OPENAI_REASONING"], "low")
+            self.assertNotIn("sk-", str(output.call_args_list))
+            cli.configure_openai("other-model", None)
+            settings = cli.read_operator_settings(self.base)
+            self.assertEqual(settings["DAY_OPENAI_MODEL"], "other-model")
+            self.assertNotIn("DAY_OPENAI_REASONING", settings)
+            with self.assertRaises(SystemExit):
+                cli.configure_openai("bad model!", None)
+            with patch.object(cli, "read_hidden", return_value="not a key"):
+                with self.assertRaises(SystemExit):
+                    cli.configure_openai("synthetic-model", None)
 
     def test_single_origin_setting_is_local_and_restricted(self):
         with patch.object(cli, "HOME", self.base), patch("builtins.print") as output:
@@ -736,9 +732,7 @@ class InfrastructureTests(unittest.TestCase):
             conf = cli.load()
             cli.save_tunnel("mcp.example.com", synthetic_tunnel_token())
             cli.write(home / "app/obsolete", "synthetic")
-            cli.write(home / "google/google-refresh.json", "synthetic")
-            cli.write(home / "mcp/mcp.json", "synthetic")
-            cli.write(home / "openai/chatgpt.json", "synthetic")
+            cli.write(home / "day.env", "DAY_OPENAI_MODEL=synthetic-model\n")
             cli.write(home / "storage/saved", "synthetic")
             args = cli.command_parser().parse_args(
                 ["start", "--recreate", "--owner", "second@gmail.com"]
@@ -760,18 +754,20 @@ class InfrastructureTests(unittest.TestCase):
             self.assertTrue((old / "app/obsolete").is_file())
             self.assertFalse((home / "app/obsolete").exists())
             self.assertEqual(cli.read(home / "app/owner-email"), b"second@gmail.com")
-            self.assertEqual(list((home / "google").iterdir()), [])
-            self.assertEqual(list((home / "mcp").iterdir()), [])
-            self.assertEqual(list((home / "openai").iterdir()), [])
+            for retired in ("google", "mcp", "openai", "backups"):
+                self.assertFalse((home / retired).exists())
             self.assertEqual(list((home / "storage").iterdir()), [])
-            # The tools service mounts the folder an earlier release kept backups in, so it must exist and stay empty.
-            self.assertEqual(list((home / "backups").iterdir()), [])
-            self.assertEqual((home / "backups").stat().st_mode & 0o777, 0o700)
             self.assertEqual(cli.read(old / "storage/saved"), b"synthetic")
-            # The new installation has an object store of its own, with keys the old one never had.
-            self.assertNotEqual(
-                cli.read(home / "app/storage-secret-key"), cli.read(old / "app/storage-secret-key")
-            )
+            # The new installation has an object store, a database and a vault of its own, with secrets the old one
+            # never had. The owner's settings stay.
+            for secret in (
+                "storage-secret-key",
+                "database-app-password",
+                "database-migrator-password",
+                "vault-key",
+            ):
+                self.assertNotEqual(cli.read(home / "app" / secret), cli.read(old / "app" / secret))
+            self.assertEqual(cli.read(home / "day.env"), cli.read(old / "day.env"))
             for item in (
                 "app/tls.key",
                 "app/ca.crt",

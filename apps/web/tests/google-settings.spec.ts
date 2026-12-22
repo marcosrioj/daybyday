@@ -11,7 +11,6 @@ test("task schedules use a separate read-only Google connection and disconnect w
   const schedules = page.getByRole("region", { name: "Task schedules and repeats" });
   const consent = page.getByRole("link", { name: "Continue as demo owner" });
   const signIn = schedules.getByRole("button", { name: "Sign in with Google" });
-  const input = schedules.getByLabel("Task schedules client JSON");
   const connect = () =>
     page.waitForRequest(
       (request) => request.url().endsWith("/api/session/google") && request.method() === "POST",
@@ -22,34 +21,18 @@ test("task schedules use a separate read-only Google connection and disconnect w
   await page.getByRole("button", { name: "Sign in with Google" }).click();
   await consent.click();
   await expect(schedules).toContainText("read-only access");
-  await expect(schedules).toContainText("Use this client for an AI-powered agent");
-  await expect(schedules).toContainText("https://localhost:7443/api/session/google/callback");
+  // The host holds the clients, so nothing here asks for a client file or secret.
+  await expect(schedules.locator('input[type="file"]')).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Google Cloud redirect addresses" })).toContainText(
+    "https://localhost:7443/api/session/google/callback",
+  );
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 
-  const web = { client_id: "schedules", client_secret: "fixture-only" };
-  const choose = (data: unknown) =>
-    input.setInputFiles({
-      name: "schedules.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(data)),
-    });
-  await choose({ installed: web });
+  const first = connect();
   await signIn.click();
-  await expect(schedules.getByRole("alert")).toContainText("OAuth web application client");
-  await choose({ web, ignored: "unused" });
-  const setup = connect();
-  await signIn.click();
-  expect((await setup).postDataJSON()).toEqual({
-    taskOccurrences: true,
-    clientId: web.client_id,
-    clientSecret: web.client_secret,
-  });
+  expect((await first).postDataJSON()).toEqual({ taskOccurrences: true });
   await consent.click();
   await expect(schedules.getByText("Connected", { exact: true })).toBeVisible();
-  await expect(input).toHaveCount(0);
-  expect(
-    await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)),
-  ).not.toContain(web.client_secret);
 
   const renew = connect();
   await signIn.click();

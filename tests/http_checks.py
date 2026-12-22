@@ -104,15 +104,9 @@ request("mail/notifications", 401)
 request("openapi/v1.json", 401)
 request("session/google", 401, {})
 csrf_header = {"X-CSRF": session["csrf"]}
-if session["configured"]:
-    url = request("session/login", 200, {"returnTo": "/#/today"}, **csrf_header)
-else:
-    url = request(
-        "session/setup",
-        200,
-        {"clientId": "fixture-2026.apps.googleusercontent.com", "clientSecret": "fixture-secret"},
-        **csrf_header,
-    )
+# The host's environment holds the Google client, so every person, the owner included, signs in the same way.
+assert session["configured"]
+url = request("session/login", 200, {"returnTo": "/#/today"}, **csrf_header)
 state = parse_qs(urlsplit(url).query)["state"][0]
 assert request(f"session/google/callback?state={state}&code={state}", 302) == "/#/today"
 session = request("session")
@@ -172,9 +166,8 @@ request(mark_read, 422, {"ids": []}, method="PUT", **local)
 assert request(mark_read, 200, selection, method="PUT", **local)
 assert request("mail/notifications") == []
 openai = request("openai")
-assert openai["provider"] == "chatgpt" and not openai["ready"]
-assert openai["problem"] == "chatgpt_disconnected" and openai["chatGpt"]["signIn"] == "idle"
-assert not openai["platform"]["connected"] and openai["platform"]["keyHint"] is None
+# This disposable host has no OpenAI key. The status says so and nothing else.
+assert openai == {"ready": False, "problem": "openai_key_required", "model": None, "effort": None}
 email = {"to": ["someone@example.com"], "subject": "Sample", "body": "Synthetic message."}
 request("mail/messages", 403, email)
 request("mail/messages", 422, email, **local)
@@ -190,17 +183,15 @@ request(
     **local,
 )
 request("mail/watch", 403, {})
-request("openai/chatgpt", 403, method="DELETE")
-request("openai/platform/key", 403, {"key": "sk-" + "0" * 32}, method="PUT")
-request("openai/platform/key", 422, {"key": "not-a-key"}, method="PUT", **local)
-request(
-    "openai/settings",
-    422,
-    {"provider": "other", "model": "m", "effort": None},
-    method="PUT",
-    **local,
-)
-request("openai/models?provider=platform", 422)
+# The host's environment holds the one OpenAI key and model. No route accepts or lists them any more.
+for retired, method in (
+    ("openai/chatgpt", "DELETE"),
+    ("openai/chatgpt/connect", "POST"),
+    ("openai/platform/key", "PUT"),
+    ("openai/settings", "PUT"),
+    ("openai/models", "GET"),
+):
+    request(retired, 404, {} if method != "GET" else None, method=method, **local)
 # Pub/Sub reaches the push route only through the connector listener.
 request("mail/push", 401, {"message": {}}, Authorization="Bearer synthetic.token")
 request("session", 403, Origin="https://other.example.com")

@@ -567,35 +567,20 @@ test("a rejected log addition keeps its draft and leaves the interaction unchang
   await expect(dialog.getByRole("listitem")).toHaveCount(1);
   expect(await page.content()).not.toContain("private sentinel");
 });
-test("Google web application client file setup and disconnection both stay in Settings", async ({
+test("Google sign-in and disconnection both stay in Settings and never ask for a client", async ({
   context,
   page,
-}) => {
-  await fixtures(context, false, false);
+}, info) => {
+  await fixtures(context, false);
   await page.goto("/");
   await page.goto("/#/settings/google");
-  await expect(
-    page.getByText(/For optional email features, also enable the Gmail API/),
-  ).toBeVisible();
+  await expect(page.locator('input[type="file"]')).toHaveCount(0);
   await expect(page.getByText("https://localhost:7443/api/session/google/callback")).toBeVisible();
-  const input = page.getByLabel("Web application client JSON");
-  const choose = async (client: unknown) =>
-    input.setInputFiles({
-      name: "client.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(client)),
-    });
-  await choose({ installed: {} });
-  await signIn(page).click();
-  await expect(page.getByRole("alert")).toContainText("OAuth web application client");
-  await choose({
-    web: { client_id: "synthetic", client_secret: "fixture-only", redirect_uris: ["unused"] },
-    ignored: "value",
-  });
   await signIn(page).click();
   await page.getByRole("link", { name: "Continue as demo owner" }).click();
   await expect(page.getByText("Google Tasks and Calendar connected.")).toBeVisible();
-  await expect(input).toHaveCount(0);
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: info.outputPath("google.png") });
   expect(
     await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)),
   ).not.toContain("fixture-only");
@@ -1074,12 +1059,12 @@ test("restore explains whether a copy includes settings regardless of its source
     const dialog = page.getByRole("dialog", { name: "Restore database?" });
     const included = source === "Manual";
     await expect(
-      dialog.getByText(included ? "Mail and OpenAI" : "Not included", { exact: true }),
+      dialog.getByText(included ? "Mail" : "Not included", { exact: true }),
     ).toBeVisible();
     await expect(dialog).toContainText(
       included
-        ? "replaces your questions, answers, tags, activity, and mail and OpenAI settings"
-        : "Your current mail and OpenAI settings stay unchanged.",
+        ? "replaces your questions, answers, tags, activity, and mail settings"
+        : "Your current mail settings stay unchanged.",
     );
     await expect(dialog.getByRole("button", { name: "Restore database" })).toBeDisabled();
     await page.evaluate(() => document.fonts.ready);

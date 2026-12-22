@@ -79,8 +79,6 @@ public sealed class ScaleMeasurementTests(PlanningDatabase database, ITestOutput
         {
             await security.Database.MigrateAsync();
         }
-        var mcp = Directory.CreateTempSubdirectory("day-scale-mcp-").FullName;
-        Environment.SetEnvironmentVariable("DAY_MCP_DIR", mcp);
         await using var services = new ServiceCollection()
             .AddSingleton(source)
             .AddSingleton(TimeProvider.System)

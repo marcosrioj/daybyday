@@ -1,8 +1,8 @@
 namespace DayByDay.Common.Infrastructure.Storage.S3;
 
 // Where the files live. The values come from the installation, never from the owner's browser: the endpoint and the
-// keys decide who can read every attachment and backup. A key can be given as a value or as the path of a file that
-// holds it (DAY_STORAGE_ACCESS_KEY_FILE), so a container can read it from a mounted secret.
+// keys decide who can read every attachment and backup. Both keys are environment variables, so the host needs no file
+// or folder for them.
 public sealed record StorageOptions(
     string? Endpoint,
     string Bucket,
@@ -30,8 +30,8 @@ public sealed record StorageOptions(
                 : null,
             ValidBucket(bucket) ? bucket : DefaultBucket,
             region,
-            Secret(read, "DAY_STORAGE_ACCESS_KEY"),
-            Secret(read, "DAY_STORAGE_SECRET_KEY"),
+            Key(read("DAY_STORAGE_ACCESS_KEY")),
+            Key(read("DAY_STORAGE_SECRET_KEY")),
             read("DAY_STORAGE_PATH_STYLE") is not ("0" or "false" or "False")
         );
     }
@@ -43,21 +43,5 @@ public sealed record StorageOptions(
         && char.IsAsciiLetterOrDigit(name[0])
         && char.IsAsciiLetterOrDigit(name[^1]);
 
-    private static string? Secret(Func<string, string?> read, string name)
-    {
-        if (read(name) is { Length: > 0 } direct)
-        {
-            return direct.Trim();
-        }
-        try
-        {
-            return read(name + "_FILE") is { Length: > 0 } path && File.Exists(path)
-                ? File.ReadAllText(path).Trim()
-                : null;
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
+    private static string? Key(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

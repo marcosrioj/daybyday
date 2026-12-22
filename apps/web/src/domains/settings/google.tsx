@@ -1,10 +1,10 @@
-import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, ListChecks, Mail, Unplug } from "lucide-react";
 import googleSignIn from "../../assets/google-sign-in.png";
 import { localOrigin, onHost } from "../../shared/constants/app";
 import { useSession, useWrite } from "../../providers/session";
-import { googleConsentUrl, readGoogleClient, type GoogleResult } from "../../platform/google";
+import { googleConsentUrl, type GoogleResult } from "../../platform/google";
 import { parseRoute, routeHash, useRoute } from "../../shared/lib/route";
 import { ContextHint, Dialog, Mark } from "../../shared/ui/controls";
 import { CopyRow } from "../../shared/ui/copy-row";
@@ -13,104 +13,43 @@ import { GoogleImport } from "./google-import";
 import { GoogleSync } from "./google-sync";
 import { PrivacyStatement } from "./privacy";
 
-function GoogleClientForm({
+// The host already holds the Google client. This form only starts the sign-in or the consent.
+function GoogleConnectForm({
   taskOccurrences = false,
   pending,
   connect,
-  clearError,
   error,
 }: {
   taskOccurrences?: boolean;
   pending: boolean;
-  connect: (event: FormEvent<HTMLFormElement>, taskOccurrences: boolean) => void;
-  clearError: () => void;
+  connect: (taskOccurrences: boolean) => void;
   error: string;
 }) {
   const { session } = useSession();
   const { navigate } = useRoute();
-  const remoteOrigin = !onHost();
-  const [replace, setReplace] = useState(false);
-  const configured = taskOccurrences ? session.occurrencesConfigured : session.configured;
+  const ready = taskOccurrences ? session.occurrencesConfigured : session.configured;
   return (
     <form
       className="stack"
-      onSubmit={(event) => connect(event, taskOccurrences)}
-      onChange={clearError}
+      onSubmit={(event) => {
+        event.preventDefault();
+        connect(taskOccurrences);
+      }}
       autoComplete="off"
     >
-      {session.authenticated && configured && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={replace}
-            disabled={pending}
-            onChange={(event) => setReplace(event.target.checked)}
-          />
+      {!ready && (
+        <p role="status">
           {taskOccurrences
-            ? "Use a different client for task schedules"
-            : "Use a different Google Cloud client"}
-        </label>
-      )}
-      {(!configured || replace) && (
-        <>
-          <div>
-            {taskOccurrences ? (
-              <p>
-                Enable the Google Tasks MCP API in Google Cloud. Create a separate OAuth web
-                application, select <strong>Use this client for an AI-powered agent</strong> and add{" "}
-                {remoteOrigin ? "both redirect URIs" : "this exact redirect URI"}.
-              </p>
-            ) : (
-              <>
-                {session.authenticated && <h3>Set up your Google Cloud client</h3>}
-                <p>
-                  Enable the Google Tasks and Calendar APIs. For optional email features, also
-                  enable the Gmail API. Create an OAuth web application and add{" "}
-                  {remoteOrigin ? "both redirect URIs" : "this exact redirect URI"}.
-                </p>
-              </>
-            )}
-            <CopyRow
-              value={localOrigin + "/api/session/google/callback"}
-              label={taskOccurrences ? "task schedules redirect URI" : "Google redirect URI"}
-            />
-            {remoteOrigin ? (
-              <CopyRow
-                value={location.origin + "/api/session/google/callback"}
-                label={
-                  taskOccurrences
-                    ? "public task schedules redirect URI"
-                    : "public Google redirect URI"
-                }
-              />
-            ) : (
-              <ContextHint>
-                For browser access through a tunnel, also register this path on the public HTTPS
-                address with the same client.
-              </ContextHint>
-            )}
-          </div>
-          <label>
-            {taskOccurrences ? "Task schedules client JSON" : "Web application client JSON"}
-            <input
-              type="file"
-              name="client"
-              accept=".json,application/json"
-              required
-              disabled={pending}
-            />
-          </label>
-          <ContextHint>
-            Only the client ID and secret from the Google Cloud file go to the host computer.
-          </ContextHint>
-        </>
+            ? "This host has no separate Google client for task schedules. Whoever runs DayByDay adds DAY_GOOGLE_SCHEDULE_CLIENT_ID and DAY_GOOGLE_SCHEDULE_CLIENT_SECRET to its environment."
+            : "Google is not set up on this host. Whoever runs DayByDay adds DAY_GOOGLE_CLIENT_ID and DAY_GOOGLE_CLIENT_SECRET to its environment, then restarts it."}
+        </p>
       )}
       <div className="actions">
         <button
           type="submit"
           className="google-sign-in"
           aria-label={taskOccurrences ? "Sign in with Google for task schedules" : undefined}
-          disabled={pending}
+          disabled={pending || !ready}
         >
           <img src={googleSignIn} width="216" height="48" alt="Sign in with Google" />
         </button>
@@ -137,39 +76,47 @@ function GoogleClientForm({
   );
 }
 
+// The owner registers these addresses on the Google Cloud client that the host holds.
+function RedirectAddresses() {
+  const remoteOrigin = !onHost();
+  return (
+    <section className="panel stack" aria-label="Google Cloud redirect addresses">
+      <h2>Google Cloud redirect addresses</h2>
+      <p>
+        The OAuth web application behind the host's Google client needs{" "}
+        {remoteOrigin ? "both redirect URIs" : "this exact redirect URI"}.
+      </p>
+      <CopyRow value={localOrigin + "/api/session/google/callback"} label="Google redirect URI" />
+      {remoteOrigin ? (
+        <CopyRow
+          value={location.origin + "/api/session/google/callback"}
+          label="public Google redirect URI"
+        />
+      ) : (
+        <ContextHint>
+          For browser access through a tunnel, also register this path on the public HTTPS address
+          with the same client.
+        </ContextHint>
+      )}
+    </section>
+  );
+}
+
 function useGoogleConnection(dismiss: () => void) {
   const { session } = useSession();
   const { api, write, busy, error, errorCode } = useWrite();
   const [connectingSchedules, setConnectingSchedules] = useState(false);
-  const [fileError, setFileError] = useState("");
-  const [reading, setReading] = useState(false);
-  const pending = busy || reading;
 
-  async function connect(event: FormEvent<HTMLFormElement>, taskOccurrences: boolean) {
-    event.preventDefault();
-    if (pending || import.meta.env.DEV || (taskOccurrences && !session.connected)) return;
+  function connect(taskOccurrences: boolean) {
+    if (busy || import.meta.env.DEV || (taskOccurrences && !session.connected)) return;
     dismiss();
     setConnectingSchedules(taskOccurrences);
-    setFileError("");
-    const file = new FormData(event.currentTarget).get("client");
-    let credentials = taskOccurrences ? { taskOccurrences: true } : {};
-    if (file !== null) {
-      event.currentTarget.reset();
-      setReading(true);
-      try {
-        if (!(file instanceof File)) throw new Error();
-        credentials = { ...credentials, ...(await readGoogleClient(file)) };
-      } catch {
-        setFileError("Select the JSON file for a Google OAuth web application client.");
-        return;
-      } finally {
-        setReading(false);
-      }
-    }
     void write(
       async () => {
-        if (session.authenticated) return googleConsentUrl(await api.connectGoogle(credentials));
-        if (!session.configured) return googleConsentUrl(await api.setupGoogle(credentials));
+        if (session.authenticated)
+          return googleConsentUrl(
+            await api.connectGoogle(taskOccurrences ? { taskOccurrences: true } : {}),
+          );
         const { page, path } = parseRoute(location.hash);
         return googleConsentUrl(await api.login({ returnTo: "/" + routeHash(page, path) }));
       },
@@ -177,12 +124,9 @@ function useGoogleConnection(dismiss: () => void) {
       false,
     );
   }
-  const form = { pending, connect, clearError: () => setFileError("") };
-  const clear = () => {
-    setConnectingSchedules(false);
-    setFileError("");
-  };
-  return { api, write, error, errorCode, fileError, form, clear, connectingSchedules };
+  const form = { pending: busy, connect };
+  const clear = () => setConnectingSchedules(false);
+  return { api, write, error, errorCode, form, clear, connectingSchedules };
 }
 
 const refusals = {
@@ -201,8 +145,7 @@ export function GoogleEntry({ result }: { result: GoogleResult }) {
     },
     () => location.hash,
   );
-  const { form, fileError, error, errorCode } = useGoogleConnection(() => setShown(null));
-  const login = session.configured;
+  const { form, error, errorCode } = useGoogleConnection(() => setShown(null));
   if (hash === "#/privacy")
     return (
       <main className="entry">
@@ -215,22 +158,16 @@ export function GoogleEntry({ result }: { result: GoogleResult }) {
   const feedback =
     shown === "full" || shown === "limited" || shown === "failed"
       ? refusals[shown]
-      : login && errorCode === "google_setup_invalid"
-        ? "Google sign-in is unavailable. Check the saved Google client on the host computer."
-        : fileError || error;
+      : errorCode === "google_setup_invalid"
+        ? "Google sign-in is unavailable. Check the Google client in the host's environment."
+        : error;
   return (
     <main className="entry">
-      <section className="panel stack" data-login={login}>
+      <section className="panel stack" data-login={session.configured}>
         <h1>
           <Mark />
         </h1>
-        {!login && (
-          <div>
-            <h2>Connect Google</h2>
-            <p>Use the account chosen during installation and allow Tasks and Calendar access.</p>
-          </div>
-        )}
-        <GoogleClientForm {...form} error={feedback} />
+        <GoogleConnectForm {...form} error={feedback} />
         <p>
           <a href="#/privacy">Privacy statement</a>
         </p>
@@ -248,8 +185,7 @@ export function GoogleSettings({
 }) {
   const { session } = useSession();
   const queries = useQueryClient();
-  const { api, write, error, fileError, form, clear, connectingSchedules } =
-    useGoogleConnection(dismiss);
+  const { api, write, error, form, clear, connectingSchedules } = useGoogleConnection(dismiss);
   const { path, navigate } = useRoute();
   const confirming =
     !import.meta.env.DEV && session.connected && path.length === 2 && path[1] === "disconnect";
@@ -285,7 +221,8 @@ export function GoogleSettings({
       )}
       {feedback === "failed" && (
         <p role="alert">
-          Google could not connect. Check the selected account, permissions and redirect URI.
+          Google could not connect. Check the selected account, permissions and the redirect URI of
+          the host's Google client.
         </p>
       )}
       <section className="panel stack">
@@ -331,9 +268,10 @@ export function GoogleSettings({
         {import.meta.env.DEV ? (
           <ContextHint>The demo uses sample data. Connect Google on the installed app.</ContextHint>
         ) : (
-          <GoogleClientForm {...form} error={connectingSchedules ? "" : fileError || error} />
+          <GoogleConnectForm {...form} error={connectingSchedules ? "" : error} />
         )}
       </section>
+      {!import.meta.env.DEV && <RedirectAddresses />}
       {!import.meta.env.DEV && session.connected && <GoogleImport />}
       {!import.meta.env.DEV && session.connected && <GoogleSync />}
       {!import.meta.env.DEV && session.connected && (
@@ -350,11 +288,7 @@ export function GoogleSettings({
               : "Sign in with the same Google account to read scheduled occurrences and repeat rules."}{" "}
             This optional connection has read-only access to Google Tasks.
           </p>
-          <GoogleClientForm
-            {...form}
-            taskOccurrences
-            error={connectingSchedules ? fileError || error : ""}
-          />
+          <GoogleConnectForm {...form} taskOccurrences error={connectingSchedules ? error : ""} />
         </section>
       )}
       {confirming && (

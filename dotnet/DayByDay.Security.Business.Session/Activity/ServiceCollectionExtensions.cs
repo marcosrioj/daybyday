@@ -55,12 +55,6 @@ public static class ServiceCollectionExtensions
             ),
             provider.GetRequiredService<TimeProvider>()
         ));
-        services.AddSingleton<IOpenAiKeyVault>(provider => new OpenAiKeyVault(
-            new Lazy<IDbContextFactory<SecurityDbContext>>(
-                provider.GetRequiredService<IDbContextFactory<SecurityDbContext>>
-            ),
-            provider.GetRequiredService<TimeProvider>()
-        ));
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IAdminService, AdminService>();
         services.AddSingleton<AdminCounts>();
@@ -72,13 +66,20 @@ public static class ServiceCollectionExtensions
             .AddSecurityPersistence()
             .AddHttpContextAccessor()
             .AddScoped<IChangeLog, ChangeLog>()
-            .AddSingleton(provider => new McpKeyStore(
-                Environment.GetEnvironmentVariable("DAY_MCP_DIR") ?? "/run/mcp",
-                () => provider.GetRequiredService<OAuthOptions>().StaticKeyEnabled
+            .AddSingleton<IUserDocuments>(provider => new UserDocuments(
+                provider.GetRequiredService<IDbContextFactory<SecurityDbContext>>(),
+                provider.GetRequiredService<TimeProvider>()
             ))
-            .AddSingleton(
-                new McpIdempotencyStore(Environment.GetEnvironmentVariable("DAY_MCP_DIR") ?? "/run/mcp")
-            )
+            .AddSingleton(provider => new McpKeyStore(provider.GetRequiredService<IUserDocuments>(), () =>
+                provider.GetRequiredService<OAuthOptions>().StaticKeyEnabled
+            ))
+            .AddSingleton<IMcpIdempotencyRecords>(provider => new McpIdempotencyRecords(
+                provider.GetRequiredService<IDbContextFactory<SecurityDbContext>>()
+            ))
+            .AddSingleton(provider => new McpIdempotencyStore(
+                provider.GetRequiredService<IMcpIdempotencyRecords>(),
+                provider.GetRequiredService<TimeProvider>()
+            ))
             .AddScoped<IMcpAccessService, McpAccessService>()
             .AddScoped<IOAuthService, OAuthService>()
             .AddScoped<IActivityService, ActivityService>();

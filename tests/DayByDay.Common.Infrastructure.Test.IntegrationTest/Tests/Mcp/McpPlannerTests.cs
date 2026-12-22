@@ -6,6 +6,7 @@ using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.Storage.Abstractions;
 using DayByDay.Common.Infrastructure.Storage.Memory;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Knowledge.Business.Question.Extensions;
 using DayByDay.Models.Security.Constants;
@@ -27,7 +28,6 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mcp;
 public sealed class McpPlannerTests : IAsyncLifetime
 {
     private readonly PlanningDatabase database;
-    private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory();
     private readonly HttpClient http = new(new SocketsHttpHandler { UseProxy = false });
     private readonly McpKeyStore keys;
     private readonly Recorder activity = new();
@@ -36,7 +36,7 @@ public sealed class McpPlannerTests : IAsyncLifetime
     public McpPlannerTests(PlanningDatabase database)
     {
         this.database = database;
-        keys = new McpKeyStore(folder.FullName);
+        keys = new McpKeyStore(new MemoryDocuments());
     }
 
     public async Task InitializeAsync()
@@ -50,7 +50,9 @@ public sealed class McpPlannerTests : IAsyncLifetime
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 64 * 1024);
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddSingleton(keys);
-        builder.Services.AddSingleton(new McpIdempotencyStore(folder.FullName, TimeProvider.System));
+        builder.Services.AddSingleton(
+            new McpIdempotencyStore(new MemoryIdempotencyRecords(), TimeProvider.System)
+        );
         builder.Services.AddScoped<RequestCorrelation>();
         builder.Services.AddSingleton<IActivityService>(activity);
         builder.Services.AddSingleton(database.Source);
@@ -94,7 +96,6 @@ public sealed class McpPlannerTests : IAsyncLifetime
         {
             await app.DisposeAsync();
         }
-        folder.Delete(true);
     }
 
     private void Configure(params string[] scopes) =>

@@ -132,14 +132,11 @@ internal static class HttpContract
                 }
             );
         }
-        if (!anonymous || push || path == "api/session/setup")
+        if (!anonymous || push)
         {
             operation.Responses.TryAdd(
                 "401",
-                new OpenApiResponse
-                {
-                    Description = "Missing or invalid credentials, expired session or closed setup.",
-                }
+                new OpenApiResponse { Description = "Missing or invalid credentials or an expired session." }
             );
         }
         operation.Responses.TryAdd(

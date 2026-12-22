@@ -5,12 +5,11 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Models.Assistant.Constants;
 
 namespace DayByDay.Assistant.Business.OpenAi.Inference;
 
-// One strict-schema request through the public Responses API, billed to the ChatGPT plan or to the
-// OpenAI Platform account that owns the key. Only a validated terminal event counts.
+// One strict-schema request through the public Responses API, billed to the OpenAI Platform account that owns the
+// key. Only a validated terminal event counts.
 internal sealed class OpenAiResponses(HttpClient client)
 {
     private const int MaxEvents = 2 * 1024 * 1024;
@@ -21,7 +20,7 @@ internal sealed class OpenAiResponses(HttpClient client)
     };
 
     public async Task<string> Create(
-        OpenAiConnection connection,
+        string key,
         string model,
         string? effort,
         OpenAiPrompt prompt,
@@ -55,7 +54,7 @@ internal sealed class OpenAiResponses(HttpClient client)
         {
             Content = JsonContent.Create(body),
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", connection.Token);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(deadline);
@@ -68,15 +67,15 @@ internal sealed class OpenAiResponses(HttpClient client)
             );
             if (!response.IsSuccessStatusCode)
             {
-                throw Failure(connection.Provider, response.StatusCode);
+                throw Failure(response.StatusCode);
             }
-            // Plan streams can arrive without a Content-Type. Their events still carry errors such as quota.
+            // A stream can arrive without a Content-Type. Its events still carry errors such as quota.
             if (response.Content.Headers.ContentType?.MediaType is { } media && media != "text/event-stream")
             {
                 throw Unknown();
             }
             await response.Content.LoadIntoBufferAsync(MaxEvents, timeout.Token);
-            return Parse(connection.Provider, await response.Content.ReadAsStringAsync(timeout.Token));
+            return Parse(await response.Content.ReadAsStringAsync(timeout.Token));
         }
         catch (Exception error)
             when (error is HttpRequestException or IOException
@@ -90,42 +89,29 @@ internal sealed class OpenAiResponses(HttpClient client)
         }
     }
 
-    // The plan and a Platform key fail differently: a plan asks for a new sign-in, a key must be replaced.
-    internal static ApiErrorException Failure(string provider, HttpStatusCode status)
-    {
-        var plan = provider == OpenAiProviders.ChatGpt;
-        return (int)status switch
+    internal static ApiErrorException Failure(HttpStatusCode status) =>
+        (int)status switch
         {
-            401 => plan
-                ? new ApiErrorException("chatgpt_reconnect", 503)
-                : new ApiErrorException("openai_key_invalid"),
-            403 => new ApiErrorException(plan ? "chatgpt_plan_disabled" : "openai_key_denied"),
-            429 => new ApiErrorException(plan ? "chatgpt_quota" : "openai_quota", 429),
+            401 => new ApiErrorException("openai_key_invalid"),
+            403 => new ApiErrorException("openai_key_denied"),
+            429 => new ApiErrorException("openai_quota", 429),
             >= 500 => new ApiErrorException("openai_unavailable", 503),
             _ => new ApiErrorException("openai_rejected"),
         };
-    }
 
     // Codes reported inside a stream after the request was accepted.
-    internal static ApiErrorException Streamed(string provider, string? code) =>
+    internal static ApiErrorException Streamed(string? code) =>
         code switch
         {
-            "subscription_sharing_usage_limit_exceeded" => new ApiErrorException("chatgpt_quota", 429),
-            "rate_limit_exceeded" or "insufficient_quota" => new ApiErrorException(
-                provider == OpenAiProviders.ChatGpt ? "chatgpt_quota" : "openai_quota",
-                429
-            ),
-            "subscription_sharing_usage_unavailable" or "server_error" => new ApiErrorException(
-                "openai_unavailable",
-                503
-            ),
+            "rate_limit_exceeded" or "insufficient_quota" => new ApiErrorException("openai_quota", 429),
+            "server_error" => new ApiErrorException("openai_unavailable", 503),
             _ => new ApiErrorException("openai_failed", 502),
         };
 
     private static ApiErrorException Unknown() => new("openai_outcome_unknown", 502);
 
     // Return the single JSON object produced for the strict schema, or a stable failure code.
-    internal static string Parse(string provider, string events)
+    internal static string Parse(string events)
     {
         var lines = new List<string>();
         var items = new List<JsonElement>();
@@ -167,7 +153,7 @@ internal sealed class OpenAiResponses(HttpClient client)
                         && error.ValueKind == JsonValueKind.Object
                             ? error
                             : failure;
-                    throw Streamed(provider, OpenAiApi.Text(detail, "code"));
+                    throw Streamed(OpenAiApi.Text(detail, "code"));
                 case "response.incomplete":
                     throw new ApiErrorException("openai_incomplete", 502);
                 case "response.refusal.done":

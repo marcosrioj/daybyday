@@ -1,5 +1,4 @@
 using System.Reflection;
-using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Common.Infrastructure.Telemetry;
@@ -8,7 +7,6 @@ using DayByDay.Knowledge.Business.Question.Abstractions;
 using DayByDay.Knowledge.Business.Question.Extensions;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Mail.Business.Message.Abstractions;
-using DayByDay.Models.Assistant.Dtos.OpenAi;
 using DayByDay.Models.Mail.Dtos.Mail;
 using DayByDay.Operations.Business.Backup.Commands.RestoreBackup;
 using DayByDay.Operations.Business.Backup.Persistence;
@@ -101,8 +99,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
             0,
             null,
             []
-        )),
-        FixedAnswers<IOpenAiService>.Create(_ => new OpenAiChoiceDto("chatgpt", null, null, null, null))
+        ))
     );
 
     private async Task<T> Backup<T>(

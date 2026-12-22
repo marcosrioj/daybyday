@@ -13,12 +13,12 @@ public sealed class DisconnectGoogleCommandHandler(
 {
     public async Task<bool> Handle(DisconnectGoogleCommand command, CancellationToken ct)
     {
-        // A member disconnects their own grant. Only the owner can take down the installation's Google connection.
-        if (!UserRoles.IsOwner(user.UserId))
+        // Everyone disconnects their own grant. The owner's disconnect also ends consent that is still open.
+        if (UserRoles.IsOwner(user.UserId))
         {
-            await vault.Remove(user.UserId, ct);
-            return true;
+            google.CancelPending();
         }
-        return google.Disconnect();
+        await vault.Remove(user.UserId, ct);
+        return true;
     }
 }

@@ -2,7 +2,6 @@ using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.Google;
-using DayByDay.Models.Assistant.Constants;
 
 namespace DayByDay.Mail.Business.Message.Sync;
 
@@ -163,7 +162,7 @@ internal sealed class MailPushSync(
         return progress == null ? true : throw new ApiErrorException("mail_sync_pending", 503);
     }
 
-    // Describe the selected connection for activity details, or name what keeps it from answering.
+    // Describe the model for activity details, or name what keeps OpenAI from answering.
     private async Task<(string? Model, string? Problem)> Model(MailState state, CancellationToken ct)
     {
         if (!state.TriageEnabled)
@@ -171,12 +170,13 @@ internal sealed class MailPushSync(
             return (null, null);
         }
         var status = await openai.Status(ct);
-        var (model, effort, through) =
-            status.Provider == OpenAiProviders.Platform
-                ? (status.Platform.Model, status.Platform.Effort, "the OpenAI Platform")
-                : (status.ChatGpt.Model, status.ChatGpt.Effort, "the ChatGPT plan");
-        return status.Ready && model != null
-            ? (effort == null ? $"{model} through {through}" : $"{model} ({effort}) through {through}", null)
+        return status.Ready && status.Model != null
+            ? (
+                status.Effort == null
+                    ? $"{status.Model} through the OpenAI Platform"
+                    : $"{status.Model} ({status.Effort}) through the OpenAI Platform",
+                null
+            )
             : (null, status.Problem);
     }
 
