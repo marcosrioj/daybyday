@@ -146,9 +146,9 @@ Google Calendar can call DayByDay when an event changes. In **Admin → Variable
 
 This lets each person turn on email sorting. It needs [section 5](#5-open-it-to-other-devices-optional) and an OpenAI key.
 
-1. In Google Cloud **Pub/Sub**, create a topic such as `projects/my-project/topics/daybyday-mail`. Give `gmail-api-push@system.gserviceaccount.com` the **Pub/Sub Publisher** role on it.
-2. In **IAM**, create a service account such as `daybyday-push@my-project.iam.gserviceaccount.com`. It needs no key and no role.
-3. Create a **push** subscription on the topic with the endpoint `https://mcp.example.com/api/mail/push`. Enable authentication with the service account and leave the audience empty. Set the acknowledgement deadline to 120 seconds and retry with exponential backoff.
+1. In Google Cloud, open [**Pub/Sub → Topics**](https://console.cloud.google.com/cloudpubsub/topic/list) with the project of [section 2](#2-create-the-google-client) selected. Create a topic such as `projects/my-project/topics/daybyday-mail`. Give `gmail-api-push@system.gserviceaccount.com` the **Pub/Sub Publisher** role on it.
+2. Open [**IAM & Admin → Service Accounts**](https://console.cloud.google.com/iam-admin/serviceaccounts) and create a service account such as `daybyday-push@my-project.iam.gserviceaccount.com`. It needs no key and no role.
+3. Open [**Pub/Sub → Subscriptions**](https://console.cloud.google.com/cloudpubsub/subscription/list) and create a **push** subscription on the topic with the endpoint `https://mcp.example.com/api/mail/push`. Enable authentication with the service account and leave the audience empty. Set the acknowledgement deadline to 120 seconds and retry with exponential backoff.
 4. In **Admin → Variables**, set the three names. They serve every mailbox.
 
    | Variable                    | Example                                                |
