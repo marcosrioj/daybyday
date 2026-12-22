@@ -2,20 +2,20 @@
 
 This is the only guide for configuring an environment. Follow it from top to bottom on a new computer. Sections 5 to 7 are optional: without them people can still sign in, plan and sync with Google from the computer that runs DayByDay.
 
-| You need                                    | For                                                                         |
-| ------------------------------------------- | --------------------------------------------------------------------------- |
-| A Linux or macOS computer with Docker       | Running DayByDay                                                            |
-| A Google Cloud project                      | Sign-in, and the Google integration                                         |
-| An OpenAI Platform key (optional)           | Sorting email into tasks and events                                         |
-| A domain in a Cloudflare account (optional) | Reaching DayByDay from other devices, assistants and new mail notifications |
+| You need                                                                                 | For                                                                         |
+| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| A Linux or macOS computer with [Docker](https://docs.docker.com/get-started/get-docker/) | Running DayByDay                                                            |
+| A [Google Cloud](https://console.cloud.google.com/) project                              | Sign-in, and the Google integration                                         |
+| An [OpenAI Platform](https://platform.openai.com/api-keys) key (optional)                | Sorting email into tasks and events                                         |
+| A domain in a [Cloudflare](https://dash.cloudflare.com/) account (optional)              | Reaching DayByDay from other devices, assistants and new mail notifications |
 
-The examples use `app.example.com` for the browser hostname and `mcp.example.com` for the MCP hostname. Replace both.
+The examples use `app.example.com` for the browser hostname and `mcp.example.com` for the MCP hostname. Replace both. Links to DayByDay itself open the local address, `https://localhost:7443/`, and work once it runs. In Google Cloud, check that the right project is selected at the top of each page.
 
 ## 1. Prepare the computer
 
 1. Use a private account on an x86-64 or ARM64 computer. Keep TCP port 7443 free on loopback.
 2. Check out this repository and run every command from its root as your regular user, never with `sudo`.
-3. Prepare the host tools. The script checks Python 3.10+, OpenSSL 3, Docker Engine 28+ (Docker Desktop on macOS), Compose and Buildx, and asks before it installs anything.
+3. Prepare the host tools. The script checks Python 3.10+, OpenSSL 3, [Docker Engine](https://docs.docker.com/engine/install/) 28+ ([Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/) on macOS), Compose and Buildx, and asks before it installs anything.
 
    ```sh
    ./setup.sh --prerequisites-only
@@ -27,9 +27,10 @@ The installation lives in `$HOME/.local/share/daybyday`. To use another folder, 
 
 One Google Cloud project serves every person who uses this installation.
 
-1. In the [Google Cloud console](https://console.cloud.google.com/), create a project. Under **APIs & Services → Library**, enable **Google Tasks API**, **Google Calendar API** and **Gmail API**. Also enable **Cloud Pub/Sub API** if you plan to do [section 7](#7-receive-new-email-optional).
-2. Open **Google Auth Platform**. Under **Branding**, enter the app name and a support email. Under **Audience**, choose **External**.
-3. Under **Data Access → Add or Remove Scopes**, add these scopes and save.
+1. [Create a project](https://console.cloud.google.com/projectcreate) in Google Cloud.
+2. Open each API and choose **Enable**: [Google Tasks API](https://console.cloud.google.com/apis/library/tasks.googleapis.com), [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com). Also enable [Cloud Pub/Sub API](https://console.cloud.google.com/apis/library/pubsub.googleapis.com) if you plan to do [section 7](#7-receive-new-email-optional).
+3. Open the [Google Auth Platform](https://console.cloud.google.com/auth/overview). Under [**Branding**](https://console.cloud.google.com/auth/branding), enter the app name and a support email. Under [**Audience**](https://console.cloud.google.com/auth/audience), choose **External**.
+4. Under [**Data Access**](https://console.cloud.google.com/auth/scopes) **→ Add or Remove Scopes**, add these scopes and save.
 
    | Scope                                                   | Used for                                              |
    | ------------------------------------------------------- | ----------------------------------------------------- |
@@ -41,20 +42,20 @@ One Google Cloud project serves every person who uses this installation.
    | `https://www.googleapis.com/auth/gmail.readonly`        | Reading mail                                          |
    | `https://www.googleapis.com/auth/gmail.modify`          | Drafts, labels, stars, archive, read status and Trash |
 
-4. Under **Clients → Create Client**, choose **Web application**. Add these **Authorized redirect URIs** exactly, without a trailing slash. Leave **Authorized JavaScript origins** empty. The second one is only for [section 5](#5-open-it-to-other-devices-optional).
+5. Under [**Clients**](https://console.cloud.google.com/auth/clients) **→ Create Client**, choose **Web application**. Add these **Authorized redirect URIs** exactly, without a trailing slash. Leave **Authorized JavaScript origins** empty. The second one is only for [section 5](#5-open-it-to-other-devices-optional).
 
    ```text
    https://localhost:7443/api/session/google/callback
    https://app.example.com/api/session/google/callback
    ```
 
-5. Create the client and download its JSON file to a private folder outside the checkout.
+6. Create the client and download its JSON file to a private folder outside the checkout.
 
 ### Let anyone with a Google account connect
 
-DayByDay has no list of allowed or test users. Google does while the app's publishing status is **Testing**: only the accounts under **Audience → Test users** can connect Tasks, Calendar or Gmail (at most 100), and their access expires after seven days. Signing in alone is not limited.
+DayByDay has no list of allowed or test users. Google does while the app's publishing status is **Testing**: only the accounts under [**Audience → Test users**](https://console.cloud.google.com/auth/audience) can connect Tasks, Calendar or Gmail (at most 100), and their access expires after seven days. Signing in alone is not limited.
 
-To remove that limit, choose **Audience → Publish app** and complete Google's [verification](https://support.google.com/cloud/answer/13463073). The three Gmail scopes are [restricted](https://developers.google.com/workspace/gmail/api/auth/scopes), so Google can also ask for a security assessment. Until the app is verified, people see an "unverified app" warning and Google caps the number of new users. DayByDay cannot change any of this.
+To remove that limit, choose [**Audience → Publish app**](https://console.cloud.google.com/auth/audience) and complete Google's [verification](https://support.google.com/cloud/answer/13463073) in the [**Verification Center**](https://console.cloud.google.com/auth/verification). The three Gmail scopes are [restricted](https://developers.google.com/workspace/gmail/api/auth/scopes), so Google can also ask for a security assessment. Until the app is verified, people see an "unverified app" warning and Google caps the number of new users. DayByDay cannot change any of this.
 
 ## 3. Install and start
 
@@ -72,7 +73,7 @@ To remove that limit, choose **Audience → Publish app** and complete Google's 
    ./daybyday up
    ```
 
-   Delete the downloaded JSON afterwards. For the OpenAI key, create a separate [Platform](https://platform.openai.com/) project with a monthly budget and a restricted key that may only write responses. The [OpenAI guide](integrations/openai.md) explains the codes and costs.
+   Delete the downloaded JSON afterwards. For the OpenAI key, create a separate [project](https://platform.openai.com/settings/organization/projects) on the Platform, set its monthly budget under [Limits](https://platform.openai.com/settings/organization/limits), and create a restricted [key](https://platform.openai.com/api-keys) that may only write responses. Follow the cost under [Usage](https://platform.openai.com/usage). The [OpenAI guide](integrations/openai.md) explains the codes and costs.
 
 3. Trust the local certificate. Setup prints the path and SHA-256 fingerprint of the certificate authority. Compare them, then import `ca.crt` into the browser or the system trust store. Never copy or import a private key.
 
@@ -98,18 +99,18 @@ docker exec -i -u postgres "$postgres" psql -X -d daybyday -v ON_ERROR_STOP=1 \
   -c "UPDATE security.users SET role = 'admin' WHERE email = 'you@example.com'"
 ```
 
-The first command must print one name. If it prints several, choose the container of this installation. The answer `UPDATE 1` means the role changed, and it applies to the next request. From then on, admins give the role to others under **Admin → People**. The last admin cannot be removed, disabled or demoted in the app.
+The first command must print one name. If it prints several, choose the container of this installation. The answer `UPDATE 1` means the role changed, and it applies to the next request. From then on, admins give the role to others under [**Admin → People**](https://localhost:7443/#/admin/people). The last admin cannot be removed, disabled or demoted in the app.
 
-Open **Admin → Variables** to decide who may join and how much each person may keep. Sign-up is open and unlimited until you change it. The [Admin guide](operations/admin.md) lists every variable.
+Open [**Admin → Variables**](https://localhost:7443/#/admin/variables) to decide who may join and how much each person may keep. Sign-up is open and unlimited until you change it. The [Admin guide](operations/admin.md) lists every variable.
 
 ## 5. Open it to other devices (optional)
 
 A [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/) publishes DayByDay over HTTPS without opening a port. Use two hostnames: one for the browser, one for machines (assistants and notifications).
 
-1. In the [Cloudflare dashboard](https://dash.cloudflare.com/), open **Networking → Tunnels** and create a remotely managed tunnel. Choose Docker and copy only the token from the command it shows. Do not run that command.
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/), open [**Networking → Tunnels**](https://dash.cloudflare.com/?to=/:account/tunnels) and create a remotely managed tunnel. Choose Docker and copy only the token from the command it shows. Do not run that command.
 2. Publish two applications in that tunnel, one for each hostname. For both, leave **Path** empty, choose **HTTP** and enter `app:8081` as the service. Keep the original Host header.
-3. Under **Caching → Cache Rules**, bypass the cache for the browser hostname. Do not log query strings, headers or bodies. On the MCP hostname, turn off browser challenges, Access logins and rewrites.
-4. Register the second redirect URI from [section 2](#2-create-the-google-client) on the same Google client.
+3. Under [**Caching → Cache Rules**](https://dash.cloudflare.com/?to=/:account/:zone/caching/cache-rules), bypass the cache for the browser hostname. Do not log query strings, headers or bodies. On the MCP hostname, turn off browser challenges, Access logins and rewrites.
+4. Register the second redirect URI from [section 2](#2-create-the-google-client) on the same [Google client](https://console.cloud.google.com/auth/clients).
 5. Add the connector. Setup asks for the browser hostname, the MCP hostname and the token (at a hidden prompt).
 
    ```sh
@@ -136,20 +137,20 @@ A [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/) publishes DayBy
 - **502.** The route must name the port that `tunnel status` shows, and no other connector may use the same tunnel.
 - **404 on a machine request.** Clear the **Path** field of the route.
 - **`invalid_origin`.** The hostname in the browser differs from the saved one, or the app was not restarted.
-- **`redirect_uri_mismatch` at Google.** Register the callback of the exact address you opened.
+- **`redirect_uri_mismatch` at Google.** Register the callback of the exact address you opened on the [Google client](https://console.cloud.google.com/auth/clients).
 
 ## 6. Hear about calendar changes sooner (optional)
 
-Google Calendar can call DayByDay when an event changes. In **Admin → Variables**, set `ENV_SYNC_WEBHOOK` to `https://mcp.example.com/api/planning/sync/notify`. It applies to everyone at the next sync. Without it DayByDay reads each connected account every 15 minutes (`ENV_SYNC_POLL_MINUTES`).
+Google Calendar can call DayByDay when an event changes. In [**Admin → Variables**](https://localhost:7443/#/admin/variables), set `ENV_SYNC_WEBHOOK` to `https://mcp.example.com/api/planning/sync/notify`. It applies to everyone at the next sync. Without it DayByDay reads each connected account every 15 minutes (`ENV_SYNC_POLL_MINUTES`).
 
 ## 7. Receive new email (optional)
 
-This lets each person turn on email sorting. It needs [section 5](#5-open-it-to-other-devices-optional) and an OpenAI key.
+This lets each person turn on email sorting. It needs [section 5](#5-open-it-to-other-devices-optional) and an [OpenAI key](#3-install-and-start).
 
 1. In Google Cloud, open [**Pub/Sub → Topics**](https://console.cloud.google.com/cloudpubsub/topic/list) with the project of [section 2](#2-create-the-google-client) selected. Create a topic such as `projects/my-project/topics/daybyday-mail`. Give `gmail-api-push@system.gserviceaccount.com` the **Pub/Sub Publisher** role on it.
 2. Open [**IAM & Admin → Service Accounts**](https://console.cloud.google.com/iam-admin/serviceaccounts) and create a service account such as `daybyday-push@my-project.iam.gserviceaccount.com`. It needs no key and no role.
 3. Open [**Pub/Sub → Subscriptions**](https://console.cloud.google.com/cloudpubsub/subscription/list) and create a **push** subscription on the topic with the endpoint `https://mcp.example.com/api/mail/push`. Enable authentication with the service account and leave the audience empty. Set the acknowledgement deadline to 120 seconds and retry with exponential backoff.
-4. In **Admin → Variables**, set the three names. They serve every mailbox.
+4. In [**Admin → Variables**](https://localhost:7443/#/admin/variables), set the three names. They serve every mailbox.
 
    | Variable                    | Example                                                |
    | --------------------------- | ------------------------------------------------------ |
@@ -157,15 +158,15 @@ This lets each person turn on email sorting. It needs [section 5](#5-open-it-to-
    | `ENV_GMAIL_SUBSCRIPTION`    | `projects/my-project/subscriptions/daybyday-mail-push` |
    | `ENV_GMAIL_SERVICE_ACCOUNT` | `daybyday-push@my-project.iam.gserviceaccount.com`     |
 
-5. Each person then opens **Settings → Mail**, chooses what to sort and starts notifications.
+5. Each person then opens [**Settings → Mail**](https://localhost:7443/#/settings/mail), chooses what to sort and starts notifications.
 
 ## 8. What each person does
 
 Nothing here needs an admin.
 
-1. Sign in with a provider. Today that is Google.
-2. Under **Settings → Integrations**, connect the account and tick the permissions to allow. Tasks and calendar sync both ways. Mail is optional.
-3. Under **Settings → MCP access**, copy the personal MCP address, `https://mcp.example.com/<user ID>`, and add it to an assistant that supports MCP with OAuth. The assistant opens DayByDay in the browser, where the person chooses its permissions. See [MCP](integrations/mcp.md).
+1. [Sign in](https://localhost:7443/) with a provider. Today that is Google.
+2. Under [**Settings → Integrations**](https://localhost:7443/#/settings/integrations), connect the account and tick the permissions to allow. Tasks and calendar sync both ways. Mail is optional.
+3. Under [**Settings → MCP access**](https://localhost:7443/#/settings/mcp), copy the personal MCP address, `https://mcp.example.com/<user ID>`, and add it to an assistant that supports MCP with OAuth. The assistant opens DayByDay in the browser, where the person chooses its permissions. See [MCP](integrations/mcp.md).
 
 ## Settings reference
 
@@ -188,4 +189,4 @@ Keep `day.env` and the `app` folder private (`0600` files, `0700` folders). Keep
 
 - **Update.** Take a [backup](operations/recovery.md#export-the-database), check out the new revision and run `./setup.sh` again. It keeps the data and the settings.
 - **Start over.** `./setup.sh --recreate` asks you to type `RECREATE`, renames the current folder to `<folder>.previous-<project>`, leaves its database volume offline and starts with an empty database. The HTTPS files and the tunnel carry over, and `day.env` does too between installations of the same release. Records and connections do not. This is also the way in from an installation that setup reports as made by another release: DayByDay does not convert older databases or backups, so run the two `configure` commands of [section 3](#3-install-and-start) again, then make the [first admin](#4-make-the-first-admin).
-- **Remove.** Run `./daybyday down`, delete the tunnel route, the push subscription and the Google client, and remove the certificate from the trust store. The private folder and Docker volumes stay until you delete them.
+- **Remove.** Run `./daybyday down`, delete the [tunnel route](https://dash.cloudflare.com/?to=/:account/tunnels), the [push subscription](https://console.cloud.google.com/cloudpubsub/subscription/list) and the [Google client](https://console.cloud.google.com/auth/clients), and remove the certificate from the trust store. The private folder and Docker volumes stay until you delete them.
