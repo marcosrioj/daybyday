@@ -14,8 +14,9 @@ async function installation(context: BrowserContext, origin: string, configured 
   await context.route("**/*", (route) => {
     const { origin: host, pathname } = new URL(route.request().url());
     if (host !== origin) return route.abort();
-    if (["/", "/privacy", "/terms"].includes(pathname))
-      return route.fulfill({ path: "dist/index.html" });
+    if (pathname === "/") return route.fulfill({ path: "dist/index.html" });
+    if (["/privacy", "/terms"].includes(pathname))
+      return route.fulfill({ path: `dist${pathname}.html` });
     if (/^\/(day\.svg|theme\.js|assets\/[\w.-]+)$/.test(pathname))
       return route.fulfill({ path: "dist" + pathname });
     return route.abort();
@@ -190,6 +191,26 @@ for (const [name, path, heading] of [
     await expect(workspace(page)).toHaveCount(0);
     expect(state.privateRequests).toEqual([]);
   });
+
+test("the public pages can be read without running scripts", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  await installation(context, remote);
+  const page = await context.newPage();
+  await page.goto(remote + "/privacy");
+  await expect(page).toHaveTitle("Privacy policy - DayByDay");
+  for (const name of [
+    "Google user data it accesses, and why",
+    "Limits on the use of Google user data",
+    "Who receives it",
+    "How it is protected",
+    "Keeping, copying and deleting",
+  ])
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+  await page.goto(remote + "/terms");
+  await expect(page).toHaveTitle("Terms of service - DayByDay");
+  await expect(page.getByRole("heading", { name: "What is not allowed" })).toBeVisible();
+  await context.close();
+});
 
 test("a provider that stopped working is explained without private details", async ({
   context,

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { RotateCcw, Save } from "lucide-react";
 import { useSession, useWrite } from "../../providers/session";
+import { effortLabel } from "../../platform/openai";
 import type { Schema } from "../../shared/types/contracts";
 import { ContextHint, State } from "../../shared/ui/controls";
 
@@ -13,7 +14,10 @@ const sources = new Map([
   ["default", "Built-in default"],
 ]);
 
-function Row({ item }: { item: Variable }) {
+// How a choice reads on the page. A value without a label is shown as it is.
+const choiceLabels = new Map([["ENV_OPENAI_REASONING", effortLabel]]);
+
+export function VariableRow({ item }: { item: Variable }) {
   const { api } = useSession();
   const { write, busy } = useWrite();
   const [draft, setDraft] = useState<string | null>(null);
@@ -45,6 +49,20 @@ function Row({ item }: { item: Variable }) {
           >
             <option value="1">On</option>
             <option value="0">Off</option>
+          </select>
+        ) : item.kind === "choice" ? (
+          <select
+            id={id}
+            aria-label={label}
+            value={value}
+            disabled={busy}
+            onChange={(event) => setDraft(event.target.value)}
+          >
+            {item.choices.map((choice) => (
+              <option key={choice} value={choice}>
+                {choiceLabels.get(item.name)?.(choice) ?? choice}
+              </option>
+            ))}
           </select>
         ) : item.kind === "count" ? (
           <input
@@ -101,23 +119,27 @@ function Row({ item }: { item: Variable }) {
   );
 }
 
+export function useVariables() {
+  const { api } = useSession();
+  const query = useQuery({ queryKey: ["admin", "variables"], queryFn: api.adminVariables });
+  return { query, items: Array.isArray(query.data?.items) ? query.data.items : [] };
+}
+
 // Every setting an admin changes while DayByDay runs. A saved value wins over the host environment and applies at
 // once, without a restart. Reset removes the saved value, so the environment or the built-in default applies again.
 export function Variables() {
-  const { api } = useSession();
-  const variables = useQuery({ queryKey: ["admin", "variables"], queryFn: api.adminVariables });
-  const items = Array.isArray(variables.data?.items) ? variables.data.items : [];
+  const { query, items } = useVariables();
   const groups = [...new Set(items.map((item) => item.group))];
   return (
     <section className="panel stack" aria-label="Variables">
       <div>
         <h2>Variables</h2>
         <p>
-          Settings for sign-up, limits, assistant access, provider sync and mail notifications. A
-          change applies at once and is recorded in Activity.
+          Settings for sign-up, limits, assistant access, provider sync, mail notifications and
+          OpenAI. A change applies at once and is recorded in Activity.
         </p>
       </div>
-      <State pending={variables.isPending} error={variables.isError} retry={variables.refetch}>
+      <State pending={query.isPending} error={query.isError} retry={query.refetch}>
         {groups.map((group) => (
           <div key={group} className="stack" role="group" aria-label={group}>
             <h3>{group}</h3>
@@ -125,7 +147,7 @@ export function Variables() {
               {items
                 .filter((item) => item.group === group)
                 .map((item) => (
-                  <Row key={item.name + ":" + item.value + ":" + item.source} item={item} />
+                  <VariableRow key={item.name + ":" + item.value + ":" + item.source} item={item} />
                 ))}
             </ul>
           </div>

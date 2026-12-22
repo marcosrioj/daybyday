@@ -2,6 +2,7 @@ using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Assistant.Business.OpenAi.Configuration;
 using DayByDay.Assistant.Business.OpenAi.Inference;
 using DayByDay.Assistant.Business.OpenAi.Service;
+using DayByDay.Security.Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -11,8 +12,10 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddOpenAiBusiness(this IServiceCollection services)
     {
-        // The key and model come from the host's environment. A test or another host registers its own first.
-        services.TryAddSingleton(_ => OpenAiOptions.FromEnvironment());
+        // Built for each request, so a model or level that an admin saves applies to the next one. A test or another host
+        // registers its own first.
+        services.TryAddSingleton<IVariables>(EnvironmentVariables.Default);
+        services.TryAddTransient(provider => OpenAiOptions.From(provider.GetRequiredService<IVariables>()));
         // The handler bounds each request separately. Keep the transport limit above it.
         services.AddSingleton(_ => new OpenAiResponses(Provider(TimeSpan.FromSeconds(60), 4 * 1024 * 1024)));
         services.AddScoped<IOpenAiService, OpenAiService>();

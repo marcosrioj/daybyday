@@ -216,20 +216,18 @@ test("the OpenAI status only reports the host's key and offer no way to type one
     if (route.request().method() !== "GET") writes.push(route.request().method());
     return route.fulfill({ json: status });
   });
+  await page.route("**/api/admin/variables", (route) => route.fulfill({ json: { items: [] } }));
   await page.goto("/#/admin/openai");
   const panel = page.getByRole("region", { name: "OpenAI connection" });
   await expect(panel.getByText("Not ready")).toBeVisible();
   await expect(panel.getByRole("alert")).toContainText("OpenAI is not set up on this host");
   await expect(panel).toContainText("ENV_OPENAI_API_KEY");
   await expect(panel.getByRole("textbox")).toHaveCount(0);
-  await expect(panel.getByRole("button")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "API keys" })).toBeVisible();
 
   status = openAiStatus(true);
   await page.reload();
   await expect(panel.getByText("Ready", { exact: true })).toBeVisible();
-  await expect(panel.getByText("gpt-sample")).toBeVisible();
-  await expect(panel.getByText("Low", { exact: true })).toBeVisible();
   await expect(panel.getByRole("alert")).toHaveCount(0);
   expect(writes).toEqual([]);
 });

@@ -168,9 +168,9 @@ export function message(error: unknown) {
       case "openai_unavailable":
         return "OpenAI is unavailable. Try again later.";
       case "openai_key_required":
+        return "OpenAI is not set up on this host. Whoever runs it sets the key in its environment.";
       case "openai_model_required":
-      case "openai_reasoning_invalid":
-        return "OpenAI is not set up on this host. Whoever runs it sets the key and model in its environment.";
+        return "No OpenAI model is set. An admin chooses one under Admin, OpenAI.";
       case "openai_quota":
         return "The OpenAI account has no credit left or reached a limit. Check its billing and limits.";
       case "openai_key_invalid":
@@ -178,9 +178,9 @@ export function message(error: unknown) {
       case "openai_key_denied":
         return "The host's API key is not allowed to do this. Check its permissions and the project's allowed models.";
       case "openai_rejected":
-        return "OpenAI rejected the request. Check the model that the host uses.";
+        return "OpenAI rejected the request. An admin can choose another model or reasoning level.";
       case "openai_timeout":
-        return "OpenAI took longer than 45 seconds. Try again, or ask the host for a smaller model or a lower reasoning level.";
+        return "OpenAI took longer than 45 seconds. Try again, or ask an admin for a smaller model or a lower reasoning level.";
       case "openai_outcome_unknown":
         return "OpenAI did not confirm a result. It is not retried automatically.";
       case "openai_failed":

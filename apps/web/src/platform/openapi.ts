@@ -7044,6 +7044,7 @@ export interface components {
       min: number | string;
       /** Format: int32 */
       max: number | string;
+      choices: string[];
       /** Format: date-time */
       updatedUtc: null | string;
     };

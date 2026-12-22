@@ -3,7 +3,8 @@ import { effortLabel, platformLinks } from "../src/platform/openai";
 
 describe("OpenAI settings", () => {
   it("names reasoning levels in plain language", () => {
-    expect(["none", "low", "xhigh", "max", "custom"].map(effortLabel)).toEqual([
+    expect(["", "none", "low", "xhigh", "max", "custom"].map(effortLabel)).toEqual([
+      "Model default",
       "None",
       "Low",
       "Extra high",

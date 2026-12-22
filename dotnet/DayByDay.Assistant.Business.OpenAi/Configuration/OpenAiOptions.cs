@@ -1,30 +1,31 @@
+using DayByDay.Security.Common.Domain;
+
 namespace DayByDay.Assistant.Business.OpenAi.Configuration;
 
-// The one OpenAI Platform key and model every user of the installation shares. The host supplies them as environment
-// variables, so nothing is written to disk and nothing is stored in the database. The key is never logged or returned.
+// The one OpenAI Platform key, model and reasoning level every user of the installation shares.
 //
-//   ENV_OPENAI_API_KEY    the Platform API key (required)
+//   ENV_OPENAI_API_KEY    the Platform API key (required). Only the host's environment supplies it. It is never stored
+//                         in the database, logged or returned.
 //   ENV_OPENAI_MODEL      the model that answers every request (required)
-//   ENV_OPENAI_REASONING  an optional reasoning level: none, minimal, low, medium, high, xhigh or max
+//   ENV_OPENAI_REASONING  an optional reasoning level. Without one the model decides.
+//
+// The last two are variables: the value an admin saved, else the environment's.
 public sealed record OpenAiOptions(string? Key, string? Model, string? Effort)
 {
-    public static OpenAiOptions FromEnvironment() =>
-        new(Read("ENV_OPENAI_API_KEY"), Read("ENV_OPENAI_MODEL"), Read("ENV_OPENAI_REASONING"));
+    public static OpenAiOptions From(IVariables variables) =>
+        new(
+            Text(Environment.GetEnvironmentVariable("ENV_OPENAI_API_KEY")),
+            Text(variables.Get(Variables.OpenAiModel)),
+            Text(variables.Get(Variables.OpenAiReasoning))
+        );
 
     // The first step that keeps a request from being sent, or null when the host is ready.
     public string? Problem =>
         Key == null ? "openai_key_required"
         : Model == null ? "openai_model_required"
-        : Effort != null && !Efforts.Contains(Effort) ? "openai_reasoning_invalid"
         : null;
-
-    // Execution modes such as ultra and persistent are not fixed efforts for one request.
-    internal static readonly string[] Efforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
     public override string ToString() => "OpenAiOptions";
 
-    private static string? Read(string name) =>
-        Environment.GetEnvironmentVariable(name) is { } value && value.Trim() is { Length: > 0 } text
-            ? text
-            : null;
+    private static string? Text(string? value) => value?.Trim() is { Length: > 0 } text ? text : null;
 }

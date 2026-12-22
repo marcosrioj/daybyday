@@ -21,12 +21,15 @@ public static class Variables
     public const string GmailTopic = "ENV_GMAIL_TOPIC";
     public const string GmailSubscription = "ENV_GMAIL_SUBSCRIPTION";
     public const string GmailServiceAccount = "ENV_GMAIL_SERVICE_ACCOUNT";
+    public const string OpenAiModel = "ENV_OPENAI_MODEL";
+    public const string OpenAiReasoning = "ENV_OPENAI_REASONING";
 
     public const string SignupGroup = "Sign-up";
     public const string LimitsGroup = "User limits";
     public const string AssistantsGroup = "Assistant access";
     public const string SyncGroup = "Task and calendar sync";
     public const string GmailGroup = "Gmail notifications";
+    public const string OpenAiGroup = "OpenAI";
 
     public static readonly IReadOnlyList<VariableDefinition> All =
     [
@@ -156,6 +159,25 @@ public static class Variables
             "",
             "The service account that signs each notification, as name@project.iam.gserviceaccount.com.",
             Pattern: @"[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com"
+        ),
+        new(
+            OpenAiModel,
+            OpenAiGroup,
+            VariableKind.Name,
+            "",
+            "The OpenAI model that sorts email for everyone. The project of the key must allow it.",
+            Pattern: "[A-Za-z0-9._:-]{1,128}",
+            // An empty model would stop sorting for everyone. Reset goes back to the environment's.
+            Required: true
+        ),
+        new(
+            OpenAiReasoning,
+            OpenAiGroup,
+            VariableKind.Choice,
+            "",
+            "How much the model reasons about each email. A higher level is slower and costs more, and not every model accepts every level.",
+            // Execution modes such as ultra and persistent are not fixed efforts for one request.
+            Choices: ["", "none", "minimal", "low", "medium", "high", "xhigh", "max"]
         ),
     ];
 

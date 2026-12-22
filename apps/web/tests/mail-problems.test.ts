@@ -17,12 +17,12 @@ describe("mail problems", () => {
     expect(mailProblem("history_expired").action).toBeUndefined();
   });
 
-  it("explains an OpenAI host that is not set up with one message", () => {
-    for (const code of ["openai_key_required", "openai_model_required", "openai_reasoning_invalid"])
-      expect(mailProblem(code)).toMatchObject({
-        title: "OpenAI is not set up",
-        action: { admin: "openai" },
-      });
+  it("tells a missing OpenAI key from a missing model", () => {
+    for (const [code, title] of [
+      ["openai_key_required", "OpenAI is not set up"],
+      ["openai_model_required", "No OpenAI model is set"],
+    ] as const)
+      expect(mailProblem(code)).toMatchObject({ title, action: { admin: "openai" } });
   });
 
   it("explains an unreachable mailbox the same way for either code", () => {

@@ -38,6 +38,8 @@ One Google Cloud project serves every person who uses this installation.
    | Application terms of service link | `https://app.example.com/terms`   |
    | Authorized domains                | `example.com`                     |
 
+   Enter the addresses exactly like this. An address with `#`, such as `/#/privacy`, opens the sign-in page, and Google's review refuses it.
+
    Read both texts first. You are the one who offers them to the people who sign in.
 
 4. Under [**Data Access**](https://console.cloud.google.com/auth/scopes) **→ Add or Remove Scopes**, add these scopes and save.
@@ -182,16 +184,16 @@ Nothing here needs an admin.
 
 Host settings are environment variables. The installer creates and passes them, and a change needs `./daybyday up`. Everything an admin adjusts while DayByDay runs is a [variable in Admin](operations/admin.md#variables) instead.
 
-| Variable                                                                                                                                         | Source                                            | Meaning                                                                    |
-| ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- | -------------------------------------------------------------------------- |
-| `ENV_HOME`                                                                                                                                       | Your shell                                        | Private folder of the installation. Used by the commands only.             |
-| `ENV_GOOGLE_CLIENT_ID`, `ENV_GOOGLE_CLIENT_SECRET`                                                                                               | `google configure`, saved in `day.env`            | The Google client for sign-in and integrations.                            |
-| `ENV_OPENAI_API_KEY`, `ENV_OPENAI_MODEL`, `ENV_OPENAI_REASONING`                                                                                 | `openai configure`, saved in `day.env`            | The one OpenAI key, model and optional reasoning level.                    |
-| `ENV_VAULT_KEY`                                                                                                                                  | Created in `app/vault-key`                        | Encrypts the access people grant to their accounts.                        |
-| `ENV_TLS_CERT`, `ENV_TLS_KEY`                                                                                                                    | Created in `app/`                                 | The local HTTPS certificate and key, as PEM text.                          |
-| `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE`                                                                            | Compose                                           | The PostgreSQL connection.                                                 |
-| `ENV_STORAGE_ENDPOINT`, `ENV_STORAGE_BUCKET`, `ENV_STORAGE_REGION`, `ENV_STORAGE_ACCESS_KEY`, `ENV_STORAGE_SECRET_KEY`, `ENV_STORAGE_PATH_STYLE` | Compose, keys created in `app/`                   | The [object store](backend/object-storage.md) for attachments and backups. |
-| `ENV_WEB_HOSTNAME`, `ENV_MCP_HOSTNAME`, `ENV_MCP_PORT`                                                                                           | `tunnel web`, `tunnel configure`, `tunnel origin` | The public hostnames and the private port of the tunnel.                   |
+| Variable                                                                                                                                         | Source                                            | Meaning                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `ENV_HOME`                                                                                                                                       | Your shell                                        | Private folder of the installation. Used by the commands only.                                                      |
+| `ENV_GOOGLE_CLIENT_ID`, `ENV_GOOGLE_CLIENT_SECRET`                                                                                               | `google configure`, saved in `day.env`            | The Google client for sign-in and integrations.                                                                     |
+| `ENV_OPENAI_API_KEY`, `ENV_OPENAI_MODEL`, `ENV_OPENAI_REASONING`                                                                                 | `openai configure`, saved in `day.env`            | The one OpenAI key, and the model and reasoning level until an admin [saves others](operations/admin.md#variables). |
+| `ENV_VAULT_KEY`                                                                                                                                  | Created in `app/vault-key`                        | Encrypts the access people grant to their accounts.                                                                 |
+| `ENV_TLS_CERT`, `ENV_TLS_KEY`                                                                                                                    | Created in `app/`                                 | The local HTTPS certificate and key, as PEM text.                                                                   |
+| `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE`                                                                            | Compose                                           | The PostgreSQL connection.                                                                                          |
+| `ENV_STORAGE_ENDPOINT`, `ENV_STORAGE_BUCKET`, `ENV_STORAGE_REGION`, `ENV_STORAGE_ACCESS_KEY`, `ENV_STORAGE_SECRET_KEY`, `ENV_STORAGE_PATH_STYLE` | Compose, keys created in `app/`                   | The [object store](backend/object-storage.md) for attachments and backups.                                          |
+| `ENV_WEB_HOSTNAME`, `ENV_MCP_HOSTNAME`, `ENV_MCP_PORT`                                                                                           | `tunnel web`, `tunnel configure`, `tunnel origin` | The public hostnames and the private port of the tunnel.                                                            |
 
 Keep `day.env` and the `app` folder private (`0600` files, `0700` folders). Keep a copy of `app/vault-key` with your [database exports](operations/recovery.md#export-the-database). Without it everyone has to connect their accounts again after a restore on another computer.
 

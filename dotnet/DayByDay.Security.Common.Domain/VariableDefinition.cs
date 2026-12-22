@@ -12,7 +12,9 @@ public sealed record VariableDefinition(
     int Max = 0,
     string? RequiredPath = null,
     bool Clamp = false,
-    string? Pattern = null
+    string? Pattern = null,
+    IReadOnlyList<string>? Choices = null,
+    bool Required = false
 )
 {
     // The value an environment variable supplies. It is as strict as Normalize, except that a count marked
@@ -43,10 +45,15 @@ public sealed record VariableDefinition(
                     && number <= Max
                     ? number.ToString(System.Globalization.CultureInfo.InvariantCulture)
                     : null;
+            case VariableKind.Choice:
+                return Choices?.FirstOrDefault(choice =>
+                    string.Equals(choice, text, StringComparison.OrdinalIgnoreCase)
+                );
             case VariableKind.Name:
                 return
-                    text.Length == 0
-                    || text.Length <= 320
+                    text.Length == 0 && !Required
+                    || text.Length > 0
+                        && text.Length <= 320
                         && System.Text.RegularExpressions.Regex.IsMatch(
                             text,
                             $@"\A(?:{Pattern})\z",

@@ -6,12 +6,12 @@ public static class PublicPages
 {
     public static bool Contains(PathString path) => path.Value is "/privacy" or "/terms";
 
-    // Both are the web app's entry page.
+    // The web build writes each page as a file with its text in the HTML, so it can be read without running scripts.
     public static Task Open(HttpContext context, RequestDelegate next)
     {
         if (Contains(context.Request.Path))
         {
-            context.Request.Path = "/index.html";
+            context.Request.Path += ".html";
         }
         return next(context);
     }

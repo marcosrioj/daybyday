@@ -13,7 +13,7 @@
 | `./daybyday restore`                        | Restore an export into a new, empty `ENV_HOME`.                            |
 | `./daybyday renew`                          | Replace the local HTTPS certificate. Trust it again, then `down` and `up`. |
 | `./daybyday google configure --client FILE` | Replace the Google client.                                                 |
-| `./daybyday openai configure --model MODEL` | Replace the OpenAI key and model.                                          |
+| `./daybyday openai configure --model MODEL` | Replace the OpenAI key and the host's model and level.                     |
 | `./daybyday tunnel …`                       | Manage the [tunnel](../setup.md#5-open-it-to-other-devices-optional).      |
 
 `up` and `down` end every browser session. People sign in again.

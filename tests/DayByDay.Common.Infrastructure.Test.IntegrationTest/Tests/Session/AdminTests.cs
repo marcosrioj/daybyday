@@ -1,3 +1,5 @@
+using DayByDay.Assistant.Business.OpenAi.Abstractions;
+using DayByDay.Assistant.Business.OpenAi.Extensions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Storage.Abstractions;
 using DayByDay.Common.Infrastructure.Storage.Memory;
@@ -128,6 +130,46 @@ public sealed class AdminTests(PlanningDatabase database)
         Assert.Equal("count", Find(page, "ENV_MAX_USERS").Kind);
         Assert.Equal("address", Find(page, "ENV_SYNC_WEBHOOK").Kind);
         Assert.Equal("name", Find(page, "ENV_GMAIL_TOPIC").Kind);
+        Assert.Empty(Find(page, "ENV_GMAIL_TOPIC").Choices);
+        Assert.Equal("choice", Find(page, "ENV_OPENAI_REASONING").Kind);
+        Assert.Equal(
+            ["", "none", "minimal", "low", "medium", "high", "xhigh", "max"],
+            Find(page, "ENV_OPENAI_REASONING").Choices
+        );
+    }
+
+    [PlanningFact]
+    public async Task TheModelAndLevelAnAdminSavesAreUsedByTheNextRequestInsteadOfTheEnvironments()
+    {
+        using var server = new Server(database, name =>
+            name switch
+            {
+                "ENV_OPENAI_MODEL" => "sample-mini",
+                "ENV_OPENAI_REASONING" => "low",
+                _ => null,
+            }
+        );
+        using var openai = new ServiceCollection()
+            .AddSingleton(server.Variables)
+            .AddOpenAiBusiness()
+            .BuildServiceProvider();
+        async Task<(string?, string?)> Used()
+        {
+            await using var scope = openai.CreateAsyncScope();
+            var status = await scope.ServiceProvider.GetRequiredService<IOpenAiService>().Status(default);
+            return (status.Model, status.Effort);
+        }
+        Assert.Equal(("sample-mini", "low"), await Used());
+        await server.Admin.SetVariable("ENV_OPENAI_REASONING", "high", default);
+        Assert.Equal(("sample-mini", "high"), await Used());
+        await server.Admin.SetVariable("ENV_OPENAI_MODEL", "sample-large", default);
+        Assert.Equal(("sample-large", "high"), await Used());
+        // An admin can also leave the choice to the model, whatever the environment says.
+        await server.Admin.SetVariable("ENV_OPENAI_REASONING", "", default);
+        Assert.Equal(("sample-large", null), await Used());
+        await server.Admin.ResetVariable("ENV_OPENAI_REASONING", default);
+        await server.Admin.ResetVariable("ENV_OPENAI_MODEL", default);
+        Assert.Equal(("sample-mini", "low"), await Used());
     }
 
     [PlanningFact]
@@ -217,6 +259,9 @@ public sealed class AdminTests(PlanningDatabase database)
                 ("ENV_GMAIL_TOPIC", "daybyday-mail"),
                 ("ENV_GMAIL_TOPIC", "projects/fixture-project/subscriptions/mail"),
                 ("ENV_GMAIL_SERVICE_ACCOUNT", "person@example.test"),
+                ("ENV_OPENAI_REASONING", "ultra"),
+                ("ENV_OPENAI_MODEL", ""),
+                ("ENV_OPENAI_MODEL", "sample mini"),
             }
         )
         {

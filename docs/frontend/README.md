@@ -40,7 +40,7 @@ The [router](../../apps/web/src/shared/lib/route.ts) uses the address fragment, 
 
 Add `/edit` to a record for its editor.
 
-The [privacy statement and the terms of service](../security/privacy.md) have public addresses, `/privacy` and `/terms`. They open with or without a session, also from a link on another site. [public-page.tsx](../../apps/web/src/domains/settings/public-page.tsx) shows them and [PublicPages.cs](../../dotnet/DayByDay.Api.Host/Configuration/PublicPages.cs) serves them.
+The [privacy statement and the terms of service](../security/privacy.md) have public addresses, `/privacy` and `/terms`. They open with or without a session, also from a link on another site. [public-page.tsx](../../apps/web/src/domains/settings/public-page.tsx) shows them, the [build](../../apps/web/vite.config.ts) writes each one as an HTML file that can be read without scripts, and [PublicPages.cs](../../dotnet/DayByDay.Api.Host/Configuration/PublicPages.cs) serves the files.
 
 ## Run and test
 

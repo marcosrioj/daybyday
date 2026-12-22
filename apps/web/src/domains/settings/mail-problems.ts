@@ -31,7 +31,13 @@ const slow: MailProblem = {
 const notSetUp: MailProblem = {
   title: "OpenAI is not set up",
   detail:
-    "The host has no OpenAI key, model or reasoning level that works. Whoever runs DayByDay sets them in its environment, and mail is sorted again after a restart.",
+    "The host has no OpenAI key. Whoever runs DayByDay sets it in its environment, and mail is sorted again after a restart.",
+  tone: "red",
+  action: openAiStatus,
+};
+const noModel: MailProblem = {
+  title: "No OpenAI model is set",
+  detail: "An admin chooses one under Admin, OpenAI. Later mail is sorted normally.",
   tone: "red",
   action: openAiStatus,
 };
@@ -69,8 +75,7 @@ const problems = new Map<string, MailProblem>([
   ],
   ["openai_timeout", slow],
   ["openai_key_required", notSetUp],
-  ["openai_model_required", notSetUp],
-  ["openai_reasoning_invalid", notSetUp],
+  ["openai_model_required", noModel],
   [
     "openai_key_invalid",
     {
@@ -95,7 +100,8 @@ const problems = new Map<string, MailProblem>([
     "openai_rejected",
     {
       title: "OpenAI rejected the request",
-      detail: "The host's model may no longer be available. Whoever runs DayByDay chooses another.",
+      detail:
+        "The model may no longer be available, or does not accept the reasoning level. An admin chooses another.",
       tone: "red",
       action: openAiStatus,
     },

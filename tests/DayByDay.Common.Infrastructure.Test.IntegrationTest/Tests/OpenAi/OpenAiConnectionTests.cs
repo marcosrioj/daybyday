@@ -6,12 +6,13 @@ using DayByDay.Assistant.Business.OpenAi.Configuration;
 using DayByDay.Assistant.Business.OpenAi.Extensions;
 using DayByDay.Assistant.Business.OpenAi.Inference;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Security.Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.OpenAi;
 
-// The host supplies one OpenAI Platform key and model through its environment. Nothing is saved anywhere.
+// The host supplies one OpenAI Platform key through its environment. The model and the reasoning level are variables.
 public sealed class OpenAiConnectionTests : IDisposable
 {
     private const string Key = "sk-proj-SYNTHETIC0000000000000000000wxyz";
@@ -48,26 +49,39 @@ public sealed class OpenAiConnectionTests : IDisposable
         (await Assert.ThrowsAsync<ApiErrorException>(action)).Message;
 
     [Fact]
-    public void TheKeyAndTheModelComeFromTheEnvironmentAndAnEmptyValueCountsAsMissing()
+    public void TheKeyComesFromTheEnvironmentAndAnEmptyValueCountsAsMissing()
     {
-        var names = new[] { "ENV_OPENAI_API_KEY", "ENV_OPENAI_MODEL", "ENV_OPENAI_REASONING" };
-        var before = names.Select(Environment.GetEnvironmentVariable).ToArray();
+        var variables = new EnvironmentVariables(name => name == "ENV_OPENAI_MODEL" ? " sample-mini " : "");
+        var before = Environment.GetEnvironmentVariable("ENV_OPENAI_API_KEY");
         try
         {
             Environment.SetEnvironmentVariable("ENV_OPENAI_API_KEY", $"  {Key} ");
-            Environment.SetEnvironmentVariable("ENV_OPENAI_MODEL", "sample-mini");
-            Environment.SetEnvironmentVariable("ENV_OPENAI_REASONING", "");
-            Assert.Equal(new OpenAiOptions(Key, "sample-mini", null), OpenAiOptions.FromEnvironment());
+            Assert.Equal(new OpenAiOptions(Key, "sample-mini", null), OpenAiOptions.From(variables));
+            Assert.Equal(
+                "openai_model_required",
+                OpenAiOptions.From(new EnvironmentVariables(_ => "")).Problem
+            );
             Environment.SetEnvironmentVariable("ENV_OPENAI_API_KEY", "   ");
-            Assert.Equal("openai_key_required", OpenAiOptions.FromEnvironment().Problem);
+            Assert.Equal("openai_key_required", OpenAiOptions.From(variables).Problem);
         }
         finally
         {
-            for (var i = 0; i < names.Length; i++)
-            {
-                Environment.SetEnvironmentVariable(names[i], before[i]);
-            }
+            Environment.SetEnvironmentVariable("ENV_OPENAI_API_KEY", before);
         }
+    }
+
+    [Theory]
+    [InlineData("low", "low")]
+    [InlineData(" XHIGH ", "xhigh")]
+    [InlineData("none", "none")]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    // Not an effort for one request, so it is ignored like any value that is not valid for its variable.
+    [InlineData("ultra", null)]
+    public void TheReasoningLevelComesFromTheVariable(string? value, string? effort)
+    {
+        var variables = new EnvironmentVariables(name => name == "ENV_OPENAI_REASONING" ? value : null);
+        Assert.Equal(effort, OpenAiOptions.From(variables).Effort);
     }
 
     [Fact]
@@ -84,7 +98,6 @@ public sealed class OpenAiConnectionTests : IDisposable
         [
             (new OpenAiOptions(null, "sample-mini", null), "openai_key_required"),
             (new OpenAiOptions(Key, null, null), "openai_model_required"),
-            (new OpenAiOptions(Key, "sample-mini", "ultra"), "openai_reasoning_invalid"),
             (new OpenAiOptions(null, null, null), "openai_key_required"),
         ];
         foreach (var (options, problem) in cases)

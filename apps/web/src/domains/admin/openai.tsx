@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { message, ApiFailure } from "../../platform/api";
-import { effortLabel, platformLinks } from "../../platform/openai";
+import { platformLinks } from "../../platform/openai";
 import { useSession } from "../../providers/session";
 import { ContextHint, State } from "../../shared/ui/controls";
+import { useVariables, VariableRow } from "./variables";
 
-// One OpenAI Platform key serves the whole of DayByDay. The host's environment holds the key and the model, so this
-// panel only reports whether they work. Nobody types a key into the browser.
+// One OpenAI Platform key serves the whole of DayByDay. The host's environment holds the key, so this panel only
+// reports whether it is there. Nobody types a key into the browser. The model and the reasoning level are variables, so
+// an admin can change them here or under Variables.
 export function OpenAiStatus() {
   const { api } = useSession();
   const status = useQuery({
@@ -31,27 +33,17 @@ export function OpenAiStatus() {
               {current.ready ? "Ready" : "Not ready"}
             </span>
           </div>
-          {current.ready ? (
-            <dl className="data">
-              <div>
-                <dt>Model</dt>
-                <dd>{current.model}</dd>
-              </div>
-              <div>
-                <dt>Reasoning level</dt>
-                <dd>{current.effort ? effortLabel(current.effort) : "Model default"}</dd>
-              </div>
-            </dl>
-          ) : (
+          {!current.ready && (
             <p role="alert">
               {message(new ApiFailure(0, current.problem ?? "openai_key_required"))}
             </p>
           )}
+          <Choices />
           <ContextHint>
             One OpenAI Platform API key serves everyone on this installation, and only email sorting
-            uses it. Set ENV_OPENAI_API_KEY and ENV_OPENAI_MODEL (and optionally
-            ENV_OPENAI_REASONING) in the host's environment, or run ./daybyday openai configure,
-            then restart DayByDay.
+            uses it. Set ENV_OPENAI_API_KEY in the host's environment, or run ./daybyday openai
+            configure, then restart DayByDay. The model and reasoning level the host sets are used
+            until you save your own here.
           </ContextHint>
           <div className="actions">
             <a
@@ -82,5 +74,23 @@ export function OpenAiStatus() {
         </section>
       )}
     </State>
+  );
+}
+
+function Choices() {
+  const { query, items } = useVariables();
+  return (
+    <div className="stack" role="group" aria-label="Model and reasoning level">
+      <h3>Model and reasoning level</h3>
+      <State pending={query.isPending} error={query.isError} retry={query.refetch}>
+        <ul className="stack">
+          {items
+            .filter((item) => item.group === "OpenAI")
+            .map((item) => (
+              <VariableRow key={item.name + ":" + item.value + ":" + item.source} item={item} />
+            ))}
+        </ul>
+      </State>
+    </div>
   );
 }

@@ -4,22 +4,25 @@ import { useSession, useWrite } from "../../providers/session";
 import { Dialog } from "../../shared/ui/controls";
 
 // Plain-language description of what this installation keeps. It does not need a session, so it also opens at
-// /privacy for anyone.
+// /privacy for anyone. The build writes it into that page (vite.config.ts), so it must render without a browser.
 export function PrivacyStatement() {
   return (
     <article className="panel stack" aria-labelledby="privacy-title">
       <div>
         <h2 id="privacy-title">Privacy statement</h2>
         <p>
-          Last updated December 21, 2026. This describes what this DayByDay installation does with
-          your information. It is a plain description, not a legal agreement.
+          Last updated December 22, 2026. This is the privacy policy of the DayByDay application at
+          this address. It says what information DayByDay accesses, including Google user data, how
+          it uses, stores, protects and shares that information, and how you delete it.
         </p>
       </div>
       <h3>Who runs it</h3>
       <p>
-        Whoever installed DayByDay runs its computer and its database. Admins manage accounts and
-        settings of the installation. There is no advertising, no analytics and no tracking cookie.
-        For any question about your information, ask the person who gave you this address.
+        DayByDay is a planner for tasks, events, questions and mail. Whoever installed it at this
+        address runs its computer and its database and is responsible for your information. Admins
+        manage accounts and settings. For any question or request about your information, write to
+        the support email that Google shows when you select the name of the app on its sign-in or
+        permission page.
       </p>
       <h3>What it keeps about you</h3>
       <ul>
@@ -41,52 +44,147 @@ export function PrivacyStatement() {
         </li>
         <li>Backups you create.</li>
       </ul>
-      <h3>What leaves this installation</h3>
+      <h3>Google user data it accesses, and why</h3>
+      <p>
+        DayByDay reaches your Google account only after you approve it on Google’s own page. It
+        never sees your Google password. Signing in and connecting your account are separate steps,
+        and the mail permissions are optional.
+      </p>
       <ul>
         <li>
-          Your provider, such as Google, receives your sign-in and, when you connect it, your task,
-          calendar and mail requests, under permissions you approve.
+          <strong>Sign-in.</strong> Your email address and your Google account ID, to create your
+          account and recognize you.
         </li>
         <li>
-          If you turn on email sorting, DayByDay reads each new inbox message and sends its sender,
-          recipients, subject and up to 12,000 characters of text to OpenAI, using the one OpenAI
-          key of this installation, to decide whether it becomes a task or an event. It does not
-          keep the message. The activity log can keep message IDs, subjects and the text of mail you
-          send or change through an assistant.
+          <strong>Google Tasks.</strong> Your task lists and tasks: titles, notes, due dates and
+          status. They are copied to DayByDay, and your changes in DayByDay are copied back.
         </li>
         <li>
-          An assistant that you connect receives what it reads through the permissions you gave it.
+          <strong>Google Calendar.</strong> The events you own in your main calendar: titles, times,
+          descriptions, places, links, reminders and the names, addresses and replies of guests.
+          They are copied to DayByDay, and your changes to events are copied back.
         </li>
         <li>
-          Your browser reaches this installation through the network connection its host uses, for
-          example a Cloudflare tunnel. That provider can see that traffic exists.
+          <strong>Reading Gmail.</strong> Messages, their senders, recipients, subjects, text and
+          attachments. They are read when an assistant you approved asks for them, and, if you turn
+          on email sorting, when a new message arrives, to create a task or an event from it.
         </li>
+        <li>
+          <strong>Sending with Gmail.</strong> Sends, answers or forwards a message when you ask for
+          it through an assistant you approved.
+        </li>
+        <li>
+          <strong>Organizing Gmail.</strong> Changes drafts, labels, stars, archive and read status,
+          and moves messages to Trash, when you ask for it through an assistant you approved.
+          DayByDay cannot delete mail permanently.
+        </li>
+      </ul>
+      <p>
+        Your mailbox stays at Google and DayByDay does not keep a copy of it. A task or event made
+        from an email keeps the sender, the subject, a short summary and a link to the message. The
+        activity log can keep message IDs, subjects and the text of mail you send or change through
+        an assistant.
+      </p>
+      <h3>Limits on the use of Google user data</h3>
+      <p>
+        DayByDay’s use and transfer to any other app of information received from Google APIs will
+        adhere to the{" "}
+        <a href="https://developers.google.com/terms/api-services-user-data-policy">
+          Google API Services User Data Policy
+        </a>
+        , including the Limited Use requirements.
+      </p>
+      <ul>
+        <li>It is used only to provide the features described here, which you see and control.</li>
+        <li>
+          It is never sold, and never used for advertising, to build profiles or to decide about
+          credit or loans.
+        </li>
+        <li>
+          DayByDay does not use data from Google Workspace APIs to develop, improve or train
+          generalized or non-personalized artificial intelligence or machine learning models.
+        </li>
+        <li>
+          Nobody reads it, unless you agree to it for specific content, it is needed for security or
+          to fix abuse, or the law requires it.
+        </li>
+      </ul>
+      <h3>Who receives it</h3>
+      <p>DayByDay shares your information only in these cases:</p>
+      <ul>
+        <li>
+          <strong>Your provider,</strong> such as Google, receives your sign-in and, when you
+          connect it, your task, calendar and mail requests, under permissions you approve.
+        </li>
+        <li>
+          <strong>OpenAI,</strong> only if you turn on email sorting. DayByDay sends the sender,
+          recipients, date, subject and up to 12,000 characters of text of each new inbox message
+          that it sorts, using the one OpenAI key of this installation, to decide whether it becomes
+          a task or an event. It asks OpenAI not to store the answer and does not allow the text to
+          be used to train models. Turn sorting off at any time under Settings, Mail.
+        </li>
+        <li>
+          <strong>Assistants you connect</strong> receive what they read through the permissions you
+          gave them. Their own privacy policies apply to it. Disconnect them under Settings, MCP
+          access.
+        </li>
+        <li>
+          <strong>The network service</strong> that the host uses, for example a Cloudflare tunnel,
+          carries the traffic between your browser and this installation, and could technically read
+          it.
+        </li>
+        <li>Authorities, when the law requires it.</li>
       </ul>
       <h3>What others can see</h3>
       <p>
         The People page shows admins your email, your role, when you joined and when you last signed
         in. The application never shows your questions, tasks, mail or activity to anyone else,
-        admins included. Whoever runs the computer and the database can read the files and backups
-        on it. Your access tokens are encrypted in the database with a key that the host keeps in
-        its environment, which protects a copied database but not against an administrator of that
-        computer. Only share what you are comfortable with that person being able to reach.
+        admins included. Whoever runs the computer and the database is technically able to reach the
+        files and backups on it. Only share what you are comfortable with that person being able to
+        reach.
       </p>
+      <h3>How it is protected</h3>
+      <ul>
+        <li>All traffic to DayByDay and to the providers uses encrypted connections (HTTPS).</li>
+        <li>
+          The tokens that open your connected accounts are encrypted in the database. The key is
+          kept outside the database. This protects a copied database, but not against an
+          administrator of that computer. They are never sent to your browser or to an assistant.
+        </li>
+        <li>
+          Every record belongs to one account, and each request reaches only the records of the
+          person who signed in.
+        </li>
+        <li>
+          Your records and backups are not separately encrypted, and this installation has not had
+          an outside security review.
+        </li>
+      </ul>
       <h3>Keeping, copying and deleting</h3>
       <ul>
         <li>
-          Your information stays until you or an admin remove your account. The history of your
-          changes, which keeps the text you overwrote so that you can undo, is deleted after 180
-          days. Your questions, tasks and events stay.
+          Your information, including tasks and events copied from Google, stays until you delete it
+          or your account is removed. The history of your changes, which keeps the text you
+          overwrote so that you can undo, is deleted after 180 days.
         </li>
         <li>
-          <strong>Remove my account</strong> in this section deletes your questions, planning data,
-          activity, assistant connections, access tokens, mail settings and backups. An admin can
-          also remove you from People.
+          <strong>Disconnect</strong> under Settings, Integrations deletes the saved access to your
+          account at once and stops sync and mail. The records already copied stay until you delete
+          them.
+        </li>
+        <li>
+          <strong>Remove my account</strong> under Settings, Privacy deletes your questions,
+          planning data, activity, assistant connections, access tokens, mail settings and backups.
+          An admin can also remove you from People, and you can ask for it at the support email.
+        </li>
+        <li>
+          Removing your account does not revoke the permission at your provider. For Google, remove
+          DayByDay under{" "}
+          <a href="https://myaccount.google.com/connections">Google Account connections</a>.
         </li>
         <li>
           Copies of the whole database that the host keeps, or that you downloaded, stay until they
-          are deleted. Removing your account does not revoke access at your provider. Remove
-          DayByDay there too if you want that.
+          are deleted.
         </li>
         <li>
           To keep a copy of your own data, choose <strong>Create backup</strong> in Backups and
@@ -96,13 +194,15 @@ export function PrivacyStatement() {
       <h3>Cookies and your browser</h3>
       <p>
         DayByDay sets one sign-in cookie and one anti-forgery cookie, both needed to keep you signed
-        in safely. Your theme and page-size choices stay in your browser.
+        in safely. Your theme and page-size choices stay in your browser. There is no advertising,
+        no analytics and no tracking cookie.
       </p>
-      <h3>Limits</h3>
+      <h3>Limits and changes</h3>
       <p>
-        Admins can close sign-up or limit how many people join and how much each person keeps. This
-        installation has not had an outside security review, and whoever runs it may stop it at any
-        time.
+        Admins can close sign-up or limit how many people join and how much each person keeps.
+        Whoever runs this installation may stop it at any time. When this policy changes, the date
+        at the top changes. If DayByDay starts to use Google user data in a new way, it asks for
+        your agreement first.
       </p>
     </article>
   );

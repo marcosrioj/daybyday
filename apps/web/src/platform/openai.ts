@@ -1,4 +1,5 @@
-// The host chooses the OpenAI Platform key and model. The browser only reads their status.
+// The host holds the OpenAI Platform key and the browser never sees it. An admin can choose the model and the
+// reasoning level.
 export const platformLinks = {
   keys: "https://platform.openai.com/api-keys",
   limits: "https://platform.openai.com/settings/organization/limits",
@@ -6,6 +7,7 @@ export const platformLinks = {
 } as const;
 
 const efforts = new Map([
+  ["", "Model default"],
   ["none", "None"],
   ["minimal", "Minimal"],
   ["low", "Low"],

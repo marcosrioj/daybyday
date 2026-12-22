@@ -23,6 +23,7 @@ internal sealed class GetVariablesQueryHandler(DatabaseVariables variables)
                     item.Summary,
                     item.Min,
                     item.Max,
+                    item.Choices ?? [],
                     saved.TryGetValue(item.Name, out var updated) ? updated : null
                 )),
             ])

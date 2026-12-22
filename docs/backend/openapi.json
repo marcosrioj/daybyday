@@ -9170,6 +9170,7 @@
           "summary",
           "min",
           "max",
+          "choices",
           "updatedUtc"
         ],
         "type": "object",
@@ -9204,6 +9205,12 @@
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": ["integer", "string"],
             "format": "int32"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "updatedUtc": {
             "type": ["null", "string"],

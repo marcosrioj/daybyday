@@ -67,6 +67,8 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         File.WriteAllText(Path.Combine(root.FullName, "wwwroot", "index.html"), "public shell");
+        File.WriteAllText(Path.Combine(root.FullName, "wwwroot", "privacy.html"), "text of /privacy");
+        File.WriteAllText(Path.Combine(root.FullName, "wwwroot", "terms.html"), "text of /terms");
         builder
             .Services.AddSingleton(new McpIngress(MachineHost, Public))
             .AddSingleton(
@@ -395,7 +397,7 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         foreach (var host in new[] { Local, Public })
         {
             using var page = await Send(host, path);
-            Assert.Equal("public shell", await page.Content.ReadAsStringAsync());
+            Assert.Equal("text of " + path, await page.Content.ReadAsStringAsync());
             Assert.Equal("text/html", page.Content.Headers.ContentType?.MediaType);
             await Send(host, path + "/", 401);
             await Send(host, path, 401, method: "POST");

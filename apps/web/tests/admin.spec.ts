@@ -11,6 +11,7 @@ type Row = {
   summary: string;
   min: number;
   max: number;
+  choices: string[];
   updatedUtc: string | null;
 };
 
@@ -22,6 +23,7 @@ const row = (patch: Partial<Row> & Pick<Row, "name" | "kind">): Row => ({
   summary: "A setting.",
   min: 0,
   max: 100,
+  choices: [],
   updatedUtc: null,
   ...patch,
 });
@@ -52,6 +54,23 @@ async function admin(page: Page) {
       group: "Mail notifications",
       value: "",
       default: "",
+    }),
+    row({
+      name: "ENV_OPENAI_MODEL",
+      kind: "name",
+      group: "OpenAI",
+      value: "gpt-sample",
+      default: "",
+      source: "environment",
+    }),
+    row({
+      name: "ENV_OPENAI_REASONING",
+      kind: "choice",
+      group: "OpenAI",
+      value: "low",
+      default: "",
+      source: "environment",
+      choices: ["", "none", "low", "xhigh"],
     }),
   ];
   let strays = 2;
@@ -175,11 +194,11 @@ test("a variable is saved, applies at once and goes back to its default", async 
   await page.goto("/#/admin/variables");
   const panel = page.getByRole("region", { name: "Variables" });
   await expect(panel.getByRole("group", { name: "Sign-up" })).toBeVisible();
-  await expect(panel.getByText("From the host environment")).toBeVisible();
 
   const users = panel.getByRole("spinbutton", { name: "max users" });
   await expect(users).toHaveValue("7");
   const save = panel.getByRole("listitem").filter({ hasText: "ENV_MAX_USERS" });
+  await expect(save.getByText("From the host environment")).toBeVisible();
   await expect(save.getByRole("button", { name: "Save" })).toBeDisabled();
   await users.fill("12");
   await save.getByRole("button", { name: "Save" }).click();
@@ -199,6 +218,64 @@ test("a variable is saved, applies at once and goes back to its default", async 
   await expect.poll(() => calls.at(-1)).toBe("DELETE /api/admin/variables/ENV_MAX_USERS");
   await expect(users).toHaveValue("25");
   await expect(save.getByText("Built-in default")).toBeVisible();
+});
+
+test("the model and reasoning level of the host are changed in the OpenAI tab and in Variables", async ({
+  page,
+  context,
+}, info) => {
+  await fixtures(context, { role: "admin" });
+  const calls = await admin(page);
+  await page.route("**/api/openai", (route) =>
+    route.fulfill({ json: { ready: true, problem: null, model: "gpt-sample", effort: "low" } }),
+  );
+  await page.goto("/#/admin/openai");
+  const panel = page.getByRole("region", { name: "OpenAI connection" });
+  const level = panel.getByRole("combobox", { name: "openai reasoning" });
+  await expect(level).toHaveValue("low");
+  await expect(panel.getByText("From the host environment")).toHaveCount(2);
+  await expect(level.getByRole("option")).toHaveText([
+    "Model default",
+    "None",
+    "Low",
+    "Extra high",
+  ]);
+  await level.selectOption("Extra high");
+  const levels = panel.getByRole("listitem").filter({ hasText: "ENV_OPENAI_REASONING" });
+  await levels.getByRole("button", { name: "Save" }).click();
+  await expect
+    .poll(() => calls)
+    .toEqual(['PUT /api/admin/variables/ENV_OPENAI_REASONING {"value":"xhigh"}']);
+  await expect(levels.getByText("Saved here")).toBeVisible();
+  const model = panel.getByRole("textbox", { name: "openai model" });
+  await expect(model).toHaveValue("gpt-sample");
+  await model.fill("gpt-other");
+  const models = panel.getByRole("listitem").filter({ hasText: "ENV_OPENAI_MODEL" });
+  await models.getByRole("button", { name: "Save" }).click();
+  await expect
+    .poll(() => calls.at(-1))
+    .toBe('PUT /api/admin/variables/ENV_OPENAI_MODEL {"value":"gpt-other"}');
+  await expect(models.getByText("Saved here")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("openai.png"), fullPage: true });
+
+  await page.goto("/#/admin/variables");
+  const group = page.getByRole("region", { name: "Variables" }).getByRole("group", {
+    name: "OpenAI",
+  });
+  const same = group.getByRole("combobox", { name: "openai reasoning" });
+  await expect(same).toHaveValue("xhigh");
+  await expect(group.getByRole("textbox", { name: "openai model" })).toHaveValue("gpt-other");
+  await same.selectOption("Model default");
+  await group
+    .getByRole("listitem")
+    .filter({ hasText: "ENV_OPENAI_REASONING" })
+    .getByRole("button", { name: "Save" })
+    .click();
+  await expect
+    .poll(() => calls.at(-1))
+    .toBe('PUT /api/admin/variables/ENV_OPENAI_REASONING {"value":""}');
+  await group.getByRole("button", { name: "Reset openai reasoning" }).click();
+  await expect.poll(() => calls.at(-1)).toBe("DELETE /api/admin/variables/ENV_OPENAI_REASONING");
 });
 
 test("the storage tab removes the files nothing uses", async ({ page, context }) => {

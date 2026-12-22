@@ -139,9 +139,7 @@
           "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
           "DayByDay.Models.Assistant": "[1.0.0, )",
           "DayByDay.Security.Common.Domain": "[1.0.0, )",
-          "MediatR": "[12.5.0, )",
-          "Microsoft.Bcl.Cryptography": "[11.0.1, )",
-          "Microsoft.IdentityModel.JsonWebTokens": "[8.25.0, )"
+          "MediatR": "[12.5.0, )"
         }
       },
       "daybyday.common.entityframework.core": {
@@ -223,7 +221,6 @@
       "daybyday.operations.business.backup": {
         "type": "Project",
         "dependencies": {
-          "DayByDay.Assistant.Business.OpenAi": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.Storage": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
