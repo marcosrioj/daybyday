@@ -130,6 +130,34 @@ public sealed class UserTests(PlanningDatabase database)
         Assert.Null(await server.Directory.Find(Guid.NewGuid(), default));
     }
 
+    // The guide says that what an admin does to an account is in the activity of that admin.
+    [PlanningFact]
+    public async Task BlockingAndRemovingSomeoneIsInTheActivityOfTheAdmin()
+    {
+        using var server = new Server(database.Source!, signup: true);
+        var person = await SignIn(server);
+        Assert.True(await server.Users.Disable(person, true, default));
+        Assert.True(await server.Users.Disable(person, true, default));
+        Assert.True(await server.Users.Disable(person, false, default));
+        Assert.True(await server.Users.Remove(person, default));
+        Assert.Equal(
+            [
+                ("user_access", new FieldChange("access", "allowed", "blocked")),
+                ("user_access", new FieldChange("access", "blocked", "allowed")),
+                ("user_remove", new FieldChange("account", "active", null)),
+            ],
+            server.Log.Entries.Select(entry => (entry.Action, entry.Changes.Single()))
+        );
+        Assert.All(server.Log.Entries, entry => Assert.Equal($"user={person:D}", entry.Target));
+
+        // Somebody who leaves has no activity any more.
+        server.Log.Entries.Clear();
+        var email = Email();
+        server.User.UserId = await SignIn(server, email: email);
+        Assert.True(await server.Users.RemoveAccount(new(email), default));
+        Assert.Empty(server.Log.Entries);
+    }
+
     [PlanningFact]
     public async Task ANewAddressAtTheProviderIsFollowedUnlessSomeoneElseHasIt()
     {

@@ -5,7 +5,8 @@ namespace DayByDay.Api.Mcp;
 
 internal static class McpTarget
 {
-    // Persist only bounded identifiers and range selectors, never task text, request bodies or etags.
+    // Persist only bounded identifiers and range selectors, never task text, request bodies or etags. A call that changes a
+    // record ends with the target that the change itself names, so this is what a read or a failed call keeps.
     internal static string Describe(string action, JsonElement args)
     {
         string Field(string name, string? parent = null)
@@ -27,9 +28,9 @@ internal static class McpTarget
             or "question_update"
             or "question_delete" when Guid.TryParseExact(Field("id"), "D", out var id) => $"question={id:D}",
             "task_create" => $"list={Field("listId", "task")}",
-            "task_update" => $"list={Field("listId", "task")} task={Field("id")}",
-            "task_completion" => $"list={Field("listId", "completion")} task={Field("id")}",
-            "task_delete" => $"list={Field("listId")} task={Field("id")}",
+            "task_update" => Task(Field("listId", "task"), Field("id")),
+            "task_completion" => Task(Field("listId", "completion"), Field("id")),
+            "task_delete" => Task(Field("listId"), Field("id")),
             "task_list_create" => "task list",
             "task_list_rename" or "task_list_delete" => $"list={Field("id")}",
             "tasks_batch_create" or "tasks_batch_update" or "tasks_batch_delete" => "tasks batch",
@@ -55,8 +56,10 @@ internal static class McpTarget
             "event_update" or "event_create" => $"primary event={Field("id", "event")}",
             "event_completion" or "event_delete" => $"primary event={Field("id")}",
             "activity_append" or "activity_list" => Field("interactionId"),
-            "mail_send" when Field("taskId", "email") != "" =>
-                $"list={Field("listId", "email")} task={Field("taskId", "email")}",
+            "mail_send" when Field("taskId", "email") != "" => Task(
+                Field("listId", "email"),
+                Field("taskId", "email")
+            ),
             "mail_send" when Field("eventId", "email") != "" => $"primary event={Field("eventId", "email")}",
             "mail_send" => "mail",
             "mail_search" or "mail_labels_list" or "mail_drafts_list" => "mail",
@@ -82,7 +85,7 @@ internal static class McpTarget
 
         // A mail action linked to a task or event belongs to that record's history.
         string? Linked(string? parent) =>
-            Field("taskId", parent) != "" ? $"list={Field("listId", parent)} task={Field("taskId", parent)}"
+            Field("taskId", parent) != "" ? Task(Field("listId", parent), Field("taskId", parent))
             : Field("eventId", parent) != "" ? $"primary event={Field("eventId", parent)}"
             : null;
 
@@ -105,6 +108,10 @@ internal static class McpTarget
                 : "mail";
         }
     }
+
+    // An update names its list only when it moves the task.
+    private static string Task(string list, string id) =>
+        list == "" ? $"task={id}" : $"list={list} task={id}";
 
     private static string Mail(string kind, string id) => id == "" ? "mail" : $"mail {kind}={id}";
 

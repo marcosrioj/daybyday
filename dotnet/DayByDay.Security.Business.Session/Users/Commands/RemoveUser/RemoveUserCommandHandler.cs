@@ -1,4 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Security.Business.Session.Users.Abstractions;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
@@ -14,6 +15,8 @@ internal sealed class RemoveUserCommandHandler(
     IEnumerable<IUserDataEraser> erasers,
     IUserSessions sessions,
     TimeProvider clock,
+    ICurrentUser actor,
+    IChangeLog log,
     IUserWork? work = null
 ) : IRequestHandler<RemoveUserCommand, bool>
 {
@@ -44,6 +47,15 @@ internal sealed class RemoveUserCommandHandler(
             await eraser.Erase(command.Id, ct);
         }
         await db.Users.Where(row => row.Id == command.Id).ExecuteDeleteAsync(ct);
+        // Someone who removes their own account leaves no activity to write in.
+        if (actor.UserId != command.Id)
+        {
+            await log.Record(
+                "user_remove",
+                $"user={command.Id:D}",
+                new FieldChange("account", "active", null)
+            );
+        }
         return true;
     }
 }

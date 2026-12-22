@@ -107,7 +107,7 @@ internal sealed partial class TaskStore
                 var total = items.Count(item => db.Entry(item).State != EntityState.Deleted);
                 await log.Record(
                     "task_items_update",
-                    $"list={task.ListId:D} task={task.Id:D}",
+                    LogTarget(task),
                     new FieldChange("Items", null, $"{done} of {total} checked")
                 );
             }

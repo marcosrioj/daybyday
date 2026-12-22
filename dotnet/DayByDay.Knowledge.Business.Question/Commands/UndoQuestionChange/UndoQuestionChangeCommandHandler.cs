@@ -91,10 +91,11 @@ internal sealed class UndoQuestionChangeCommandHandler(
         await transaction.CommitAsync(ct);
         if (log != null)
         {
-            await log.Record(
+            var records = steps.Select(step => step.QuestionId).Distinct().ToArray();
+            await log.RecordMany(
                 "undo_last",
-                $"operation={next:N}",
-                new FieldChange("Undone", null, $"{steps.Length} change{(steps.Length == 1 ? "" : "s")}")
+                records.Select(id => $"question={id}"),
+                UndoneChange.Of(steps.Length, records.Length)
             );
         }
         return next + "|" + string.Join(",", steps.Select(step => step.QuestionId).Distinct());

@@ -15,6 +15,9 @@ internal sealed partial class TaskStore
 {
     private const long PositionStep = 1024;
 
+    // The name of a task in the activity log.
+    internal static string LogTarget(TaskEntry row) => $"list={row.ListId:D} task={row.Id:D}";
+
     private static async Task Save(PlanningDbContext db, CancellationToken ct)
     {
         try
@@ -241,7 +244,7 @@ internal sealed partial class TaskStore
         }
         if (log != null)
         {
-            await log.Record("task_create", $"list={list.Id:D} task={row.Id:D}", SourceRows.Log(named));
+            await log.Record("task_create", LogTarget(row), SourceRows.Log(named));
         }
         return row.Id.ToString("D");
     }
@@ -319,11 +322,11 @@ internal sealed partial class TaskStore
         var operationId = ops.Next();
         var now = clock.GetUtcNow();
         var wasCompleted = row.Completed;
-        var list = await Apply(db, row, edit, now, operationId, ct);
-        if (!wasCompleted && row.Completed && row.RecurrenceRule != null)
-        {
-            await Spawn(db, row, items, now, operationId, ct);
-        }
+        var (from, to, moved) = await Apply(db, row, edit, now, operationId, ct);
+        var next =
+            !wasCompleted && row.Completed && row.RecurrenceRule != null
+                ? await Spawn(db, row, items, now, operationId, ct)
+                : null;
         row.Version++;
         row.UpdatedUtc = now;
         row.SyncState = SyncStates.AfterLocalEdit(row.ExternalEtag, row.SyncState);
@@ -331,12 +334,24 @@ internal sealed partial class TaskStore
         await Save(db, ct);
         if (log != null)
         {
-            await log.Record(action, $"list={list.Id:D} task={row.Id:D}", fields.Changes(Fields.Of(row)));
+            // The task itself comes first, because it is the one the caller named.
+            var list = new FieldChange("List", from.Title, to.Title);
+            await log.Record(action, LogTarget(row), [.. fields.Changes(Fields.Of(row)), list]);
+            await log.RecordMany("task_update", moved.Select(LogTarget), list);
+            if (next != null)
+            {
+                await log.Record(
+                    "task_repeat",
+                    LogTarget(next),
+                    new FieldChange("Scheduled date", Fields.Date(row.DueDate), Fields.Date(next.DueDate))
+                );
+            }
         }
         return (row.Id.ToString("D"), Etags.Of(row.Version));
     }
 
-    private async Task<TaskListEntry> Apply(
+    // Answers the list the task was in, the one it is in now and the subtasks that moved with it.
+    private async Task<(TaskListEntry From, TaskListEntry To, TaskEntry[] Moved)> Apply(
         PlanningDbContext db,
         TaskEntry row,
         TaskEdit edit,
@@ -349,6 +364,8 @@ internal sealed partial class TaskStore
             item => item.Id == row.ListId && item.UserId == UserId,
             ct
         ) ?? throw Missing();
+        var from = list;
+        TaskEntry[] moved = [];
         if (edit.ListId.Set)
         {
             var target = await FindList(db, edit.ListId.Value, false, ct) ?? throw Missing();
@@ -360,7 +377,7 @@ internal sealed partial class TaskStore
                 }
                 row.ListId = target.Id;
                 row.Position = await NextPosition(db, target.Id, ct);
-                await MoveChildren(db, row, target.Id, now, operationId, ct);
+                moved = await MoveChildren(db, row, target.Id, now, operationId, ct);
                 list = target;
             }
         }
@@ -426,10 +443,10 @@ internal sealed partial class TaskStore
             row.Completed = edit.Completed.Value;
             row.CompletedUtc = row.Completed ? now : null;
         }
-        return list;
+        return (from, list, moved);
     }
 
-    private async Task MoveChildren(
+    private async Task<TaskEntry[]> MoveChildren(
         PlanningDbContext db,
         TaskEntry parent,
         Guid listId,
@@ -453,6 +470,7 @@ internal sealed partial class TaskStore
             child.SyncState = SyncStates.AfterLocalEdit(child.ExternalEtag, child.SyncState);
             Record(db, child, "update", operationId, before, Snapshot(child, items), now);
         }
+        return children;
     }
 
     // The date the next copy of a repeating task takes. COUNT bounds the series.
@@ -645,8 +663,9 @@ internal sealed partial class TaskStore
                 child.UserId == UserId && child.ParentId == row.Id && child.DeletedUtc == null
             )
             .ToArrayAsync(ct);
-        var fields = Fields.Of(row);
-        foreach (var task in children.Append(row))
+        TaskEntry[] gone = [row, .. children];
+        var fields = gone.Select(Fields.Of).ToArray();
+        foreach (var task in gone)
         {
             var items = await ItemsOf(db, task.Id, ct);
             var before = Snapshot(task, items);
@@ -659,7 +678,10 @@ internal sealed partial class TaskStore
         await Save(db, ct);
         if (log != null)
         {
-            await log.Record("task_delete", $"list={row.ListId:D} task={row.Id:D}", fields.Changes(null));
+            foreach (var (task, before) in gone.Zip(fields))
+            {
+                await log.Record("task_delete", LogTarget(task), before.Changes(null));
+            }
         }
         return true;
     }
@@ -675,6 +697,7 @@ internal sealed partial class TaskStore
         bool Completed,
         short Priority,
         int? Estimate,
+        string? Reminders,
         string? Recurrence
     )
     {
@@ -688,12 +711,25 @@ internal sealed partial class TaskStore
                 row.Completed,
                 row.Priority,
                 row.EstimateMinutes,
+                Text(
+                    string.Join(
+                        ", ",
+                        PlanningJson
+                            .TaskReminders(row.RemindersJson)
+                            .Select(item =>
+                                item.AtUtc.UtcDateTime.ToString(
+                                    "yyyy-MM-dd HH:mm:ss' UTC'",
+                                    CultureInfo.InvariantCulture
+                                )
+                            )
+                    )
+                ),
                 row.RecurrenceRule
             );
 
         private static string? Text(string? value) => string.IsNullOrEmpty(value) ? null : value;
 
-        private static string? Date(DateOnly? value) =>
+        internal static string? Date(DateOnly? value) =>
             value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
         public FieldChange[] Changes(Fields? after) =>
@@ -722,6 +758,7 @@ internal sealed partial class TaskStore
                     Estimate?.ToString(CultureInfo.InvariantCulture),
                     after?.Estimate?.ToString(CultureInfo.InvariantCulture)
                 ),
+                new("Reminders", Reminders, after?.Reminders),
                 new("Repeat rule", Recurrence, after?.Recurrence),
             ];
     }

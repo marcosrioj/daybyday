@@ -54,10 +54,17 @@ export function createDemo(today: string) {
       if (moveTo && (moveTo === list.id || !lists.some((l) => l.id === moveTo)))
         return invalid("invalid_task_list");
       if (inList.length && !moveTo && !remove) return invalid("task_list_not_empty", 409);
+      const destination = lists.find((l) => l.id === moveTo);
       for (const t of inList) {
         if (moveTo)
           records.set(t.id, { ...t, listId: moveTo, etag: JSON.stringify(crypto.randomUUID()) });
         else records.delete(t.id);
+        activity.recordChange(
+          moveTo ? "task_update" : "task_delete",
+          `list=${moveTo ?? list.id} task=${t.id}`,
+          { List: list.title },
+          { List: destination?.title ?? null },
+        );
       }
       lists.splice(lists.indexOf(list), 1);
       return Response.json(true);
@@ -338,7 +345,9 @@ export function createDemo(today: string) {
       }
       if (record.readOnly) return Response.json({}, { status: 403 });
       for (const child of records.values()) {
-        if (child.parentId === record.id) records.delete(child.id);
+        if (child.parentId !== record.id) continue;
+        records.delete(child.id);
+        activity.record("task_delete", child);
       }
       activity.record("task_delete", record);
       return Response.json(records.delete(task[1]));

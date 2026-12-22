@@ -113,6 +113,24 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         }
     }
 
+    // The activity page names each call and filters by it, so a tool without a label shows its raw name there.
+    [Fact]
+    public async Task EveryToolHasALabelInTheActivityPage()
+    {
+        Configure([.. typeof(McpScopes).GetFields().Select(field => (string)field.GetValue(null)!)]);
+        var source = await File.ReadAllTextAsync(
+            Path.Combine(
+                ArchitectureTests.Root,
+                "apps/web/src/domains/activity/activity-labels.tsx".Replace('/', Path.DirectorySeparatorChar)
+            )
+        );
+        var tools = (await Call("tools/list", new { }))
+            .GetProperty("tools")
+            .EnumerateArray()
+            .Select(tool => tool.GetProperty("name").GetString()!);
+        Assert.All(tools, name => Assert.Contains($"[\"{name}\", ", source, StringComparison.Ordinal));
+    }
+
     private async Task<JsonElement> Call(string method, object parameters, int status = 200)
     {
         using var response = await http.PostAsJsonAsync(

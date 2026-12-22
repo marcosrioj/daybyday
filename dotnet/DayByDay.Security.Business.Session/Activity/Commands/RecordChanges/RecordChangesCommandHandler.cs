@@ -1,6 +1,5 @@
 using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
-using DayByDay.Security.Common.Persistence.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,35 +15,6 @@ internal sealed class RecordChangesCommandHandler(
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         db.UserScope = user.UserId;
-        var now = clock.GetUtcNow();
-        foreach (var batch in command.Targets.Chunk(100))
-        {
-            db.Activity.AddRange(
-                batch.Select(target => new ActivityEntry
-                {
-                    Id = Guid.NewGuid(),
-                    UserId = db.UserScope,
-                    Source = "web",
-                    Action = command.Action,
-                    Status = "succeeded",
-                    Target = target,
-                    Detail = "",
-                    Outcome = command.Action switch
-                    {
-                        "task_create" => "Task created.",
-                        "event_create" => "Event created.",
-                        "question_create" => "Question created.",
-                        "task_list_create" => "Task list created.",
-                        "mail_send" => "Email sent.",
-                        _ => command.Count == 1 ? "1 field changed." : $"{command.Count} fields changed.",
-                    },
-                    ChangesJson = command.ChangesJson,
-                    StartedUtc = now,
-                    FinishedUtc = now,
-                })
-            );
-            await db.SaveChangesAsync(ct);
-            db.ChangeTracker.Clear();
-        }
+        await ChangeEntries.Add(db, command.Change, ChangeEntries.Origin.Web, clock.GetUtcNow(), ct);
     }
 }

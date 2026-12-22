@@ -1,4 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Security.Business.Session.Users.Abstractions;
 using DayByDay.Security.Common.Persistence.DbContext;
 using MediatR;
@@ -10,7 +11,8 @@ namespace DayByDay.Security.Business.Session.Users.Commands.SetUserDisabled;
 internal sealed class SetUserDisabledCommandHandler(
     IDbContextFactory<SecurityDbContext> factory,
     TimeProvider clock,
-    IUserSessions sessions
+    IUserSessions sessions,
+    IChangeLog log
 ) : IRequestHandler<SetUserDisabledCommand, bool>
 {
     public async Task<bool> Handle(SetUserDisabledCommand command, CancellationToken ct)
@@ -27,6 +29,7 @@ internal sealed class SetUserDisabledCommandHandler(
         {
             throw new ApiErrorException("user_missing", 404);
         }
+        var was = user.DisabledUtc != null;
         user.DisabledUtc = command.Disabled ? now : null;
         if (command.Disabled)
         {
@@ -40,6 +43,14 @@ internal sealed class SetUserDisabledCommandHandler(
         if (command.Disabled)
         {
             sessions.RevokeUser(user.Id);
+        }
+        if (was != command.Disabled)
+        {
+            await log.Record(
+                "user_access",
+                $"user={command.Id:D}",
+                new FieldChange("access", was ? "blocked" : "allowed", was ? "allowed" : "blocked")
+            );
         }
         return true;
     }

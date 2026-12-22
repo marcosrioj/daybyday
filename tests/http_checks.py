@@ -293,12 +293,12 @@ large = invoke("mail_send", {"email": files, "detail": "Send the disposable file
 assert large["isError"] and "No mailbox is connected" in json.dumps(large)
 completion = {"etag": '"sample"', "completed": True}
 detail = "Check the disconnected account."
-for list_id in ("personal", "personal2"):
+for task_id in (record, uuid.uuid4().hex):
     result = invoke(
         "task_completion",
         {
-            "id": record,
-            "completion": {**completion, "listId": list_id, "dueDate": None},
+            "id": task_id,
+            "completion": {**completion, "listId": "personal", "dueDate": None},
             "detail": detail,
         },
     )
@@ -309,6 +309,9 @@ disconnect()
 scope = {"DayByDay-Target": f"list=personal task={record}"}
 (task,) = request("activity", **scope)["items"]
 assert task["target"] == scope["DayByDay-Target"] and task["action"] == "task_completion"
+# A task can change lists, so its ID finds its activity. The list in the target does not decide.
+moved = {"DayByDay-Target": f"list=personal2 task={record}"}
+assert request("activity", **moved)["items"] == [task]
 note_id = request("activity", 200, {"interactionId": task["id"], "detail": detail}, **local)
 (note,) = request("activity?limit=1", **scope)["items"]
 assert note["id"] == note_id and note["interactionId"] == task["id"]

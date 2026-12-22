@@ -252,7 +252,7 @@ internal sealed partial class EventStore
         }
         if (log != null)
         {
-            await log.Record("event_create", $"primary event={row.Id:N}", SourceRows.Log(named));
+            await log.Record("event_create", LogTarget(row), SourceRows.Log(named));
         }
         return row.Id.ToString("N");
     }
@@ -275,7 +275,6 @@ internal sealed partial class EventStore
         {
             throw ApiErrorException.Conflict;
         }
-        var master = target.Series is { } series && target.Stored?.Id != series.Id ? series : null;
         var isMasterId =
             target.Series != null && target.Stored?.Id == target.Series.Id
             || (
@@ -339,14 +338,17 @@ internal sealed partial class EventStore
         await Save(db, ct);
         if (log != null)
         {
-            await log.Record(action, $"primary event={IdOf(row, master)}", fields.Changes(Fields.Of(row)));
+            await log.Record(action, LogTarget(row), fields.Changes(Fields.Of(row)));
         }
-        return (IdOf(row, master), EtagOfSaved(row));
+        return (IdOf(row), EtagOfSaved(row));
     }
 
     private static string EtagOfSaved(EventEntry row) => Etags.Of(row.Version);
 
-    private static string IdOf(EventEntry row, EventEntry? master) =>
+    // The name of an event, or of one date of a series, in the activity log.
+    internal static string LogTarget(EventEntry row) => "primary event=" + IdOf(row);
+
+    private static string IdOf(EventEntry row) =>
         row.SeriesId != null
             ? EventRules.OccurrenceId(row.SeriesId.Value, row.OriginalStartUtc, row.OriginalStartDate)
             : row.Id.ToString("N");
@@ -693,7 +695,7 @@ internal sealed partial class EventStore
         {
             await log.Record(
                 "event_completion",
-                $"primary event={IdOf(row, null)}",
+                LogTarget(row),
                 new FieldChange(
                     "Status",
                     was ? "Completed" : "Open",
@@ -701,7 +703,7 @@ internal sealed partial class EventStore
                 )
             );
         }
-        return IdOf(row, null);
+        return IdOf(row);
     }
 
     // ---- delete ----
@@ -764,7 +766,7 @@ internal sealed partial class EventStore
             await DropExceptions(db, reported, now, operationId, ct);
             Remove(db, reported, now, operationId);
             await Save(db, ct);
-            await LogDelete(id, fields);
+            await LogDelete(reported, fields);
             return true;
         }
         if (target.Stored is { } stored && target.Series == null)
@@ -776,7 +778,7 @@ internal sealed partial class EventStore
             var fields = Fields.Of(stored);
             Remove(db, stored, now, operationId);
             await Save(db, ct);
-            await LogDelete(id, fields);
+            await LogDelete(stored, fields);
             return true;
         }
         // One occurrence is cancelled. Its exception row stays so the series does not produce it again.
@@ -801,7 +803,7 @@ internal sealed partial class EventStore
             Record(db, cancelled, "delete", operationId, before, now);
         }
         await Save(db, ct);
-        await LogDelete(id, fieldsBefore);
+        await LogDelete(cancelled, fieldsBefore);
         return true;
     }
 
@@ -815,11 +817,11 @@ internal sealed partial class EventStore
         Record(db, row, "delete", operationId, before, now);
     }
 
-    private async Task LogDelete(string id, Fields fields)
+    private async Task LogDelete(EventEntry row, Fields fields)
     {
         if (log != null)
         {
-            await log.Record("event_delete", $"primary event={id}", fields.Changes(null));
+            await log.Record("event_delete", LogTarget(row), fields.Changes(null));
         }
     }
 
@@ -836,7 +838,9 @@ internal sealed partial class EventStore
         string Transparency,
         string? Recurrence,
         string? Meeting,
-        int Attendees
+        string? Colour,
+        string Reminders,
+        string Attendees
     )
     {
         private static string? Day(DateOnly? day) =>
@@ -859,7 +863,16 @@ internal sealed partial class EventStore
                 row.Transparency,
                 row.RecurrenceRule,
                 row.MeetingLink,
-                PlanningJson.Attendees(row.AttendeesJson).Length
+                row.ColorId,
+                row.ReminderMode == "custom"
+                    ? string.Join(
+                        ", ",
+                        PlanningJson
+                            .EventReminders(row.RemindersJson)
+                            .Select(item => $"{item.Method} {item.Minutes} min before")
+                    )
+                    : row.ReminderMode,
+                row.AttendeesJson
             );
 
         public FieldChange[] Changes(Fields? after) =>
@@ -874,13 +887,25 @@ internal sealed partial class EventStore
                 new("Transparency", Transparency, after?.Transparency),
                 new("Repeat rule", Recurrence, after?.Recurrence),
                 new("Meeting link", Meeting, after?.Meeting),
-                new(
-                    "Attendees",
-                    Attendees == 0 ? null : Attendees.ToString(CultureInfo.InvariantCulture),
-                    after == null || after.Attendees == 0
-                        ? null
-                        : after.Attendees.ToString(CultureInfo.InvariantCulture)
-                ),
+                new("Colour", Colour, after?.Colour),
+                new("Reminders", Reminders, after?.Reminders),
+                Guests(after),
             ];
+
+        // The log counts the guests and never keeps their addresses, so it says when only the people are different.
+        private FieldChange Guests(Fields? after)
+        {
+            static string? Count(string? json) =>
+                json != null && PlanningJson.Attendees(json).Length is > 0 and var count
+                    ? count.ToString(CultureInfo.InvariantCulture)
+                    : null;
+            var before = Count(Attendees);
+            var now = Count(after?.Attendees);
+            return new(
+                "Attendees",
+                before,
+                now != null && now == before && after!.Attendees != Attendees ? now + " (list changed)" : now
+            );
+        }
     }
 }

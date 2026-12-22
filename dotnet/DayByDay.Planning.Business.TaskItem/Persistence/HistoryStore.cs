@@ -167,16 +167,13 @@ internal sealed class HistoryStore(
                 Details = new Dictionary<string, object?> { ["changedSince"] = stale.ToArray() },
             };
         }
+        var restored = new Dictionary<(string, Guid), string>();
         foreach (var step in steps)
         {
-            if (step.Kind == "task")
-            {
-                await RestoreTask(db, step, now, next, source, ct);
-            }
-            else
-            {
-                await RestoreEvent(db, step, now, next, source, ct);
-            }
+            restored[(step.Kind, step.RecordId)] =
+                step.Kind == "task"
+                    ? await RestoreTask(db, step, now, next, source, ct)
+                    : await RestoreEvent(db, step, now, next, source, ct);
             step.UndoneUtc = now;
         }
         try
@@ -189,11 +186,7 @@ internal sealed class HistoryStore(
         }
         if (log != null)
         {
-            await log.Record(
-                "undo_last",
-                $"operation={next:N}",
-                new FieldChange("Undone", null, $"{steps.Length} change{(steps.Length == 1 ? "" : "s")}")
-            );
+            await log.RecordMany("undo_last", restored.Values, UndoneChange.Of(steps.Length, restored.Count));
         }
         return next;
     }
@@ -226,7 +219,8 @@ internal sealed class HistoryStore(
         return row != null && PlanningHistory.SameContent(EventStore.Snapshot(row), step.AfterJson);
     }
 
-    private async Task RestoreTask(
+    // Each restore answers the name of the record in the activity log.
+    private async Task<string> RestoreTask(
         PlanningDbContext db,
         RecordVersionEntry step,
         DateTimeOffset now,
@@ -299,9 +293,10 @@ internal sealed class HistoryStore(
             now,
             user.Agent
         );
+        return TaskStore.LogTarget(task);
     }
 
-    private async Task RestoreEvent(
+    private async Task<string> RestoreEvent(
         PlanningDbContext db,
         RecordVersionEntry step,
         DateTimeOffset now,
@@ -341,5 +336,6 @@ internal sealed class HistoryStore(
             now,
             user.Agent
         );
+        return EventStore.LogTarget(row);
     }
 }

@@ -32,7 +32,7 @@ provider ─┘   web · API · MCP   ├── providers (Google): sign-in, syn
 
 - A write and its history entry share one transaction. An operation, including a batch, is undone as a whole. History is kept for 180 days.
 - Concurrency uses an etag on planning records and a version on questions. A stale write answers 409.
-- Activity records are written before and after an MCP call, apart from the change itself, so an interrupted call is still visible.
+- Activity records are written before and after an MCP call, apart from the change itself, so an interrupted call is still visible. The service that makes a change names the record, and each record it touches gets an entry. The end of the call and those entries share one transaction. The activity of a task is found by the ID of the task, because its list can change.
 
 ## State kept in the process
 

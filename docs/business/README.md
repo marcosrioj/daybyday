@@ -30,7 +30,7 @@ A question has 1–500 characters, an answer up to 8,000 and at most 12 tags. A 
 
 ## Check what changed
 
-- **Activity** lists what you, your assistants and mail sorting did. A change by an assistant shows its name after the source, such as **MCP - Claude**. Filter it by source, action or status, or search for an assistant's name. **Changes only** shows what was created, edited or deleted, and an edit with its old and new text. You can add a note to an entry.
+- **Activity** lists what you, your assistants and mail sorting did. A change by an assistant shows its name after the source, such as **MCP - Claude**. Filter it by source, action or status, or search for an assistant's name. **Changes only** shows what was created, edited or deleted, and an edit with its old and new text. You can add a note to an entry. The page of each task, event and question has the **Activity** of that record: every change to it, by you or an assistant, in a batch or alone. It includes checklist, files, undo and moves to another list. A date of a repeating event also shows changes to the whole series.
 - The **bell** lists the records created from email. Browser alerts are optional and never show the title.
 - **Settings → Backups** saves and restores [your own records](../operations/recovery.md#backups-in-settings).
 

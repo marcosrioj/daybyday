@@ -224,10 +224,20 @@ export function demoActivity(today: string, withPlanner = false) {
     const target = request.headers.get("DayByDay-Target");
     if (target !== null && (!target || target.length > 2048))
       return Response.json({ errorCode: "invalid_activity_filter" }, { status: 422 });
+    // As on the server, a task is found by its ID, because its list is only where it was at the time.
+    const ending = target?.match(/^list=.+( task=.+)$/)?.[1];
     const interactions =
       target === null
         ? null
-        : new Set(entries.filter((entry) => entry.target === target).map((entry) => entry.id));
+        : new Set(
+            entries
+              .filter(
+                (entry) =>
+                  entry.target === target ||
+                  (ending && entry.target.endsWith(ending) && entry.hasChanges),
+              )
+              .map((entry) => entry.id),
+          );
     const search = request.headers.get("DayByDay-Search")?.trim().toLowerCase() ?? "";
     if (search.length > 100)
       return Response.json({ errorCode: "invalid_activity_filter" }, { status: 422 });

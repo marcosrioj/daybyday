@@ -151,7 +151,7 @@ it("records confirmed event changes and keeps history available after deletion",
   ]);
 });
 
-it("matches task list and ID, revealing only changed fields in an interaction", async () => {
+it("finds a task by its ID in any list, revealing only changed fields in an interaction", async () => {
   const { request, history } = planner();
   const target = "list=demo task=supplies";
   const path = "planning/tasks";
@@ -169,7 +169,15 @@ it("matches task list and ID, revealing only changed fields in an interaction", 
   });
   const [edit] = await history(target);
   expect(edit).toMatchObject({ source: "web", changes: null, hasChanges: true });
-  expect(await history("list=reading task=supplies")).toEqual([]);
+  expect(await history("list=reading task=other")).toEqual([]);
   const [interaction] = (await (await request("activity?interactionId=" + edit.id)).json()).items;
   expect(interaction.changes).toEqual([{ field: "Title", before: task.title, after: title }]);
+
+  // Deleting its list moves the task. It keeps what was logged before and says where it went.
+  await request("planning/task-lists/demo?moveTo=reading", { method: "DELETE" });
+  const [moved, earlier] = await history("list=reading task=supplies");
+  expect(moved).toMatchObject({ action: "task_update", target: "list=reading task=supplies" });
+  expect(earlier.id).toBe(edit.id);
+  const [move] = (await (await request("activity?interactionId=" + moved.id)).json()).items;
+  expect(move.changes).toEqual([{ field: "List", before: "Demo", after: "Reading" }]);
 });

@@ -76,8 +76,24 @@ internal sealed class ActivityService(ISender sender, IHttpContextAccessor http)
     )
     {
         using var activity = FeatureTelemetry.Start("Activity.Finish");
-        var pending = http.HttpContext?.Items[typeof(PendingChanges)] as PendingChanges;
-        var changes = status == "succeeded" && pending?.Id == id ? pending.Json : null;
-        return await sender.Send(new FinishActivityCommand(id, status, target, outcome, changes), ct);
+        var items = http.HttpContext?.Items;
+        if (items?[typeof(PendingChanges)] is not PendingChanges pending || pending.Id != id)
+        {
+            return await sender.Send(new FinishActivityCommand(id, status, target, outcome, null, []), ct);
+        }
+        // A change after this is not part of the call.
+        items.Remove(typeof(PendingChanges));
+        var (own, changes, others) = pending.Settle(status == "succeeded");
+        return await sender.Send(
+            new FinishActivityCommand(
+                id,
+                status,
+                string.IsNullOrEmpty(own) ? target : own,
+                outcome,
+                changes,
+                others
+            ),
+            ct
+        );
     }
 }

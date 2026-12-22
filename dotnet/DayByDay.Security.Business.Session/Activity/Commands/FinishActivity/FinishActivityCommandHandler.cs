@@ -21,6 +21,9 @@ internal sealed class FinishActivityCommandHandler(
         await using var db = await factory.CreateDbContextAsync(ct);
         db.UserScope = user.UserId;
         var now = clock.GetUtcNow();
+        // The call and what it changed are saved together, so an entry that says succeeded is never without them.
+        await using var transaction =
+            command.Others.Length == 0 ? null : await db.Database.BeginTransactionAsync(ct);
         var changed = await db
             .Activity.Where(row => row.Id == command.Id && row.Status == "started")
             .ExecuteUpdateAsync(
@@ -33,6 +36,22 @@ internal sealed class FinishActivityCommandHandler(
                         .SetProperty(row => row.FinishedUtc, now),
                 ct
             );
-        return changed == 1 ? true : throw ApiErrorException.Conflict;
+        if (changed != 1)
+        {
+            throw ApiErrorException.Conflict;
+        }
+        if (transaction != null)
+        {
+            var origin = await db
+                .Activity.Where(row => row.Id == command.Id)
+                .Select(row => new ChangeEntries.Origin(row.Source, row.Agent, row.Detail))
+                .SingleAsync(ct);
+            foreach (var change in command.Others)
+            {
+                await ChangeEntries.Add(db, change, origin, now, ct);
+            }
+            await transaction.CommitAsync(ct);
+        }
+        return true;
     }
 }

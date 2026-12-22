@@ -34,24 +34,29 @@ internal sealed class ChangeLog(ISender sender, IHttpContextAccessor http) : ICh
             return;
         }
 
-        var json = ActivityChanges.Encode(fields);
-        var all = targets as string[] ?? targets.ToArray();
+        var change = new RecordedChange(
+            action,
+            targets.Select(SafeTarget).ToArray(),
+            fields.Length,
+            ActivityChanges.Encode(fields)
+        );
+        if (change.Targets.Length == 0)
+        {
+            return;
+        }
         var context = http.HttpContext;
         if (context?.Items[typeof(PendingChanges)] is PendingChanges pending)
         {
-            // Finish the MCP interaction and save its diff in the same database update.
-            pending.Add(action, all.Length, json);
+            // Finish the MCP interaction and save its changes in the same transaction.
+            pending.Add(change);
             return;
         }
 
         // The command has committed. A disconnected client must not cancel the log write.
-        using var deadline = new CancellationTokenSource(Deadline(all.Length));
+        using var deadline = new CancellationTokenSource(Deadline(change.Targets.Length));
         try
         {
-            await sender.Send(
-                new RecordChangesCommand(action, all.Select(SafeTarget), fields.Length, json),
-                deadline.Token
-            );
+            await sender.Send(new RecordChangesCommand(change), deadline.Token);
         }
         catch (Exception error)
             when (context != null

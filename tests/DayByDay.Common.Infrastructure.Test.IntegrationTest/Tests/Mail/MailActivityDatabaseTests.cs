@@ -80,6 +80,14 @@ public sealed class MailActivityDatabaseTests(PlanningDatabase database)
         await log.Record("task_update", "list=l1 task=t2", new FieldChange("Title", "Two", "Second"));
         await activity.Finish(batch, "succeeded", "", "Batch of 2: 2 succeeded, 0 failed.", default);
         Assert.Equal([new ActivityChangeDto("Batch", null, "2 changes")], await Changes(activity, batch));
+        // Each task also has an entry of its own, with its own comparison and the reason of the call.
+        async Task<ActivityDto> Of(string target) =>
+            Assert.Single(
+                (await activity.List(0, 10, null, "task_update", null, null, default, target: target)).Items
+            );
+        var second = await Of("list=l1 task=t2");
+        Assert.Equal(("mcp", "Plan the week."), (second.Source, second.Detail));
+        Assert.Equal([new ActivityChangeDto("Title", "Two", "Second")], await Changes(activity, second.Id));
         // A tool that changes the checklist of one task keeps what changed in it.
         http.HttpContext = new DefaultHttpContext();
         var item = await activity.Start("task_item_create", "task=t1", "Add a step.", default);
@@ -94,9 +102,48 @@ public sealed class MailActivityDatabaseTests(PlanningDatabase database)
         http.HttpContext = new DefaultHttpContext();
         var nothing = await activity.Start("tasks_batch_update", "", "Plan the week.", default);
         await activity.Finish(nothing, "succeeded", "", "Batch of 1: 0 succeeded, 1 failed.", default);
+        // A change after the end of a call belongs to nobody's call.
+        await log.Record("task_update", "list=l1 task=t3", new FieldChange("Title", "Three", "Third"));
+        Assert.Equal("web", (await Of("list=l1 task=t3")).Source);
         Assert.Equal(
-            4,
+            7,
             (await activity.List(0, 10, null, null, null, null, default, changesOnly: true)).Items.Length
+        );
+    }
+
+    // A call can end badly after some of its work was saved. The entry of the call says how it ended and each record
+    // still shows what happened to it, or a person would see a change that nobody made.
+    [PlanningFact]
+    public async Task WhatACallSavedBeforeItFailedIsInTheActivityOfEachRecord()
+    {
+        var user = Guid.NewGuid();
+        PlanningDatabase.AddUser(database.Source!, user);
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton(database.Source!)
+            .AddSingleton(TimeProvider.System)
+            .AddActivityBusiness()
+            .AddSessionBusiness()
+            .AddSingleton<ICurrentUser>(new TestUser(user) { Agent = "Muse" })
+            .BuildServiceProvider();
+        using var scope = services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext =
+            new DefaultHttpContext();
+        var activity = scope.ServiceProvider.GetRequiredService<IActivityService>();
+        var log = scope.ServiceProvider.GetRequiredService<IChangeLog>();
+        var call = await activity.Start("task_update", "task=t1", "Rename it.", default);
+        await log.Record("task_update", "list=l1 task=t1", new FieldChange("Title", "One", "First"));
+        await activity.Finish(call, "cancelled", "task=t1", "Call cancelled.", default);
+
+        var entries = (await activity.List(0, 10, null, null, null, null, default, target: "list=l1 task=t1"))
+            .Items.OrderBy(entry => entry.Status)
+            .ToArray();
+        Assert.Equal(["cancelled", "succeeded"], entries.Select(entry => entry.Status));
+        Assert.False(entries[0].HasChanges);
+        Assert.Equal(("mcp", "Muse", "Rename it."), (entries[1].Source, entries[1].Agent, entries[1].Detail));
+        Assert.Equal(
+            [new ActivityChangeDto("Title", "One", "First")],
+            await Changes(activity, entries[1].Id)
         );
     }
 

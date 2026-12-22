@@ -19,11 +19,17 @@ internal sealed class GetActivityQueryHandler(SecurityDbContext db)
         {
             // Appended details store the interaction UUID as their target. Resolve their parent
             // independently of source and status filters, before paging the matching entries.
-            rows = rows.Where(row =>
-                row.InteractionId == null
-                    ? row.Target == target
-                    : db.Activity.Any(parent => parent.Id == row.InteractionId && parent.Target == target)
+            var (names, ending) = ActivityTarget.Aliases(target);
+            // Under another name an entry counts when it changed the record or tried to. Reading a record is not part of
+            // what happened to it.
+            var about = db.Activity.Where(row =>
+                row.Target == target
+                || (
+                    (row.ChangesJson != null || row.Status != "succeeded")
+                    && (names.Contains(row.Target) || (ending != null && row.Target.EndsWith(ending)))
+                )
             );
+            rows = rows.Where(row => about.Any(entry => entry.Id == (row.InteractionId ?? row.Id)));
         }
         if (query.Source != null)
         {

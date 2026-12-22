@@ -62,6 +62,19 @@ internal sealed class AttachmentStore(
         }
     }
 
+    // The name of the owner in the activity log.
+    private async Task<string> LogTarget(PlanningDbContext db, string kind, Guid owner, CancellationToken ct)
+    {
+        if (kind == "task")
+        {
+            var task = await db
+                .Tasks.AsNoTracking()
+                .FirstOrDefaultAsync(row => row.UserId == UserId && row.Id == owner, ct);
+            return task == null ? $"task={owner:D}" : TaskStore.LogTarget(task);
+        }
+        return kind == "event" ? $"primary event={owner:N}" : $"question={owner:D}";
+    }
+
     internal static string FileName(string? name)
     {
         var value = name?.Trim() ?? "";
@@ -143,6 +156,7 @@ internal sealed class AttachmentStore(
         {
             throw Invalid("ownerId", $"A record holds at most {MaxPerRecord} files.");
         }
+        var target = await LogTarget(db, kind, owner, ct);
         var attachmentId = Guid.NewGuid();
         var key = AttachmentKeys.For(UserId, attachmentId);
         var row = new AttachmentEntry
@@ -173,7 +187,7 @@ internal sealed class AttachmentStore(
         {
             await log.Record(
                 "attachment_add",
-                $"{kind}={id}",
+                target,
                 new FieldChange("Attachment", null, $"{name} ({content.Length} bytes)")
             );
         }
@@ -264,16 +278,13 @@ internal sealed class AttachmentStore(
         {
             throw new ApiErrorException("attachment_missing", 404);
         }
+        var target = await LogTarget(db, row.OwnerKind, row.OwnerId, ct);
         db.Attachments.Remove(row);
         await db.SaveChangesAsync(ct);
         await Forget(row.StorageKey);
         if (log != null)
         {
-            await log.Record(
-                "attachment_delete",
-                $"{row.OwnerKind}={row.OwnerId:D}",
-                new FieldChange("Attachment", row.FileName, null)
-            );
+            await log.Record("attachment_delete", target, new FieldChange("Attachment", row.FileName, null));
         }
         return true;
     }

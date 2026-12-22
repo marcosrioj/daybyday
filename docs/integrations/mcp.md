@@ -99,6 +99,8 @@ A call that never reaches its tool gets the same JSON with an HTTP status: 401 w
 
 After a timeout, read the record or the activity before repeating a write. Every call is logged as `started` and then `succeeded`, `failed` or `cancelled`.
 
+A change is in the activity of the record it touched, whatever the call sent. An update does not need `listId` for that. A batch keeps one entry for the call, which counts its changes, and adds one entry for each record with its own comparison. A record that changes along with another, such as the subtasks of a task that moves, has its own entry too. Those entries repeat the `detail` of the call.
+
 Activity, questions and history keep `source` (`mcp`) and `agent`, the name of the assistant that made the change. The name is the one the assistant registered with and the person saw when approving it, so it is a label and not a verified identity. It stays after the assistant is disconnected. Records from before the name was kept have no `agent`.
 
 ## OAuth reference

@@ -169,6 +169,11 @@ internal sealed partial class TaskStore
                 $"list={row.Id:D}",
                 new FieldChange("Name", row.Title, null)
             );
+            await log.RecordMany(
+                target == null ? "task_delete" : "task_update",
+                tasks.Select(LogTarget),
+                new FieldChange("List", row.Title, target?.Title)
+            );
         }
         return true;
     }

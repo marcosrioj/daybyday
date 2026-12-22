@@ -25,12 +25,15 @@ internal sealed class MailHistory(ITasksService tasks, ICalendarService calendar
         if (taskId != null)
         {
             var task = await tasks.Get(taskId, listId!, ct);
-            return new($"list={listId} task={taskId}", new FieldChange("Linked task", null, task.Title));
+            return new(
+                $"list={task.ListId} task={task.Id}",
+                new FieldChange("Linked task", null, task.Title)
+            );
         }
         if (eventId != null)
         {
             var item = await calendar.Get(eventId, ct);
-            return new($"primary event={eventId}", new FieldChange("Linked event", null, item.Title));
+            return new($"primary event={item.Id}", new FieldChange("Linked event", null, item.Title));
         }
         return new(fallback, null);
     }
