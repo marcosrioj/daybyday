@@ -29,7 +29,17 @@ One Google Cloud project serves every person who uses this installation.
 
 1. [Create a project](https://console.cloud.google.com/projectcreate) in Google Cloud.
 2. Open each API and choose **Enable**: [Google Tasks API](https://console.cloud.google.com/apis/library/tasks.googleapis.com), [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com). Also enable [Cloud Pub/Sub API](https://console.cloud.google.com/apis/library/pubsub.googleapis.com) if you plan to do [section 7](#7-receive-new-email-optional).
-3. Open the [Google Auth Platform](https://console.cloud.google.com/auth/overview). Under [**Branding**](https://console.cloud.google.com/auth/branding), enter the app name and a support email. Under [**Audience**](https://console.cloud.google.com/auth/audience), choose **External**.
+3. Open the [Google Auth Platform](https://console.cloud.google.com/auth/overview). Under [**Branding**](https://console.cloud.google.com/auth/branding), enter the app name and a support email. Under [**Audience**](https://console.cloud.google.com/auth/audience), choose **External**. If you will do [section 5](#5-open-it-to-other-devices-optional), also fill in these fields under Branding. The pages are public and work once section 5 is done.
+
+   | Field                             | Value                             |
+   | --------------------------------- | --------------------------------- |
+   | Application home page             | `https://app.example.com/`        |
+   | Application privacy policy link   | `https://app.example.com/privacy` |
+   | Application terms of service link | `https://app.example.com/terms`   |
+   | Authorized domains                | `example.com`                     |
+
+   Read both texts first. You are the one who offers them to the people who sign in.
+
 4. Under [**Data Access**](https://console.cloud.google.com/auth/scopes) **→ Add or Remove Scopes**, add these scopes and save.
 
    | Scope                                                   | Used for                                              |

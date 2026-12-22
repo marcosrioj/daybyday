@@ -18,11 +18,14 @@ public sealed class SessionMiddlewareTests
     private static string RandomToken() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
 
     [Fact]
-    public async Task OnlyTopLevelRedirectAndHomeTolerateCrossSiteNavigation()
+    public async Task OnlyTopLevelRedirectHomeAndPublicPagesTolerateCrossSiteNavigation()
     {
         var callback = Navigation(SessionCookies.CallbackPath("google"));
         await Invoke(callback);
         await Invoke(Navigation("/"));
+        await Invoke(Navigation("/privacy"));
+        await Invoke(Navigation("/terms"));
+        await Rejected(Navigation("/terms/other"), 403);
         await Rejected(Navigation("/api/session"), 403);
         callback.Request.Headers["Sec-Fetch-Dest"] = "iframe";
         await Rejected(callback, 403);

@@ -3,8 +3,8 @@ import { Trash2 } from "lucide-react";
 import { useSession, useWrite } from "../../providers/session";
 import { Dialog } from "../../shared/ui/controls";
 
-// Plain-language description of what this installation keeps. It does not need a session, so it also opens from the
-// sign-in page.
+// Plain-language description of what this installation keeps. It does not need a session, so it also opens at
+// /privacy for anyone.
 export function PrivacyStatement() {
   return (
     <article className="panel stack" aria-labelledby="privacy-title">
@@ -180,6 +180,9 @@ export function PrivacySettings() {
   return (
     <>
       <PrivacyStatement />
+      <p>
+        The <a href="/terms">terms of service</a> also apply to your account.
+      </p>
       <RemoveAccount />
     </>
   );

@@ -98,8 +98,9 @@ internal static class Program
                             or "/day.svg"
                             or "/notification-worker.js"
                     || context.Request.Path.StartsWithSegments("/assets")
+                    || PublicPages.Contains(context.Request.Path)
                 ),
-            files => files.UseDefaultFiles().UseStaticFiles()
+            files => files.Use(PublicPages.Open).UseDefaultFiles().UseStaticFiles()
         );
         app.UseAuthentication();
         app.UseAuthorization();

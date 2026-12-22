@@ -14,7 +14,8 @@ async function installation(context: BrowserContext, origin: string, configured 
   await context.route("**/*", (route) => {
     const { origin: host, pathname } = new URL(route.request().url());
     if (host !== origin) return route.abort();
-    if (pathname === "/") return route.fulfill({ path: "dist/index.html" });
+    if (["/", "/privacy", "/terms"].includes(pathname))
+      return route.fulfill({ path: "dist/index.html" });
     if (/^\/(day\.svg|theme\.js|assets\/[\w.-]+)$/.test(pathname))
       return route.fulfill({ path: "dist" + pathname });
     return route.abort();
@@ -165,17 +166,30 @@ test("a full installation and a sign-up limit are told apart and the markers lea
   expect(state.privateRequests).toEqual([]);
 });
 
-test("the privacy statement opens before sign-in and leads back", async ({ context, page }) => {
-  const state = await installation(context, remote);
-  await page.goto(remote);
-  await page.getByRole("link", { name: "Privacy statement" }).click();
-  await expect(page.getByRole("heading", { name: "Privacy statement", level: 2 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "What others can see" })).toBeVisible();
-  await expect(signIn(page)).toHaveCount(0);
-  await page.getByRole("link", { name: "Back to sign in" }).click();
-  await expect(signIn(page)).toBeVisible();
-  expect(state.privateRequests).toEqual([]);
-});
+for (const [name, path, heading] of [
+  ["Privacy statement", "/privacy", "What others can see"],
+  ["Terms of service", "/terms", "What is not allowed"],
+] as const)
+  test(`the ${name.toLowerCase()} has a public address that opens with and without a session`, async ({
+    context,
+    page,
+  }, info) => {
+    const state = await installation(context, remote);
+    await page.goto(remote);
+    await page.getByRole("link", { name }).click();
+    await expect(page).toHaveURL(remote + path);
+    await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(signIn(page)).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath("public-page.png") });
+    await page.getByRole("link", { name: "Back to DayByDay" }).click();
+    await expect(signIn(page)).toBeVisible();
+    state.authenticated = true;
+    await page.goto(remote + path);
+    await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
+    await expect(workspace(page)).toHaveCount(0);
+    expect(state.privateRequests).toEqual([]);
+  });
 
 test("a provider that stopped working is explained without private details", async ({
   context,

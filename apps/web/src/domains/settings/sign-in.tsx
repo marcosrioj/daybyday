@@ -1,10 +1,9 @@
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import googleSignIn from "../../assets/google-sign-in.png";
 import { consentUrl, type ConsentOutcome } from "../../platform/providers";
 import { useSession, useWrite } from "../../providers/session";
 import { parseRoute, routeHash } from "../../shared/lib/route";
 import { Mark } from "../../shared/ui/controls";
-import { PrivacyStatement } from "./privacy";
 
 // Providers with a brand rule for their button have a picture. The others get a plain button with their name.
 const buttons = new Map([["google", { image: googleSignIn, width: 216, height: 48 }]]);
@@ -15,31 +14,11 @@ const refusals = {
   failed: "The provider could not confirm sign-in. Try again with your account.",
 } as const;
 
-function useHash() {
-  return useSyncExternalStore(
-    (change) => {
-      window.addEventListener("hashchange", change);
-      return () => window.removeEventListener("hashchange", change);
-    },
-    () => location.hash,
-  );
-}
-
 // One button for each provider that the host has set up.
 export function SignIn({ outcome }: { outcome: ConsentOutcome | null }) {
   const { session } = useSession();
   const { api, write, busy, error } = useWrite();
   const [shown, setShown] = useState(outcome?.kind === "signin" ? outcome.result : null);
-  const hash = useHash();
-  if (hash === "#/privacy")
-    return (
-      <main className="entry">
-        <PrivacyStatement />
-        <p>
-          <a href="#/">Back to sign in</a>
-        </p>
-      </main>
-    );
   function start(provider: string) {
     if (busy || import.meta.env.DEV) return;
     setShown(null);
@@ -88,7 +67,7 @@ export function SignIn({ outcome }: { outcome: ConsentOutcome | null }) {
         })}
         {feedback && <p role="alert">{feedback}</p>}
         <p>
-          <a href="#/privacy">Privacy statement</a>
+          <a href="/terms">Terms of service</a> · <a href="/privacy">Privacy statement</a>
         </p>
       </section>
     </main>

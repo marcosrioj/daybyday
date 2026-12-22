@@ -138,7 +138,11 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
     // A provider's top-level return and the clean redirect to the app both carry cross-site metadata.
     private static bool IsNavigation(HttpRequest request) =>
         HttpMethods.IsGet(request.Method)
-        && (request.Path.Value is "/" or OAuthRoutes.Authorize || IsCallback(request))
+        && (
+            request.Path.Value is "/" or OAuthRoutes.Authorize
+            || PublicPages.Contains(request.Path)
+            || IsCallback(request)
+        )
         && !request.Headers.ContainsKey("Origin")
         && request.Headers["Sec-Fetch-Mode"] == "navigate"
         && request.Headers["Sec-Fetch-Dest"] == "document";

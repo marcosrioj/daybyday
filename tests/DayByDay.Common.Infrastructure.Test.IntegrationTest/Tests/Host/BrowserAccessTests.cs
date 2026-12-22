@@ -387,6 +387,22 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         Assert.False((await Status(second, other)).Authenticated);
     }
 
+    [Theory]
+    [InlineData("/privacy")]
+    [InlineData("/terms")]
+    public async Task APublicPageOpensOnTheBrowserHostsOnly(string path)
+    {
+        foreach (var host in new[] { Local, Public })
+        {
+            using var page = await Send(host, path);
+            Assert.Equal("public shell", await page.Content.ReadAsStringAsync());
+            Assert.Equal("text/html", page.Content.Headers.ContentType?.MediaType);
+            await Send(host, path + "/", 401);
+            await Send(host, path, 401, method: "POST");
+        }
+        await Send(MachineHost, path, 403);
+    }
+
     [Fact]
     public async Task EveryPrivateOperationRequiresAuthenticationBeforeDispatch()
     {

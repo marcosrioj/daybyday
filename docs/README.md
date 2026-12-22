@@ -2,15 +2,15 @@
 
 Start with [setup](setup.md) to run DayByDay and with [AGENTS.md](../AGENTS.md) to change it. Each subject has one guide.
 
-| Use DayByDay                             | Contents                                                                |
-| ---------------------------------------- | ----------------------------------------------------------------------- |
-| [Set up from zero](setup.md)             | The only configuration guide: host, Google, OpenAI, tunnel, first admin |
-| [Daily use](business/README.md)          | Tasks, events, questions, mail sorting, activity and undo               |
-| [Integrations](integrations/README.md)   | Providers, two-way sync, conflicts, and how to add a provider           |
-| [Mail](integrations/mail.md)             | Mail permissions, assistant mail tools and sorting                      |
-| [MCP](integrations/mcp.md)               | Connect an assistant, permissions, tools, errors and OAuth              |
-| [OpenAI](integrations/openai.md)         | The one Platform key that sorts email                                   |
-| [Privacy statement](security/privacy.md) | What is kept, what leaves and how to delete it                          |
+| Use DayByDay                                       | Contents                                                                |
+| -------------------------------------------------- | ----------------------------------------------------------------------- |
+| [Set up from zero](setup.md)                       | The only configuration guide: host, Google, OpenAI, tunnel, first admin |
+| [Daily use](business/README.md)                    | Tasks, events, questions, mail sorting, activity and undo               |
+| [Integrations](integrations/README.md)             | Providers, two-way sync, conflicts, and how to add a provider           |
+| [Mail](integrations/mail.md)                       | Mail permissions, assistant mail tools and sorting                      |
+| [MCP](integrations/mcp.md)                         | Connect an assistant, permissions, tools, errors and OAuth              |
+| [OpenAI](integrations/openai.md)                   | The one Platform key that sorts email                                   |
+| [Privacy statement and terms](security/privacy.md) | What is kept, what leaves, how to delete it and the terms of service    |
 
 | Operate DayByDay                              | Contents                                           |
 | --------------------------------------------- | -------------------------------------------------- |

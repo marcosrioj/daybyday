@@ -1,6 +1,6 @@
-# Privacy statement
+# Privacy statement and terms
 
-People read this statement under **Settings → Privacy** and on the sign-in page. The text in [privacy.tsx](../../apps/web/src/domains/settings/privacy.tsx) is the statement itself. This page summarizes the promises behind it. Change both, and the date in the statement, when one of them changes.
+People read the statement under **Settings → Privacy** and at the public address `/privacy`, which the sign-in page links to. The text in [privacy.tsx](../../apps/web/src/domains/settings/privacy.tsx) is the statement itself. This page summarizes the promises behind it. Change both, and the date in the statement, when one of them changes.
 
 | Topic           | Promise                                                                                                                                                                                           |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -12,3 +12,7 @@ People read this statement under **Settings → Privacy** and on the sign-in pag
 | Cookies         | A sign-in cookie and an anti-forgery cookie. No analytics, advertising or tracking.                                                                                                               |
 
 The rules are the same for every person, whatever their role. The [removal tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Planning/PlanningEraserTests.cs) check that each module deletes what it keeps.
+
+## Terms of service
+
+The terms are at the public address `/terms`, linked from the sign-in page and from **Settings → Privacy**. The text is in [terms.tsx](../../apps/web/src/domains/settings/terms.tsx). It is a plain default, not legal advice: whoever runs the installation offers it to the people who sign in, and should review it. Change the date in the text when the terms change.
