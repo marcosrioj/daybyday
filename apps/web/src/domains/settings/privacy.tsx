@@ -65,13 +65,17 @@ export function PrivacyStatement() {
         application never shows your questions, tasks, mail or activity to the owner or to other
         members. The owner does run the computer and the database, so they can read files and
         backups on it. Your Google token is encrypted with a key kept on the same computer, which
-        protects a copied database but not an administrator of that computer. An OpenAI key is kept
-        in a private file that is not encrypted. Only share what you are comfortable with the owner
-        being able to reach.
+        protects a copied database but not an administrator of that computer. Your OpenAI key is
+        kept the same way, encrypted in the database with that key. Only share what you are
+        comfortable with the owner being able to reach.
       </p>
       <h3>Keeping, copying and deleting</h3>
       <ul>
-        <li>Your information stays until you or the owner remove your account.</li>
+        <li>
+          Your information stays until you or the owner remove your account. The history of your
+          changes, which keeps the text you overwrote so that you can undo, is deleted after 180
+          days. Your questions, tasks and events stay.
+        </li>
         <li>
           <strong>Remove my account</strong> in this section deletes your questions, planning data,
           activity, connections, Google token, Gmail files, OpenAI key and backups. The owner can

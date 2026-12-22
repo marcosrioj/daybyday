@@ -27,7 +27,8 @@ internal sealed partial class TaskStore
         }
     }
 
-    // A member keeps a bounded number of tasks. Completing a repeating task never counts as creating one.
+    // A member keeps a bounded number of tasks. The count runs under the member's quota lock (see PlanningQuota), so it
+    // cannot be raced. Completing a repeating task never counts as creating one.
     private async Task CheckQuota(PlanningDbContext db, CancellationToken ct)
     {
         if (
@@ -91,6 +92,7 @@ internal sealed partial class TaskStore
         var reminders = TaskRules.Reminders(request.Reminders);
         var rule = TaskRules.Recurrence(request.Recurrence);
         await using var db = await Open(ct);
+        await using var guard = await PlanningQuota.Begin(db, UserId, limits is { Tasks: > 0 }, ct);
         await CheckQuota(db, ct);
         var list = await FindList(db, request.ListId, false, ct)
             ?? (request.ListId == "@default" ? await EnsureDefaultList(db, ct) : throw Missing());
@@ -129,6 +131,10 @@ internal sealed partial class TaskStore
         db.Tasks.Add(row);
         Record(db, row, "create", ops.Next(), null, Snapshot(row, []), now);
         await Save(db, ct);
+        if (guard != null)
+        {
+            await guard.CommitAsync(ct);
+        }
         if (log != null)
         {
             await log.Record("task_create", $"list={list.Id:D} task={row.Id:D}");

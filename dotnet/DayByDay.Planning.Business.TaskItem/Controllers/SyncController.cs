@@ -49,11 +49,14 @@ public sealed class SyncController(IPlanningSyncService service) : ControllerBas
             )
         );
 
-    // Records changed in this app and in Google. Each carries both versions.
+    // Records that need a choice: changed in this app and in Google, refused by Google when created here, or a task
+    // list deleted here that Google still holds tasks in. Each carries both versions.
     [HttpGet("conflicts")]
     public Task<SyncConflictPageDto> Conflicts(CancellationToken ct) => service.Conflicts(ct);
 
-    // keep=mine pushes this app's version over Google's. keep=google replaces this app's version with Google's.
+    // keep=mine pushes this app's version over Google's, creates the record again when Google has none, or deletes a
+    // task list at Google with the tasks it still holds. keep=google replaces this app's version with Google's, deletes
+    // the record here when Google has none, or brings a deleted task list back. kind is task, event or task_list.
     [HttpPost("conflicts/{kind}/{id}")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status404NotFound, "application/json")]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]

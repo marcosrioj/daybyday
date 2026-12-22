@@ -12,9 +12,9 @@ using Microsoft.EntityFrameworkCore;
 namespace DayByDay.Planning.Business.TaskItem.Sync;
 
 // One run reads Google and applies what changed (the same import that matches records by Google ID), pushes the local
-// edits that Google has not seen, and keeps a watch channel alive. A record changed on both sides becomes a conflict
+// edits and the new local records that Google has not seen, and keeps a watch channel alive. A record changed on both sides becomes a conflict
 // and is never overwritten. A failed push waits with exponential backoff and is never dropped.
-internal sealed class SyncEngine(
+internal sealed partial class SyncEngine(
     IDbContextFactory<PlanningDbContext> factory,
     ICurrentUser user,
     TimeProvider clock,
@@ -79,7 +79,8 @@ internal sealed class SyncEngine(
                 ["Google is not connected, so nothing was read."]
             );
         }
-        var pulled = await import.Apply(data, false, ct);
+        await Adopt(data, ct);
+        var pulled = await import.Apply(data, false, ct, ImportMode.Sync);
         var now = clock.GetUtcNow();
         await SetCursor(LastPull, now.ToString("O"), ct);
         var tally = new Tally();
@@ -90,8 +91,12 @@ internal sealed class SyncEngine(
         try
         {
             await PushLists(tally, ct);
+            await CreateLists(tally, ct);
+            await CreateTasks(tally, ct);
             await PushTasks(tally, ct);
+            await CreateEvents(tally, ct);
             await PushEvents(tally, ct);
+            await DeleteLists(tally, ct);
         }
         catch (ApiErrorException error) when (Disconnected.Contains(error.Message))
         {
@@ -155,10 +160,7 @@ internal sealed class SyncEngine(
             }
             if (row.DeletedUtc != null)
             {
-                // A deleted list stays at Google, because deleting it there would also delete tasks that moved.
-                row.SyncState = SyncStates.Synced;
-                row.LastSyncedUtc = now;
-                tally.Notes.Add("A list deleted here stays in Google. Its tasks are not removed there.");
+                // A deleted list is deleted at Google after its tasks were pushed. See DeleteLists.
                 continue;
             }
             try
@@ -309,7 +311,14 @@ internal sealed class SyncEngine(
                 }
                 else
                 {
-                    etag = await google.PushEvent(new(row.GoogleId!, Update(row, text)), ct);
+                    etag = await google.PushEvent(
+                        new(
+                            row.GoogleId!,
+                            Update(row, text, row.GoogleId!, row.GoogleEtag ?? ""),
+                            Repeat(row)
+                        ),
+                        ct
+                    );
                 }
             }
             catch (ApiErrorException error) when (!Disconnected.Contains(error.Message))
@@ -334,15 +343,16 @@ internal sealed class SyncEngine(
         }
     }
 
-    // A series is pushed by its fields only. Google's repeat rule is left as it is, because the Calendar adapter
-    // edits one event or occurrence at a time.
+    // The fields of an event or occurrence. A series master also sends its repeat rule, see Repeat.
     private static Models.Planning.Dtos.Calendar.CalendarUpdateRequestDto Update(
         EventEntry row,
-        string text
+        string text,
+        string googleId,
+        string etag
     ) =>
         new(
-            row.GoogleEtag ?? "",
-            row.GoogleId!,
+            etag,
+            googleId,
             row.Title,
             text,
             row.Zone ?? "UTC",
@@ -661,8 +671,61 @@ internal sealed class SyncEngine(
                     && row.GoogleId != null
                     && !db.SyncQueue.Any(q => q.RecordId == row.Id),
                 ct
-            );
+            )
+            || await NewRecordsWait(db, ct);
     }
+
+    // A record with no Google link waits to be created, once what it needs exists at Google: a task needs its list and
+    // its parent, an exception its series. One that is retrying or in conflict is not counted, so it never keeps
+    // every tick busy.
+    private async Task<bool> NewRecordsWait(PlanningDbContext db, CancellationToken ct) =>
+        await db.TaskLists.AnyAsync(
+            row =>
+                row.UserId == UserId
+                && row.GoogleId == null
+                && row.DeletedUtc == null
+                && (row.SyncState == SyncStates.LocalOnly || row.SyncState == SyncStates.PendingPush)
+                && !db.SyncQueue.Any(q => q.RecordId == row.Id),
+            ct
+        )
+        || await db.TaskLists.AnyAsync(
+            row =>
+                row.UserId == UserId
+                && row.GoogleId != null
+                && row.DeletedUtc != null
+                && row.SyncState == SyncStates.PendingPush
+                && !db.SyncQueue.Any(q => q.RecordId == row.Id),
+            ct
+        )
+        || await db.Tasks.AnyAsync(
+            row =>
+                row.UserId == UserId
+                && row.GoogleId == null
+                && row.DeletedUtc == null
+                && !row.ReadOnly
+                && (row.SyncState == SyncStates.LocalOnly || row.SyncState == SyncStates.PendingPush)
+                && db.TaskLists.Any(list => list.Id == row.ListId && list.GoogleId != null)
+                && (
+                    row.ParentId == null
+                    || db.Tasks.Any(parent => parent.Id == row.ParentId && parent.GoogleId != null)
+                )
+                && !db.SyncQueue.Any(q => q.RecordId == row.Id),
+            ct
+        )
+        || await db.Events.AnyAsync(
+            row =>
+                row.UserId == UserId
+                && row.GoogleId == null
+                && row.DeletedUtc == null
+                && !row.ReadOnly
+                && (row.SyncState == SyncStates.LocalOnly || row.SyncState == SyncStates.PendingPush)
+                && (
+                    row.SeriesId == null
+                    || db.Events.Any(series => series.Id == row.SeriesId && series.GoogleId != null)
+                )
+                && !db.SyncQueue.Any(q => q.RecordId == row.Id),
+            ct
+        );
 
     // ---- conflicts ----
 
@@ -695,6 +758,20 @@ internal sealed class SyncEngine(
                 title = row?.Title;
                 local = row == null ? null : EventStore.Snapshot(row);
             }
+            else if (entry.Kind == SyncQueues.List)
+            {
+                var row = await db
+                    .TaskLists.AsNoTracking()
+                    .FirstOrDefaultAsync(item => item.Id == entry.RecordId, ct);
+                title = row?.Title;
+                local =
+                    row == null
+                        ? null
+                        : JsonSerializer.Serialize(
+                            new { title = row.Title, deleted = row.DeletedUtc != null },
+                            PlanningJson.Options
+                        );
+            }
             if (title == null)
             {
                 continue;
@@ -721,7 +798,10 @@ internal sealed class SyncEngine(
     // one in the record history, so it can be undone.
     public async Task<bool> Resolve(string kind, string id, string keep, CancellationToken ct)
     {
-        if (keep is not ("mine" or "google") || kind is not (SyncQueues.Task or SyncQueues.Event))
+        if (
+            keep is not ("mine" or "google")
+            || kind is not (SyncQueues.Task or SyncQueues.Event or SyncQueues.List)
+        )
         {
             throw new ApiErrorException("invalid_sync_resolution");
         }
@@ -737,6 +817,11 @@ internal sealed class SyncEngine(
             throw new ApiErrorException("sync_conflict_missing", 404);
         }
         var now = clock.GetUtcNow();
+        if (kind == SyncQueues.List)
+        {
+            await ResolveList(db, entry, record, keep, now, ct);
+            return true;
+        }
         var remoteGone = entry.RemoteJson == null;
         var etag =
             entry.RemoteJson == null ? null
@@ -822,6 +907,41 @@ internal sealed class SyncEngine(
         db.SyncQueue.Remove(entry);
         await db.SaveChangesAsync(ct);
         return true;
+    }
+
+    // A list that was deleted here while Google still holds tasks in it. "google" brings the list back, so its tasks at
+    // Google stay with it and the next read refreshes it. "mine" deletes the list at Google as well, tasks included,
+    // on the next run.
+    private async Task ResolveList(
+        PlanningDbContext db,
+        SyncQueueEntry entry,
+        Guid id,
+        string keep,
+        DateTimeOffset now,
+        CancellationToken ct
+    )
+    {
+        var row = await db.TaskLists.FirstOrDefaultAsync(item => item.UserId == UserId && item.Id == id, ct)
+            ?? throw new ApiErrorException("sync_conflict_missing", 404);
+        if (keep == "google")
+        {
+            row.DeletedUtc = null;
+            row.Version++;
+            row.UpdatedUtc = now;
+            row.SyncState = SyncStates.PendingPull;
+            db.SyncQueue.Remove(entry);
+        }
+        else
+        {
+            row.SyncState = SyncStates.PendingPush;
+            entry.State = SyncQueueEntry.Queued;
+            entry.Attempts = 0;
+            entry.NextAttemptUtc = now;
+            entry.LastError = ForceDelete;
+            entry.RemoteJson = null;
+            entry.UpdatedUtc = now;
+        }
+        await db.SaveChangesAsync(ct);
     }
 
     // "google" asks for Google's copy: the record waits to be pulled with an etag that no longer matches, so the next

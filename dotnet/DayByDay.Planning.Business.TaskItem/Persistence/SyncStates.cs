@@ -9,9 +9,10 @@ internal static class SyncStates
     public const string Conflict = "conflict";
     public const string LocalOnly = "local_only";
 
-    // A local edit of a record that Google already holds waits to be pushed.
+    // A local edit of a record that Google already holds waits to be pushed. A record with no Google link waits to be
+    // created. One in conflict stays in conflict until the owner chooses.
     public static string AfterLocalEdit(string? googleId, string current) =>
-        googleId == null ? LocalOnly
-        : current == Conflict ? Conflict
+        current == Conflict ? Conflict
+        : googleId == null ? LocalOnly
         : PendingPush;
 }

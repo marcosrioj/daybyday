@@ -7,6 +7,7 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
+using DayByDay.Planning.Business.TaskItem.Sync;
 using Microsoft.AspNetCore.WebUtilities;
 
 namespace DayByDay.Planning.Business.TaskItem.Google;
@@ -236,9 +237,13 @@ internal sealed class GoogleCalendar(
         return new DateTimeOffset(start, offset).ToString("O");
     }
 
-    public async Task<string> Create(CalendarCreateRequestDto draft, CancellationToken ct)
+    public async Task<string> Create(
+        CalendarCreateRequestDto draft,
+        CancellationToken ct,
+        string? rule = null
+    )
     {
-        var body = GoogleEventBody.Create(draft);
+        var body = GoogleEventBody.Create(draft, rule);
         var token = await RequireAccess(ct);
         using var request = new HttpRequestMessage(HttpMethod.Post, Events + "?fields=id")
         {
@@ -252,11 +257,21 @@ internal sealed class GoogleCalendar(
         return id;
     }
 
-    public async Task<string> Update(string id, CalendarUpdateRequestDto draft, CancellationToken ct)
+    public async Task<string> Update(
+        string id,
+        CalendarUpdateRequestDto draft,
+        CancellationToken ct,
+        RepeatChange? repeat = null
+    )
     {
         var body = GoogleEventBody.Update(id, draft);
-        var (current, tag, token) = await EnsureEditable(id, draft.Etag, ct);
+        var (current, tag, token) = await EnsureEditable(id, draft.Etag, ct, repeat != null);
         GoogleEventBody.ProtectExistingSettings(body, draft, current);
+        // A repeat rule belongs to the series. One occurrence never carries its own.
+        if (repeat != null && current.RecurringEventId == null)
+        {
+            GoogleEventBody.Repeat(body, current, repeat);
+        }
         var saved = await Patch(id, tag, token, body, ct);
         if (log != null)
         {
@@ -409,7 +424,8 @@ internal sealed class GoogleCalendar(
     private async Task<(GoogleEvent Current, EntityTagHeaderValue Tag, string Token)> EnsureEditable(
         string id,
         string etag,
-        CancellationToken ct
+        CancellationToken ct,
+        bool series = false
     )
     {
         // A series ID or protected event may have been submitted outside the editor.
@@ -422,7 +438,7 @@ internal sealed class GoogleCalendar(
         {
             throw ApiErrorException.Conflict;
         }
-        if (current.ReadOnly)
+        if (current.ReadOnly && !(series && current.EditableSeries))
         {
             throw new ApiErrorException("google_calendar_forbidden");
         }

@@ -104,7 +104,10 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddWebServices(this IServiceCollection services)
     {
         services.AddScoped<RequestCorrelation>();
+        // One instance serves both: sign-in and the cookie check use the class, disabling and removing a user use the interface.
         services.AddSingleton<BrowserSessions>();
+        services.AddSingleton<IUserSessions>(provider => provider.GetRequiredService<BrowserSessions>());
+        services.AddSingleton<OAuthRateLimits>();
         services
             .AddAuthentication(OwnerAuthentication.Name)
             .AddScheme<AuthenticationSchemeOptions, OwnerAuthentication>(OwnerAuthentication.Name, _ => { });
@@ -147,20 +150,10 @@ public static class ServiceCollectionExtensions
                 var wait = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var after)
                     ? Math.Max(1, (int)Math.Ceiling(after.TotalSeconds))
                     : RateWindow.Seconds;
-                context.HttpContext.Response.Headers.RetryAfter = wait.ToString(CultureInfo.InvariantCulture);
-                var correlation = context
-                    .HttpContext.RequestServices.GetRequiredService<RequestCorrelation>()
-                    .Id;
-                await context.HttpContext.Response.WriteAsJsonAsync(
-                    new RateLimitErrorResult(
-                        "rate_limit",
-                        "rate_limit",
-                        new(correlation),
-                        ApiErrorCatalog.RateLimited,
-                        wait,
-                        Limit(Partition(context.HttpContext).Split('|')[0]),
-                        RateWindow.Label
-                    ),
+                await WriteRateLimited(
+                    context.HttpContext,
+                    wait,
+                    Limit(Partition(context.HttpContext).Split('|')[0]),
                     ct
                 );
             };
@@ -177,13 +170,38 @@ public static class ServiceCollectionExtensions
         });
     }
 
+    // The 429 answer, shared by the framework's limiter and the OAuth address and client limits.
+    internal static async Task WriteRateLimited(
+        HttpContext context,
+        int wait,
+        int limit,
+        CancellationToken ct
+    )
+    {
+        context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.Response.Headers.RetryAfter = wait.ToString(CultureInfo.InvariantCulture);
+        var correlation = context.RequestServices.GetRequiredService<RequestCorrelation>().Id;
+        await context.Response.WriteAsJsonAsync(
+            new RateLimitErrorResult(
+                "rate_limit",
+                "rate_limit",
+                new(correlation),
+                ApiErrorCatalog.RateLimited,
+                wait,
+                limit,
+                RateWindow.Label
+            ),
+            ct
+        );
+    }
+
     // The per-minute request quota of each partition. MCP and Gmail pushes share the default of 60.
     private static int Limit(string partition) =>
         partition switch
         {
             "local" or "web" => 600,
             "local-entry" or "web-entry" => 30,
-            "oauth" => 120,
+            "oauth" => OAuthRateLimits.Ceiling,
             _ => 60,
         };
 

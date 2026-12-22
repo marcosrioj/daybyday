@@ -30,7 +30,8 @@ internal sealed class GetMailStatusQueryHandler(
                 account != null,
                 account,
                 installation.PushReady(endpoint),
-                endpoint.Push,
+                // The push address names the owner's public hostname, so a member never receives it.
+                owner ? endpoint.Push : null,
                 owner ? state.Topic : null,
                 owner ? state.Subscription : null,
                 owner ? state.ServiceAccount : null,

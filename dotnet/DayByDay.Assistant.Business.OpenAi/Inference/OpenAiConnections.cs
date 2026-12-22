@@ -11,7 +11,7 @@ namespace DayByDay.Assistant.Business.OpenAi.Inference;
 // Resolves the selected connection, its credential and the model saved for it. Both connections send
 // the same Responses request; only the credential, the catalogue and the failure codes differ.
 internal sealed class OpenAiConnections(
-    PrivateFile store,
+    IOpenAiStore store,
     ICurrentUser user,
     ChatGptAccount chatgpt,
     PlatformAccount platform,

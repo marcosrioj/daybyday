@@ -87,7 +87,7 @@ export function BackupSettings() {
 
 function BackupFiles() {
   const { api } = useSession();
-  const { zone } = useLocale();
+  const { intl, zone } = useLocale();
   const queries = useQueryClient();
   const picker = useRef<HTMLInputElement>(null);
   const { path, navigate } = useRoute();
@@ -263,9 +263,27 @@ function BackupFiles() {
         <RestoreBackup
           key={selected.id}
           backup={selected}
+          replacesOldest={
+            query.isSuccess &&
+            query.data.replacesOldest &&
+            backups.length >= Number(query.data.limit)
+          }
           close={() => navigate(pagePath(page), true)}
           restored={() => {
-            refresh("Database restored. Your previous data is saved as a safety copy.");
+            // A write answers with one ID, so the list says what the restore deleted: read it again and compare it
+            // with the list from before. A list that cannot be read again names nothing rather than guessing.
+            const before = backups;
+            void query.refetch().then(({ data }) => {
+              const gone = data
+                ? before.find((backup) => !data.items.some((item) => item.id === backup.id))
+                : undefined;
+              refresh(
+                "Database restored. Your previous data is saved as a safety copy." +
+                  (gone
+                    ? ` Your oldest backup, from ${intl.formatDate(gone.createdUtc, { dateStyle: "medium", timeStyle: "short" })}, was deleted to make room.`
+                    : ""),
+              );
+            });
           }}
         />
       )}

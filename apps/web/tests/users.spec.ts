@@ -198,3 +198,83 @@ test("the owner reads the privacy statement and is not offered account removal",
   await expect(page.getByRole("heading", { name: "What the owner can see" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove my account" })).toHaveCount(0);
 });
+
+test("a member's Mail tab works without the owner's push address", async ({ page, context }) => {
+  await fixtures(context);
+  await asMember(page);
+  const status = {
+    connected: true,
+    email: "member@example.invalid",
+    pushConfigured: true,
+    pushEndpoint: null,
+    topic: null,
+    subscription: null,
+    serviceAccount: null,
+    watching: false,
+    watchExpiresUtc: null,
+    triageEnabled: false,
+    taskListId: null,
+    zone: "America/Vancouver",
+    lastSyncUtc: null,
+    lastChecked: 0,
+    lastSkipped: 0,
+    lastIgnored: 0,
+    lastCreated: 0,
+    lastFailed: 0,
+    lastError: null,
+    failures: [],
+    canModify: false,
+  };
+  await page.route("**/api/mail", (route) => route.fulfill({ json: status }));
+  await page.goto("/#/settings/mail");
+  const incoming = page.getByRole("region", { name: "Incoming email" });
+  await expect(incoming.getByRole("heading", { name: "Incoming email" })).toBeVisible();
+  await expect(
+    incoming.getByText("through the Google Cloud Pub/Sub topic that the owner set up"),
+  ).toBeVisible();
+  // Nothing names the owner's hostname, and no field is empty or broken without it.
+  await expect(incoming.getByText("push endpoint")).toHaveCount(0);
+  await expect(incoming.getByText("No tunnel configured")).toHaveCount(0);
+  await expect(incoming.getByText("The owner has not set up Gmail notifications yet")).toHaveCount(
+    0,
+  );
+  await expect(incoming.getByRole("button", { name: "Save mail settings" })).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Notifications" })
+      .getByRole("button", { name: "Start notifications" }),
+  ).toBeVisible();
+});
+
+test("the owner's Mail tab still shows the push address", async ({ page, context }) => {
+  await fixtures(context);
+  await page.route("**/api/mail", (route) =>
+    route.fulfill({
+      json: {
+        connected: true,
+        email: "owner@example.invalid",
+        pushConfigured: true,
+        pushEndpoint: "https://planner.example.invalid/api/mail/push",
+        topic: null,
+        subscription: null,
+        serviceAccount: null,
+        watching: false,
+        watchExpiresUtc: null,
+        triageEnabled: false,
+        taskListId: null,
+        zone: "America/Vancouver",
+        lastSyncUtc: null,
+        lastChecked: 0,
+        lastSkipped: 0,
+        lastIgnored: 0,
+        lastCreated: 0,
+        lastFailed: 0,
+        lastError: null,
+        failures: [],
+        canModify: false,
+      },
+    }),
+  );
+  await page.goto("/#/settings/mail");
+  await expect(page.getByText("https://planner.example.invalid/api/mail/push")).toBeVisible();
+});

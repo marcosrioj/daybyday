@@ -5,6 +5,7 @@ using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Extensions;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.Session;
+using DayByDay.Operations.Business.Backup.Persistence;
 using DayByDay.Security.Business.Session.Abstractions;
 using DayByDay.Security.Business.Session.OAuth;
 using DayByDay.Security.Common.Domain;
@@ -255,6 +256,36 @@ public sealed class BrowserAccessTests : IAsyncLifetime
             $"{SessionCookies.Callback}?state={state}&code={state}",
             Cookie(response, SessionCookies.Google + state, 300)
         );
+    }
+
+    // The gate sits after authentication, so a session's own requests are held by that user's restore and nobody
+    // else's. A request without a session is never held, and the cookie of one browser never borrows another's lease.
+    [Fact]
+    public async Task ARestoreRefusesTheSignedInUsersRequestsInTheRealPipelineAndNobodyElses()
+    {
+        var start = await Begin(Local);
+        using var completed = await Send(Local, start.Path, 302, start.Cookie);
+        var owner = Cookie(completed, SessionCookies.Owner, 2592000);
+        await Send(Local, Private, cookie: owner);
+
+        var gate = app.Services.GetRequiredService<BackupGate>();
+        var member = Guid.NewGuid();
+        // Another user's restore leaves the owner's request alone.
+        using (await gate.BeginRestore(member, default))
+        {
+            await Send(Local, Private, cookie: owner);
+        }
+        using (await gate.BeginRestore(OwnerUser.OwnerId, default))
+        {
+            using var busy = await Send(Local, Private, 503, owner);
+            Assert.Contains("backup_busy", await busy.Content.ReadAsStringAsync());
+            // No session means no lease, so sign-in and the public shell carry on and an anonymous request is still refused
+            // for its missing session rather than for the restore.
+            await Send(Local, Private, 401);
+            await Send(Local, Session);
+            await Send(Local, "/");
+        }
+        await Send(Local, Private, cookie: owner);
     }
 
     [Theory]

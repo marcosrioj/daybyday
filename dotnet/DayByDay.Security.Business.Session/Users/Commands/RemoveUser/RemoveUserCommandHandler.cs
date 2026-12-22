@@ -13,7 +13,8 @@ internal sealed class RemoveUserCommandHandler(
     IDbContextFactory<SecurityDbContext> factory,
     IEnumerable<IUserDataEraser> erasers,
     IUserSessions sessions,
-    TimeProvider clock
+    TimeProvider clock,
+    IUserWork? work = null
 ) : IRequestHandler<RemoveUserCommand, bool>
 {
     public async Task<bool> Handle(RemoveUserCommand command, CancellationToken ct)
@@ -27,11 +28,16 @@ internal sealed class RemoveUserCommandHandler(
         {
             throw new ApiErrorException("user_missing", 404);
         }
-        // Block access first: sessions and OAuth connections end before any data is deleted.
+        // Block access first: sessions end and the Google grant goes, so the sync worker no longer lists this member
+        // and cannot write planning rows back while the erasers run. A run already in flight is not interrupted.
         await db
             .Users.Where(row => row.Id == command.Id)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.DisabledUtc, clock.GetUtcNow()), ct);
         sessions.RevokeUser(command.Id);
+        await db.GoogleGrants.Where(row => row.UserId == command.Id).ExecuteDeleteAsync(ct);
+        // Stop what that user's work is doing and wait for it, so a sync run in flight cannot write rows after they
+        // are erased. The hold lasts until the user row is gone. Without a gate (a test host) there is nothing to pause.
+        using var paused = work == null ? null : await work.Pause(command.Id, ct);
         foreach (var eraser in erasers)
         {
             await eraser.Erase(command.Id, ct);

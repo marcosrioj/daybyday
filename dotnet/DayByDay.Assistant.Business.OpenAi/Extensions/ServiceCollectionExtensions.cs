@@ -16,11 +16,13 @@ public static class ServiceCollectionExtensions
     {
         var address = Environment.GetEnvironmentVariable("DAY_CHATGPT_CALLBACK_ADDRESS");
         services.TryAddSingleton<ICurrentUser, OwnerUser>();
-        services.AddSingleton(
-            new OpenAiFiles(Environment.GetEnvironmentVariable("DAY_OPENAI_DIR") ?? "/run/openai")
-        );
+        // A member's key lives in the Security vault when the host registers one.
+        services.AddSingleton(provider => new OpenAiFiles(
+            Environment.GetEnvironmentVariable("DAY_OPENAI_DIR") ?? "/run/openai",
+            provider.GetService<IOpenAiKeyVault>()
+        ));
         services.AddSingleton<IUserDataEraser, OpenAiEraser>();
-        // Each request reads and writes the OpenAI files of the user it acts for.
+        // Each request reads and writes the OpenAI documents of the user it acts for.
         services.AddScoped(provider =>
             provider.GetRequiredService<OpenAiFiles>().For(provider.GetRequiredService<ICurrentUser>().UserId)
         );

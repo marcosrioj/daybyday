@@ -1092,6 +1092,57 @@ test("restore explains whether a copy includes settings regardless of its source
   expect(actions).toEqual([]);
 });
 
+test("a member at the backup limit is warned before a restore and told which backup was deleted", async ({
+  page,
+  context,
+}, info) => {
+  await fixtures(context, false);
+  const { backups, actions } = await backupFixture(context, 3, false, { limit: 3 });
+  // The manual copy is the oldest, so it is the one being restored. The next oldest, the upload, is deleted instead.
+  const restoring = backups.find((copy) => copy.source === "manual")!;
+  const oldest = backups.find((copy) => copy.source === "upload")!;
+  await page.goto("/#/settings/backups");
+  const row = page.getByRole("listitem").filter({ hasText: "Manual" }).first();
+  await row.getByRole("button", { name: "Restore" }).click();
+  const dialog = page.getByRole("dialog", { name: "Restore database?" });
+  await expect(dialog).toContainText("You have reached your backup limit");
+  await expect(dialog).toContainText("deletes your oldest other backup");
+  await expect(dialog).toContainText("The backup you are restoring is kept");
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: info.outputPath("restore-limit.png"), animations: "disabled" });
+  await dialog.getByLabel("Type RESTORE to confirm").fill("RESTORE");
+  await dialog.getByRole("button", { name: "Restore database" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText(/Database restored/)).toBeVisible();
+  await expect(
+    page.getByText(/Your oldest backup, from .*, was deleted to make room\./),
+  ).toBeVisible();
+  expect(actions).toEqual(["/api/backups/" + restoring.id + "/restore"]);
+  // The deleted copy is gone from the list and the one that was restored is still there.
+  expect(backups.map((copy) => copy.id)).not.toContain(oldest.id);
+  expect(backups.map((copy) => copy.id)).toContain(restoring.id);
+});
+
+for (const [name, member] of [
+  ["a member below the limit", { limit: 3 }],
+  ["the owner", undefined],
+] as const) {
+  test(`${name} gets no deletion warning before a restore`, async ({ page, context }) => {
+    await fixtures(context, false);
+    await backupFixture(context, 2, false, member);
+    await page.goto("/#/settings/backups");
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: "Manual" })
+      .first()
+      .getByRole("button", { name: "Restore" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Restore database?" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).not.toContainText("backup limit");
+  });
+}
+
 test("Settings rejects invalid backup files and keeps restoration separate on narrow screens", async ({
   page,
   context,

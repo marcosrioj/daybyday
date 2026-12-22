@@ -60,15 +60,23 @@ export function message(error: unknown) {
       case "backup_too_large":
         return "The data exceeds the 32 MiB limit for Settings backups.";
       case "backup_busy":
-        return "The database is busy. Wait a moment and try again.";
+        return "Your account is busy with another request or a restore. Wait a moment and try again.";
+      case "sync_busy":
+        return "A sync is already running. Wait for it to finish, then try again.";
       case "backup_unavailable":
         return "Backup storage is unavailable. Check disk space and access permissions.";
       case "backup_missing":
         return "This backup is no longer available. Refresh the list.";
       case "restore_confirmation":
         return "Type RESTORE to confirm the change.";
+      case "question_limit":
+        return "You have reached your limit of saved questions. Delete some to add more.";
+      case "task_limit":
+        return "You have reached your limit of tasks. Delete some to add more.";
+      case "event_limit":
+        return "You have reached your limit of events. Delete some to add more.";
       case "backup_limit":
-        return "All 100 backup slots are in use. Move older files from the local backup folder to private storage.";
+        return "All your backup slots are in use. Restoring a backup deletes a member's oldest copy to make room. The owner moves older files from the local backup folder to private storage.";
       case "invalid_scopes":
         return "Choose one or more permissions for this key.";
       case "invalid_question":

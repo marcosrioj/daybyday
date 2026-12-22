@@ -16,7 +16,7 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221222749_GoogleGrants";
+    public override string LastMigrationId => "20261221234421_OpenAiKeys";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -446,6 +446,32 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("oauth_tokens_grant");
 
                 b.ToTable("oauth_tokens", "security");
+            });
+
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.OpenAiKeyEntry", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<DateTimeOffset>("CreatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_utc");
+
+                b.Property<byte[]>("Payload")
+                    .IsRequired()
+                    .HasMaxLength(8192)
+                    .HasColumnType("bytea")
+                    .HasColumnName("payload");
+
+                b.Property<DateTimeOffset>("UpdatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_utc");
+
+                b.HasKey("UserId")
+                    .HasName("openai_keys_pkey");
+
+                b.ToTable("openai_keys", "security");
             });
 
         modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.UserEntry", b =>

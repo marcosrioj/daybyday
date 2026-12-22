@@ -6,7 +6,7 @@ using DayByDay.Models.Assistant.Dtos.OpenAi;
 namespace DayByDay.Assistant.Business.OpenAi.Platform;
 
 // An OpenAI Platform API key billed to the owner's API account. Only its last four characters are shown.
-internal sealed partial class PlatformAccount(PrivateFile store)
+internal sealed partial class PlatformAccount(IOpenAiStore store)
 {
     [GeneratedRegex(@"\Ask-[A-Za-z0-9_-]{20,300}\z")]
     private static partial Regex Shape();

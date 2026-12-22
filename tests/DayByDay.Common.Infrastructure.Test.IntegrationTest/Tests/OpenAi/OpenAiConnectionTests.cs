@@ -53,7 +53,7 @@ public sealed class OpenAiConnectionTests : IDisposable
         services = new ServiceCollection()
             .AddOpenAiBusiness()
             .AddSingleton<TimeProvider>(clock)
-            .AddSingleton(store)
+            .AddSingleton<IOpenAiStore>(store)
             .AddSingleton(callback)
             .AddSingleton(_ => new ChatGptAccount(store, clock, new HttpClient(provider, false), callback))
             .AddSingleton(_ => new ChatGptCatalog(new HttpClient(provider, false)))
@@ -222,10 +222,11 @@ public sealed class OpenAiConnectionTests : IDisposable
         await SignIn();
         Assert.True(await service.Configure(new(OpenAiProviders.ChatGpt, "sample-mini", "low"), default));
         var member = Guid.NewGuid();
+        var vault = new MemoryKeyVault();
         using var memberServices = new ServiceCollection()
             .AddOpenAiBusiness()
             .AddSingleton<TimeProvider>(clock)
-            .AddSingleton(new OpenAiFiles(folder))
+            .AddSingleton<IOpenAiKeyVault>(vault)
             .AddSingleton<ICurrentUser>(new TestUser(member))
             .AddSingleton(_ => new PlatformCatalog(new HttpClient(provider, false)))
             .AddSingleton(_ => new OpenAiResponses(new HttpClient(provider, false)))
@@ -252,14 +253,13 @@ public sealed class OpenAiConnectionTests : IDisposable
         }
         Assert.True((await service.Status(default)).ChatGpt.Connected);
 
-        // Their own key and model are kept in a private folder of their own, apart from the owner's files.
+        // Their own key and model are kept in the vault, with no file of their own and none of the owner's.
         Assert.True(await theirs.SavePlatformKey(new(Key), default));
         Assert.True(await theirs.Configure(new(OpenAiProviders.Platform, "gpt-9-sample", "low"), default));
         var mine = await theirs.Status(default);
         Assert.Equal(("platform", true, (string?)null), (mine.Provider, mine.Ready, mine.Problem));
-        var memberFile = Path.Combine(folder, "users", member.ToString("N"), "platform.json");
-        Assert.True(File.Exists(memberFile));
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(memberFile));
+        Assert.True(vault.Has(member));
+        Assert.False(Directory.Exists(Path.Combine(folder, "users")));
         Assert.False(File.Exists(Path.Combine(folder, "platform.json")));
         Assert.False((await service.Status(default)).Platform.Connected);
         Assert.Equal("""{"ok":true}""", await theirs.Respond(Prompt, default));
@@ -281,9 +281,8 @@ public sealed class OpenAiConnectionTests : IDisposable
         Assert.Equal("platform", (await theirs.Status(default)).Provider);
 
         // Removing the member removes their key and choice and nothing of the owner's.
-        await new OpenAiEraser(new OpenAiFiles(folder)).Erase(member, default);
-        Assert.False(File.Exists(memberFile));
-        Assert.False(Directory.Exists(Path.GetDirectoryName(memberFile)));
+        await new OpenAiEraser(new OpenAiFiles(folder, vault)).Erase(member, default);
+        Assert.False(vault.Has(member));
         Assert.True((await service.Status(default)).ChatGpt.Connected);
     }
 

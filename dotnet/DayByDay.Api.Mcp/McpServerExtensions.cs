@@ -69,8 +69,8 @@ public static class McpServerExtensions
         descriptionAppend adds text. Keep a task's steps as checklist items with task_items_list and
         task_items_batch_upsert, which never overwrites an item the owner ticked. Every change to a task or event is
         recorded: use record_history to read it and undo_last to reverse the latest operation, including a batch.
-        Use attachments_list, attachment_add and attachment_get for files, and sync_status to see what is synced. When Google and this app both changed a record, sync_conflicts shows both
-        versions and sync_resolve keeps one of them after the owner has chosen.
+        Use attachments_list, attachment_add and attachment_get for files, and sync_status to see what is synced. When Google and this app both changed a record, or Google refused a new one, or a deleted task list still holds tasks
+        in Google, sync_conflicts shows both versions and sync_resolve keeps one of them after the owner has chosen.
         """;
 
     public static void AddDayByDayMcp(this IServiceCollection services)

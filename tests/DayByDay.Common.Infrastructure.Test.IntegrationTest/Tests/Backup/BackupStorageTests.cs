@@ -1,7 +1,9 @@
+using System.Security.Claims;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Operations.Business.Backup.Archive;
 using DayByDay.Operations.Business.Backup.Persistence;
+using DayByDay.Security.Business.Session.Users;
 using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Http;
 using Xunit;
@@ -184,33 +186,149 @@ public sealed class BackupStorageTests
         Assert.Equal(422, error.Status);
     }
 
+    private static DefaultHttpContext Signed(string path, Guid user)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = path;
+        context.User = new ClaimsPrincipal(
+            new ClaimsIdentity([new Claim(RequestUser.Claim, user.ToString())], "test")
+        );
+        return context;
+    }
+
     [Theory]
     [InlineData("/api/mcp")]
     [InlineData("/api/questions")]
     [InlineData("/api/planning/google-tasks")]
-    public async Task RestoreAndWorkspaceOperationsCannotOverlap(string path)
+    public async Task RestoreAndAUsersOwnRequestsCannotOverlap(string path)
     {
-        var gate = new BackupGate();
-        var context = new DefaultHttpContext();
-        context.Request.Path = path;
+        var user = Guid.NewGuid();
+        var gate = new BackupGate(TimeSpan.FromMilliseconds(200));
+        var context = Signed(path, user);
         var middleware = new DatabaseAccessMiddleware(_ =>
         {
-            var busy = Assert.Throws<ApiErrorException>(() => gate.BeginBackup(restore: true));
+            // A request in flight keeps a restore of its own user out.
+            var busy = Assert.Throws<ApiErrorException>(() =>
+                gate.BeginRestore(user, default).GetAwaiter().GetResult()
+            );
             Assert.Equal(409, busy.Status);
             return Task.CompletedTask;
         });
         await middleware.InvokeAsync(context, gate);
-        using (gate.BeginBackup(restore: true))
+        using (await gate.BeginRestore(user, default))
         {
             var busy = await Assert.ThrowsAsync<ApiErrorException>(() =>
                 middleware.InvokeAsync(context, gate)
             );
             Assert.Equal(503, busy.Status);
-            Assert.Throws<ApiErrorException>(() => gate.BeginBackup());
+            Assert.Equal("backup_busy", busy.Message);
+            Assert.Throws<ApiErrorException>(() => gate.BeginBackup(user));
         }
         await middleware.InvokeAsync(context, gate);
-        using var upload = gate.BeginBackup();
-        Assert.Throws<ApiErrorException>(() => gate.BeginBackup(restore: true));
+        using var upload = gate.BeginBackup(user);
+        await Assert.ThrowsAsync<ApiErrorException>(() => gate.BeginRestore(user, default));
+    }
+
+    [Fact]
+    public async Task ARestoreOfOneUserNeverHoldsBackAnotherUsersRequestsBackupsOrRestore()
+    {
+        var restored = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var gate = new BackupGate(TimeSpan.FromMilliseconds(200));
+        var served = new List<string>();
+        var middleware = new DatabaseAccessMiddleware(context =>
+        {
+            served.Add(context.Request.Path);
+            return Task.CompletedTask;
+        });
+        using (await gate.BeginRestore(restored, default))
+        {
+            await middleware.InvokeAsync(Signed("/api/questions", other), gate);
+            await middleware.InvokeAsync(Signed("/api/mcp", OwnerUser.OwnerId), gate);
+            using (gate.BeginBackup(other))
+            {
+                // The owner is restored on its own while a member is restored, and neither waits for the other.
+                (await gate.BeginRestore(OwnerUser.OwnerId, default)).Dispose();
+            }
+            using var second = await gate.BeginRestore(other, default);
+            var busy = await Assert.ThrowsAsync<ApiErrorException>(() =>
+                middleware.InvokeAsync(Signed("/api/questions", restored), gate)
+            );
+            Assert.Equal(503, busy.Status);
+        }
+        Assert.Equal(["/api/questions", "/api/mcp"], served);
+    }
+
+    [Fact]
+    public async Task ARestoreWaitsForTheRequestsOfItsUserAndThenBlocksNewOnes()
+    {
+        var user = Guid.NewGuid();
+        var gate = new BackupGate(TimeSpan.FromSeconds(10));
+        var request = gate.Enter(user);
+        var restore = gate.BeginRestore(user, default);
+        // The restore has started: the open request is told to stop, the restore waits and a new request is refused.
+        Assert.True(request.Paused.IsCancellationRequested);
+        Assert.False(restore.IsCompleted);
+        var busy = Assert.Throws<ApiErrorException>(() => gate.Enter(user));
+        Assert.Equal(503, busy.Status);
+        // Another user is not held back.
+        gate.Enter(Guid.NewGuid()).Dispose();
+
+        request.Dispose();
+        using var held = await restore.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Throws<ApiErrorException>(() => gate.Enter(user));
+        held.Dispose();
+
+        // After the restore the user works again, with a token that is no longer cancelled.
+        using var again = gate.Enter(user);
+        Assert.False(again.Paused.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task ARestoreThatCannotWaitAnyLongerGivesBackTheUserAndKeepsTheOpenRequest()
+    {
+        var user = Guid.NewGuid();
+        var gate = new BackupGate(TimeSpan.FromMilliseconds(100));
+        using var request = gate.Enter(user);
+        var busy = await Assert.ThrowsAsync<ApiErrorException>(() => gate.BeginRestore(user, default));
+        Assert.Equal(409, busy.Status);
+        Assert.Equal("backup_busy", busy.Message);
+        // The user is not left blocked, and the request that did not end still counts.
+        gate.Enter(user).Dispose();
+        request.Dispose();
+        (await gate.BeginRestore(user, default)).Dispose();
+    }
+
+    [Fact]
+    public async Task ARestoreThatTheCallerCancelsLeavesTheUserWorking()
+    {
+        var user = Guid.NewGuid();
+        var gate = new BackupGate(TimeSpan.FromSeconds(30));
+        using var request = gate.Enter(user);
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => gate.BeginRestore(user, cancel.Token));
+        gate.Enter(user).Dispose();
+    }
+
+    [Fact]
+    public async Task RequestsWithoutASessionAndMailNoticesAreNeverHeldByTheGate()
+    {
+        var gate = new BackupGate(TimeSpan.FromMilliseconds(100));
+        var served = 0;
+        var middleware = new DatabaseAccessMiddleware(_ =>
+        {
+            served++;
+            return Task.CompletedTask;
+        });
+        using (await gate.BeginRestore(OwnerUser.OwnerId, default))
+        {
+            var anonymous = new DefaultHttpContext();
+            anonymous.Request.Path = "/api/session";
+            await middleware.InvokeAsync(anonymous, gate);
+            await middleware.InvokeAsync(Signed("/api/mail/push", OwnerUser.OwnerId), gate);
+            await middleware.InvokeAsync(Signed("/index.html", OwnerUser.OwnerId), gate);
+        }
+        Assert.Equal(3, served);
     }
 
     [Fact]

@@ -8,10 +8,13 @@ import { stillReviewing } from "./settings-route";
 
 export function RestoreBackup({
   backup,
+  replacesOldest,
   close,
   restored,
 }: {
   backup: Backup;
+  // True when the list is at the member's limit, so the safety copy takes the place of the oldest other backup.
+  replacesOldest: boolean;
   close: () => void;
   restored: () => void;
 }) {
@@ -74,6 +77,12 @@ export function RestoreBackup({
             : "Restoring replaces your questions, answers, tags and activity. Your current mail and OpenAI settings stay unchanged."}{" "}
           Google data and credentials stay unchanged.
         </p>
+        {replacesOldest && (
+          <p className="notice" role="note">
+            You have reached your backup limit. To make room for the safety copy, DayByDay deletes
+            your oldest other backup when you restore. The backup you are restoring is kept.
+          </p>
+        )}
         <label>
           Type RESTORE to confirm
           <input

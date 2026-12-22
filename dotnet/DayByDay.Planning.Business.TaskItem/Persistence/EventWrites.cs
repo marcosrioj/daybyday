@@ -94,6 +94,7 @@ internal sealed partial class EventStore
         var rule = GoogleRecurrence.Rule(draft, zone);
         var (mode, reminders) = EventRules.Reminders(draft.ReminderMode, draft.Reminders);
         await using var db = await Open(ct);
+        await using var guard = await PlanningQuota.Begin(db, UserId, limits is { Events: > 0 }, ct);
         var existing = await db
             .Events.AsNoTracking()
             .Where(row => row.Id == id)
@@ -104,7 +105,7 @@ internal sealed partial class EventStore
             // The same ID again is a retry of an earlier create. Another user's ID is never reused.
             return existing[0] == UserId ? id.ToString("N") : throw ApiErrorException.Conflict;
         }
-        // A member keeps a bounded number of events. A retry above never counts.
+        // A member keeps a bounded number of events, counted under the member's quota lock. A retry above never counts.
         if (
             limits is { Events: > 0 }
             && !UserRoles.IsOwner(UserId)
@@ -148,6 +149,10 @@ internal sealed partial class EventStore
         db.Events.Add(row);
         Record(db, row, "create", ops.Next(), null, now);
         await Save(db, ct);
+        if (guard != null)
+        {
+            await guard.CommitAsync(ct);
+        }
         if (log != null)
         {
             await log.Record("event_create", $"primary event={row.Id:N}");

@@ -9,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Security.Business.Session.Users;
 
-// AES-256-GCM, with the user ID as associated data so a payload cannot be moved to another user. The key is a
-// private file next to the other Google files. It is created on first use, never logged and never archived.
+// The member's Google grant, sealed by the shared GrantCipher with the user ID as associated data, so a payload
+// cannot be moved to another user. The key is a private file next to the other Google files.
 public sealed class GoogleGrantVault(
     Lazy<IDbContextFactory<SecurityDbContext>> database,
     TimeProvider clock,
@@ -20,12 +20,9 @@ public sealed class GoogleGrantVault(
     // The database is resolved on first use, so a host without one still serves the owner.
     private IDbContextFactory<SecurityDbContext> factory => database.Value;
 
-    private const string KeyFile = "user-grants.key";
-    private const int Nonce = 12;
-    private const int Tag = 16;
-    private readonly string? folder = directory ?? Environment.GetEnvironmentVariable("DAY_GOOGLE_DIR");
-    private readonly object gate = new();
-    private byte[]? key;
+    private readonly GrantCipher cipher = GrantCipher.For(
+        directory ?? Environment.GetEnvironmentVariable("DAY_GOOGLE_DIR")
+    );
 
     public async Task<GoogleCalendarGrant?> Get(Guid userId, CancellationToken ct)
     {
@@ -60,43 +57,31 @@ public sealed class GoogleGrantVault(
         }
         try
         {
-            var span = payload.AsSpan();
-            if (span.Length <= Nonce + Tag)
-            {
-                throw new CryptographicException();
-            }
-            var plain = new byte[span.Length - Nonce - Tag];
-            using var aes = new AesGcm(Key(), Tag);
-            aes.Decrypt(
-                span[..Nonce],
-                span[(Nonce + Tag)..],
-                span.Slice(Nonce, Tag),
-                plain,
-                userId.ToByteArray()
+            return JsonSerializer.Deserialize<GoogleCalendarGrant>(
+                cipher.Open(payload, userId.ToByteArray())
             );
-            return JsonSerializer.Deserialize<GoogleCalendarGrant>(plain);
         }
         catch (Exception error) when (error is CryptographicException or JsonException)
         {
             // A lost or changed key makes every stored grant unreadable. The member connects Google again.
             throw new ApiErrorException("google_reconnect", 503);
         }
+        catch (GrantKeyException error)
+        {
+            throw Unusable(error);
+        }
     }
 
     public async Task Save(Guid userId, GoogleCalendarGrant grant, CancellationToken ct)
     {
-        var plain = JsonSerializer.SerializeToUtf8Bytes(grant);
-        var payload = new byte[Nonce + Tag + plain.Length];
-        RandomNumberGenerator.Fill(payload.AsSpan(0, Nonce));
-        using (var aes = new AesGcm(Key(), Tag))
+        byte[] payload;
+        try
         {
-            aes.Encrypt(
-                payload.AsSpan(0, Nonce),
-                plain,
-                payload.AsSpan(Nonce + Tag),
-                payload.AsSpan(Nonce, Tag),
-                userId.ToByteArray()
-            );
+            payload = cipher.Seal(JsonSerializer.SerializeToUtf8Bytes(grant), userId.ToByteArray());
+        }
+        catch (GrantKeyException error)
+        {
+            throw Unusable(error);
         }
         await using var db = await factory.CreateDbContextAsync(ct);
         var now = clock.GetUtcNow();
@@ -138,50 +123,6 @@ public sealed class GoogleGrantVault(
             .ToArrayAsync(ct);
     }
 
-    private byte[] Key()
-    {
-        lock (gate)
-        {
-            if (key != null)
-            {
-                return key;
-            }
-            if (OperatingSystem.IsWindows() || string.IsNullOrEmpty(folder))
-            {
-                throw new ApiErrorException("google_unavailable", 503);
-            }
-            var path = Path.Combine(folder, KeyFile);
-            try
-            {
-                Directory.CreateDirectory(folder);
-                if (!File.Exists(path))
-                {
-                    var created = RandomNumberGenerator.GetBytes(32);
-                    using var stream = new FileStream(
-                        path,
-                        new FileStreamOptions
-                        {
-                            Mode = FileMode.CreateNew,
-                            Access = FileAccess.Write,
-                            UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
-                        }
-                    );
-                    stream.Write(created);
-                }
-                var bytes = File.ReadAllBytes(path);
-                if (
-                    bytes.Length != 32
-                    || File.GetUnixFileMode(path) != (UnixFileMode.UserRead | UnixFileMode.UserWrite)
-                )
-                {
-                    throw new ApiErrorException("google_reconnect", 503);
-                }
-                return key = bytes;
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                throw new ApiErrorException("google_unavailable", 503);
-            }
-        }
-    }
+    private static ApiErrorException Unusable(GrantKeyException error) =>
+        new(error.Unreadable ? "google_reconnect" : "google_unavailable", 503);
 }

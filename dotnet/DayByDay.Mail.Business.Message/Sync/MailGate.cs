@@ -1,9 +1,20 @@
+using System.Collections.Concurrent;
+
 namespace DayByDay.Mail.Business.Message.Sync;
 
-// The single host process synchronizes one Gmail history window at a time.
+// One Gmail history window of one mailbox at a time. Two users' windows run side by side, so a member's notification
+// never holds back the owner's, and the same mailbox never overlaps itself.
 internal sealed class MailGate : IDisposable
 {
-    public SemaphoreSlim Sync { get; } = new(1, 1);
+    private readonly ConcurrentDictionary<Guid, SemaphoreSlim> gates = new();
 
-    public void Dispose() => Sync.Dispose();
+    public SemaphoreSlim For(Guid user) => gates.GetOrAdd(user, _ => new SemaphoreSlim(1, 1));
+
+    public void Dispose()
+    {
+        foreach (var gate in gates.Values)
+        {
+            gate.Dispose();
+        }
+    }
 }

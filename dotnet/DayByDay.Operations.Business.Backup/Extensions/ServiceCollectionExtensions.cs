@@ -13,6 +13,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddBackupBusiness(this IServiceCollection services)
     {
         services.AddSingleton<BackupGate>();
+        services.AddSingleton<IUserWork>(provider => provider.GetRequiredService<BackupGate>());
         var root = Environment.GetEnvironmentVariable("DAY_BACKUP_DIR") ?? "/run/backups";
         services.TryAddSingleton<ICurrentUser, OwnerUser>();
         // Each request lists, saves and restores the archives of the user it acts for.
@@ -26,7 +27,9 @@ public static class ServiceCollectionExtensions
                 provider.GetRequiredService<TimeProvider>(),
                 UserRoles.IsOwner(user) || limit is 0 or > BackupFiles.MaxStored
                     ? BackupFiles.MaxStored
-                    : limit
+                    : limit,
+                // Only a member who is held to a lower limit gives up their oldest archive to a restore.
+                !UserRoles.IsOwner(user) && limit is > 0 and <= BackupFiles.MaxStored
             );
         });
         services.AddSingleton<IUserDataEraser>(new BackupEraser(root));

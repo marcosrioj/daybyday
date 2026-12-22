@@ -4,6 +4,7 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message.Google;
 using DayByDay.Mail.Business.Message.Sync;
 using DayByDay.Security.Business.Session.Users;
+using DayByDay.Security.Common.Domain;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
@@ -20,7 +21,8 @@ internal sealed class ReceiveMailCommandHandler(
     MailGate gate,
     MailPushSync owner,
     MailMailboxes mailboxes,
-    IServiceScopeFactory scopes
+    IServiceScopeFactory scopes,
+    IUserWork? work = null
 ) : IRequestHandler<ReceiveMailCommand, bool>
 {
     internal static readonly TimeSpan Budget = MailPushSync.Budget;
@@ -46,33 +48,40 @@ internal sealed class ReceiveMailCommandHandler(
         {
             return true;
         }
-        if (!await gate.Sync.WaitAsync(TimeSpan.FromSeconds(2), ct))
+        // The mailbox decides whose window this is. A notice for an address nobody watches is acknowledged without work.
+        var isOwner =
+            owner.Current() is { WatchEmail: { } watched }
+            && watched.Equals(notice.EmailAddress, StringComparison.OrdinalIgnoreCase);
+        var user = isOwner ? OwnerUser.OwnerId : mailboxes.Find(notice.EmailAddress);
+        if (user is not { } who)
+        {
+            return true;
+        }
+        // The window holds a lease for its user, so a restore of that user waits for it and stops it, and a notice that
+        // arrives during the restore is refused and delivered again.
+        using var lease = work?.Enter(who);
+        var window = gate.For(who);
+        if (!await window.WaitAsync(TimeSpan.FromSeconds(2), ct))
         {
             throw new ApiErrorException("mail_sync_busy", 503);
         }
         try
         {
-            if (
-                owner.Current() is { WatchEmail: { } watched }
-                && watched.Equals(notice.EmailAddress, StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                return await owner.Run(notice, ct);
-            }
-            return await Member(notice, ct);
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct, lease?.Paused ?? default);
+            return isOwner ? await owner.Run(notice, stop.Token) : await Member(notice, who, stop.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new ApiErrorException("backup_busy", 503);
         }
         finally
         {
-            gate.Sync.Release();
+            window.Release();
         }
     }
 
-    private async Task<bool> Member(MailNotice notice, CancellationToken ct)
+    private async Task<bool> Member(MailNotice notice, Guid user, CancellationToken ct)
     {
-        if (mailboxes.Find(notice.EmailAddress) is not { } user)
-        {
-            return true;
-        }
         using var scope = scopes.CreateScope();
         if (scope.ServiceProvider.GetService<ActingUser>() is not { } acting)
         {

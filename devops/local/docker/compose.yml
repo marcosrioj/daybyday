@@ -102,6 +102,7 @@ services:
       DAY_SYNC: "${DAY_SYNC:-}"
       DAY_SYNC_WEBHOOK: "${DAY_SYNC_WEBHOOK:-}"
       DAY_SYNC_POLL_MINUTES: "${DAY_SYNC_POLL_MINUTES:-}"
+      DAY_SYNC_PARALLEL: "${DAY_SYNC_PARALLEL:-}"
       DAY_CONFIG: /run/day
       DAY_BACKUP_DIR: /run/backups
       DAY_GOOGLE_DIR: /run/google

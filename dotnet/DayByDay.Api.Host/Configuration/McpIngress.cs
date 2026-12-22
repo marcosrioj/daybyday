@@ -183,6 +183,41 @@ public sealed class McpIngress(
         return IngressRoute.Browser;
     }
 
+    // The address a public OAuth request counts against. Behind the tunnel it is the one the connector reports in
+    // CF-Connecting-IP, and only when the peer is the trusted connector: Cloudflare sets that header at its edge and
+    // the connector's private listener is the only way to reach it. In every other case, including a header from a
+    // peer that is not the connector, the address of the connection is used and the header is ignored, so a caller
+    // can never choose the address it is counted under. An IPv6 address counts as its /64, because one subscriber
+    // holds a whole /64 and could otherwise rotate through addresses.
+    internal async ValueTask<string> ClientAddress(HttpContext context)
+    {
+        if (
+            IsConnector(context)
+            && await TrustedConnector(context)
+            && IPAddress.TryParse(context.Request.Headers["CF-Connecting-IP"].ToString(), out var reported)
+        )
+        {
+            return Normalize(reported);
+        }
+        return context.Connection.RemoteIpAddress is { } peer ? Normalize(peer) : "unknown";
+    }
+
+    private static string Normalize(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+        if (address.AddressFamily != AddressFamily.InterNetworkV6)
+        {
+            return address.ToString();
+        }
+        Span<byte> bytes = stackalloc byte[16];
+        address.TryWriteBytes(bytes, out _);
+        bytes[8..].Clear();
+        return new IPAddress(bytes).ToString() + "/64";
+    }
+
     private async ValueTask<bool> TrustedConnector(HttpContext context)
     {
         if (context.Connection.RemoteIpAddress is not { } peer)

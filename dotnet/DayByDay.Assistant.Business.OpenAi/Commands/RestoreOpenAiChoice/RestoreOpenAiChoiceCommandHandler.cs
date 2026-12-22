@@ -12,7 +12,7 @@ namespace DayByDay.Assistant.Business.OpenAi.Commands.RestoreOpenAiChoice;
 // restored model applies once its connection works. Settings → OpenAI shows a model OpenAI no longer offers.
 internal sealed class RestoreOpenAiChoiceCommandHandler(
     OpenAiConnections connections,
-    PrivateFile store,
+    IOpenAiStore store,
     ChatGptAccount chatgpt,
     PlatformAccount platform
 ) : IRequestHandler<RestoreOpenAiChoiceCommand, bool>

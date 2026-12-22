@@ -291,10 +291,15 @@ public sealed class SyncEngineTests(PlanningDatabase database)
         await Engine(h).Resolve("task", mine, "mine", default);
         await Engine(h).Resolve("task", theirs, "google", default);
 
-        // Mine keeps the record as a local one with no Google link. Google's removes it here.
+        // Mine keeps the record with no Google link, which a run creates again. Google's removes it here.
         var kept = await Task(h, "Gone, edited");
         Assert.Equal((SyncStates.LocalOnly, null), (kept.SyncState, kept.GoogleId));
         Assert.NotNull((await Task(h, "Also gone, edited")).DeletedUtc);
+        Assert.Equal(1, (await Engine(h).Run(default)).Pushed);
+        var again = await Task(h, "Gone, edited");
+        Assert.Equal(SyncStates.Synced, again.SyncState);
+        Assert.Equal("Gone, edited", google.Tasks[again.GoogleId!].Title);
+        Assert.Single(google.Tasks);
     }
 
     [PlanningFact]
@@ -413,7 +418,7 @@ public sealed class SyncEngineTests(PlanningDatabase database)
     }
 
     [PlanningFact]
-    public async Task AListRenameIsPushedAndADeletedListStaysInGoogle()
+    public async Task AListRenameAndANewListArePushed()
     {
         var google = new FakeGoogle();
         google.AddTask("t1", "In a list", "list-b");
@@ -429,13 +434,10 @@ public sealed class SyncEngineTests(PlanningDatabase database)
         await lists.Create("Local only", default);
 
         var run = await Engine(h).Run(default);
-        Assert.Equal(1, run.Pushed);
+        Assert.Equal(2, run.Pushed);
         Assert.Equal("Office", google.Lists["list-b"]);
-
-        var personal = Id("Personal");
-        await lists.Delete(personal.ToString("D"), null, false, default);
-        await Engine(h).Run(default);
-        Assert.Contains("list-a", google.Lists.Keys);
+        Assert.Contains("Local only", google.Lists.Values);
+        Assert.Equal(["list:Local only"], google.Created);
     }
 
     [PlanningFact]

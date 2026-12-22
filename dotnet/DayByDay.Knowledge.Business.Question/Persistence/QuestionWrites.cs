@@ -14,8 +14,9 @@ internal static class QuestionWrites
         var transaction = await db.Database.BeginTransactionAsync(ct);
         try
         {
-            // Coordinate concurrent first use and last removal of shared names across clients.
-            await db.AcquireLock(7443003, ct);
+            // Coordinate concurrent first use and last removal of shared names across clients. Tag names belong to one
+            // user, so the lock is that user's, and a restore of another user never holds this one back.
+            await db.AcquireLock(7443003, db.UserScope, ct);
             return transaction;
         }
         catch

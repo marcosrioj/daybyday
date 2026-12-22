@@ -38,6 +38,12 @@ public static class ServiceCollectionExtensions
             ),
             provider.GetRequiredService<TimeProvider>()
         ));
+        services.AddSingleton<IOpenAiKeyVault>(provider => new OpenAiKeyVault(
+            new Lazy<IDbContextFactory<SecurityDbContext>>(
+                provider.GetRequiredService<IDbContextFactory<SecurityDbContext>>
+            ),
+            provider.GetRequiredService<TimeProvider>()
+        ));
         services.AddScoped<IUserService, UserService>();
         // A request acts for the signed-in user. This replaces the owner-only default of the planning feature.
         services.AddScoped<ActingUser>();

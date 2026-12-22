@@ -59,9 +59,38 @@ internal sealed class GoogleSyncGateway(
 
     public async Task<string> PushEvent(EventPush push, CancellationToken ct)
     {
-        await calendar.Update(push.GoogleId, push.Update, ct);
+        await calendar.Update(push.GoogleId, push.Update, ct, push.Repeat);
         return (await calendar.Get(push.GoogleId, ct)).Etag;
     }
+
+    public async Task<string> CreateEvent(EventCreate create, CancellationToken ct)
+    {
+        var id = await calendar.Create(create.Draft, ct, create.Rule);
+        return (await calendar.Get(id, ct)).Etag;
+    }
+
+    public async Task<Created> CreateTask(TaskCreate create, CancellationToken ct)
+    {
+        var id = await tasks.Create(
+            new GoogleTaskCreateRequestDto(
+                create.GoogleListId,
+                create.Title,
+                create.Description,
+                create.DueDate,
+                create.Completed,
+                create.GoogleParentId,
+                create.Deadline
+            ),
+            ct
+        );
+        return new(id, (await tasks.Get(id, create.GoogleListId, ct)).Etag);
+    }
+
+    public Task<string> CreateList(string title, CancellationToken ct) => tasks.CreateList(title, ct);
+
+    public Task DeleteList(string googleId, CancellationToken ct) => tasks.DeleteList(googleId, ct);
+
+    public Task<int> CountListTasks(string googleId, CancellationToken ct) => tasks.CountTasks(googleId, ct);
 
     public async Task DeleteEvent(string googleId, string etag, CancellationToken ct) =>
         await calendar.Delete(googleId, etag, ct);

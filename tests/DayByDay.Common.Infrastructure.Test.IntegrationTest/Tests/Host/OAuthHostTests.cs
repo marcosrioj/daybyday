@@ -105,7 +105,8 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
         HttpContent? content = null,
         string? bearer = null,
         bool connector = true,
-        string? cookie = null
+        string? cookie = null,
+        string address = "192.0.2.1"
     )
     {
         using var request = new HttpRequestMessage(method ?? HttpMethod.Get, path) { Content = content };
@@ -113,7 +114,7 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
         if (host != Local)
         {
             request.Headers.Add("X-Forwarded-Proto", "https");
-            request.Headers.Add("CF-Connecting-IP", "192.0.2.1");
+            request.Headers.Add("CF-Connecting-IP", address);
         }
         if (bearer != null)
         {
@@ -236,6 +237,101 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
             Form(("token", "unknown"))
         );
         Assert.Equal(HttpStatusCode.OK, revoke.StatusCode);
+    }
+
+    // A token request that fails for any reason except the rate limit: the client is unknown.
+    private async Task<HttpResponseMessage> Token(string clientId, string address) =>
+        await Send(
+            MachineHost,
+            "/api/oauth/token",
+            HttpMethod.Post,
+            Form(("grant_type", "authorization_code"), ("client_id", clientId)),
+            address: address
+        );
+
+    [PlanningFact]
+    public async Task ANoisyClientIsLimitedAndDoesNotBlockAnotherClientOrAddress()
+    {
+        for (var call = 0; call < OAuthRateLimits.PerClient; call++)
+        {
+            using var response = await Token("noisy-client", "198.51.100.10");
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+        using var refused = await Token("noisy-client", "198.51.100.10");
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.NotNull(refused.Headers.RetryAfter);
+        var body = await refused.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(OAuthRateLimits.PerClient, body.GetProperty("limit").GetInt32());
+
+        // Another client from another address is untouched, and so is another client on the noisy address.
+        using var elsewhere = await Token("quiet-client", "198.51.100.11");
+        Assert.Equal(HttpStatusCode.Unauthorized, elsewhere.StatusCode);
+        using var sameAddress = await Token("quiet-client", "198.51.100.10");
+        Assert.Equal(HttpStatusCode.Unauthorized, sameAddress.StatusCode);
+        // The noisy client stays refused, wherever it calls from.
+        using var moved = await Token("noisy-client", "198.51.100.12");
+        Assert.Equal(HttpStatusCode.TooManyRequests, moved.StatusCode);
+    }
+
+    [PlanningFact]
+    public async Task OneAddressIsLimitedWhicheverClientsItUses()
+    {
+        for (var call = 0; call < OAuthRateLimits.PerAddress; call++)
+        {
+            using var response = await Token($"client-{call}", "198.51.100.20");
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+        using var refused = await Token("client-fresh", "198.51.100.20");
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.Equal(
+            OAuthRateLimits.PerAddress,
+            (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("limit").GetInt32()
+        );
+        // The metadata documents count against the address too, and another address is free.
+        using var metadata = await Send(
+            MachineHost,
+            "/.well-known/oauth-authorization-server",
+            address: "198.51.100.20"
+        );
+        Assert.Equal(HttpStatusCode.TooManyRequests, metadata.StatusCode);
+        using var other = await Token("client-fresh", "198.51.100.21");
+        Assert.Equal(HttpStatusCode.Unauthorized, other.StatusCode);
+    }
+
+    [PlanningFact]
+    public async Task TheGeneralCeilingStillHoldsForEveryCallerTogether()
+    {
+        for (var call = 0; call < OAuthRateLimits.Ceiling; call++)
+        {
+            using var response = await Send(
+                MachineHost,
+                "/.well-known/oauth-authorization-server",
+                address: $"203.0.113.{call % 250 + 1}"
+            );
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+        using var refused = await Send(
+            MachineHost,
+            "/.well-known/oauth-authorization-server",
+            address: "198.51.100.30"
+        );
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.Equal(
+            OAuthRateLimits.Ceiling,
+            (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("limit").GetInt32()
+        );
+    }
+
+    [PlanningFact]
+    public async Task RoutesThatAreNotPublicOAuthKeepTheirOwnQuotaAndSpendNothingOfTheOAuthLimits()
+    {
+        for (var call = 0; call < OAuthRateLimits.PerAddress + 5; call++)
+        {
+            using var response = await Send(Local, "/api/session");
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, response.StatusCode);
+        }
+        using var oauth = await Token("quiet-client", "198.51.100.40");
+        Assert.Equal(HttpStatusCode.Unauthorized, oauth.StatusCode);
     }
 
     [PlanningFact]

@@ -32,7 +32,7 @@ Settings shows only the last four characters of the key and the date it was save
 
 ## Members
 
-A [member](../security/multi-user.md) uses the OpenAI Platform with their own API key. Their key and model choice are private to them and billed to their OpenAI account. Signing in with the ChatGPT plan stays the owner's, because it uses the owner's plan through a loopback callback on this computer: a member's attempt to connect, disconnect or pick it answers `owner_only` (403), and their status never shows the owner's sign-in. With no key a member gets `openai_key_required`. Removing a member deletes their saved key and model, and does not revoke the key at OpenAI.
+A [member](../security/multi-user.md) uses the OpenAI Platform with their own API key. Their key and model choice are private to them, billed to their OpenAI account and kept encrypted in the database (see [Storage and access](#storage-and-access)). Signing in with the ChatGPT plan stays the owner's, because it uses the owner's plan through a loopback callback on this computer: a member's attempt to connect, disconnect or pick it answers `owner_only` (403), and their status never shows the owner's sign-in. With no key a member gets `openai_key_required`. Removing a member deletes their saved key and model, and does not revoke the key at OpenAI. A PostgreSQL dump restored on a computer without the vault key (`user-grants.key`) cannot open the row: the member's status shows no key, requests answer `openai_key_required` and they enter the key and choose the model again.
 
 ## Requests and failures
 
@@ -60,7 +60,7 @@ Mail failures saved before this setting keep their `chatgpt_` codes, such as `ch
 
 ## Storage and access
 
-The installation's `openai` folder uses mode `0700` and holds three files with mode `0600`, each replaced atomically:
+The owner's files live in the installation's `openai` folder, which uses mode `0700` and holds three files with mode `0600`, each replaced atomically:
 
 | File            | Contents                                                                               |
 | --------------- | -------------------------------------------------------------------------------------- |
@@ -68,10 +68,14 @@ The installation's `openai` folder uses mode `0700` and holds three files with m
 | `platform.json` | The Platform API key in plaintext, the date it was saved and the Platform's model.     |
 | `openai.json`   | The connection in use. Without it, DayByDay uses the ChatGPT plan.                     |
 
+A member has no file there. Their Platform key, its model and the connection in use are one document sealed with AES-256-GCM in `security.openai_keys`, one row for each user, with the user ID and the purpose `openai-key` as associated data. The key is `user-grants.key`, the file that also protects members' Google grants. It is not in the database, so a dump alone does not reveal a key. The administrator of the computer holds both, so this protects a copied database and not the owner (see the [privacy statement](../security/privacy.md#what-the-owner-can-and-cannot-see)). The browser still receives only the last four characters. A backup carries a member's model choice and never the key.
+
+A member who used the earlier private folder `openai/users/<id>` moves over without losing anything: their first read copies the two files into the vault, reads the row back and compares it, and only then deletes the files. If the vault cannot take the copy, the files stay and the request is answered from them as before. Nothing new is written to a plaintext file in that state: a save answers `openai_storage_unavailable` (503) until the vault works, and the next read then completes the move.
+
 The installer moves the `chatgpt` folder of an earlier installation to `openai` on the next start. The host reads the folder from `DAY_OPENAI_DIR`, which Compose sets to `/run/openai`.
 
 All [OpenAI routes](../backend/README.md#response-contracts), including model lists and status, require an owner session. Writes also require the exact origin, anti-forgery cookie and matching `X-CSRF` header. A machine key grants no access. Complete [ChatGPT sign-in](chatgpt.md#connect-chatgpt-to-the-app) on the installed computer.
 
 ## Tests
 
-The [OpenAI tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/OpenAi) use synthetic keys, tokens and models against a fake provider. They cover the plan sign-in, both model lists, the save check, the connection switch, key privacy, failure codes and removal. The [settings browser test](../../apps/web/tests/mail-settings.spec.ts) covers both panels. No request was made to OpenAI with a real Platform key. See the [verification record](../verification.md).
+The [OpenAI tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/OpenAi) use synthetic keys, tokens and models against a fake provider. They cover the plan sign-in, both model lists, the save check, the connection switch, key privacy, failure codes and removal. [MemberOpenAiKeyTests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/OpenAi/MemberOpenAiKeyTests.cs) runs a member's key against a disposable PostgreSQL: the row holds no plaintext, a copied payload does not open, the earlier folder moves and is deleted, a failing vault keeps the files, removal deletes the row and a dump without the vault key asks for a new key. The [settings browser test](../../apps/web/tests/mail-settings.spec.ts) covers both panels. No request was made to OpenAI with a real Platform key. See the [verification record](../verification.md).

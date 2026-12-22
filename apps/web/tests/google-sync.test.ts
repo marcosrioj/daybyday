@@ -37,4 +37,15 @@ describe("describeVersion", () => {
     expect(describeVersion("text")).toEqual([]);
     expect(describeVersion({ title: "", description: "" })).toEqual([]);
   });
+
+  it("shows what a task list conflict holds on each side", () => {
+    expect(describeVersion({ title: "Errands", deleted: true })).toEqual([
+      ["Title", "Errands"],
+      ["Deleted here", "Yes"],
+    ]);
+    expect(describeVersion({ title: "Errands", tasks: 2 })).toEqual([
+      ["Title", "Errands"],
+      ["Tasks in Google", "2"],
+    ]);
+  });
 });

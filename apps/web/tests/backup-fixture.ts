@@ -4,7 +4,13 @@ import type { Backup } from "../src/shared/types/contracts";
 export const sampleArchive = Buffer.from(JSON.stringify({ format: "daybyday", fixture: true }));
 export const sampleFileName = "daybyday-20261217-230000-12345678.daybyday.json";
 
-export async function backupFixture(context: BrowserContext, count = 0, rejectUpload = false) {
+// A member is held to a limit. When the list is full, restoring deletes the oldest other backup, as the host does.
+export async function backupFixture(
+  context: BrowserContext,
+  count = 0,
+  rejectUpload = false,
+  member?: { limit: number },
+) {
   const backups: Backup[] = [];
   const actions: string[] = [];
   const add = (source: string, createdUtc: string, savedUtc = createdUtc) => {
@@ -38,6 +44,8 @@ export async function backupFixture(context: BrowserContext, count = 0, rejectUp
           items: backups.slice(offset, end),
           hasMore: end < backups.length,
           total: backups.length,
+          limit: member?.limit ?? 100,
+          replacesOldest: !!member,
         },
       });
     }
@@ -70,8 +78,15 @@ export async function backupFixture(context: BrowserContext, count = 0, rejectUp
         json: add("upload", "2026-12-12T18:30:00Z", "2026-12-18T00:00:00Z"),
       });
     }
-    expect(pathname).toBe("/api/backups/" + backups[0].id + "/restore");
+    expect(pathname).toMatch(/^\/api\/backups\/[0-9a-f-]{36}\/restore$/);
     expect(request.postDataJSON()).toEqual({ confirmation: "RESTORE" });
+    const restoring = pathname.split("/")[3];
+    // The server answers with the safety copy's ID alone. A member at the limit loses the oldest other backup, which
+    // the page finds out by reading the list again.
+    if (member && backups.length >= member.limit) {
+      const oldest = backups.findLast((copy) => copy.id !== restoring)!;
+      backups.splice(backups.indexOf(oldest), 1);
+    }
     return route.fulfill({ json: add("safety", "2026-12-18T02:30:00Z") });
   });
   return { actions, backups };

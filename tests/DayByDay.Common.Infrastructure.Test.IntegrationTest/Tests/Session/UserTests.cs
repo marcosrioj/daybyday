@@ -71,7 +71,7 @@ public sealed class UserTests(PlanningDatabase database)
                 .AddSingleton<IUserDataEraser, UserEraser>()
                 .AddSingleton<IUserDataEraser, KnowledgeEraser>()
                 .AddSecurityPersistence()
-                .AddKnowledgePersistence()
+                .AddKnowledgePersistence(OwnerUser.OwnerId)
                 .AddMediatR(config => config.RegisterServicesFromAssemblyContaining<UserService>())
                 .AddSingleton<IUserDirectory, UserDirectory>()
                 .AddScoped<IUserService, UserService>()
@@ -137,9 +137,10 @@ public sealed class UserTests(PlanningDatabase database)
     [PlanningFact]
     public async Task SignupStopsAtTheMemberCapAndRemovingAMemberFreesAPlace()
     {
-        await using var db = PlanningDatabase.SecurityContext(database.Source!);
-        var members = await db.Users.CountAsync(user => user.Role == UserRoles.Member);
-        using var server = new Server(database.Source!, signup: true, maxMembers: members + 1);
+        // A database of its own, so the cap counts only the people this test makes.
+        await using var own = await database.Isolated();
+        await using var db = PlanningDatabase.SecurityContext(own.Source);
+        using var server = new Server(own.Source, signup: true, maxMembers: 1);
         var subject = Subject();
         var email = Email();
         var first = await server.Directory.SignIn(subject, email, owner: false, default);
@@ -148,7 +149,7 @@ public sealed class UserTests(PlanningDatabase database)
         );
         Assert.Equal(("signup_full", 403), (full.Message, full.Status));
         // Nothing was recorded for the refused person, and the member who is already in is not affected.
-        Assert.Equal(members + 1, await db.Users.CountAsync(user => user.Role == UserRoles.Member));
+        Assert.Equal(1, await db.Users.CountAsync(user => user.Role == UserRoles.Member));
         Assert.Equal(first, await server.Directory.SignIn(subject, email, owner: false, default));
 
         Assert.True(await server.Users.Remove(first, default));
@@ -158,13 +159,9 @@ public sealed class UserTests(PlanningDatabase database)
     [PlanningFact]
     public async Task SignupsInOneHourAreLimitedAndTheWindowSlidesOn()
     {
-        await using var db = PlanningDatabase.SecurityContext(database.Source!);
-        using var server = new Server(database.Source!, signup: true);
-        var since = server.Clock.GetUtcNow().AddHours(-1);
-        var recent = await db.Users.CountAsync(user =>
-            user.Role == UserRoles.Member && user.CreatedUtc > since
-        );
-        using var limited = new Server(database.Source!, signup: true, perHour: recent + 1);
+        // A database of its own, so the hour holds only the people this test makes.
+        await using var own = await database.Isolated();
+        using var limited = new Server(own.Source, signup: true, perHour: 1);
         await limited.Directory.SignIn(Subject(), Email(), owner: false, default);
         var busy = await Assert.ThrowsAsync<ApiErrorException>(() =>
             limited.Directory.SignIn(Subject(), Email(), owner: false, default)

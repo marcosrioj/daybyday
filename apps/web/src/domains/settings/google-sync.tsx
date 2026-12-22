@@ -35,6 +35,8 @@ export function describeVersion(value: unknown): [string, string][] {
       ),
     ],
     ["Done", typeof record.completed === "boolean" ? (record.completed ? "Yes" : "No") : ""],
+    ["Deleted here", record.deleted === true ? "Yes" : ""],
+    ["Tasks in Google", typeof record.tasks === "number" ? String(record.tasks) : ""],
   ];
   return rows.filter(([, text]) => text !== "");
 }
@@ -77,7 +79,19 @@ const reasons: Record<string, string> = {
   google_tasks_denied: "Google refused the edit",
   invalid_google_task: "Google rejected the edit",
   invalid_calendar_event: "Google rejected the edit",
+  google_list_not_empty: "Google still holds tasks in this list",
 };
+
+const kinds: Record<string, string> = { event: "Event", task_list: "Task list", task: "Task" };
+
+// A record that Google does not hold is sent again when kept, or deleted here. A deleted list that Google still
+// holds tasks in is deleted there too when kept, or brought back here.
+function choices(conflict: Conflict, gone: boolean): [string, string] {
+  if (conflict.kind === "task_list") return ["Delete it in Google too", "Bring the list back here"];
+  return gone
+    ? ["Keep it and send it to Google again", "Delete it here too"]
+    : ["Keep mine", "Keep Google's"];
+}
 
 function ConflictCard({
   conflict,
@@ -89,12 +103,12 @@ function ConflictCard({
   choose: (keep: "mine" | "google") => void;
 }) {
   const gone = conflict.google == null;
+  const [mine, google] = choices(conflict, gone);
   return (
     <article className="panel stack" aria-label={`Conflict: ${conflict.title}`}>
       <h3>{conflict.title}</h3>
       <p>
-        {conflict.kind === "event" ? "Event" : "Task"} ·{" "}
-        {reasons[conflict.reason] ?? conflict.reason}
+        {kinds[conflict.kind] ?? "Task"} · {reasons[conflict.reason] ?? conflict.reason}
       </p>
       <div className="grid">
         <VersionCard heading="Here" value={conflict.local as Version} empty="Not available." />
@@ -106,10 +120,10 @@ function ConflictCard({
       </div>
       <div className="actions">
         <button disabled={busy} onClick={() => choose("mine")}>
-          {gone ? "Keep it here only" : "Keep mine"}
+          {mine}
         </button>
         <button disabled={busy} onClick={() => choose("google")}>
-          {gone ? "Delete it here too" : "Keep Google's"}
+          {google}
         </button>
       </div>
     </article>
@@ -179,6 +193,20 @@ export function GoogleSync() {
             </div>
           )}
         </dl>
+      )}
+      {(Number(counts?.overLimitTasks) > 0 || Number(counts?.overLimitEvents) > 0) && (
+        <p role="status" className="notice">
+          Not copied from Google because you reached your limit:{" "}
+          {[
+            Number(counts?.overLimitTasks) > 0 &&
+              `${counts?.overLimitTasks} ${Number(counts?.overLimitTasks) === 1 ? "task" : "tasks"}`,
+            Number(counts?.overLimitEvents) > 0 &&
+              `${counts?.overLimitEvents} ${Number(counts?.overLimitEvents) === 1 ? "event" : "events"}`,
+          ]
+            .filter(Boolean)
+            .join(" and ")}
+          . Delete some here to make room. The next sync copies them.
+        </p>
       )}
       {Number(counts?.truncated) > 0 && (
         <p>

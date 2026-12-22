@@ -17,6 +17,7 @@ Triage of this document:
 - **Built and verified locally, 21 December 2026 (Stage 3, multi-user phase 1).** Users, per-request user, Knowledge and activity isolation, owner-only gate, People settings. Sign-up is open by default (`DAY_SIGNUP=0` closes it). See [Done: Stage 3 multi-user phase 1](#done-stage-3-multi-user-phase-1).
 - **Built and verified locally, 21 December 2026 (Stage 3, multi-user phase 2).** Per-member Google grants (encrypted), sync, Gmail, OpenAI key and backups, with erasers. Only fakes were used. See [Done: Stage 3 multi-user phase 2](#done-stage-3-multi-user-phase-2).
 - **Built and verified locally, 21 December 2026 (Stage 3, multi-user phase 3).** A privacy statement, bounded open sign-up (member cap, hourly cap), per-member storage caps and self-service account removal. See [Done: Stage 3 multi-user phase 3](#done-stage-3-multi-user-phase-3).
+- **Built and verified locally, 21 December 2026 (the review-list follow-up).** Nine blocks that close what code could close from the review list, three defects that an end-to-end test of account removal found, and the decisions recorded the same day. Fakes and a disposable database only. See [Done: the review-list follow-up](#done-the-review-list-follow-up) and [Decisions recorded 21 December 2026](#decisions-recorded-21-december-2026).
 - **Everything that is still open, in one place:** the [review list](#review-list-limits-and-items-to-revisit).
 
 Completed work and decisions are listed here as they land.
@@ -66,6 +67,43 @@ Completed work and decisions are listed here as they land.
 - **Decided with the owner.** Do OAuth first, keep the screens in Canadian English, and open multi-user sign-in to any Google account when that work starts.
 - **Proof.** `OAuthTests` (13), `OAuthHostTests` (6), the existing MCP, browser access and OpenAPI tests, the web `mcp-oauth` Playwright tests, and the OpenAPI drift check. Results are in the [verification record](../verification.md).
 
+### Done: the review-list follow-up
+
+21 December 2026. Worked directly on `main` after the merge of the three multi-user phases (`7ffab5c`). Every check ran against fakes, in-memory Google and Gmail, and a disposable PostgreSQL. **Nothing here was run against a real Google account, Gmail, OpenAI key, device or network**, so the live checks below stay open.
+
+- **1. A member's OpenAI key is encrypted.** `security.openai_keys` (migration `20261221234421_OpenAiKeys`, column-level grants checked by `tests/native.sh`) holds one AES-256-GCM document for each user, with the user ID and the purpose `openai-key` as associated data and the same `user-grants.key` as the Google grants. A key left in the earlier private folder is copied into the vault, read back and compared before the files are deleted. If the vault cannot take it, the files keep answering and a new key is refused with `openai_storage_unavailable`. Backups still never carry a key. Where: [OpenAI for a member](../security/multi-user.md#openai-for-a-member). Proof: `MemberOpenAiKeyTests`, `OpenAiConnectionTests`, `tests/native.sh`.
+- **2. A member never sees the push endpoint.** `GET /api/mail` leaves `pushEndpoint` empty for a member, so the owner's public hostname stays the owner's. Proof: `MailReceiveTests` (a member's status carries none, the owner's does).
+- **3. A member's question history is trimmed at 180 days.** [QuestionHistoryRetention](../../dotnet/DayByDay.Knowledge.Common.Persistence/Retention/QuestionHistoryRetention.cs) works like the planning sweep: the first save of each hour deletes whole operations older than the window for every member and never for the owner. Proof: `QuestionHistoryRetentionTests`.
+- **4. OAuth routes have per-client limits.** Each public route counts a request against its address (60 a minute), its `client_id` (30) and a shared ceiling (120). The address comes from `CF-Connecting-IP` only when the connection is from the trusted connector. Where: [oauth.md](../integrations/oauth.md#protocol-details). Proof: `OAuthHostTests`, `OAuthClientAddressTests`.
+- **5. Sync pushes what it did not push.** A task list, task or event with no Google link is created at Google, a list deleted here is deleted there when it is empty (otherwise a `google_list_not_empty` conflict), and the repeat rule of a series master is pushed as an `RRULE`. Still not sent: task repeat rules (Google Tasks has no repeat API), priority, estimates, reminders, checklist items, attachments and guests. Where: [two-way sync](../integrations/google-calendar.md#two-way-sync). Proof: `SyncCreateTests`, `SyncEngineTests`, the web `google-sync` tests. **Only an in-memory Google ran.**
+- **6. Sync and Gmail are no longer installation-wide.** `DAY_SYNC_PARALLEL` (default 4, 1 to 32) users sync at the same time, and Gmail answers `mail_sync_busy` for one mailbox only. Proof: `SyncRunsTests`, `SyncWorkerTests`, `MailReceiveTests`.
+- **7. A restore pauses only that user.** [IUserWork](../../dotnet/DayByDay.Security.Common.Domain/IUserWork.cs) leases replace the single gate, and the question write lock is mixed with the user's ID. A restore waits for that user's requests, sync run and mailbox window and never holds anyone else back. Where: [architecture](../architecture/README.md), [recovery](../operations/recovery.md). Proof: `BackupStorageTests`, `SyncWorkerTests`, `MailReceiveTests`, `BrowserAccessTests` (real pipeline), `BackupRestoreIsolationTests` (real database, both directions). It also found that restoring one user's archive for another raised an unhandled database error; it is now `invalid_backup` (422), with a regression test.
+- **8. A restore with a full archive folder replaces the member's oldest backup.** The safety copy takes the place of the oldest other archive, the confirmation dialog says so beforehand and the success notice names the deleted backup (the page compares the list before and after, because a write answers with one ID: a first version that returned a result object failed the architecture test and was changed). The owner is never rotated and still answers `backup_limit` at 100. Proof: `BackupRotationTests`, the web Playwright restore tests.
+- **9. The caps are exact, and restores and imports count.** Tasks and events are counted under a per-member advisory lock (`7443005`), questions under their write lock and archives under the gate and a folder lock. A restore whose archive holds more than the caps is refused before anything changes, a manual import is refused whole, and the ongoing sync skips what does not fit and reports `overLimitTasks` and `overLimitEvents`. Proof: `MemberLimitConcurrencyTests` (30 simultaneous creates stop at the cap; with the locks removed they created 30), `ImportLimitTests`, `BackupRestoreIsolationTests`.
+- **Test gaps closed.** (a) `BackupRestoreIsolationTests` captures and restores with a second user's planning rows present. (b) The sign-up limit tests use `PlanningDatabase.Isolated()`, a database of their own, so other tests' members cannot change their counts. (c) The flaky `MailboxTests.SearchReadsHeadersOnlyAndSkipsMessagesRemovedMeanwhile` came from the test double: the product reads message headers five at a time, and the fake Gmail kept its call log in a plain list that lost entries under concurrent adds (220 of 3,000 rounds in a direct reproduction). The log is now locked and `MailFakeTests` covers it. The product code was correct. (d) `AccountRemovalHostTests` below. A **browser** removal against a disposable host was not built: the Playwright tests still mock `/api/account/removal`.
+- **Defects found by the end-to-end removal test, and fixed.** `AccountRemovalHostTests` starts the real host, signs in as the owner and as a member and removes the member both ways. It failed three times:
+  - **`IUserSessions` was never registered in the host.** Since phase 1 (`0366dd5`) **Disable**, **Remove** and **Remove my account** answered `500 unexpected` in the real application. `UserTests` passed because it registers its own sessions. [AddWebServices](../../dotnet/DayByDay.Api.Host/Extensions/ServiceCollectionExtensions.cs) now registers the interface on the same `BrowserSessions` instance that sign-in uses.
+  - **No eraser covered the planning module.** A removed member's tasks, lists, checklists, events, series, attachments, history and sync state stayed in the database, although the privacy statement said they were deleted. [PlanningEraser](../../dotnet/DayByDay.Planning.Business.TaskItem/Persistence/PlanningEraser.cs) now runs with the others. [PlanningRows](../../dotnet/DayByDay.Planning.Common.Persistence/Erasure/PlanningRows.cs) holds the ordered delete once, and the backup restore uses it too. `PlanningEraserTests` fills all ten planning tables for two users and checks one is emptied and the other untouched, and the host test asks the database which tables that name a user still hold the removed user.
+  - **A sync run in flight could write rows after the erasers.** The worker lists every member with a Google grant, a disabled one included. Removal now deletes the grant first and pauses that member's work through `IUserWork.Pause`, so the run is cancelled and waited for before anything is erased. Removing the pause makes `RemovingAMemberStopsAndWaitsForTheirRunInFlightBeforeErasing` fail (checked).
+- **Documentation.** The guides that changed are named in each bullet. [Multi-user](../security/multi-user.md), the [privacy statement](../security/privacy.md) and the [verification record](../verification.md) say what was observed and what was not.
+
+### Decisions recorded 21 December 2026
+
+Decided by the owner. They change documents only, and each one is removed from the open lists below.
+
+- The three multi-user phases are merged to `main` (`7ffab5c`).
+- **Sign-up stays open by default**, bounded by the limits below. `DAY_SIGNUP=0` closes it.
+- **The limits stay as they are:** 25 members, 10 new accounts an hour, 10,000 questions, 20,000 tasks, 20,000 events and 10 backups for each member.
+- **Disabled members still count** toward `DAY_MAX_MEMBERS` until the owner removes them.
+- **The hourly limit stays without a persistent sign-up log.** It counts surviving accounts, so a person who joins, leaves and joins again does not use up the hour.
+- **The owner has technical access to member data on the computer** (files, database rows and archives). That is kept and the privacy statement declares it.
+- **The privacy statement stays as it is:** no contact field, no record that a member accepted it and no automated check that the page and the screen say the same.
+- **The web app gets no email composer or mailbox view.** Mail is for MCP and a local script.
+- **Reminders reach only an open tab.**
+- **Only the primary calendar is used.** No `calendarId` on events or in sync.
+- **Gmail keeps its own connection.**
+- **The web app keeps loading every task in the browser.** It moves to the server `search` routes only if a real device is slow. That live check stays open below.
+
 ### Done: Stage 3 multi-user phase 3
 
 21 December 2026. User guides: [People and member accounts](../security/multi-user.md#limits-for-open-sign-up) and the [privacy statement](../security/privacy.md). Decided with the owner: finish phase 3 in full, keep sign-up **open by default** and bound it, then record every limit and open question in the [review list](#review-list-limits-and-items-to-revisit).
@@ -111,7 +149,7 @@ Completed work and decisions are listed here as they land.
 - **Watch channel.** `POST /api/planning/sync/notify`, connector only, secret stored as a SHA-256 hash.
 - **Restore.** Sync tables are never archived, so there is no new archive version. A restore clears them and marks linked records `pending_pull`. The large-restore measurement and decision (keep version 4 and 32 MiB) are in [recovery](../operations/recovery.md#sync-after-a-restore).
 - **Migration and grants.** `SyncEngine` in Planning, with column-level grants checked by `tests/native.sh`.
-- **Not pushed, by design.** Task list deletes, series repeat rules, task recurrence, new local records (they stay `local_only`).
+- **Not pushed at first.** Task list deletes, series repeat rules and new local records stayed local. The [review-list follow-up](#done-the-review-list-follow-up) pushes them. Task repeat rules, priority, estimates, reminders, checklist items, attachments and guests are still never sent.
 - **Proof.** `SyncEngineTests`, `SyncWorkerTests`, `BackupSyncRebuildTests`, the MCP planner tests, the web `google-sync` unit and Playwright tests and the OpenAPI drift test. Results are in the [verification record](../verification.md).
 
 ### Done: a 180-day limit on planning history
@@ -132,7 +170,6 @@ Completed work and decisions are listed here as they land.
 - Rehearse [Gmail](../integrations/gmail.md) with a disposable account: consent with and without each Gmail permission, including an older grant without `gmail.modify`, `mail_send` with a linked task and event, search with several operators and page tokens, a conversation over 20 messages, an attachment by part ID, a reply and reply all that thread in Gmail and another client, a forward with original files near the 10 MiB bound, draft create, update, send and delete, label create with a palette colour, rename and delete, read, star, archive, important and Trash on messages and conversations, a lost send response, Pub/Sub delivery through the tunnel with the OIDC token, watch renewal near expiry, a history gap and stopping notifications. Measure how long a push takes with several messages against Cloudflare's response timeout. Check [redelivery](../integrations/gmail.md#notification-handling) with a burst larger than 200 messages, several pages, an interrupted review and an expired page token. Reconcile the destination records against the synthetic inbox. Confirm that each new task or event appears once in [Notifications](../frontend/README.md#notifications) after redelivery and that a second browser sees the same read status.
 - Rehearse [Sign in with ChatGPT](../integrations/chatgpt.md#connect-chatgpt-to-the-app) in the installed app with the Docker loopback port: first registration, a later sign-in with the issued client, catalogue order and reasoning levels, refresh rotation after an hour, revocation and the plan quota error. Check the quality and cost of sorting with the smallest listed model on real but non-sensitive mail before enabling it for a personal inbox. Include personal requests from people you know, a request with several items, a reply in a thread, a recruiter's interview request with a booking link from a hiring platform, the same request forwarded from another account and sent from a personal address, which should become `Verify, then` tasks, a form request, and sample phishing, fake job offer, gift card and prompt injection messages, and confirm that only the requests become tasks. With `mail_triage_v5`, also confirm that a **Prepare** checklist appears only when the email asks for something beforehand, such as an appointment that names documents to bring or a take-home brief to read, that it stays empty for a bill, a plain request and a newsletter, and that it never adds generic advice or copies a link. Compare the tokens and cost of a small model before and after this version on the same non-sensitive messages, including ones with long tracking links.
 - Rehearse the [OpenAI Platform connection](../integrations/openai.md#use-the-openai-platform) with a restricted key for a project with a monthly budget: the key check, the model list, the save check for a reasoning level the model rejects, one sorted message, `openai_quota` once the budget or credit is exhausted, **Remove key** and switching back to the ChatGPT plan. Confirm which restricted permissions the key needs.
-- Decide whether the web app needs its own email composer or mailbox view on task and event details. Sending and mailbox changes currently happen through MCP, and sending through a local script.
 - Restore a version 3 backup with mail and OpenAI settings on a fresh installation, then sign in again and confirm that the restored models and mail settings are used. Rehearse the [recovery checks](../operations/recovery.md#if-a-restore-fails) after an interruption between a private file write and the database commit.
 - Send a disposable message with text, PDF and non-ASCII named attachments through MCP and a local script. Confirm the upload endpoint, the names shown in Gmail and other mail clients, and the time to upload near the 10 MiB bound. Check which assistants can produce base64 files at all.
 - Check the web app with a collection of about 20,000 tasks on a physical phone and over a slow connection. The web app still loads every task in one request and filters, sorts and pages them in the browser, while the REST `search` routes and MCP list tools filter and page in PostgreSQL. A measurement chose this. With synthetic data the server answered the full list of 20,000 tasks in 102 ms (10.5 MiB of JSON) and 50,000 in 252 ms (26 MiB), and Chromium on the development machine showed the first page of 20,000 tasks after 0.4 s, narrowed it by a search in 40 ms and jumped to the last page in 80 ms (50,000 tasks: 0.6 s, 60 ms, 120 ms). Run [scale.spec.ts](../../apps/web/tests/scale.spec.ts) with `DAY_MEASURE_SCALE=1` to repeat it. If a phone or a slow link is not fast enough, move the task and event lists to the server `search` routes. That needs exact totals, an action date filter, periods, sorting and a counts endpoint for Today and the week board, and it touches `calendar-view.tsx`, the dashboard, `week-board.tsx` and about twenty Playwright scenarios that mock the whole list.
@@ -141,13 +178,10 @@ Completed work and decisions are listed here as they land.
 
 Built (see the [progress entry](#done-stage-2-optional-google-sync)). What stays open:
 
-- Run the sync against a disposable Google account: first run on a copy of real data, an edit on each side, a conflict resolved both ways, a Google-side delete, a revoked grant mid-run and a description over 8,192 characters. Nothing here has touched Google.
+- Run the sync against a disposable Google account: first run on a copy of real data, an edit on each side, a conflict resolved both ways, a Google-side delete, a revoked grant mid-run and a description over 8,192 characters, a new local list, task and event, a deleted list and a series with a repeat rule (those were only created against an in-memory Google). Nothing here has touched Google.
 - Open a real Calendar watch channel through the public tunnel with `DAY_SYNC_WEBHOOK` and check the notification, the renewal before expiry and that the channel stops after a restore.
 - Measure Google request quotas under sustained sync and decide whether the 15-minute poll or the batch of 200 pushes needs a lower default.
-- Push what is not pushed today if wanted: task list deletes, series repeat rules (Google Tasks has no repeat API) and creating local-only records in Google.
-- Add a Calendar `calendarId` (see below) so a second calendar can sync.
 - Stream the archive decode if a real collection ever reaches the 32 MiB limit.
-- Leave Gmail on its own connection.
 
 ## Stage 3: multi-user and OAuth
 
@@ -162,11 +196,10 @@ Still open:
 
 - **Multi-user live checks and limits.** Everything about members that needs a second real account, a device or another network, and every known limit, is in the [review list](#review-list-limits-and-items-to-revisit).
 - Rehearse the OAuth flow with a real MCP client: discovery from a `401`, registration, the approval page through the browser hostname, a refresh after 15 minutes, revocation and `DAY_MCP_STATIC_KEY=0`. Check which clients accept a `200` registration response, and whether they send `resource` and the exact redirect URI.
-- Decide whether the OAuth routes need per-client rate limits, because one public partition (120 requests a minute) is shared by every caller.
 
 ## Review list: limits and items to revisit
 
-Written at the end of multi-user phase 3, 21 December 2026, so the owner or the next agent can decide what to change. Nothing here is a hidden defect: each item is a limit or an unchecked assumption that was seen while building. "Where" names the code or guide that owns it. Cross items off, with the date and the proof, in the same change that fixes them.
+Written at the end of multi-user phase 3 and revised after the [follow-up](#done-the-review-list-follow-up), 21 December 2026, so the owner or the next agent can decide what to change. Nothing here is a hidden defect: each item is a limit or an unchecked assumption that was seen while building. "Where" names the code or guide that owns it. Cross items off, with the date and the proof, in the same change that fixes them.
 
 ### Not verified against anything real
 
@@ -180,45 +213,36 @@ Every multi-user behaviour ran against fakes (Google, Gmail, Pub/Sub, OpenAI) an
 - The **sign-up limits under real traffic**: the real sign-in page at a real origin for `full` and `limited`, and the hourly window against a real clock. Tests use a fake clock and mocked redirects.
 - A **real MCP client** through the OAuth server, as the [Stage 3 list](#stage-3-multi-user-and-oauth) already says, now also approving as a member.
 - **Firefox, WebKit and a phone** for the Privacy tab, the account removal dialog and the sign-in messages. Only Chromium ran.
-- **Google quotas under sustained sync** with several members: the worker visits each member in turn and every member uses the owner's one Google client, so quota is shared.
+- **Google quotas under sustained sync** with several members: the worker syncs up to `DAY_SYNC_PARALLEL` members at once and every member uses the owner's one Google client, so quota is shared. Nothing has measured it.
+- **Creating and deleting at real Google.** The new local lists, tasks and events, the list deletes and the repeat rule of a series (see the [follow-up](#done-the-review-list-follow-up)) ran only against an in-memory Google, so Google's real answers to a create, a delete of a non-empty list and an `RRULE` are unchecked.
+- **The OAuth address limit behind the real tunnel.** The tests send `CF-Connecting-IP` from a fake trusted peer. Nobody has checked what the real connector sends.
+- **The removal pause with real work.** The test holds a lease. A real sync run or Gmail window stopping at its next step has not been timed against a real provider.
 - Account removal against **real Google and OpenAI side effects**: nothing is revoked there (by design), and no one has confirmed that a removed member's Gmail watch stops.
 
 ### Known limits of the design
 
-- **Sync and Gmail are installation-wide.** One Gmail sync runs at a time (`mail_sync_busy`, 503). The sync worker visits the owner and then each member on a 30-second tick, so many members lengthen every round. Where: [SyncWorker](../../dotnet/DayByDay.Api.Host/Sync/SyncWorker.cs), [MailPushSync](../../dotnet/DayByDay.Mail.Business.Message/Sync/MailPushSync.cs). Decide on a per-member queue if more than a handful of members sync.
-- **Restore waits for everyone.** A restore holds the backup gate until no request is running (`backup_busy`), for the whole installation, so one member's restore pauses everyone else.
-- **A full archive folder blocks a restore.** A restore saves a safety copy first. A member at their archive cap (10) gets `backup_limit` until they delete one. The error does not say why a restore failed.
-- **Restores and imports can pass a cap.** A restore, a Google import or sync and the duplicate made by completing a repeating task are not counted against `DAY_MEMBER_*` caps. There is no byte-level disk quota: only per-record sizes, the 32 MiB archive limit and the counts.
-- **The hourly limit counts surviving accounts.** A person can join, remove their account and join again without using up the hour, and a removed account no longer counts. The limits are global, not per address or per Google account age, and Google, not DayByDay, decides who has a verified email. Add a persistent sign-up log only if abuse shows up.
-- **Task, event and archive caps are not atomic.** Only the sign-up limits and the question cap hold a lock. Simultaneous creations by one member can pass a task, event or archive cap by a few. That is acceptable for a disk guard, but it is not an exact quota.
+What remains after the follow-up. Each item is a limit or an unchecked assumption that was seen while building.
+
+- **Sync runs in parallel but shares one Google client.** `DAY_SYNC_PARALLEL` (default 4) users sync at once on a 30-second tick and every user uses the owner's one client and its quota, so a high number only helps while Google answers quickly. Where: [SyncWorker](../../dotnet/DayByDay.Api.Host/Sync/SyncWorker.cs). Measure it with real accounts before raising the default.
 - **Members cannot use the task schedule (occurrences) consent**, run setup, pick another Google account or sign in with ChatGPT. These are `owner_only`.
-- **A member can see the owner's push hostname.** The member's `GET /api/mail` status carries the Pub/Sub push endpoint that the owner configured. It is not a secret credential but it names the owner's public hostname. Strip it for members if that matters.
-- **Plaintext on the host.** A member's OpenAI key is a mode `0600` file without encryption, and the owner runs the computer, so the owner can read files, database rows and archives. Google grants are encrypted, but the key sits on the same disk. The [privacy statement](../security/privacy.md#what-the-owner-can-and-cannot-see) says this. If that is not acceptable, encrypt OpenAI keys with the same vault and add a per-member key held by the member.
-- **Question history and attachments are never trimmed** (the owner's earlier decision), so a member's question history grows until the question cap or removal.
-- **Rate limits count requests, not people.** One shared public OAuth quota (120 a minute) and one 30-a-minute quota on sign-in routes serve everyone. See the per-client OAuth rate-limit question below.
-- **Disabled members still count** toward `DAY_MAX_MEMBERS` until the owner removes them.
-- **Statement wording.** The statement has no contact field, no version number kept per account and no record that a member read it. Adding a record needs a column and a migration. There is no automated check that [privacy.md](../security/privacy.md) and [privacy.tsx](../../apps/web/src/domains/settings/privacy.tsx) say the same thing, and nobody outside the project has reviewed the statement as a legal text.
-- **Default sign-up.** Open sign-up with 25 members is a policy choice, not a measurement. The alternatives are closed by default with an owner invitation (add a pending email list to `security.users`), an email-domain allow-list and an approval queue. Revisit it after the first real members.
+- **No byte-level disk quota.** Only per-record sizes, the 32 MiB archive limit (10 archives for each member) and the counts bound what a member stores. Attachments have no limit of their own beyond that, and they are never trimmed.
+- **The owner can read member data on the computer.** This is decided and declared in the [privacy statement](../security/privacy.md#what-the-owner-can-and-cannot-see). Google grants and OpenAI keys are encrypted in the database, but the key file sits on the same disk, so the encryption protects a copied dump and not the administrator.
+- **A member's question history is trimmed at 180 days and the owner's is not.** Planning history is trimmed for everyone.
+- **Rate limits count requests, not people.** Each signed-in user has a web quota of 600 a minute, the sign-in routes share 30 a minute and the OAuth routes count by address, client and a shared ceiling (see [Protocol details](../integrations/oauth.md#protocol-details)). The limits are per process and reset on restart.
+- **A removal can answer `backup_busy`.** It pauses the member's work and waits up to 20 seconds. If a run does not end, access is already blocked and the same request can be repeated.
 
 ### Test gaps
 
-- No test captures and restores with a second user's planning rows present in the same database for the same installation, apart from the scoping fix's own test.
-- The sign-up limit tests share one database, so they compute baselines from existing rows. A parallel test run that adds members could still make them fail.
-- `MailboxTests.SearchReadsHeadersOnlyAndSkipsMessagesRemovedMeanwhile` failed once in an earlier run and passed in the others. The cause is not known.
-- The Playwright tests mock `/api/account/removal` and the sign-in redirects. No browser test runs a real removal.
+- **No browser test runs a real removal or a real sign-up refusal.** The Playwright tests mock `/api/account/removal` and the sign-in redirects. The real pipeline is covered over HTTP, without a browser, by `AccountRemovalHostTests`. A browser flow against a disposable host needs a fixture for the Google provider that the Playwright setup does not have.
+- **Nothing runs the backup and sync paths with a second real Google account.** See the list above.
 
 ### Older open items, collected
 
-- Per-client rate limits for the public OAuth routes ([Stage 3](#stage-3-multi-user-and-oauth)).
-- Calendar `calendarId` and a second calendar in sync ([Smaller open items](#smaller-open-items)).
-- Series repeat rules, task list deletes and new local records are not pushed to Google ([Stage 2](#stage-2-optional-google-sync)).
 - Streaming the archive decode when a collection reaches the 32 MiB limit.
-- Gmail stays on its own connection.
-- Reminders reach only an open tab. Delivery to a closed browser needs a push service or a new worker job.
-- The web app loads every task in one request. Move to the server `search` routes if a phone is too slow with about 20,000 tasks.
-- The [checks that need a live account, a device or another network](#open-checks-that-need-a-live-account-a-device-or-another-network).
+- The [checks that need a live account, a device or another network](#open-checks-that-need-a-live-account-a-device-or-another-network), including the web app with about 20,000 tasks on a phone. The decision is that the web app keeps loading everything and moves to the server `search` routes only if a real device is slow.
+- A **pause of a member's work during removal** depends on the single application process, like the restore gate.
 
 ## Smaller open items
 
-- The web event editor now sets guests, which are saved with the event and never emailed. The task editor sets [repeat rules and reminders](../frontend/README.md#repeat-a-task-and-set-reminders). A reminder is stored and shown, and an open tab announces it when it falls due, but nothing reaches a phone or computer that has the app closed. The Stage 2 worker only syncs with Google: delivery without an open tab would need a push service or a new worker job.
-- Task lists can be created, renamed and deleted from the web app, REST and MCP. Calendars cannot: every event is stored in one primary calendar and the event contracts name no calendar. Managing calendars needs a `calendarId` on events, on every event route and tool, and a calendar picker in the editor and in Calendar. Stage 2 now syncs events, so this is the natural next step.
+- The web event editor sets guests, which are saved with the event and never emailed. The task editor sets [repeat rules and reminders](../frontend/README.md#repeat-a-task-and-set-reminders). A reminder is stored and shown, and an open tab announces it when it falls due. **Decided:** nothing reaches a phone or computer that has the app closed.
+- Task lists can be created, renamed and deleted from the web app, REST and MCP and are synced with Google. **Decided:** calendars are not managed. Every event is stored in the one primary calendar, the event contracts name no calendar and there is no `calendarId`.

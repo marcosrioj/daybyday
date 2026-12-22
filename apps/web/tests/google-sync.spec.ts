@@ -95,12 +95,82 @@ test("Google sync shows what waits, runs on demand and lets the owner settle eac
   await both.getByRole("button", { name: "Keep Google's" }).click();
   await expect.poll(() => calls.at(-1)).toBe("11 google");
 
-  // A record that Google deleted offers to keep it here only or delete it too.
+  // A record that Google does not hold offers to send it to Google again or delete it here too.
   await expect(panel.getByRole("article")).toHaveCount(1);
   const gone = panel.getByRole("article", { name: "Conflict: Quarterly report" });
   await expect(gone).toContainText("Deleted in Google");
   await expect(gone).toContainText("Google no longer has this record");
-  await gone.getByRole("button", { name: "Keep it here only" }).click();
+  await gone.getByRole("button", { name: "Keep it and send it to Google again" }).click();
   await expect.poll(() => calls.at(-1)).toBe("22 mine");
   await expect(panel.getByRole("heading", { name: "Changed in both places" })).toHaveCount(0);
+});
+
+test("a deleted list that Google still holds tasks in offers to delete it there or bring it back", async ({
+  context,
+  page,
+}) => {
+  await fixtures(context);
+  await page.clock.setFixedTime(new Date("2026-12-17T20:00:00Z"));
+  let open = [
+    {
+      kind: "task_list",
+      id: "33333333-3333-4333-8333-333333333333",
+      title: "Errands",
+      reason: "google_list_not_empty",
+      detectedUtc: "2026-12-17T20:00:00Z",
+      local: { title: "Errands", deleted: true },
+      google: { title: "Errands", tasks: 2 },
+    },
+  ];
+  const calls: string[] = [];
+  await page.route("**/api/planning/sync/status", (route) =>
+    route.fulfill({ json: status(open.length) }),
+  );
+  await page.route("**/api/planning/sync/conflicts", (route) =>
+    route.fulfill({ json: { conflicts: open } }),
+  );
+  await page.route("**/api/planning/sync/conflicts/task_list/*", (route) => {
+    const url = new URL(route.request().url());
+    calls.push(`${url.pathname.split("/").at(-1)!.slice(0, 2)} ${url.searchParams.get("keep")}`);
+    open = [];
+    return route.fulfill({ json: true });
+  });
+  await page.goto("/#/settings/google");
+  const panel = page.getByRole("region", { name: "Google sync" });
+  const card = panel.getByRole("article", { name: "Conflict: Errands" });
+  await expect(card).toContainText("Task list");
+  await expect(card).toContainText("Google still holds tasks in this list");
+  await expect(card).toContainText("Tasks in Google");
+  await expect(card).toContainText("Deleted here");
+  await card.getByRole("button", { name: "Bring the list back here" }).click();
+  await expect.poll(() => calls.at(-1)).toBe("33 google");
+  await expect(panel.getByRole("article")).toHaveCount(0);
+});
+
+test("Google sync says how many Google records were not copied because a member is at a limit", async ({
+  context,
+  page,
+}) => {
+  await fixtures(context);
+  let over = { overLimitTasks: 3, overLimitEvents: 1 };
+  await page.route("**/api/planning/sync/status", (route) =>
+    route.fulfill({ json: { ...status(0), ...over } }),
+  );
+  await page.route("**/api/planning/sync/conflicts", (route) =>
+    route.fulfill({ json: { conflicts: [] } }),
+  );
+  await page.goto("/#/settings/google");
+  const panel = page.getByRole("region", { name: "Google sync" });
+  const note = panel.getByRole("status").filter({ hasText: "Not copied from Google" });
+  await expect(note).toContainText("3 tasks and 1 event");
+  await expect(note).toContainText("Delete some here to make room");
+  over = { overLimitTasks: 1, overLimitEvents: 0 };
+  await page.reload();
+  await expect(
+    panel.getByRole("status").filter({ hasText: "Not copied from Google" }),
+  ).toContainText("1 task.");
+  over = { overLimitTasks: 0, overLimitEvents: 0 };
+  await page.reload();
+  await expect(panel.getByText("Waiting to be sent")).toBeVisible();
+  await expect(panel.getByText("Not copied from Google")).toHaveCount(0);
 });

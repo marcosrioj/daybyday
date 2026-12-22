@@ -82,6 +82,35 @@ public sealed class PlanningDatabase : IAsyncLifetime
         await security.Database.MigrateAsync();
     }
 
+    // A database of its own on the same disposable server, migrated and empty, for a test whose result depends on
+    // counting everything that exists (sign-up limits). It is dropped when the test is done, so it never sees rows that
+    // other tests left behind and leaves none for them.
+    public async Task<IsolatedDatabase> Isolated()
+    {
+        var name = "iso_" + Guid.NewGuid().ToString("N");
+        await Run("createdb", "-h", root!, "-p", port.ToString(), "-U", "postgres", name);
+        var source = new NpgsqlDataSourceBuilder(
+            $"Host={root};Port={port};Username=postgres;Database={name};Pooling=true;Maximum Pool Size=10"
+        ).Build();
+        await using (var planning = Context(source))
+        {
+            await planning.Database.MigrateAsync();
+        }
+        await using (var knowledge = KnowledgeContext(source))
+        {
+            await knowledge.Database.MigrateAsync();
+        }
+        await using (var security = SecurityContext(source))
+        {
+            await security.Database.MigrateAsync();
+        }
+        return new IsolatedDatabase(source, async () =>
+        {
+            await source.DisposeAsync();
+            await Run("dropdb", "-h", root!, "-p", port.ToString(), "-U", "postgres", "--force", name);
+        });
+    }
+
     // Runs the server's own psql tool for maintenance that has no EF Core form, such as collecting planner
     // statistics after a bulk load. It only ever targets this disposable server.
     public Task Maintain(string command) =>
@@ -142,6 +171,13 @@ public sealed class PlanningDatabase : IAsyncLifetime
             Directory.Delete(root, true);
         }
     }
+}
+
+public sealed class IsolatedDatabase(NpgsqlDataSource source, Func<Task> drop) : IAsyncDisposable
+{
+    public NpgsqlDataSource Source { get; } = source;
+
+    public async ValueTask DisposeAsync() => await drop();
 }
 
 [CollectionDefinition("planning")]

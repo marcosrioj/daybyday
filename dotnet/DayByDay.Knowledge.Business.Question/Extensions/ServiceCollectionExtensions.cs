@@ -14,7 +14,7 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddQuestionBusiness(this IServiceCollection services)
     {
-        services.AddKnowledgePersistence();
+        services.AddKnowledgePersistence(OwnerUser.OwnerId);
         services.AddHttpContextAccessor();
         services.TryAddSingleton<ICurrentUser, OwnerUser>();
         services.TryAddSingleton(MemberLimits.FromEnvironment());

@@ -1,13 +1,17 @@
 using System.Data;
 using DayByDay.Common.EntityFramework.Core.DbContext;
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Operations.Business.Backup.Archive;
 using DayByDay.Operations.Business.Backup.Settings;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.Entities;
+using DayByDay.Planning.Common.Persistence.Erasure;
+using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
 
 namespace DayByDay.Operations.Business.Backup.Persistence;
 
@@ -15,7 +19,8 @@ internal sealed class BackupDatabase(
     KnowledgeDbContext knowledge,
     BackupFiles files,
     BackupConfiguration configuration,
-    TimeProvider clock
+    TimeProvider clock,
+    MemberLimits? limits = null
 )
 {
     public async Task<Guid> Create(CancellationToken ct)
@@ -30,15 +35,19 @@ internal sealed class BackupDatabase(
         return await files.Save(snapshot, BackupArchive.Encode(snapshot), "manual", ct);
     }
 
-    public async Task<Guid> Restore(BackupSnapshot snapshot, CancellationToken ct)
+    // The restore saves a safety copy of the current data first. When the user's folder is full and the user is a
+    // member, the oldest archive other than the one being restored is deleted to make room. The ID of the safety copy
+    // is returned. The deleted archive is not, because a write answers with one ID: the caller lists the folder again.
+    public async Task<Guid> Restore(BackupSnapshot snapshot, Guid restoring, CancellationToken ct)
     {
+        CheckLimits(snapshot);
         var (current, readError) = await configuration.TryCapture(ct);
-        // The host gate excludes API calls. Share the question write lock through the safety
-        // snapshot and replacement so tag associations stay consistent.
+        // The host gate excludes this user's API calls and sync runs. Share the user's question write lock through the
+        // safety snapshot and replacement so tag associations stay consistent. Other users' writes do not wait.
         await using var tx = await knowledge.Database.BeginTransactionAsync(ct);
-        await knowledge.AcquireLock(7443003, ct);
+        await knowledge.AcquireLock(7443003, knowledge.UserScope, ct);
         var before = await Capture(tx, current, ct);
-        var safetyId = await files.Save(before, BackupArchive.Encode(before), "safety", ct);
+        var (safetyId, _) = await files.SaveSafety(before, BackupArchive.Encode(before), restoring, ct);
 
         // Never replace settings that could not be saved. Record-only archives remain usable.
         var target = snapshot.Settings;
@@ -69,7 +78,7 @@ internal sealed class BackupDatabase(
 
         await security.Activity.Where(row => row.InteractionId != null).ExecuteDeleteAsync(ct);
         await security.Activity.ExecuteDeleteAsync(ct);
-        // A backup covers the owner's records. The context is scoped to the owner, so other users' rows stay out of
+        // A backup covers one user's records. The context is scoped to that user, so other users' rows stay out of
         // the archive and survive a restore.
         await knowledge.QuestionTags.ExecuteDeleteAsync(ct);
         await knowledge.Questions.ExecuteDeleteAsync(ct);
@@ -81,7 +90,7 @@ internal sealed class BackupDatabase(
         }
         if (snapshot.Planning != null)
         {
-            await ClearPlanning(planning, knowledge.UserScope, ct);
+            await PlanningRows.Clear(planning, knowledge.UserScope, ct);
         }
 
         await Insert(knowledge, snapshot.Questions, ct);
@@ -103,10 +112,7 @@ internal sealed class BackupDatabase(
                 || data.Events.Any(row => row.UserId != knowledge.UserScope)
             )
             {
-                throw new DayByDay.Common.Infrastructure.ApiErrorHandling.Exception.ApiErrorException(
-                    "invalid_backup",
-                    422
-                );
+                throw new ApiErrorException("invalid_backup", 422);
             }
             Rebuild(data);
             await Insert(planning, data.TaskLists, ct);
@@ -136,6 +142,36 @@ internal sealed class BackupDatabase(
             throw;
         }
         return safetyId;
+    }
+
+    // A restore replaces what a member holds, so what the archive holds becomes what they keep. An archive that would
+    // take them past a limit is refused before a safety copy is saved or anything is changed, and the owner is never
+    // limited. Only what an archive carries is counted: one without planning data leaves tasks and events alone.
+    private void CheckLimits(BackupSnapshot snapshot)
+    {
+        if (limits == null || UserRoles.IsOwner(knowledge.UserScope))
+        {
+            return;
+        }
+        if (limits.Questions > 0 && snapshot.Questions.Length > limits.Questions)
+        {
+            throw new ApiErrorException("question_limit", 409);
+        }
+        if (snapshot.Planning is not { } data)
+        {
+            return;
+        }
+        if (limits.Tasks > 0 && data.Tasks.Count(row => row.DeletedUtc == null) > limits.Tasks)
+        {
+            throw new ApiErrorException("task_limit", 409);
+        }
+        if (
+            limits.Events > 0
+            && data.Events.Count(row => row.DeletedUtc == null && row.SeriesId == null) > limits.Events
+        )
+        {
+            throw new ApiErrorException("event_limit", 409);
+        }
     }
 
     private async Task<BackupSnapshot> Capture(
@@ -203,20 +239,6 @@ internal sealed class BackupDatabase(
         }
     }
 
-    private static async Task ClearPlanning(PlanningDbContext planning, Guid user, CancellationToken ct)
-    {
-        await planning.SyncQueue.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
-        await planning.SyncCursors.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
-        await planning.SyncChannels.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
-        await planning.RecordVersions.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
-        await planning.Attachments.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
-        await planning.TaskItems.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
-        await planning.Tasks.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
-        await planning.Events.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
-        await planning.Calendars.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
-        await planning.TaskLists.Where(row => row.UserId == user).ExecuteDeleteAsync(ct);
-    }
-
     // A subtask is written after its parent and an exception after its series, whatever the batch size.
     private static IEnumerable<TaskEntry> Parents(TaskEntry[] tasks)
     {
@@ -268,7 +290,17 @@ internal sealed class BackupDatabase(
         foreach (var batch in entries.Chunk(256))
         {
             db.Set<T>().AddRange(batch);
-            await db.SaveChangesAsync(ct);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException error)
+                when (error.InnerException is PostgresException { SqlState: "23505" })
+            {
+                // A row of the archive has the identity of a row that this restore does not replace, such as another
+                // user's. Nothing was changed, because the whole restore is one transaction.
+                throw new ApiErrorException("invalid_backup", 422);
+            }
             db.ChangeTracker.Clear();
         }
     }

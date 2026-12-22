@@ -3,70 +3,40 @@ using DayByDay.Security.Common.Domain;
 
 namespace DayByDay.Assistant.Business.OpenAi.Storage;
 
-// The owner's OpenAI files stay in the configured folder. Each member keeps a private folder of their own inside it,
-// so a member's key and model never mix with the owner's or with another member's.
-internal sealed class OpenAiFiles(string? root)
+// The owner's OpenAI files stay in the configured folder. A member's key and model choice are one encrypted row in
+// the Security database, apart from the owner's and from every other member's. A member who still has the earlier
+// private folder under users/<id> is moved into the vault by their first read (see MemberStore).
+internal sealed class OpenAiFiles(string? root, IOpenAiKeyVault? vault = null)
 {
-    private const UnixFileMode Private =
-        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
     private readonly PrivateFile owner = new(root);
-    private readonly ConcurrentDictionary<Guid, PrivateFile> members = new();
+    private readonly ConcurrentDictionary<Guid, MemberStore> members = new();
 
     public PrivateFile Owner => owner;
 
-    public PrivateFile For(Guid userId)
-    {
-        if (UserRoles.IsOwner(userId))
-        {
-            return owner;
-        }
-        if (members.TryGetValue(userId, out var known))
-        {
-            return known;
-        }
-        // Nowhere safe to keep the files means every read and write reports the store as unavailable.
-        if (Folder(userId) is not { } folder)
-        {
-            return new PrivateFile(null);
-        }
-        return members.GetOrAdd(userId, _ => new PrivateFile(folder));
-    }
+    public IOpenAiStore For(Guid userId) =>
+        UserRoles.IsOwner(userId)
+            ? owner
+            : members.GetOrAdd(userId, id => new MemberStore(id, vault, new PrivateFile(Legacy(id))));
 
+    // Removes the member's row and any file from before the vault. The owner's files are never removed here.
     public void Remove(Guid userId)
     {
-        if (UserRoles.IsOwner(userId) || string.IsNullOrEmpty(root))
+        if (UserRoles.IsOwner(userId))
         {
             return;
         }
         members.TryRemove(userId, out _);
-        var path = Path.Combine(root, "users", userId.ToString("N"));
-        if (Directory.Exists(path))
+        var store = new MemberStore(userId, vault, new PrivateFile(Legacy(userId)));
+        store.Remove();
+        if (Legacy(userId) is { } path && Directory.Exists(path))
         {
             Directory.Delete(path, true);
         }
     }
 
-    private string? Folder(Guid userId)
-    {
-        if (
-            OperatingSystem.IsWindows()
-            || string.IsNullOrEmpty(root)
-            || !Path.IsPathFullyQualified(root)
-            || !Directory.Exists(root)
-        )
-        {
-            return null;
-        }
-        var path = Path.Combine(root, "users", userId.ToString("N"));
-        try
-        {
-            Directory.CreateDirectory(Path.Combine(root, "users"), Private);
-            Directory.CreateDirectory(path, Private);
-            return path;
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
+    // The folder an earlier version kept for the member. Nothing creates it any more.
+    private string? Legacy(Guid userId) =>
+        OperatingSystem.IsWindows() || string.IsNullOrEmpty(root) || !Path.IsPathFullyQualified(root)
+            ? null
+            : Path.Combine(root, "users", userId.ToString("N"));
 }

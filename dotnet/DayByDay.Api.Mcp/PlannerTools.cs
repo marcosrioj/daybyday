@@ -380,7 +380,8 @@ internal sealed class PlannerTools
         "Read how tasks and events relate to Google: counts that are synced, waiting to be pushed or pulled, in "
             + "conflict, or local only, the last sync time and whether Google is connected. It also reports whether the "
             + "optional sync is on, how many records wait for a retry or were pushed with a shortened description, and the "
-            + "next retry and its error code. A local-only record is valid."
+            + "next retry and its error code. For a member at a task or event limit, overLimitTasks and overLimitEvents "
+            + "count the new Google records the last pull did not copy because there was no room. A local-only record is valid."
     )]
     public static async Task<SyncStatusDto> SyncStatus(
         IPlanningSyncService service,
@@ -402,9 +403,10 @@ internal sealed class PlannerTools
         UseStructuredContent = true
     )]
     [Description(
-        "List the tasks and events that changed here and in Google since they last matched. Each shows both versions: "
-            + "local is the record as saved here and google is Google's copy, or null when Google deleted it. Nothing in a "
-            + "conflict is overwritten until sync_resolve is called."
+        "List the tasks, events and task lists that need a choice. A task or event changed here and in Google since they "
+            + "last matched, or Google refused to create it. A task list was deleted here while Google still holds tasks in "
+            + "it. Each shows both versions: local is the record as saved here and google is Google's copy, or null when "
+            + "Google deleted it or never had it. Nothing in a conflict is overwritten or deleted until sync_resolve is called."
     )]
     public static async Task<SyncConflictPageDto> SyncConflicts(
         IPlanningSyncService service,
@@ -426,9 +428,10 @@ internal sealed class PlannerTools
         UseStructuredContent = true
     )]
     [Description(
-        "Run the Google sync once: read what changed in Google, then push the local edits that Google has not seen. A "
-            + "record changed in both places becomes a conflict and is never overwritten. Reports what was pulled, pushed, "
-            + "retried and left in conflict."
+        "Run the Google sync once: read what changed in Google, then push the local edits that Google has not seen, "
+            + "create the lists, tasks and events that Google does not hold yet and delete a task list that was deleted "
+            + "here once Google holds no task in it. A record changed in both places becomes a conflict and is never "
+            + "overwritten. Reports what was pulled, pushed, retried and left in conflict."
     )]
     public static async Task<SyncRunDto> SyncRun(
         IPlanningSyncService service,
@@ -452,10 +455,12 @@ internal sealed class PlannerTools
         UseStructuredContent = true
     )]
     [Description(
-        "Settle one conflict from sync_conflicts after confirmation. keep=mine keeps the local version and pushes it on the "
-            + "next sync, or keeps the record locally when Google deleted it. keep=google replaces the local version with "
-            + "Google's on the next sync, or deletes the record when Google deleted it. The replaced local version stays in "
-            + "the record history, so undo_last can bring it back."
+        "Settle one conflict from sync_conflicts after confirmation. kind is task, event or task_list. keep=mine keeps "
+            + "the local version and pushes it on the next sync, creates the record again in Google when Google deleted it "
+            + "or refused it, or deletes a task list in Google together with the tasks it still holds. keep=google replaces "
+            + "the local version with Google's on the next sync, deletes the record here when Google deleted it or never "
+            + "had it, or brings a deleted task list back. The replaced local version of a task or event stays in the "
+            + "record history, so undo_last can bring it back."
     )]
     public static async Task<bool> SyncResolve(
         IPlanningSyncService service,

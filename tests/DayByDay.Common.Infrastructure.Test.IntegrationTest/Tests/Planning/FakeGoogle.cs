@@ -20,6 +20,9 @@ internal sealed class FakeGoogle : IGoogleSync
     public List<string> Calls { get; } = [];
     public Queue<ApiErrorException> Failures { get; } = new();
     public Action<string>? OnPush { get; set; }
+
+    // Called with the ID of a new event or task just before it is created, so a test can make Google already hold it.
+    public Action<string>? OnCreate { get; set; }
     public List<(Guid Id, string Address, string Token)> Watches { get; } = [];
     public List<Guid> Stopped { get; } = [];
     public DateTimeOffset ChannelEnds { get; set; } = new(2026, 12, 28, 15, 0, 0, TimeSpan.Zero);
@@ -85,17 +88,27 @@ internal sealed class FakeGoogle : IGoogleSync
             null
         );
 
-    public Task<ImportData?> Read(CancellationToken ct) =>
-        Task.FromResult<ImportData?>(
-            Connected
-                ? new(
-                    Lists.Select(pair => new GoogleTaskListDto(pair.Key, pair.Value)).ToArray(),
-                    Tasks.Values.ToArray(),
-                    [],
-                    Events.Values.ToArray()
-                )
-                : null
-        );
+    // Holds a read until the test lets it go, as a slow Google would.
+    public Func<Task>? BeforeRead { get; set; }
+
+    public int Reads { get; private set; }
+
+    public async Task<ImportData?> Read(CancellationToken ct)
+    {
+        Reads++;
+        if (BeforeRead != null)
+        {
+            await BeforeRead();
+        }
+        return Connected
+            ? new(
+                Lists.Select(pair => new GoogleTaskListDto(pair.Key, pair.Value)).ToArray(),
+                Tasks.Values.ToArray(),
+                [],
+                Events.Values.ToArray()
+            )
+            : null;
+    }
 
     private void Fail(string call)
     {
@@ -140,28 +153,203 @@ internal sealed class FakeGoogle : IGoogleSync
         return Task.CompletedTask;
     }
 
+    // One occurrence of a series is named by the series ID, an underscore and its original start, as Google names it.
+    // Until it is edited it is not an event of its own: reading it answers a copy of the series.
+    private static GoogleEvent.When Original(string id)
+    {
+        var key = id[(id.LastIndexOf('_') + 1)..];
+        return key.Contains('T')
+            ? new(
+                null,
+                DateTimeOffset.ParseExact(
+                    key,
+                    "yyyyMMdd'T'HHmmss'Z'",
+                    null,
+                    System.Globalization.DateTimeStyles.AssumeUniversal
+                ),
+                null
+            )
+            : new(DateOnly.ParseExact(key, "yyyyMMdd"), null, null);
+    }
+
+    private bool TryInstance(string id, out GoogleEvent master)
+    {
+        master = null!;
+        var cut = id.LastIndexOf('_');
+        return cut > 0
+            && Events.TryGetValue(id[..cut], out var found)
+            && found.Recurrence is { Length: > 0 }
+            && (master = found) != null;
+    }
+
     public Task<string> PushEvent(EventPush push, CancellationToken ct)
     {
         Fail("push:" + push.GoogleId);
-        var current = Events[push.GoogleId];
+        if (!Events.TryGetValue(push.GoogleId, out var current))
+        {
+            if (!TryInstance(push.GoogleId, out var master))
+            {
+                throw new ApiErrorException("calendar_event_missing", 404);
+            }
+            current = master with
+            {
+                Id = push.GoogleId,
+                Etag = "instance",
+                Recurrence = null,
+                RecurringEventId = master.Id,
+                OriginalStartTime = Original(push.GoogleId),
+            };
+        }
         if (current.Etag != push.Update.Etag)
         {
             throw ApiErrorException.Conflict;
         }
-        Events[push.GoogleId] = current with
+        var updated = current with
         {
             Summary = push.Update.Title,
             Description = push.Update.Description,
             Etag = NextEtag(),
         };
-        return Task.FromResult(Events[push.GoogleId].Etag);
+        if (push.Repeat is { } repeat && current.RecurringEventId == null)
+        {
+            // The same decision the Calendar adapter makes: a rule that already matches is not written again.
+            var body = new System.Text.Json.Nodes.JsonObject();
+            GoogleEventBody.Repeat(body, current, repeat);
+            if (body["recurrence"] is System.Text.Json.Nodes.JsonArray lines)
+            {
+                var written = lines.Select(line => line!.GetValue<string>()).ToArray();
+                updated = updated with { Recurrence = written.Length == 0 ? null : written };
+            }
+        }
+        Events[push.GoogleId] = updated;
+        return Task.FromResult(updated.Etag);
     }
 
     public Task DeleteEvent(string googleId, string etag, CancellationToken ct)
     {
         Fail("delete:" + googleId);
-        Events.Remove(googleId);
+        if (Events.ContainsKey(googleId))
+        {
+            Events.Remove(googleId);
+        }
+        else if (TryInstance(googleId, out var master))
+        {
+            // Deleting an occurrence leaves a cancelled exception.
+            Events[googleId] = master with
+            {
+                Id = googleId,
+                Etag = NextEtag(),
+                Status = "cancelled",
+                Recurrence = null,
+                RecurringEventId = master.Id,
+                OriginalStartTime = Original(googleId),
+            };
+        }
+        else
+        {
+            throw new ApiErrorException("calendar_event_missing", 404);
+        }
         return Task.CompletedTask;
+    }
+
+    // Everything created here, in order, so a test can see that a record was created once.
+    public List<string> Created { get; } = [];
+
+    public Task<string> CreateList(string title, CancellationToken ct)
+    {
+        Fail("create-list:" + title);
+        var id = "list-n" + ++counter;
+        Lists[id] = title;
+        Created.Add("list:" + title);
+        return Task.FromResult(id);
+    }
+
+    public Task DeleteList(string googleId, CancellationToken ct)
+    {
+        Fail("delete-list:" + googleId);
+        if (!Lists.Remove(googleId))
+        {
+            throw new ApiErrorException("google_task_missing", 404);
+        }
+        foreach (
+            var id in Tasks.Where(pair => pair.Value.ListId == googleId).Select(pair => pair.Key).ToArray()
+        )
+        {
+            Tasks.Remove(id);
+        }
+        return Task.CompletedTask;
+    }
+
+    public Task<int> CountListTasks(string googleId, CancellationToken ct)
+    {
+        Calls.Add("count-list:" + googleId);
+        return Task.FromResult(Tasks.Values.Count(task => task.ListId == googleId));
+    }
+
+    public Task<Created> CreateTask(TaskCreate create, CancellationToken ct)
+    {
+        Fail("create-task:" + create.Title);
+        if (!Lists.ContainsKey(create.GoogleListId))
+        {
+            throw new ApiErrorException("google_task_missing", 404);
+        }
+        var id = "task-n" + ++counter;
+        Tasks[id] = new(
+            id,
+            NextEtag(),
+            create.GoogleListId,
+            create.Title,
+            create.Description,
+            create.DueDate,
+            create.Completed,
+            false,
+            create.GoogleParentId,
+            create.Deadline,
+            null,
+            new(2026, 12, 21, 12, 0, 0, TimeSpan.Zero),
+            null,
+            []
+        );
+        Created.Add("task:" + create.Title);
+        return Task.FromResult(new Created(id, Tasks[id].Etag));
+    }
+
+    public Task<string> CreateEvent(EventCreate create, CancellationToken ct)
+    {
+        Fail("create-event:" + create.Draft.Title);
+        OnCreate?.Invoke(create.Draft.Id);
+        if (Events.ContainsKey(create.Draft.Id))
+        {
+            throw ApiErrorException.Conflict;
+        }
+        var draft = create.Draft;
+        var timed = draft.StartUtc != null;
+        Events[draft.Id] = new(
+            draft.Id,
+            NextEtag(),
+            "confirmed",
+            draft.Title,
+            draft.Description,
+            new(draft.DueDate, draft.StartUtc, timed ? draft.Zone : null),
+            new(draft.EndDate ?? draft.DueDate?.AddDays(1), draft.EndUtc, timed ? draft.Zone : null),
+            null,
+            null,
+            create.Rule == null ? null : [create.Rule],
+            false,
+            null,
+            new(true),
+            draft.Location,
+            draft.Visibility,
+            draft.Transparency,
+            draft.ColorId,
+            new(draft.ReminderMode == "default", draft.Reminders),
+            null,
+            null,
+            null,
+            null
+        );
+        Created.Add("event:" + draft.Title);
+        return Task.FromResult(Events[draft.Id].Etag);
     }
 
     public Task RenameList(string googleId, string title, CancellationToken ct)
@@ -174,12 +362,27 @@ internal sealed class FakeGoogle : IGoogleSync
     public Task<string?> ReadTask(string googleId, string googleListId, CancellationToken ct) =>
         Task.FromResult(Tasks.TryGetValue(googleId, out var task) ? PlanningJson.Write(task) : null);
 
-    public Task<string?> ReadEvent(string googleId, CancellationToken ct) =>
-        Task.FromResult(
-            Events.TryGetValue(googleId, out var item)
-                ? JsonSerializer.Serialize(item, PlanningJson.Options)
-                : null
-        );
+    public Task<string?> ReadEvent(string googleId, CancellationToken ct)
+    {
+        if (Events.TryGetValue(googleId, out var item))
+        {
+            return Task.FromResult<string?>(JsonSerializer.Serialize(item, PlanningJson.Options));
+        }
+        // An occurrence that was never edited reads as a copy of its series with a fixed etag.
+        if (TryInstance(googleId, out var master))
+        {
+            var copy = master with
+            {
+                Id = googleId,
+                Etag = "instance",
+                Recurrence = null,
+                RecurringEventId = master.Id,
+                OriginalStartTime = Original(googleId),
+            };
+            return Task.FromResult<string?>(JsonSerializer.Serialize(copy, PlanningJson.Options));
+        }
+        return Task.FromResult<string?>(null);
+    }
 
     public Task<WatchChannel> Watch(Guid channelId, string address, string token, CancellationToken ct)
     {

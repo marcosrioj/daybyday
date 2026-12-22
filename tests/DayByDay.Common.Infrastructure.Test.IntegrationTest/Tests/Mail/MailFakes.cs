@@ -24,10 +24,60 @@ internal sealed class MailClock(DateTimeOffset now) : TimeProvider
     public override DateTimeOffset GetUtcNow() => Now;
 }
 
+// The calls the synthetic Gmail received. The mailbox reads message headers several at a time, so calls arrive from more
+// than one thread, and a plain List<string> sometimes lost one. Every read takes a copy under the same lock.
+internal sealed class CallLog : IReadOnlyList<string>
+{
+    private readonly Lock gate = new();
+    private readonly List<string> items = [];
+
+    public void Add(string call)
+    {
+        lock (gate)
+        {
+            items.Add(call);
+        }
+    }
+
+    public int Count
+    {
+        get
+        {
+            lock (gate)
+            {
+                return items.Count;
+            }
+        }
+    }
+
+    public string this[int index]
+    {
+        get
+        {
+            lock (gate)
+            {
+                return items[index];
+            }
+        }
+    }
+
+    public IEnumerator<string> GetEnumerator()
+    {
+        string[] copy;
+        lock (gate)
+        {
+            copy = [.. items];
+        }
+        return ((IEnumerable<string>)copy).GetEnumerator();
+    }
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
 // Synthetic Gmail. Each request is answered by path so tests can assert the exact calls.
 internal sealed class GmailFake : HttpMessageHandler, IHttpClientFactory
 {
-    public List<string> Calls { get; } = [];
+    public CallLog Calls { get; } = new();
     public Dictionary<string, object> Messages { get; } = [];
     public Func<HttpRequestMessage, HttpResponseMessage>? History { get; set; }
     public Action? OnMessageRead { get; set; }

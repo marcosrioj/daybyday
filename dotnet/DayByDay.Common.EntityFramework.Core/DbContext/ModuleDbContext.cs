@@ -43,6 +43,11 @@ public abstract class ModuleDbContext(DbContextOptions options, string schema)
 
     private IQueryable<LockResult> AdvisoryLock(long key) => FromExpression(() => AdvisoryLock(key));
 
+    // A lock for one user's rows. Two users never wait for each other, because the user is mixed into the key. Two keys
+    // that happen to collide only make their holders wait for each other a little.
+    public Task AcquireLock(long key, Guid user, CancellationToken ct) =>
+        AcquireLock(key ^ BitConverter.ToInt64(user.ToByteArray(), 0), ct);
+
     public async Task AcquireLock(long key, CancellationToken ct)
     {
         if (Database.CurrentTransaction == null || !await AdvisoryLock(key).AnyAsync(ct))

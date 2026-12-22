@@ -174,6 +174,58 @@ internal sealed record RecurrenceRule(
         );
     }
 
+    // The rule written again from its parts, so what is sent to Google never carries text that was not parsed.
+    public string ToRrule()
+    {
+        var parts = new List<string> { "FREQ=" + Frequency };
+        if (Interval > 1)
+        {
+            parts.Add("INTERVAL=" + Interval.ToString(CultureInfo.InvariantCulture));
+        }
+        if (Count is { } count)
+        {
+            parts.Add("COUNT=" + count.ToString(CultureInfo.InvariantCulture));
+        }
+        if (UntilDate is { } day)
+        {
+            parts.Add("UNTIL=" + day.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
+        }
+        else if (UntilUtc is { } instant)
+        {
+            parts.Add(
+                "UNTIL=" + instant.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture)
+            );
+        }
+        if (ByDay.Length > 0)
+        {
+            parts.Add(
+                "BYDAY="
+                    + string.Join(
+                        ",",
+                        ByDay.Select(item =>
+                            (item.Ordinal == 0 ? "" : item.Ordinal.ToString(CultureInfo.InvariantCulture))
+                            + Weekdays[(int)item.Day]
+                        )
+                    )
+            );
+        }
+        if (ByMonthDay.Length > 0)
+        {
+            parts.Add(
+                "BYMONTHDAY="
+                    + string.Join(",", ByMonthDay.Select(item => item.ToString(CultureInfo.InvariantCulture)))
+            );
+        }
+        if (ByMonth.Length > 0)
+        {
+            parts.Add(
+                "BYMONTH="
+                    + string.Join(",", ByMonth.Select(item => item.ToString(CultureInfo.InvariantCulture)))
+            );
+        }
+        return "RRULE:" + string.Join(";", parts);
+    }
+
     private static bool Number(string text, out int value) =>
         int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
 

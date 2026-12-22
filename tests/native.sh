@@ -63,6 +63,9 @@ check_tag_upgrade() (
  pg_restore --exit-on-error --dbname=array_tags "$tmp/before.dump"
  export PGDATABASE=array_tags
  PGUSER=migrator psql -XqwAt -v ON_ERROR_STOP=1 > "$tmp/activity-before" <<'SQL'
+-- OpenAiKeys came after GoogleGrants, so take it back first.
+DROP TABLE security.openai_keys;
+DELETE FROM security.ef_migrations WHERE "MigrationId" LIKE '%_OpenAiKeys';
 -- GoogleGrants came after Users, so take it back first.
 DROP TABLE security.google_grants;
 DELETE FROM security.ef_migrations WHERE "MigrationId" LIKE '%_GoogleGrants';
@@ -160,6 +163,8 @@ SELECT bool_and(
   AND NOT has_column_privilege('planning.sync_channels', 'token_hash', 'UPDATE')
   AND has_column_privilege('security.google_grants', 'payload', 'UPDATE')
   AND NOT has_column_privilege('security.google_grants', 'user_id', 'UPDATE')
+  AND has_column_privilege('security.openai_keys', 'payload', 'UPDATE')
+  AND NOT has_column_privilege('security.openai_keys', 'user_id', 'UPDATE')
   AND has_column_privilege('security.users', 'disabled_utc', 'UPDATE')
   AND NOT has_column_privilege('security.users', 'role', 'UPDATE')
   AND NOT has_column_privilege('security.users', 'id', 'UPDATE')
@@ -178,7 +183,7 @@ FROM (VALUES
     ('planning.record_versions', true), ('planning.sync_queue', true), ('planning.sync_cursors', true),
     ('planning.sync_channels', true), ('security.oauth_clients', true), ('security.oauth_requests', true),
     ('security.oauth_grants', true), ('security.oauth_codes', true), ('security.oauth_tokens', true),
-    ('security.oauth_audit', true), ('security.users', true), ('security.google_grants', true),
+    ('security.oauth_audit', true), ('security.users', true), ('security.google_grants', true), ('security.openai_keys', true),
     ('knowledge.ef_migrations', false), ('knowledge.migrations', false),
     ('planning.ef_migrations', false), ('planning.migrations', false),
     ('security.ef_migrations', false), ('security.migrations', false)

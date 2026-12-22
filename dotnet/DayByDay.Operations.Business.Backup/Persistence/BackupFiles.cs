@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
@@ -7,8 +8,14 @@ using DayByDay.Operations.Business.Backup.Archive;
 
 namespace DayByDay.Operations.Business.Backup.Persistence;
 
-// A user keeps up to MaxStored archives. The default is the page limit, and a member may be held lower.
-internal sealed class BackupFiles(string root, TimeProvider clock, int stored = BackupFiles.MaxStored)
+// A user keeps up to MaxStored archives. The default is the page limit, and a member may be held lower. A member who is
+// at the limit loses their oldest other archive when a restore needs room for its safety copy (rotates).
+internal sealed class BackupFiles(
+    string root,
+    TimeProvider clock,
+    int stored = BackupFiles.MaxStored,
+    bool rotates = false
+)
 {
     internal const int MaxStored = 100;
     private const UnixFileMode PrivateFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
@@ -30,15 +37,94 @@ internal sealed class BackupFiles(string root, TimeProvider clock, int stored = 
             .ThenByDescending(row => row.Id)
             .ToArray();
         var page = rows.Skip(offset).Take(limit).ToArray();
-        return new BackupPageDto(page, offset + page.Length < rows.Length, rows.Length);
+        return new BackupPageDto(page, offset + page.Length < rows.Length, rows.Length, stored, rotates);
+    }
+
+    // A member's archives are counted and published under a lock of their own folder, so two saves at once can never
+    // pass the limit, whatever calls them. The owner is never limited this way and pays no lock. The backup gate already
+    // allows one save at a time for a user, so this is the second guard.
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> Writers = new();
+
+    private async Task<IDisposable?> Writing(CancellationToken ct)
+    {
+        if (!rotates)
+        {
+            return null;
+        }
+        var writer = Writers.GetOrAdd(root, _ => new SemaphoreSlim(1, 1));
+        await writer.WaitAsync(ct);
+        return new Release(writer);
+    }
+
+    private sealed class Release(SemaphoreSlim writer) : IDisposable
+    {
+        private SemaphoreSlim? held = writer;
+
+        public void Dispose() => Interlocked.Exchange(ref held, null)?.Release();
     }
 
     public async Task<Guid> Save(BackupSnapshot snapshot, byte[] data, string source, CancellationToken ct)
     {
+        using var writing = await Writing(ct);
         if (Ids().Count() >= stored)
         {
             throw new ApiErrorException("backup_limit", 409);
         }
+        return await Publish(snapshot, data, source, ct);
+    }
+
+    // The safety copy of a restore. A member at the limit loses their oldest archive other than the one being restored,
+    // and never anybody else's, because this folder holds only their own. The oldest is set aside first and deleted only
+    // after the copy is saved, so a failed save loses nothing. The deleted ID is returned.
+    public async Task<(Guid Id, Guid? Deleted)> SaveSafety(
+        BackupSnapshot snapshot,
+        byte[] data,
+        Guid restoring,
+        CancellationToken ct
+    )
+    {
+        using var writing = await Writing(ct);
+        var ids = Ids().ToArray();
+        if (ids.Length < stored)
+        {
+            return (await Publish(snapshot, data, "safety", ct), null);
+        }
+        var oldest = rotates
+            ? ids.Where(id => id != restoring)
+                .Select(id => ReadIndex(id).Summary)
+                .OrderBy(row => row.SavedUtc)
+                .ThenBy(row => row.Id)
+                .Select(row => (Guid?)row.Id)
+                .FirstOrDefault()
+            : null;
+        if (oldest is not { } victim)
+        {
+            throw new ApiErrorException("backup_limit", 409);
+        }
+        var aside = Path.Combine(root, ".removing-" + victim.ToString("N"));
+        CheckDirectory(Folder(victim));
+        Directory.Move(Folder(victim), aside);
+        Guid id;
+        try
+        {
+            id = await Publish(snapshot, data, "safety", ct);
+        }
+        catch
+        {
+            Directory.Move(aside, Folder(victim));
+            throw;
+        }
+        Directory.Delete(aside, recursive: true);
+        return (id, victim);
+    }
+
+    private async Task<Guid> Publish(
+        BackupSnapshot snapshot,
+        byte[] data,
+        string source,
+        CancellationToken ct
+    )
+    {
         var id = Guid.NewGuid();
         var summary = new BackupDto(
             id,

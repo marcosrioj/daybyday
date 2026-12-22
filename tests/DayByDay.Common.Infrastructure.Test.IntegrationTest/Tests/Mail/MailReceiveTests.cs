@@ -12,6 +12,7 @@ using DayByDay.Mail.Business.Message.Google;
 using DayByDay.Mail.Business.Message.Sync;
 using DayByDay.Models.Assistant.Constants;
 using DayByDay.Models.Mail.Dtos.Mail;
+using DayByDay.Operations.Business.Backup.Persistence;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
 using DayByDay.Security.Business.Session.Users;
@@ -254,16 +255,19 @@ public sealed class MailReceiveTests : IDisposable
         Assert.Empty(await service.Notifications(default));
     }
 
-    [Fact]
-    public async Task AMembersMailboxIsSyncedAsThatMemberAndNeverAsTheOwner()
+    // The owner and one member in one installation, each with their own Gmail grant.
+    private (
+        ServiceProvider Shared,
+        IMailService Owner,
+        IMailService Member,
+        Guid Id,
+        string Folder,
+        IServiceScope Scope
+    ) Installation()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
         var member = Guid.NewGuid();
         var memberFolder = Path.Combine(folder, "users", member.ToString("N"));
-        using var shared = new ServiceCollection()
+        var shared = new ServiceCollection()
             .AddMessageBusiness(folder)
             .AddScoped<ActingUser>()
             .AddScoped<ICurrentUser>(provider => new TestUser(
@@ -282,12 +286,32 @@ public sealed class MailReceiveTests : IDisposable
             .AddSingleton<IGoogleTasksService>(planner)
             .AddSingleton<ICalendarService>(planner)
             .AddSingleton<IActivityService>(activity)
+            .AddSingleton(Work)
+            .AddSingleton<IUserWork>(Work)
             .BuildServiceProvider();
         var owner = shared.CreateScope().ServiceProvider.GetRequiredService<IMailService>();
-        using var memberScope = shared.CreateScope();
+        var memberScope = shared.CreateScope();
         memberScope.ServiceProvider.GetRequiredService<ActingUser>().Id = member;
-        var mine = memberScope.ServiceProvider.GetRequiredService<IMailService>();
+        return (
+            shared,
+            owner,
+            memberScope.ServiceProvider.GetRequiredService<IMailService>(),
+            member,
+            memberFolder,
+            memberScope
+        );
+    }
 
+    [Fact]
+    public async Task AMembersMailboxIsSyncedAsThatMemberAndNeverAsTheOwner()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        var (shared, owner, mine, member, memberFolder, memberScope) = Installation();
+        using var _ = shared;
+        using var __ = memberScope;
         // The owner sets up the installation's push details. A member chooses only their own triage settings.
         Assert.True(
             await owner.Configure(
@@ -319,7 +343,11 @@ public sealed class MailReceiveTests : IDisposable
         Assert.True(status.PushConfigured);
         Assert.Equal(("member@example.test", true), (status.Email, status.Watching));
         Assert.Null(status.Topic);
+        Assert.Null(status.Subscription);
         Assert.Null(status.ServiceAccount);
+        // The push address names the owner's public hostname. The owner sees it and a member never does.
+        Assert.Null(status.PushEndpoint);
+        Assert.Equal($"https://{Host}/api/mail/push", (await owner.Status(default)).PushEndpoint);
         Assert.False((await owner.Status(default)).Watching);
         Assert.Null(new MailStore(folder).Read().WatchEmail);
 
@@ -348,6 +376,134 @@ public sealed class MailReceiveTests : IDisposable
         Assert.Empty(await owner.Notifications(default));
         Assert.Null(new MailStore(folder).Read().HistoryId);
         Assert.Equal("member-list", planner.CreatedTasks[0].ListId);
+    }
+
+    private BackupGate Work { get; } = new(TimeSpan.FromSeconds(10));
+
+    // A mailbox window is work of its user. A restore of that user waits for the window and refuses a notice that
+    // arrives meanwhile, so Pub/Sub delivers it again later. Another user's mailbox is not held back.
+    [Fact]
+    public async Task ARestoreOfOneUserWaitsForTheirMailboxWindowAndHoldsBackOnlyTheirNotices()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        var (shared, owner, mine, member, _, memberScope) = Installation();
+        using var _ = shared;
+        using var __ = memberScope;
+        Assert.True(
+            await owner.Configure(
+                new MailSettingsRequestDto(Topic, Subscription, Account, false, null, "America/Vancouver"),
+                default
+            )
+        );
+        Assert.True(
+            await mine.Configure(
+                new MailSettingsRequestDto("projects/x/topics/y", null, null, false, null, "America/Toronto"),
+                default
+            )
+        );
+        Assert.True(await owner.Watch(default));
+        Assert.True(await mine.Watch(default));
+
+        using var entered = new SemaphoreSlim(0);
+        using var release = new ManualResetEventSlim();
+        var calls = 0;
+        gmail.History = request =>
+        {
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                entered.Release();
+                release.Wait(TimeSpan.FromSeconds(30));
+            }
+            return GmailFake.Reply(new { history = Array.Empty<object>(), historyId = "120" });
+        };
+
+        // The member's window is open when the member's restore begins, so the restore waits for it.
+        var window = Task.Run(() => owner.Receive(Push(120, "member@example.test"), Token(), default));
+        Assert.True(await entered.WaitAsync(TimeSpan.FromSeconds(10)));
+        var restore = Work.BeginRestore(member, default);
+        await Task.Delay(200);
+        Assert.False(restore.IsCompleted);
+
+        // The owner's notice is served and the member's own is refused with a retryable answer.
+        Assert.True(await owner.Receive(Push(120), Token(), default).WaitAsync(TimeSpan.FromSeconds(10)));
+        var refused = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            owner.Receive(Push(130, "member@example.test"), Token(), default)
+        );
+        Assert.Equal(("backup_busy", 503), (refused.Message, refused.Status));
+
+        release.Set();
+        // The window was told to stop when the restore began, so it ends with a retryable answer, not a half-done sync.
+        var stopped = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            window.WaitAsync(TimeSpan.FromSeconds(10))
+        );
+        Assert.Equal(("backup_busy", 503), (stopped.Message, stopped.Status));
+        using var held = await restore.WaitAsync(TimeSpan.FromSeconds(10));
+        var during = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            owner.Receive(Push(130, "member@example.test"), Token(), default)
+        );
+        Assert.Equal("backup_busy", during.Message);
+        Assert.True(await owner.Receive(Push(130), Token(), default));
+        held.Dispose();
+        Assert.True(await owner.Receive(Push(130, "member@example.test"), Token(), default));
+    }
+
+    [Fact]
+    public async Task OneMailboxNeverOverlapsItselfButTwoMailboxesSyncAtTheSameTime()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        var (shared, owner, mine, _, _, memberScope) = Installation();
+        using var _ = shared;
+        using var __ = memberScope;
+        Assert.True(
+            await owner.Configure(
+                new MailSettingsRequestDto(Topic, Subscription, Account, false, null, "America/Vancouver"),
+                default
+            )
+        );
+        Assert.True(
+            await mine.Configure(
+                new MailSettingsRequestDto("projects/x/topics/y", null, null, false, null, "America/Toronto"),
+                default
+            )
+        );
+        Assert.True(await owner.Watch(default));
+        Assert.True(await mine.Watch(default));
+
+        // The first window to reach Gmail waits there, as a slow mailbox would. Every later one is answered at once.
+        using var entered = new SemaphoreSlim(0);
+        using var release = new ManualResetEventSlim();
+        var calls = 0;
+        gmail.History = request =>
+        {
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                entered.Release();
+                release.Wait(TimeSpan.FromSeconds(30));
+            }
+            return GmailFake.Reply(new { history = Array.Empty<object>(), historyId = "120" });
+        };
+
+        var slow = Task.Run(() => owner.Receive(Push(120, "member@example.test"), Token(), default));
+        Assert.True(await entered.WaitAsync(TimeSpan.FromSeconds(10)));
+
+        // The owner's mailbox is not held back by the member's.
+        Assert.True(await owner.Receive(Push(120), Token(), default).WaitAsync(TimeSpan.FromSeconds(10)));
+        // The member's own mailbox is busy, so Pub/Sub is asked to deliver the notice again.
+        var busy = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            owner.Receive(Push(130, "member@example.test"), Token(), default)
+        );
+        Assert.Equal(("mail_sync_busy", 503), (busy.Message, busy.Status));
+
+        release.Set();
+        Assert.True(await slow.WaitAsync(TimeSpan.FromSeconds(10)));
+        // Once the window ends the same mailbox is served again.
+        Assert.True(await owner.Receive(Push(130, "member@example.test"), Token(), default));
     }
 
     [Fact]

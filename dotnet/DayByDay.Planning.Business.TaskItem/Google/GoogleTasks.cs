@@ -572,6 +572,53 @@ internal sealed class GoogleTasks(
         using var response = await Send(request, await RequireToken(ct), ct);
     }
 
+    // Creates a task list and answers the ID Google assigned. A lost answer is reconciled by the next read, which
+    // matches an unlinked list by its title before a second one is created.
+    public async Task<string> CreateList(string title, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(title) || title.Length > GoogleTaskBody.MaxTitle)
+        {
+            throw Invalid();
+        }
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{Root}/users/@me/lists?fields=id")
+        {
+            Content = JsonContent.Create(new { title }),
+        };
+        using var response = await Send(request, await RequireToken(ct), ct);
+        var receipt = await Read<Receipt>(response, ct);
+        return ValidId(receipt.Id) ? receipt.Id : throw Unavailable();
+    }
+
+    // Deletes a task list. Google deletes every task in it too, so the sync engine asks CountTasks first.
+    public async Task DeleteList(string listId, CancellationToken ct)
+    {
+        if (!ValidId(listId))
+        {
+            throw Invalid();
+        }
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"{Root}/users/@me/lists/{listId}");
+        using var response = await Send(request, await RequireToken(ct), ct);
+    }
+
+    // How many tasks the list holds now. Completed, hidden and assigned tasks count, deleted ones do not.
+    public async Task<int> CountTasks(string listId, CancellationToken ct)
+    {
+        if (!ValidId(listId))
+        {
+            throw Invalid();
+        }
+        var count = 0;
+        var url =
+            Collection(listId)
+            + "?maxResults=100&showCompleted=true&showHidden=true&showAssigned=true&showDeleted=false"
+            + "&fields=nextPageToken,items(id,deleted)";
+        await foreach (var item in Items<Entry>(url, await RequireToken(ct), ct))
+        {
+            count += item.Deleted ? 0 : 1;
+        }
+        return count;
+    }
+
     public async Task<bool> Delete(string id, string listId, string etag, CancellationToken ct)
     {
         var resource = Resource(listId, id);

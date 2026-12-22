@@ -61,6 +61,16 @@ internal sealed record GoogleEvent(
             && OriginalStartTime is { Date: not null, DateTime: null } or { Date: null, DateTime: not null }
         );
 
+    // The sync engine may edit a series master, writing its fields and repeat rule together. An occurrence or a
+    // series that someone else owns is still refused.
+    internal bool EditableSeries =>
+        Recurrence != null
+        && RecurringEventId == null
+        && OriginalStartTime == null
+        && !Locked
+        && Organizer is { Self: true }
+        && EventType is null or "default";
+
     internal bool ReadOnly =>
         Locked || Organizer is not { Self: true } || EventType is not (null or "default") || !HasSingleTarget;
 

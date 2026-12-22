@@ -6373,6 +6373,13 @@ export interface components {
       hasMore: boolean;
       /** Format: int32 */
       total: number | string;
+      /**
+       * Format: int32
+       * @default 100
+       */
+      limit: number | string;
+      /** @default false */
+      replacesOldest: boolean;
     };
     BackupRestoreRequestDto: {
       confirmation: string;
@@ -7104,6 +7111,16 @@ export interface components {
       lastError?: null | string;
       /** Format: date-time */
       lastPullUtc?: null | string;
+      /**
+       * Format: int32
+       * @default 0
+       */
+      overLimitTasks: number | string;
+      /**
+       * Format: int32
+       * @default 0
+       */
+      overLimitEvents: number | string;
     };
     TaskListWriteRequestDto: {
       title: string;

@@ -1,12 +1,13 @@
 using System.Text.Json.Nodes;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Planning.Dtos.Calendar;
+using DayByDay.Planning.Business.TaskItem.Sync;
 
 namespace DayByDay.Planning.Business.TaskItem.Google;
 
 internal static class GoogleEventBody
 {
-    public static JsonObject Create(CalendarCreateRequestDto draft)
+    public static JsonObject Create(CalendarCreateRequestDto draft, string? rule = null)
     {
         // The UI reuses its client-generated Google ID if a create request is retried.
         if (
@@ -37,9 +38,18 @@ internal static class GoogleEventBody
             )
         );
         body["id"] = draft.Id;
-        if (GoogleRecurrence.Rule(draft, zone!) is { } rule)
+        // A rule that was parsed and written again by the sync engine replaces the typed options.
+        if (rule != null)
         {
+            if (draft.Recurrence != "none")
+            {
+                throw Invalid();
+            }
             body["recurrence"] = new JsonArray(rule);
+        }
+        else if (GoogleRecurrence.Rule(draft, zone!) is { } typed)
+        {
+            body["recurrence"] = new JsonArray(typed);
         }
         return body;
     }
@@ -69,6 +79,43 @@ internal static class GoogleEventBody
             )
         );
     }
+
+    // Sets, replaces or clears the repeat rule of a series. Other lines such as EXDATE stay as they are. A rule that
+    // already matches what Google holds is left alone, so a series is never rewritten without a change.
+    internal static void Repeat(JsonObject body, GoogleEvent current, RepeatChange change)
+    {
+        var lines = current.Recurrence ?? [];
+        var held = lines.FirstOrDefault(line =>
+            line.StartsWith("RRULE:", StringComparison.OrdinalIgnoreCase)
+        );
+        if (change.Rule == null)
+        {
+            if (held != null)
+            {
+                body["recurrence"] = new JsonArray(
+                    lines
+                        .Where(line => line != held)
+                        .Select(line => (JsonNode?)JsonValue.Create(line))
+                        .ToArray()
+                );
+            }
+            return;
+        }
+        if (held != null && SameRule(held, change.Rule))
+        {
+            return;
+        }
+        var kept = lines.Where(line => line != held).Select(line => (JsonNode?)JsonValue.Create(line));
+        body["recurrence"] = new JsonArray(kept.Prepend(JsonValue.Create(change.Rule)).ToArray());
+    }
+
+    private static bool SameRule(string held, string wanted) =>
+        string.Equals(held, wanted, StringComparison.OrdinalIgnoreCase)
+        || (
+            BusinessRules.RecurrenceRule.TryParse(held) is { } left
+            && BusinessRules.RecurrenceRule.TryParse(wanted) is { } right
+            && left.ToRrule() == right.ToRrule()
+        );
 
     internal static void ProtectExistingSettings(
         JsonObject body,

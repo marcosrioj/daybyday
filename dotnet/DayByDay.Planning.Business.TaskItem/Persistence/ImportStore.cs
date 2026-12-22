@@ -1,4 +1,5 @@
 using System.Globalization;
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Models.Planning.Dtos.Planner;
@@ -9,6 +10,14 @@ using DayByDay.Security.Common.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Planning.Business.TaskItem.Persistence;
+
+// A manual import refuses as a whole when a member's result would pass a limit. The ongoing sync never refuses: it skips
+// the new Google records that no longer fit and reports how many it left out.
+internal enum ImportMode
+{
+    Manual,
+    Sync,
+}
 
 // What one read of the connected Google account returned.
 internal sealed record ImportData(
@@ -24,10 +33,15 @@ internal sealed record ImportData(
 internal sealed class ImportStore(
     IDbContextFactory<PlanningDbContext> factory,
     ICurrentUser user,
-    TimeProvider clock
+    TimeProvider clock,
+    MemberLimits? limits = null
 )
 {
     private const string Mcp = "mcp/";
+
+    // How many Google records the last pull left out because the member was at a limit. Each pull replaces them.
+    internal const string OverLimitTasks = "over_limit_tasks";
+    internal const string OverLimitEvents = "over_limit_events";
 
     private Guid UserId => user.UserId;
 
@@ -38,15 +52,64 @@ internal sealed class ImportStore(
         public int Unchanged;
         public int Skipped;
         public List<string> Notes { get; } = [];
+
+        // The places left for new tasks and events during an ongoing sync of a limited member. Null means no limit.
+        public int? TaskRoom;
+        public int? EventRoom;
+        public int OverTasks;
+        public int OverEvents;
+
+        public bool TakeTask()
+        {
+            if (TaskRoom is not { } left)
+            {
+                return true;
+            }
+            if (left <= 0)
+            {
+                OverTasks++;
+                return false;
+            }
+            TaskRoom = left - 1;
+            return true;
+        }
+
+        public bool TakeEvent()
+        {
+            if (EventRoom is not { } left)
+            {
+                return true;
+            }
+            if (left <= 0)
+            {
+                OverEvents++;
+                return false;
+            }
+            EventRoom = left - 1;
+            return true;
+        }
     }
 
     private const string ConflictNote =
         "A record changed here and in Google. Nothing was overwritten. Choose which version to keep.";
 
-    public async Task<ImportReportDto> Apply(ImportData? data, bool dryRun, CancellationToken ct)
+    public async Task<ImportReportDto> Apply(
+        ImportData? data,
+        bool dryRun,
+        CancellationToken ct,
+        ImportMode mode = ImportMode.Manual
+    )
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // A limited member's pull counts under the same lock as their creates, so neither can pass the limit. The owner
+        // is never limited and takes no lock.
+        var taskCap = Cap(limits?.Tasks);
+        var eventCap = Cap(limits?.Events);
+        if (taskCap > 0 || eventCap > 0)
+        {
+            await db.AcquireLock(PlanningQuota.Lock, UserId, ct);
+        }
         var before = await Counts(db, ct);
         if (data == null)
         {
@@ -64,11 +127,47 @@ internal sealed class ImportStore(
         }
         var now = clock.GetUtcNow();
         var tally = new Tally();
+        if (mode == ImportMode.Sync)
+        {
+            tally.TaskRoom = taskCap > 0 ? Math.Max(0, taskCap - before.Tasks) : null;
+            tally.EventRoom = eventCap > 0 ? Math.Max(0, eventCap - before.Events) : null;
+        }
         await Lists(db, data, now, tally, ct);
         await Tasks(db, data, now, tally, ct);
         await Events(db, data, now, tally, ct);
         await db.SaveChangesAsync(ct);
         var after = await Counts(db, ct);
+        // A manual import is all or nothing. The transaction ends here without a commit, so nothing is kept.
+        if (mode == ImportMode.Manual)
+        {
+            if (taskCap > 0 && after.Tasks > taskCap && after.Tasks > before.Tasks)
+            {
+                throw new ApiErrorException("task_limit", 409);
+            }
+            if (eventCap > 0 && after.Events > eventCap && after.Events > before.Events)
+            {
+                throw new ApiErrorException("event_limit", 409);
+            }
+        }
+        else if (!dryRun && (taskCap > 0 || eventCap > 0))
+        {
+            // Never silent: what was left out is noted in the run and kept for the sync status.
+            if (tally.OverTasks > 0)
+            {
+                tally.Notes.Add(
+                    $"{tally.OverTasks} Google task(s) were not copied because you reached your limit of {taskCap} tasks."
+                );
+            }
+            if (tally.OverEvents > 0)
+            {
+                tally.Notes.Add(
+                    $"{tally.OverEvents} Google event(s) were not copied because you reached your limit of {eventCap} events."
+                );
+            }
+            await PutCursor(db, OverLimitTasks, tally.OverTasks, now, ct);
+            await PutCursor(db, OverLimitEvents, tally.OverEvents, now, ct);
+            await db.SaveChangesAsync(ct);
+        }
         if (dryRun)
         {
             await transaction.RollbackAsync(ct);
@@ -89,6 +188,44 @@ internal sealed class ImportStore(
             tally.Skipped,
             tally.Notes.ToArray()
         );
+    }
+
+    // The limit that applies to this user, or 0 for none. The owner and a limit of 0 are never limited.
+    private int Cap(int? limit) => limit is > 0 && !UserRoles.IsOwner(UserId) ? limit.Value : 0;
+
+    private async Task PutCursor(
+        PlanningDbContext db,
+        string name,
+        int value,
+        DateTimeOffset now,
+        CancellationToken ct
+    )
+    {
+        var text = value.ToString(CultureInfo.InvariantCulture);
+        var row = await db.SyncCursors.FirstOrDefaultAsync(
+            item => item.UserId == UserId && item.Name == name,
+            ct
+        );
+        if (row == null)
+        {
+            if (value > 0)
+            {
+                db.SyncCursors.Add(
+                    new()
+                    {
+                        UserId = UserId,
+                        Name = name,
+                        Value = text,
+                        UpdatedUtc = now,
+                    }
+                );
+            }
+        }
+        else if (row.Value != text)
+        {
+            row.Value = text;
+            row.UpdatedUtc = now;
+        }
     }
 
     public async Task<SyncStatusDto> Status(bool connected, CancellationToken ct)
@@ -133,11 +270,18 @@ internal sealed class ImportStore(
                 row => row.UserId == UserId && row.DeletedUtc == null && row.PushTruncated,
                 ct
             );
-        var pulled = await db
+        var cursors = await db
             .SyncCursors.AsNoTracking()
-            .Where(row => row.UserId == UserId && row.Name == "last_pull")
-            .Select(row => row.Value)
-            .FirstOrDefaultAsync(ct);
+            .Where(row =>
+                row.UserId == UserId
+                && (row.Name == "last_pull" || row.Name == OverLimitTasks || row.Name == OverLimitEvents)
+            )
+            .ToDictionaryAsync(row => row.Name, row => row.Value, ct);
+        var pulled = cursors.GetValueOrDefault("last_pull");
+        int Over(string name) =>
+            int.TryParse(cursors.GetValueOrDefault(name), CultureInfo.InvariantCulture, out var count)
+                ? count
+                : 0;
         return new(
             connected,
             all.Max(row => row.Last),
@@ -151,7 +295,9 @@ internal sealed class ImportStore(
             truncated,
             waiting.Length > 0 ? waiting[0].NextAttemptUtc : null,
             waiting.Length > 0 ? waiting[0].LastError : null,
-            DateTimeOffset.TryParse(pulled, out var at) ? at : null
+            DateTimeOffset.TryParse(pulled, out var at) ? at : null,
+            Over(OverLimitTasks),
+            Over(OverLimitEvents)
         );
     }
 
@@ -285,12 +431,24 @@ internal sealed class ImportStore(
                 continue;
             }
             var rule = rules.GetValueOrDefault(task.Id);
+            // Google Tasks has no repeat rule of its own, so a task created or repeated here keeps its local rule when
+            // Google reports none.
+            if (rule == null && existing.TryGetValue(task.Id, out var local) && local.Source != "import")
+            {
+                rule = local.RecurrenceRule;
+            }
             var parent =
                 task.ParentId != null && ids.TryGetValue(task.ParentId, out var parentId)
                     ? parentId
                     : (Guid?)null;
             if (!existing.TryGetValue(task.Id, out var row))
             {
+                // A parent that did not fit leaves no room for its subtasks either, because they are created after it.
+                if (!tally.TakeTask())
+                {
+                    tally.Skipped++;
+                    continue;
+                }
                 var created = NewTask(task, ids[task.Id], listId, parent, position, rule, now);
                 db.Tasks.Add(created);
                 existing[task.Id] = created;
@@ -535,6 +693,11 @@ internal sealed class ImportStore(
         );
         if (row == null)
         {
+            if (!tally.TakeTask())
+            {
+                tally.Skipped++;
+                return;
+            }
             db.Tasks.Add(
                 new()
                 {
@@ -637,6 +800,8 @@ internal sealed class ImportStore(
             ids.TryAdd(item.Id, Guid.NewGuid());
         }
         var masters = data.Events.ToDictionary(item => item.Id, StringComparer.Ordinal);
+        // New series and events that did not fit a member's limit. Their exceptions are left out with them.
+        var left = new HashSet<string>(StringComparer.Ordinal);
         // A series before its exceptions keeps the foreign keys valid in one save.
         foreach (var item in data.Events.OrderBy(item => item.RecurringEventId != null))
         {
@@ -656,6 +821,12 @@ internal sealed class ImportStore(
             GoogleEvent? master = null;
             if (item.RecurringEventId != null)
             {
+                if (left.Contains(item.RecurringEventId))
+                {
+                    tally.OverEvents++;
+                    tally.Skipped++;
+                    continue;
+                }
                 if (
                     !ids.TryGetValue(item.RecurringEventId, out var seriesId)
                     || !masters.TryGetValue(item.RecurringEventId, out master)
@@ -735,6 +906,13 @@ internal sealed class ImportStore(
             row.UpdatedUtc = now;
             if (isNew)
             {
+                // A repeat occurrence never counts against the limit. Everything else that is new does.
+                if (item.RecurringEventId == null && !tally.TakeEvent())
+                {
+                    tally.Skipped++;
+                    left.Add(item.Id);
+                    continue;
+                }
                 db.Events.Add(row);
                 existing[item.Id] = row;
                 tally.Created++;

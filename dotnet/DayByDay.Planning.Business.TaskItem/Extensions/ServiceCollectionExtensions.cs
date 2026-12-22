@@ -22,6 +22,7 @@ public static class ServiceCollectionExtensions
         services.AddHttpContextAccessor();
         services.AddScoped<OperationContext>();
         services.TryAddSingleton(MemberLimits.FromEnvironment());
+        services.AddSingleton<IUserDataEraser, PlanningEraser>();
         services.AddScoped<TaskStore>();
         services.AddScoped<TasksService>();
         services.AddScoped<IGoogleTasksService>(provider => provider.GetRequiredService<TasksService>());
@@ -39,6 +40,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAttachmentService, AttachmentService>();
         services.AddScoped<ImportStore>();
         services.TryAddSingleton(new SyncOptions());
+        services.TryAddSingleton<SyncRuns>();
         services.AddScoped<IGoogleSync, GoogleSyncGateway>();
         services.AddScoped(provider => new Lazy<IGoogleSync>(provider.GetRequiredService<IGoogleSync>));
         services.AddScoped<SyncEngine>();

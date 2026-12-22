@@ -9,7 +9,7 @@ using MediatR;
 namespace DayByDay.Assistant.Business.OpenAi.Queries.GetOpenAiChoice;
 
 // Status can show defaults when storage fails. A backup needs the saved values or a read error.
-internal sealed class GetOpenAiChoiceQueryHandler(PrivateFile store)
+internal sealed class GetOpenAiChoiceQueryHandler(IOpenAiStore store)
     : IRequestHandler<GetOpenAiChoiceQuery, OpenAiChoiceDto>
 {
     public Task<OpenAiChoiceDto> Handle(GetOpenAiChoiceQuery query, CancellationToken ct)
