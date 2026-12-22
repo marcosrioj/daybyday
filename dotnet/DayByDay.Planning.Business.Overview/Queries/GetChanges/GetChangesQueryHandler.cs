@@ -11,7 +11,7 @@ using MediatR;
 namespace DayByDay.Planning.Business.Overview.Queries.GetChanges;
 
 internal sealed class GetChangesQueryHandler(
-    IGoogleTasksService tasks,
+    ITasksService tasks,
     ICalendarService calendar,
     IQuestionService questions,
     IMailService mail,
@@ -54,10 +54,6 @@ internal sealed class GetChangesQueryHandler(
         if (use.Contains(OverviewTypes.Tasks))
         {
             var page = await tasks.Changes(since, ct);
-            if (!page.Connected)
-            {
-                unavailable.Add(OverviewTypes.Tasks);
-            }
             // Tasks live in DayByDay, so the state holds the creation time and the last change, whichever channel
             // made it: the web app, MCP or an import. It gives created, deleted, completed or updated. The activity
             // log adds the steps taken through MCP (task_create, task_update, task_completion, task_delete),
@@ -155,10 +151,6 @@ internal sealed class GetChangesQueryHandler(
         if (use.Contains(OverviewTypes.Events))
         {
             var page = await calendar.Changes(since, ct);
-            if (!page.Connected)
-            {
-                unavailable.Add(OverviewTypes.Events);
-            }
             changes.AddRange(
                 page.Changes.Select(item => new ChangeDto(
                     OverviewTypes.Events,
@@ -229,7 +221,7 @@ internal sealed class GetChangesQueryHandler(
                     new MailSearchRequestDto($"after:{since.ToUnixTimeSeconds()}", null, false, null, 50),
                     ct
                 );
-                // Metadata only. No body, snippet or attachment leaves Gmail through this tool.
+                // Metadata only. No body, snippet or attachment leaves the mailbox through this tool.
                 changes.AddRange(
                     page.Messages.Select(item => new ChangeDto(
                         OverviewTypes.Mail,
@@ -274,7 +266,7 @@ internal sealed class GetChangesQueryHandler(
         }
 
         // Each record appears once, in its latest state, and a deletion outranks the rest. A task is the exception:
-        // Google keeps no history, so each kind of change to a task appears once with its own time.
+        // each kind of change to a task appears once with its own time.
         var latest = changes
             .GroupBy(change =>
                 (change.Type, change.Id, Kind: change.Type == OverviewTypes.Tasks ? change.Kind : "")

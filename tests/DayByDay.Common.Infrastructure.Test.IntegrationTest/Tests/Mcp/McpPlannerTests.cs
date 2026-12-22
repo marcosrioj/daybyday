@@ -14,6 +14,7 @@ using DayByDay.Models.Security.Dtos.Activity;
 using DayByDay.Planning.Business.TaskItem.Extensions;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
+using DayByDay.Security.Business.Session.OAuth.Abstractions;
 using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -29,15 +30,11 @@ public sealed class McpPlannerTests : IAsyncLifetime
 {
     private readonly PlanningDatabase database;
     private readonly HttpClient http = new(new SocketsHttpHandler { UseProxy = false });
-    private readonly McpKeyStore keys;
+    private readonly FakeOAuth oauth = new();
     private readonly Recorder activity = new();
     private WebApplication? app;
 
-    public McpPlannerTests(PlanningDatabase database)
-    {
-        this.database = database;
-        keys = new McpKeyStore(new MemoryDocuments());
-    }
+    public McpPlannerTests(PlanningDatabase database) => this.database = database;
 
     public async Task InitializeAsync()
     {
@@ -49,17 +46,17 @@ public sealed class McpPlannerTests : IAsyncLifetime
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 64 * 1024);
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Services.AddSingleton(keys);
+        builder.Services.AddSingleton<IOAuthService>(oauth);
         builder.Services.AddSingleton(
             new McpIdempotencyStore(new MemoryIdempotencyRecords(), TimeProvider.System)
         );
         builder.Services.AddScoped<RequestCorrelation>();
         builder.Services.AddSingleton<IActivityService>(activity);
         builder.Services.AddSingleton(database.Source);
-        builder.Services.AddSingleton<DayByDay.Planning.Business.TaskItem.Abstractions.IGoogleCalendarCredentials>(
-            new NoGoogle()
+        builder.Services.AddSingleton<DayByDay.Planning.Business.TaskItem.Abstractions.IPlanningCredentials>(
+            new FakePlanningCredentials(null)
         );
-        builder.Services.AddSingleton<ICurrentUser>(new TestUser(Guid.NewGuid()));
+        builder.Services.AddSingleton<ICurrentUser>(new TestUser(oauth.User));
         builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
         builder.Services.AddSingleton<DayByDay.Common.Infrastructure.Telemetry.IChangeLog, QuietLog>();
         builder.Services.AddSingleton<IObjectStore>(new MemoryObjectStore());
@@ -76,14 +73,7 @@ public sealed class McpPlannerTests : IAsyncLifetime
         builder.Services.AddDayByDayMcp();
         app = builder.Build();
         app.UseMiddleware<ApiErrorHandlingMiddleware>();
-        app.Use(
-            async (context, next) =>
-            {
-                await McpAccess.Validate(context.Request, context.RequestAborted);
-                await next(context);
-            }
-        );
-        app.MapMcp(McpAccess.Path);
+        app.MapMcpFor(oauth.User);
         await app.StartAsync();
         http.BaseAddress = new Uri(app.Urls.Single());
         http.DefaultRequestHeaders.Accept.ParseAdd("application/json, text/event-stream");
@@ -101,7 +91,7 @@ public sealed class McpPlannerTests : IAsyncLifetime
     private void Configure(params string[] scopes) =>
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer",
-            keys.Issue(new(scopes, keys.Status(null).KeyId), default)
+            oauth.Issue(scopes)
         );
 
     private async Task<JsonElement> Tool(string name, object arguments, int status = 200)
@@ -323,59 +313,7 @@ public sealed class McpPlannerTests : IAsyncLifetime
     }
 
     [PlanningFact]
-    public async Task SyncToolsListConflictsRefuseUnknownChoicesAndNeedWriteAccess()
-    {
-        Configure(McpScopes.PlanningWrite, McpScopes.PlanningRead);
-        var page = Data(await Tool("sync_conflicts", new { }));
-        Assert.Empty(page.GetProperty("conflicts").EnumerateArray());
-
-        var unknown = await Tool(
-            "sync_resolve",
-            new
-            {
-                kind = "task",
-                id = Guid.NewGuid().ToString("D"),
-                keep = "both",
-                detail = Detail,
-            }
-        );
-        Assert.True(unknown.GetProperty("isError").GetBoolean());
-        Assert.Contains("VALIDATION_ERROR", unknown.ToString());
-        var none = await Tool(
-            "sync_resolve",
-            new
-            {
-                kind = "task",
-                id = Guid.NewGuid().ToString("D"),
-                keep = "mine",
-                detail = Detail,
-            }
-        );
-        Assert.True(none.GetProperty("isError").GetBoolean());
-        Assert.Contains("NOT_FOUND", none.ToString());
-
-        Configure(McpScopes.PlanningRead);
-        Assert.Contains("FORBIDDEN", (await Tool("sync_run", new { detail = Detail }, 403)).ToString());
-        Assert.Contains(
-            "FORBIDDEN",
-            (
-                await Tool(
-                    "sync_resolve",
-                    new
-                    {
-                        kind = "task",
-                        id = Guid.NewGuid().ToString("D"),
-                        keep = "mine",
-                        detail = Detail,
-                    },
-                    403
-                )
-            ).ToString()
-        );
-    }
-
-    [PlanningFact]
-    public async Task ADescriptionAboveTheOldGoogleLimitIsAcceptedThroughMcp()
+    public async Task ALongDescriptionIsAcceptedThroughMcp()
     {
         Configure(McpScopes.PlanningWrite, McpScopes.PlanningRead);
         var id = await NewTask(description: new string('x', 150_000));
@@ -643,14 +581,9 @@ public sealed class McpPlannerTests : IAsyncLifetime
     }
 
     [PlanningFact]
-    public async Task ReadOnlyKeysSeeTheReadToolsAndSyncStatusCountsLocalRecords()
+    public async Task AReadOnlyConnectionCannotChangeAnything()
     {
-        Configure(McpScopes.PlanningWrite, McpScopes.PlanningRead);
-        await NewTask();
         Configure(McpScopes.PlanningRead);
-        var status = Data(await Tool("sync_status", new { }));
-        Assert.Equal(1, status.GetProperty("localOnly").GetInt32());
-        Assert.False(status.GetProperty("googleConnected").GetBoolean());
         await Tool(
             "task_items_batch_upsert",
             new
@@ -673,12 +606,6 @@ public sealed class McpPlannerTests : IAsyncLifetime
             },
             403
         );
-    }
-
-    private sealed class NoGoogle
-        : DayByDay.Planning.Business.TaskItem.Abstractions.IGoogleCalendarCredentials
-    {
-        public ValueTask<string?> GetAccessToken(CancellationToken ct) => ValueTask.FromResult<string?>(null);
     }
 
     private sealed class QuietLog : DayByDay.Common.Infrastructure.Telemetry.IChangeLog
@@ -780,12 +707,8 @@ public sealed class McpPlannerTests : IAsyncLifetime
             CancellationToken ct
         ) => Task.FromResult(true);
 
-        public Task<Guid> Append(
-            ActivityAppendRequestDto request,
-            Guid? mcpEntryId,
-            bool viaApi,
-            CancellationToken ct
-        ) => Task.FromResult(mcpEntryId ?? Guid.NewGuid());
+        public Task<Guid> Append(ActivityAppendRequestDto request, Guid? mcpEntryId, CancellationToken ct) =>
+            Task.FromResult(mcpEntryId ?? Guid.NewGuid());
 
         public Task<ActivityPageDto> List(
             int offset,

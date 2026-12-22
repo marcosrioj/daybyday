@@ -3,8 +3,8 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Knowledge.Dtos.Question;
 using DayByDay.Models.Mail.Dtos.Mail;
 using DayByDay.Models.Planning.Dtos.Calendar;
-using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Models.Planning.Dtos.Overview;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Models.Security.Dtos.Activity;
 using DayByDay.Planning.Business.Overview.BusinessRules;
 using Xunit;
@@ -16,7 +16,7 @@ public sealed class OverviewTests
     private static readonly string[] Everything = ["tasks", "events", "questions", "mail", "activity"];
     private static readonly DateTimeOffset Now = new(2026, 12, 21, 15, 0, 0, TimeSpan.Zero);
 
-    private static GoogleTaskDto Task(
+    private static TaskDto Task(
         string id,
         string title,
         string? due = null,
@@ -108,8 +108,7 @@ public sealed class OverviewTests
         var overview = new Overview(Now);
         overview.Tasks.Answers["List"] = _ =>
             System.Threading.Tasks.Task.FromResult(
-                new GoogleTaskPageDto(
-                    true,
+                new TaskPageDto(
                     [new("list", "Inbox")],
                     [
                         Task("a", "Overdue by date", due: "2026-12-18"),
@@ -128,7 +127,7 @@ public sealed class OverviewTests
             Assert.Equal(new DateOnly(2026, 12, 22), args[1]);
             Assert.Equal("UTC", args[2]);
             return System.Threading.Tasks.Task.FromResult(
-                new CalendarPageDto(true, [Event("ev", "Stand-up", Now.AddHours(1), location: "Room 2")])
+                new CalendarPageDto([Event("ev", "Stand-up", Now.AddHours(1), location: "Room 2")])
             );
         };
         overview.Questions.Answers["List"] = args =>
@@ -163,7 +162,6 @@ public sealed class OverviewTests
         Assert.Equal(new DateOnly(2026, 12, 21), today.Date);
         Assert.Equal(Now, today.GeneratedUtc);
         Assert.Equal("UTC", today.Zone);
-        Assert.True(today.Connected);
         Assert.Equal(["a", "b"], today.OverdueTasks.Select(task => task.Id));
         Assert.Equal(2, today.OverdueTotal);
         Assert.Equal(["d"], today.TodayTasks.Select(task => task.Id));
@@ -193,13 +191,13 @@ public sealed class OverviewTests
         overview.Calendar.Answers["List"] = args =>
         {
             Assert.Equal(new DateOnly(2026, 12, 20), args[0]);
-            return System.Threading.Tasks.Task.FromResult(new CalendarPageDto(true, []));
+            return System.Threading.Tasks.Task.FromResult(new CalendarPageDto([]));
         };
         var today = await overview.Service.Today(new("America/Toronto", null, Everything), default);
         Assert.Equal(new DateOnly(2026, 12, 20), today.Date);
         // A named date wins over the clock.
         overview.Calendar.Answers["List"] = _ =>
-            System.Threading.Tasks.Task.FromResult(new CalendarPageDto(true, []));
+            System.Threading.Tasks.Task.FromResult(new CalendarPageDto([]));
         var named = await overview.Service.Today(new("UTC", new DateOnly(2026, 12, 18), Everything), default);
         Assert.Equal(new DateOnly(2026, 12, 18), named.Date);
         Assert.Equal(["a"], named.TodayTasks.Select(task => task.Id));
@@ -221,15 +219,12 @@ public sealed class OverviewTests
     }
 
     [Fact]
-    public async Task TodayReportsDisconnectedProvidersInsteadOfFailing()
+    public async Task TodayReportsADisconnectedMailboxInsteadOfFailing()
     {
         var overview = Today(out _);
-        overview.Mail.Answers["Search"] = _ => throw new ApiErrorException("gmail_disconnected");
-        overview.Tasks.Answers["List"] = _ =>
-            System.Threading.Tasks.Task.FromResult(new GoogleTaskPageDto(false, [], []));
+        overview.Mail.Answers["Search"] = _ => throw new ApiErrorException("mail_disconnected");
         var today = await overview.Service.Today(new("UTC", null, Everything), default);
-        Assert.False(today.Connected);
-        Assert.Empty(today.OverdueTasks);
+        Assert.Equal(2, today.OverdueTotal);
         Assert.False(today.Mail!.Connected);
         Assert.Equal(0, today.Mail.UnreadRecent);
     }
@@ -252,14 +247,13 @@ public sealed class OverviewTests
     public async Task SearchGroupsHitsByTypeIgnoringAccentsAndCase()
     {
         var overview = new Overview(Now);
-        GoogleTaskQueryDto? filter = null;
+        TaskQueryDto? filter = null;
         CalendarQueryDto? window = null;
         overview.Tasks.Answers["Search"] = args =>
         {
-            filter = (GoogleTaskQueryDto)args[0]!;
+            filter = (TaskQueryDto)args[0]!;
             return System.Threading.Tasks.Task.FromResult(
-                new GoogleTaskQueryPageDto(
-                    true,
+                new TaskQueryPageDto(
                     [],
                     [
                         Task(
@@ -277,7 +271,7 @@ public sealed class OverviewTests
         {
             window = (CalendarQueryDto)args[0]!;
             return System.Threading.Tasks.Task.FromResult(
-                new CalendarQueryPageDto(true, [Event("ev1", "Reunião trimestral", Now.AddDays(2))], false)
+                new CalendarQueryPageDto([Event("ev1", "Reunião trimestral", Now.AddDays(2))], false)
             );
         };
         overview.Questions.Answers["List"] = args =>
@@ -319,9 +313,9 @@ public sealed class OverviewTests
         var overview = new Overview(Now);
         overview.Questions.Answers["List"] = _ =>
             System.Threading.Tasks.Task.FromResult(new QuestionPageDto([], false, 0));
-        overview.Mail.Answers["Search"] = _ => throw new ApiErrorException("gmail_denied");
+        overview.Mail.Answers["Search"] = _ => throw new ApiErrorException("mail_denied");
         overview.Tasks.Answers["Search"] = _ =>
-            System.Threading.Tasks.Task.FromResult(new GoogleTaskQueryPageDto(false, [], [], false));
+            System.Threading.Tasks.Task.FromResult(new TaskQueryPageDto([], [], false));
 
         var found = await overview.Service.Search(
             new(
@@ -335,7 +329,7 @@ public sealed class OverviewTests
             default
         );
         Assert.Equal(["events"], found.Skipped);
-        Assert.Equal(["tasks", "mail"], found.Unavailable);
+        Assert.Equal(["mail"], found.Unavailable);
         Assert.Empty(overview.Calendar.Calls);
 
         var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
@@ -404,9 +398,9 @@ public sealed class OverviewTests
     {
         var overview = new Overview(Now);
         overview.Tasks.Answers["Changes"] = _ =>
-            System.Threading.Tasks.Task.FromResult(new GoogleTaskChangePageDto(true, []));
+            System.Threading.Tasks.Task.FromResult(new TaskChangePageDto([]));
         overview.Calendar.Answers["Changes"] = _ =>
-            System.Threading.Tasks.Task.FromResult(new CalendarChangePageDto(true, []));
+            System.Threading.Tasks.Task.FromResult(new CalendarChangePageDto([]));
         overview.Questions.Answers["List"] = _ =>
             System.Threading.Tasks.Task.FromResult(new QuestionPageDto([], false, 0));
         overview.Mail.Answers["Search"] = _ =>
@@ -443,60 +437,46 @@ public sealed class OverviewTests
         {
             o.Tasks.Answers["Changes"] = _ =>
                 System.Threading.Tasks.Task.FromResult(
-                    new GoogleTaskChangePageDto(
-                        true,
-                        [
-                            new("t-deleted", "list", "Gone", false, true, Now.AddHours(-2), null),
-                            new(
-                                "t-done",
-                                "list",
-                                "Finished",
-                                true,
-                                false,
-                                Now.AddMinutes(-90),
-                                Now.AddMinutes(-91)
-                            ),
-                            new(
-                                "t-old-done",
-                                "list",
-                                "Done earlier, renamed",
-                                true,
-                                false,
-                                Now.AddMinutes(-80),
-                                Now.AddDays(-9)
-                            ),
-                            new("t-edited", "list", "Edited", false, false, Now.AddMinutes(-70), null),
-                            new(
-                                "t-made",
-                                "list",
-                                "Made by task_create",
-                                false,
-                                false,
-                                Now.AddMinutes(-60),
-                                null
-                            ),
-                            new(
-                                "t-made-done",
-                                "list",
-                                "Made, then finished",
-                                true,
-                                false,
-                                Now.AddMinutes(-55),
-                                Now.AddMinutes(-55)
-                            ),
-                        ]
-                    )
+                    new TaskChangePageDto([
+                        new("t-deleted", "list", "Gone", false, true, Now.AddHours(-2), null),
+                        new(
+                            "t-done",
+                            "list",
+                            "Finished",
+                            true,
+                            false,
+                            Now.AddMinutes(-90),
+                            Now.AddMinutes(-91)
+                        ),
+                        new(
+                            "t-old-done",
+                            "list",
+                            "Done earlier, renamed",
+                            true,
+                            false,
+                            Now.AddMinutes(-80),
+                            Now.AddDays(-9)
+                        ),
+                        new("t-edited", "list", "Edited", false, false, Now.AddMinutes(-70), null),
+                        new("t-made", "list", "Made by task_create", false, false, Now.AddMinutes(-60), null),
+                        new(
+                            "t-made-done",
+                            "list",
+                            "Made, then finished",
+                            true,
+                            false,
+                            Now.AddMinutes(-55),
+                            Now.AddMinutes(-55)
+                        ),
+                    ])
                 );
             o.Calendar.Answers["Changes"] = _ =>
                 System.Threading.Tasks.Task.FromResult(
-                    new CalendarChangePageDto(
-                        true,
-                        [
-                            new("e-new", "Lunch", false, Now.AddHours(-1), Now.AddHours(-1)),
-                            new("e-edit", "Review", false, Now.AddDays(-5), Now.AddMinutes(-50)),
-                            new("e-cancelled", "Cancelled", true, Now.AddDays(-5), Now.AddMinutes(-40)),
-                        ]
-                    )
+                    new CalendarChangePageDto([
+                        new("e-new", "Lunch", false, Now.AddHours(-1), Now.AddHours(-1)),
+                        new("e-edit", "Review", false, Now.AddDays(-5), Now.AddMinutes(-50)),
+                        new("e-cancelled", "Cancelled", true, Now.AddDays(-5), Now.AddMinutes(-40)),
+                    ])
                 );
             var created = Question("Brand new?", created: Now.AddMinutes(-30), updated: Now.AddMinutes(-30));
             var edited = Question("Edited?", created: Now.AddDays(-9), updated: Now.AddMinutes(-20));
@@ -624,10 +604,9 @@ public sealed class OverviewTests
             // Google keeps only the last state: deleted, and still marked completed.
             o.Tasks.Answers["Changes"] = _ =>
                 System.Threading.Tasks.Task.FromResult(
-                    new GoogleTaskChangePageDto(
-                        true,
-                        [new("t9", "l", "Final title", true, true, Now.AddMinutes(-10), Now.AddMinutes(-20))]
-                    )
+                    new TaskChangePageDto([
+                        new("t9", "l", "Final title", true, true, Now.AddMinutes(-10), Now.AddMinutes(-20)),
+                    ])
                 );
             o.Activity.Answers["List"] = args =>
             {
@@ -731,11 +710,11 @@ public sealed class OverviewTests
         var overview = Changes(o =>
         {
             o.Tasks.Answers["Changes"] = _ =>
-                System.Threading.Tasks.Task.FromResult(new GoogleTaskChangePageDto(false, []));
-            o.Mail.Answers["Search"] = _ => throw new ApiErrorException("gmail_disconnected");
+                System.Threading.Tasks.Task.FromResult(new TaskChangePageDto([]));
+            o.Mail.Answers["Search"] = _ => throw new ApiErrorException("mail_disconnected");
         });
         var result = await overview.Service.Changes(new(Cursor(Now.AddHours(-1)), Everything), default);
-        Assert.Equal(["tasks", "mail"], result.Unavailable);
+        Assert.Equal(["mail"], result.Unavailable);
     }
 
     [Fact]
@@ -775,11 +754,10 @@ public sealed class OverviewTests
         var overview = Changes(o =>
             o.Tasks.Answers["Changes"] = _ =>
                 System.Threading.Tasks.Task.FromResult(
-                    new GoogleTaskChangePageDto(
-                        true,
+                    new TaskChangePageDto(
                         Enumerable
                             .Range(0, 600)
-                            .Select(i => new GoogleTaskChangeDto(
+                            .Select(i => new TaskChangeDto(
                                 "t" + i,
                                 "list",
                                 "T" + i,

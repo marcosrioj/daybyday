@@ -21,7 +21,7 @@ public sealed partial class McpTransportTests
             listId = "sample",
             taskId = "task-1",
         };
-        await Tool("mail_send", new { email, detail = "Owner asked to send the follow-up." }, 403);
+        await Tool("mail_send", new { email, detail = "The user asked to send the follow-up." }, 403);
         Assert.Equal("failed", activity.Last.Status);
         Assert.Null(mail.Sent);
 
@@ -41,12 +41,12 @@ public sealed partial class McpTransportTests
         await Tool("mail_send", new { email }, 422);
         Assert.Equal("failed", activity.Last.Status);
 
-        var result = await Tool("mail_send", new { email, detail = "Owner asked to send the follow-up." });
+        var result = await Tool("mail_send", new { email, detail = "The user asked to send the follow-up." });
         Assert.Equal("succeeded", activity.Last.Status);
         Assert.Equal("mail_send", activity.Last.Action);
         Assert.Equal("list=sample task=task-1", activity.Last.Target);
-        Assert.Equal("Email sent. Gmail message msg1.", activity.Last.Outcome);
-        Assert.Equal("Owner asked to send the follow-up.", activity.Last.Detail);
+        Assert.Equal("Email sent. Message msg1.", activity.Last.Outcome);
+        Assert.Equal("The user asked to send the follow-up.", activity.Last.Detail);
         Assert.Equal(activity.Last.Id, result.GetProperty("_meta").GetProperty("interactionId").GetGuid());
         Assert.Equal(["recipient@example.test"], mail.Sent!.To);
         Assert.Equal("task-1", mail.Sent.TaskId);
@@ -62,16 +62,16 @@ public sealed partial class McpTransportTests
                     body = "",
                     eventId = "event1",
                 },
-                detail = "Owner asked to confirm the event.",
+                detail = "The user asked to confirm the event.",
             }
         );
         Assert.Equal("primary event=event1", activity.Last.Target);
 
-        mail.Failure = new ApiErrorException("gmail_send_unconfirmed", 502);
-        var lost = await Tool("mail_send", new { email, detail = "Owner asked to send the follow-up." });
+        mail.Failure = new ApiErrorException("mail_send_unconfirmed", 502);
+        var lost = await Tool("mail_send", new { email, detail = "The user asked to send the follow-up." });
         Assert.True(lost.GetProperty("isError").GetBoolean());
         Assert.Equal("failed", activity.Last.Status);
-        Assert.Contains("Check Sent mail", activity.Last.Outcome);
+        Assert.Contains("Check the sent mail", activity.Last.Outcome);
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public sealed partial class McpTransportTests
                 new { fileName = "notes.csv", text = "name,total\nSample,2\n" },
             },
         };
-        const string detail = "Owner asked to send the files.";
+        const string detail = "The user asked to send the files.";
         Configure(McpScopes.MailSend, McpScopes.PlanningWrite);
         await Tool("mail_send", new { email, detail });
         Assert.Equal(["sample.bin", "notes.csv"], mail.Sent!.Attachments!.Select(file => file.FileName));
@@ -116,7 +116,7 @@ public sealed partial class McpTransportTests
         var blocked = await Tool("mail_send", new { email, detail });
         Assert.True(blocked.GetProperty("isError").GetBoolean());
         Assert.Equal("failed", activity.Last.Status);
-        Assert.Contains("Gmail blocks this file type", activity.Last.Outcome);
+        Assert.Contains("blocks this file type", activity.Last.Outcome);
     }
 
     private static readonly string[] MailReadTools =
@@ -185,7 +185,7 @@ public sealed partial class McpTransportTests
         var search = Assert.IsType<MailSearchRequestDto>(mail.Calls[^1]);
         Assert.Equal(("is:unread", 5), (search.Query, search.Limit));
         Assert.Equal(
-            ("mail_search", "gmail", "succeeded"),
+            ("mail_search", "mail", "succeeded"),
             (activity.Last.Action, activity.Last.Target, activity.Last.Status)
         );
 
@@ -197,17 +197,17 @@ public sealed partial class McpTransportTests
                 (activity.Last.Action, activity.Last.Target, activity.Last.Status)
             );
         }
-        await Read("mail_get", new { messageId = "msg1" }, "gmail message=msg1");
-        await Read("mail_thread_get", new { threadId = "thread1" }, "gmail thread=thread1");
-        await Read("mail_attachment_get", new { messageId = "msg1", partId = "1" }, "gmail message=msg1");
-        await Read("mail_labels_list", new { }, "gmail");
-        await Read("mail_drafts_list", new { query = "subject:plan" }, "gmail");
-        await Read("mail_draft_get", new { draftId = "r-1" }, "gmail draft=r-1");
+        await Read("mail_get", new { messageId = "msg1" }, "mail message=msg1");
+        await Read("mail_thread_get", new { threadId = "thread1" }, "mail thread=thread1");
+        await Read("mail_attachment_get", new { messageId = "msg1", partId = "1" }, "mail message=msg1");
+        await Read("mail_labels_list", new { }, "mail");
+        await Read("mail_drafts_list", new { query = "subject:plan" }, "mail");
+        await Read("mail_draft_get", new { draftId = "r-1" }, "mail draft=r-1");
         Assert.Equal(("msg1", "1"), Assert.IsType<(string, string)>(mail.Calls[3]));
 
         // Message IDs can come from email content. One that is not a plain ID never reaches the target.
         await Tool("mail_get", new { messageId = "msg1 extra=1" });
-        Assert.Equal("gmail", activity.Last.Target);
+        Assert.Equal("mail", activity.Last.Target);
         await Tool("mail_get", new { messageId = "msg1", other = true }, 422);
         Assert.Equal("invalid_arguments", activity.Last.Outcome);
     }
@@ -215,7 +215,7 @@ public sealed partial class McpTransportTests
     [Fact]
     public async Task ManagingMailNeedsTheWriteScopeAndADetail()
     {
-        const string detail = "Owner asked to tidy the inbox.";
+        const string detail = "The user asked to tidy the inbox.";
         var change = new
         {
             messageIds = new[] { "msg1" },
@@ -230,7 +230,7 @@ public sealed partial class McpTransportTests
         Assert.Equal("invalid_detail", activity.Last.Outcome);
         await Tool("mail_modify", new { change, detail });
         Assert.Equal(
-            ("mail_modify", "gmail message=msg1", "succeeded"),
+            ("mail_modify", "mail message=msg1", "succeeded"),
             (activity.Last.Action, activity.Last.Target, activity.Last.Status)
         );
         Assert.Equal(true, Assert.IsType<MailModifyRequestDto>(mail.Calls[^1]).Archived);
@@ -251,7 +251,7 @@ public sealed partial class McpTransportTests
         );
         Assert.Equal("list=sample task=task-1", activity.Last.Target);
         await Tool("mail_trash", new { trash = new { trashed = true, threadId = "thread1" }, detail });
-        Assert.Equal("gmail thread=thread1", activity.Last.Target);
+        Assert.Equal("mail thread=thread1", activity.Last.Target);
 
         await Tool(
             "mail_draft_create",
@@ -266,10 +266,7 @@ public sealed partial class McpTransportTests
                 detail,
             }
         );
-        Assert.Equal(
-            ("gmail draft=r-7", "Gmail draft r-7 saved."),
-            (activity.Last.Target, activity.Last.Outcome)
-        );
+        Assert.Equal(("mail draft=r-7", "Draft r-7 saved."), (activity.Last.Target, activity.Last.Outcome));
         await Tool(
             "mail_draft_create",
             new { draft = new { body = "Draft text.", eventId = "event1" }, detail }
@@ -284,15 +281,12 @@ public sealed partial class McpTransportTests
                 detail,
             }
         );
-        Assert.Equal("gmail draft=r-7", activity.Last.Target);
+        Assert.Equal("mail draft=r-7", activity.Last.Target);
         await Tool("mail_draft_delete", new { draftId = "r-7", detail });
-        Assert.Equal("gmail draft=r-7", activity.Last.Target);
+        Assert.Equal("mail draft=r-7", activity.Last.Target);
 
         await Tool("mail_label_create", new { label = new { name = "Projects" }, detail });
-        Assert.Equal(
-            ("gmail label=Label_8", "Gmail label created."),
-            (activity.Last.Target, activity.Last.Outcome)
-        );
+        Assert.Equal(("mail label=Label_8", "Label created."), (activity.Last.Target, activity.Last.Outcome));
         await Tool(
             "mail_label_update",
             new
@@ -302,26 +296,26 @@ public sealed partial class McpTransportTests
                 detail,
             }
         );
-        Assert.Equal("gmail label=Label_8", activity.Last.Target);
+        Assert.Equal("mail label=Label_8", activity.Last.Target);
         await Tool("mail_label_delete", new { labelId = "Label_8", detail });
-        Assert.Equal("gmail label=Label_8", activity.Last.Target);
+        Assert.Equal("mail label=Label_8", activity.Last.Target);
 
         // Sending a draft is sending mail. It needs mail:send, not mail:write.
         await Tool("mail_draft_send", new { draftId = "r-7", detail }, 403);
-        mail.Failure = new ApiErrorException("gmail_modify_denied");
+        mail.Failure = new ApiErrorException("mail_modify_denied");
         var denied = await Tool(
             "mail_trash",
             new { trash = new { trashed = true, messageId = "msg1" }, detail }
         );
         Assert.True(denied.GetProperty("isError").GetBoolean());
-        Assert.Contains("Gmail", activity.Last.Outcome);
+        Assert.Contains("Settings → Integrations", activity.Last.Outcome);
         Assert.Equal("failed", activity.Last.Status);
     }
 
     [Fact]
     public async Task RepliesForwardsAndDraftsAreSentOnlyWithTheSendScope()
     {
-        const string detail = "Owner asked to answer the sender.";
+        const string detail = "The user asked to answer the sender.";
         var file = new { fileName = "sample.bin", base64 = Convert.ToBase64String(new byte[200 * 1024]) };
         Configure(McpScopes.MailWrite, McpScopes.MailRead);
         await Tool("mail_reply", new { reply = new { messageId = "msg1", body = "Thanks." }, detail }, 403);
@@ -345,8 +339,8 @@ public sealed partial class McpTransportTests
                 detail,
             }
         );
-        Assert.Equal(("mail_reply", "gmail message=msg1"), (activity.Last.Action, activity.Last.Target));
-        Assert.Equal("Reply sent. Gmail message msg4.", activity.Last.Outcome);
+        Assert.Equal(("mail_reply", "mail message=msg1"), (activity.Last.Action, activity.Last.Target));
+        Assert.Equal("Reply sent. Message msg4.", activity.Last.Outcome);
         Assert.Single(Assert.IsType<MailReplyRequestDto>(mail.Calls[^1]).Attachments!);
 
         await Tool(
@@ -364,12 +358,12 @@ public sealed partial class McpTransportTests
             }
         );
         Assert.Equal(
-            ("list=sample task=task-1", "Message forwarded. Gmail message msg5."),
+            ("list=sample task=task-1", "Message forwarded. Message msg5."),
             (activity.Last.Target, activity.Last.Outcome)
         );
         await Tool("mail_draft_send", new { draftId = "r-7", detail });
         Assert.Equal(
-            ("mail_draft_send", "gmail draft=r-7", "succeeded"),
+            ("mail_draft_send", "mail draft=r-7", "succeeded"),
             (activity.Last.Action, activity.Last.Target, activity.Last.Status)
         );
         await Tool("mail_reply", new { reply = new { messageId = "msg1", body = "Thanks." } }, 422);
@@ -463,7 +457,7 @@ public sealed partial class McpTransportTests
                 "thread1",
                 ["INBOX"],
                 "Sender <sender@example.test>",
-                "owner@example.test",
+                "user@example.test",
                 null,
                 null,
                 null,

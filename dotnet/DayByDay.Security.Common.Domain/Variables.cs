@@ -1,29 +1,32 @@
 namespace DayByDay.Security.Common.Domain;
 
-// Every variable the owner can change in Admin, in the order the page shows them. The default here is the built-in
+// Every variable an admin can change, in the order the page shows them. The default here is the built-in
 // value. An environment variable of the same name seeds the value when nothing is saved, and a saved value wins.
 // Host settings that need a restart or a new tunnel (the browser and machine hostnames, ports and storage keys)
 // are not variables: Admin shows them read-only.
 public static class Variables
 {
-    public const string Signup = "DAY_SIGNUP";
-    public const string MaxMembers = "DAY_MAX_MEMBERS";
-    public const string SignupsPerHour = "DAY_SIGNUPS_PER_HOUR";
-    public const string MemberQuestions = "DAY_MEMBER_QUESTIONS";
-    public const string MemberTasks = "DAY_MEMBER_TASKS";
-    public const string MemberEvents = "DAY_MEMBER_EVENTS";
-    public const string MemberBackups = "DAY_MEMBER_BACKUPS";
-    public const string OAuth = "DAY_OAUTH";
-    public const string McpStaticKey = "DAY_MCP_STATIC_KEY";
-    public const string Sync = "DAY_SYNC";
-    public const string SyncWebhook = "DAY_SYNC_WEBHOOK";
-    public const string SyncPollMinutes = "DAY_SYNC_POLL_MINUTES";
-    public const string SyncParallel = "DAY_SYNC_PARALLEL";
+    public const string Signup = "ENV_SIGNUP";
+    public const string MaxUsers = "ENV_MAX_USERS";
+    public const string SignupsPerHour = "ENV_SIGNUPS_PER_HOUR";
+    public const string UserQuestions = "ENV_USER_QUESTIONS";
+    public const string UserTasks = "ENV_USER_TASKS";
+    public const string UserEvents = "ENV_USER_EVENTS";
+    public const string UserBackups = "ENV_USER_BACKUPS";
+    public const string OAuth = "ENV_OAUTH";
+    public const string Sync = "ENV_SYNC";
+    public const string SyncWebhook = "ENV_SYNC_WEBHOOK";
+    public const string SyncPollMinutes = "ENV_SYNC_POLL_MINUTES";
+    public const string SyncParallel = "ENV_SYNC_PARALLEL";
+    public const string GmailTopic = "ENV_GMAIL_TOPIC";
+    public const string GmailSubscription = "ENV_GMAIL_SUBSCRIPTION";
+    public const string GmailServiceAccount = "ENV_GMAIL_SERVICE_ACCOUNT";
 
     public const string SignupGroup = "Sign-up";
-    public const string LimitsGroup = "Member limits";
+    public const string LimitsGroup = "User limits";
     public const string AssistantsGroup = "Assistant access";
-    public const string SyncGroup = "Google sync";
+    public const string SyncGroup = "Task and calendar sync";
+    public const string GmailGroup = "Gmail notifications";
 
     public static readonly IReadOnlyList<VariableDefinition> All =
     [
@@ -32,14 +35,14 @@ public static class Variables
             SignupGroup,
             VariableKind.Flag,
             "1",
-            "Any Google account with a verified email may create a member account. Turn it off to close sign-up."
+            "Anyone who signs in with a verified email gets an account. Turn it off to close sign-up."
         ),
         new(
-            MaxMembers,
+            MaxUsers,
             SignupGroup,
             VariableKind.Count,
-            "25",
-            "The most members the installation holds. 0 removes the limit. Disabled members still count.",
+            "0",
+            "The most accounts the installation holds. 0 means no limit. Disabled accounts still count.",
             0,
             100_000
         ),
@@ -47,44 +50,44 @@ public static class Variables
             SignupsPerHour,
             SignupGroup,
             VariableKind.Count,
-            "10",
-            "The most accounts that may be created in one hour. 0 removes the limit.",
+            "0",
+            "The most accounts that may be created in one hour. 0 means no limit.",
             0,
             100_000
         ),
         new(
-            MemberQuestions,
+            UserQuestions,
             LimitsGroup,
             VariableKind.Count,
             "10000",
-            "Questions each member may keep. 0 removes the limit. The owner is never limited.",
+            "Questions each user may keep. 0 removes the limit.",
             0,
             10_000_000
         ),
         new(
-            MemberTasks,
+            UserTasks,
             LimitsGroup,
             VariableKind.Count,
             "20000",
-            "Tasks each member may keep. 0 removes the limit.",
+            "Tasks each user may keep. 0 removes the limit.",
             0,
             10_000_000
         ),
         new(
-            MemberEvents,
+            UserEvents,
             LimitsGroup,
             VariableKind.Count,
             "20000",
-            "Events each member may keep. 0 removes the limit.",
+            "Events each user may keep. 0 removes the limit.",
             0,
             10_000_000
         ),
         new(
-            MemberBackups,
+            UserBackups,
             LimitsGroup,
             VariableKind.Count,
             "10",
-            "Backup archives each member may keep. 0 removes the limit. The owner may keep 100.",
+            "Backup archives each user may keep (at most 100). 0 means 100.",
             0,
             10_000_000
         ),
@@ -96,25 +99,18 @@ public static class Variables
             "Assistants may sign in with OAuth. Turn it off to close the OAuth routes and end new sign-ins."
         ),
         new(
-            McpStaticKey,
-            AssistantsGroup,
-            VariableKind.Flag,
-            "1",
-            "The static MCP key works. Turn it off to accept OAuth tokens only."
-        ),
-        new(
             Sync,
             SyncGroup,
             VariableKind.Flag,
             "1",
-            "Two-way Google sync runs for every user who connected Google. Turn it off to stop all sync runs."
+            "Two-way sync runs for every user who connected an account. Turn it off to stop all sync runs."
         ),
         new(
             SyncWebhook,
             SyncGroup,
             VariableKind.Address,
             "",
-            "The public https address of the calendar notification route. Empty means Google is polled.",
+            "The public https address of the calendar notification route. Empty means providers are polled.",
             RequiredPath: "/api/planning/sync/notify"
         ),
         new(
@@ -122,7 +118,7 @@ public static class Variables
             SyncGroup,
             VariableKind.Count,
             "15",
-            "Minutes between reads of Google when nothing arrives (1 to 1,440).",
+            "Minutes between reads of a connected account when nothing arrives (1 to 1,440).",
             1,
             1_440,
             Clamp: true
@@ -132,10 +128,34 @@ public static class Variables
             SyncGroup,
             VariableKind.Count,
             "4",
-            "How many users sync at the same time (1 to 32). They share the owner's one Google client and quota.",
+            "How many users sync at the same time (1 to 32). They share one client and quota at each provider.",
             1,
             32,
             Clamp: true
+        ),
+        new(
+            GmailTopic,
+            GmailGroup,
+            VariableKind.Name,
+            "",
+            "The Pub/Sub topic Gmail publishes to, as projects/<project>/topics/<topic>. Empty turns new mail alerts off.",
+            Pattern: @"projects/[a-z][a-z0-9-]{4,28}[a-z0-9]/topics/[A-Za-z][A-Za-z0-9._~+%-]{2,254}"
+        ),
+        new(
+            GmailSubscription,
+            GmailGroup,
+            VariableKind.Name,
+            "",
+            "The push subscription of that topic, as projects/<project>/subscriptions/<subscription>.",
+            Pattern: @"projects/[a-z][a-z0-9-]{4,28}[a-z0-9]/subscriptions/[A-Za-z][A-Za-z0-9._~+%-]{2,254}"
+        ),
+        new(
+            GmailServiceAccount,
+            GmailGroup,
+            VariableKind.Name,
+            "",
+            "The service account that signs each notification, as name@project.iam.gserviceaccount.com.",
+            Pattern: @"[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com"
         ),
     ];
 

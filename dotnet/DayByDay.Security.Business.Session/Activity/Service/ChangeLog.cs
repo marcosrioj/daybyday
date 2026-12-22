@@ -42,11 +42,10 @@ internal sealed class ChangeLog(ISender sender, IHttpContextAccessor http) : ICh
 
         // The command has committed. A disconnected client must not cancel the log write.
         using var deadline = new CancellationTokenSource(Deadline(all.Length));
-        var viaApi = context?.Request.Headers.ContainsKey("Authorization") == true;
         try
         {
             await sender.Send(
-                new RecordChangesCommand(action, all.Select(SafeTarget), viaApi, fields.Length, json),
+                new RecordChangesCommand(action, all.Select(SafeTarget), fields.Length, json),
                 deadline.Token
             );
         }

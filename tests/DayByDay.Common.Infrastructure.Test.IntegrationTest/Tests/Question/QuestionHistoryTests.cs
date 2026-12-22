@@ -3,6 +3,7 @@ using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Knowledge.Business.Question.Abstractions;
 using DayByDay.Knowledge.Business.Question.Extensions;
 using DayByDay.Models.Knowledge.Dtos.Question;
+using DayByDay.Security.Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -22,6 +23,7 @@ public sealed class QuestionHistoryTests(PlanningDatabase database)
     private ServiceProvider Services() =>
         new ServiceCollection()
             .AddSingleton(database.Source!)
+            .AddSingleton<ICurrentUser>(new TestUser(Guid.NewGuid()))
             .AddSingleton<TimeProvider>(TimeProvider.System)
             .AddSingleton<DayByDay.Common.Infrastructure.Telemetry.IChangeLog, Log>()
             .AddQuestionBusiness()

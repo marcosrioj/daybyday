@@ -28,9 +28,9 @@ test("lists can be added, renamed and deleted, and a list with tasks asks where 
   });
   let tasks = [task("a", "Order pencils", "demo"), task("b", "Book the room", "demo")];
   const writes: string[] = [];
-  await page.route("**/api/planning/google-tasks", (route) =>
+  await page.route("**/api/planning/tasks", (route) =>
     route.request().method() === "GET"
-      ? route.fulfill({ json: { connected: true, lists, tasks } })
+      ? route.fulfill({ json: { lists, tasks } })
       : route.fallback(),
   );
   await page.route("**/api/planning/task-lists**", async (route) => {
@@ -125,11 +125,10 @@ test("lists can be added, renamed and deleted, and a list with tasks asks where 
 });
 
 test("a refused deletion keeps the list and shows the reason", async ({ page }) => {
-  await page.route("**/api/planning/google-tasks", (route) =>
+  await page.route("**/api/planning/tasks", (route) =>
     route.request().method() === "GET"
       ? route.fulfill({
           json: {
-            connected: true,
             lists: [{ id: "demo", title: "Workshop" }],
             tasks: [],
           },

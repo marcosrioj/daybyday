@@ -1,6 +1,6 @@
 namespace DayByDay.Security.Common.Persistence.Entities;
 
-// An authorization request that waits for the owner's decision. It is deleted once decided or expired.
+// An authorization request that waits for a user's decision. It is deleted once decided or expired.
 public sealed class OAuthRequestEntry
 {
     public required string Id { get; set; }
@@ -9,6 +9,8 @@ public sealed class OAuthRequestEntry
     public required string Scopes { get; set; }
     public string? State { get; set; }
     public required string CodeChallenge { get; set; }
-    public required string Resource { get; set; }
+
+    // The address the client asked for, or null when it named none. The approving user's own address applies then.
+    public string? Resource { get; set; }
     public DateTimeOffset ExpiresUtc { get; set; }
 }

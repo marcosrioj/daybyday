@@ -10,7 +10,11 @@ afterEach(() => {
 
 it("clears private queries and cancels the previous client when session status expires", async () => {
   const queries = new QueryClient();
-  const status = { authenticated: false, configured: true, csrf: "new-csrf" };
+  const status = {
+    authenticated: false,
+    providers: [{ id: "google", name: "Google" }],
+    csrf: "new-csrf",
+  };
   vi.stubGlobal(
     "fetch",
     vi

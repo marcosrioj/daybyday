@@ -96,7 +96,7 @@
   <Folder Name="/Solution Items/Documentation/">
     <File Path="docs/README.md" />
     <File Path="docs/execution-guide.md" />
-    <File Path="docs/behavior-change-playbook.md" />
+    <File Path="docs/setup.md" />
     <File Path="docs/backend/patterns.md" />
     <File Path="docs/backend/tools/migration-tool.md" />
   </Folder>

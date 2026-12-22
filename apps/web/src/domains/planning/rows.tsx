@@ -19,11 +19,10 @@ import { shift, dayOf } from "../../shared/lib/time";
 import { conflictingIds, daysLate } from "./outlook";
 import { actionDate, createItem, isOverdue, taskKey } from "./items";
 import { UpdatedTag } from "../../shared/ui/updated-tag";
-import { ProviderLink } from "./editor-controls";
+import { describeRepeat } from "./task-repeat";
 import { isScheduledItem, type ScheduledItem } from "./scheduled-items";
 
 export type PlanningProps = {
-  connect: () => void;
   items: Item[];
   today: string;
   open: (item: Entry) => void;
@@ -107,14 +106,14 @@ function ScheduledRow({ item, date }: { item: ScheduledItem; date: string }) {
         <Repeat2 />
       </span>
       <div className="title">
-        <strong>{item.title || "Untitled task"}</strong>
+        <RecordLink item={{ kind: "task", id: item.occurrence.id, listId: item.listId }}>
+          <strong>{item.title || "Untitled task"}</strong>
+        </RecordLink>
         <span className="meta">
           <time dateTime={item.dueDate}>{date}</time>
-          {item.occurrence.recurrence && <span>{item.occurrence.recurrence}</span>}
-          <span className="badge">Read-only</span>
+          <span>{describeRepeat(item.occurrence.recurrence)}</span>
         </span>
       </div>
-      <ProviderLink href={item.webLink}>Open Google Tasks</ProviderLink>
     </div>
   );
 }
@@ -262,7 +261,7 @@ export function Rows({ items, ...props }: ResultsProps) {
     item.kind === "task" ? (
       <TaskRow key={taskKey(item)} item={item} {...props} />
     ) : (
-      <EventRow key={"google-" + item.id} event={item} {...props} />
+      <EventRow key={"event-" + item.id} event={item} {...props} />
     ),
   );
 }

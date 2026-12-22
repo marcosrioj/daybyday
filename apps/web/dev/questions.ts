@@ -81,7 +81,7 @@ export function demoQuestions(
       answer: "Group stops by neighbourhood. Keep one afternoon free for anything that comes up.",
       tags: ["errands", "planning"],
     },
-    "api",
+    "web",
     today + "T14:00:00Z",
   );
   add(

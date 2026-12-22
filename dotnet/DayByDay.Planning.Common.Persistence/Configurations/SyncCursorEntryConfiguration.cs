@@ -9,8 +9,16 @@ internal sealed class SyncCursorEntryConfiguration : IEntityTypeConfiguration<Sy
     public void Configure(EntityTypeBuilder<SyncCursorEntry> builder)
     {
         builder.ToTable("sync_cursors", "planning");
-        builder.HasKey(row => new { row.UserId, row.Name }).HasName("sync_cursors_pkey");
+        builder
+            .HasKey(row => new
+            {
+                row.UserId,
+                row.Provider,
+                row.Name,
+            })
+            .HasName("sync_cursors_pkey");
         builder.Property(row => row.UserId).HasColumnName("user_id");
+        builder.Property(row => row.Provider).HasColumnName("provider").HasMaxLength(16);
         builder.Property(row => row.Name).HasColumnName("name").HasMaxLength(64);
         builder.Property(row => row.Value).HasColumnName("value").HasMaxLength(2048);
         builder.Property(row => row.UpdatedUtc).HasColumnName("updated_utc");

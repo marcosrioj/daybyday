@@ -20,16 +20,15 @@ import { ActivityJump, RecordActivity } from "../activity/activity";
 import { isOverdue, taskItems } from "./items";
 import { Editor } from "./editor";
 import { ProviderLink } from "./editor-controls";
-import { useTasks } from "./google-tasks";
+import { useTasks } from "./tasks";
 import { describeRepeat } from "./task-repeat";
-import { useTaskRepeat } from "./task-schedules";
 import { RecordActions } from "./record-actions";
 import { Attachments, Checklist, History, SyncBadge, priorityName } from "./record-extras";
 import { useDescription } from "./description";
 import { recordDestination, type RecordRoute } from "./record-route";
 import type { PlanningProps } from "./rows";
 
-type Props = Pick<PlanningProps, "today" | "connect" | "open"> & { route: RecordRoute };
+type Props = Pick<PlanningProps, "today" | "open"> & { route: RecordRoute };
 
 // The workspace already loads all ordinary tasks. Aliases and accounts above the
 // list limit need an exact read. An event may be well outside the visible month.
@@ -39,9 +38,9 @@ function useRecord({ route: { ref } }: Props) {
   const direct =
     ref.kind === "event" ||
     ref.listId === "@default" ||
-    (tasks.error instanceof ApiFailure && tasks.error.code === "google_tasks_limit");
+    (tasks.error instanceof ApiFailure && tasks.error.code === "provider_limit");
   const query = useQuery({
-    queryKey: ref.kind === "event" ? ["google-event", ref.id] : ["google-task", ref.listId, ref.id],
+    queryKey: ref.kind === "event" ? ["event", ref.id] : ["task", ref.listId, ref.id],
     queryFn: async ({ signal }): Promise<Entry> => {
       if (ref.kind === "event") {
         const event = await api.event(ref.id, signal);
@@ -62,22 +61,20 @@ function useRecord({ route: { ref } }: Props) {
     retry: false,
   });
   const read = direct ? query : tasks;
-  const disconnected = !direct && tasks.isSuccess && !tasks.data.connected;
   // The workspace can still be rendering the previous page when this observer
   // resolves. Read the revision, siblings and loading state from one snapshot.
-  const page = !direct && tasks.isSuccess && tasks.data.connected ? tasks.data : undefined;
+  const page = !direct && tasks.isSuccess ? tasks.data : undefined;
   const items = useMemo(() => (page ? taskItems(page) : []), [page]);
   function selected(rows: Item[]) {
     if (ref.kind === "task") return rows.find((t) => t.id === ref.id && t.listId === ref.listId);
   }
   const item = direct ? query.data : selected(items);
   return {
-    item: disconnected || read.isError ? undefined : item,
+    item: read.isError ? undefined : item,
     items,
     lists: page?.lists ?? [],
-    disconnected,
     direct,
-    pending: !disconnected && read.isPending,
+    pending: read.isPending,
     fetching: read.isFetching,
     error: read.error,
     retry: () => void read.refetch(),
@@ -85,7 +82,7 @@ function useRecord({ route: { ref } }: Props) {
       const latest = await read.refetch({ cancelRefetch: false });
       if (!latest.isSuccess) return;
       if ("kind" in latest.data) return latest.data;
-      if (latest.data.connected) return selected(taskItems(latest.data));
+      return selected(taskItems(latest.data));
     },
   };
 }
@@ -279,24 +276,6 @@ function EventFacts({ item, description }: { item: CalendarEvent; description: R
   );
 }
 
-function Repeat({ item, items }: { item: Item; items: Item[] }) {
-  const repeat = useTaskRepeat(item, items);
-  if (!repeat) return null;
-  const { recurrence, nextDate } = repeat.occurrence;
-  return (
-    <p className="series-hint">
-      <Repeat2 aria-hidden />
-      {recurrence}
-      {nextDate && (
-        <>
-          {" "}
-          · Next date <time dateTime={nextDate}>{nextDate}</time>
-        </>
-      )}
-    </p>
-  );
-}
-
 function RecordBody({
   item,
   items,
@@ -343,17 +322,14 @@ function RecordBody({
       ) : (
         <EventFacts item={item} description={description} />
       )}
-      {task && !direct && <Repeat item={item} items={items} />}
       {item.id && <Attachments item={item} />}
       {item.id && <History item={item} />}
-      <ProviderLink href={item.webLink}>
-        {task ? "Open Google Tasks" : "Open Google Calendar"}
-      </ProviderLink>
+      <ProviderLink href={item.webLink} />
     </>
   );
 }
 
-// Keep unsaved edits pinned to the version the owner opened during background refreshes.
+// Keep unsaved edits pinned to the version that was opened during background refreshes.
 function RecordEditor({
   item,
   pending,
@@ -374,11 +350,10 @@ function RecordEditor({
 }
 
 export default function RecordDetails(props: Props) {
-  const { route, connect, today, open } = props;
+  const { route, today, open } = props;
   const { navigate } = useRoute();
   const closeEditor = useCloseEditor(route);
-  const { item, items, lists, disconnected, pending, fetching, error, retry, direct, refresh } =
-    useRecord(props);
+  const { item, items, lists, pending, fetching, error, retry, direct, refresh } = useRecord(props);
   const kind = route.ref.kind;
   const editing = route.tail[0] === "edit";
   const directTask = direct && item?.kind === "task" ? item : null;
@@ -402,21 +377,14 @@ export default function RecordDetails(props: Props) {
               <>
                 <h2>{kind === "task" ? "Task" : "Event"} unavailable</h2>
                 <p role="status">
-                  {disconnected
-                    ? "Connect Google to see the current " + kind + "."
-                    : error
-                      ? message(error)
-                      : "This " + kind + " is no longer available."}{" "}
-                  You can still review local activity.
+                  {error ? message(error) : "This " + kind + " is no longer available."} You can
+                  still review local activity.
                 </p>
                 <div className="actions">
-                  {disconnected && <button onClick={connect}>Open settings</button>}
-                  {!disconnected && (
-                    <button onClick={retry} disabled={fetching}>
-                      <RefreshCw aria-hidden />
-                      Retry
-                    </button>
-                  )}
+                  <button onClick={retry} disabled={fetching}>
+                    <RefreshCw aria-hidden />
+                    Retry
+                  </button>
                 </div>
               </>
             )}

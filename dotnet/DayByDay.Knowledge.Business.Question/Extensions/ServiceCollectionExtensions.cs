@@ -14,14 +14,12 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddQuestionBusiness(this IServiceCollection services)
     {
-        services.AddKnowledgePersistence(OwnerUser.OwnerId);
+        services.AddKnowledgePersistence();
         services.AddHttpContextAccessor();
-        services.TryAddSingleton<ICurrentUser, OwnerUser>();
         services.TryAddSingleton<IVariables>(EnvironmentVariables.Default);
-        services.TryAddSingleton(provider => new MemberLimits(provider.GetRequiredService<IVariables>()));
+        services.TryAddSingleton(provider => new UserLimits(provider.GetRequiredService<IVariables>()));
         services.AddSingleton<IUserDataEraser, KnowledgeEraser>();
-        // Every request reads and writes only the signed-in user's rows. Code that never asked for a user
-        // acts for the owner, as ICurrentUser decides.
+        // Every request reads and writes only the signed-in user's rows.
         services.AddScoped(provider =>
         {
             var db = provider.GetRequiredService<IDbContextFactory<KnowledgeDbContext>>().CreateDbContext();

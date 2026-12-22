@@ -5,7 +5,7 @@ test("question and tag order, and the unanswered count, come from the server", a
   context,
   page,
 }) => {
-  await fixtures(context, false);
+  await fixtures(context);
   const urls: URL[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());

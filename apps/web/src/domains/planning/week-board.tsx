@@ -15,7 +15,7 @@ import { UpdatedTag } from "../../shared/ui/updated-tag";
 import { useRecentTasks } from "./new-tasks";
 import { useUndo } from "./undo";
 
-// Google Calendar event colours, in the order of their colour IDs.
+// Event colours, in the order of the colour IDs that calendars share.
 const eventColours = [
   "#7986cb",
   "#33b679",

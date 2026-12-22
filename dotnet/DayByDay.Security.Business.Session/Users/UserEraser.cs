@@ -4,7 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Security.Business.Session.Users;
 
-// Removes a user's activity, OAuth connections, tokens, Google grant, stored documents (mail state, notifications) and MCP idempotency keys. Their sign-in row is deleted last by the caller.
+// Removes a user's activity, OAuth connections, tokens, connected accounts, stored documents and MCP idempotency
+// keys. Their account and identities are deleted last by the caller.
 internal sealed class UserEraser(IDbContextFactory<SecurityDbContext> factory) : IUserDataEraser
 {
     public string Module => "security";
@@ -20,8 +21,9 @@ internal sealed class UserEraser(IDbContextFactory<SecurityDbContext> factory) :
         await db.OAuthTokens.Where(row => grants.Contains(row.GrantId)).ExecuteDeleteAsync(ct);
         await db.OAuthCodes.Where(row => grants.Contains(row.GrantId)).ExecuteDeleteAsync(ct);
         await db.OAuthGrants.Where(grant => grant.UserId == userId).ExecuteDeleteAsync(ct);
-        await db.GoogleGrants.Where(row => row.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.Integrations.Where(row => row.UserId == userId).ExecuteDeleteAsync(ct);
         await db.UserDocuments.Where(row => row.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.OAuthAudit.Where(row => row.UserId == userId).ExecuteDeleteAsync(ct);
         await db.McpIdempotency.Where(row => row.UserId == userId).ExecuteDeleteAsync(ct);
         await transaction.CommitAsync(ct);
     }

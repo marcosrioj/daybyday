@@ -17,7 +17,7 @@ internal static partial class MailRules
     public const int MaxBody = 16_000;
     public const int MaxFileName = 200;
 
-    // Gmail refuses these types. See https://support.google.com/mail/answer/6590.
+    // Mail providers refuse these types, Gmail among them. See https://support.google.com/mail/answer/6590.
     private static readonly FrozenSet<string> Blocked = new[]
     {
         ".ade",
@@ -80,17 +80,6 @@ internal static partial class MailRules
 
     [GeneratedRegex(@"\A[a-z0-9][a-z0-9!#$&^_.+-]{0,62}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\z")]
     private static partial Regex MediaType();
-
-    [GeneratedRegex(@"\Aprojects/[a-z][a-z0-9-]{4,28}[a-z0-9]/topics/[A-Za-z][A-Za-z0-9._~%+-]{2,254}\z")]
-    private static partial Regex Topic();
-
-    [GeneratedRegex(
-        @"\Aprojects/[a-z][a-z0-9-]{4,28}[a-z0-9]/subscriptions/[A-Za-z][A-Za-z0-9._~%+-]{2,254}\z"
-    )]
-    private static partial Regex Subscription();
-
-    [GeneratedRegex(@"\A[a-z0-9][a-z0-9.-]{0,99}@[a-z0-9][a-z0-9.-]{0,99}\.gserviceaccount\.com\z")]
-    private static partial Regex ServiceAccount();
 
     public sealed record Message(
         string[] To,
@@ -256,10 +245,7 @@ internal static partial class MailRules
     public static void Validate(MailSettingsRequestDto request)
     {
         if (
-            request.Topic != null && !Topic().IsMatch(request.Topic)
-            || request.Subscription != null && !Subscription().IsMatch(request.Subscription)
-            || request.ServiceAccount != null && !ServiceAccount().IsMatch(request.ServiceAccount)
-            || request.TaskListId != null && !ValidTaskId(request.TaskListId)
+            request.TaskListId != null && !ValidTaskId(request.TaskListId)
             || request.TriageEnabled && request.TaskListId == null
             || !ValidZone(request.Zone)
         )

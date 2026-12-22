@@ -29,7 +29,7 @@ internal sealed class DecideAuthorizationCommandHandler(
         }
         // Only the user an address belongs to can open it, so a request made at another user's address stays
         // pending and cannot be approved from this account.
-        if (!OAuthAddress.Belongs(options, request.Resource, user.UserId))
+        if (!options.Belongs(request.Resource, user.UserId))
         {
             throw new ApiErrorException("oauth_address_mismatch", 403);
         }
@@ -42,14 +42,14 @@ internal sealed class DecideAuthorizationCommandHandler(
         db.OAuthRequests.Remove(request);
         if (!decision.Approve)
         {
-            OAuthAudit.Add(db, now, "denied", request.ClientId, null);
+            OAuthAudit.Add(db, now, "denied", request.ClientId, null, user.UserId);
             await db.SaveChangesAsync(ct);
             return QueryHelpers.AddQueryString(
                 request.RedirectUri,
                 new Dictionary<string, string?>
                 {
                     ["error"] = "access_denied",
-                    ["error_description"] = "The owner declined the request.",
+                    ["error_description"] = "The request was declined.",
                     ["state"] = request.State,
                     ["iss"] = options.Issuer,
                 }
@@ -62,7 +62,7 @@ internal sealed class DecideAuthorizationCommandHandler(
             ClientId = request.ClientId,
             UserId = user.UserId,
             Scopes = string.Join(' ', decision.Scopes),
-            Resource = request.Resource,
+            Resource = options.ResourceFor(user.UserId),
             CreatedUtc = now,
         };
         db.OAuthGrants.Add(grant);
@@ -78,7 +78,7 @@ internal sealed class DecideAuthorizationCommandHandler(
                 ExpiresUtc = now.AddSeconds(OAuthOptions.CodeSeconds),
             }
         );
-        OAuthAudit.Add(db, now, "approved", request.ClientId, grant.Id);
+        OAuthAudit.Add(db, now, "approved", request.ClientId, grant.Id, user.UserId);
         await db.SaveChangesAsync(ct);
         return QueryHelpers.AddQueryString(
             request.RedirectUri,

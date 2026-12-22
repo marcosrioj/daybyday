@@ -13,11 +13,8 @@ internal sealed class BackupArea(IObjectStore store) : IStorageArea
     {
         var items = await store.List(BackupKeys.Root, ct);
         var loose = Loose(items);
-        return new StorageAreaReport(Name, items.Length, items.Sum(item => item.Size), 0, 0, loose.Length);
+        return new StorageAreaReport(Name, items.Length, items.Sum(item => item.Size), loose.Length);
     }
-
-    // Nothing waits outside the store. Archives were always files, and the one-time import copies them.
-    public Task<int> Move(CancellationToken ct) => Task.FromResult(0);
 
     public async Task<int> Sweep(CancellationToken ct)
     {

@@ -25,7 +25,7 @@ const events = new Map([
   ["refresh_reused", "A used refresh token came back, so the connection was closed"],
 ]);
 
-// The page an assistant sends the owner to. Nothing is shared until the owner answers.
+// The page an assistant sends the user to. Nothing is shared until they answer.
 export function OAuthConsent({ id }: { id: string }) {
   const { api } = useSession();
   const { navigate } = useRoute();
@@ -140,7 +140,7 @@ export function OAuthConsent({ id }: { id: string }) {
   );
 }
 
-// Every assistant the owner approved, with a way to end each connection and a short log of what happened.
+// Every assistant the user approved, with a way to end each connection and a short log of what happened.
 export function OAuthConnections() {
   const { api } = useSession();
   const { write, busy, error } = useWrite();

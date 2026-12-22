@@ -4,9 +4,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Security.Business.Session.Admin;
 
-// The value of each variable: what the owner saved in Admin, else the environment variable of the same name, else the
+// The value of each variable: what an admin saved, else the environment variable of the same name, else the
 // built-in default. The saved values are read in one small query and kept for a few seconds, so a request never waits
-// for the database to learn a limit. A change the owner saves is visible at once in this process. When the database
+// for the database to learn a limit. A change an admin saves is visible at once in this process. When the database
 // cannot be read the last values stay in force, and the first read falls back to the environment, so a restore or an
 // outage never stops a request that only needed a limit.
 public sealed class DatabaseVariables(

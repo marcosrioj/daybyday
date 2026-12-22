@@ -13,9 +13,7 @@ test("task pages keep their size, hold bulk selection across pages and support j
     ...createItem(lists[0], null, "Entry " + String(i).padStart(2, "0")),
     id: String(i),
   }));
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks } }),
-  );
+  await page.route("**/api/planning/tasks", (route) => route.fulfill({ json: { lists, tasks } }));
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto("/#/calendar/tasks");
   const pager = page.getByRole("navigation", { name: "Calendar pages" });
@@ -52,9 +50,7 @@ test("calendar pages count distinct events and keep the selection across pages",
     ...newEvent(day, "Workshop " + (i + 1)),
     endDate: i === 0 ? "2026-12-20" : "2026-12-19",
   }));
-  await page.route("**/api/planning/calendar?*", (route) =>
-    route.fulfill({ json: { connected: true, events } }),
-  );
+  await page.route("**/api/planning/calendar?*", (route) => route.fulfill({ json: { events } }));
   await page.goto("/#/calendar");
   const pager = page.getByRole("navigation", { name: "Calendar pages" });
   await pager.getByLabel("Rows per page").selectOption("5");
@@ -206,9 +202,7 @@ test("the page status shows where you are and how far a list goes", async ({
     ...createItem(lists[0], null, "Entry " + String(i).padStart(2, "0")),
     id: String(i),
   }));
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks } }),
-  );
+  await page.route("**/api/planning/tasks", (route) => route.fulfill({ json: { lists, tasks } }));
   await page.route("**/api/activity?*", (route) => {
     const query = new URL(route.request().url()).searchParams;
     const first = Number(query.get("offset"));

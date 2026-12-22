@@ -3,7 +3,7 @@ namespace DayByDay.Planning.Common.Persistence.Entities;
 public sealed class TaskEntry
 {
     public Guid Id { get; init; }
-    public Guid UserId { get; init; }
+    public Guid UserId { get; set; }
     public Guid ListId { get; set; }
     public Guid? ParentId { get; set; }
     public required string Title { get; set; }
@@ -25,11 +25,14 @@ public sealed class TaskEntry
     public DateTimeOffset CreatedUtc { get; init; }
     public DateTimeOffset UpdatedUtc { get; set; }
     public DateTimeOffset? DeletedUtc { get; set; }
-    public string? GoogleId { get; set; }
-    public string? GoogleEtag { get; set; }
+
+    // The provider this record is linked to, with the ID and etag it has there. All null for a local record.
+    public string? Provider { get; set; }
+    public string? ExternalId { get; set; }
+    public string? ExternalEtag { get; set; }
     public required string SyncState { get; set; }
     public DateTimeOffset? LastSyncedUtc { get; set; }
 
-    // True when the last push sent a shortened description because Google keeps 8,192 characters. The full text stays here.
+    // True when the last push sent a shortened description because the provider keeps less text. The full text stays here.
     public bool PushTruncated { get; set; }
 }

@@ -19,8 +19,8 @@ test.beforeEach(async ({ context, page }) => {
     { id: "class", title: "Register for art class", dueDate: null },
     { id: "travel", title: "Reserve a train ticket", dueDate: "2026-12-19" },
   ].map((item) => ({ ...createItem(lists[0], today), etag: '"v1"', ...item }));
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks: rows } }),
+  await page.route("**/api/planning/tasks", (route) =>
+    route.fulfill({ json: { lists, tasks: rows } }),
   );
 });
 
@@ -93,9 +93,7 @@ test("future tasks span all lists and dates and keep the filter after closing th
     { ...createItem(lists[0], "2026-12-18", "Return books"), id: "books" },
     { ...createItem(lists[0], "2027-02-15", "Old booking"), completed: true, id: "old" },
   ].map((task) => ({ ...task, etag: '"v1"' }));
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks } }),
-  );
+  await page.route("**/api/planning/tasks", (route) => route.fulfill({ json: { lists, tasks } }));
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Future tasks" })).toHaveCount(0);
   await page.goto("/#/calendar/tasks/future");
@@ -124,9 +122,9 @@ test("a completed occurrence stays out of future tasks and is findable without r
     etag: '"v1"',
   }));
   const writes: string[] = [];
-  await page.route("**/api/planning/google-tasks**", (route) => {
+  await page.route("**/api/planning/tasks**", (route) => {
     if (route.request().method() !== "GET") writes.push(route.request().method());
-    return route.fulfill({ json: { connected: true, lists, tasks } });
+    return route.fulfill({ json: { lists, tasks } });
   });
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto("/");
@@ -135,10 +133,6 @@ test("a completed occurrence stays out of future tasks and is findable without r
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("combobox", { name: "List", exact: true }).click();
   await page.getByRole("option", { name: "Reading", exact: true }).click();
-  await page.getByLabel("Task dates").selectOption("any");
-  await page.getByLabel("Find events and tasks").fill("missing");
-  await expect(page.getByRole("link", { name: "Check repeats in Google Tasks" })).toBeVisible();
-  await page.getByLabel("Task dates").selectOption("future");
   await page.getByLabel("Find events and tasks").fill("dues");
   await page.getByRole("button", { name: "Show completed matches across all dates (1)" }).click();
   await expect(page.getByLabel("Task status", { exact: true })).toHaveValue("done");
@@ -153,7 +147,7 @@ test("bulk rescheduling respects filters, locks, revisions, partial failures and
   page,
 }, info) => {
   const writes: string[] = [];
-  await page.route("**/api/planning/google-tasks/*", (route) => {
+  await page.route("**/api/planning/tasks/*", (route) => {
     const request = route.request();
     const body = request.postDataJSON();
     expect(body.etag).toBe('"v1"');

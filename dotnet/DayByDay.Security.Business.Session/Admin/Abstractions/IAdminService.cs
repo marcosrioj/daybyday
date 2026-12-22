@@ -9,6 +9,5 @@ public interface IAdminService
     Task<bool> SetVariable(string name, string value, CancellationToken ct);
     Task<bool> ResetVariable(string name, CancellationToken ct);
     Task<StorageDto> Storage(CancellationToken ct);
-    Task<bool> MoveStorage(string area, CancellationToken ct);
     Task<bool> SweepStorage(string area, CancellationToken ct);
 }

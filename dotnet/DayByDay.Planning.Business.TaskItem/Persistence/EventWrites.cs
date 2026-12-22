@@ -91,7 +91,7 @@ internal sealed partial class EventStore
         }
         var zone = EventRules.Zone(draft.Zone);
         var slot = Schedule(draft.DueDate, draft.EndDate, draft.StartUtc, draft.EndUtc);
-        var rule = GoogleRecurrence.Rule(draft, zone);
+        var rule = RecurrenceOptions.Rule(draft, zone);
         var (mode, reminders) = EventRules.Reminders(draft.ReminderMode, draft.Reminders);
         await using var db = await Open(ct);
         await using var guard = await PlanningQuota.Begin(db, UserId, limits is { Events: > 0 }, ct);
@@ -105,10 +105,9 @@ internal sealed partial class EventStore
             // The same ID again is a retry of an earlier create. Another user's ID is never reused.
             return existing[0] == UserId ? id.ToString("N") : throw ApiErrorException.Conflict;
         }
-        // A member keeps a bounded number of events, counted under the member's quota lock. A retry above never counts.
+        // A user keeps a bounded number of events, counted under the user's quota lock. A retry above never counts.
         if (
             limits is { Events: > 0 }
-            && !UserRoles.IsOwner(UserId)
             && await db.Events.CountAsync(
                 row => row.UserId == UserId && row.DeletedUtc == null && row.SeriesId == null,
                 ct
@@ -144,7 +143,7 @@ internal sealed partial class EventStore
             Version = 1,
             CreatedUtc = now,
             UpdatedUtc = now,
-            SyncState = calendar.GoogleId == null ? SyncStates.LocalOnly : SyncStates.PendingPush,
+            SyncState = calendar.ExternalId == null ? SyncStates.LocalOnly : SyncStates.PendingPush,
         };
         db.Events.Add(row);
         Record(db, row, "create", ops.Next(), null, now);
@@ -217,7 +216,7 @@ internal sealed partial class EventStore
         }
         if (row.ReadOnly)
         {
-            throw new ApiErrorException("google_calendar_forbidden");
+            throw new ApiErrorException("event_read_only");
         }
         var fields = Fields.Of(row);
         var seriesRow = scope == "series" && row.RecurrenceRule != null;
@@ -232,7 +231,7 @@ internal sealed partial class EventStore
         {
             row.Version++;
             row.UpdatedUtc = now;
-            row.SyncState = SyncStates.AfterLocalEdit(row.GoogleId, row.SyncState);
+            row.SyncState = SyncStates.AfterLocalEdit(row.ExternalId, row.SyncState);
             Record(db, row, operation, operationId, before, now);
         }
         if (seriesRow && edit.ChangesSchedule)
@@ -294,7 +293,7 @@ internal sealed partial class EventStore
             Version = 1,
             CreatedUtc = now,
             UpdatedUtc = now,
-            SyncState = master.GoogleId == null ? SyncStates.LocalOnly : SyncStates.PendingPush,
+            SyncState = master.ExternalId == null ? SyncStates.LocalOnly : SyncStates.PendingPush,
         };
         db.Events.Add(row);
         return row;
@@ -444,7 +443,7 @@ internal sealed partial class EventStore
             edit.Until,
             edit.Days
         );
-        return GoogleRecurrence.Rule(probe, zone);
+        return RecurrenceOptions.Rule(probe, zone);
     }
 
     private static void ApplySchedule(EventEntry row, EventEdit edit)
@@ -568,7 +567,7 @@ internal sealed partial class EventStore
         var row = target.Stored ?? Materialize(db, target.Series!, target.KeyUtc, target.KeyDate, now);
         if (row.ReadOnly)
         {
-            throw new ApiErrorException("google_calendar_forbidden");
+            throw new ApiErrorException("event_read_only");
         }
         var before = created ? null : Snapshot(row);
         var was = row.Completed;
@@ -581,7 +580,7 @@ internal sealed partial class EventStore
         else
         {
             row.Version++;
-            row.SyncState = SyncStates.AfterLocalEdit(row.GoogleId, row.SyncState);
+            row.SyncState = SyncStates.AfterLocalEdit(row.ExternalId, row.SyncState);
             Record(db, row, request.Completed ? "complete" : "reopen", operationId, before, now);
         }
         await Save(db, ct);
@@ -626,7 +625,7 @@ internal sealed partial class EventStore
             reported = target.Series!;
             if (reported.ReadOnly)
             {
-                throw new ApiErrorException("google_calendar_forbidden");
+                throw new ApiErrorException("event_read_only");
             }
             var fields = Fields.Of(reported);
             await DropExceptions(db, reported, now, operationId, ct);
@@ -639,7 +638,7 @@ internal sealed partial class EventStore
         {
             if (stored.ReadOnly)
             {
-                throw new ApiErrorException("google_calendar_forbidden");
+                throw new ApiErrorException("event_read_only");
             }
             var fields = Fields.Of(stored);
             Remove(db, stored, now, operationId);
@@ -651,7 +650,7 @@ internal sealed partial class EventStore
         var cancelled = target.Stored ?? Materialize(db, target.Series!, target.KeyUtc, target.KeyDate, now);
         if (cancelled.ReadOnly)
         {
-            throw new ApiErrorException("google_calendar_forbidden");
+            throw new ApiErrorException("event_read_only");
         }
         var fieldsBefore = Fields.Of(cancelled);
         if (target.Stored == null)
@@ -665,7 +664,7 @@ internal sealed partial class EventStore
             cancelled.Cancelled = true;
             cancelled.Version++;
             cancelled.UpdatedUtc = now;
-            cancelled.SyncState = SyncStates.AfterLocalEdit(cancelled.GoogleId, cancelled.SyncState);
+            cancelled.SyncState = SyncStates.AfterLocalEdit(cancelled.ExternalId, cancelled.SyncState);
             Record(db, cancelled, "delete", operationId, before, now);
         }
         await Save(db, ct);
@@ -679,7 +678,7 @@ internal sealed partial class EventStore
         row.DeletedUtc = now;
         row.Version++;
         row.UpdatedUtc = now;
-        row.SyncState = SyncStates.AfterLocalEdit(row.GoogleId, row.SyncState);
+        row.SyncState = SyncStates.AfterLocalEdit(row.ExternalId, row.SyncState);
         Record(db, row, "delete", operationId, before, now);
     }
 

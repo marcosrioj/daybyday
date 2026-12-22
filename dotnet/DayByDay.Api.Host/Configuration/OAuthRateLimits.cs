@@ -4,19 +4,19 @@ using DayByDay.Security.Business.Session.OAuth;
 namespace DayByDay.Api.Host.Configuration;
 
 // The rate limits of the public OAuth routes (registration, token, revocation and the two metadata documents).
-// They are the only routes an unknown caller reaches, so one noisy caller must not use up the quota of the others.
+// They are routes an unknown caller reaches, so one noisy caller must not use up the quota of the others.
 // A request counts against three limits, checked in this order so that a refusal early on spends nothing later:
-//   1. its address, 60 a minute (see McpIngress.ClientAddress for which address that is),
+//   1. its address, 120 a minute (see McpIngress.ClientAddress for which address that is),
 //   2. its client_id, 30 a minute, read from the form of a token or revocation request,
-//   3. the general ceiling of 120 a minute that the partition named "oauth" of the host's limiter enforces.
+//   3. the general ceiling of 3,000 a minute that the partition named "oauth" of the host's limiter enforces.
 // The first two are checked by this class, in a middleware that runs just before the host's limiter, because both
 // need to wait for the connector check and for the request form. The framework's limiter only acquires without
-// waiting first, so it cannot do that. The ceiling is the limiter the host already had.
+// waiting first, so it cannot do that. The assistants of many users can share one address, so its limit is generous.
 public sealed class OAuthRateLimits : IDisposable
 {
-    public const int PerAddress = 60;
+    public const int PerAddress = 120;
     public const int PerClient = 30;
-    public const int Ceiling = 120;
+    public const int Ceiling = 3000;
     private static readonly TimeSpan Window = TimeSpan.FromSeconds(60);
 
     private readonly PartitionedRateLimiter<string> addresses = Create(PerAddress);
@@ -44,19 +44,19 @@ public sealed class OAuthRateLimits : IDisposable
         : "malformed";
 
     // Null when the request may go on. Otherwise the limit that refused it and the seconds until it opens again.
-    public async ValueTask<(int Limit, int Seconds)?> Refuse(HttpContext context, McpIngress ingress)
+    public async ValueTask<(int Limit, int Seconds)?> Refuse(HttpContext context, string client)
     {
-        var address = addresses.AttemptAcquire(await ingress.ClientAddress(context));
+        var address = addresses.AttemptAcquire(client);
         if (!address.IsAcquired)
         {
             return (PerAddress, Seconds(address));
         }
         if (await ClientId(context) is { } id)
         {
-            var client = clients.AttemptAcquire(id);
-            if (!client.IsAcquired)
+            var lease = clients.AttemptAcquire(id);
+            if (!lease.IsAcquired)
             {
-                return (PerClient, Seconds(client));
+                return (PerClient, Seconds(lease));
             }
         }
         return null;

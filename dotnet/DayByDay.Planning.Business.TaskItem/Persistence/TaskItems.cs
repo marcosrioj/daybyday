@@ -69,7 +69,7 @@ internal sealed partial class TaskStore
         var task = await FindTask(db, taskId, true, ct) ?? throw Missing();
         if (task.ReadOnly)
         {
-            throw new ApiErrorException("google_task_read_only");
+            throw new ApiErrorException("task_read_only");
         }
         if (etag != null && !Etags.Matches(etag, task.Version))
         {
@@ -90,7 +90,7 @@ internal sealed partial class TaskStore
         {
             task.Version++;
             task.UpdatedUtc = now;
-            task.SyncState = SyncStates.AfterLocalEdit(task.GoogleId, task.SyncState);
+            task.SyncState = SyncStates.AfterLocalEdit(task.ExternalId, task.SyncState);
             Record(
                 db,
                 task,

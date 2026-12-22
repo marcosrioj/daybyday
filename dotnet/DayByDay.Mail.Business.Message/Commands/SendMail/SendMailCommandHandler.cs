@@ -1,24 +1,22 @@
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.BusinessRules;
-using DayByDay.Mail.Business.Message.Google;
+using DayByDay.Mail.Business.Message.Compose;
+using DayByDay.Mail.Business.Message.Mailbox;
 using DayByDay.Mail.Business.Message.Recording;
 using MediatR;
 
 namespace DayByDay.Mail.Business.Message.Commands.SendMail;
 
-// Send once from the owner's Gmail account. A linked record is read first so its history is exact.
-internal sealed class SendMailCommandHandler(
-    GoogleMail gmail,
-    IGoogleMailCredentials credentials,
-    MailHistory history
-) : IRequestHandler<SendMailCommand, string>
+// Send once from the user's mailbox. A linked record is read first so its history is exact.
+internal sealed class SendMailCommandHandler(Mailboxes mailboxes, MailHistory history)
+    : IRequestHandler<SendMailCommand, string>
 {
     public async Task<string> Handle(SendMailCommand command, CancellationToken ct)
     {
         var request = command.Request;
         var message = MailRules.Validate(request);
-        var access = await credentials.Require(ct);
-        var link = await history.Open(request.ListId, request.TaskId, request.EventId, "gmail", ct);
+        var access = await mailboxes.Require(ct);
+        var link = await history.Open(request.ListId, request.TaskId, request.EventId, "mail", ct);
 
         ct.ThrowIfCancellationRequested();
         var raw = MailMime.Build(
@@ -30,7 +28,7 @@ internal sealed class SendMailCommandHandler(
             message.Body,
             message.Attachments
         );
-        var sent = await gmail.Send(access.Token, raw, ct);
+        var sent = await access.Provider.Send(access.Token, raw, ct);
         var fields = MailHistory.Outgoing(
             access.Email,
             message.To,
@@ -44,8 +42,8 @@ internal sealed class SendMailCommandHandler(
         {
             fields.Add(link.Linked);
         }
-        fields.Add(new("Gmail message", null, sent.Id));
-        fields.Add(new("Gmail thread", null, sent.ThreadId));
+        fields.Add(new("Email message", null, sent.Id));
+        fields.Add(new("Email thread", null, sent.ThreadId));
         await history.Record("mail_send", link, fields);
         return sent.Id;
     }

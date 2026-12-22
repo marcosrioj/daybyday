@@ -15,51 +15,43 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddTaskItemBusiness(this IServiceCollection services)
     {
-        // Planning reads and writes the local database. The Google services stay registered under their own
-        // types for the import and the synchronization, never as the contract that web and MCP use.
+        // Planning reads and writes the local database. Providers are reached only by the import and the sync, never
+        // through the contracts that web and MCP use.
         services.AddPlanningPersistence();
         services.AddObjectStorage();
-        services.TryAddSingleton<ICurrentUser, OwnerUser>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddHttpContextAccessor();
         services.AddScoped<OperationContext>();
         services.TryAddSingleton<IVariables>(EnvironmentVariables.Default);
-        services.TryAddSingleton(provider => new MemberLimits(provider.GetRequiredService<IVariables>()));
+        services.TryAddSingleton(provider => new UserLimits(provider.GetRequiredService<IVariables>()));
         services.AddSingleton<IUserDataEraser, PlanningEraser>();
         services.AddSingleton<IStorageArea, AttachmentArea>();
         services.AddScoped<TaskStore>();
         services.AddScoped<TasksService>();
-        services.AddScoped<IGoogleTasksService>(provider => provider.GetRequiredService<TasksService>());
+        services.AddScoped<ITasksService>(provider => provider.GetRequiredService<TasksService>());
         services.AddScoped<ITaskPatchService>(provider => provider.GetRequiredService<TasksService>());
         services.AddScoped<ITaskListService, TaskListsService>();
         services.AddScoped<EventStore>();
         services.AddScoped<EventsService>();
         services.AddScoped<ICalendarService>(provider => provider.GetRequiredService<EventsService>());
         services.AddScoped<IEventPatchService>(provider => provider.GetRequiredService<EventsService>());
-        services.AddScoped<CalendarService>();
         services.AddScoped<HistoryStore>();
         services.AddScoped<AttachmentStore>();
         services.AddScoped<ITaskChecklistService, TaskChecklistService>();
         services.AddScoped<IRecordHistoryService, RecordHistoryService>();
         services.AddScoped<IAttachmentService, AttachmentService>();
         services.AddScoped<ImportStore>();
-        services.TryAddSingleton<IVariables>(EnvironmentVariables.Default);
         services.TryAddSingleton(provider => new SyncOptions(provider.GetRequiredService<IVariables>()));
         services.TryAddSingleton<SyncRuns>();
-        services.AddScoped<IGoogleSync, GoogleSyncGateway>();
-        services.AddScoped(provider => new Lazy<IGoogleSync>(provider.GetRequiredService<IGoogleSync>));
+        services.AddScoped<IPlanningProvider, GooglePlanningProvider>();
         services.AddScoped<SyncEngine>();
         services.AddScoped<IPlanningSyncService, PlanningSyncService>();
-        services.AddScoped<GoogleTasksService>();
-        AddGoogleClient<GoogleCalendar>(services);
-        AddGoogleClient<GoogleTasks>(services);
-        AddGoogleClient<GoogleTaskOccurrences>(services);
-        return services.AddMediatR(config =>
-            config.RegisterServicesFromAssemblyContaining<CalendarService>()
-        );
+        AddProviderClient<GoogleCalendar>(services);
+        AddProviderClient<GoogleTasks>(services);
+        return services.AddMediatR(config => config.RegisterServicesFromAssemblyContaining<TasksService>());
     }
 
-    private static void AddGoogleClient<T>(IServiceCollection services)
+    private static void AddProviderClient<T>(IServiceCollection services)
         where T : class =>
         services
             .AddHttpClient<T>(client =>

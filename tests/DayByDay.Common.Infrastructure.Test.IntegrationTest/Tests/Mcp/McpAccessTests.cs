@@ -1,11 +1,12 @@
-using System.Security.Cryptography;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Security.Business.Session.Activity;
+using DayByDay.Security.Business.Session.OAuth;
+using DayByDay.Security.Business.Session.OAuth.Abstractions;
+using DayByDay.Security.Business.Session.Users;
 using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
@@ -17,8 +18,7 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mcp;
 public sealed class McpAccessTests
 {
     private const string Host = "mcp.example.com";
-    private const string OwnerAddress = "/00000000-0000-4000-8000-0000000d4b01";
-    private const string MemberAddress = "/6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e22";
+    private const string Address = "/6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e22";
 
     [Fact]
     public void AllNineScopesCanBeGrantedTogetherButRemainDistinct()
@@ -45,12 +45,13 @@ public sealed class McpAccessTests
     }
 
     [Fact]
-    public async Task ReadsOnlyAValidScopedKeyAndChecksForRevocationOnEveryRequest()
+    public async Task OnlyTheUsersOwnTokenAtTheirOwnAddressIsAcceptedAndEveryRequestChecksAgain()
     {
-        var documents = new MemoryDocuments();
-        var keys = new McpKeyStore(documents);
-        await using var services = new ServiceCollection().AddSingleton(keys).BuildServiceProvider();
-        Task Validate(string authorization)
+        var oauth = new FakeOAuth();
+        await using var services = new ServiceCollection()
+            .AddSingleton<IOAuthService>(oauth)
+            .BuildServiceProvider();
+        async Task<Guid> Validate(string? authorization, Guid? address)
         {
             var context = new DefaultHttpContext { RequestServices = services };
             var request = context.Request;
@@ -58,75 +59,30 @@ public sealed class McpAccessTests
             request.ContentType = "application/json";
             request.Headers.Authorization = authorization;
             request.Body = new MemoryStream("""{"method":"tools/list"}"""u8.ToArray());
-            return McpAccess.Validate(request, default);
-        }
-
-        var key = new string('f', 64);
-        var bearer = "Bearer " + key;
-        await Assert.ThrowsAsync<ApiErrorException>(() => Validate(bearer));
-        // A stored hash with scopes that are repeated, unknown, retired or missing opens nothing.
-        var hash = Convert.ToHexStringLower(SHA256.HashData(Convert.FromHexString(key)));
-        foreach (
-            var scopes in new[]
+            if (address != null)
             {
-                new[] { "planning:write", "planning:write" },
-                new[] { "today:read" },
-                new[] { "automation:read" },
-                new[] { "automation:write", "knowledge:read", "unknown:write" },
-                new[] { "automation:read", "automation:read", "planning:write" },
-                Array.Empty<string>(),
+                context.Items[McpAddress.ItemKey] = address.Value;
             }
-        )
-        {
-            documents.Write(
-                OwnerUser.OwnerId,
-                "mcp-key",
-                System.Text.Json.JsonSerializer.Serialize(new { keyHash = hash, scopes })
-            );
-            await Assert.ThrowsAsync<ApiErrorException>(() => Validate(bearer));
+            await McpAccess.Validate(request, default);
+            return RequestUser.Of(context.User)!.Value;
         }
-        // A key kept in the clear, as the files of earlier releases did, is not a key.
-        documents.Write(
-            OwnerUser.OwnerId,
-            "mcp-key",
-            System.Text.Json.JsonSerializer.Serialize(new { key, scopes = new[] { McpScopes.ActivityRead } })
-        );
-        await Assert.ThrowsAsync<ApiErrorException>(() => Validate(bearer));
+        async Task Denied(string? authorization, Guid? address)
+        {
+            var error = await Assert.ThrowsAsync<ApiErrorException>(() => Validate(authorization, address));
+            Assert.Equal(401, error.Status);
+        }
 
-        documents.Delete(OwnerUser.OwnerId, "mcp-key");
-        var issued = keys.Issue(new([McpScopes.ActivityRead], null), default);
-        await Validate("Bearer " + issued);
-        await Assert.ThrowsAsync<ApiErrorException>(() => Validate("Bearer " + new string('e', 64)));
-        await Assert.ThrowsAsync<ApiErrorException>(() => Validate("Basic " + issued));
-        await Assert.ThrowsAsync<ApiErrorException>(() => Validate("Bearer " + issued.ToUpperInvariant()));
-        documents.Write(OwnerUser.OwnerId, "mcp-key", "{");
-        await Assert.ThrowsAsync<ApiErrorException>(() => Validate("Bearer " + issued));
-        documents.Delete(OwnerUser.OwnerId, "mcp-key");
-        await Assert.ThrowsAsync<ApiErrorException>(() => Validate("Bearer " + issued));
-    }
-
-    [Fact]
-    public void KeyStoreRequiresMatchingRevisionAndKeepsOnlyAHash()
-    {
-        var documents = new MemoryDocuments();
-        var keys = new McpKeyStore(documents);
-        Assert.False(keys.Status(null).Enabled);
-        var token = keys.Issue(new([McpScopes.ActivityRead], null), default);
-        var current = keys.Status(McpAddress.Remote(Host, OwnerUser.OwnerId));
-        Assert.Equal($"https://mcp.example.com/{OwnerUser.OwnerId}", current.RemoteEndpoint);
-        Assert.DoesNotContain(token, System.Text.Json.JsonSerializer.Serialize(current));
-        // The key itself is shown once. The owner's private document holds only its hash.
-        var stored = documents.Read(OwnerUser.OwnerId, "mcp-key")!;
-        Assert.DoesNotContain(token, stored);
-        Assert.Equal(1, documents.Count);
-        Assert.Equal([McpScopes.ActivityRead], keys.Authenticate(token));
-        Assert.Throws<ApiErrorException>(() => keys.Issue(new([McpScopes.KnowledgeWrite], null), default));
-        var next = keys.Issue(new([McpScopes.PlanningRead], current.KeyId), default);
-        Assert.Throws<ApiErrorException>(() => keys.Authenticate(token));
-        Assert.Throws<ApiErrorException>(() => keys.Revoke(current.KeyId!, default));
-        Assert.Equal([McpScopes.PlanningRead], keys.Authenticate(next));
-        Assert.True(keys.Revoke(keys.Status(null).KeyId!, default));
-        Assert.Equal(0, documents.Count);
+        var token = oauth.Issue(McpScopes.ActivityRead);
+        // The request acts for the user the address and the token name together.
+        Assert.Equal(oauth.User, await Validate("Bearer " + token, oauth.User));
+        await Denied("Bearer " + token, Guid.NewGuid());
+        await Denied("Bearer " + token, null);
+        await Denied(null, oauth.User);
+        await Denied("Basic " + token, oauth.User);
+        await Denied("Bearer " + new string('e', 64), oauth.User);
+        await Denied("Bearer " + token.ToUpperInvariant() + "0", oauth.User);
+        oauth.RevokeAll();
+        await Denied("Bearer " + token, oauth.User);
     }
 
     [Theory]
@@ -145,16 +101,12 @@ public sealed class McpAccessTests
         Assert.False(ActivityDetail.Valid(value));
         Assert.False(ActivityDetail.Valid(new string('f', 64)));
         Assert.False(ActivityDetail.Valid(new string('x', 2001)));
-        Assert.True(ActivityDetail.Valid("Moved a task after the owner confirmed the new due date."));
+        Assert.True(ActivityDetail.Valid("Moved a task after the user confirmed the new due date."));
     }
 
     [Theory]
-    [InlineData(8081, "/")]
-    [InlineData(8082, "/")]
-    [InlineData(8081, McpAccess.Path)]
-    [InlineData(8082, McpAccess.Path)]
-    [InlineData(8081, OwnerAddress)]
-    [InlineData(8082, MemberAddress)]
+    [InlineData(8081, Address)]
+    [InlineData(8082, Address)]
     public async Task MissingOrChangedConfigurationRejectsPreviouslyValidRequests(int port, string target)
     {
         var context = new DefaultHttpContext();
@@ -182,6 +134,8 @@ public sealed class McpAccessTests
 
     [Theory]
     [InlineData(7443, "POST", "/", "/")]
+    [InlineData(8081, "POST", "/", "/")]
+    [InlineData(8082, "POST", McpAccess.Path, McpAccess.Path)]
     [InlineData(8443, "GET", "/", "/")]
     [InlineData(8081, "GET", "/", "/")]
     [InlineData(8082, "POST", "/", "/?name=value")]
@@ -189,15 +143,15 @@ public sealed class McpAccessTests
     [InlineData(8082, "POST", "/api/mcp", "/api/mcp?query=1")]
     [InlineData(8082, "POST", "/api/mcp/", "/api/mcp/")]
     [InlineData(8081, "POST", "/api/session", "/api/session")]
-    [InlineData(8081, "GET", MemberAddress, MemberAddress)]
+    [InlineData(8081, "GET", Address, Address)]
     [InlineData(
         8081,
         "POST",
         "/6F1C0F5E-2B7A-4D49-9A43-0D9B8A6C1E22",
         "/6F1C0F5E-2B7A-4D49-9A43-0D9B8A6C1E22"
     )]
-    [InlineData(8082, "POST", MemberAddress + "/", MemberAddress + "/")]
-    [InlineData(8082, "POST", MemberAddress, MemberAddress + "?name=value")]
+    [InlineData(8082, "POST", Address + "/", Address + "/")]
+    [InlineData(8082, "POST", Address, Address + "?name=value")]
     [InlineData(
         8081,
         "POST",
@@ -205,7 +159,7 @@ public sealed class McpAccessTests
         "/{6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e22}"
     )]
     [InlineData(8081, "POST", "/6f1c0f5e2b7a4d499a430d9b8a6c1e22", "/6f1c0f5e2b7a4d499a430d9b8a6c1e22")]
-    [InlineData(8081, "POST", MemberAddress, "/6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e2%32")]
+    [InlineData(8081, "POST", Address, "/6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e2%32")]
     public async Task RejectsForwardedLocalRequestsAndUnexpectedConnectorTargets(
         int port,
         string method,
@@ -230,9 +184,9 @@ public sealed class McpAccessTests
     }
 
     [Theory]
-    [InlineData(8081, OwnerAddress)]
-    [InlineData(8082, MemberAddress)]
-    [InlineData(7443, MemberAddress)]
+    [InlineData(8081, Address)]
+    [InlineData(8082, Address)]
+    [InlineData(7443, Address)]
     public async Task AUserAddressReachesTheEndpointAndNamesItsUser(int port, string address)
     {
         var context = new DefaultHttpContext();
@@ -248,33 +202,33 @@ public sealed class McpAccessTests
     }
 
     [Theory]
-    [InlineData(8081, "/")]
-    [InlineData(8082, McpAccess.Path)]
-    [InlineData(7443, McpAccess.Path)]
-    public async Task TheLegacyAddressesNameNoUserAndSoBelongToTheOwner(int port, string address)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnlyAUserAddressAnswersWithAnOAuthChallenge(bool address)
     {
         var context = new DefaultHttpContext();
-        context.Connection.LocalPort = port;
-        context.Request.Method = HttpMethods.Post;
-        context.Request.Path = address;
-        context.Features.Get<IHttpRequestFeature>()!.RawTarget = address;
-
-        await McpIngress.RouteConnector(context, _ => Task.CompletedTask);
-
-        Assert.Null(McpAccess.AddressUser(context));
-    }
-
-    [Theory]
-    [InlineData("/api/mcp", "Bearer realm=\"DayByDay\"")]
-    [InlineData("/api/mcp-access", null)]
-    [InlineData("/api/session", null)]
-    public async Task OnlyTheMcpTransportReturnsABearerChallenge(string path, string? expected)
-    {
-        var context = new DefaultHttpContext();
-        context.Request.Path = path;
+        context.Request.Path = address ? McpAccess.Path : "/api/session";
+        var user = Guid.Parse(Address[1..]);
+        if (address)
+        {
+            context.Items[McpAddress.ItemKey] = user;
+        }
         var middleware = new ApiErrorHandlingMiddleware(_ => throw ApiErrorException.Denied);
+        context.RequestServices = new ServiceCollection()
+            .AddSingleton(
+                new OAuthOptions { Issuer = "https://" + Host, AuthorizeBase = "https://day.example.com" }
+            )
+            .BuildServiceProvider();
         await middleware.InvokeAsync(context, new RequestCorrelation());
         Assert.Equal(401, context.Response.StatusCode);
-        Assert.Equal(expected, context.Response.Headers.WWWAuthenticate.SingleOrDefault());
+        var challenge = context.Response.Headers.WWWAuthenticate.SingleOrDefault();
+        if (address)
+        {
+            Assert.Contains($"https://{Host}{McpAddress.MetadataPath(user)}", challenge);
+        }
+        else
+        {
+            Assert.Null(challenge);
+        }
     }
 }

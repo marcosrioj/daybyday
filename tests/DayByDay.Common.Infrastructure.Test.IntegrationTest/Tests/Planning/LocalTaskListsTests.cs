@@ -63,7 +63,7 @@ public sealed class LocalTaskListsTests(PlanningDatabase database)
         var missing = await Assert.ThrowsAsync<ApiErrorException>(() =>
             Lists(h).Rename(Guid.NewGuid().ToString("D"), "Nowhere", CancellationToken.None)
         );
-        Assert.Equal("google_task_missing", missing.Message);
+        Assert.Equal("task_missing", missing.Message);
     }
 
     [PlanningFact]
@@ -156,7 +156,7 @@ public sealed class LocalTaskListsTests(PlanningDatabase database)
         var missing = await Assert.ThrowsAsync<ApiErrorException>(() =>
             h.Tasks.Get(task.Id, task.ListId, CancellationToken.None)
         );
-        Assert.Equal("google_task_missing", missing.Message);
+        Assert.Equal("task_missing", missing.Message);
         Assert.Contains("task_list_delete", h.Log.Entries.Select(entry => entry.Action));
         using var db = h.Db();
         Assert.Single(

@@ -38,7 +38,7 @@ export function newEvent(day: string, title = ""): CalendarEvent {
   };
 }
 
-// Google expands recurring series. Only group the returned instances by their visible days.
+// The server expands recurring series. Only group the returned instances by their visible days.
 export function eventsOnDay(events: CalendarRecord[], day: string, zone: string) {
   const next = shift(day, 1);
   const start = Temporal.PlainDate.from(day).toZonedDateTime(zone).epochMilliseconds;
@@ -147,7 +147,7 @@ function repeatRule(item: CalendarEvent, fields: EventFields): Partial<CalendarW
   };
 }
 
-// Leave unchanged Google settings alone, especially series-wide visibility.
+// Leave unchanged settings alone, especially series-wide visibility.
 function changedSettings(
   item: CalendarEvent,
   fields: EventFields,

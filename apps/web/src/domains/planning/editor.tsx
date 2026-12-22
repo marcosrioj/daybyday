@@ -23,9 +23,7 @@ import type { Entry, Item, TaskList } from "../../shared/types/contracts";
 import { newEvent } from "./calendar";
 import { EditorActions, EditorMode, ProviderLink, useDeleteRoute } from "./editor-controls";
 import { EventEditor } from "./event-editor";
-import { TaskDayAction } from "./task-day-action";
-import { useTaskRepeat } from "./task-schedules";
-import { useCalendar } from "./google-calendar";
+import { useCalendar } from "./calendar-data";
 
 type EditorProps = {
   open: (item: Entry | null) => void;
@@ -42,11 +40,9 @@ export function Editor({ item, ...props }: EditorProps & { item: Entry }) {
 function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: Item }) {
   const { api, busy, error, errorCode, write } = useWrite();
   const calendar = useCalendar(today, 1);
-  const repeat = useTaskRepeat(item, items);
   const { stamp, zone } = useLocale();
   const [detailed, setDetailed] = useState(false);
   const [deleting, setDeleting] = useDeleteRoute(item.id);
-  const [daySubmitted, setDaySubmitted] = useState(false);
   const [title, setTitle] = useState(item.title);
   const [description, setDescription] = useState(item.description);
   const [listId, setListId] = useState(item.listId);
@@ -66,7 +62,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
   const stale =
     !!item.id &&
     (errorCode === "revision_conflict" ||
-      errorCode === "google_task_missing" ||
+      errorCode === "task_missing" ||
       current?.etag !== item.etag ||
       current.completed !== item.completed ||
       current.dueDate !== item.dueDate ||
@@ -100,24 +96,6 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
       ? describeRepeat(item.recurrence)
       : repeatDraft.frequency !== "none" && describeRepeat(buildRepeat(repeatDraft));
   const close = () => open(null);
-  // Only an unchanged form can submit this action. Keep the original date visible
-  // after an error without offering another write against the old snapshot.
-  if (daySubmitted && error) {
-    return (
-      <EditorFrame key="day-result" item={item} close={close} busy={busy}>
-        <div className="stack">
-          <strong>
-            {item.title} · {item.dueDate}
-          </strong>
-          <p role="alert">{error}</p>
-          <ProviderLink href={item.webLink}>Open Google Tasks</ProviderLink>
-          <button data-focus onClick={close}>
-            Back to planner
-          </button>
-        </div>
-      </EditorFrame>
-    );
-  }
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
@@ -207,9 +185,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
       >
         <div className="between">
           <EditorMode detailed={detailed} change={setDetailed} />
-          {item.id && item.webLink && (
-            <ProviderLink href={item.webLink}>Open Google Tasks</ProviderLink>
-          )}
+          {item.id && item.webLink && <ProviderLink href={item.webLink} />}
         </div>
         {item.readOnly && <p className="notice">This task is read-only in DayByDay.</p>}
         {stale && (
@@ -233,19 +209,6 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
                 readOnly={readOnly}
               />
             </Field>
-            {repeat && !deleting && !stale && (
-              <TaskDayAction
-                item={item}
-                occurrence={repeat.occurrence}
-                busy={busy || repeat.checking}
-                dirty={detailsChanged || completed !== item.completed}
-                complete={(draft) => {
-                  setDaySubmitted(true);
-                  void write(() => api.completeTaskDay(item.id, draft), close);
-                }}
-              />
-            )}
-
             {!item.id && schedule}
             <Field
               label="Description"
@@ -406,18 +369,13 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
           <SetupProgress steps={{ Title: !!title.trim(), List: validList }} />
         )}
         <ContextHint>
-          {repeat ? (
-            <>
-              <strong>{repeat.occurrence.recurrence}</strong> · Completing or reopening affects only
-              this occurrence.
-            </>
-          ) : item.recurrence ? (
+          {item.recurrence ? (
             <>
               <strong>{describeRepeat(item.recurrence)}</strong> · Completing this task opens the
               next one.
             </>
           ) : item.id ? (
-            "Complete or reopen this task only. Check schedules in Tasks."
+            "Completing or reopening changes this task only."
           ) : (
             "Save the task, then add checklist items and attachments from its page."
           )}
@@ -448,7 +406,7 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
               <ActionIcon
                 label="Block time"
                 hint="Draft a calendar event from this task. Save the event separately."
-                disabled={busy || !calendar.data?.connected || calendar.isError || !title.trim()}
+                disabled={busy || !calendar.isSuccess || !title.trim()}
                 onClick={() => open(newEvent(date || today, title.trim().slice(0, 240)))}
               >
                 <CalendarPlus aria-hidden />

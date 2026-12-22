@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createItem } from "../src/domains/planning/items";
 import { ApiFailure, client, getSession, message } from "../src/platform/api";
 
 afterEach(() => vi.unstubAllGlobals());
 const session = {
-  connected: true,
-  configured: true,
-  email: "owner@example.invalid",
+  providers: [{ id: "google", name: "Google" }],
+  email: "sam@example.invalid",
   csrf: "unit-test",
+};
+const task = {
+  ...createItem({ id: "list", title: "List" }, "2026-12-18", "Call the studio"),
+  id: "ok",
+  etag: "v1",
 };
 describe("API contracts", () => {
   it("reads linked questions by tag ID and writes only the reviewed tag revision", async () => {
@@ -59,58 +64,27 @@ describe("API contracts", () => {
     const response = Response.json("ok", { headers: { "DayByDay-Activity": "unconfirmed" } });
     const fetch = vi.fn().mockResolvedValueOnce(response);
     vi.stubGlobal("fetch", fetch);
-    await expect(
-      client(session, () => {}, warn).completeTaskDay("ok", {
-        etag: "revision",
-        listId: "list",
-        dueDate: "2026-12-18",
-        nextDate: "2026-12-25",
-      }),
-    ).resolves.toBe("ok");
+    await expect(client(session, () => {}, warn).setTaskCompletion(task, true)).resolves.toBe("ok");
     expect(warn).toHaveBeenCalledOnce();
     expect(fetch).toHaveBeenCalledOnce();
   });
 
-  it("never retries a lost or mismatched task day receipt", async () => {
-    const fetch = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("offline"))
-      .mockResolvedValueOnce(Response.json("different-task"));
+  it("sends a write once when the connection is lost", async () => {
+    const fetch = vi.fn().mockRejectedValueOnce(new Error("offline"));
     vi.stubGlobal("fetch", fetch);
-    const api = client(session, () => {});
-    const draft = {
-      etag: "revision",
-      listId: "list",
-      dueDate: "2026-12-18",
-      nextDate: "2026-12-25",
-    };
-    for (const attempt of [1, 2]) {
-      const result = await api.completeTaskDay("original", draft).catch((error: unknown) => error);
-      expect(message(result)).toContain("Check the selected date in Google Tasks");
-      expect(fetch).toHaveBeenCalledTimes(attempt);
-    }
+    await expect(client(session, () => {}).setTaskCompletion(task, true)).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it.each([
-    [409, "google_task_next_conflict", "could not identify a single next occurrence"],
-    [502, "google_task_next_unconfirmed", "No completion request was sent"],
-    [502, "google_task_day_unconfirmed", "sent the completion request"],
-    [409, "google_task_day_open", "still shows the selected date as open"],
-    [422, "google_task_day_rejected", "Google rejected the completion request"],
+    [409, "provider_disconnected", "Settings → Integrations"],
+    [409, "provider_reconnect", "sign in again"],
+    [409, "integration_in_use", "already connected to another user"],
+    [403, "admin_only", "Only an admin"],
+    [409, "last_admin", "the only admin"],
     [409, "revision_conflict", "review the latest version"],
-  ])("explains %s %s without retrying completion", async (status, errorCode, text) => {
-    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ errorCode }, { status }));
-    vi.stubGlobal("fetch", fetch);
-    const failure = await client(session, () => {})
-      .completeTaskDay("original", {
-        etag: "v1",
-        listId: "list",
-        dueDate: "2026-12-18",
-        nextDate: "2026-12-25",
-      })
-      .catch((error: unknown) => error);
-    expect(message(failure)).toContain(text);
-    expect(fetch).toHaveBeenCalledOnce();
+  ])("explains %s %s", (status, code, text) => {
+    expect(message(new ApiFailure(status, code))).toContain(text);
   });
 
   it("uploads the original file as bytes without including its name or contents in the URL", async () => {
@@ -157,18 +131,21 @@ describe("API contracts", () => {
     await expect(api.downloadBackup("sample")).rejects.toMatchObject({ code: "invalid_backup" });
   });
 
-  it("uses same-origin CSRF-protected requests for connecting and disconnecting Google", async () => {
+  it("uses same-origin CSRF-protected requests for connecting and disconnecting a provider", async () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(Response.json("test-url"))
       .mockResolvedValueOnce(Response.json(true));
     vi.stubGlobal("fetch", fetch);
     const api = client(session, () => {});
-    await expect(api.connectGoogle({})).resolves.toBe("test-url");
-    await expect(api.disconnectGoogle()).resolves.toBe(true);
-    for (const method of ["POST", "DELETE"]) {
+    await expect(api.connectIntegration("google")).resolves.toBe("test-url");
+    await expect(api.disconnectIntegration("google")).resolves.toBe(true);
+    for (const [path, method] of [
+      ["/api/integrations/google/connect", "POST"],
+      ["/api/integrations/google", "DELETE"],
+    ]) {
       expect(fetch).toHaveBeenCalledWith(
-        "/api/session/google",
+        path,
         expect.objectContaining({
           method,
           cache: "no-store",
@@ -222,8 +199,8 @@ describe("API contracts", () => {
   });
 });
 
-describe("owner session", () => {
-  it("never treats connected status or a malformed session as a login", async () => {
+describe("user session", () => {
+  it("never treats a signed-out status or a malformed session as a login", async () => {
     for (const status of [
       session,
       { ...session, authenticated: true, expiresUtc: null },
@@ -233,7 +210,7 @@ describe("owner session", () => {
       await expect(getSession()).rejects.toBeInstanceOf(ApiFailure);
     }
   });
-  it("keeps login, Google consent, and logout requests separate and refuses to fetch after disposal", async () => {
+  it("keeps login, provider consent, and logout requests separate and refuses to fetch after disposal", async () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(Response.json("auth"))
@@ -241,18 +218,17 @@ describe("owner session", () => {
       .mockResolvedValueOnce(Response.json(true));
     vi.stubGlobal("fetch", fetch);
     const api = client(session, () => {});
-    const login = { returnTo: "/#/calendar/upcoming" };
-    const consent = { taskOccurrences: true };
+    const login = { provider: "google", returnTo: "/#/calendar/upcoming" };
     await api.login(login);
-    await api.connectGoogle(consent);
+    await api.connectIntegration("google");
     await api.logout();
     for (const [path, data] of [
-      ["login", login],
-      ["google", consent],
-      ["logout", undefined],
+      ["session/login", login],
+      ["integrations/google/connect", undefined],
+      ["session/logout", undefined],
     ]) {
       expect(fetch).toHaveBeenCalledWith(
-        "/api/session/" + path,
+        "/api/" + path,
         expect.objectContaining({
           method: "POST",
           cache: "no-store",

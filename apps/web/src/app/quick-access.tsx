@@ -3,8 +3,9 @@ import { Search } from "lucide-react";
 import { screens } from "./navigation";
 import { useSession } from "../providers/session";
 import type { Page } from "../shared/constants/app";
-import { useCalendar } from "../domains/planning/google-calendar";
+import { useCalendar } from "../domains/planning/calendar-data";
 import { upcomingEvents } from "../domains/planning/outlook";
+import { useConnections } from "../domains/settings/use-integrations";
 
 type Props = {
   today: string;
@@ -16,12 +17,12 @@ const unansweredLimit = 25;
 
 // Every module in one row, each with the single number that tells you whether to open it.
 export function QuickAccess({ today, go, search }: Props) {
-  const { api, session } = useSession();
+  const { api } = useSession();
+  const { connected, label } = useConnections();
   const calendar = useCalendar(today, 30);
-  const events =
-    calendar.isSuccess && calendar.data.connected
-      ? upcomingEvents(calendar.data.events, today, Date.now()).length
-      : null;
+  const events = calendar.isSuccess
+    ? upcomingEvents(calendar.data.events, today, Date.now()).length
+    : null;
   const unanswered = useQuery({
     queryKey: ["questions", { unanswered: true, offset: 0, limit: unansweredLimit }],
     queryFn: ({ signal }) =>
@@ -47,8 +48,8 @@ export function QuickAccess({ today, go, search }: Props) {
     { page: "activity", stat: "Recent changes" },
     {
       page: "settings",
-      stat: session.connected ? "Google on" : "Connect Google",
-      tone: session.connected ? "green" : "amber",
+      stat: connected ? label : "Connect an account",
+      tone: connected ? "green" : undefined,
     },
   ];
   return (

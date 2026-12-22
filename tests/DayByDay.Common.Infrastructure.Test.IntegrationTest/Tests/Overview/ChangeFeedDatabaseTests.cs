@@ -5,7 +5,7 @@ using DayByDay.Knowledge.Business.Question.Abstractions;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Models.Knowledge.Dtos.Question;
 using DayByDay.Models.Mail.Dtos.Mail;
-using DayByDay.Models.Planning.Dtos.GoogleTask;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Models.Security.Dtos.Activity;
 using DayByDay.Planning.Business.Overview.Abstractions;
 using DayByDay.Planning.Business.Overview.BusinessRules;
@@ -49,7 +49,7 @@ public sealed class ChangeFeedDatabaseTests(PlanningDatabase database)
             .AddOverviewBusiness()
             .BuildServiceProvider();
         using var scope = services.CreateScope();
-        var tasks = scope.ServiceProvider.GetRequiredService<IGoogleTasksService>();
+        var tasks = scope.ServiceProvider.GetRequiredService<ITasksService>();
         var patches = scope.ServiceProvider.GetRequiredService<ITaskPatchService>();
         var events = scope.ServiceProvider.GetRequiredService<ICalendarService>();
         var overview = scope.ServiceProvider.GetRequiredService<IOverviewService>();

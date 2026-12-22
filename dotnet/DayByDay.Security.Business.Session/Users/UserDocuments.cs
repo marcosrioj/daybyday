@@ -49,18 +49,6 @@ public sealed class UserDocuments(IDbContextFactory<SecurityDbContext> factory, 
             db.UserDocuments.Where(row => row.UserId == userId && row.Name == name).ExecuteDelete() > 0
         );
 
-    public (Guid UserId, string Content)[] All(string name) =>
-        Run(db =>
-            db.UserDocuments.AsNoTracking()
-                .Where(row => row.Name == name)
-                .OrderBy(row => row.UserId)
-                .Select(row => new { row.UserId, row.Content })
-                .Take(1000)
-                .AsEnumerable()
-                .Select(row => (row.UserId, row.Content))
-                .ToArray()
-        );
-
     public void DeleteAll(Guid userId) =>
         Run(db =>
         {

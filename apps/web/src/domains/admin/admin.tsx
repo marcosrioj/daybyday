@@ -1,7 +1,8 @@
 import { useLayoutEffect } from "react";
-import { HardDrive, LayoutDashboard, SlidersVertical, Users } from "lucide-react";
+import { Bot, HardDrive, LayoutDashboard, SlidersVertical, Users } from "lucide-react";
 import { SettingsLayout } from "../../shared/layout/page-layouts";
 import { useRoute } from "../../shared/lib/route";
+import { OpenAiStatus } from "./openai";
 import { Overview } from "./overview";
 import { People } from "./people";
 import { Storage } from "./storage";
@@ -12,9 +13,10 @@ const tabs = [
   ["variables", "Variables", SlidersVertical],
   ["people", "People", Users],
   ["storage", "Storage", HardDrive],
+  ["openai", "OpenAI", Bot],
 ] as const;
 
-// Everything the owner administers, in one place. The server refuses every request here from a member.
+// Everything an admin runs, in one place. The server refuses every request here from anyone else.
 export function AdminPage() {
   const {
     page,
@@ -43,6 +45,7 @@ export function AdminPage() {
       {current === "variables" && <Variables />}
       {current === "people" && <People />}
       {current === "storage" && <Storage />}
+      {current === "openai" && <OpenAiStatus />}
     </SettingsLayout>
   );
 }

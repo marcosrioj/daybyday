@@ -1,13 +1,12 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Security.Business.Session.Users.Abstractions;
-using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Security.Business.Session.Users.Commands.SetUserDisabled;
 
-// A disabled member keeps their data but cannot sign in, and every session and token ends at once.
+// A disabled user keeps their data but cannot sign in, and every session and token ends at once.
 internal sealed class SetUserDisabledCommandHandler(
     IDbContextFactory<SecurityDbContext> factory,
     TimeProvider clock,
@@ -16,11 +15,12 @@ internal sealed class SetUserDisabledCommandHandler(
 {
     public async Task<bool> Handle(SetUserDisabledCommand command, CancellationToken ct)
     {
-        if (UserRoles.IsOwner(command.Id))
-        {
-            throw new ApiErrorException("owner_cannot_be_changed", 409);
-        }
         await using var db = await factory.CreateDbContextAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (command.Disabled)
+        {
+            await AdminSeats.Release(db, command.Id, ct);
+        }
         var now = clock.GetUtcNow();
         var user = await db.Users.Where(row => row.Id == command.Id).SingleOrDefaultAsync(ct);
         if (user == null)
@@ -36,6 +36,7 @@ internal sealed class SetUserDisabledCommandHandler(
                 .ExecuteUpdateAsync(set => set.SetProperty(grant => grant.RevokedUtc, now), ct);
         }
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         if (command.Disabled)
         {
             sessions.RevokeUser(user.Id);

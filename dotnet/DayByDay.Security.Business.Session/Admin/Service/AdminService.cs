@@ -1,7 +1,6 @@
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Security.Dtos.Admin;
 using DayByDay.Security.Business.Session.Admin.Abstractions;
-using DayByDay.Security.Business.Session.Admin.Commands.MoveStorage;
 using DayByDay.Security.Business.Session.Admin.Commands.ResetVariable;
 using DayByDay.Security.Business.Session.Admin.Commands.SetVariable;
 using DayByDay.Security.Business.Session.Admin.Commands.SweepStorage;
@@ -42,12 +41,6 @@ internal sealed class AdminService(ISender sender) : IAdminService
     {
         using var activity = FeatureTelemetry.Start("Admin.Storage");
         return await sender.Send(new GetStorageQuery(), ct);
-    }
-
-    public async Task<bool> MoveStorage(string area, CancellationToken ct)
-    {
-        using var activity = FeatureTelemetry.Start("Admin.MoveStorage");
-        return await sender.Send(new MoveStorageCommand(area), ct);
     }
 
     public async Task<bool> SweepStorage(string area, CancellationToken ct)

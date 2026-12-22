@@ -3,9 +3,9 @@ services:
   app:
     networks: [mcp]
     environment:
-      DAY_MCP_PORT: "${DAY_MCP_PORT:-8081}"
-      DAY_MCP_HOSTNAME: "${DAY_MCP_HOSTNAME:-}"
-      DAY_WEB_HOSTNAME: "${DAY_WEB_HOSTNAME:-}"
+      ENV_MCP_PORT: "${ENV_MCP_PORT:-8081}"
+      ENV_MCP_HOSTNAME: "${ENV_MCP_HOSTNAME:-}"
+      ENV_WEB_HOSTNAME: "${ENV_WEB_HOSTNAME:-}"
 
   tunnel:
     profiles: [tunnel]
@@ -14,7 +14,7 @@ services:
     restart: unless-stopped
     depends_on: [app]
     networks: [mcp, egress]
-    user: "${DAY_UID}:${DAY_GID}"
+    user: "${ENV_UID}:${ENV_GID}"
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -37,7 +37,7 @@ services:
       ]
     volumes:
       - type: bind
-        source: "${DAY_HOME}/tunnel-token"
+        source: "${ENV_HOME}/tunnel-token"
         target: /run/secrets/tunnel-token
         read_only: true
         bind: { create_host_path: false }

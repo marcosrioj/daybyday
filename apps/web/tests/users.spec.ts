@@ -1,270 +1,138 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fixtures } from "./fixtures";
+import { fixtures, user } from "./fixtures";
 
-const owner = {
-  id: "00000000-0000-4000-8000-0000000d4b01",
-  email: "owner@example.invalid",
-  role: "owner",
+const admin = {
+  id: "22222222-2222-4222-8222-222222222222",
+  email: "admin@example.invalid",
+  role: "admin",
   createdUtc: "2026-12-01T10:00:00Z",
   lastSeenUtc: "2026-12-21T10:00:00Z",
   disabledUtc: null,
 };
-const member = {
+const person = {
   id: "11111111-1111-4111-8111-111111111111",
-  email: "member@example.invalid",
-  role: "member",
+  email: "alex@example.invalid",
+  role: "user",
   createdUtc: "2026-12-10T10:00:00Z",
   lastSeenUtc: null,
   disabledUtc: null,
 };
 
-type Person = Omit<typeof owner, "disabledUtc" | "lastSeenUtc"> & {
+type Person = Omit<typeof admin, "disabledUtc" | "lastSeenUtc"> & {
   lastSeenUtc: string | null;
   disabledUtc: string | null;
 };
 
-async function people(page: Page, signupOpen = false, maxMembers = 0, signupsPerHour = 0) {
+async function people(page: Page, limits = { signupOpen: true, maxUsers: 0, signupsPerHour: 0 }) {
   const calls: string[] = [];
-  let rows: Person[] = [owner, member];
+  let rows: Person[] = [admin, person];
   await page.route("**/api/users**", async (route) => {
-    const { pathname, search } = new URL(route.request().url());
-    const method = route.request().method();
-    if (method === "GET")
-      return route.fulfill({ json: { items: rows, signupOpen, maxMembers, signupsPerHour } });
+    const request = route.request();
+    const { pathname, search } = new URL(request.url());
+    const method = request.method();
+    if (method === "GET") return route.fulfill({ json: { items: rows, ...limits } });
     calls.push(`${method} ${pathname}${search}`);
-    if (method === "DELETE") rows = rows.filter((row) => !pathname.endsWith(row.id));
-    else
-      rows = rows.map((row) =>
-        pathname.includes(row.id)
-          ? { ...row, disabledUtc: search.includes("value=true") ? "2026-12-21T12:00:00Z" : null }
-          : row,
-      );
+    const change = (row: Person): Person => {
+      if (!pathname.includes(row.id)) return row;
+      return method === "PUT"
+        ? { ...row, role: request.postDataJSON().role }
+        : { ...row, disabledUtc: search.includes("value=true") ? "2026-12-21T12:00:00Z" : null };
+    };
+    if (method === "PUT" && request.postDataJSON().role === "user" && pathname.includes(admin.id))
+      return route.fulfill({ status: 409, json: { errorCode: "last_admin" } });
+    rows =
+      method === "DELETE" ? rows.filter((row) => !pathname.endsWith(row.id)) : rows.map(change);
     return route.fulfill({ json: true });
   });
   return calls;
 }
 
-test("the owner sees who can sign in, disables a member and removes them", async ({
+test("an admin disables a person, changes their role and removes them", async ({
   page,
   context,
 }) => {
-  await fixtures(context);
+  await fixtures(context, { role: "admin" });
   const calls = await people(page);
   await page.goto("/#/admin/people");
+  const panel = page.getByRole("region", { name: "People" });
+  const row = panel.getByRole("listitem").filter({ hasText: person.email });
+  await expect(panel.getByText("Anyone with a verified account")).toBeVisible();
+  await expect(panel.getByText("Admin", { exact: true })).toHaveCount(1);
+  await row.getByRole("button", { name: "Disable" }).click();
+  await expect.poll(() => calls).toEqual([`POST /api/users/${person.id}/disabled?value=true`]);
+  await expect(row.getByRole("button", { name: "Enable" })).toBeVisible();
+
+  await row.getByRole("button", { name: "Make admin" }).click();
+  await expect.poll(() => calls.at(-1)).toBe(`PUT /api/users/${person.id}/role`);
+  await expect(row.getByText("Admin", { exact: true })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Remove admin" })).toBeVisible();
+
+  await row.getByRole("button", { name: "Remove", exact: true }).click();
+  const review = page.getByRole("dialog");
+  await expect(review).toContainText("cannot be undone");
+  await review.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect.poll(() => calls.at(-1)).toBe(`DELETE /api/users/${person.id}`);
+  await expect(page.getByText(person.email)).toHaveCount(0);
+});
+
+test("the last admin stays an admin", async ({ page, context }) => {
+  await fixtures(context, { role: "admin" });
+  await people(page);
+  await page.goto("/#/admin/people");
+  const row = page.getByRole("listitem").filter({ hasText: admin.email });
+  await row.getByRole("button", { name: "Remove admin" }).click();
+  await expect(page.getByRole("alert")).toContainText("Make someone else an admin first");
+  await expect(row.getByText("Admin", { exact: true })).toBeVisible();
+});
+
+test("People states the limits of the installation", async ({ page, context }) => {
+  await fixtures(context, { role: "admin" });
+  await people(page, { signupOpen: false, maxUsers: 25, signupsPerHour: 10 });
+  await page.goto("/#/admin/people");
   await expect(page.getByText("New accounts are closed")).toBeVisible();
-  await expect(page.getByText("member@example.invalid")).toBeVisible();
-  await expect(page.getByRole("region", { name: "People" }).getByText("Owner")).toBeVisible();
-  await page.getByRole("button", { name: "Disable" }).click();
-  await expect.poll(() => calls).toEqual([`POST /api/users/${member.id}/disabled?value=true`]);
-  await expect(page.getByRole("button", { name: "Enable" })).toBeVisible();
-  await page.getByRole("button", { name: "Remove" }).click();
-  await expect(page.getByText("cannot be undone")).toBeVisible();
-  await page.getByRole("button", { name: "Remove", exact: true }).last().click();
-  await expect.poll(() => calls.at(-1)).toBe(`DELETE /api/users/${member.id}`);
-  await expect(page.getByText("member@example.invalid")).toHaveCount(0);
-});
-
-test("open sign-up is stated plainly", async ({ page, context }) => {
-  await fixtures(context);
-  await people(page, true);
-  await page.goto("/#/admin/people");
-  await expect(page.getByText("Any Google account with a verified email")).toBeVisible();
-});
-
-test("People states how many places are left and how fast accounts may be created", async ({
-  page,
-  context,
-}) => {
-  await fixtures(context);
-  await people(page, true, 25, 10);
-  await page.goto("/#/admin/people");
-  await expect(page.getByText("1 of 25 places for members are used.")).toBeVisible();
+  await expect(page.getByText("2 of 25 accounts are used.")).toBeVisible();
   await expect(page.getByText("At most 10 new accounts can be created in an hour.")).toBeVisible();
 });
 
-test("a member sees their own Google, Gmail, the OpenAI status, backups and preferences", async ({
+for (const role of ["user", "admin"])
+  test(`${role}: Settings are the same for every role`, async ({ page, context }) => {
+    await fixtures(context, { role });
+    await page.goto("/#/settings/integrations");
+    const nav = page.getByRole("navigation", { name: "Settings" });
+    await expect(nav.getByRole("button")).toHaveText([
+      "Integrations",
+      "Mail",
+      "MCP access",
+      "Backups",
+      "Privacy",
+      "Preferences",
+    ]);
+    await nav.getByRole("button", { name: "Privacy" }).click();
+    await expect(page.getByRole("heading", { name: "Privacy statement" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What others can see" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remove my account" })).toBeVisible();
+  });
+
+test("a user removes their own account only after typing their email", async ({
   page,
   context,
 }) => {
   await fixtures(context);
-  await page.route("**/api/session", (route) =>
-    route.fulfill({
-      json: {
-        authenticated: true,
-        expiresUtc: "2099-01-01T00:00:00Z",
-        connected: true,
-        configured: true,
-        occurrencesConfigured: false,
-        occurrencesConnected: false,
-        mailConnected: false,
-        email: "member@example.invalid",
-        csrf: "unit-test",
-        role: "member",
-      },
-    }),
-  );
-  await page.route("**/api/oauth/connections", (route) => route.fulfill({ json: { items: [] } }));
-  await page.route("**/api/oauth/audit", (route) => route.fulfill({ json: { items: [] } }));
-  await page.goto("/#/settings/google");
-  const nav = page.getByRole("navigation").filter({ hasText: "Preferences" });
-  await expect(nav.getByRole("button", { name: "MCP access" })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Preferences" })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Google", exact: true })).toBeVisible();
-  for (const shown of ["Mail", "OpenAI", "Backups", "Privacy"])
-    await expect(nav.getByRole("button", { name: shown, exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "People", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Your Google account" })).toBeVisible();
-  await expect(page.getByText("Connected as member@example.invalid")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Allow Gmail" })).toBeVisible();
-  // A member only sees whether the host's OpenAI key works. There is nothing for them to set up.
-  await page.route("**/api/openai", (route) =>
-    route.fulfill({
-      json: { ready: true, problem: null, model: "gpt-sample", effort: "low" },
-    }),
-  );
-  await nav.getByRole("button", { name: "OpenAI", exact: true }).click();
-  const panel = page.getByRole("region", { name: "OpenAI connection" });
-  await expect(
-    panel.getByText("The person who runs DayByDay chooses the OpenAI key"),
-  ).toBeVisible();
-  await expect(panel.getByText("gpt-sample")).toBeVisible();
-  await expect(panel).not.toContainText("DAY_OPENAI_API_KEY");
-  await expect(panel.getByRole("textbox")).toHaveCount(0);
-});
-
-async function asMember(page: Page) {
-  await page.route("**/api/session", (route) =>
-    route.fulfill({
-      json: {
-        authenticated: true,
-        expiresUtc: "2099-01-01T00:00:00Z",
-        connected: true,
-        configured: true,
-        occurrencesConfigured: false,
-        occurrencesConnected: false,
-        mailConnected: false,
-        email: "member@example.invalid",
-        csrf: "unit-test",
-        role: "member",
-      },
-    }),
-  );
-}
-
-test("a member removes their own account only after typing their email", async ({
-  page,
-  context,
-}) => {
-  await fixtures(context);
-  await asMember(page);
   const bodies: unknown[] = [];
   await page.route("**/api/account/removal", (route) => {
     bodies.push(route.request().postDataJSON());
     return route.fulfill({ json: true });
   });
   await page.goto("/#/settings/privacy");
-  await expect(page.getByRole("heading", { name: "Privacy statement" })).toBeVisible();
   await page.getByRole("button", { name: "Remove my account" }).click();
   const dialog = page.getByRole("dialog");
   const confirm = dialog.getByRole("button", { name: "Remove my account" });
+  const field = dialog.getByLabel(`Type ${user.email} to confirm`);
   await expect(confirm).toBeDisabled();
-  await dialog.getByLabel("Type member@example.invalid to confirm").fill("someone@example.invalid");
+  await field.fill("someone@example.invalid");
   await expect(confirm).toBeDisabled();
-  await dialog
-    .getByLabel("Type member@example.invalid to confirm")
-    .fill(" Member@Example.invalid ");
+  await field.fill(" Sam@Example.invalid ");
   await expect(confirm).toBeEnabled();
   await confirm.click();
-  await expect.poll(() => bodies).toEqual([{ confirmation: "Member@Example.invalid" }]);
-});
-
-test("the owner reads the privacy statement and is not offered account removal", async ({
-  page,
-  context,
-}) => {
-  await fixtures(context);
-  await page.goto("/#/settings/privacy");
-  await expect(page.getByRole("heading", { name: "Privacy statement" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "What the owner can see" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Remove my account" })).toHaveCount(0);
-});
-
-test("a member's Mail tab works without the owner's push address", async ({ page, context }) => {
-  await fixtures(context);
-  await asMember(page);
-  const status = {
-    connected: true,
-    email: "member@example.invalid",
-    pushConfigured: true,
-    pushEndpoint: null,
-    topic: null,
-    subscription: null,
-    serviceAccount: null,
-    watching: false,
-    watchExpiresUtc: null,
-    triageEnabled: false,
-    taskListId: null,
-    zone: "America/Vancouver",
-    lastSyncUtc: null,
-    lastChecked: 0,
-    lastSkipped: 0,
-    lastIgnored: 0,
-    lastCreated: 0,
-    lastFailed: 0,
-    lastError: null,
-    failures: [],
-    canModify: false,
-  };
-  await page.route("**/api/mail", (route) => route.fulfill({ json: status }));
-  await page.goto("/#/settings/mail");
-  const incoming = page.getByRole("region", { name: "Incoming email" });
-  await expect(incoming.getByRole("heading", { name: "Incoming email" })).toBeVisible();
-  await expect(
-    incoming.getByText("through the Google Cloud Pub/Sub topic that the owner set up"),
-  ).toBeVisible();
-  // Nothing names the owner's hostname, and no field is empty or broken without it.
-  await expect(incoming.getByText("push endpoint")).toHaveCount(0);
-  await expect(incoming.getByText("No tunnel configured")).toHaveCount(0);
-  await expect(incoming.getByText("The owner has not set up Gmail notifications yet")).toHaveCount(
-    0,
-  );
-  await expect(incoming.getByRole("button", { name: "Save mail settings" })).toBeVisible();
-  await expect(
-    page
-      .getByRole("region", { name: "Notifications" })
-      .getByRole("button", { name: "Start notifications" }),
-  ).toBeVisible();
-});
-
-test("the owner's Mail tab still shows the push address", async ({ page, context }) => {
-  await fixtures(context);
-  await page.route("**/api/mail", (route) =>
-    route.fulfill({
-      json: {
-        connected: true,
-        email: "owner@example.invalid",
-        pushConfigured: true,
-        pushEndpoint: "https://planner.example.invalid/api/mail/push",
-        topic: null,
-        subscription: null,
-        serviceAccount: null,
-        watching: false,
-        watchExpiresUtc: null,
-        triageEnabled: false,
-        taskListId: null,
-        zone: "America/Vancouver",
-        lastSyncUtc: null,
-        lastChecked: 0,
-        lastSkipped: 0,
-        lastIgnored: 0,
-        lastCreated: 0,
-        lastFailed: 0,
-        lastError: null,
-        failures: [],
-        canModify: false,
-      },
-    }),
-  );
-  await page.goto("/#/settings/mail");
-  await expect(page.getByText("https://planner.example.invalid/api/mail/push")).toBeVisible();
+  await expect.poll(() => bodies).toEqual([{ confirmation: "Sam@Example.invalid" }]);
 });

@@ -13,18 +13,20 @@ internal sealed class UserDirectory(
     UserOptions options
 ) : IUserDirectory
 {
-    public bool SignupOpen => options.SignupOpen;
+    // Held while an account is created or an admin is demoted, disabled or removed, so counts cannot be raced.
+    internal const long Lock = 7443004;
 
-    public async Task<bool> OwnsSubject(Guid userId, string subject, CancellationToken ct)
+    public async Task<UserProfile?> Find(Guid userId, CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
-        return await db.Users.AnyAsync(
-            user => user.Id == userId && user.GoogleSubject == subject && user.DisabledUtc == null,
-            ct
-        );
+        return await db
+            .Users.AsNoTracking()
+            .Where(user => user.Id == userId && user.DisabledUtc == null)
+            .Select(user => new UserProfile(user.Email, user.Role))
+            .SingleOrDefaultAsync(ct);
     }
 
-    public async Task<Guid> SignIn(string subject, string email, bool owner, CancellationToken ct)
+    public async Task<Guid> SignIn(string provider, string subject, string email, CancellationToken ct)
     {
         email = email.Trim().ToLowerInvariant();
         if (subject.Length is 0 or > 255 || email.Length is 0 or > 320)
@@ -33,90 +35,84 @@ internal sealed class UserDirectory(
         }
         var now = clock.GetUtcNow();
         await using var db = await factory.CreateDbContextAsync(ct);
-        if (owner)
+        var user = await db
+            .UserIdentities.Where(row => row.Provider == provider && row.Subject == subject)
+            .Join(db.Users, row => row.UserId, user => user.Id, (_, user) => user)
+            .SingleOrDefaultAsync(ct);
+        if (user == null)
         {
-            var row = await db.Users.Where(user => user.Id == OwnerUser.OwnerId).SingleOrDefaultAsync(ct);
-            if (row == null)
-            {
-                db.Users.Add(
-                    new UserEntry
-                    {
-                        Id = OwnerUser.OwnerId,
-                        GoogleSubject = subject,
-                        Email = email,
-                        Role = UserRoles.Owner,
-                        CreatedUtc = now,
-                        LastSeenUtc = now,
-                    }
-                );
-            }
-            else
-            {
-                // The first sign-in pinned the owner's Google subject. The same address with another subject is not the
-                // owner, so a reused or taken-over address never becomes the owner.
-                if (row.GoogleSubject != subject)
-                {
-                    throw new ApiErrorException("google_consent_invalid");
-                }
-                row.Email = email;
-                row.LastSeenUtc = now;
-                row.DisabledUtc = null;
-            }
-            await db.SaveChangesAsync(ct);
-            return OwnerUser.OwnerId;
+            return await Create(db, provider, subject, email, now, ct);
         }
-
-        var member = await db.Users.Where(user => user.GoogleSubject == subject).SingleOrDefaultAsync(ct);
-        if (member == null)
-        {
-            // Closed sign-up denies an unknown person. An email that belongs to someone else is never taken over.
-            if (!options.SignupOpen || await db.Users.AnyAsync(user => user.Email == email, ct))
-            {
-                throw ApiErrorException.Denied;
-            }
-            // Count and insert under one lock, so a burst of sign-ups cannot slip past the limits together.
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            await db.AcquireLock(7443004, ct);
-            await CheckLimits(db, now, ct);
-            member = new UserEntry
-            {
-                Id = Guid.NewGuid(),
-                GoogleSubject = subject,
-                Email = email,
-                Role = UserRoles.Member,
-                CreatedUtc = now,
-            };
-            db.Users.Add(member);
-            member.LastSeenUtc = now;
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
-            return member.Id;
-        }
-        else if (member.DisabledUtc != null || member.Role != UserRoles.Member)
+        if (user.DisabledUtc != null)
         {
             throw ApiErrorException.Denied;
         }
-        member.LastSeenUtc = now;
-        member.Email = email;
+        user.LastSeenUtc = now;
+        // The provider may report a new address. Keep the old one when someone else already uses it here.
+        if (user.Email != email && !await db.Users.AnyAsync(other => other.Email == email, ct))
+        {
+            user.Email = email;
+        }
         await db.SaveChangesAsync(ct);
-        return member.Id;
+        return user.Id;
     }
 
-    // A full installation or a burst of new accounts refuses only newcomers. Removing a member frees a place.
+    private async Task<Guid> Create(
+        SecurityDbContext db,
+        string provider,
+        string subject,
+        string email,
+        DateTimeOffset now,
+        CancellationToken ct
+    )
+    {
+        if (!options.SignupOpen)
+        {
+            throw ApiErrorException.Denied;
+        }
+        // Count and insert under one lock, so a burst of sign-ups cannot slip past the limits together.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.AcquireLock(Lock, ct);
+        // An email that belongs to someone is never taken over through another account or provider.
+        if (await db.Users.AnyAsync(user => user.Email == email, ct))
+        {
+            throw ApiErrorException.Denied;
+        }
+        await CheckLimits(db, now, ct);
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Email = email,
+            Role = UserRoles.User,
+            CreatedUtc = now,
+            LastSeenUtc = now,
+        };
+        db.Users.Add(user);
+        db.UserIdentities.Add(
+            new UserIdentityEntry
+            {
+                Provider = provider,
+                Subject = subject,
+                UserId = user.Id,
+                CreatedUtc = now,
+            }
+        );
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return user.Id;
+    }
+
+    // A full installation or a burst of new accounts refuses only newcomers. Removing an account frees a place.
     private async Task CheckLimits(SecurityDbContext db, DateTimeOffset now, CancellationToken ct)
     {
-        if (
-            options.MaxMembers > 0
-            && await db.Users.CountAsync(user => user.Role == UserRoles.Member, ct) >= options.MaxMembers
-        )
+        if (options.MaxUsers > 0 && await db.Users.CountAsync(ct) >= options.MaxUsers)
         {
             throw new ApiErrorException("signup_full", 403);
         }
         var since = now.AddHours(-1);
         if (
             options.SignupsPerHour > 0
-            && await db.Users.CountAsync(user => user.Role == UserRoles.Member && user.CreatedUtc > since, ct)
-                >= options.SignupsPerHour
+            && await db.Users.CountAsync(user => user.CreatedUtc > since, ct) >= options.SignupsPerHour
         )
         {
             throw new ApiErrorException("signup_limited", 429);

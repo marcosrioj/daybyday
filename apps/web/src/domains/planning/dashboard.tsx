@@ -13,8 +13,8 @@ import { shift, when } from "../../shared/lib/time";
 import { useLocale } from "../../providers/preferences";
 import { actionDate } from "./items";
 import { Capture } from "./rows";
-import { TaskContent } from "./google-tasks";
-import type { useCalendar } from "./google-calendar";
+import { TaskContent } from "./tasks";
+import type { useCalendar } from "./calendar-data";
 import type { QuestionPulse } from "../questions/question-pulse";
 import { type taskPeriods, upcomingEvents, weekStart, type TaskPeriod } from "./outlook";
 
@@ -44,7 +44,6 @@ export function Overview({
   go,
   lists,
   periods,
-  connect,
   tasksPending,
   checkingSchedules,
   pulse,
@@ -56,10 +55,9 @@ export function Overview({
   const remaining = count("today");
   const overdue = count("overdue");
   const done = total - (remaining ?? 0);
-  const events =
-    calendar.isSuccess && calendar.data.connected
-      ? upcomingEvents(calendar.data.events, today, Date.now())
-      : null;
+  const events = calendar.isSuccess
+    ? upcomingEvents(calendar.data.events, today, Date.now())
+    : null;
   const { zone } = useLocale();
   const sunday = shift(weekStart(today), 6);
   const thisWeek = events?.filter((event) => (when(event, zone) ?? "") <= sunday) ?? null;
@@ -247,9 +245,7 @@ export function Overview({
           </div>
         </>
       )}
-      <TaskContent connect={connect}>
-        {lists.length > 0 && <Capture day={today} list={lists[0]} />}
-      </TaskContent>
+      <TaskContent>{lists.length > 0 && <Capture day={today} list={lists[0]} />}</TaskContent>
     </section>
   );
 }

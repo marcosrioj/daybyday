@@ -16,18 +16,31 @@
 .permissions small {
   display: block;
 }
-.services > div {
+.capabilities {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+.capabilities > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
   padding: 16px;
   border-radius: 10px;
   background: var(--soft);
 }
-.services h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.capabilities > li > div {
+  min-width: 0;
+  flex: 1;
 }
-.services .lucide {
+.capabilities > li > .lucide {
+  flex: none;
   color: var(--accent);
+}
+.capabilities .badge {
+  flex: none;
 }
 .copy-row {
   display: flex;

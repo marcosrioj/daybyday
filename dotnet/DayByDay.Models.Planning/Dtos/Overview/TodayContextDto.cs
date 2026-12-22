@@ -6,7 +6,6 @@ public sealed record TodayContextDto(
     DateTimeOffset GeneratedUtc,
     DateOnly Date,
     string Zone,
-    bool Connected,
     TodayTaskDto[] OverdueTasks,
     int OverdueTotal,
     TodayTaskDto[] TodayTasks,

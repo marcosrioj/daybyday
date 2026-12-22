@@ -25,7 +25,7 @@ internal sealed class ActivityTools
         [Description("Page size from 1 to 100. Advance offset while hasMore is true.")] int limit = 50,
         [Description("started, succeeded, failed or cancelled.")] string? status = null,
         [Description("Exact tool name.")] string? action = null,
-        [Description("mcp, web, api or gmail.")] string? source = null,
+        [Description("mcp, web or mail.")] string? source = null,
         Guid? interactionId = null,
         [Description(McpInvocation.DetailHint)] string? detail = null
     )
@@ -54,11 +54,6 @@ internal sealed class ActivityTools
     )
     {
         call.Outcome = "Detail added.";
-        return service.Append(
-            new ActivityAppendRequestDto(interactionId, detail),
-            call.Id,
-            viaApi: false,
-            ct
-        );
+        return service.Append(new ActivityAppendRequestDto(interactionId, detail), call.Id, ct);
     }
 }

@@ -2,9 +2,8 @@ import type { components } from "../../platform/openapi";
 export type Schema = components["schemas"];
 
 export type Session = Schema["SessionDto"];
-export type GoogleConnect = Schema["GoogleConnectRequestDto"];
+export type Integration = Schema["IntegrationDto"];
 export type McpAccess = Schema["McpAccessDto"];
-export type McpRequest = Schema["McpAccessRequestDto"];
 export type Backup = Schema["BackupDto"];
 export type BackupPage = Schema["BackupPageDto"];
 export type Activity = Schema["ActivityDto"];
@@ -45,9 +44,9 @@ export type QuestionFilters = PageFilters & {
   updatedBefore?: string;
 };
 
-export type TaskList = Schema["GoogleTaskListDto"];
-export type TaskRecord = Schema["GoogleTaskDto"];
-export type TaskPage = Schema["GoogleTaskPageDto"];
+export type TaskList = Schema["TaskListDto"];
+export type TaskRecord = Schema["TaskDto"];
+export type TaskPage = Schema["TaskPageDto"];
 export type Item = TaskRecord & { kind: "task"; listName: string };
 export type CalendarRecord = Schema["CalendarEventDto"];
 export type CalendarPage = Schema["CalendarPageDto"];

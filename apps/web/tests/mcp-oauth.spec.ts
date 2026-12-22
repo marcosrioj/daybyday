@@ -1,17 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { fixtures } from "./fixtures";
 
-const access = (extra: object = {}) => ({
-  enabled: false,
-  keyId: null,
-  scopes: [],
-  remoteEndpoint: "https://mcp.example.invalid",
-  staticKeyEnabled: true,
-  oAuthEnabled: true,
-  ...extra,
-});
+const address = "https://mcp.example.invalid/11111111-1111-4111-8111-111111111111";
+const access = (extra: object = {}) => ({ address, oAuthEnabled: true, ...extra });
 
-test("the owner reviews an assistant's request, narrows its permissions and allows it", async ({
+test("a user reviews an assistant's request, narrows its permissions and allows it", async ({
   page,
   context,
 }) => {
@@ -39,20 +32,20 @@ test("the owner reviews an assistant's request, narrows its permissions and allo
   await page.goto("/#/settings/mcp/connect/abc123");
   await expect(page.getByRole("heading", { name: "Connect Planner assistant?" })).toBeVisible();
   await expect(page.getByText("assistant.example.invalid")).toBeVisible();
-  const planning = page.getByRole("checkbox", { name: /Read Google tasks and events/ });
-  const mail = page.getByRole("checkbox", { name: /Search and read Gmail/ });
+  const planning = page.getByRole("checkbox", { name: /Read tasks and events/ });
+  const mail = page.getByRole("checkbox", { name: /Search and read messages/ });
   const send = page.getByRole("checkbox", { name: /Send email/ });
   await expect(planning).toBeChecked();
   await expect(mail).toBeChecked();
   await expect(send).not.toBeChecked();
-  // Nothing is decided until the owner answers.
+  // Nothing is decided until the user answers.
   expect(decision).toBeUndefined();
   await mail.uncheck();
   await page.getByRole("button", { name: "Allow" }).click();
   await expect.poll(() => decision).toEqual({ approve: true, scopes: ["planning:read"] });
 });
 
-test("declining sends the owner's answer and grants nothing", async ({ page, context }) => {
+test("declining sends the user's answer and grants nothing", async ({ page, context }) => {
   await fixtures(context);
   let decision: { approve: boolean; scopes: string[] } | undefined;
   await page.route("**/api/mcp-access", (route) => route.fulfill({ json: access() }));
@@ -77,7 +70,7 @@ test("declining sends the owner's answer and grants nothing", async ({ page, con
   await expect.poll(() => decision).toEqual({ approve: false, scopes: [] });
 });
 
-test("an expired request explains itself and the owner can leave", async ({ page, context }) => {
+test("an expired request explains itself and the user can leave", async ({ page, context }) => {
   await fixtures(context);
   await page.route("**/api/mcp-access", (route) => route.fulfill({ json: access() }));
   await page.route("**/api/oauth/requests/gone", (route) =>
@@ -152,50 +145,25 @@ test("connected assistants are listed and disconnecting needs a confirmation", a
   await expect(panel.getByText("No assistant is connected.")).toBeVisible();
 });
 
-test("with the static key switched off only OAuth is offered", async ({ page, context }) => {
+test("everyone sees their own address, and an admin can switch assistants off", async ({
+  page,
+  context,
+}) => {
   await fixtures(context);
-  await page.route("**/api/mcp-access", (route) =>
-    route.fulfill({ json: access({ staticKeyEnabled: false }) }),
-  );
+  let current = access();
+  await page.route("**/api/mcp-access", (route) => route.fulfill({ json: current }));
   await page.goto("/#/settings/mcp");
-  await expect(page.getByText("Static key off")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Generate key" })).toHaveCount(0);
+  const panel = page.getByRole("region", { name: "Your MCP address" });
+  await expect(panel.getByText(address)).toBeVisible();
+  await expect(panel.getByText("On", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Connected assistants" })).toBeVisible();
-});
-
-const memberSession = {
-  authenticated: true,
-  expiresUtc: "2099-01-01T00:00:00Z",
-  connected: true,
-  configured: true,
-  occurrencesConfigured: false,
-  occurrencesConnected: false,
-  mailConnected: false,
-  email: "member@example.invalid",
-  csrf: "unit-test",
-  role: "member",
-};
-
-test("a member sees their own address and no key", async ({ page, context }) => {
-  await fixtures(context);
-  await page.route("**/api/session", (route) => route.fulfill({ json: memberSession }));
-  await page.route("**/api/mcp-access", (route) =>
-    route.fulfill({
-      json: access({
-        remoteEndpoint: "https://mcp.example.invalid/11111111-1111-4111-8111-111111111111",
-        staticKeyEnabled: false,
-      }),
-    }),
-  );
-  await page.goto("/#/settings/mcp");
-  await expect(page.getByRole("heading", { name: "Your MCP address" })).toBeVisible();
-  await expect(
-    page.getByText("https://mcp.example.invalid/11111111-1111-4111-8111-111111111111"),
-  ).toBeVisible();
-  await expect(page.getByRole("region", { name: "Connected assistants" })).toBeVisible();
-  // The static key and its permissions are the owner's.
-  await expect(page.getByRole("button", { name: "Generate key" })).toHaveCount(0);
-  await expect(page.getByText("Local endpoint")).toHaveCount(0);
+  current = access({ oAuthEnabled: false });
+  await page.reload();
+  await expect(panel).toContainText("An admin turned assistant access off");
+  await expect(page.getByRole("region", { name: "Connected assistants" })).toHaveCount(0);
+  current = access({ address: address.replace("mcp.example.invalid", "localhost:7443") });
+  await page.reload();
+  await expect(panel).toContainText("Only programs on the computer that runs DayByDay");
 });
 
 test("a request made at another user's address is explained and cannot be answered", async ({
@@ -203,7 +171,6 @@ test("a request made at another user's address is explained and cannot be answer
   context,
 }) => {
   await fixtures(context);
-  await page.route("**/api/session", (route) => route.fulfill({ json: memberSession }));
   await page.route("**/api/oauth/requests/abc123", (route) =>
     route.fulfill({ status: 403, json: { errorCode: "oauth_address_mismatch" } }),
   );

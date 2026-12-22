@@ -1,6 +1,6 @@
 namespace DayByDay.Common.Infrastructure.Telemetry;
 
-// Owner-only activity data. Never put change values on diagnostic traces or metrics.
+// Private activity data of one user. Never put change values on diagnostic traces or metrics.
 public interface IChangeLog
 {
     Task Record(string action, string target, params FieldChange[] changes);

@@ -116,11 +116,9 @@ export function useTaskSelection(tasks: Item[], scope: string, today: string, se
           </>
         )}
         <p>
-          {changes.length} of {review.items.length} selected tasks will change in Google Tasks.
+          {changes.length} of {review.items.length} selected tasks will change.
         </p>
-        {review.action === "Complete" && (
-          <p>Google may create the next occurrence of a repeating task.</p>
-        )}
+        {review.action === "Complete" && <p>A repeating task opens again on its next date.</p>}
       </BatchDialog>
     ),
   };

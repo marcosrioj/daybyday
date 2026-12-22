@@ -6,9 +6,10 @@ using DayByDay.Api.Host.Extensions;
 using DayByDay.Common.Infrastructure.Storage.Abstractions;
 using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Models.Security.Constants;
+using DayByDay.Models.Security.Dtos.Integrations;
 using DayByDay.Models.Security.Dtos.Session;
 using DayByDay.Operations.Business.Backup.Persistence;
-using DayByDay.Security.Business.Session.Abstractions;
+using DayByDay.Security.Business.Session.Integrations.Abstractions;
 using DayByDay.Security.Business.Session.OAuth;
 using DayByDay.Security.Business.Session.Users.Abstractions;
 using DayByDay.Security.Common.Domain;
@@ -25,13 +26,18 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Host;
 public sealed class BrowserAccessTests : IAsyncLifetime
 {
     private const string Local = "localhost:7443";
-    private const string Public = "daybyday.marcoslima.ca";
+    private const string Public = "daybyday.example.test";
     private const string MachineHost = "mcp.example.test";
     private const string Session = "/api/session";
     private const string Private = "/api/unannotated";
+    private const string Address = "/6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e22";
+    private const string Connect = "/api/integrations/google/connect";
+    private static readonly string Callback = SessionCookies.CallbackPath("google");
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory();
-    private readonly GoogleConnectionTests.Provider provider = new();
+    private readonly GoogleFixture provider = new();
     private readonly Clock clock = new();
+    private readonly MemoryVault vault = new();
+    private readonly FakeDirectory directory = new();
     private readonly HttpClient client = new(
         new SocketsHttpHandler
         {
@@ -61,15 +67,8 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         File.WriteAllText(Path.Combine(root.FullName, "wwwroot", "index.html"), "public shell");
-        var vault = new MemoryVault();
-        var clients = new GoogleClients(
-            GoogleConnectionTests.Email,
-            GoogleConnectionTests.Client,
-            "fixture-secret"
-        );
         builder
-            .Services.AddSingleton(clients)
-            .AddSingleton(new McpIngress(MachineHost, Public))
+            .Services.AddSingleton(new McpIngress(MachineHost, Public))
             .AddSingleton(
                 new OAuthOptions { Issuer = $"https://{MachineHost}", AuthorizeBase = $"https://{Public}" }
             )
@@ -77,14 +76,9 @@ public sealed class BrowserAccessTests : IAsyncLifetime
             .AddFeatures()
             .AddWebServices()
             .AddSingleton<TimeProvider>(clock)
-            .AddSingleton<IGoogleGrantVault>(vault)
-            .AddSingleton<IGoogleConnection>(_ => new GoogleConnection(
-                clients,
-                clock,
-                new HttpClient(provider),
-                new FakeDirectory(),
-                vault
-            ));
+            .AddSingleton<IIntegrationVault>(vault)
+            .AddSingleton<IUserDirectory>(directory)
+            .AddGoogle(provider, clock);
         app = builder.Build();
         // Model the two Kestrel listeners on one ephemeral test socket.
         app.Use(
@@ -202,7 +196,7 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         await Send("other.example.test", "/", 403, forwardedProto: "http");
         await Send(Public, "/", 403, forwardedProto: "http,https");
         await Send(Public, Session, 403, forwardedProto: "http");
-        await Send(Public, SessionCookies.Callback + "?code=fixture", 403, forwardedProto: "http");
+        await Send(Public, Callback + "?code=fixture", 403, forwardedProto: "http");
         foreach (var path in new[] { "/", "/api/mcp", "/api/mail/push" })
         {
             await Send(MachineHost, path, 403, method: "POST", forwardedProto: "http");
@@ -230,8 +224,8 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         if (cookie == null)
         {
             Assert.False(status.Authenticated);
-            Assert.False(status.Connected);
             Assert.Null(status.Email);
+            Assert.Null(status.Role);
             Assert.Null(status.ExpiresUtc);
             Assert.Contains(response.Headers.GetValues("Set-Cookie"), s =>
                 s.StartsWith(SessionCookies.Anti + "=" + status.Csrf, StringComparison.Ordinal)
@@ -241,18 +235,24 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         return status;
     }
 
-    // Every person, the owner included, signs in through the same route. The host's Google client is already set.
+    private async Task<bool> Connected(string host, string cookie)
+    {
+        using var response = await Send(host, "/api/integrations", cookie: cookie);
+        return Assert.Single((await response.Content.ReadFromJsonAsync<IntegrationDto[]>())!).Connected;
+    }
+
+    // Every person signs in through the same route, with a provider the host offers.
     private async Task<(string Path, string Cookie)> Begin(string host, string? returnTo = null)
     {
         var status = await Status(host);
-        Assert.True(status.Configured);
+        Assert.Equal(("google", "Google"), (Assert.Single(status.Providers).Id, status.Providers[0].Name));
         using var response = await Send(
             host,
             Session + "/login",
             200,
             SessionCookies.Anti + "=" + status.Csrf,
             status.Csrf,
-            new { returnTo },
+            new { provider = "google", returnTo },
             "POST"
         );
         var state = provider.Record(
@@ -261,8 +261,8 @@ public sealed class BrowserAccessTests : IAsyncLifetime
             login: true
         );
         return (
-            $"{SessionCookies.Callback}?state={state}&code={state}",
-            Cookie(response, SessionCookies.Google + state, 300)
+            $"{Callback}?state={state}&code={state}",
+            Cookie(response, SessionCookies.Consent + state, 300)
         );
     }
 
@@ -273,19 +273,19 @@ public sealed class BrowserAccessTests : IAsyncLifetime
     {
         var start = await Begin(Local);
         using var completed = await Send(Local, start.Path, 302, start.Cookie);
-        var owner = Cookie(completed, SessionCookies.Owner, 2592000);
-        await Send(Local, Private, cookie: owner);
+        var mine = Cookie(completed, SessionCookies.Session, 2592000);
+        await Send(Local, Private, cookie: mine);
+        var me = await directory.SignIn("google", GoogleFixture.Subject, GoogleFixture.Email, default);
 
         var gate = app.Services.GetRequiredService<BackupGate>();
-        var member = Guid.NewGuid();
-        // Another user's restore leaves the owner's request alone.
-        using (await gate.BeginRestore(member, default))
+        // Another user's restore leaves this one's request alone.
+        using (await gate.BeginRestore(Guid.NewGuid(), default))
         {
-            await Send(Local, Private, cookie: owner);
+            await Send(Local, Private, cookie: mine);
         }
-        using (await gate.BeginRestore(OwnerUser.OwnerId, default))
+        using (await gate.BeginRestore(me, default))
         {
-            using var busy = await Send(Local, Private, 503, owner);
+            using var busy = await Send(Local, Private, 503, mine);
             Assert.Contains("backup_busy", await busy.Content.ReadAsStringAsync());
             // No session means no lease, so sign-in and the public shell carry on and an anonymous request is still refused
             // for its missing session rather than for the restore.
@@ -293,7 +293,7 @@ public sealed class BrowserAccessTests : IAsyncLifetime
             await Send(Local, Session);
             await Send(Local, "/");
         }
-        await Send(Local, Private, cookie: owner);
+        await Send(Local, Private, cookie: mine);
     }
 
     [Theory]
@@ -307,36 +307,36 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         var competing = await Begin(second);
         // An attempt belongs to the host and the browser that began it.
         using var wrong = await Send(second, start.Path, 302, start.Cookie);
-        Assert.Equal("/?google=failed", wrong.Headers.Location?.OriginalString);
+        Assert.Equal("/?signin=failed", wrong.Headers.Location?.OriginalString);
         using var completed = await Send(first, start.Path, 302, start.Cookie);
         Assert.Equal("/#/today", completed.Headers.Location?.OriginalString);
-        var owner = Cookie(completed, SessionCookies.Owner, 2592000);
+        var mine = Cookie(completed, SessionCookies.Session, 2592000);
         // A used attempt never works twice, and another host never completes it.
         foreach (var (host, attempt) in new[] { (first, start), (first, competing) })
         {
             using var failed = await Send(host, attempt.Path, 302, attempt.Cookie);
-            Assert.Equal("/?google=failed", failed.Headers.Location?.OriginalString);
+            Assert.Equal("/?signin=failed", failed.Headers.Location?.OriginalString);
             Assert.DoesNotContain(failed.Headers.GetValues("Set-Cookie"), c =>
-                c.StartsWith(SessionCookies.Owner, StringComparison.Ordinal)
+                c.StartsWith(SessionCookies.Session, StringComparison.Ordinal)
             );
         }
-        // Signing in does not store a Google grant. The owner connects Google on its own.
-        var active = await Status(first, owner);
-        Assert.True(active.Authenticated && active.Configured);
-        Assert.False(active.Connected);
-        Assert.Null(active.Email);
+        // Signing in connects nothing. That is a separate choice in Settings.
+        var active = await Status(first, mine);
+        Assert.True(active.Authenticated);
+        Assert.Equal((GoogleFixture.Email, UserRoles.User), (active.Email, active.Role));
+        Assert.False(await Connected(first, mine));
         Assert.Equal(
             clock.NowUtc.AddDays(30).ToUnixTimeSeconds(),
             active.ExpiresUtc!.Value.ToUnixTimeSeconds()
         );
-        await Send(first, Private, cookie: owner);
-        await Send(first, "/api/openapi/v1.json", cookie: owner);
-        await Send(second, Private, 401, owner);
+        await Send(first, Private, cookie: mine);
+        await Send(first, "/api/openapi/v1.json", cookie: mine);
+        await Send(second, Private, 401, mine);
         var next = await Begin(second, "/#/questions");
         using var login = await Send(second, next.Path, 302, next.Cookie);
         Assert.Equal("/#/questions", login.Headers.Location?.OriginalString);
-        var other = Cookie(login, SessionCookies.Owner, 2592000);
-        var cookies = owner + "; " + SessionCookies.Anti + "=" + active.Csrf;
+        var other = Cookie(login, SessionCookies.Session, 2592000);
+        var cookies = mine + "; " + SessionCookies.Anti + "=" + active.Csrf;
         await Send(first, Session + "/logout", 403, cookies, method: "POST");
         await Send(
             first,
@@ -347,44 +347,40 @@ public sealed class BrowserAccessTests : IAsyncLifetime
             method: "POST",
             origin: "https://" + second
         );
-        using var consent = await Send(
-            first,
-            Session + "/google",
-            200,
-            cookies,
-            active.Csrf,
-            new { },
-            "POST"
-        );
+        using var consent = await Send(first, Connect, 200, cookies, active.Csrf, method: "POST");
         var consentState = provider.Record(
             (await consent.Content.ReadFromJsonAsync<string>())!,
             "https://" + first
         );
-        var binding = Cookie(consent, SessionCookies.Google + consentState, 300);
+        var binding = Cookie(consent, SessionCookies.Consent + consentState, 300);
         using var logout = await Send(first, Session + "/logout", 200, cookies, active.Csrf, method: "POST");
         Assert.Contains(logout.Headers.GetValues("Set-Cookie"), c =>
-            c.StartsWith(SessionCookies.Owner + "=;", StringComparison.Ordinal)
+            c.StartsWith(SessionCookies.Session + "=;", StringComparison.Ordinal)
         );
         using var revoked = await Send(
             first,
-            SessionCookies.Callback + $"?state={consentState}&code={consentState}",
+            Callback + $"?state={consentState}&code={consentState}",
             302,
-            owner + "; " + binding
+            mine + "; " + binding
         );
-        Assert.Equal("/?google=failed", revoked.Headers.Location?.OriginalString);
-        await Send(first, Private, 401, owner);
+        Assert.Equal("/?signin=failed", revoked.Headers.Location?.OriginalString);
+        await Send(first, Private, 401, mine);
         var remaining = await Status(second, other);
         Assert.True(remaining.Authenticated);
-        await Send(
+        // The session that is left connects the account, sees it and disconnects it.
+        var others = other + "; " + SessionCookies.Anti + "=" + remaining.Csrf;
+        using var again = await Send(second, Connect, 200, others, remaining.Csrf, method: "POST");
+        var state = provider.Record((await again.Content.ReadFromJsonAsync<string>())!, "https://" + second);
+        using var connected = await Send(
             second,
-            Session + "/google",
-            200,
-            other + "; " + SessionCookies.Anti + "=" + remaining.Csrf,
-            remaining.Csrf,
-            method: "DELETE"
+            Callback + $"?state={state}&code={state}",
+            302,
+            other + "; " + Cookie(again, SessionCookies.Consent + state, 300)
         );
-        Assert.True((await Status(first)).Configured);
-        Assert.False((await Status(second, other)).Connected);
+        Assert.Equal("/?integration=connected", connected.Headers.Location?.OriginalString);
+        Assert.True(await Connected(second, other));
+        await Send(second, "/api/integrations/google", 200, others, remaining.Csrf, method: "DELETE");
+        Assert.False(await Connected(second, other));
         clock.NowUtc = clock.NowUtc.AddDays(30);
         await Send(second, Private, 401, other);
         await Send(second, Session + "/logout", 401, other, method: "POST");
@@ -392,7 +388,7 @@ public sealed class BrowserAccessTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task EveryOwnerOperationRequiresAuthenticationBeforeDispatch()
+    public async Task EveryPrivateOperationRequiresAuthenticationBeforeDispatch()
     {
         var document = JsonDocument.Parse(
             File.ReadAllText(Path.Combine(ArchitectureTests.Root, "docs/backend/openapi.json"))
@@ -404,23 +400,22 @@ public sealed class BrowserAccessTests : IAsyncLifetime
                 if (
                     path.Name
                     is Session
-                        or SessionCookies.Callback
+                        or "/api/session/{provider}/callback"
                         or "/api/session/login"
                         or "/api/mail/push"
                         or "/api/planning/sync/notify"
-                        // OAuth clients have no owner session. The owner approves in the web app instead.
+                        // OAuth clients have no session. The user approves in the web app instead.
                         or "/api/oauth/authorize"
                         or "/api/oauth/register"
                         or "/api/oauth/token"
                         or "/api/oauth/revoke"
-                        or "/.well-known/oauth-protected-resource"
                         or "/.well-known/oauth-protected-resource/{user}"
                         or "/.well-known/oauth-authorization-server"
                 )
                 {
                     continue;
                 }
-                Assert.True(method.Value.GetProperty("security")[0].TryGetProperty("Owner", out _));
+                Assert.True(method.Value.GetProperty("security")[0].TryGetProperty("Session", out _));
                 var url = path.Name.Replace("{id}", Guid.NewGuid().ToString("D"), StringComparison.Ordinal);
                 foreach (var host in new[] { Local, Public })
                 {
@@ -431,14 +426,14 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         await Send(Local, Private, 401);
         await Send(Public, Private, 401);
         await Send(Public, "/api/openapi/v1.json", 401);
-        await Send(Public, SessionCookies.Callback + "/", 403);
+        await Send(Public, Callback + "/", 403);
         await Send(Public, "/api/session/google/Callback", 403);
         await Send(Public, Session + "/login", 403, method: "POST");
         await Send(MachineHost, Session, 403);
         await Send(Public, "/api/mail/push", 403, method: "POST");
         await Send(Public, "/api/planning/sync/notify", 403, method: "POST");
         await Send(Local, "/api/planning/sync/notify", 401, method: "POST");
-        await Send(Public, "/", 403, method: "POST");
+        await Send(Public, "/", 401, method: "POST");
         await Send("other.example.test", "/", 403);
     }
 
@@ -464,10 +459,12 @@ public sealed class BrowserAccessTests : IAsyncLifetime
     {
         for (var i = 0; i < 60; ++i)
         {
-            await Send(Local, "/api/mcp", 401, method: "POST");
+            await Send(Local, Address, 401, method: "POST");
         }
-        using var limited = await Send(Local, "/api/mcp", 429, method: "POST");
+        using var limited = await Send(Local, Address, 429, method: "POST");
         await AssertRateLimit(limited, 60);
+        // The quota belongs to that user's address.
+        await Send(Local, "/" + Guid.NewGuid().ToString("D"), 401, method: "POST");
     }
 
     [Fact]
@@ -481,14 +478,9 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         await AssertRateLimit(limited, 30);
         await Send(Public, Session + "/login/", 429, method: "POST");
         await Send(Local, Session);
-        using var challenge = await Send(MachineHost, "/", 401, method: "POST");
-        // An OAuth client learns from the challenge where the resource metadata is.
-        Assert.Equal(
-            $"Bearer realm=\"DayByDay\", resource_metadata=\"https://{MachineHost}/.well-known/oauth-protected-resource\"",
-            challenge.Headers.WwwAuthenticate.Single().ToString()
-        );
-        // A user's address answers its own challenge and metadata. Nobody else's address does.
-        const string Address = "/6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e22";
+        // An OAuth client learns from the challenge of a user's address where that address's metadata is. The bare
+        // hostname is nobody's address.
+        await Send(MachineHost, "/", 403, method: "POST");
         using var addressed = await Send(MachineHost, Address, 401, method: "POST");
         Assert.Equal(
             $"Bearer realm=\"DayByDay\", resource_metadata=\"https://{MachineHost}/.well-known/oauth-protected-resource{Address}\"",

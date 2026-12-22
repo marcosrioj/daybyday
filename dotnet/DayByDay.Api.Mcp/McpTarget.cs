@@ -47,11 +47,9 @@ internal static class McpTarget
             "undo_last" => Field("kind") == "" ? "undo" : $"{Field("kind")}={Field("recordId")}",
             "attachments_list" or "attachment_add" => $"{Field("kind")}={Field("ownerId")}",
             "attachment_get" or "attachment_delete" => $"attachment={Field("id")}",
-            "sync_status" or "sync_conflicts" or "sync_run" => "sync",
-            "sync_resolve" => $"{Field("kind")}={Field("id")}",
             "task_occurrences" => $"from={Field("from")} to={Field("to")}",
             "tasks_list" when Field("listId") != "" => $"list={Field("listId")}",
-            "tasks_list" => "Google task lists",
+            "tasks_list" => "task lists",
             "events_list" => $"primary from={Field("from")} to={Field("to")} zone={Field("zone")}",
             "event_update" or "event_create" => $"primary event={Field("id", "event")}",
             "event_completion" or "event_delete" => $"primary event={Field("id")}",
@@ -59,24 +57,24 @@ internal static class McpTarget
             "mail_send" when Field("taskId", "email") != "" =>
                 $"list={Field("listId", "email")} task={Field("taskId", "email")}",
             "mail_send" when Field("eventId", "email") != "" => $"primary event={Field("eventId", "email")}",
-            "mail_send" => "gmail",
-            "mail_search" or "mail_labels_list" or "mail_drafts_list" => "gmail",
-            "mail_get" or "mail_attachment_get" => Gmail("message", Field("messageId")),
-            "mail_thread_get" => Gmail("thread", Field("threadId")),
-            "mail_draft_get" => Gmail("draft", Field("draftId")),
-            "mail_label_create" => "gmail",
-            "mail_label_update" or "mail_label_delete" => Gmail("label", Field("labelId")),
-            "mail_reply" => Linked("reply") ?? Gmail("message", Field("messageId", "reply")),
-            "mail_forward" => Linked("forward") ?? Gmail("message", Field("messageId", "forward")),
-            "mail_draft_create" => Linked("draft") ?? "gmail",
-            "mail_draft_update" => Linked("draft") ?? Gmail("draft", Field("draftId")),
-            "mail_draft_send" or "mail_draft_delete" => Linked(null) ?? Gmail("draft", Field("draftId")),
+            "mail_send" => "mail",
+            "mail_search" or "mail_labels_list" or "mail_drafts_list" => "mail",
+            "mail_get" or "mail_attachment_get" => Mail("message", Field("messageId")),
+            "mail_thread_get" => Mail("thread", Field("threadId")),
+            "mail_draft_get" => Mail("draft", Field("draftId")),
+            "mail_label_create" => "mail",
+            "mail_label_update" or "mail_label_delete" => Mail("label", Field("labelId")),
+            "mail_reply" => Linked("reply") ?? Mail("message", Field("messageId", "reply")),
+            "mail_forward" => Linked("forward") ?? Mail("message", Field("messageId", "forward")),
+            "mail_draft_create" => Linked("draft") ?? "mail",
+            "mail_draft_update" => Linked("draft") ?? Mail("draft", Field("draftId")),
+            "mail_draft_send" or "mail_draft_delete" => Linked(null) ?? Mail("draft", Field("draftId")),
             "mail_modify" => Linked("change") ?? Changed(),
             "mail_trash" => Linked("trash")
                 ?? (
                     Field("threadId", "trash") != ""
-                        ? Gmail("thread", Field("threadId", "trash"))
-                        : Gmail("message", Field("messageId", "trash"))
+                        ? Mail("thread", Field("threadId", "trash"))
+                        : Mail("message", Field("messageId", "trash"))
                 ),
             _ => "",
         };
@@ -87,12 +85,12 @@ internal static class McpTarget
             : Field("eventId", parent) != "" ? $"primary event={Field("eventId", parent)}"
             : null;
 
-        // Matches the target the Mail feature logs: one message or conversation by ID, several as gmail.
+        // Matches the target the Mail feature logs: one message or conversation by ID, several as mail.
         string Changed()
         {
             if (Field("threadId", "change") != "")
             {
-                return Gmail("thread", Field("threadId", "change"));
+                return Mail("thread", Field("threadId", "change"));
             }
             return
                 args.ValueKind == JsonValueKind.Object
@@ -102,12 +100,12 @@ internal static class McpTarget
                 && ids.ValueKind == JsonValueKind.Array
                 && ids.GetArrayLength() == 1
                 && ids[0].ValueKind == JsonValueKind.String
-                ? Gmail("message", Identifier(ids[0].GetString()))
-                : "gmail";
+                ? Mail("message", Identifier(ids[0].GetString()))
+                : "mail";
         }
     }
 
-    private static string Gmail(string kind, string id) => id == "" ? "gmail" : $"gmail {kind}={id}";
+    private static string Mail(string kind, string id) => id == "" ? "mail" : $"mail {kind}={id}";
 
     internal static string Identifier(string? value) =>
         value is { Length: > 0 and <= 1200 }

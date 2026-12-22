@@ -3,13 +3,13 @@ namespace DayByDay.Assistant.Business.OpenAi.Configuration;
 // The one OpenAI Platform key and model every user of the installation shares. The host supplies them as environment
 // variables, so nothing is written to disk and nothing is stored in the database. The key is never logged or returned.
 //
-//   DAY_OPENAI_API_KEY    the Platform API key (required)
-//   DAY_OPENAI_MODEL      the model that answers every request (required)
-//   DAY_OPENAI_REASONING  an optional reasoning level: none, minimal, low, medium, high, xhigh or max
+//   ENV_OPENAI_API_KEY    the Platform API key (required)
+//   ENV_OPENAI_MODEL      the model that answers every request (required)
+//   ENV_OPENAI_REASONING  an optional reasoning level: none, minimal, low, medium, high, xhigh or max
 public sealed record OpenAiOptions(string? Key, string? Model, string? Effort)
 {
     public static OpenAiOptions FromEnvironment() =>
-        new(Read("DAY_OPENAI_API_KEY"), Read("DAY_OPENAI_MODEL"), Read("DAY_OPENAI_REASONING"));
+        new(Read("ENV_OPENAI_API_KEY"), Read("ENV_OPENAI_MODEL"), Read("ENV_OPENAI_REASONING"));
 
     // The first step that keeps a request from being sent, or null when the host is ready.
     public string? Problem =>

@@ -5,4 +5,3 @@ export const pages = ["today", "calendar", "questions", "activity", "admin", "se
 export type Page = (typeof pages)[number];
 
 export const localOrigin = "https://localhost:7443";
-export const onHost = () => location.hostname === "localhost" || location.hostname === "127.0.0.1";

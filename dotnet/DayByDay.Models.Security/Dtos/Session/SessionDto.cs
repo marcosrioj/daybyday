@@ -1,14 +1,12 @@
 namespace DayByDay.Models.Security.Dtos.Session;
 
+// The browser session. Email, role and expiry are set once signed in. Providers lists the accounts a person can sign in
+// with, and is empty until the host has a client for one.
 public sealed record SessionDto(
-    bool Configured,
-    bool Connected,
+    bool Authenticated,
     string Csrf,
+    DateTimeOffset? ExpiresUtc,
     string? Email,
-    bool OccurrencesConfigured = false,
-    bool OccurrencesConnected = false,
-    bool MailConnected = false,
-    bool Authenticated = false,
-    DateTimeOffset? ExpiresUtc = null,
-    string Role = "owner"
+    string? Role,
+    SignInProviderDto[] Providers
 );

@@ -11,14 +11,13 @@ namespace DayByDay.Operations.Business.Backup.Persistence;
 
 // A user keeps up to MaxStored archives in the object store, each under its own prefix: the data first, then a small index
 // whose arrival commits the archive. An archive without its index is a partial write and is never listed. The default
-// limit is the page limit, and a member may be held lower. A member who is at the limit loses their oldest other
-// archive when a restore needs room for its safety copy (rotates).
+// limit is the page limit, and an admin may set a lower one. A user who is at the limit loses their oldest other archive
+// when a restore needs room for its safety copy.
 internal sealed class BackupFiles(
     IObjectStore store,
     Guid userId,
     TimeProvider clock,
-    int stored = BackupFiles.MaxStored,
-    bool rotates = false
+    int stored = BackupFiles.MaxStored
 )
 {
     internal const int MaxStored = 100;
@@ -38,12 +37,12 @@ internal sealed class BackupFiles(
             .ThenByDescending(row => row.Id)
             .ToArray();
         var page = rows.Skip(offset).Take(limit).ToArray();
-        return new BackupPageDto(page, offset + page.Length < rows.Length, rows.Length, stored, rotates);
+        return new BackupPageDto(page, offset + page.Length < rows.Length, rows.Length, stored);
     }
 
-    // A member's archives are counted and published under a lock of their own folder, so two saves at once can never
-    // pass the limit, whatever calls them. The owner is never limited this way and pays no lock. The backup gate already
-    // allows one save at a time for a user, so this is the second guard.
+    // A user's archives are counted and published under a lock of their own folder, so two saves at once can never pass
+    // the limit, whatever calls them. The backup gate already allows one save at a time for a user, so this is the
+    // second guard.
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Writers = new();
 
     private string Prefix => BackupKeys.Prefix(userId);
@@ -53,12 +52,8 @@ internal sealed class BackupFiles(
     private async Task<BackupDto[]> Summaries(IEnumerable<Guid> ids, CancellationToken ct) =>
         (await Task.WhenAll(ids.Select(async id => (await ReadIndex(id, ct)).Summary))).ToArray();
 
-    private async Task<IDisposable?> Writing(CancellationToken ct)
+    private async Task<IDisposable> Writing(CancellationToken ct)
     {
-        if (!rotates)
-        {
-            return null;
-        }
         var writer = Writers.GetOrAdd(Prefix, _ => new SemaphoreSlim(1, 1));
         await writer.WaitAsync(ct);
         return new Release(writer);
@@ -81,7 +76,7 @@ internal sealed class BackupFiles(
         return await Publish(snapshot, data, source, ct);
     }
 
-    // The safety copy of a restore. A member at the limit loses their oldest archive other than the one being restored,
+    // The safety copy of a restore. A user at the limit loses their oldest archive other than the one being restored,
     // and never anybody else's, because this folder holds only their own. The oldest is set aside first and deleted only
     // after the copy is saved, so a failed save loses nothing. The deleted ID is returned.
     public async Task<(Guid Id, Guid? Deleted)> SaveSafety(
@@ -97,13 +92,11 @@ internal sealed class BackupFiles(
         {
             return (await Publish(snapshot, data, "safety", ct), null);
         }
-        var oldest = rotates
-            ? (await Summaries(ids.Where(id => id != restoring), ct))
-                .OrderBy(row => row.SavedUtc)
-                .ThenBy(row => row.Id)
-                .Select(row => (Guid?)row.Id)
-                .FirstOrDefault()
-            : null;
+        var oldest = (await Summaries(ids.Where(id => id != restoring), ct))
+            .OrderBy(row => row.SavedUtc)
+            .ThenBy(row => row.Id)
+            .Select(row => (Guid?)row.Id)
+            .FirstOrDefault();
         if (oldest is not { } victim)
         {
             throw new ApiErrorException("backup_limit", 409);

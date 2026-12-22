@@ -14,7 +14,7 @@ using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Question;
 
-// A member's question history is trimmed after 180 days, as record history is. The owner's never is.
+// A user's question history is trimmed after 180 days, as record history is.
 [Collection("planning")]
 public sealed class QuestionHistoryRetentionTests(PlanningDatabase database) : IDisposable
 {
@@ -96,17 +96,17 @@ public sealed class QuestionHistoryRetentionTests(PlanningDatabase database) : I
     [PlanningFact]
     public async Task AMembersOldHistoryIsRemovedRecentHistoryStaysAndTheQuestionNeverGoes()
     {
-        var member = Guid.NewGuid();
-        var old = await Create(member, "Written long ago");
-        Assert.Equal(1, await Steps(member, old));
+        var user = Guid.NewGuid();
+        var old = await Create(user, "Written long ago");
+        Assert.Equal(1, await Steps(user, old));
 
         clock.Advance(QuestionHistoryRetention.Window + TimeSpan.FromDays(1));
-        var recent = await Create(member, "Written today");
+        var recent = await Create(user, "Written today");
 
-        Assert.Equal(0, await Steps(member, old));
-        Assert.Equal(1, await Steps(member, recent));
+        Assert.Equal(0, await Steps(user, old));
+        Assert.Equal(1, await Steps(user, recent));
         // The question itself, its text and its revision are never touched, only its history.
-        var kept = await As(member, p => p.GetRequiredService<IQuestionService>().Get(old, default));
+        var kept = await As(user, p => p.GetRequiredService<IQuestionService>().Get(old, default));
         Assert.Equal("An answer.", kept.Answer);
         Assert.Equal(1, kept.Version);
     }
@@ -114,32 +114,15 @@ public sealed class QuestionHistoryRetentionTests(PlanningDatabase database) : I
     [PlanningFact]
     public async Task HistoryInsideTheWindowIsKept()
     {
-        var member = Guid.NewGuid();
-        var id = await Create(member, "Kept");
+        var user = Guid.NewGuid();
+        var id = await Create(user, "Kept");
         clock.Advance(QuestionHistoryRetention.Window - TimeSpan.FromDays(1));
-        await Create(member, "Another");
-        Assert.Equal(1, await Steps(member, id));
+        await Create(user, "Another");
+        Assert.Equal(1, await Steps(user, id));
     }
 
     [PlanningFact]
-    public async Task TheOwnersHistoryIsNeverTrimmed()
-    {
-        var id = await Create(OwnerUser.OwnerId, "The owner's own knowledge");
-        var member = Guid.NewGuid();
-        var theirs = await Create(member, "A member's");
-
-        clock.Advance(QuestionHistoryRetention.Window + TimeSpan.FromDays(400));
-        // Both a member's save and the owner's own save sweep. Neither touches the owner's history.
-        await Create(member, "Triggers a sweep");
-        clock.Advance(QuestionHistoryRetention.Interval + TimeSpan.FromMinutes(1));
-        await Create(OwnerUser.OwnerId, "Triggers the next sweep");
-
-        Assert.Equal(1, await Steps(OwnerUser.OwnerId, id));
-        Assert.Equal(0, await Steps(member, theirs));
-    }
-
-    [PlanningFact]
-    public async Task AnOperationIsKeptWhileAnyOfItsStepsIsInsideTheWindowAndAnotherMembersSaveSweepsIt()
+    public async Task AnOperationIsKeptWhileAnyOfItsStepsIsInsideTheWindowAndAnotherUsersSaveSweepsIt()
     {
         var quiet = Guid.NewGuid();
         var busy = Guid.NewGuid();
@@ -153,7 +136,7 @@ public sealed class QuestionHistoryRetentionTests(PlanningDatabase database) : I
         await Step(quiet, expired, now - QuestionHistoryRetention.Window - TimeSpan.FromDays(40));
         await Step(quiet, expired, now - QuestionHistoryRetention.Window - TimeSpan.FromDays(39));
 
-        // A different member's save runs the sweep, and it sees the quiet member's rows all the same.
+        // A different user's save runs the sweep, and it sees the quiet user's rows all the same.
         clock.Advance(QuestionHistoryRetention.Interval + TimeSpan.FromMinutes(1));
         await Create(busy, "Triggers a sweep");
 
@@ -164,40 +147,40 @@ public sealed class QuestionHistoryRetentionTests(PlanningDatabase database) : I
     [PlanningFact]
     public async Task ASweepRunsAtMostOnceAnInterval()
     {
-        var member = Guid.NewGuid();
-        await Create(member, "First write sweeps");
+        var user = Guid.NewGuid();
+        await Create(user, "First write sweeps");
         var operation = Guid.NewGuid();
-        await Step(member, operation, clock.Now - QuestionHistoryRetention.Window - TimeSpan.FromDays(2));
+        await Step(user, operation, clock.Now - QuestionHistoryRetention.Window - TimeSpan.FromDays(2));
 
         clock.Advance(QuestionHistoryRetention.Interval - TimeSpan.FromMinutes(1));
-        await Create(member, "Inside the interval");
+        await Create(user, "Inside the interval");
         Assert.Equal(1, await Stored(operation));
 
         clock.Advance(TimeSpan.FromMinutes(2));
-        await Create(member, "After the interval");
+        await Create(user, "After the interval");
         Assert.Equal(0, await Stored(operation));
     }
 
     [PlanningFact]
     public async Task AnUndoInsideTheWindowStillWorksAfterASweep()
     {
-        var member = Guid.NewGuid();
-        var id = await Create(member, "Draft");
-        var original = await As(member, p => p.GetRequiredService<IQuestionService>().Get(id, default));
+        var user = Guid.NewGuid();
+        var id = await Create(user, "Draft");
+        var original = await As(user, p => p.GetRequiredService<IQuestionService>().Get(id, default));
         clock.Advance(QuestionHistoryRetention.Window - TimeSpan.FromDays(2));
-        await As(member, async p =>
+        await As(user, async p =>
             await p.GetRequiredService<IQuestionService>()
                 .Update(id, new(original.Question, "Final answer", [], original.Version), "web", default)
         );
         clock.Advance(TimeSpan.FromDays(1));
-        await Create(member, "Sweeps with the first step still inside the window");
+        await Create(user, "Sweeps with the first step still inside the window");
 
-        Assert.Equal(2, await Steps(member, id));
-        var undone = await As(member, p =>
+        Assert.Equal(2, await Steps(user, id));
+        var undone = await As(user, p =>
             p.GetRequiredService<IQuestionHistoryService>().Undo(id, null, default)
         );
         Assert.Equal([id], undone.Restored);
-        var restored = await As(member, p => p.GetRequiredService<IQuestionService>().Get(id, default));
+        var restored = await As(user, p => p.GetRequiredService<IQuestionService>().Get(id, default));
         Assert.Equal("An answer.", restored.Answer);
     }
 
@@ -238,25 +221,25 @@ public sealed class QuestionHistoryRetentionTests(PlanningDatabase database) : I
     [PlanningFact]
     public async Task AFailedSweepIsLoggedWithoutQuestionTextNeverFailsTheSaveAndIsTriedAgain()
     {
-        var member = Guid.NewGuid();
+        var user = Guid.NewGuid();
         var log = new Capture();
-        var retention = new QuestionHistoryRetention(clock, log, OwnerUser.OwnerId);
+        var retention = new QuestionHistoryRetention(clock, log);
         var failing = new FailingDelete();
         var options = new DbContextOptionsBuilder<KnowledgeDbContext>()
             .UseNpgsql(database.Source!, KnowledgeDbContext.ConfigurePostgres)
             .AddInterceptors(retention, failing)
             .Options;
         var operation = Guid.NewGuid();
-        await Step(member, operation, clock.Now - QuestionHistoryRetention.Window - TimeSpan.FromDays(3));
+        await Step(user, operation, clock.Now - QuestionHistoryRetention.Window - TimeSpan.FromDays(3));
 
         async Task Save()
         {
-            await using var db = new KnowledgeDbContext(options) { UserScope = member };
+            await using var db = new KnowledgeDbContext(options) { UserScope = user };
             db.Questions.Add(
                 new QuestionEntry
                 {
                     Id = Guid.NewGuid(),
-                    UserId = member,
+                    UserId = user,
                     Question = "Where is the secret key? " + Guid.NewGuid().ToString("N"),
                     Version = 1,
                     UpdatedUtc = clock.Now,

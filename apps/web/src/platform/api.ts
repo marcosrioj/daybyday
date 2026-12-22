@@ -7,9 +7,8 @@ import type {
   QuestionFilters,
   TagDetails,
   TagFilters,
-  GoogleConnect,
+  Integration,
   McpAccess,
-  McpRequest,
   BackupPage,
   Schema,
   Item,
@@ -72,9 +71,9 @@ export function message(error: unknown) {
       case "event_limit":
         return "You have reached your limit of events. Delete some to add more.";
       case "backup_limit":
-        return "All your backup slots are in use. Restoring a backup deletes a member's oldest copy to make room. The owner moves older files from the local backup folder to private storage.";
+        return "You have reached your limit of backups. Restore replaces your oldest copy when it needs room. To create or upload another one, ask an admin for a higher limit.";
       case "invalid_scopes":
-        return "Choose one or more permissions for this key.";
+        return "Choose one or more permissions for this assistant.";
       case "invalid_question":
         return "Enter a question of up to 500 characters.";
       case "invalid_answer":
@@ -93,44 +92,38 @@ export function message(error: unknown) {
         return "Enter up to 2,000 characters of plain text.";
       case "interaction_not_found":
         return "This interaction is unavailable. Refresh the log.";
-      case "google_reconnect":
-      case "google_tasks_disconnected":
-        return "Reconnect Google under Settings → Google.";
-      case "google_occurrence_client_invalid":
-        return "Connect Google Tasks first, then use a separate Google Cloud web client for task schedules.";
-      case "google_task_occurrences_denied":
-        return "Check your read access and the Google Tasks MCP API in Google settings.";
-      case "google_task_occurrences_unavailable":
-        return "Google could not return task schedules. Try again later.";
-      case "google_task_repeat_changed":
-        return "The repeat schedule changed or is unavailable. Refresh and review the dates.";
-      case "google_task_next_conflict":
-        return "DayByDay could not identify a single next occurrence. Check the repeat schedule in Google Tasks. No completion request was sent.";
-      case "google_task_next_unconfirmed":
-        return "DayByDay could not verify the next scheduled occurrence in Google Tasks. No completion request was sent.";
-      case "google_task_day_unconfirmed":
-        return "DayByDay sent the completion request but could not confirm the result. Check the selected date in Google Tasks before trying again.";
-      case "google_task_day_open":
-        return "Google Tasks still shows the selected date as open. Review that occurrence in Google Tasks before trying again.";
-      case "google_task_day_rejected":
-        return "Google rejected the completion request. Open Google Tasks to complete the selected date there.";
-      case "google_task_day_unknown":
-        return "DayByDay did not receive confirmation. Check the selected date in Google Tasks before trying again.";
+      case "provider_disconnected":
+        return "Connect an account under Settings → Integrations.";
+      case "provider_reconnect":
+        return "Your account needs you to sign in again under Settings → Integrations.";
+      case "provider_unknown":
+      case "provider_not_configured":
+        return "This provider is not set up on this host. Whoever runs it adds the provider to its environment.";
+      case "integration_in_use":
+        return "That account is already connected to another user of this installation.";
+      case "admin_only":
+        return "Only an admin can do this.";
+      case "last_admin":
+        return "This is the only admin. Make someone else an admin first.";
+      case "invalid_role":
+        return "Choose a role from the list.";
       case "revision_conflict":
         return "Concurrent change. Refresh and review the latest version before trying again.";
-      case "google_setup_invalid":
-        return "Google is not set up on this host. Whoever runs DayByDay adds the Google client to its environment.";
-      case "google_consent_invalid":
+      case "consent_invalid":
+      case "consent_denied":
         return "Sign-in expired or was cancelled. Try again.";
-      case "google_tasks_busy":
-      case "google_tasks_unavailable":
-        return "Google Tasks is unavailable. Refresh your tasks before trying again.";
-      case "google_task_read_only":
-      case "google_tasks_denied":
-        return "Google Tasks does not allow this change.";
+      case "provider_busy":
+      case "provider_unavailable":
+        return "The connected account is not answering. Try again later.";
+      case "task_read_only":
+      case "event_read_only":
+      case "provider_denied":
+        return "The connected account does not allow this change.";
+      case "provider_limit":
+        return "There is more data here than DayByDay can show at once. Choose a shorter period or a smaller account.";
       case "description_too_long":
         return "The description is longer than 200,000 characters. Shorten it.";
-      case "invalid_google_task":
+      case "invalid_task":
         return "Check the task fields and list. Repeating tasks cannot have a deadline.";
       case "oauth_request_missing":
         return "This request expired or was already answered. Start the connection again from the assistant.";
@@ -138,8 +131,6 @@ export function message(error: unknown) {
         return "This request was made at another user's MCP address. Sign in as that user, or give the assistant your own address from Settings → MCP access.";
       case "oauth_connection_missing":
         return "This connection is already closed. Refresh to see the current ones.";
-      case "static_key_disabled":
-        return "The static MCP key is switched off for this installation.";
       case "sync_conflict_missing":
         return "This conflict is already settled. Refresh to see the current ones.";
       case "invalid_sync_resolution":
@@ -148,47 +139,38 @@ export function message(error: unknown) {
         return "Check the list name. It needs 1 to 200 characters and must differ from your other lists.";
       case "task_list_not_empty":
         return "This list still holds tasks. Choose where they go, or delete them with the list.";
-      case "google_tasks_limit":
-        return "This account has more tasks than DayByDay can display.";
-      case "google_task_missing":
+      case "task_missing":
         return "This task or list no longer exists. Refresh and try again.";
-      case "google_calendar_busy":
-      case "google_calendar_unavailable":
-        return "Google Calendar is unavailable. Refresh the calendar before trying again.";
-      case "google_calendar_forbidden":
-        return "Google Calendar does not allow this change.";
-      case "google_calendar_limit":
-        return "Too many events. Choose a shorter calendar view.";
       case "invalid_calendar_event":
       case "invalid_calendar_range":
         return "Check the event dates, times and time zone.";
       case "calendar_event_missing":
-        return "This event no longer exists in Google Calendar.";
-      case "gmail_disconnected":
-        return "Allow Gmail when you sign in with Google under Settings → Google.";
-      case "gmail_send_unconfirmed":
-        return "Gmail did not confirm the message. Check Sent mail before sending again.";
-      case "gmail_denied":
-        return "Gmail does not allow this request. Check the Gmail API and permissions in Google Cloud.";
-      case "gmail_busy":
-      case "gmail_unavailable":
-        return "Gmail is unavailable. Try again later.";
-      case "gmail_missing":
-        return "Gmail could not find this message.";
+        return "This event no longer exists. Refresh and try again.";
+      case "mail_disconnected":
+        return "Connect an account that includes mail under Settings → Integrations.";
+      case "mail_send_unconfirmed":
+        return "Your mail provider did not confirm the message. Check Sent mail before sending again.";
+      case "mail_denied":
+        return "Your mail account does not allow this request. Connect it again and allow mail.";
+      case "mail_modify_denied":
+        return "Organizing mail is not allowed. Connect the account again and allow it.";
+      case "mail_busy":
+      case "mail_unavailable":
+        return "Mail is unavailable. Try again later.";
+      case "mail_missing":
+        return "This message is no longer in your mailbox.";
       case "invalid_mail":
         return "Check the recipients, subject and message. Use plain email addresses.";
       case "invalid_mail_settings":
-        return "Check the Pub/Sub names, service account, task list and time zone.";
+        return "Check the task list and time zone.";
       case "mail_push_unconfigured":
-        return "Save the Pub/Sub settings and configure the tunnel hostname before starting notifications.";
-      case "mail_unavailable":
-        return "Mail settings are unavailable. Check the database on the host computer.";
+        return "Mail notifications are not set up on this installation yet. An admin sets them up under Variables.";
       case "openai_unavailable":
         return "OpenAI is unavailable. Try again later.";
       case "openai_key_required":
       case "openai_model_required":
       case "openai_reasoning_invalid":
-        return "OpenAI is not set up on this host. Whoever runs DayByDay sets the key and model in its environment. See Settings → OpenAI.";
+        return "OpenAI is not set up on this host. Whoever runs it sets the key and model in its environment.";
       case "openai_quota":
         return "The OpenAI account has no credit left or reached a limit. Check its billing and limits.";
       case "openai_key_invalid":
@@ -251,11 +233,7 @@ export async function getSession({ signal }: { signal?: AbortSignal } = {}) {
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   const data = await readJson<Session>(response);
-  if (
-    !data?.csrf ||
-    typeof data.authenticated !== "boolean" ||
-    typeof data.configured !== "boolean"
-  )
+  if (!data?.csrf || typeof data.authenticated !== "boolean" || !Array.isArray(data.providers))
     throw new ApiFailure(503);
   if (data.authenticated && !(Date.parse(data.expiresUtc ?? "") > Date.now()))
     throw new ApiFailure(401);
@@ -338,8 +316,18 @@ export function client(
     disposed: () => lifetime.signal.aborted,
     login: (data: Schema["LoginRequestDto"]) => send<string>("session/login", data),
     logout: () => send<boolean>("session/logout", undefined, "POST"),
-    connectGoogle: (data: GoogleConnect) => send<string>("session/google", data),
-    disconnectGoogle: () => send<boolean>("session/google", undefined, "DELETE"),
+    integrations: (signal: AbortSignal) =>
+      send<Integration[]>(
+        "integrations",
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      ),
+    // Returns the address of the provider's consent page for the browser to open.
+    connectIntegration: (provider: string) =>
+      send<string>("integrations/" + encodeURIComponent(provider) + "/connect", undefined, "POST"),
+    disconnectIntegration: (provider: string) =>
+      send<boolean>("integrations/" + encodeURIComponent(provider), undefined, "DELETE"),
     backups: (offset: number, limit: number, signal: AbortSignal) =>
       filtered<BackupPage>("backups", { offset, limit }, signal),
     createBackup: () => send<string>("backups", undefined, "POST", AbortSignal.timeout(120000)),
@@ -388,8 +376,6 @@ export function client(
     resetVariable: (name: string) =>
       send<boolean>("admin/variables/" + encodeURIComponent(name), undefined, "DELETE"),
     adminStorage: () => send<Schema["StorageDto"]>("admin/storage"),
-    moveStorage: (area: string) =>
-      send<boolean>("admin/storage/" + encodeURIComponent(area) + "/move", {}),
     sweepStorage: (area: string) =>
       send<boolean>("admin/storage/" + encodeURIComponent(area) + "/sweep", {}),
     users: () => send<Schema["UserPageDto"]>("users"),
@@ -403,11 +389,14 @@ export function client(
       ),
     removeUser: (id: string) =>
       send<boolean>("users/" + encodeURIComponent(id), undefined, "DELETE"),
-    // A member removes their own account. The confirmation is their own email.
+    setUserRole: (id: string, role: "admin" | "user") =>
+      send<boolean>(
+        "users/" + encodeURIComponent(id) + "/role",
+        { role } satisfies Schema["UserRoleRequestDto"],
+        "PUT",
+      ),
+    // Everyone can remove their own account. The confirmation is their own email.
     removeAccount: (confirmation: string) => send<boolean>("account/removal", { confirmation }),
-    issueMcpKey: (data: McpRequest) => send<string>("mcp-access", data),
-    revokeMcpKey: (expectedKeyId: string) =>
-      send<boolean>("mcp-access?" + new URLSearchParams({ expectedKeyId }), undefined, "DELETE"),
     questions: (filters: QuestionFilters, signal: AbortSignal) =>
       filtered<QuestionPage>("questions", filters, signal),
     questionTags: (filters: TagFilters, signal: AbortSignal) =>
@@ -455,8 +444,8 @@ export function client(
       }),
     appendActivity: (data: ActivityAppend) => send<string>("activity", data),
     task: (listId: string, id: string, signal: AbortSignal) =>
-      send<Schema["GoogleTaskDto"]>(
-        "planning/google-tasks/" + encodeURIComponent(id) + "?" + new URLSearchParams({ listId }),
+      send<Schema["TaskDto"]>(
+        "planning/tasks/" + encodeURIComponent(id) + "?" + new URLSearchParams({ listId }),
         undefined,
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(30000)]),
@@ -470,39 +459,24 @@ export function client(
       ),
     tasks: (signal: AbortSignal) =>
       send<TaskPage>(
-        "planning/google-tasks",
+        "planning/tasks",
         undefined,
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(30000)]),
       ),
     taskOccurrences: (from: string, to: string, signal: AbortSignal) =>
-      send<Schema["GoogleTaskOccurrencePageDto"]>(
-        "planning/google-tasks/occurrences?" + new URLSearchParams({ from, to }),
+      send<Schema["TaskOccurrencePageDto"]>(
+        "planning/tasks/occurrences?" + new URLSearchParams({ from, to }),
         undefined,
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(30000)]),
       ),
     setTaskCompletion: ({ id, etag, listId, dueDate }: Item, completed: boolean) =>
       send<string>(
-        "planning/google-tasks/" + encodeURIComponent(id) + "/completion",
-        { etag, listId, dueDate, completed } satisfies Schema["GoogleTaskCompletionRequestDto"],
+        "planning/tasks/" + encodeURIComponent(id) + "/completion",
+        { etag, listId, dueDate, completed } satisfies Schema["TaskCompletionRequestDto"],
         "PUT",
       ),
-    completeTaskDay: async (id: string, draft: Schema["GoogleTaskDayRequestDto"]) => {
-      try {
-        const confirmed = await send<string>(
-          "planning/google-tasks/" + encodeURIComponent(id) + "/complete-day",
-          draft,
-          "POST",
-          AbortSignal.timeout(120000),
-        );
-        if (confirmed === id) return confirmed;
-      } catch (error) {
-        if (error instanceof ApiFailure && (error.status < 500 || error.code)) throw error;
-      }
-      // Google may have completed the task before the response was lost. Never replay the request.
-      throw new ApiFailure(502, "google_task_day_unknown");
-    },
     setEventCompletion: (id: string, etag: string, completed: boolean) =>
       send<string>(
         "planning/calendar/" + encodeURIComponent(id) + "/completion",
@@ -529,25 +503,25 @@ export function client(
         ...(priority !== undefined && { priority: Number(priority) }),
       };
       if (!id) {
-        return send<string>("planning/google-tasks", {
+        return send<string>("planning/tasks", {
           ...draft,
           ...(item.deadline && { deadline: item.deadline }),
           ...(parentId && { parentId }),
           ...(options.recurrence &&
             options.recurrence !== "none" && { recurrence: options.recurrence }),
           ...(options.reminders && { reminders: options.reminders }),
-        } satisfies Schema["GoogleTaskCreateRequestDto"]);
+        } satisfies Schema["TaskCreateRequestDto"]);
       }
       // A status or schedule edit must never set or clear a deadline.
       return send<string>(
-        "planning/google-tasks/" + encodeURIComponent(id),
+        "planning/tasks/" + encodeURIComponent(id),
         {
           ...draft,
           etag,
           ...(changedDeadline && { deadline: changedDeadline }),
           clearDeadline: changedDeadline === null,
           ...options,
-        } satisfies Schema["GoogleTaskUpdateRequestDto"],
+        } satisfies Schema["TaskUpdateRequestDto"],
         "PUT",
       );
     },
@@ -575,7 +549,7 @@ export function client(
       ),
     deleteTask: ({ id, listId, etag }: Item) =>
       send<boolean>(
-        "planning/google-tasks/" + encodeURIComponent(id) + "?" + new URLSearchParams({ listId }),
+        "planning/tasks/" + encodeURIComponent(id) + "?" + new URLSearchParams({ listId }),
         undefined,
         "DELETE",
         undefined,
@@ -626,14 +600,14 @@ export function client(
       ),
     checklist: (taskId: string, signal: AbortSignal) =>
       send<Schema["ChecklistDto"]>(
-        "planning/google-tasks/" + encodeURIComponent(taskId) + "/items",
+        "planning/tasks/" + encodeURIComponent(taskId) + "/items",
         undefined,
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(10000)]),
       ),
     addChecklistItem: (taskId: string, text: string, etag?: string) =>
       send<string>(
-        "planning/google-tasks/" + encodeURIComponent(taskId) + "/items",
+        "planning/tasks/" + encodeURIComponent(taskId) + "/items",
         { text, checked: false } satisfies Schema["ChecklistItemCreateRequestDto"],
         "POST",
         undefined,
@@ -645,19 +619,13 @@ export function client(
       change: Schema["ChecklistItemUpdateRequestDto"],
     ) =>
       send<boolean>(
-        "planning/google-tasks/" +
-          encodeURIComponent(taskId) +
-          "/items/" +
-          encodeURIComponent(itemId),
+        "planning/tasks/" + encodeURIComponent(taskId) + "/items/" + encodeURIComponent(itemId),
         change,
         "PATCH",
       ),
     deleteChecklistItem: (taskId: string, itemId: string) =>
       send<boolean>(
-        "planning/google-tasks/" +
-          encodeURIComponent(taskId) +
-          "/items/" +
-          encodeURIComponent(itemId),
+        "planning/tasks/" + encodeURIComponent(taskId) + "/items/" + encodeURIComponent(itemId),
         undefined,
         "DELETE",
       ),
@@ -712,7 +680,7 @@ export function client(
         "GET",
         AbortSignal.timeout(300000),
       ),
-    importGoogle: async () =>
+    importProvider: async () =>
       JSON.parse(
         await send<string>("planning/sync/import", undefined, "POST", AbortSignal.timeout(300000)),
       ) as Schema["ImportReportDto"],
@@ -727,7 +695,7 @@ export function client(
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(10000)]),
       ),
-    resolveConflict: (kind: string, id: string, keep: "mine" | "google") =>
+    resolveConflict: (kind: string, id: string, keep: "mine" | "theirs") =>
       send<boolean>(
         `planning/sync/conflicts/${encodeURIComponent(kind)}/${encodeURIComponent(id)}?` +
           new URLSearchParams({ keep }),

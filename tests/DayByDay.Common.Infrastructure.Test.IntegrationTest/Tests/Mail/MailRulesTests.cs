@@ -105,42 +105,13 @@ public sealed class MailRulesTests
     }
 
     [Fact]
-    public void SettingsNeedConcretePubSubNamesAListForTriageAndAKnownZone()
+    public void SettingsNeedAListForTriageAndAKnownZone()
     {
-        var valid = new MailSettingsRequestDto(
-            "projects/sample-project/topics/daybyday-mail",
-            "projects/sample-project/subscriptions/daybyday-push",
-            "daybyday-push@sample-project.iam.gserviceaccount.com",
-            true,
-            "sample-list",
-            "America/Vancouver"
-        );
+        var valid = new MailSettingsRequestDto(true, "sample-list", "America/Vancouver");
         MailRules.Validate(valid);
-        MailRules.Validate(
-            valid with
-            {
-                Topic = null,
-                Subscription = null,
-                ServiceAccount = null,
-                TriageEnabled = false,
-                TaskListId = null,
-                Zone = "UTC",
-            }
-        );
+        MailRules.Validate(valid with { TriageEnabled = false, TaskListId = null, Zone = "UTC" });
         MailSettingsRequestDto[] invalid =
         [
-            valid with
-            {
-                Topic = "daybyday-mail",
-            },
-            valid with
-            {
-                Subscription = "projects/sample-project/topics/daybyday-mail",
-            },
-            valid with
-            {
-                ServiceAccount = "owner@example.test",
-            },
             valid with
             {
                 TaskListId = "@default",

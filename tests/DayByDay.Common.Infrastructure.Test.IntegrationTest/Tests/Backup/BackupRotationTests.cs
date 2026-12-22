@@ -7,24 +7,24 @@ using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Backup;
 
-// A restore saves a safety copy first. A member who is at their archive limit gives up their oldest other archive to
-// make room, so a restore always works. The owner's limit and every other user's folder are left alone.
+// A restore saves a safety copy first. A user who is at the archive limit gives up their oldest other archive to make
+// room, so a restore always works. Every other user's folder is left alone.
 public sealed class BackupRotationTests
 {
     private readonly MemoryObjectStore store = new();
     private readonly TestClock clock = new(new DateTimeOffset(2026, 12, 21, 15, 0, 0, TimeSpan.Zero));
     private readonly Dictionary<string, Guid> users = [];
 
-    private static BackupSnapshot Empty() => new(DateTimeOffset.UnixEpoch, [], [], [], []);
+    private static BackupSnapshot Empty() => Backups.Empty(DateTimeOffset.UnixEpoch);
 
     // One synthetic user for each name, so two names never share archives.
-    private BackupFiles Files(string name, int stored = BackupFiles.MaxStored, bool rotates = false)
+    private BackupFiles Files(string name, int stored = BackupFiles.MaxStored)
     {
         if (!users.TryGetValue(name, out var user))
         {
             users[name] = user = Guid.NewGuid();
         }
-        return new BackupFiles(store, user, clock, stored, rotates);
+        return new BackupFiles(store, user, clock, stored);
     }
 
     // Saves archives one minute apart, oldest first, and returns their IDs in that order.
@@ -50,9 +50,9 @@ public sealed class BackupRotationTests
     }
 
     [Fact]
-    public async Task AMemberAtTheLimitLosesTheOldestArchiveAndTheRestoreGoesAhead()
+    public async Task AUserAtTheLimitLosesTheOldestArchiveAndTheRestoreGoesAhead()
     {
-        var files = Files("member", 10, true);
+        var files = Files("ana", 10);
         var ids = await Fill(files, 10);
         // The ordinary save is still refused at the limit.
         var full = await Assert.ThrowsAsync<ApiErrorException>(() =>
@@ -70,26 +70,26 @@ public sealed class BackupRotationTests
         Assert.Contains(safety, after);
         Assert.Contains(ids[5], after);
         // The deleted archive leaves nothing behind in the store.
-        Assert.Empty(await store.List(BackupKeys.Folder(users["member"], ids[0]), default));
+        Assert.Empty(await store.List(BackupKeys.Folder(users["ana"], ids[0]), default));
     }
 
     [Fact]
     public async Task TheArchiveBeingRestoredIsNeverTheOneThatIsDeleted()
     {
-        var files = Files("member", 3, true);
+        var files = Files("ana", 3);
         var ids = await Fill(files, 3);
         clock.Advance(TimeSpan.FromMinutes(1));
 
-        // The oldest is the one the member is restoring, so the next oldest goes instead.
+        // The oldest is the one the user is restoring, so the next oldest goes instead.
         var (_, deleted) = await Safety(files, ids[0]);
         Assert.Equal(ids[1], deleted);
         Assert.Contains(ids[0], await Listed(files));
     }
 
     [Fact]
-    public async Task AMemberBelowTheLimitLosesNothing()
+    public async Task AUserBelowTheLimitLosesNothing()
     {
-        var files = Files("member", 10, true);
+        var files = Files("ana", 10);
         var ids = await Fill(files, 9);
         clock.Advance(TimeSpan.FromMinutes(1));
 
@@ -102,7 +102,7 @@ public sealed class BackupRotationTests
     [Fact]
     public async Task ARestoreIsRefusedWhenTheOnlyArchiveIsTheOneBeingRestored()
     {
-        var files = Files("member", 1, true);
+        var files = Files("ana", 1);
         var ids = await Fill(files, 1);
         var refused = await Assert.ThrowsAsync<ApiErrorException>(() => Safety(files, ids[0]));
         Assert.Equal(("backup_limit", 409), (refused.Message, refused.Status));
@@ -110,34 +110,24 @@ public sealed class BackupRotationTests
     }
 
     [Fact]
-    public async Task TheOwnerAtTheLimitIsStillRefusedAndNothingIsDeleted()
-    {
-        var files = Files("owner", 3);
-        var ids = await Fill(files, 3);
-        var refused = await Assert.ThrowsAsync<ApiErrorException>(() => Safety(files, ids[2]));
-        Assert.Equal(("backup_limit", 409), (refused.Message, refused.Status));
-        Assert.Equal(ids.Order(), (await Listed(files)).Order());
-    }
-
-    [Fact]
     public async Task AnotherUsersArchivesAreNeverTouched()
     {
-        var member = Files("member", 2, true);
-        var other = Files("other", 2, true);
+        var ana = Files("ana", 2);
+        var ben = Files("ben", 2);
         // The other user's archive is the oldest of all.
-        var theirs = await Fill(other, 2);
-        var mine = await Fill(member, 2);
+        var theirs = await Fill(ben, 2);
+        var mine = await Fill(ana, 2);
         clock.Advance(TimeSpan.FromMinutes(1));
 
-        var (_, deleted) = await Safety(member, mine[1]);
+        var (_, deleted) = await Safety(ana, mine[1]);
         Assert.Equal(mine[0], deleted);
-        Assert.Equal(theirs.Order(), (await Listed(other)).Order());
+        Assert.Equal(theirs.Order(), (await Listed(ben)).Order());
     }
 
     [Fact]
     public async Task AFailedSafetyCopyKeepsTheOldestArchive()
     {
-        var files = Files("member", 3, true);
+        var files = Files("ana", 3);
         var ids = await Fill(files, 3);
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
@@ -152,15 +142,9 @@ public sealed class BackupRotationTests
     }
 
     [Fact]
-    public async Task ThePageSaysTheLimitAndWhetherARestoreReplacesTheOldest()
+    public async Task ThePageSaysTheLimit()
     {
-        Assert.Equal((10, true), await Page(Files("member", 10, true)));
-        Assert.Equal((100, false), await Page(Files("owner")));
-    }
-
-    private static async Task<(int Limit, bool ReplacesOldest)> Page(BackupFiles files)
-    {
-        var page = await files.List(0, 20, default);
-        return (page.Limit, page.ReplacesOldest);
+        Assert.Equal(10, (await Files("ana", 10).List(0, 20, default)).Limit);
+        Assert.Equal(100, (await Files("ben").List(0, 20, default)).Limit);
     }
 }

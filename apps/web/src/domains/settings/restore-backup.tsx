@@ -13,7 +13,7 @@ export function RestoreBackup({
   restored,
 }: {
   backup: Backup;
-  // True when the list is at the member's limit, so the safety copy takes the place of the oldest other backup.
+  // True when the list is at the user's limit, so the safety copy takes the place of the oldest other backup.
   replacesOldest: boolean;
   close: () => void;
   restored: () => void;
@@ -73,9 +73,9 @@ export function RestoreBackup({
         </dl>
         <p className="notice">
           {backup.hasSettings
-            ? "Restoring replaces your questions, answers, tags, activity, and mail settings."
-            : "Restoring replaces your questions, answers, tags and activity. Your current mail settings stay unchanged."}{" "}
-          Google data and credentials stay unchanged.
+            ? "Restoring replaces your questions, tags, tasks, events, activity and mail settings."
+            : "Restoring replaces your questions, tags, tasks, events and activity. Your current mail settings stay unchanged."}{" "}
+          Your connected accounts and assistants stay as they are.
         </p>
         {replacesOldest && (
           <p className="notice" role="note">

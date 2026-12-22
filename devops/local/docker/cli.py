@@ -24,8 +24,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-HOME = Path(os.getenv("DAY_HOME", Path.home() / ".local/share/daybyday"))
-DEFAULT_WEB_HOSTNAME = "daybyday.marcoslima.ca"
+HOME = Path(os.getenv("ENV_HOME", Path.home() / ".local/share/daybyday"))
+# The layout of a private installation folder. A folder with another number is never updated in place. compose.yml tags
+# the images with the same number, so a build never replaces the images of an installation from another release.
+FORMAT = 3
+# An address in the shape every user has. It belongs to nobody, so it can only answer with the sign-in challenge.
+PROBE_PATH = "/00000000-0000-4000-8000-000000000000"
 
 
 def check(condition, message):
@@ -216,9 +220,7 @@ def renew_certificate():
 
 
 def show_certificate():
-    print(
-        "Verify the local CA fingerprint and follow the browser instructions in docs/operations/README.md."
-    )
+    print("Verify the local CA fingerprint and follow the browser instructions in docs/setup.md.")
     print(HOME / "app/ca.crt")
     print(openssl("x509", "-in", HOME / "app/ca.crt", "-fingerprint", "-sha256", "-noout").decode())
 
@@ -308,7 +310,7 @@ def prepare_docker():
         else:
             raise SystemExit(
                 "Start your local Docker service and verify that docker info works without sudo. "
-                "See docs/operations/README.md for Docker access."
+                "See docs/setup.md for Docker access."
             ) from None
     try:
         docker_ready()
@@ -359,7 +361,7 @@ def configured_tunnel(home):
 
 
 def configured_web(home) -> str | None:
-    """Only guided setup may choose a default for an installation with no saved preference."""
+    """None means that nobody has chosen yet, so guided setup asks."""
     path = home / "tunnel-web-hostname"
     if not path.exists() and not path.is_symlink():
         return None
@@ -370,7 +372,7 @@ def configured_web(home) -> str | None:
 def mcp_challenge(hostname):
     client = http.client.HTTPSConnection(hostname, timeout=10, context=ssl.create_default_context())
     try:
-        client.request("POST", "/", body=b"{}", headers={"Content-Type": "application/json"})
+        client.request("POST", PROBE_PATH, body=b"{}", headers={"Content-Type": "application/json"})
         response = client.getresponse()
         return response.status, response.getheader("WWW-Authenticate")
     finally:
@@ -398,7 +400,7 @@ def public_dns_challenge(hostname):
             "Content-Type: application/json",
             "--data",
             "{}",
-            f"https://{hostname}/",
+            f"https://{hostname}{PROBE_PATH}",
             capture=True,
             stderr=sp.DEVNULL,
         )
@@ -419,7 +421,7 @@ def check_tunnel(hostname, *, public_dns=False):
     except socket.gaierror:
         raise SystemExit(
             "Local DNS could not resolve the MCP hostname. To test with Cloudflare DNS, run "
-            "./daybyday tunnel check --public-dns. Local clients can use https://localhost:7443/api/mcp."
+            "./daybyday tunnel check --public-dns."
         ) from None
     except (OSError, http.client.HTTPException):
         raise SystemExit(
@@ -427,14 +429,16 @@ def check_tunnel(hostname, *, public_dns=False):
         ) from None
     check(
         status != 404,
-        "POST / returned 404. Check the published hostname and leave Path empty in Cloudflare. "
-        "See docs/integrations/cloudflare-tunnel.md.",
+        "The MCP address returned 404. Check the published hostname and leave Path empty in Cloudflare. "
+        "See docs/setup.md.",
     )
     check(
-        status == 401 and challenge == 'Bearer realm="DayByDay"',
-        f"Unexpected response to POST / (HTTP {status}). Check the hostname, tunnel and HTTPS policy.",
+        status == 401 and (challenge or "").startswith('Bearer realm="DayByDay"'),
+        f"Unexpected response from the MCP address (HTTP {status}). Check the hostname, tunnel and HTTPS policy.",
     )
-    print("POST / returned HTTP 401 with the DayByDay Bearer challenge. No key was sent.")
+    print(
+        "The MCP address returned HTTP 401 with the DayByDay sign-in challenge. No token was sent."
+    )
 
 
 def read_hidden(prompt):
@@ -448,7 +452,7 @@ def read_hidden(prompt):
 
 def read_tunnel_token():
     print("DayByDay runs cloudflared only in Docker Compose. Use one connector for this tunnel.")
-    print("Cloudflare can see application traffic. Keep MCP keys out of this prompt.")
+    print("Cloudflare can see application traffic.")
     token = read_hidden("Paste only the Tunnel token from your Cloudflare tunnel's Overview")
     validate_tunnel_token(token)
     return token
@@ -480,9 +484,7 @@ def show_tunnel_routes(hostname):
         "In the Cloudflare route, leave Path empty. Each user has their own MCP address, "
         f"https://{hostname}/<user ID>, shown in Settings → MCP access."
     )
-    print("The owner's older addresses, POST / and POST /api/mcp, still work.")
-    print("Manage the MCP Bearer key and permissions in local Settings.")
-    print("Gmail notifications use POST /api/mail/push with a Google-signed token.")
+    print(f"Mail notifications arrive at https://{hostname}/api/mail/push.")
     web = configured_web(HOME)
     if web:
         print(f"Saved browser route: https://{web}/ via http://app:{tunnel_port(HOME)}")
@@ -496,15 +498,13 @@ def tunnel(args):
     if args.action == "web":
         if args.disable:
             replace_private(web, "disabled")
-            print("Browser access will stay local across updates. MCP and Gmail are unchanged.")
+            print("Browser access will stay local across updates. MCP and mail are unchanged.")
         else:
             hostname = configured_tunnel(HOME)
             check(hostname, "Configure the Docker tunnel first.")
             replace_private(web, tunnel_hostname(args.hostname))
             show_tunnel_routes(hostname)
-        print(
-            "This takes effect only after an app restart. See docs/integrations/cloudflare-tunnel.md."
-        )
+        print("This takes effect only after an app restart. See docs/setup.md.")
         return
     if args.action == "origin":
         hostname = configured_tunnel(HOME)
@@ -533,7 +533,7 @@ def tunnel(args):
             "Docker tunnel disabled and local token removed. Run ./daybyday down and ./daybyday up "
             "to close the private listener if the app is running."
         )
-        print("The MCP key and the route in Cloudflare remain unchanged.")
+        print("The route in Cloudflare remains unchanged.")
         return
 
     hostname = tunnel_hostname(args.hostname)
@@ -594,13 +594,15 @@ def add_tunnel_commands(command):
     ).add_argument("--port", choices=["8081", "8082"], required=True)
     web = command(
         "web",
-        "Set the browser hostname for the next app start. Keep the MCP and Gmail routes.",
+        "Set the browser hostname for the next app start. Keep the MCP and mail routes.",
         group=actions,
     ).add_mutually_exclusive_group(required=True)
     web.add_argument("--hostname", help="Public DNS name for browser sign-in.")
     web.add_argument("--disable", action="store_true", help="Disable remote browser access alone.")
     command("status", "Show saved routes and Docker connector state.", group=actions)
-    probe = command("check", "Test POST / on the public MCP hostname without a key.", group=actions)
+    probe = command(
+        "check", "Test an MCP address on the public hostname without a token.", group=actions
+    )
     probe.add_argument(
         "--public-dns",
         action="store_true",
@@ -616,13 +618,13 @@ def add_tunnel_commands(command):
 def settings(home, project):
     check(re.fullmatch("daybyday-[a-f0-9]{16}", project), "Invalid local project.")
     os.environ.update(
-        DAY_HOME=str(home),
-        DAY_PROJECT=project,
-        DAY_UID=str(os.getuid()),
-        DAY_GID=str(os.getgid()),
-        DAY_MCP_HOSTNAME="",
-        DAY_WEB_HOSTNAME="",
-        DAY_MCP_PORT="8081",
+        ENV_HOME=str(home),
+        ENV_PROJECT=project,
+        ENV_UID=str(os.getuid()),
+        ENV_GID=str(os.getgid()),
+        ENV_MCP_HOSTNAME="",
+        ENV_WEB_HOSTNAME="",
+        ENV_MCP_PORT="8081",
     )
     os.environ.pop("COMPOSE_PROFILES", None)
 
@@ -642,12 +644,12 @@ def compose(*args, include_tunnel=False, **options):
         "--env-file",
         "/dev/null",
         "--project-name",
-        os.environ["DAY_PROJECT"],
+        os.environ["ENV_PROJECT"],
         "-f",
         HERE / "compose.yml",
         *overlay,
         *args,
-        private=runtime_environment(Path(os.environ["DAY_HOME"])),
+        private=runtime_environment(Path(os.environ["ENV_HOME"])),
         **options,
     )
 
@@ -659,33 +661,25 @@ def replace_private(path, data):
         candidate.replace(path)
 
 
-def owner_address(address):
-    normalized = address.strip().lower()
-    check(re.fullmatch(r"[a-z0-9.]{1,64}@gmail[.]com", normalized), "Enter one Gmail address.")
-    return normalized
-
-
 # What the application and its database receive as environment variables. Each value is read from a private file on
 # this computer when a command starts Compose. A container never gets a file, a folder or a socket for them.
 RUNTIME_FILES = {
-    "DAY_OWNER_EMAIL": "owner-email",
-    "DAY_TLS_CERT": "tls.crt",
-    "DAY_TLS_KEY": "tls.key",
-    "DAY_STORAGE_ACCESS_KEY": "storage-access-key",
-    "DAY_STORAGE_SECRET_KEY": "storage-secret-key",
-    "DAY_DB_APP_PASSWORD": "database-app-password",
-    "DAY_DB_MIGRATOR_PASSWORD": "database-migrator-password",
-    "DAY_VAULT_KEY": "vault-key",
+    "ENV_TLS_CERT": "tls.crt",
+    "ENV_TLS_KEY": "tls.key",
+    "ENV_STORAGE_ACCESS_KEY": "storage-access-key",
+    "ENV_STORAGE_SECRET_KEY": "storage-secret-key",
+    "ENV_DB_APP_PASSWORD": "database-app-password",
+    "ENV_DB_MIGRATOR_PASSWORD": "database-migrator-password",
+    "ENV_VAULT_KEY": "vault-key",
 }
-# The values the owner chooses, one NAME=value line each in DAY_HOME/day.env. Nothing else is accepted there.
+# The values an administrator of this computer chooses, one NAME=value line each in ENV_HOME/day.env. Nothing else is
+# accepted there.
 OPERATOR_KEYS = (
-    "DAY_OPENAI_API_KEY",
-    "DAY_OPENAI_MODEL",
-    "DAY_OPENAI_REASONING",
-    "DAY_GOOGLE_CLIENT_ID",
-    "DAY_GOOGLE_CLIENT_SECRET",
-    "DAY_GOOGLE_SCHEDULE_CLIENT_ID",
-    "DAY_GOOGLE_SCHEDULE_CLIENT_SECRET",
+    "ENV_OPENAI_API_KEY",
+    "ENV_OPENAI_MODEL",
+    "ENV_OPENAI_REASONING",
+    "ENV_GOOGLE_CLIENT_ID",
+    "ENV_GOOGLE_CLIENT_SECRET",
 )
 
 
@@ -746,8 +740,8 @@ def prepare_storage(home):
 
 
 def prepare_secrets(home):
-    # The database passwords and the key that encrypts every stored Google grant. They are generated once, an
-    # installation from an earlier release gets them here, and they are never replaced.
+    # The database passwords and the key that encrypts the access every user gives to their accounts. They are generated
+    # once and never replaced.
     for name, value in (
         ("database-app-password", lambda: secrets.token_hex(24)),
         ("database-migrator-password", lambda: secrets.token_hex(24)),
@@ -758,20 +752,21 @@ def prepare_secrets(home):
             write(path, value())
 
 
-def create_installation(home, owner, previous=None):
+def create_installation(home, previous=None):
     make_dir(home)
     make_dir(home / "app")
-    write(home / "app/owner-email", owner_address(owner))
     if previous:
-        for name in (
+        names = [
             "app/ca.crt",
             "app/tls.crt",
             "app/tls.key",
-            "day.env",
             "tunnel-hostname",
             "tunnel-token",
             "tunnel-port",
-        ):
+        ]
+        if json.loads(read(previous / "config.json")).get("format") == FORMAT:
+            names.append("day.env")
+        for name in names:
             if (previous / name).exists():
                 write(home / name, read(previous / name))
         configured_tunnel(home)
@@ -780,7 +775,8 @@ def create_installation(home, owner, previous=None):
     prepare_storage(home)
     prepare_secrets(home)
     write(
-        home / "config.json", json.dumps(dict(format=2, project="daybyday-" + secrets.token_hex(8)))
+        home / "config.json",
+        json.dumps(dict(format=FORMAT, project="daybyday-" + secrets.token_hex(8))),
     )
 
 
@@ -813,11 +809,11 @@ def configure_google(path):
                 f"Register {callback} and download the client again.",
             )
     values = read_operator_settings(HOME)
-    values.update(DAY_GOOGLE_CLIENT_ID=identifier, DAY_GOOGLE_CLIENT_SECRET=secret)
+    values.update(ENV_GOOGLE_CLIENT_ID=identifier, ENV_GOOGLE_CLIENT_SECRET=secret)
     write_operator_settings(HOME, values)
     print(
-        "Google Web client saved in DAY_HOME/day.env. Run ./daybyday up, then sign in locally and "
-        "check Settings → Google."
+        "Google Web client saved in ENV_HOME/day.env. Run ./daybyday up, then sign in locally and "
+        "check Settings → Integrations."
     )
 
 
@@ -837,12 +833,12 @@ def configure_openai(model, reasoning):
         "That is not an OpenAI Platform API key. Paste only the key.",
     )
     values = read_operator_settings(HOME)
-    values.update(DAY_OPENAI_API_KEY=key, DAY_OPENAI_MODEL=model)
-    values.pop("DAY_OPENAI_REASONING", None)
+    values.update(ENV_OPENAI_API_KEY=key, ENV_OPENAI_MODEL=model)
+    values.pop("ENV_OPENAI_REASONING", None)
     if reasoning:
-        values["DAY_OPENAI_REASONING"] = reasoning
+        values["ENV_OPENAI_REASONING"] = reasoning
     write_operator_settings(HOME, values)
-    print("OpenAI settings saved in DAY_HOME/day.env. Run ./daybyday up to apply them.")
+    print("OpenAI settings saved in ENV_HOME/day.env. Run ./daybyday up to apply them.")
 
 
 def wait_for_tls(home):
@@ -856,14 +852,14 @@ def wait_for_tls(home):
                 session = json.loads(response.read(4096))
                 if (
                     session.get("authenticated") is False
-                    and type(session.get("configured")) is bool
+                    and isinstance(session.get("providers"), list)
                     and isinstance(session.get("csrf"), str)
                     and re.fullmatch("[a-fA-F0-9]{64}", session["csrf"])
                 ):
                     print("Local HTTPS ready at https://localhost:7443/")
-                    if not session["configured"]:
+                    if not session["providers"]:
                         print(
-                            "Google is not configured. Run ./daybyday google configure --client FILE, "
+                            "Nobody can sign in yet. Run ./daybyday google configure --client FILE, "
                             "then ./daybyday up."
                         )
                     return
@@ -910,7 +906,7 @@ def check_mounts(home):
         f'type=bind,"{field}",target=/run/storage,readonly',
         "--entrypoint",
         "/bin/sh",
-        "daybyday-host:google",
+        "daybyday-host:v3",
         "-ec",
         "test -x /run/storage",
     )
@@ -923,9 +919,9 @@ def up():
     prepare_secrets(HOME)
     migrate()
     check_mounts(HOME)
-    os.environ["DAY_MCP_HOSTNAME"] = hostname
-    os.environ["DAY_WEB_HOSTNAME"] = web or ""
-    os.environ["DAY_MCP_PORT"] = tunnel_port(HOME)
+    os.environ["ENV_MCP_HOSTNAME"] = hostname
+    os.environ["ENV_WEB_HOSTNAME"] = web or ""
+    os.environ["ENV_MCP_PORT"] = tunnel_port(HOME)
     compose("up", "-d", "--no-build", "app", include_tunnel=bool(hostname))
     wait_for_tls(HOME)
     if hostname:
@@ -946,8 +942,9 @@ def up():
 
 def require_current(conf):
     check(
-        conf.get("format") == 2,
-        "This release needs a new database. Read docs/operations/recovery.md before ./setup.sh --recreate.",
+        conf.get("format") == FORMAT,
+        "This installation is from another release, which this one cannot read. Read docs/setup.md before "
+        "./setup.sh --recreate.",
     )
 
 
@@ -959,29 +956,24 @@ def guided_start(args):
     if existing and not args.recreate:
         require_current(previous)
         check(
-            not args.owner or owner_address(args.owner) == read(HOME / "app/owner-email").decode(),
-            "This installation already has a different owner.",
-        )
-        check(
             database_volume_exists(previous["project"]),
             "Database volume missing. Check the Docker context.",
         )
-    selected = None
-    if not existing or args.recreate:
-        selected = owner_address(args.owner or input("Only permitted Gmail address > "))
+    fresh = not existing or args.recreate
     hostname = configured_tunnel(HOME) if existing else ""
     saved_web = configured_web(HOME) if existing else None
     web = "" if args.no_web else saved_web
     if hostname or args.cloudflare:
         if web is None:
-            web = DEFAULT_WEB_HOSTNAME
+            answer = input("Public browser hostname, or Return for local sign-in only > ").strip()
+            web = tunnel_hostname(answer) if answer else ""
         if web:
             print(f"Browser access through the tunnel will use https://{web}/.")
             print(
                 "Check the Google redirect and Cloudflare route. Use --no-web for local sign-in only."
             )
         else:
-            print("Browser access will stay local. MCP and Gmail can still use the tunnel.")
+            print("Browser access will stay local. MCP and mail can still use the tunnel.")
     if existing and args.recreate:
         archive = HOME.with_name(HOME.name + ".previous-" + previous["project"])
         check(not archive.exists() and not archive.is_symlink(), "An archive already exists.")
@@ -1005,8 +997,8 @@ def guided_start(args):
     HOME.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with tempfile.TemporaryDirectory(dir=HOME.parent) as staging:
         ready = Path(staging) / "new"
-        if selected:
-            create_installation(ready, selected, HOME if existing else None)
+        if fresh:
+            create_installation(ready, HOME if existing else None)
             if web is not None:
                 write(ready / "tunnel-web-hostname", web or "disabled")
         else:
@@ -1027,9 +1019,9 @@ def guided_start(args):
             if args.recreate:
                 HOME.rename(archive)
                 print(
-                    "Previous configuration archived beside DAY_HOME. Its database volume remains offline."
+                    "Previous configuration archived beside ENV_HOME. Its database volume remains offline."
                 )
-        if selected:
+        if fresh:
             check(
                 not HOME.exists() or not any(HOME.iterdir()), "Choose an empty installation folder."
             )
@@ -1089,19 +1081,19 @@ def backup():
             archive.getnames()
         (folder / name).hardlink_to(output)
         (folder / store.name).hardlink_to(store)
-    print("Private database and file export created in DAY_HOME/exports.", name, store.name)
+    print("Private database and file export created in ENV_HOME/exports.", name, store.name)
 
 
-def restore(dump, owner, store=None):
+def restore(dump, store=None):
     # Never connect to an existing project or expose the restored database during inspection.
-    check(not HOME.exists(), "Set DAY_HOME to a new directory outside any installation.")
+    check(not HOME.exists(), "Set ENV_HOME to a new directory outside any installation.")
     check(
         dump.is_absolute()
         and dump.is_file()
         and not dump.is_symlink()
         and dump.stat().st_uid == os.getuid()
         and dump.stat().st_mode & 0o777 == 0o600,
-        "Choose a trusted, owner-only export with an absolute path.",
+        "Choose a trusted export that only your account can read, with an absolute path.",
     )
     validate(dump.parent)
     check(
@@ -1113,13 +1105,12 @@ def restore(dump, owner, store=None):
             and store.stat().st_uid == os.getuid()
             and store.stat().st_mode & 0o777 == 0o600
         ),
-        "Choose a trusted, owner-only file export with an absolute path.",
+        "Choose a trusted file export that only your account can read, with an absolute path.",
     )
-    owner = owner_address(owner)
     docker_ready()
     with tempfile.TemporaryDirectory(dir=HOME.parent) as staging:
         ready = Path(staging) / "restore"
-        create_installation(ready, owner)
+        create_installation(ready)
         project = json.loads(read(ready / "config.json"))["project"]
         settings(ready, project)
         check(not database_volume_exists(project), "Unexpected existing database.")
@@ -1166,15 +1157,12 @@ def command_parser():
 
     start = command("start", "Install or update using Docker Compose.")
     start.add_argument(
-        "--owner", help="Only Gmail account permitted to sign in and connect Google."
-    )
-    start.add_argument(
         "--cloudflare", action="store_true", help="Connect an existing named tunnel in Docker."
     )
     start.add_argument(
         "--no-web",
         action="store_true",
-        help=f"Keep browser access local. With a connector it defaults to {DEFAULT_WEB_HOSTNAME}.",
+        help="Keep browser access local. Otherwise setup with a connector asks for the browser hostname.",
     )
     start.add_argument(
         "--recreate", action="store_true", help="Archive the previous setup and use a new database."
@@ -1190,16 +1178,15 @@ def command_parser():
         "renew": "Renew local HTTPS.",
     }.items():
         command(name, summary)
-    restore_command = command("restore", "Restore a trusted export offline into a new DAY_HOME.")
+    restore_command = command("restore", "Restore a trusted export offline into a new ENV_HOME.")
     restore_command.add_argument("--dump", type=Path, required=True)
     restore_command.add_argument(
         "--store", type=Path, help="The matching .store.tar export of attachments and backups."
     )
-    restore_command.add_argument("--owner", required=True)
     add_tunnel_commands(command)
-    google = command("google", "Manage the Google sign-in and integration client.").add_subparsers(
-        dest="action", required=True
-    )
+    google = command(
+        "google", "Manage the Google client for sign-in and integrations."
+    ).add_subparsers(dest="action", required=True)
     command(
         "configure",
         "Save the downloaded Web application client as environment settings.",
@@ -1232,7 +1219,7 @@ def main():
         with (HOME.parent / (HOME.name + ".setup.lock")).open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if cmd == "restore":
-                return restore(args.dump, args.owner, args.store)
+                return restore(args.dump, args.store)
             return guided_start(args)
     if cmd == "build":
         docker_ready()

@@ -8,14 +8,14 @@ import type { Entry, Schema } from "../../shared/types/contracts";
 import { IconButton } from "../../shared/ui/controls";
 
 const syncLabels: Record<string, readonly [string, string]> = {
-  synced: ["Synced with Google", "green"],
-  pending_push: ["Waiting to send to Google", "amber"],
-  pending_pull: ["Update waiting from Google", "amber"],
+  synced: ["Synced", "green"],
+  pending_push: ["Waiting to be sent", "amber"],
+  pending_pull: ["Update waiting", "amber"],
   conflict: ["Sync conflict", "red"],
-  local_only: ["Saved on this device", ""],
+  local_only: ["Only in DayByDay", ""],
 };
 
-// Where a record stands against Google. Without a connection every record is local only, which is a complete state.
+// Where a record stands against the connected account. Without one every record is local only, which is a complete state.
 export function SyncBadge({ state }: { state: string }) {
   const [text, tone] = syncLabels[state] ?? [state, ""];
   return (

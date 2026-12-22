@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.Entities;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace DayByDay.Planning.Business.TaskItem.Persistence;
 
@@ -45,11 +46,39 @@ internal static class PlanningHistory
         "version",
         "updatedUtc",
         "syncState",
-        "googleEtag",
+        "provider",
+        "externalId",
+        "externalEtag",
+        "pushTruncated",
         "lastSyncedUtc",
         "checkedUtc",
         "source",
     ];
+
+    // Whose record it is and the link to its copy at a provider. They say where the record is now, which an undo does not
+    // change. Putting an older link back would push to a copy that has moved on, or create a second one.
+    private static readonly string[] Kept =
+    [
+        nameof(TaskEntry.UserId),
+        nameof(TaskEntry.Provider),
+        nameof(TaskEntry.ExternalId),
+        nameof(TaskEntry.ExternalEtag),
+        nameof(TaskEntry.SyncState),
+        nameof(TaskEntry.LastSyncedUtc),
+        nameof(TaskEntry.PushTruncated),
+    ];
+
+    // Puts the content of a snapshot back into a record and keeps the record's current user and link.
+    public static void Restore<T>(EntityEntry<T> entry, T snapshot)
+        where T : class
+    {
+        var kept = Kept.Select(name => (name, value: entry.Property(name).CurrentValue)).ToArray();
+        entry.CurrentValues.SetValues(snapshot);
+        foreach (var (name, value) in kept)
+        {
+            entry.Property(name).CurrentValue = value;
+        }
+    }
 
     // True when two snapshots hold the same content. Counters and sync bookkeeping are not content, so a record put back
     // to the state an operation left it in can still be undone from that operation.

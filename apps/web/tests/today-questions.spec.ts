@@ -17,9 +17,7 @@ async function plan(page: Page) {
     { id: "reading", title: "Read the manuscript", dueDate: "2026-12-15" },
     { id: "books", title: "Return books", dueDate: today },
   ].map((item) => ({ ...createItem(lists[0], today), etag: '"v1"', ...item }));
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks } }),
-  );
+  await page.route("**/api/planning/tasks", (route) => route.fulfill({ json: { lists, tasks } }));
 }
 
 async function fits(page: Page) {
@@ -105,8 +103,11 @@ test("Today opens Questions at the list, the editor or the unanswered filter", a
   await expect(page).toHaveURL(/#\/questions\/new$/);
 });
 
-test("Today keeps the question context without Google", async ({ context, page }, info) => {
-  await fixtures(context, false);
+test("Today keeps the question context without a connected account", async ({
+  context,
+  page,
+}, info) => {
+  await fixtures(context);
   await page.clock.setFixedTime(new Date(today + "T19:00:00Z"));
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto("/");

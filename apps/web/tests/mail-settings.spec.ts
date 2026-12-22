@@ -5,12 +5,9 @@ import type { MailStatus, OpenAiStatus } from "../src/shared/types/contracts";
 function mailStatus(): MailStatus {
   return {
     connected: true,
-    email: "owner@example.invalid",
-    pushConfigured: false,
-    pushEndpoint: "https://planner.example.invalid/api/mail/push",
-    topic: null,
-    subscription: null,
-    serviceAccount: null,
+    provider: "google",
+    email: "sam@example.invalid",
+    pushConfigured: true,
     watching: false,
     watchExpiresUtc: null,
     triageEnabled: false,
@@ -35,31 +32,32 @@ test("mail settings keep an unsaved draft through a failed refresh and retry", a
   await fixtures(context);
   await page.clock.install();
   const status = mailStatus();
-  status.topic = "projects/sample-project/topics/saved";
   let unavailable = false;
   await page.route("**/api/mail", (route) =>
     unavailable ? route.fulfill({ status: 503 }) : route.fulfill({ json: status }),
   );
   await page.goto("/#/settings/mail");
-  const topic = page.getByLabel("Pub/Sub topic");
+  const sorting = page.getByLabel(/Create tasks and events from relevant email/);
   const save = page.getByRole("button", { name: "Save mail settings" });
-  await expect(topic).toHaveValue(status.topic);
-  const draft = "projects/sample-project/topics/edited";
-  await topic.fill(draft);
+  await expect(sorting).not.toBeChecked();
+  await sorting.check();
+  await page.getByRole("combobox", { name: "Task list", exact: true }).click();
+  await page.getByRole("option", { name: "Workshop", exact: true }).click();
+  await expect(save).toBeEnabled();
   unavailable = true;
   await page.clock.fastForward(31_000);
   const retry = page.getByRole("button", { name: "Retry" });
   await expect(retry).toBeVisible();
-  await expect(topic).toHaveValue(draft);
+  await expect(sorting).toBeChecked();
   await expect(save).toBeDisabled();
   unavailable = false;
   await retry.click();
   await expect(retry).toHaveCount(0);
   await expect(save).toBeEnabled();
-  await expect(topic).toHaveValue(draft);
+  await expect(sorting).toBeChecked();
 });
 
-test("mail settings save Pub/Sub names and stop notifications only after review", async ({
+test("mail settings save how mail is sorted and stop notifications only after review", async ({
   page,
   context,
 }) => {
@@ -73,7 +71,7 @@ test("mail settings save Pub/Sub names and stop notifications only after review"
     expect(request.headers()["x-csrf"]).toBe("unit-test");
     const body = request.postData() ? request.postDataJSON() : undefined;
     writes.push({ method: request.method(), path, body });
-    if (path === "/api/mail/settings") Object.assign(status, body, { pushConfigured: true });
+    if (path === "/api/mail/settings") Object.assign(status, body);
     if (path === "/api/mail/watch") {
       status.watching = request.method() === "POST";
       status.watchExpiresUtc = status.watching ? "2026-12-24T20:00:00Z" : null;
@@ -84,22 +82,12 @@ test("mail settings save Pub/Sub names and stop notifications only after review"
   });
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await page.goto("/#/settings/mail");
-  await expect(page.getByRole("heading", { name: "Gmail" })).toBeVisible();
-  const gmail = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Gmail" }) });
-  await expect(gmail.getByText("owner@example.invalid")).toBeVisible();
-  await expect(gmail.getByText(/Gmail management is not allowed/)).toBeVisible();
-  await expect(page.getByText("https://planner.example.invalid/api/mail/push")).toBeVisible();
-  await expect(button("Start notifications")).toBeDisabled();
+  const mailbox = page.getByRole("region", { name: "Mailbox" });
+  await expect(mailbox.getByText("sam@example.invalid")).toBeVisible();
+  await expect(mailbox.getByText(/Organizing mail is not allowed/)).toBeVisible();
+  // The notification channel belongs to the installation, so there is nothing about it to fill in here.
+  await expect(page.getByLabel(/topic|subscription|service account/i)).toHaveCount(0);
 
-  await page.getByLabel("Pub/Sub topic").fill("projects/sample-project/topics/daybyday-mail");
-  await page
-    .getByLabel("Push subscription")
-    .fill("projects/sample-project/subscriptions/daybyday-push");
-  await page
-    .getByLabel("Push service account")
-    .fill("DayByDay-Push@sample-project.iam.gserviceaccount.com");
   await page.getByLabel(/Create tasks and events from relevant email/).check();
   await expect(page.getByText("Choose a task list to create tasks from email.")).toBeVisible();
   await expect(button("Save mail settings")).toBeDisabled();
@@ -111,9 +99,6 @@ test("mail settings save Pub/Sub names and stop notifications only after review"
     method: "PUT",
     path: "/api/mail/settings",
     body: {
-      topic: "projects/sample-project/topics/daybyday-mail",
-      subscription: "projects/sample-project/subscriptions/daybyday-push",
-      serviceAccount: "daybyday-push@sample-project.iam.gserviceaccount.com",
       triageEnabled: true,
       taskListId: "demo",
       zone: "America/Vancouver",
@@ -123,7 +108,7 @@ test("mail settings save Pub/Sub names and stop notifications only after review"
   await button("Start notifications").click();
   await expect(page.getByText("Receiving", { exact: true })).toBeVisible();
   const skipped = page.getByRole("alert").filter({ hasText: "Some messages were skipped" });
-  await expect(skipped).toContainText("Gmail no longer had the earlier changes");
+  await expect(skipped).toContainText("The mailbox no longer had the earlier changes");
   await expect(skipped.getByRole("link")).toHaveCount(0);
   await button("Stop notifications").click();
   await expect(page).toHaveURL(/#\/settings\/mail\/stop$/);
@@ -140,19 +125,16 @@ test("mail settings save Pub/Sub names and stop notifications only after review"
   ]);
 });
 
-test("mail settings explain failures with an action and link each message to Gmail", async ({
+test("mail settings explain failures with an action and link each message to the mailbox", async ({
   page,
   context,
 }) => {
-  await fixtures(context);
+  await fixtures(context, { role: "admin" });
   const status: MailStatus = {
     connected: true,
-    email: "owner@example.invalid",
+    provider: "google",
+    email: "sam@example.invalid",
     pushConfigured: true,
-    pushEndpoint: "https://planner.example.invalid/api/mail/push",
-    topic: "projects/sample-project/topics/daybyday-mail",
-    subscription: "projects/sample-project/subscriptions/daybyday-push",
-    serviceAccount: "daybyday-push@sample-project.iam.gserviceaccount.com",
     watching: true,
     watchExpiresUtc: "2026-12-24T20:00:00Z",
     triageEnabled: true,
@@ -200,9 +182,9 @@ test("mail settings explain failures with an action and link each message to Gma
     "OpenAI credit or limit reached",
   );
   await expect(failures.getByRole("listitem").last()).toContainText("OpenAI took too long");
-  await expect(failures.getByRole("link", { name: "Open in Gmail" }).first()).toHaveAttribute(
+  await expect(failures.getByRole("link", { name: "Open message" }).first()).toHaveAttribute(
     "href",
-    "https://mail.google.com/mail/?authuser=owner%40example.invalid#all/sample-message-2",
+    "https://mail.google.com/mail/?authuser=sam%40example.invalid#all/sample-message-2",
   );
 
   status.lastError = "openai_timeout";
@@ -211,9 +193,9 @@ test("mail settings explain failures with an action and link each message to Gma
   await page
     .getByRole("alert")
     .filter({ hasText: "OpenAI took too long" })
-    .getByRole("button", { name: "Open OpenAI settings" })
+    .getByRole("button", { name: "Open OpenAI status" })
     .click();
-  await expect(page).toHaveURL(/#\/settings\/openai$/);
+  await expect(page).toHaveURL(/#\/admin\/openai$/);
   await expect(page.getByRole("region", { name: "OpenAI connection" })).toBeVisible();
 });
 
@@ -223,22 +205,22 @@ function openAiStatus(ready = false): OpenAiStatus {
     : { ready: false, problem: "openai_key_required", model: null, effort: null };
 }
 
-test("OpenAI settings only report the host's key and offer no way to type one", async ({
+test("the OpenAI status only reports the host's key and offer no way to type one", async ({
   page,
   context,
 }) => {
-  await fixtures(context);
+  await fixtures(context, { role: "admin" });
   const writes: string[] = [];
   let status = openAiStatus();
   await page.route("**/api/openai**", (route) => {
     if (route.request().method() !== "GET") writes.push(route.request().method());
     return route.fulfill({ json: status });
   });
-  await page.goto("/#/settings/openai");
+  await page.goto("/#/admin/openai");
   const panel = page.getByRole("region", { name: "OpenAI connection" });
   await expect(panel.getByText("Not ready")).toBeVisible();
   await expect(panel.getByRole("alert")).toContainText("OpenAI is not set up on this host");
-  await expect(panel).toContainText("DAY_OPENAI_API_KEY");
+  await expect(panel).toContainText("ENV_OPENAI_API_KEY");
   await expect(panel.getByRole("textbox")).toHaveCount(0);
   await expect(panel.getByRole("button")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "API keys" })).toBeVisible();
@@ -250,4 +232,35 @@ test("OpenAI settings only report the host's key and offer no way to type one", 
   await expect(panel.getByText("Low", { exact: true })).toBeVisible();
   await expect(panel.getByRole("alert")).toHaveCount(0);
   expect(writes).toEqual([]);
+});
+
+test("a user is told when the installation cannot notify or sort, and is offered no admin action", async ({
+  page,
+  context,
+}) => {
+  await fixtures(context);
+  await page.route("**/api/openai", (route) => route.fulfill({ json: openAiStatus() }));
+  await page.route("**/api/mail", (route) =>
+    route.fulfill({
+      json: { ...mailStatus(), pushConfigured: false, lastError: "openai_key_required" },
+    }),
+  );
+  await page.goto("/#/settings/mail");
+  const incoming = page.getByRole("region", { name: "Incoming email" });
+  await expect(incoming).toContainText("Mail notifications are not set up on this installation");
+  await expect(incoming).toContainText("Email sorting is not available right now");
+  await expect(page.getByRole("button", { name: "Start notifications" })).toBeDisabled();
+  const problem = page.getByRole("alert").filter({ hasText: "OpenAI is not set up" });
+  await expect(problem).toBeVisible();
+  await expect(problem.getByRole("button")).toHaveCount(0);
+});
+
+test("without a mailbox the Mail tab leads to Integrations", async ({ page, context }) => {
+  await fixtures(context, { connected: false });
+  await page.route("**/api/mail", (route) =>
+    route.fulfill({ json: { ...mailStatus(), connected: false, provider: null, email: null } }),
+  );
+  await page.goto("/#/settings/mail");
+  await page.getByRole("button", { name: "Open Integrations" }).click();
+  await expect(page).toHaveURL(/#\/settings\/integrations$/);
 });

@@ -1,12 +1,13 @@
 using DayByDay.Api.Host.Sync;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Host;
 using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Operations.Business.Backup.Persistence;
 using DayByDay.Planning.Business.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Sync;
+using DayByDay.Security.Business.Session.Integrations.Abstractions;
 using DayByDay.Security.Business.Session.Users;
-using DayByDay.Security.Business.Session.Users.Abstractions;
 using DayByDay.Security.Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -103,31 +104,20 @@ public sealed class SyncWorkerTests
             throw new NotSupportedException();
     }
 
-    private sealed class Vault(params Guid[] users) : IGoogleGrantVault
-    {
-        public GoogleCalendarGrant? Peek(Guid userId) => null;
-
-        public Task<GoogleCalendarGrant?> Get(Guid userId, CancellationToken ct) =>
-            Task.FromResult<GoogleCalendarGrant?>(null);
-
-        public Task Save(Guid userId, GoogleCalendarGrant grant, CancellationToken ct) => Task.CompletedTask;
-
-        public Task<bool> Remove(Guid userId, CancellationToken ct) => Task.FromResult(false);
-
-        public Task<Guid[]> Users(CancellationToken ct) => Task.FromResult(users);
-    }
+    private static readonly Guid Someone = Guid.NewGuid();
 
     // Parallel is 1 unless a test says otherwise, so the order is the one the worker always had.
     private static (SyncWorker Worker, Service Service, BackupGate Gate) Make(
         bool enabled = true,
         int parallel = 1,
-        params Guid[] members
+        params Guid[] users
     )
     {
         var service = new Service();
+        users = users.Length == 0 ? [Someone] : users;
         var provider = new ServiceCollection()
             .AddScoped<ActingUser>()
-            .AddSingleton<IGoogleGrantVault>(new Vault(members))
+            .AddSingleton<IIntegrationVault>(new MemoryVault(users))
             .AddScoped<IPlanningSyncService>(scope =>
             {
                 var acting = scope.GetRequiredService<ActingUser>().Id;
@@ -149,13 +139,13 @@ public sealed class SyncWorkerTests
     }
 
     [Fact]
-    public async Task ATickAsksForARunThatIsDueAndWaitsWhileTheOwnerIsBeingRestored()
+    public async Task ATickAsksForARunThatIsDueAndWaitsWhileThatUserIsBeingRestored()
     {
         var (worker, service, gate) = Make();
         await worker.Once(default);
         Assert.Equal([true], service.Runs);
 
-        using (await gate.BeginRestore(OwnerUser.OwnerId, default))
+        using (await gate.BeginRestore(Someone, default))
         {
             await worker.Once(default);
         }
@@ -166,7 +156,7 @@ public sealed class SyncWorkerTests
     }
 
     [Fact]
-    public async Task ARestoreOfOneMemberLeavesTheOwnerAndTheOtherMembersSyncing()
+    public async Task ARestoreOfOneUserLeavesTheOthersSyncing()
     {
         var restored = Guid.NewGuid();
         var other = Guid.NewGuid();
@@ -175,15 +165,7 @@ public sealed class SyncWorkerTests
         {
             await worker.Once(default);
         }
-        Assert.Equal([null, other], service.Started);
-
-        service.Started.Clear();
-        using (await gate.BeginRestore(OwnerUser.OwnerId, default))
-        {
-            await worker.Once(default);
-        }
-        // The owner's restore pauses only the owner. Both members still sync.
-        Assert.Equal([restored, other], service.Started);
+        Assert.Equal([other], service.Started);
     }
 
     [Fact]
@@ -191,7 +173,8 @@ public sealed class SyncWorkerTests
     {
         var restored = Guid.NewGuid();
         var other = Guid.NewGuid();
-        var (worker, service, gate) = Make(true, 3, restored, other);
+        var third = Guid.NewGuid();
+        var (worker, service, gate) = Make(true, 3, restored, other, third);
         var release = new TaskCompletionSource();
         var stopped = new TaskCompletionSource();
         service.Hold = async (user, ct) =>
@@ -214,16 +197,16 @@ public sealed class SyncWorkerTests
         var round = worker.Once(default);
         await Until(() => service.Started.Count == 3);
 
-        // The restore cancels only the restored member's run, waits for it to end and then proceeds.
+        // The restore cancels only the restored user's run, waits for it to end and then proceeds.
         using var restore = await gate.BeginRestore(restored, default);
         await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.False(round.IsCompleted);
-        // The owner and the other member are still inside their runs, so the round has not ended.
+        // The other two users are still inside their runs, so the round has not ended.
         Assert.Equal(3, service.Started.Count);
 
         release.SetResult();
         await round;
-        Assert.Contains(null, service.Started);
+        Assert.Contains(third, service.Started);
         Assert.Contains(other, service.Started);
     }
 
@@ -237,33 +220,30 @@ public sealed class SyncWorkerTests
         var round = worker.Once(default);
         await Until(() => service.Started.Count == 1);
 
-        var busy = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            gate.BeginRestore(OwnerUser.OwnerId, default)
-        );
+        var busy = await Assert.ThrowsAsync<ApiErrorException>(() => gate.BeginRestore(Someone, default));
         Assert.Equal(409, busy.Status);
         Assert.Equal("backup_busy", busy.Message);
 
         release.SetResult();
         await round;
         // The refused restore left nothing marked, so the next one goes through.
-        (await gate.BeginRestore(OwnerUser.OwnerId, default)).Dispose();
+        (await gate.BeginRestore(Someone, default)).Dispose();
     }
 
     [Fact]
-    public async Task EachMemberWithGoogleIsSyncedAsThemselvesAndOneFailureDoesNotStopTheRest()
+    public async Task EachConnectedUserIsSyncedAsThemselvesAndOneFailureDoesNotStopTheRest()
     {
         var first = Guid.NewGuid();
         var second = Guid.NewGuid();
         var (worker, service, _) = Make(true, 1, first, second);
         await worker.Once(default);
-        // The owner runs with no acting user, then each member runs as that member.
-        Assert.Equal([null, first, second], service.Acting);
+        Assert.Equal([first, second], service.Acting);
 
-        service.Failure = new ApiErrorException("google_reconnect", 503);
+        service.Failure = new ApiErrorException("provider_reconnect", 503);
         service.Acting.Clear();
         await worker.Once(default);
-        // A failing owner grant is logged and the members still run.
-        Assert.Equal([null, first, second], service.Acting);
+        // A failing grant is logged and the next user still runs.
+        Assert.Equal([first, second], service.Acting);
     }
 
     [Fact]
@@ -272,14 +252,14 @@ public sealed class SyncWorkerTests
         var (worker, service, gate) = Make();
         await worker.Once(default);
         Assert.Single(service.Runs);
-        (await gate.BeginRestore(OwnerUser.OwnerId, default)).Dispose();
+        (await gate.BeginRestore(Someone, default)).Dispose();
     }
 
     [Fact]
     public async Task AFailedRunNeverEscapesTheWorker()
     {
         var (worker, service, _) = Make();
-        service.Failure = new("google_reconnect", 503);
+        service.Failure = new("provider_reconnect", 503);
         await worker.Once(default);
         Assert.Single(service.Runs);
     }
@@ -296,8 +276,8 @@ public sealed class SyncWorkerTests
     [Fact]
     public async Task SeveralUsersAreSyncedAtTheSameTimeButNeverMoreThanTheLimit()
     {
-        var members = Enumerable.Range(0, 4).Select(_ => Guid.NewGuid()).ToArray();
-        var (worker, service, _) = Make(true, 3, members);
+        var users = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid()).ToArray();
+        var (worker, service, _) = Make(true, 3, users);
         var release = new TaskCompletionSource();
         service.Hold = (_, _) => release.Task;
 
@@ -312,12 +292,11 @@ public sealed class SyncWorkerTests
         await round;
         Assert.Equal(5, service.Started.Count);
         Assert.Equal(3, service.Peak);
-        Assert.Equal(members.Order(), service.Started.OfType<Guid>().Order());
-        Assert.Contains(null, service.Started);
+        Assert.Equal(users.Order(), service.Started.OfType<Guid>().Order());
     }
 
     [Fact]
-    public async Task AParallelOfOneSyncsOneUserAtATimeOwnerFirst()
+    public async Task AParallelOfOneSyncsOneUserAtATime()
     {
         var first = Guid.NewGuid();
         var second = Guid.NewGuid();
@@ -326,31 +305,30 @@ public sealed class SyncWorkerTests
 
         await worker.Once(default);
         Assert.Equal(1, service.Peak);
-        Assert.Equal([null, first, second], service.Started);
+        Assert.Equal([first, second], service.Started);
     }
 
     [Fact]
     public async Task AFailingUserNeverStopsTheOthersWhileSeveralRunAtOnce()
     {
-        var members = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid()).ToArray();
-        var (worker, service, _) = Make(true, 4, members);
+        var users = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid()).ToArray();
+        var (worker, service, _) = Make(true, 4, users);
         service.Failure = null;
-        service.Failures[members[0]] = new ApiErrorException("google_reconnect", 503);
-        service.Failures[members[1]] = new InvalidOperationException("unexpected");
+        service.Failures[users[0]] = new ApiErrorException("provider_reconnect", 503);
+        service.Failures[users[1]] = new InvalidOperationException("unexpected");
         service.Hold = (_, _) => Task.Delay(20);
 
         await worker.Once(default);
         // Every user was asked, whatever happened to the others.
-        Assert.Equal(6, service.Started.Count);
-        Assert.Equal(members.Order(), service.Started.OfType<Guid>().Order());
-        Assert.Contains(null, service.Started);
+        Assert.Equal(5, service.Started.Count);
+        Assert.Equal(users.Order(), service.Started.OfType<Guid>().Order());
     }
 
     [Fact]
     public async Task ACancelledRoundStopsWithoutStartingMoreUsers()
     {
-        var members = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid()).ToArray();
-        var (worker, service, _) = Make(true, 1, members);
+        var users = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid()).ToArray();
+        var (worker, service, _) = Make(true, 1, users);
         using var stop = new CancellationTokenSource();
         service.Hold = (_, _) =>
         {
@@ -374,7 +352,7 @@ public sealed class SyncWorkerTests
     public void TheNumberOfUsersSyncedAtOnceComesFromTheEnvironmentAndIsBounded(string? value, int expected)
     {
         var options = new SyncOptions(
-            new EnvironmentVariables(name => name == "DAY_SYNC_PARALLEL" ? value : null)
+            new EnvironmentVariables(name => name == "ENV_SYNC_PARALLEL" ? value : null)
         );
         Assert.Equal(expected, options.Parallel);
     }
@@ -388,7 +366,7 @@ public sealed class SyncWorkerTests
     [InlineData("whatever", true)]
     public void TheSyncIsOnUnlessTheEnvironmentTurnsItOff(string? value, bool enabled)
     {
-        var options = new SyncOptions(new EnvironmentVariables(name => name == "DAY_SYNC" ? value : null));
+        var options = new SyncOptions(new EnvironmentVariables(name => name == "ENV_SYNC" ? value : null));
         Assert.Equal(enabled, options.Enabled);
         Assert.Null(options.WebhookUrl);
     }
@@ -404,20 +382,20 @@ public sealed class SyncWorkerTests
     )
     {
         var options = new SyncOptions(
-            new EnvironmentVariables(name => name == "DAY_SYNC_WEBHOOK" ? value : null)
+            new EnvironmentVariables(name => name == "ENV_SYNC_WEBHOOK" ? value : null)
         );
         Assert.Equal(accepted ? value : null, options.WebhookUrl);
-        Assert.Equal(SyncPush.Path, Variables.Find("DAY_SYNC_WEBHOOK")!.RequiredPath);
+        Assert.Equal(SyncPush.Path, Variables.Find("ENV_SYNC_WEBHOOK")!.RequiredPath);
     }
 
     [Fact]
-    public async Task TheOwnerCanTurnTheSyncOnAndOffWhileTheWorkerRuns()
+    public async Task AnAdminCanTurnTheSyncOnAndOffWhileTheWorkerRuns()
     {
         var on = true;
         var service = new Service();
         var provider = new ServiceCollection()
             .AddScoped<ActingUser>()
-            .AddSingleton<IGoogleGrantVault>(new Vault())
+            .AddSingleton<IIntegrationVault>(new MemoryVault(Someone))
             .AddScoped<IPlanningSyncService>(scope =>
             {
                 var acting = scope.GetRequiredService<ActingUser>().Id;
@@ -428,7 +406,7 @@ public sealed class SyncWorkerTests
         var worker = new SyncWorker(
             provider.GetRequiredService<IServiceScopeFactory>(),
             new BackupGate(TimeSpan.FromMilliseconds(400)),
-            new SyncOptions(new EnvironmentVariables(name => name == "DAY_SYNC" ? (on ? "1" : "0") : null)),
+            new SyncOptions(new EnvironmentVariables(name => name == "ENV_SYNC" ? (on ? "1" : "0") : null)),
             NullLogger<SyncWorker>.Instance
         );
         await worker.Once(default);

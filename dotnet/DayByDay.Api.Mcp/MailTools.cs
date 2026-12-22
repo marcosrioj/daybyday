@@ -15,10 +15,10 @@ internal sealed class MailTools
     private const string FilesHint =
         "attachments: up to 10 files and 10 MiB in total. Each has fileName, optional contentType (inferred from "
         + "the extension), and exactly one of text (UTF-8 file content such as CSV or ICS) or base64 (standard "
-        + "base64 of any other file). Gmail blocks executable types such as .exe.";
+        + "base64 of any other file). The mail provider blocks executable types such as .exe.";
     private const string PageHint = "Page size from 1 to 50. Default 20.";
     private const string QueryHint =
-        "Gmail search syntax, up to 500 characters, such as from:name@example.com is:unread newer_than:7d "
+        "The search syntax of the connected mailbox, up to 500 characters. Gmail example: from:name@example.com is:unread newer_than:7d "
         + "has:attachment subject:invoice in:inbox label:work.";
 
     [McpServerTool(
@@ -29,12 +29,12 @@ internal sealed class MailTools
         UseStructuredContent = true
     )]
     [Description(
-        "Send one plain-text email from the owner's Gmail account, with optional attachments. "
-            + "Use only when the owner asked for this message. "
+        "Send one plain-text email from the user's connected mailbox, with optional attachments. "
+            + "Use only when the user asked for this message. "
             + "Link it to a task with listId and taskId from tasks_list, or to an event with eventId from events_list. "
-            + "The activity log records recipients, subject, body, attachment names, types and sizes, and the Gmail IDs "
+            + "The activity log records recipients, subject, body, attachment names, types and sizes, and the message IDs "
             + "against that record. Attachment content is never logged. "
-            + "If the result is uncertain, check Gmail Sent mail before sending again."
+            + "If the result is uncertain, check the sent mail before sending again."
     )]
     public static async Task<string> Send(
         IMailService service,
@@ -58,7 +58,7 @@ internal sealed class MailTools
         UseStructuredContent = true
     )]
     [Description(
-        "Search the owner's Gmail messages, newest first. Returns IDs, conversation IDs, labels, sender, "
+        "Search the user's mailbox, newest first. Returns IDs, conversation IDs, labels, sender, "
             + "recipients, subject, date, snippet, unread and starred, without bodies. Use mail_get for a message "
             + "and mail_thread_get for its conversation. Continue with nextPageToken while it is not null. "
             + Untrusted
@@ -82,7 +82,7 @@ internal sealed class MailTools
             new MailSearchRequestDto(query, labelIds, includeSpamTrash, pageToken, limit),
             ct
         );
-        call.Outcome = $"Returned {page.Messages.Length} Gmail messages.";
+        call.Outcome = $"Returned {page.Messages.Length} messages.";
         return page;
     }
 
@@ -94,7 +94,7 @@ internal sealed class MailTools
         UseStructuredContent = true
     )]
     [Description(
-        "Read one Gmail message: headers, labels, plain text body (HTML reduced to text, up to 50,000 characters) "
+        "Read one message: headers, labels, plain text body (HTML reduced to text, up to 50,000 characters) "
             + "and the partId, name, type and size of each attachment. Use mail_attachment_get for a file. "
             + Untrusted
     )]
@@ -107,7 +107,7 @@ internal sealed class MailTools
     )
     {
         var message = await service.GetMessage(messageId, ct);
-        call.Outcome = "Returned one Gmail message.";
+        call.Outcome = "Returned one message.";
         return message;
     }
 
@@ -119,7 +119,7 @@ internal sealed class MailTools
         UseStructuredContent = true
     )]
     [Description(
-        "Read a Gmail conversation in date order. Returns its newest 20 messages with text up to 8,000 characters "
+        "Read a conversation in date order. Returns its newest 20 messages with text up to 8,000 characters "
             + "each and the IDs of earlier messages for mail_get. "
             + Untrusted
     )]
@@ -133,7 +133,7 @@ internal sealed class MailTools
     {
         var thread = await service.GetThread(threadId, ct);
         call.Outcome =
-            $"Returned {thread.Messages.Length} of {thread.MessageCount} messages in a Gmail conversation.";
+            $"Returned {thread.Messages.Length} of {thread.MessageCount} messages in a conversation.";
         return thread;
     }
 
@@ -159,7 +159,7 @@ internal sealed class MailTools
     )
     {
         var file = await service.GetAttachment(messageId, partId, ct);
-        call.Outcome = $"Returned one Gmail attachment of {file.Size} bytes.";
+        call.Outcome = $"Returned one attachment of {file.Size} bytes.";
         return file;
     }
 
@@ -171,7 +171,7 @@ internal sealed class MailTools
         UseStructuredContent = true
     )]
     [Description(
-        "List Gmail labels with IDs, names, type (system or user), visibility and colours. System labels "
+        "List mailbox labels with IDs, names, type (system or user), visibility and colours. System labels "
             + "include INBOX, UNREAD, STARRED, IMPORTANT, SPAM, TRASH and the CATEGORY_ labels."
     )]
     public static async Task<MailLabelDto[]> Labels(
@@ -182,7 +182,7 @@ internal sealed class MailTools
     )
     {
         var labels = await service.Labels(ct);
-        call.Outcome = $"Returned {labels.Length} Gmail labels.";
+        call.Outcome = $"Returned {labels.Length} labels.";
         return labels;
     }
 
@@ -194,7 +194,7 @@ internal sealed class MailTools
         UseStructuredContent = true
     )]
     [Description(
-        "List Gmail drafts, newest first, with draft IDs and message headers. Continue with nextPageToken. "
+        "List drafts, newest first, with draft IDs and message headers. Continue with nextPageToken. "
             + Untrusted
     )]
     public static async Task<MailDraftPageDto> Drafts(
@@ -208,7 +208,7 @@ internal sealed class MailTools
     )
     {
         var page = await service.Drafts(new MailDraftSearchRequestDto(query, pageToken, limit), ct);
-        call.Outcome = $"Returned {page.Drafts.Length} Gmail drafts.";
+        call.Outcome = $"Returned {page.Drafts.Length} drafts.";
         return page;
     }
 
@@ -219,7 +219,7 @@ internal sealed class MailTools
         OpenWorld = true,
         UseStructuredContent = true
     )]
-    [Description("Read one Gmail draft with its recipients, subject, text and attachments. " + Untrusted)]
+    [Description("Read one draft with its recipients, subject, text and attachments. " + Untrusted)]
     public static async Task<MailDraftDto> Draft(
         IMailService service,
         McpInvocation call,
@@ -229,7 +229,7 @@ internal sealed class MailTools
     )
     {
         var draft = await service.GetDraft(draftId, ct);
-        call.Outcome = "Returned one Gmail draft.";
+        call.Outcome = "Returned one draft.";
         return draft;
     }
 
@@ -241,11 +241,11 @@ internal sealed class MailTools
         UseStructuredContent = true
     )]
     [Description(
-        "Reply once in the original Gmail conversation. DayByDay addresses the reply to Reply-To or the sender, "
-            + "excludes the owner from inferred recipients and adds other recipients with replyAll. Explicit cc "
-            + "and bcc may include the owner. Threading headers require a usable Message-ID. The reply quotes "
-            + "the original unless quote is false. Use only when the owner asked for this reply and confirmed its text. "
-            + "If the result is uncertain, check Gmail Sent mail before replying again."
+        "Reply once in the original conversation. DayByDay addresses the reply to Reply-To or the sender, "
+            + "excludes the user from inferred recipients and adds other recipients with replyAll. Explicit cc "
+            + "and bcc may include the user. Threading headers require a usable Message-ID. The reply quotes "
+            + "the original unless quote is false. Use only when the user asked for this reply and confirmed its text. "
+            + "If the result is uncertain, check the sent mail before replying again."
     )]
     public static async Task<string> Reply(
         IMailService service,
@@ -271,9 +271,9 @@ internal sealed class MailTools
         UseStructuredContent = true
     )]
     [Description(
-        "Forward one Gmail message with an optional note, the original headers and text, and by default its "
-            + "attachments. Use only when the owner asked to forward it to these recipients. "
-            + "If the result is uncertain, check Gmail Sent mail before forwarding again."
+        "Forward one message with an optional note, the original headers and text, and by default its "
+            + "attachments. Use only when the user asked to forward it to these recipients. "
+            + "If the result is uncertain, check the sent mail before forwarding again."
     )]
     public static async Task<string> Forward(
         IMailService service,
@@ -300,9 +300,9 @@ internal sealed class MailTools
         UseStructuredContent = true
     )]
     [Description(
-        "Send one saved Gmail draft as it is. Read it with mail_draft_get and confirm it with the owner first. "
-            + "Gmail sends the saved files without a new local upload check. Activity can retain quoted text. "
-            + "Needs Gmail management permission at Google. If the result is uncertain, check Gmail Sent mail."
+        "Send one saved draft as it is. Read it with mail_draft_get and confirm it with the user first. "
+            + "The provider sends the saved files without a new local upload check. Activity can retain quoted text. "
+            + "Needs permission to manage the mailbox. If the result is uncertain, check the sent mail."
     )]
     public static async Task<string> SendDraft(
         IMailService service,
@@ -327,7 +327,7 @@ internal sealed class MailTools
         UseStructuredContent = true
     )]
     [Description(
-        "Save a Gmail draft without sending it. For a reply draft, give replyToMessageId and omit subject: the "
+        "Save a draft without sending it. For a reply draft, give replyToMessageId and omit subject: the "
             + "draft joins that conversation with Re: and goes to the original sender unless to is given."
     )]
     public static async Task<string> CreateDraft(
@@ -353,7 +353,7 @@ internal sealed class MailTools
         UseStructuredContent = true
     )]
     [Description(
-        "Replace a Gmail draft's recipients, text and attachments. Read it with mail_draft_get first and pass "
+        "Replace a draft's recipients, text and attachments. Read it with mail_draft_get first and pass "
             + "everything that should stay, including files. Omit subject to keep it. The draft keeps its "
             + "conversation. The activity log compares the draft before and after."
     )]
@@ -372,7 +372,7 @@ internal sealed class MailTools
         CancellationToken ct
     )
     {
-        call.Outcome = "Gmail draft updated.";
+        call.Outcome = "Draft updated.";
         return await service.UpdateDraft(draftId, draft, ct);
     }
 
@@ -384,7 +384,7 @@ internal sealed class MailTools
         UseStructuredContent = true
     )]
     [Description(
-        "Delete one Gmail draft permanently after the owner confirms. Gmail keeps no copy in Trash. "
+        "Delete one draft permanently after the user confirms. No copy is kept in Trash. "
             + "The activity log keeps its recipients, subject, text and file names."
     )]
     public static async Task<bool> DeleteDraft(
@@ -398,7 +398,7 @@ internal sealed class MailTools
         [Description("Event ID from events_list.")] string? eventId = null
     )
     {
-        call.Outcome = "Gmail draft deleted.";
+        call.Outcome = "Draft deleted.";
         return await service.DeleteDraft(new MailDraftActionRequestDto(draftId, listId, taskId, eventId), ct);
     }
 
@@ -409,7 +409,7 @@ internal sealed class MailTools
         OpenWorld = true,
         UseStructuredContent = true
     )]
-    [Description("Create a Gmail label. Check mail_labels_list first to reuse an existing one.")]
+    [Description("Create a mailbox label. Check mail_labels_list first to reuse an existing one.")]
     public static async Task<string> CreateLabel(
         IMailService service,
         McpInvocation call,
@@ -431,7 +431,7 @@ internal sealed class MailTools
         UseStructuredContent = true
     )]
     [Description(
-        "Rename or restyle one of the owner's Gmail labels. Only supplied fields change. System labels cannot change."
+        "Rename or restyle one of the user's mailbox labels. Only supplied fields change. System labels cannot change."
     )]
     public static async Task<bool> UpdateLabel(
         IMailService service,
@@ -445,7 +445,7 @@ internal sealed class MailTools
         CancellationToken ct
     )
     {
-        call.Outcome = "Gmail label updated.";
+        call.Outcome = "Label updated.";
         return await service.UpdateLabel(labelId, label, ct);
     }
 
@@ -457,7 +457,7 @@ internal sealed class MailTools
         UseStructuredContent = true
     )]
     [Description(
-        "Delete one of the owner's Gmail labels after the owner confirms. Gmail removes it from every message. "
+        "Delete one of the user's mailbox labels after the user confirms. It is removed from every message. "
             + "The messages stay."
     )]
     public static async Task<bool> DeleteLabel(
@@ -468,7 +468,7 @@ internal sealed class MailTools
         CancellationToken ct
     )
     {
-        call.Outcome = "Gmail label deleted.";
+        call.Outcome = "Label deleted.";
         return await service.DeleteLabel(labelId, ct);
     }
 
@@ -480,7 +480,7 @@ internal sealed class MailTools
         UseStructuredContent = true
     )]
     [Description(
-        "Organize Gmail messages or one conversation: mark read or unread, star or unstar, archive or move back "
+        "Organize messages or one conversation: mark read or unread, star or unstar, archive or move back "
             + "to the inbox, mark important, and add or remove labels. Use mail_trash for Trash."
     )]
     public static async Task<bool> Modify(
@@ -497,7 +497,7 @@ internal sealed class MailTools
         CancellationToken ct
     )
     {
-        call.Outcome = "Gmail messages updated.";
+        call.Outcome = "Messages updated.";
         return await service.Modify(change, ct);
     }
 
@@ -509,8 +509,8 @@ internal sealed class MailTools
         UseStructuredContent = true
     )]
     [Description(
-        "Move one Gmail message or conversation to Trash with trashed true, or restore it with trashed false. "
-            + "Gmail empties Trash after 30 days. DayByDay never deletes mail permanently. Confirm with the owner first."
+        "Move one message or conversation to Trash with trashed true, or restore it with trashed false. "
+            + "Gmail empties Trash after 30 days. DayByDay never deletes mail permanently. Confirm with the user first."
     )]
     public static async Task<bool> Trash(
         IMailService service,
@@ -521,7 +521,7 @@ internal sealed class MailTools
         CancellationToken ct
     )
     {
-        call.Outcome = trash.Trashed ? "Moved to Gmail Trash." : "Restored from Gmail Trash.";
+        call.Outcome = trash.Trashed ? "Moved to Trash." : "Restored from Trash.";
         return await service.Trash(trash, ct);
     }
 }

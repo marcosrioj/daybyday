@@ -14,7 +14,7 @@ function created(task: string, startedUtc: string) {
     target: "list=" + lists[0].id + " task=" + task,
     detail: "",
     status: "succeeded",
-    outcome: "Google task created.",
+    outcome: "Task created.",
     hasChanges: false,
     changes: null,
     startedUtc,
@@ -35,10 +35,8 @@ async function seed(page: Page) {
     { id: "frame", title: "Call the framer", dueDate: null },
     { id: "pass", title: "Renew the pass", dueDate: "2027-01-20" },
   ].map((task) => ({ ...createItem(lists[0], today), etag: '"v1"', ...task }));
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks } }),
-  );
-  // Google Tasks has no creation date, so DayByDay reads its own successful create entries.
+  await page.route("**/api/planning/tasks", (route) => route.fulfill({ json: { lists, tasks } }));
+  // DayByDay reads when a task was created from its own successful create entries.
   await page.route("**/api/activity?*", (route) =>
     route.fulfill({
       json: pageOf([

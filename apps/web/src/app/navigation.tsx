@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useSession } from "../providers/session";
+import { useConnections } from "../domains/settings/use-integrations";
 import { pages, type Page } from "../shared/constants/app";
 import { IconButton, Mark } from "../shared/ui/controls";
 import { UserMenu, Notifications, type Tools } from "./workspace-tools";
@@ -38,7 +39,7 @@ export const screens = {
   activity: {
     title: "Activity",
     icon: Activity,
-    group: "Administration",
+    group: "Account",
     detail: "Review changes, inspect interactions and add details to the log.",
   },
   admin: {
@@ -51,13 +52,11 @@ export const screens = {
     title: "Settings",
     icon: Settings2,
     group: "Account",
-    detail: "Manage Google, Mail, OpenAI, MCP access, backups and display preferences.",
+    detail: "Manage integrations, mail, MCP access, backups, privacy and display preferences.",
   },
 };
-// Admin belongs to the owner. A member never sees it, and the server refuses it anyway.
-export const ownerPages: readonly Page[] = ["admin"];
-export const visiblePages = (member: boolean) =>
-  pages.filter((page) => !member || !ownerPages.includes(page));
+// Only an admin sees Admin, and the server refuses it to anyone else.
+export const visiblePages = (admin: boolean) => pages.filter((page) => admin || page !== "admin");
 
 type Props = Tools & {
   page: Page;
@@ -77,8 +76,8 @@ function Home({ go }: Pick<Props, "go">) {
 function Sidebar({ page, compact, go, toggle, settings, close }: Props & { close?: () => void }) {
   const { session } = useSession();
   const toggleLabel = compact ? "Expand sidebar" : "Collapse sidebar";
-  const google = session.connected ? "Google connected" : "Google settings";
-  const shown = visiblePages(session.role === "member");
+  const { connected, label } = useConnections();
+  const shown = visiblePages(session.role === "admin");
   const groups = [...new Set(shown.map((page) => screens[page].group))];
   return (
     <aside className="sidebar" data-compact={compact}>
@@ -119,9 +118,9 @@ function Sidebar({ page, compact, go, toggle, settings, close }: Props & { close
         ))}
       </nav>
       <footer>
-        <button aria-label={google} title={google} onClick={() => settings("google")}>
-          <span className="connection-dot" data-connected={session.connected} />
-          {!compact && google}
+        <button aria-label={label} title={label} onClick={() => settings("integrations")}>
+          <span className="connection-dot" data-connected={connected} />
+          {!compact && label}
         </button>
       </footer>
     </aside>

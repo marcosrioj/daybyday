@@ -10,9 +10,10 @@ import time
 import uuid
 from http.cookies import SimpleCookie
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
-from backup_checks import check_backups
+from backup_checks import check_backups, sql
+from oauth_client import connect
 from question_checks import check_questions
 
 root = Path(sys.argv[1])
@@ -22,24 +23,39 @@ if (
 ):
     raise SystemExit("Expected the isolated test harness.")
 tls = ssl.create_default_context(cafile=str(root / "app/ca.crt"))
-key = None
+token = None
+address = None
 cookies = {}
 
 
 def request(
-    path, status=200, data=None, *, method=None, download=False, log_warning=False, **extra
+    path,
+    status=200,
+    data=None,
+    *,
+    method=None,
+    download=False,
+    log_warning=False,
+    machine=False,
+    form=False,
+    **extra,
 ):
     payload = data if data is None or isinstance(data, bytes) else json.dumps(data)
+    if form:
+        payload = urlencode(data)
     headers = {
         "Host": "localhost:7443",
         "Origin": "https://localhost:7443",
         "Accept": "application/octet-stream" if download else "application/json, text/event-stream",
         "Content-Type": "application/octet-stream"
         if isinstance(data, bytes)
+        else "application/x-www-form-urlencoded"
+        if form
         else "application/json",
         **extra,
     }
-    if "Authorization" in headers:
+    if machine or "Authorization" in headers:
+        # A client has no browser session, so it sends neither an origin nor a cookie.
         del headers["Origin"]
     elif cookies:
         headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in cookies.items())
@@ -47,7 +63,7 @@ def request(
     try:
         client.request(
             method or ("POST" if data is not None else "GET"),
-            "/api/" + path,
+            path if path.startswith("/") else "/api/" + path,
             payload,
             headers,
         )
@@ -63,7 +79,7 @@ def request(
                         cookies.pop(k, None)
         if status == 302:
             return response.getheader("Location")
-        assert not key or key.encode() not in raw
+        assert not token or token.encode() not in raw
         assert response.getheader("DayByDay-Activity") == ("unconfirmed" if log_warning else None)
         if download:
             assert response.getheader("Cache-Control") == "no-store"
@@ -86,7 +102,30 @@ def invoke(name, arguments=None, status=200):
         "method": "tools/call",
         "params": {"name": name, "arguments": arguments or {}},
     }
-    return request("mcp", status, rpc, Authorization="Bearer " + key).get("result", {})
+    return request(address, status, rpc, Authorization="Bearer " + token).get("result", {})
+
+
+def assistant(*scopes):
+    """Connect an assistant to the signed-in user's own MCP address and use its token from here on."""
+    global token
+    token = None
+    issued = connect(
+        lambda path, body=None, status=200: request(
+            path, status, body, **(local if body is not None else {})
+        ),
+        lambda path, body, form=False: request(path, 200, body, machine=True, form=form),
+        "https://localhost:7443" + address,
+        scopes,
+    )[1]
+    token = issued["access_token"]
+
+
+def disconnect():
+    """Remove every assistant. A token stops working at once."""
+    for connection in request("oauth/connections")["items"]:
+        assert request("oauth/connections/" + connection["id"], method="DELETE", **local)
+    assert request("oauth/connections")["items"] == []
+    invoke("tasks_list", status=401)
 
 
 for attempt in range(80):
@@ -98,64 +137,69 @@ for attempt in range(80):
             raise
         time.sleep(0.25)
 
-assert not session["connected"] and not session["authenticated"] and not session["email"]
+assert not session["authenticated"] and not session["email"] and not session["role"]
+assert session["providers"] == [{"id": "google", "name": "Google"}]
 request("questions", 401)
 request("mail/notifications", 401)
 request("openapi/v1.json", 401)
-request("session/google", 401, {})
+request("integrations/google/connect", 401, {})
 csrf_header = {"X-CSRF": session["csrf"]}
-# The host's environment holds the Google client, so every person, the owner included, signs in the same way.
-assert session["configured"]
-url = request("session/login", 200, {"returnTo": "/#/today"}, **csrf_header)
+request("session/login", 404, {"provider": "unknown", "returnTo": "/#/today"}, **csrf_header)
+url = request("session/login", 200, {"provider": "google", "returnTo": "/#/today"}, **csrf_header)
 state = parse_qs(urlsplit(url).query)["state"][0]
 assert request(f"session/google/callback?state={state}&code={state}", 302) == "/#/today"
 session = request("session")
-assert session["authenticated"] and session["configured"]
-if session["connected"]:
-    assert request("session/google", method="DELETE", **{"X-CSRF": session["csrf"]})
-    session = request("session")
-assert not session["connected"]
-assert not session["occurrencesConfigured"] and not session["occurrencesConnected"]
-assert not session["mailConnected"]
-previous = root / "interaction"
-if sys.argv[2:] == ["--upgraded"]:
-    preserved = request("activity?interactionId=" + previous.read_text())
-    assert preserved["total"] == 4 and len(preserved["items"]) == 4
-    assert request("questions") == {"items": [], "hasMore": False, "total": 0}
-    print("Existing activity survived the upgrade.")
+assert session["authenticated"] and session["email"] == "daybyday.test.fixture@gmail.com"
+assert session["role"] == "user"
 csrf = session["csrf"]
 local = {"X-CSRF": csrf}
+# Signing in connects nothing. The Integrations page starts a separate consent for mail, tasks and calendar.
+(google,) = request("integrations")
+assert google["provider"] == "google" and google["configured"] and not google["connected"]
+assert [item["id"] for item in google["capabilities"] if not item["granted"]] == [
+    "tasks",
+    "calendar",
+    "mail",
+    "mail_manage",
+]
+url = request("integrations/google/connect", 200, {}, **local)
+assert all(
+    name in parse_qs(urlsplit(url).query)["scope"][0]
+    for name in ("gmail.readonly", "gmail.modify", "gmail.send", "tasks", "calendar.events")
+)
+request("integrations/unknown/connect", 404, {}, **local)
+# Everyone starts as an ordinary user. The first admin is chosen in the database, and it applies at once.
+for path in ("admin/overview", "admin/variables", "users"):
+    request(path, 403)
+sql("UPDATE security.users SET role = 'admin' WHERE email = :'email'", email=session["email"])
+assert request("session")["role"] == "admin"
+assert request("admin/overview")["users"] == 1
+(person,) = request("users")["items"]
+request(f"users/{person['id']}/role", 409, {"role": "user"}, method="PUT", **local)
 for route in (
     "planning/calendar?from=2026-01-01&to=2026-01-02&zone=UTC",
-    "planning/google-tasks",
-    "planning/google-tasks/occurrences?from=2026-01-01&to=2026-01-02",
+    "planning/tasks",
+    "planning/tasks/occurrences?from=2026-01-01&to=2026-01-02",
     "activity",
     "openapi/v1.json",
 ):
     request(route)
 request("planning/calendar/sample", 404)
-request("planning/google-tasks/sample?listId=personal", 404)
-request("planning/google-tasks/sample", 400)
+request("planning/tasks/sample?listId=personal", 404)
+request("planning/tasks/sample", 400)
 request("planning/calendar/sample", 400, method="DELETE", **local)
-request("planning/google-tasks/sample?listId=personal", 400, method="DELETE", **local)
-request("planning/google-tasks/sample", 400, method="DELETE", **local, **{"If-Match": '"task"'})
+request("planning/tasks/sample?listId=personal", 400, method="DELETE", **local)
+request("planning/tasks/sample", 400, method="DELETE", **local, **{"If-Match": '"task"'})
 request("activity", 422, **{"DayByDay-Target": ""})
 request("activity", 422, **{"DayByDay-Target": "x" * 2049})
-for path in ("automation/routines", "automation/runs"):
-    request(path, 404)
 for target, incomplete in (
     ("calendar", {"etag": '"event"'}),
-    ("google-tasks", {"etag": '"task"', "listId": "list", "completed": True}),
-    ("google-tasks", {"etag": '"task"', "listId": "list", "dueDate": None}),
+    ("tasks", {"etag": '"task"', "listId": "list", "completed": True}),
+    ("tasks", {"etag": '"task"', "listId": "list", "dueDate": None}),
 ):
     completion = f"planning/{target}/sample/completion"
     request(completion, 403, incomplete, method="PUT")
     request(completion, 400, incomplete, method="PUT", **local)
-complete_day = "planning/google-tasks/sample/complete-day"
-day = {"etag": '"task"', "listId": "list", "dueDate": "2026-12-18", "nextDate": "2026-12-19"}
-request(complete_day, 403, day)
-request(complete_day, 400, {k: v for k, v in day.items() if k != "nextDate"}, **local)
-request(complete_day, 404, day, **local)
 mail = request("mail")
 assert not mail["connected"] and not mail["watching"] and not mail["triageEnabled"]
 assert request("mail/notifications") == []
@@ -172,7 +216,7 @@ email = {"to": ["someone@example.com"], "subject": "Sample", "body": "Synthetic 
 request("mail/messages", 403, email)
 request("mail/messages", 422, email, **local)
 request("mail/messages", 422, {**email, "to": []}, **local)
-# Attachments lift the host's 64 KiB body limit for this route only. Gmail is still disconnected.
+# Attachments lift the host's 64 KiB body limit for this route only. Mail is still disconnected.
 sample_file = base64.b64encode(bytes(100_000)).decode()
 attached = {**email, "attachments": [{"fileName": "sample.bin", "base64": sample_file}]}
 request("mail/messages", 422, attached, **local)
@@ -183,43 +227,31 @@ request(
     **local,
 )
 request("mail/watch", 403, {})
-# The host's environment holds the one OpenAI key and model. No route accepts or lists them any more.
-for retired, method in (
-    ("openai/chatgpt", "DELETE"),
-    ("openai/chatgpt/connect", "POST"),
-    ("openai/platform/key", "PUT"),
-    ("openai/settings", "PUT"),
-    ("openai/models", "GET"),
-):
-    request(retired, 404, {} if method != "GET" else None, method=method, **local)
 # Pub/Sub reaches the push route only through the connector listener.
 request("mail/push", 401, {"message": {}}, Authorization="Bearer synthetic.token")
 request("session", 403, Origin="https://other.example.com")
 request("session", 403, Host="other.example.com")
-request("session/google", 403, {})
-request("mcp", 401, {})
-assert not request("mcp-access")["enabled"]
-access = {
-    "scopes": [
-        "planning:read",
-        "activity:read",
-        "activity:write",
-        "knowledge:read",
-        "knowledge:write",
-    ],
-    "expectedKeyId": None,
-}
-request("mcp-access", 403, access)
-key = request("mcp-access", 200, access, **local)
-assert re.fullmatch("[a-f0-9]{64}", key)
-access_id = request("mcp-access")["keyId"]
-request("mcp-access", 409, access, **local)
+request("integrations/google/connect", 403, {})
+# Each user has one MCP address, which their own approved assistants can use and nobody else.
+access = request("mcp-access")
+assert access["oAuthEnabled"]
+address = access["address"].removeprefix("https://localhost:7443")
+assert str(uuid.UUID(address[1:])) == address[1:] == person["id"]
+other = "/" + str(uuid.uuid4())
+rpc = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+for path in (address, "/api/mcp"):
+    request(path, 401, rpc, machine=True)
+metadata = request("/.well-known/oauth-protected-resource" + address, machine=True)
+assert metadata["resource"] == access["address"]
+assistant("planning:read", "activity:read", "activity:write", "knowledge:read", "knowledge:write")
+bearer = {"Authorization": "Bearer " + token}
+request(address, 200, rpc, **bearer)
+request(other, 401, rpc, **bearer)
+request("/api/mcp", 401, rpc, **bearer)
 invoke("task_delete", status=403)
 invoke("event_delete", status=403)
 invoke("task_completion", status=403)
 invoke("event_completion", status=403)
-for retired in ("routines_list", "runs_list", "routine_create", "run_request"):
-    invoke(retired, status=403)
 occurrences = invoke("task_occurrences", {"from": "2026-01-01", "to": "2026-01-02"})
 assert not occurrences.get("isError")
 result = invoke("tasks_list", {"detail": "Read the disposable task list."})
@@ -233,38 +265,29 @@ assert not result.get("isError"), result
 history = invoke("activity_list", {"interactionId": interaction})
 assert "Confirmed the account is disconnected." in json.dumps(history)
 endpoint = "activity?interactionId=" + interaction
-bearer = {"Authorization": "Bearer " + key}
-request("planning/calendar/sample", 401, **bearer)
-request("planning/google-tasks/sample?listId=personal", 401, **bearer)
+# A token opens nothing but the MCP address.
+for path in ("planning/calendar/sample", "activity", "questions", "backups", "session"):
+    request(path, 401, **bearer)
 request("activity", 403, {"interactionId": interaction, "detail": "No CSRF."})
-request("activity", 200, {"interactionId": interaction, "detail": "Validated from API."}, **bearer)
 request("activity", 200, {"interactionId": interaction, "detail": "Validated from web."}, **local)
-page = request(endpoint, **bearer)
+page = request(endpoint)
 items = page["items"]
-assert {item["source"] for item in items} == {"mcp", "api", "web"}
+assert {item["source"] for item in items} == {"mcp", "web"}
 assert page["total"] == len(items) and not page["hasMore"]
-assert page == request(endpoint)
-previous.write_text(interaction)
-check_questions(request, invoke, local, bearer)
+check_questions(request, invoke, local)
 check_backups(request, local, bearer, endpoint, root)
-assert request("mcp-access?expectedKeyId=" + access_id, method="DELETE", **local)
-request("mcp", 401, {}, **bearer)
-request("activity", 401, **bearer)
-assert not request("mcp-access")["enabled"]
-# Disconnected provider attempts give the disposable host real task and event targets.
-key = request(
-    "mcp-access", 200, {"scopes": ["planning:write", "mail:send"], "expectedKeyId": None}, **local
-)
-access_id = request("mcp-access")["keyId"]
+disconnect()
+# Attempts with no mail account and unknown records give the disposable host real targets.
+assistant("planning:write", "mail:send")
 record = uuid.uuid4().hex
 reminder = uuid.uuid4().hex
 email = {**email, "listId": "personal", "taskId": reminder}
 sent = invoke("mail_send", {"email": email, "detail": "Send the disposable reminder."})
 assert sent["isError"]
-unlinked = {key: value for key, value in email.items() if key not in ("listId", "taskId")}
+unlinked = {name: value for name, value in email.items() if name not in ("listId", "taskId")}
 files = {**unlinked, "attachments": [{"fileName": "sample.bin", "base64": sample_file}]}
 large = invoke("mail_send", {"email": files, "detail": "Send the disposable file."})
-assert large["isError"] and "Gmail is not connected" in json.dumps(large)
+assert large["isError"] and "No mailbox is connected" in json.dumps(large)
 completion = {"etag": '"sample"', "completed": True}
 detail = "Check the disconnected account."
 for list_id in ("personal", "personal2"):
@@ -279,7 +302,7 @@ for list_id in ("personal", "personal2"):
     assert result["isError"]
 event = invoke("event_completion", {"id": record, "completion": completion, "detail": detail})
 assert event["isError"]
-assert request("mcp-access?expectedKeyId=" + access_id, method="DELETE", **local)
+disconnect()
 scope = {"DayByDay-Target": f"list=personal task={record}"}
 (task,) = request("activity", **scope)["items"]
 assert task["target"] == scope["DayByDay-Target"] and task["action"] == "task_completion"
@@ -315,8 +338,9 @@ assert event_row["id"] == event["_meta"]["interactionId"]
 (mail_row,) = request("activity", **{"DayByDay-Target": f"list=personal task={reminder}"})["items"]
 assert mail_row["action"] == "mail_send" and mail_row["source"] == "mcp"
 assert mail_row["id"] == sent["_meta"]["interactionId"]
-assert not request("activity?source=gmail")["items"]
+assert not request("activity?source=mail")["items"]
+request("activity?source=api", 422)
 assert request("session/logout", 200, {}, **local)
 request("activity", 401)
-assert request("session")["configured"]
-print("Synthetic owner login, CSRF, scoped MCP, revocation, activity and logout passed.")
+assert not request("session")["authenticated"]
+print("Sign-in, CSRF, first admin, OAuth, scoped MCP, revocation, activity and logout passed.")

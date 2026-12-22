@@ -17,23 +17,18 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<BackupGate>();
         services.AddSingleton<IUserWork>(provider => provider.GetRequiredService<BackupGate>());
         services.AddObjectStorage();
-        services.TryAddSingleton<ICurrentUser, OwnerUser>();
         // Each request lists, saves and restores the archives of the user it acts for.
         services.TryAddSingleton<IVariables>(EnvironmentVariables.Default);
-        services.TryAddSingleton(provider => new MemberLimits(provider.GetRequiredService<IVariables>()));
+        services.TryAddSingleton(provider => new UserLimits(provider.GetRequiredService<IVariables>()));
         services.AddScoped(provider =>
         {
             var user = provider.GetRequiredService<ICurrentUser>().UserId;
-            var limit = provider.GetRequiredService<MemberLimits>().Backups;
+            var limit = provider.GetRequiredService<UserLimits>().Backups;
             return new BackupFiles(
                 provider.GetRequiredService<IObjectStore>(),
                 user,
                 provider.GetRequiredService<TimeProvider>(),
-                UserRoles.IsOwner(user) || limit is 0 or > BackupFiles.MaxStored
-                    ? BackupFiles.MaxStored
-                    : limit,
-                // Only a member who is held to a lower limit gives up their oldest archive to a restore.
-                !UserRoles.IsOwner(user) && limit is > 0 and <= BackupFiles.MaxStored
+                limit is 0 or > BackupFiles.MaxStored ? BackupFiles.MaxStored : limit
             );
         });
         services.AddSingleton<IUserDataEraser, BackupEraser>();

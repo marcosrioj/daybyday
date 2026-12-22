@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Models.Planning.Dtos.GoogleTask;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Persistence;
 using DayByDay.Planning.Common.Persistence.DbContext;
@@ -15,7 +15,7 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 [Collection("planning")]
 public sealed class LocalAttachmentTests(PlanningDatabase database)
 {
-    private static async Task<GoogleTaskDto> Make(PlanningHarness h) =>
+    private static async Task<TaskDto> Make(PlanningHarness h) =>
         await h.Tasks.Find(await h.Tasks.Create(new("@default", "Taxes", "", null, false), default), default);
 
     private static IAttachmentService Files(PlanningHarness h) => h.Get<IAttachmentService>();
@@ -150,7 +150,6 @@ public sealed class LocalAttachmentTests(PlanningDatabase database)
         await using var db = h.Db();
         var row = await db.Attachments.AsNoTracking().SingleAsync(item => item.Id == Guid.Parse(id));
         Assert.Equal(key, row.StorageKey);
-        Assert.Null(row.Content);
 
         // Deleting the row deletes the stored file, and a file nobody names can be swept.
         Assert.True(await Files(h).Delete(id, default));
@@ -184,59 +183,6 @@ public sealed class LocalAttachmentTests(PlanningDatabase database)
         );
         var changed = await Assert.ThrowsAsync<ApiErrorException>(() => Files(h).Read(id, default));
         Assert.Equal(("attachment_unavailable", 503), (changed.Message, changed.Status));
-    }
-
-    [PlanningFact]
-    public async Task AnAttachmentSavedBeforeTheStoreIsReadFromTheDatabaseUntilItIsMoved()
-    {
-        using var h = new PlanningHarness(database.Source!);
-        var task = await Make(h);
-        var content = "Written before the store"u8.ToArray();
-        var legacy = Guid.NewGuid();
-        await using (var db = h.Db())
-        {
-            db.Attachments.Add(
-                new AttachmentEntry
-                {
-                    Id = legacy,
-                    UserId = h.User.UserId,
-                    OwnerKind = "task",
-                    OwnerId = Guid.Parse(task.Id),
-                    FileName = "old.txt",
-                    ContentType = "text/plain",
-                    SizeBytes = content.Length,
-                    Sha256 = Convert.ToHexStringLower(SHA256.HashData(content)),
-                    Content = content,
-                    CreatedUtc = h.Clock.Now,
-                }
-            );
-            await db.SaveChangesAsync();
-        }
-        Assert.Equal(
-            content,
-            Convert.FromBase64String((await Files(h).Read(legacy.ToString("D"), default)).ContentBase64)
-        );
-
-        var area = new AttachmentArea(h.Get<IDbContextFactory<PlanningDbContext>>(), h.Store);
-        var before = (await area.Report(default));
-        Assert.True(before.Pending >= 1);
-        Assert.True(before.PendingBytes >= content.Length);
-
-        Assert.True(await area.Move(default) >= 1);
-        var after = await area.Report(default);
-        Assert.Equal(0, after.Pending);
-        await using (var db = h.Db())
-        {
-            var row = await db.Attachments.AsNoTracking().SingleAsync(item => item.Id == legacy);
-            Assert.Equal(AttachmentKeys.For(h.User.UserId, legacy), row.StorageKey);
-            Assert.Null(row.Content);
-        }
-        Assert.Equal(
-            content,
-            Convert.FromBase64String((await Files(h).Read(legacy.ToString("D"), default)).ContentBase64)
-        );
-        // Moving again finds nothing to do.
-        Assert.Equal(0, await area.Move(default));
     }
 
     [PlanningFact]

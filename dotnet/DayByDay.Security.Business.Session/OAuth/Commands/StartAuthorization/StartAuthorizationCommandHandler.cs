@@ -65,8 +65,7 @@ internal sealed class StartAuthorizationCommandHandler(
         {
             return Fail("invalid_request", "PKCE with the S256 method is required.");
         }
-        // The resource names whose address the connection is for. A client that names none is served at the
-        // owner's legacy address, and a resource that is none of ours is refused.
+        // The resource names whose address the connection is for. A resource that is none of ours is refused.
         if (request.Resource != null && !options.TryAddress(request.Resource, out _))
         {
             return Fail("invalid_target", "The resource is not served here.");
@@ -93,7 +92,7 @@ internal sealed class StartAuthorizationCommandHandler(
                 Scopes = string.Join(' ', scopes),
                 State = request.State,
                 CodeChallenge = request.CodeChallenge!,
-                Resource = request.Resource ?? options.Resource,
+                Resource = request.Resource,
                 ExpiresUtc = now.AddMinutes(OAuthOptions.RequestMinutes),
             }
         );

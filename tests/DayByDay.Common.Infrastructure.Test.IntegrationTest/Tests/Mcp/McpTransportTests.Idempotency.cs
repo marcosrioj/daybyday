@@ -243,7 +243,7 @@ public sealed partial class McpTransportTests
             subject = "Sample",
             body = "Body.",
         };
-        mail.Failure = new ApiErrorException("gmail_send_unconfirmed", 502);
+        mail.Failure = new ApiErrorException("mail_send_unconfirmed", 502);
         var lost = await Tool(
             "mail_send",
             new

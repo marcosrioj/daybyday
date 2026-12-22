@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Backup;
 using DayByDay.Operations.Business.Backup.Archive;
 using DayByDay.Planning.Business.TaskItem.Persistence;
 using DayByDay.Planning.Common.Persistence.Entities;
@@ -9,8 +10,8 @@ using Xunit.Abstractions;
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Scale;
 
 // Sizes a Settings archive of synthetic planning data and times its encode and decode near the 32 MiB limit. It needs
-// no database and stays skipped unless DAY_MEASURE_SCALE=1. Run it with
-//   DAY_MEASURE_SCALE=1 dotnet test tests/DayByDay.Common.Infrastructure.Test.IntegrationTest -c Release --no-build \
+// no database and stays skipped unless ENV_MEASURE_SCALE=1. Run it with
+//   ENV_MEASURE_SCALE=1 dotnet test tests/DayByDay.Common.Infrastructure.Test.IntegrationTest -c Release --no-build \
 //     --filter FullyQualifiedName~BackupSizeMeasurementTests --logger "console;verbosity=detailed"
 public sealed class BackupSizeMeasurementTests(ITestOutputHelper output)
 {
@@ -31,8 +32,8 @@ public sealed class BackupSizeMeasurementTests(ITestOutputHelper output)
             Version = 1,
             CreatedUtc = Now,
             UpdatedUtc = Now,
-            GoogleId = "google-" + index,
-            GoogleEtag = "\"etag-" + index + "\"",
+            ExternalId = "google-" + index,
+            ExternalEtag = "\"etag-" + index + "\"",
             SyncState = "synced",
             LastSyncedUtc = Now,
         };
@@ -58,8 +59,8 @@ public sealed class BackupSizeMeasurementTests(ITestOutputHelper output)
             Version = 1,
             CreatedUtc = Now,
             UpdatedUtc = Now,
-            GoogleId = "event-" + index,
-            GoogleEtag = "\"g" + index + "\"",
+            ExternalId = "event-" + index,
+            ExternalEtag = "\"g" + index + "\"",
             SyncState = "synced",
             LastSyncedUtc = Now,
         };
@@ -109,15 +110,10 @@ public sealed class BackupSizeMeasurementTests(ITestOutputHelper output)
         var count = (int)(limit * 0.9 / (perTask + perStep));
         var big = Enumerable.Range(0, count).Select(index => Task(user, list, index)).ToArray();
         var history = big.Select(task => Step(user, task, 2)).ToArray();
-        var snapshot = new BackupSnapshot(
-            Now,
-            [],
-            [],
-            [],
-            [],
-            null,
-            [],
-            new(
+        var snapshot = Backups.Empty(Now) with
+        {
+            Planning = new(
+                [],
                 [
                     new()
                     {
@@ -128,7 +124,7 @@ public sealed class BackupSizeMeasurementTests(ITestOutputHelper output)
                         CreatedUtc = Now,
                         UpdatedUtc = Now,
                         SyncState = "synced",
-                        GoogleId = "list-a",
+                        ExternalId = "list-a",
                     },
                 ],
                 [],
@@ -137,8 +133,8 @@ public sealed class BackupSizeMeasurementTests(ITestOutputHelper output)
                 [],
                 [],
                 history
-            )
-        );
+            ),
+        };
         var watch = Stopwatch.StartNew();
         var bytes = BackupArchive.Encode(snapshot);
         var encode = watch.ElapsedMilliseconds;

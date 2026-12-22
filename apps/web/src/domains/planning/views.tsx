@@ -1,6 +1,6 @@
 import { ContextHint } from "../../shared/ui/controls";
 import { search } from "./items";
-import { CalendarContent, useCalendar } from "./google-calendar";
+import { CalendarContent, useCalendar } from "./calendar-data";
 import { Results } from "./results";
 import type { PlanningProps } from "./rows";
 
@@ -11,9 +11,10 @@ export function PlanningSearchResults({
   query,
 }: PlanningProps & { query: string }) {
   const calendar = useCalendar(today, 30);
-  const events = (calendar.data?.connected && !calendar.isError ? calendar.data.events : []).map(
-    (entry) => ({ ...entry, kind: "event" as const }),
-  );
+  const events = (calendar.isSuccess ? calendar.data.events : []).map((entry) => ({
+    ...entry,
+    kind: "event" as const,
+  }));
   const results = query.trim() ? search([...items, ...events], query) : [];
   return (
     <div className="stack">

@@ -1,5 +1,5 @@
 import { ArrowRight, CalendarPlus, Plus, Sparkles, CheckCircle2, Circle } from "lucide-react";
-import { useSession } from "../../providers/session";
+import { useIntegrations } from "../settings/use-integrations";
 import { createItem } from "./items";
 import { newEvent } from "./calendar";
 import { Overview } from "./dashboard";
@@ -9,7 +9,7 @@ import { daysWithEvents, taskPeriods, type PlanningTarget } from "./outlook";
 import { WeekBoard } from "./week-board";
 import { useLocale } from "../../providers/preferences";
 import type { ReactNode } from "react";
-import { useCalendar } from "./google-calendar";
+import { useCalendar } from "./calendar-data";
 import type { PlanningProps } from "./rows";
 
 export type TodayProps = PlanningProps & {
@@ -28,10 +28,7 @@ export function TodayActions({
   const calendar = useCalendar(today, 30);
   return (
     <>
-      <button
-        disabled={!calendar.data?.connected || calendar.isError}
-        onClick={() => open(newEvent(today))}
-      >
+      <button disabled={!calendar.isSuccess} onClick={() => open(newEvent(today))}>
         <CalendarPlus />
         New event
       </button>
@@ -70,7 +67,7 @@ export function Today(props: TodayProps) {
         go={go}
         open={open}
         lists={props.lists}
-        calendarReady={!!calendar.data?.connected && !calendar.isError}
+        calendarReady={calendar.isSuccess}
       />
       <QuestionBoard pulse={pulse} today={today} open={props.questions} />
     </div>
@@ -78,11 +75,11 @@ export function Today(props: TodayProps) {
 }
 
 function SetupFocus() {
-  const { session } = useSession();
+  const connected = !!useIntegrations().data?.some((item) => item.connected);
   const steps = [
     { label: "Add a task", done: false },
     { label: "Add an event", done: false },
-    { label: "Bring in Google data (optional)", done: session.connected },
+    { label: "Connect an account (optional)", done: connected },
   ];
   const completed = steps.filter((step) => step.done).length;
   return (
@@ -95,7 +92,7 @@ function SetupFocus() {
         <h2>Plan your first day</h2>
         <p>
           Add a task for today. Open it to adjust the date or block time on your calendar. To bring
-          in existing tasks and events, connect Google and import them from Settings.
+          in tasks and events you already have, connect an account under Settings → Integrations.
         </p>
         <ol className="setup-steps">
           {steps.map(({ label, done }) => (

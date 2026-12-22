@@ -17,13 +17,18 @@ internal sealed class SnapshotReader
         var result = new List<T>();
         await foreach (var row in rows.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
         {
-            remaining -= JsonSerializer.SerializeToUtf8Bytes(row, ArchiveJson.File).Length;
-            if (remaining < 0)
-            {
-                throw new ApiErrorException("backup_too_large", 413);
-            }
+            Count(row);
             result.Add(row);
         }
         return result.ToArray();
+    }
+
+    public void Count<T>(T row)
+    {
+        remaining -= JsonSerializer.SerializeToUtf8Bytes(row, ArchiveJson.File).Length;
+        if (remaining < 0)
+        {
+            throw new ApiErrorException("backup_too_large", 413);
+        }
     }
 }

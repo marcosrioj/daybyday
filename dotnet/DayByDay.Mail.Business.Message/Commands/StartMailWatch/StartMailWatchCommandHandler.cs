@@ -1,46 +1,37 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Mail.Business.Message.Abstractions;
-using DayByDay.Mail.Business.Message.Google;
+using DayByDay.Mail.Business.Message.Mailbox;
 using DayByDay.Mail.Business.Message.Sync;
 using MediatR;
 
 namespace DayByDay.Mail.Business.Message.Commands.StartMailWatch;
 
-// Start or renew Gmail notifications. Renewal keeps the current cursor so no message is skipped.
-internal sealed class StartMailWatchCommandHandler(
-    GoogleMail gmail,
-    IGoogleMailCredentials credentials,
-    MailStore store,
-    MailInstallation installation,
-    MailEndpoint endpoint
-) : IRequestHandler<StartMailWatchCommand, bool>
+// Start or renew new mail notifications. Renewal keeps the current position so no message is skipped.
+internal sealed class StartMailWatchCommandHandler(Mailboxes mailboxes, MailStore store)
+    : IRequestHandler<StartMailWatchCommand, bool>
 {
     public async Task<bool> Handle(StartMailWatchCommand command, CancellationToken ct)
     {
-        var settings = installation.Read();
-        if (
-            endpoint.Push == null
-            || settings.Topic == null
-            || settings.Subscription == null
-            || settings.ServiceAccount == null
-        )
+        if (!mailboxes.CanWatch)
         {
             throw new ApiErrorException("mail_push_unconfigured");
         }
-        var access = await credentials.GetAccess(ct) ?? throw new ApiErrorException("gmail_disconnected");
-        var (history, expires) = await gmail.StartWatch(access.Token, settings.Topic, ct);
+        var access = await mailboxes.Require(ct);
+        if (!access.Provider.CanWatch)
+        {
+            throw new ApiErrorException("mail_push_unconfigured");
+        }
+        var watch = await access.Provider.StartWatch(access.Token, ct);
         store.Update(state =>
         {
-            var renew =
-                state.HistoryId != null
-                && string.Equals(state.WatchEmail, access.Email, StringComparison.OrdinalIgnoreCase);
+            var renew = state.Position != null && state.Watches(access.Provider.Id, access.Email);
             return state with
             {
+                WatchProvider = access.Provider.Id,
                 WatchEmail = access.Email,
-                HistoryId = renew ? state.HistoryId : history,
-                Progress = renew ? state.Progress : null,
+                Position = renew ? state.Position : watch.Position,
+                Resume = renew ? state.Resume : null,
                 Handled = renew ? state.Handled : [],
-                WatchExpiresUtc = expires,
+                WatchExpiresUtc = watch.ExpiresUtc,
                 LastError = null,
             };
         });

@@ -5,7 +5,7 @@ namespace DayByDay.Planning.Common.Persistence.Entities;
 public sealed class RecordVersionEntry
 {
     public Guid Id { get; init; }
-    public Guid UserId { get; init; }
+    public Guid UserId { get; set; }
     public required string Kind { get; init; }
     public Guid RecordId { get; init; }
     public int RecordVersion { get; init; }

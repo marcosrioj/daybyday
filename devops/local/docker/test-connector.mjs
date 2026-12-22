@@ -7,7 +7,7 @@ import { connect, createServer as relay } from "node:net";
 
 for (const [test, origin] of [
   [17443, 8443],
-  [18081, Number(process.env.DAY_MCP_PORT)],
+  [18081, Number(process.env.ENV_MCP_PORT)],
 ]) {
   relay((client) => {
     const app = connect(origin, "app");
@@ -74,7 +74,7 @@ createServer(ssl, async (request, response) => {
       id_token: signedToken({
         aud: form.get("client_id"),
         email: "daybyday.fixture@gmail.com",
-        sub: "fixture-owner",
+        sub: "fixture-person",
         nonce,
       }),
       token_type: "Bearer",

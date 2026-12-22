@@ -1,4 +1,4 @@
-"""Exercise Questions across the local browser, local scripts and the scoped MCP transport."""
+"""Exercise Questions across the browser and the scoped MCP transport."""
 
 import json
 import uuid
@@ -13,21 +13,21 @@ def tag_counts(page):
     return [(item["tag"], item["count"]) for item in items]
 
 
-def check_tag_actions(request, browser, bearer):
+def check_tag_actions(request, browser):
     draft = {"question": "Where?", "answer": "At home.", "tags": ["a", "work", "b"]}
     first = request("questions", 201, draft, **browser)
     row = request("questions/" + first)
     (work,) = request("questions/tags?search=work")["items"]
     assert row["tagIds"][1] == work["id"]
     path = "questions/tags/" + work["id"]
-    tag = request(path, **bearer)
+    tag = request(path)
     assert tag == {**work, "revision": tag["revision"]}
     question_scope = {"DayByDay-Target": "question=" + first}
     (creation,) = request("activity", **question_scope)["items"]
     assert creation["action"] == "question_create" and not creation["hasChanges"]
     assert "At home." not in json.dumps(creation)
 
-    second = request("questions", 201, {**draft, "tags": ["work"]}, **bearer)
+    second = request("questions", 201, {**draft, "tags": ["work"]}, **browser)
     query = "questions?tagId=" + work["id"]
     assert {item["id"] for item in request(query)["items"]} == {first, second}
     assert not request(query + "&tag=other")["items"]
@@ -55,13 +55,13 @@ def check_tag_actions(request, browser, bearer):
     # Same membership, newer question revision. The old deletion review is stale.
     second_edit = {**draft, "question": "Where else?", "tags": ["office"], "version": 2}
     assert request("questions/" + second, 200, second_edit, method="PUT", **browser)
-    request(path + "?revision=" + renamed["revision"], 409, method="DELETE", **bearer)
-    assert request(path + "?revision=" + request(path)["revision"], method="DELETE", **bearer)
+    request(path + "?revision=" + renamed["revision"], 409, method="DELETE", **browser)
+    assert request(path + "?revision=" + request(path)["revision"], method="DELETE", **browser)
     request(path, 404)
     assert request(query)["items"] == []
     after = request("questions/" + first)
     assert after["tags"] == ["a", "b"] and after["version"] == 3
-    assert after["source"] == "api" and after["answer"] == row["answer"]
+    assert after["source"] == "web" and after["answer"] == row["answer"]
     assert request("questions/" + second)["tags"] == []
     tag_scope = {"DayByDay-Target": "tag=" + work["id"]}
     deleted, edited = request("activity", **tag_scope)["items"]
@@ -70,8 +70,10 @@ def check_tag_actions(request, browser, bearer):
         {"field": "Tag", "before": "work", "after": "office"}
     ]
     for item in (first, second):
-        (update,) = request(
-            "activity?source=api&action=question_update", **{"DayByDay-Target": "question=" + item}
+        # The newest entry is the deletion. The rename and the edit before it left their own.
+        update, *_ = request(
+            "activity?source=web&action=question_update&changesOnly=true",
+            **{"DayByDay-Target": "question=" + item},
         )["items"]
         assert request("activity?interactionId=" + update["id"])["items"][0]["changes"] == [
             {"field": "Tag", "before": "office", "after": None}
@@ -84,13 +86,13 @@ def check_tag_actions(request, browser, bearer):
     assert not request("questions/tags")["items"]
 
 
-def check_shared_tags(request, bearer):
+def check_shared_tags(request, browser):
     start = Barrier(2, timeout=10)
 
     def create(name):
         draft = {"question": f"How to schedule {name}?", "answer": None, "tags": [name, "team"]}
         start.wait()
-        return "questions/" + request("questions", 201, draft, **bearer)
+        return "questions/" + request("questions", 201, draft, **browser)
 
     with ThreadPoolExecutor(max_workers=2) as workers:
         first, second = workers.map(create, ["Planning", "planning"])
@@ -98,19 +100,19 @@ def check_shared_tags(request, bearer):
     original = request(second)
     assert original["tags"] == ["planning", "team"]
     draft = {"question": request(first)["question"], "tags": ["team", "planning"]}
-    assert request(first, 200, {**draft, "version": 1}, method="PUT", **bearer)
+    assert request(first, 200, {**draft, "version": 1}, method="PUT", **browser)
     updated = request(first)
     assert updated["answer"] is None and updated["tags"] == draft["tags"]
-    assert request(first, 200, {**draft, "version": 2, "tags": []}, method="PUT", **bearer)
+    assert request(first, 200, {**draft, "version": 2, "tags": []}, method="PUT", **browser)
     assert request(first)["tags"] == []
     assert request("questions?tag=team")["items"] == [{**original, "tagIds": None}]
     assert tag_counts(request("questions/tags?search=plan")) == [("planning", 1)]
-    assert request(second + "?version=1", method="DELETE", **bearer)
+    assert request(second + "?version=1", method="DELETE", **browser)
     assert request("questions/tags")["items"] == []
-    assert request(first + "?version=3", method="DELETE", **bearer)
+    assert request(first + "?version=3", method="DELETE", **browser)
 
 
-def check_changes(request, invoke, bearer, source, action, item_id, expected):
+def check_changes(request, invoke, source, action, item_id, expected):
     query = f"activity?source={source}&action={action}&changesOnly=true"
     scope = {"DayByDay-Target": "question=" + item_id}
     page = request(query, **scope)
@@ -119,8 +121,7 @@ def check_changes(request, invoke, bearer, source, action, item_id, expected):
     assert len(rows) == 1 and rows[0]["hasChanges"] and not rows[0].get("changes")
     assert rows[0]["status"] == "succeeded"
     endpoint = "activity?interactionId=" + rows[0]["id"]
-    assert request(endpoint, **bearer, **scope)["items"] == rows
-    assert request(endpoint)["items"] == [{**rows[0], "changes": expected}]
+    assert request(endpoint, **scope)["items"] == [{**rows[0], "changes": expected}]
     result = invoke("activity_list", {"interactionId": rows[0]["id"]})
     assert not result.get("isError")
     assert all(
@@ -131,7 +132,7 @@ def check_changes(request, invoke, bearer, source, action, item_id, expected):
     )
 
 
-def check_private_changes(request, invoke, browser, bearer):
+def check_private_changes(request, invoke, browser):
     draft = {"question": "Temporary note", "answer": "password=old-fixture", "tags": []}
     item_id = request("questions", 201, draft, **browser)
     path = "questions/" + item_id
@@ -142,7 +143,6 @@ def check_private_changes(request, invoke, browser, bearer):
     check_changes(
         request,
         invoke,
-        bearer,
         "web",
         "question_update",
         item_id,
@@ -151,7 +151,7 @@ def check_private_changes(request, invoke, browser, bearer):
     assert request(path + "?version=3", method="DELETE", **browser)
 
 
-def check_questions(request, invoke, browser, bearer):
+def check_questions(request, invoke, browser):
     draft = {
         "question": "When do we review the résumé?",
         "tags": [" Review ", "review", "Résumé", "Re\u0301sume\u0301"],
@@ -162,10 +162,10 @@ def check_questions(request, invoke, browser, bearer):
     request("questions", 422, {**draft, "answer": "x" * 8001}, **browser)
     request("questions?limit=101", 422)
     request("questions/tags?offset=-1", 422)
-    request("questions", 400, {**draft, "source": "web"}, **bearer)
+    request("questions", 400, {**draft, "source": "web"}, **browser)
     id = str(uuid.UUID(request("questions", 201, draft, **browser)))
     path = "questions/" + id
-    initial = request(path, **bearer)
+    initial = request(path)
     assert initial["version"] == 1 and initial["source"] == "web"
     assert initial["answer"] is None and initial["tags"] == ["review", "résumé"]
 
@@ -176,13 +176,13 @@ def check_questions(request, invoke, browser, bearer):
     assert tag_counts(request("questions/tags?" + urlencode({"search": "RÉ"}))) == [("résumé", 1)]
 
     change = {**draft, "version": 1, "answer": "Reserve 25% of the Friday session."}
-    assert request(path, 200, change, method="PUT", **bearer)
+    assert request(path, 200, change, method="PUT", **browser)
     request(path, 409, change, method="PUT", **browser)
-    request(path, 400, method="DELETE", **bearer)
-    request(path + "?version=1", 409, method="DELETE", **bearer)
+    request(path, 400, method="DELETE", **browser)
+    request(path + "?version=1", 409, method="DELETE", **browser)
     assert not request(query)["items"]
     revised = request(path)
-    assert revised["version"] == 2 and revised["source"] == "api"
+    assert revised["version"] == 2 and revised["source"] == "web"
     assert revised["createdUtc"] == initial["createdUtc"]
     assert revised["updatedUtc"] >= initial["updatedUtc"]
 
@@ -229,7 +229,7 @@ def check_questions(request, invoke, browser, bearer):
         "question_update",
         id=second_id,
         entry={**entry, "version": 1, "answer": "Scheduled reminders first."},
-        detail="Record the owner's answer.",
+        detail="Record the answer.",
     )
     assert request("questions/" + second_id)["version"] == 2
     assert tool(
@@ -239,14 +239,13 @@ def check_questions(request, invoke, browser, bearer):
     assert request(path + "?version=2", method="DELETE", **browser)
     request(path, 404)
     assert request("questions/tags")["items"] == []
-    logged = request("activity?source=mcp&action=question_create", **bearer)["items"]
+    logged = request("activity?source=mcp&action=question_create")["items"]
     assert logged[0]["status"] == "succeeded" and second_id in logged[0]["target"]
     assert title not in json.dumps(logged)
     check_changes(
         request,
         invoke,
-        bearer,
-        "api",
+        "web",
         "question_update",
         id,
         [
@@ -256,7 +255,6 @@ def check_questions(request, invoke, browser, bearer):
     check_changes(
         request,
         invoke,
-        bearer,
         "mcp",
         "question_update",
         second_id,
@@ -267,7 +265,6 @@ def check_questions(request, invoke, browser, bearer):
     check_changes(
         request,
         invoke,
-        bearer,
         "mcp",
         "question_delete",
         second_id,
@@ -280,7 +277,6 @@ def check_questions(request, invoke, browser, bearer):
     check_changes(
         request,
         invoke,
-        bearer,
         "web",
         "question_delete",
         id,
@@ -290,7 +286,7 @@ def check_questions(request, invoke, browser, bearer):
             {"field": "Tags", "before": "review, résumé", "after": None},
         ],
     )
-    check_private_changes(request, invoke, browser, bearer)
-    check_shared_tags(request, bearer)
-    check_tag_actions(request, browser, bearer)
-    print("Question filters, tags, provenance, version conflicts, scoped MCP and REST passed.")
+    check_private_changes(request, invoke, browser)
+    check_shared_tags(request, browser)
+    check_tag_actions(request, browser)
+    print("Question filters, tags, provenance, version conflicts, scoped MCP and history passed.")

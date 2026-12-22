@@ -2,7 +2,7 @@ using System.Text.Json;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
-using DayByDay.Planning.Business.TaskItem.Commands.ImportGoogle;
+using DayByDay.Planning.Business.TaskItem.Commands.ImportPlanning;
 using DayByDay.Planning.Business.TaskItem.Commands.NotifySync;
 using DayByDay.Planning.Business.TaskItem.Commands.ResolveSyncConflict;
 using DayByDay.Planning.Business.TaskItem.Commands.RunSync;
@@ -18,7 +18,7 @@ public sealed class PlanningSyncService(ISender sender) : IPlanningSyncService
     public async Task<ImportReportDto> Import(bool dryRun, CancellationToken ct)
     {
         using var activity = FeatureTelemetry.Start("PlanningSync.Import");
-        var json = await sender.Send(new ImportGoogleCommand(dryRun), ct);
+        var json = await sender.Send(new ImportPlanningCommand(dryRun), ct);
         return JsonSerializer.Deserialize<ImportReportDto>(json, PlanningJson.Options)!;
     }
 

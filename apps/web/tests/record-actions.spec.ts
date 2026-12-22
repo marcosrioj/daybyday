@@ -71,7 +71,7 @@ test("task actions stay independent of selection, row navigation and deletion", 
   await expect(details).toContainText("Task unavailable");
   expect(writes.map((r) => r.method())).toEqual(["PUT", "DELETE"]);
   expect(writes[1].headers()["if-match"]).not.toBe('"first"');
-  expect(writes[1].url()).toContain("/google-tasks/weekend?listId=demo");
+  expect(writes[1].url()).toContain("/tasks/weekend?listId=demo");
 });
 
 test("a recurring event moves and completes only one date, with confirmation on the list", async ({
@@ -112,27 +112,27 @@ test("a recurring event moves and completes only one date, with confirmation on 
   await expect(page.getByRole("button", { name: /Mark this occurrence done/ })).toBeEnabled();
 });
 
-test("the checked day action is available from the list and details on narrow screens", async ({
+test("a repeating task is completed from its details on a narrow screen and opens again", async ({
   page,
 }, info) => {
   const writes = await prepare(page);
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/#/calendar/tasks/next");
   const controls = page.getByRole("group", { name: "Actions · Read the last chapter" });
-  const day = controls.getByRole("button", { name: "Mark this day’s task as done" });
-  await expect(day).toBeEnabled();
+  await expect(controls).toHaveCount(1);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: info.outputPath("task-actions-mobile.png"), fullPage: true });
   await controls.getByRole("link", { name: /View details/ }).click();
-  await expect(day).toBeEnabled();
-  await controls.getByRole("button", { name: "Defer one day" }).press("Shift+Tab");
-  await expect(day).toBeFocused();
-  await expect(page.getByRole("tooltip")).toContainText("2026-12-25");
-  await day.press("Enter");
+  await expect(page.getByRole("article")).toContainText("Repeats every week");
+  await controls.getByRole("button", { name: "Mark task done" }).press("Enter");
   await expect(controls.getByRole("button", { name: "Reopen task" })).toBeVisible();
   expect(writes).toHaveLength(1);
-  expect(writes[0].url()).toContain("/chapter/complete-day");
-  expect(writes[0].postDataJSON()).toMatchObject({ dueDate: "2026-12-18", nextDate: "2026-12-25" });
+  expect(writes[0].url()).toContain("/chapter/completion");
+  expect(writes[0].postDataJSON()).toMatchObject({ dueDate: "2026-12-18", completed: true });
+  await page.goto("/#/calendar/tasks/future");
+  // The new task sits on December 25, and its own coming dates follow as previews.
+  await expect(controls).toHaveCount(1);
+  await expect(controls.getByRole("button", { name: "Complete or reopen" })).toBeEnabled();
 });
 
 test("edit has its own responsive page and restores the list filter on cancel", async ({

@@ -1,25 +1,14 @@
-"""Exercise the local Settings backup workflow against a disposable database."""
+"""Exercise the Settings backup workflow against a disposable database."""
 
-import hashlib
 import json
 import os
 import subprocess
 import uuid
 
-MAIL = {"topic": None, "subscription": None, "serviceAccount": None, "triageEnabled": False}
-PROJECT = "p" * 30
-RESOURCE = "r" * 255
-LONG_NAMES = {
-    **MAIL,
-    "topic": f"projects/{PROJECT}/topics/{RESOURCE}",
-    "subscription": f"projects/{PROJECT}/subscriptions/{RESOURCE}",
-}
 
-
-def configure_zone(request, local, zone, mail=MAIL):
-    assert request(
-        "mail/settings", 200, {**mail, "taskListId": None, "zone": zone}, method="PUT", **local
-    )
+def configure_zone(request, local, zone):
+    settings = {"triageEnabled": False, "taskListId": None, "zone": zone}
+    assert request("mail/settings", 200, settings, method="PUT", **local)
     assert request("mail")["zone"] == zone
 
 
@@ -51,9 +40,6 @@ def check_rollback(request, restore, confirmation, local, interaction, history, 
     assert request("mail")["zone"] == "UTC"
 
 
-OWNER = "00000000-0000-4000-8000-0000000d4b01"
-
-
 def sql(statement, **values):
     # The migrator owns the tables, so this reaches rows that the runtime role may only change through the host.
     return subprocess.run(
@@ -72,67 +58,35 @@ def sql(statement, **values):
     ).stdout.strip()
 
 
-def sealed(archive, old, new):
-    # Keep the serializer's exact bytes for every other field, then seal the edited data with its new digest.
-    header, data = archive[:-1].split(b'"data":', 1)
-    assert data.count(old) == 1
-    data = data.replace(old, new)
-    digest = hashlib.sha256(data).hexdigest().upper().encode()
-    header = header.replace(json.loads(archive)["sha256"].encode(), digest)
-    return header + b'"data":' + data + b"}"
+MAIL_DOCUMENT = "WHERE name = 'mail'"
 
 
-def check_settings_recovery(request, local, root, archive, restore, confirmation):
-    # An archive saved while OpenAI was part of the settings still opens, and its OpenAI section is ignored.
-    zone = b'"zone":"America/Toronto"}'
-    section = (
-        b',"openAi":{"provider":"chatgpt","chatGptModel":"sample-model","chatGptEffort":"low",'
-    )
-    section += b'"platformModel":null,"platformEffort":null}'
-    earlier = request("backups/upload", 201, sealed(archive, zone, zone + section), **local)
-    assert request(f"backups/{earlier}/download", download=True).count(b"sample-model") == 1
-    invalid = section.replace(b'"chatgpt"', b'"other"')
-    request("backups/upload", 422, sealed(archive, zone, zone + invalid), **local)
-
+def check_settings_recovery(request, local, restore, confirmation):
     # The mail settings live in the database. A damaged document must stop the backup and the restore without
     # losing anything, and a restore of records alone must still work.
-    original = sql(
-        "SELECT content FROM security.user_documents WHERE user_id = :'owner' AND name = 'gmail'",
-        owner=OWNER,
-    )
+    original = sql(f"SELECT content FROM security.user_documents {MAIL_DOCUMENT}")
     assert original.startswith("{")
     try:
-        sql(
-            "UPDATE security.user_documents SET content = '{' WHERE user_id = :'owner' AND name = 'gmail'",
-            owner=OWNER,
-        )
+        sql(f"UPDATE security.user_documents SET content = '{{' {MAIL_DOCUMENT}")
         request("backups", 503, method="POST", **local)
         request(restore, 503, confirmation, **local)
         assert request("questions")["items"] == []
         safety = request("backups?limit=1")["items"][0]
         assert safety["source"] == "safety" and not safety["hasSettings"]
         copy = json.loads(request(f"backups/{safety['id']}/download", download=True))
-        assert copy["version"] == 4 and copy["data"]["settings"] is None
+        assert copy["version"] == 1 and copy["data"]["settings"] is None
         # Records can still be restored without replacing the damaged document.
         request(f"backups/{safety['id']}/restore", 200, confirmation, **local)
-        assert (
-            sql(
-                "SELECT content FROM security.user_documents WHERE user_id = :'owner' AND name = 'gmail'",
-                owner=OWNER,
-            )
-            == "{"
-        )
+        assert sql(f"SELECT content FROM security.user_documents {MAIL_DOCUMENT}") == "{"
     finally:
         sql(
-            "UPDATE security.user_documents SET content = :'content' WHERE user_id = :'owner' AND name = 'gmail'",
-            owner=OWNER,
+            f"UPDATE security.user_documents SET content = :'content' {MAIL_DOCUMENT}",
             content=original,
         )
     assert request("mail")["zone"] == "UTC"
 
 
 def check_backups(request, local, bearer, interaction, root):
-    # Every run starts with a clean question collection, including after the upgrade.
     draft = {
         "question": "When should we plan?",
         "answer": "Friday afternoon",
@@ -144,8 +98,8 @@ def check_backups(request, local, bearer, interaction, root):
     )
     expected = [request(first), request(second)]
     # Tasks and events live in the planning schema and belong in the archive too.
-    task = "planning/google-tasks/" + request(
-        "planning/google-tasks",
+    task = "planning/tasks/" + request(
+        "planning/tasks",
         200,
         {
             "listId": "@default",
@@ -177,8 +131,8 @@ def check_backups(request, local, bearer, interaction, root):
     fields = request(change_path)["items"][0]["changes"]
     assert fields and change["hasChanges"]
 
-    # Archives carry records, planning data and the mail settings, never credentials. The host chooses OpenAI.
-    configure_zone(request, local, "America/Toronto", LONG_NAMES)
+    # Archives carry records, planning data and the mail settings, never credentials or user IDs.
+    configure_zone(request, local, "America/Toronto")
 
     request("backups", 401, **bearer)
     request("backups", 401, method="POST", **bearer)
@@ -189,14 +143,21 @@ def check_backups(request, local, bearer, interaction, root):
     request(download, 403, **{"Sec-Fetch-Site": "cross-site"})
     archive = request(download, download=True)
     payload = json.loads(archive)
-    assert payload["format"] == "daybyday" and payload["version"] == 4
+    assert payload["format"] == "daybyday" and payload["version"] == 1
     planning = payload["data"]["planning"]
     assert [row["title"] for row in planning["tasks"]] == ["Pack the van"]
     assert [row["title"] for row in planning["events"]] == ["Synthetic review"]
     assert len(planning["taskLists"]) == 1 and len(planning["calendars"]) == 1
     assert len(planning["versions"]) >= 2 and len(payload["data"]["questionVersions"]) >= 2
     settings = payload["data"]["settings"]
-    assert settings["mail"] == {**LONG_NAMES, "taskListId": None, "zone": "America/Toronto"}
+    assert settings["mail"] == {
+        "triageEnabled": False,
+        "taskListId": None,
+        "zone": "America/Toronto",
+    }
+    for private in (request("session")["email"], "userId"):
+        at = archive.find(private.encode())
+        assert at < 0, archive[max(0, at - 300) : at + 60]
     assert list(settings) == ["mail"]
     entry = next(row for row in payload["data"]["activity"] if row["id"] == change["id"])
     assert json.loads(entry["changesJson"]) == fields
@@ -210,8 +171,6 @@ def check_backups(request, local, bearer, interaction, root):
     assert saved["id"] == original and saved["source"] == "manual" and saved["hasSettings"]
     assert saved["questions"] == 2 and saved["tags"] == 2
     assert saved["activity"] >= history["total"]
-    for retired in ("routines", "runs"):
-        assert retired not in saved and retired not in payload["data"]
     assert saved["sizeBytes"] == len(archive)
 
     # Reject malformed or changed archives without saving them or touching the database.
@@ -244,13 +203,9 @@ def check_backups(request, local, bearer, interaction, root):
 
     configure_zone(request, local, "UTC")
     check_rollback(request, restore, confirmation, local, interaction, history, root)
-    check_settings_recovery(request, local, root, archive, restore, confirmation)
+    check_settings_recovery(request, local, restore, confirmation)
     safety = str(uuid.UUID(request(restore, 200, confirmation, **local)))
-    mail = request("mail")
-    assert mail["zone"] == "America/Toronto"
-    assert (
-        mail["topic"] == LONG_NAMES["topic"] and mail["subscription"] == LONG_NAMES["subscription"]
-    )
+    assert request("mail")["zone"] == "America/Toronto"
     safety_archive = json.loads(request(f"backups/{safety}/download", download=True))
     assert safety_archive["data"]["settings"]["mail"]["zone"] == "UTC"
     assert safety not in (uploaded, original)
@@ -263,9 +218,10 @@ def check_backups(request, local, bearer, interaction, root):
     assert request(interaction) == history
     assert request(change_path)["items"][0]["changes"] == fields
 
-    # Roll back from the safety copy and confirm machine credentials were left alone.
+    # Roll back from the safety copy and confirm that the assistant connections were left alone.
     request(f"backups/{safety}/restore", 200, confirmation, **local)
-    assert request("questions", **bearer)["items"] == []
+    assert request("questions")["items"] == []
+    assert len(request("oauth/connections")["items"]) == 1
     assert request("questions/tags")["items"] == []
     request(task, 404)
     request(event, 404)

@@ -27,19 +27,12 @@ internal sealed class GetStorageQueryHandler(IObjectStore store, IEnumerable<ISt
             {
                 var report = await area.Report(ct);
                 reports.Add(
-                    new StorageAreaDto(
-                        report.Name,
-                        report.Objects,
-                        report.Bytes,
-                        report.Pending,
-                        report.PendingBytes,
-                        report.Unreferenced
-                    )
+                    new StorageAreaDto(report.Name, report.Objects, report.Bytes, report.Unreferenced)
                 );
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                reports.Add(new StorageAreaDto(area.Name, 0, 0, 0, 0, 0));
+                reports.Add(new StorageAreaDto(area.Name, 0, 0, 0));
             }
         }
         return new StorageDto(

@@ -1,16 +1,14 @@
 namespace DayByDay.Models.Mail.Dtos.Mail;
 
-// CanModify reports whether the owner also allowed Gmail management for drafts, labels and Trash.
+// Provider and Email name the connected mailbox. PushConfigured says whether an admin set up new mail notifications.
+// CanModify reports whether the user also allowed managing mail: drafts, labels and Trash.
 // LastChecked counts every reviewed message: those skipped by the filters before OpenAI, those the model
 // ignored, those it created a record from and those that failed.
 public sealed record MailStatusDto(
     bool Connected,
+    string? Provider,
     string? Email,
     bool PushConfigured,
-    string? PushEndpoint,
-    string? Topic,
-    string? Subscription,
-    string? ServiceAccount,
     bool Watching,
     DateTimeOffset? WatchExpiresUtc,
     bool TriageEnabled,

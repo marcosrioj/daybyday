@@ -76,7 +76,7 @@ export function demoCalendar(today: string, record?: ReturnType<typeof demoActiv
         const last = entry.endUtc ? dayOf(entry.endUtc, zone) : entry.endDate!;
         return first < to && (entry.endUtc ? last >= from : last > from);
       });
-      return Response.json({ connected: true, events: visible });
+      return Response.json({ events: visible });
     }
     if ((id || action) && !existing) return Response.json({}, { status: 404 });
     if (existing?.readOnly) return Response.json({}, { status: 403 });

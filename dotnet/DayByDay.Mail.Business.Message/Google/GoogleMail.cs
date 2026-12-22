@@ -3,15 +3,16 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Mail.Business.Message.Sync;
+using DayByDay.Mail.Business.Message.Mailbox;
 using Microsoft.AspNetCore.WebUtilities;
 
 namespace DayByDay.Mail.Business.Message.Google;
 
-// Gmail REST for the connected owner only. Message content stays out of diagnostics.
+// Gmail as a mail provider, over its REST API. Message content stays out of diagnostics.
 // Reading and organizing the mailbox live in GoogleMail.Mailbox.cs.
-internal sealed partial class GoogleMail(HttpClient client)
+internal sealed partial class GoogleMail(HttpClient client, GooglePush push) : IMailProvider
 {
+    public const string ProviderId = "google";
     private const string Root = "https://gmail.googleapis.com/gmail/v1/users/me";
     private const string Upload = "https://gmail.googleapis.com/upload/gmail/v1/users/me";
     private const int MaxHistoryPages = 5;
@@ -20,50 +21,59 @@ internal sealed partial class GoogleMail(HttpClient client)
     internal static readonly TimeSpan CallLimit = TimeSpan.FromSeconds(20);
     internal static readonly TimeSpan SendLimit = TimeSpan.FromSeconds(110);
 
-    internal sealed record Sent(string Id, string ThreadId);
+    private sealed record Watch(string HistoryId, string Expiration);
 
-    internal sealed record Watch(string HistoryId, string Expiration);
+    private sealed record Profile(string EmailAddress, string HistoryId);
 
-    internal sealed record Profile(string EmailAddress, string HistoryId);
+    private sealed record HistoryPage(HistoryRecord[]? History, string? NextPageToken, string? HistoryId);
 
-    internal sealed record HistoryPage(HistoryRecord[]? History, string? NextPageToken, string? HistoryId);
+    private sealed record HistoryRecord(string? Id, Added[]? MessagesAdded);
 
-    internal sealed record HistoryRecord(string? Id, Added[]? MessagesAdded);
+    private sealed record Added(MessageRef? Message);
 
-    internal sealed record Added(MessageRef? Message);
+    private sealed record MessageRef(string? Id);
 
-    internal sealed record MessageRef(string? Id, string[]? LabelIds);
+    // A position in the mailbox. A completed history record is preferred to a temporary page token. A single record can
+    // contain more than one batch of messages.
+    internal sealed record HistoryPosition(
+        ulong Start,
+        string? PageToken = null,
+        string? NextMessage = null,
+        bool EmptyPages = false
+    )
+    {
+        public string Text() => JsonSerializer.Serialize(this);
 
-    internal sealed record Message(
-        string Id,
-        string ThreadId,
-        string[]? LabelIds,
-        string? Snippet,
-        string? InternalDate,
-        Part? Payload
-    );
+        public static HistoryPosition Parse(string text)
+        {
+            try
+            {
+                return JsonSerializer.Deserialize<HistoryPosition>(text) ?? throw Unavailable();
+            }
+            catch (JsonException)
+            {
+                throw Unavailable();
+            }
+        }
+    }
 
-    internal sealed record Part(
-        string? MimeType,
-        string? Filename,
-        Header[]? Headers,
-        Body? Body,
-        Part[]? Parts,
-        string? PartId = null
-    );
+    public string Id => ProviderId;
 
-    internal sealed record Header(string Name, string Value);
+    public bool CanWatch => push.Ready;
 
-    // Large parts carry an AttachmentId instead of inline Data.
-    internal sealed record Body(string? Data, string? AttachmentId = null, long Size = 0);
+    public string WebLink(string email, string threadId) =>
+        $"https://mail.google.com/mail/?authuser={Uri.EscapeDataString(email)}#all/{threadId}";
 
-    internal sealed record HistoryMessage(string Id, MailProgress Before);
-
-    internal sealed record Changes(HistoryMessage[] Messages, ulong Latest, MailProgress? Next);
+    public bool IsUserLabel(string id) => id.StartsWith("Label_", StringComparison.Ordinal);
 
     // The media upload accepts the RFC 822 bytes directly, without a base64url copy in JSON.
     // A reply names its conversation in a JSON part of a multipart upload.
-    public async Task<Sent> Send(string token, byte[] message, CancellationToken ct, string? threadId = null)
+    public async Task<MailSent> Send(
+        string token,
+        byte[] message,
+        CancellationToken ct,
+        string? threadId = null
+    )
     {
         using var content = Media(message, threadId == null ? null : new { threadId });
         using var request = new HttpRequestMessage(
@@ -78,26 +88,23 @@ internal sealed partial class GoogleMail(HttpClient client)
         {
             response = await Call(request, token, ct, SendLimit);
         }
-        catch (ApiErrorException error) when (error.Message == "gmail_unavailable")
+        catch (ApiErrorException error) when (error.Message == "mail_unavailable")
         {
             // Gmail may have sent the message even though the response was lost. Never resend it.
-            throw new ApiErrorException("gmail_send_unconfirmed", 502);
+            throw new ApiErrorException("mail_send_unconfirmed", 502);
         }
         using (response)
         {
-            var sent = await Read<Sent>(response, ct);
+            var sent = await Read<MailSent>(response, ct);
             return ValidId(sent.Id) && ValidId(sent.ThreadId)
                 ? sent
-                : throw new ApiErrorException("gmail_send_unconfirmed", 502);
+                : throw new ApiErrorException("mail_send_unconfirmed", 502);
         }
     }
 
-    public async Task<(ulong HistoryId, DateTimeOffset ExpiresUtc)> StartWatch(
-        string token,
-        string topic,
-        CancellationToken ct
-    )
+    public async Task<MailWatch> StartWatch(string token, CancellationToken ct)
     {
+        var topic = push.Topic ?? throw new ApiErrorException("mail_push_unconfigured");
         using var request = new HttpRequestMessage(HttpMethod.Post, Root + "/watch")
         {
             Content = JsonContent.Create(
@@ -119,7 +126,7 @@ internal sealed partial class GoogleMail(HttpClient client)
         {
             throw Unavailable();
         }
-        return (history, DateTimeOffset.FromUnixTimeMilliseconds(expiration));
+        return new(new HistoryPosition(history).Text(), DateTimeOffset.FromUnixTimeMilliseconds(expiration));
     }
 
     public async Task StopWatch(string token, CancellationToken ct)
@@ -128,7 +135,7 @@ internal sealed partial class GoogleMail(HttpClient client)
         using var response = await Call(request, token, ct);
     }
 
-    public async Task<ulong> Latest(string token, CancellationToken ct)
+    public async Task<string> Latest(string token, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(
             HttpMethod.Get,
@@ -136,13 +143,19 @@ internal sealed partial class GoogleMail(HttpClient client)
         );
         using var response = await Call(request, token, ct);
         var profile = await Read<Profile>(response, ct);
-        return ulong.TryParse(profile.HistoryId, out var history) ? history : throw Unavailable();
+        return ulong.TryParse(profile.HistoryId, out var history)
+            ? new HistoryPosition(history).Text()
+            : throw Unavailable();
     }
 
-    // List new inbox messages since the cursor. Null means the cursor is too old to resume.
-    public async Task<Changes?> History(string token, MailProgress position, int limit, CancellationToken ct)
+    public bool Covers(string position, string reported) =>
+        HistoryPosition.Parse(position).Start >= HistoryPosition.Parse(reported).Start;
+
+    // Gmail keeps a limited history, so a position can be too old to resume.
+    public async Task<MailChanges?> Changes(string token, string from, int limit, CancellationToken ct)
     {
-        var messages = new List<HistoryMessage>();
+        var position = HistoryPosition.Parse(from);
+        var messages = new List<MailArrival>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var page = position.PageToken;
         var resumeAt = position.NextMessage;
@@ -163,7 +176,7 @@ internal sealed partial class GoogleMail(HttpClient client)
                 if (i == 0 && position.EmptyPages)
                 {
                     page = null;
-                    next = new MailProgress(start);
+                    next = new HistoryPosition(start);
                     continue;
                 }
                 throw Unavailable();
@@ -197,14 +210,14 @@ internal sealed partial class GoogleMail(HttpClient client)
                     resumeAt = null;
                     if (messages.Count == limit)
                     {
-                        return new Changes(messages.ToArray(), latest, checkpoint);
+                        return Result(checkpoint);
                     }
-                    messages.Add(new HistoryMessage(id, checkpoint));
+                    messages.Add(new MailArrival(id, checkpoint.Text()));
                     partial = true;
                 }
                 if (ulong.TryParse(record.Id, out var completed) && completed > before.Start)
                 {
-                    before = new MailProgress(completed);
+                    before = new HistoryPosition(completed);
                     partial = false;
                 }
             }
@@ -215,13 +228,13 @@ internal sealed partial class GoogleMail(HttpClient client)
             }
             if (string.IsNullOrEmpty(result.NextPageToken))
             {
-                return new Changes(messages.ToArray(), latest, null);
+                return Result(null);
             }
             page = result.NextPageToken;
             next =
                 !partial && before.Start > start
                     ? before
-                    : new MailProgress(
+                    : new HistoryPosition(
                         start,
                         page,
                         EmptyPages: seen.Count == 0 && (position.PageToken == null || position.EmptyPages)
@@ -231,7 +244,10 @@ internal sealed partial class GoogleMail(HttpClient client)
                 break;
             }
         }
-        return new Changes(messages.ToArray(), latest, next);
+        return Result(next);
+
+        MailChanges Result(HistoryPosition? resume) =>
+            new(messages.ToArray(), new HistoryPosition(latest).Text(), resume?.Text());
     }
 
     private async Task<HistoryPage> ReadHistoryPage(
@@ -261,7 +277,7 @@ internal sealed partial class GoogleMail(HttpClient client)
         return await Read<HistoryPage>(response, ct);
     }
 
-    public async Task<Message> Get(string token, string id, CancellationToken ct)
+    public async Task<MailItem> Get(string token, string id, CancellationToken ct)
     {
         if (!ValidId(id))
         {
@@ -269,11 +285,11 @@ internal sealed partial class GoogleMail(HttpClient client)
         }
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{Root}/messages/{id}?format=full");
         using var response = await Call(request, token, ct);
-        var message = await Read<Message>(response, ct);
+        var message = await Read<MailItem>(response, ct);
         return message.Id == id && ValidId(message.ThreadId) ? message : throw Unavailable();
     }
 
-    internal static bool ValidId(string? id) =>
+    private static bool ValidId(string? id) =>
         id is { Length: > 0 and <= 128 } && id.All(char.IsAsciiLetterOrDigit);
 
     private async Task<HttpResponseMessage> Call(
@@ -297,13 +313,13 @@ internal sealed partial class GoogleMail(HttpClient client)
             response.Dispose();
             throw response.StatusCode switch
             {
-                HttpStatusCode.Unauthorized => new ApiErrorException("google_reconnect", 503),
-                HttpStatusCode.Forbidden => new ApiErrorException("gmail_denied"),
-                HttpStatusCode.TooManyRequests => new ApiErrorException("gmail_busy", 503),
+                HttpStatusCode.Unauthorized => new ApiErrorException("provider_reconnect", 503),
+                HttpStatusCode.Forbidden => new ApiErrorException("mail_denied"),
+                HttpStatusCode.TooManyRequests => new ApiErrorException("mail_busy", 503),
                 HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity => new ApiErrorException(
                     "invalid_mail"
                 ),
-                HttpStatusCode.NotFound or HttpStatusCode.Gone => new ApiErrorException("gmail_missing", 404),
+                HttpStatusCode.NotFound or HttpStatusCode.Gone => new ApiErrorException("mail_missing", 404),
                 HttpStatusCode.Conflict when conflict != null => new ApiErrorException(conflict, 409),
                 _ => Unavailable(),
             };
@@ -331,5 +347,9 @@ internal sealed partial class GoogleMail(HttpClient client)
         }
     }
 
-    private static ApiErrorException Unavailable() => new("gmail_unavailable", 502);
+    private static ApiErrorException Unavailable() =>
+        new("mail_unavailable", 502)
+        {
+            Details = new Dictionary<string, object?> { ["provider"] = ProviderId },
+        };
 }

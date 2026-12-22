@@ -2,13 +2,13 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Workspace } from "./app/workspace";
 import { UndoProvider } from "./domains/planning/undo";
-import { GoogleEntry } from "./domains/settings/google";
+import { SignIn } from "./domains/settings/sign-in";
 import { PreferencesProvider } from "./providers/preferences";
 import { SessionProvider } from "./providers/session";
-import { consumeGoogleResult } from "./platform/google";
+import { consumeConsentOutcome } from "./platform/providers";
 import "./css/app.css";
 
-const googleResult = consumeGoogleResult();
+const outcome = consumeConsentOutcome();
 const queries = new QueryClient({
   defaultOptions: {
     queries: { retry: false, refetchInterval: 30_000, staleTime: 5000 },
@@ -18,9 +18,9 @@ const queries = new QueryClient({
 function App() {
   return (
     <QueryClientProvider client={queries}>
-      <SessionProvider entry={<GoogleEntry result={googleResult} />}>
+      <SessionProvider entry={<SignIn outcome={outcome} />}>
         <UndoProvider>
-          <Workspace googleResult={googleResult} />
+          <Workspace outcome={outcome} />
         </UndoProvider>
       </SessionProvider>
     </QueryClientProvider>

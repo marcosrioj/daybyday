@@ -1,6 +1,6 @@
 namespace DayByDay.Security.Common.Persistence.Entities;
 
-// One approval by the owner: a client may act for a user with these scopes until it is revoked.
+// One approval: a client may act for this user, at this user's address, with these scopes until it is revoked.
 public sealed class OAuthGrantEntry
 {
     public Guid Id { get; set; }

@@ -1,4 +1,4 @@
-using DayByDay.Models.Planning.Dtos.GoogleTask;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
@@ -17,7 +17,7 @@ public sealed class LargeTaskListTests(PlanningDatabase database)
         var day = new DateOnly(2026, 12, 21);
         var drafts = Enumerable
             .Range(0, Count)
-            .Select(index => new GoogleTaskBatchCreateItemDto(
+            .Select(index => new TaskBatchCreateItemDto(
                 new("@default", "Task " + index, "", day.AddDays(index % 30), false)
             ));
         foreach (var chunk in drafts.Chunk(100))
@@ -26,7 +26,6 @@ public sealed class LargeTaskListTests(PlanningDatabase database)
         }
 
         var list = await h.Tasks.List(CancellationToken.None);
-        Assert.True(list.Connected);
         Assert.Equal(Count, list.Tasks.Length);
         Assert.Equal(Count, list.Tasks.Select(task => task.Id).Distinct().Count());
 

@@ -2,7 +2,7 @@ using System.Text;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message.BusinessRules;
 using DayByDay.Mail.Business.Message.Compose;
-using DayByDay.Mail.Business.Message.Google;
+using DayByDay.Mail.Business.Message.Mailbox;
 using DayByDay.Models.Mail.Dtos.Mail;
 using Xunit;
 
@@ -11,54 +11,54 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
 // Replies and forwards take addresses and threading from untrusted email headers.
 public sealed class MailComposeTests
 {
-    private const string Owner = "owner@example.test";
+    private const string User = "user@example.test";
 
-    private static GoogleMail.Message Original(params (string Name, string Value)[] headers) =>
+    private static MailItem Original(params (string Name, string Value)[] headers) =>
         new(
             "m1",
             "t1",
             ["INBOX"],
             "",
             "1797613200000",
-            new GoogleMail.Part(
+            new MailPart(
                 "text/plain",
                 "",
-                headers.Select(header => new GoogleMail.Header(header.Name, header.Value)).ToArray(),
-                new GoogleMail.Body(null),
+                headers.Select(header => new MailHeader(header.Name, header.Value)).ToArray(),
+                new MailBody(null),
                 null
             )
         );
 
     [Fact]
-    public void RepliesGoToReplyToAndNeverToTheOwner()
+    public void RepliesGoToReplyToAndNeverToTheUser()
     {
         var original = Original(
             ("From", "Sender <sender@example.test>"),
             ("Reply-To", "team@example.test"),
-            ("To", "Owner <OWNER@example.test>, colleague@example.test"),
-            ("Cc", "cc@example.test, owner@example.test"),
+            ("To", "User <USER@example.test>, colleague@example.test"),
+            ("Cc", "cc@example.test, user@example.test"),
             ("Subject", "RE: Plan")
         );
-        var reply = MailCompose.ForReply(original, Owner, all: false);
+        var reply = MailCompose.ForReply(original, User, all: false);
         Assert.Equal(["team@example.test"], reply.To);
         Assert.Empty(reply.Cc);
         Assert.Equal("RE: Plan", reply.Subject);
 
-        var all = MailCompose.ForReply(original, Owner, all: true);
+        var all = MailCompose.ForReply(original, User, all: true);
         Assert.Equal(["team@example.test", "colleague@example.test"], all.To);
         Assert.Equal(["cc@example.test"], all.Cc);
     }
 
     [Fact]
-    public void AReplyToTheOwnersOwnMessageGoesToItsRecipients()
+    public void AReplyToTheUsersOwnMessageGoesToItsRecipients()
     {
         var original = Original(
-            ("From", Owner),
+            ("From", User),
             ("To", "first@example.test"),
             ("Cc", "second@example.test"),
             ("Subject", "Plan")
         );
-        var reply = MailCompose.ForReply(original, Owner, all: false);
+        var reply = MailCompose.ForReply(original, User, all: false);
         Assert.Equal(["first@example.test"], reply.To);
         Assert.Equal(["second@example.test"], reply.Cc);
         Assert.Equal("Re: Plan", reply.Subject);
@@ -77,11 +77,11 @@ public sealed class MailComposeTests
                     + " <bad id@x>"
             )
         );
-        var reply = MailCompose.ForReply(original, Owner, all: true);
+        var reply = MailCompose.ForReply(original, User, all: true);
         // The sender chooses where replies go, as Reply-To allows. They cannot add a header or a Bcc.
         Assert.All(reply.To.Concat(reply.Cc), address => Assert.True(MailRules.IsAddress(address)));
         var raw = Encoding.UTF8.GetString(
-            MailMime.Build(Owner, reply.To, reply.Cc, [], reply.Subject, "Text.", [], reply.Headers)
+            MailMime.Build(User, reply.To, reply.Cc, [], reply.Subject, "Text.", [], reply.Headers)
         );
         Assert.DoesNotContain("\r\nBcc:", raw);
         Assert.Equal(2, raw.Split("\r\nSubject:").Length);
@@ -102,7 +102,7 @@ public sealed class MailComposeTests
     [Fact]
     public void MessagesWithoutAMessageIdStillGetAReplyWithoutThreadingHeaders()
     {
-        var reply = MailCompose.ForReply(Original(("From", "sender@example.test")), Owner, all: false);
+        var reply = MailCompose.ForReply(Original(("From", "sender@example.test")), User, all: false);
         Assert.Empty(reply.Headers);
         Assert.Equal("Re:", reply.Subject);
     }

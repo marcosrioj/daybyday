@@ -7,8 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Security.Business.Session.Users.Commands.RemoveAccount;
 
-// A member removes their own account and everything they own, through the same erasers as the owner's removal.
-// The owner's account is the installation and cannot be removed this way. The member confirms with their own email.
+// A user removes their own account and everything they own, and confirms with their own email. The last admin cannot,
+// because the installation would be left without one.
 internal sealed class RemoveAccountCommandHandler(
     ICurrentUser user,
     IDbContextFactory<SecurityDbContext> factory,
@@ -17,10 +17,6 @@ internal sealed class RemoveAccountCommandHandler(
 {
     public async Task<bool> Handle(RemoveAccountCommand command, CancellationToken ct)
     {
-        if (UserRoles.IsOwner(user.UserId))
-        {
-            throw new ApiErrorException("owner_cannot_be_changed", 409);
-        }
         await using var db = await factory.CreateDbContextAsync(ct);
         var email = await db
             .Users.AsNoTracking()

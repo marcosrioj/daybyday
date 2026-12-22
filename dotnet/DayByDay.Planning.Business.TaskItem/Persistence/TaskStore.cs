@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
-using DayByDay.Models.Planning.Dtos.GoogleTask;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.TaskItem.BusinessRules;
 using DayByDay.Planning.Common.Persistence.Configurations;
 using DayByDay.Planning.Common.Persistence.DbContext;
@@ -21,7 +21,7 @@ internal sealed partial class TaskStore(
     IHttpContextAccessor http,
     OperationContext ops,
     IChangeLog? log = null,
-    MemberLimits? limits = null
+    UserLimits? limits = null
 )
 {
     // The web app loads every task in one request and filters in the browser. Measured on PostgreSQL 19 with
@@ -36,7 +36,7 @@ internal sealed partial class TaskStore(
 
     // ---- ids ----
 
-    // A list is named by its local ID, by the Google ID it was imported with, or by @default for the first list.
+    // A list is named by its local ID, by the ID it has at its provider, or by @default for the first list.
     public async Task<TaskListEntry?> FindList(
         PlanningDbContext db,
         string? id,
@@ -56,7 +56,7 @@ internal sealed partial class TaskStore(
         }
         return Guid.TryParse(id, out var guid)
             ? await query.FirstOrDefaultAsync(row => row.Id == guid, ct)
-            : await query.FirstOrDefaultAsync(row => row.GoogleId == id, ct);
+            : await query.FirstOrDefaultAsync(row => row.ExternalId == id, ct);
     }
 
     public async Task<TaskEntry?> FindTask(
@@ -74,14 +74,14 @@ internal sealed partial class TaskStore(
         var query = tasks.Where(row => row.UserId == UserId && row.DeletedUtc == null);
         return Guid.TryParse(id, out var guid)
             ? await query.FirstOrDefaultAsync(row => row.Id == guid, ct)
-            : await query.FirstOrDefaultAsync(row => row.GoogleId == id, ct);
+            : await query.FirstOrDefaultAsync(row => row.ExternalId == id, ct);
     }
 
-    internal static ApiErrorException Missing() => new("google_task_missing", 404);
+    internal static ApiErrorException Missing() => new("task_missing", 404);
 
     // ---- mapping ----
 
-    private async Task<GoogleTaskDto[]> Dtos(PlanningDbContext db, TaskEntry[] rows, CancellationToken ct)
+    private async Task<TaskDto[]> Dtos(PlanningDbContext db, TaskEntry[] rows, CancellationToken ct)
     {
         if (rows.Length == 0)
         {
@@ -113,7 +113,7 @@ internal sealed partial class TaskStore(
             .ToArray();
     }
 
-    internal static GoogleTaskDto ToDto(TaskEntry row, int itemsTotal, int itemsChecked, int attachments) =>
+    internal static TaskDto ToDto(TaskEntry row, int itemsTotal, int itemsChecked, int attachments) =>
         new(
             row.Id.ToString("D"),
             Etags.Of(row.Version),
@@ -141,11 +141,11 @@ internal sealed partial class TaskStore(
             row.CreatedUtc
         );
 
-    private static GoogleTaskListDto ToDto(TaskListEntry row) => new(row.Id.ToString("D"), row.Title);
+    private static TaskListDto ToDto(TaskListEntry row) => new(row.Id.ToString("D"), row.Title);
 
     // ---- reads ----
 
-    public async Task<GoogleTaskPageDto> List(CancellationToken ct)
+    public async Task<TaskPageDto> List(CancellationToken ct)
     {
         await using var db = await Open(ct);
         var lists = await ReadLists(db, ct);
@@ -163,10 +163,10 @@ internal sealed partial class TaskStore(
         {
             throw new ApiErrorException("invalid_page");
         }
-        return new(true, lists, await Dtos(db, rows, ct));
+        return new(lists, await Dtos(db, rows, ct));
     }
 
-    private async Task<GoogleTaskListDto[]> ReadLists(PlanningDbContext db, CancellationToken ct) =>
+    private async Task<TaskListDto[]> ReadLists(PlanningDbContext db, CancellationToken ct) =>
         (
             await db
                 .TaskLists.AsNoTracking()
@@ -178,9 +178,9 @@ internal sealed partial class TaskStore(
             .Select(ToDto)
             .ToArray();
 
-    public async Task<GoogleTaskQueryPageDto> Search(GoogleTaskQueryDto filter, CancellationToken ct)
+    public async Task<TaskQueryPageDto> Search(TaskQueryDto filter, CancellationToken ct)
     {
-        GoogleTaskFilter.Validate(filter);
+        TaskFilter.Validate(filter);
         await using var db = await Open(ct);
         var lists = await ReadLists(db, ct);
         var rows = db.Tasks.AsNoTracking().Where(row => row.UserId == UserId && row.DeletedUtc == null);
@@ -189,7 +189,7 @@ internal sealed partial class TaskStore(
             var list = await FindList(db, filter.ListId, false, ct);
             if (list == null)
             {
-                return new(true, lists, [], false, 0);
+                return new(lists, [], false, 0);
             }
             var listId = list.Id;
             rows = rows.Where(row => row.ListId == listId);
@@ -214,7 +214,7 @@ internal sealed partial class TaskStore(
             var to = filter.DeadlineTo ?? DateOnly.MaxValue;
             rows = rows.Where(row => row.Deadline != null && row.Deadline >= from && row.Deadline <= to);
         }
-        if (GoogleTaskFilter.Search(filter) != null)
+        if (TaskFilter.Search(filter) != null)
         {
             var term = AccentFolding.Pattern(AccentFolding.Fold(filter.Search!.Trim()));
             const string collation = "pg_unicode_fast";
@@ -242,13 +242,13 @@ internal sealed partial class TaskStore(
             .ToArrayAsync(ct);
         var visible = page.Take(filter.Limit).ToArray();
         var dtos = await Dtos(db, visible, ct);
-        object[] result = GoogleTaskFilter.Summary(filter)
-            ? dtos.Select(task => (object)GoogleTaskFilter.ToSummary(task)).ToArray()
+        object[] result = TaskFilter.Summary(filter)
+            ? dtos.Select(task => (object)TaskFilter.ToSummary(task)).ToArray()
             : dtos.Cast<object>().ToArray();
-        return new(true, lists, result, page.Length > filter.Limit, total);
+        return new(lists, result, page.Length > filter.Limit, total);
     }
 
-    public async Task<GoogleTaskDto> Get(string id, string? listId, CancellationToken ct)
+    public async Task<TaskDto> Get(string id, string? listId, CancellationToken ct)
     {
         await using var db = await Open(ct);
         var row = await FindTask(db, id, false, ct) ?? throw Missing();
@@ -263,10 +263,10 @@ internal sealed partial class TaskStore(
         return (await Dtos(db, [row], ct))[0];
     }
 
-    public Task<GoogleTaskDto> Find(string id, CancellationToken ct) => Get(id, null, ct);
+    public Task<TaskDto> Find(string id, CancellationToken ct) => Get(id, null, ct);
 
     // Tasks that changed after an instant, deletions included. A deletion keeps only the fields the tombstone holds.
-    public async Task<GoogleTaskChangePageDto> Changes(DateTimeOffset since, CancellationToken ct)
+    public async Task<TaskChangePageDto> Changes(DateTimeOffset since, CancellationToken ct)
     {
         await using var db = await Open(ct);
         var rows = await db
@@ -292,8 +292,7 @@ internal sealed partial class TaskStore(
             throw new ApiErrorException("invalid_page");
         }
         return new(
-            true,
-            rows.Select(row => new GoogleTaskChangeDto(
+            rows.Select(row => new TaskChangeDto(
                     row.Id.ToString("D"),
                     row.ListId.ToString("D"),
                     row.Title,
@@ -308,11 +307,7 @@ internal sealed partial class TaskStore(
     }
 
     // A repeating task shows the dates its rule gives from the open task's scheduled date.
-    public async Task<GoogleTaskOccurrencePageDto> Occurrences(
-        DateOnly from,
-        DateOnly to,
-        CancellationToken ct
-    )
+    public async Task<TaskOccurrencePageDto> Occurrences(DateOnly from, DateOnly to, CancellationToken ct)
     {
         if (to <= from || to.DayNumber - from.DayNumber > 62)
         {
@@ -333,7 +328,7 @@ internal sealed partial class TaskStore(
             .ThenBy(row => row.Id)
             .Take(MaxTasks)
             .ToArrayAsync(ct);
-        var result = new List<GoogleTaskOccurrenceDto>();
+        var result = new List<TaskOccurrenceDto>();
         foreach (var row in rows)
         {
             if (RecurrenceRule.TryParse(row.RecurrenceRule) is not { } rule)
@@ -344,23 +339,11 @@ internal sealed partial class TaskStore(
             foreach (var date in rule.Dates(first, from, to))
             {
                 result.Add(
-                    new(
-                        row.Id.ToString("D"),
-                        row.Title,
-                        date,
-                        false,
-                        row.RecurrenceRule,
-                        row.WebLink,
-                        row.UpdatedUtc,
-                        row.ReadOnly,
-                        rule.Next(first, date),
-                        rule.Count != null
-                    )
+                    new(row.Id.ToString("D"), row.ListId.ToString("D"), row.Title, date, row.RecurrenceRule!)
                 );
             }
         }
         return new(
-            true,
             result
                 .OrderBy(item => item.ScheduledDate)
                 .ThenBy(item => item.Title, StringComparer.Ordinal)

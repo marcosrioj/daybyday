@@ -45,7 +45,7 @@ internal sealed class QuestionTools
         UseStructuredContent = true
     )]
     [Description(
-        "Consult relevant questions and answers before planning or acting. Combine filters, then verify relevant entries with question_get. Ask the owner if guidance is missing or conflicting."
+        "Consult relevant questions and answers before planning or acting. Combine filters, then verify relevant entries with question_get. Ask the user if guidance is missing or conflicting."
     )]
     public static async Task<QuestionPageDto> List(
         IQuestionService service,
@@ -53,7 +53,7 @@ internal sealed class QuestionTools
         CancellationToken ct,
         [Description("Text in the question or answer, up to 100 characters.")] string? search = null,
         [Description("One exact tag from question_tags. Matching ignores case.")] string? tag = null,
-        [Description("Set true to find gaps that need the owner's input.")] bool unanswered = false,
+        [Description("Set true to find gaps that need the user's input.")] bool unanswered = false,
         int offset = 0,
         [Description(PageSize)] int limit = 10,
         [Description(McpInvocation.DetailHint)] string? detail = null
@@ -95,7 +95,7 @@ internal sealed class QuestionTools
         UseStructuredContent = true
     )]
     [Description(
-        "Save a question only at the owner's explicit request. Search for duplicates first. Leave the answer null if the owner has provided none. Returns a question UUID."
+        "Save a question only at the user's explicit request. Search for duplicates first. Leave the answer null if the user has provided none. Returns a question UUID."
             + AnswerHint
     )]
     public static async Task<Guid> Create(
@@ -115,7 +115,7 @@ internal sealed class QuestionTools
         UseStructuredContent = true
     )]
     [Description(
-        "Answer, correct or retag a question only as explicitly requested by the owner. Read question_get first. "
+        "Answer, correct or retag a question only as explicitly requested by the user. Read question_get first. "
             + "Send only the fields to change: a field you leave out stays as it is, a null answer reopens the question, "
             + "and answerAppend adds text after the current answer. tags, when sent, replace the whole list. "
             + "The previous complete update still works. The change is kept in the question's history, so undo_last can reverse it."
@@ -146,7 +146,7 @@ internal sealed class QuestionTools
         UseStructuredContent = true
     )]
     [Description(
-        "Save up to 100 questions in one call, only at the owner's explicit request. "
+        "Save up to 100 questions in one call, only at the user's explicit request. "
             + McpServerExtensions.BatchHint
             + "Each item is {entry} like question_create. A created item returns its UUID and version 1. "
             + McpServerExtensions.RateLimits
@@ -169,7 +169,7 @@ internal sealed class QuestionTools
         UseStructuredContent = true
     )]
     [Description(
-        "Answer, correct or retag up to 100 questions in one call, only as explicitly requested by the owner. "
+        "Answer, correct or retag up to 100 questions in one call, only as explicitly requested by the user. "
             + McpServerExtensions.BatchHint
             + "Each item is {id, entry} like question_update, with the latest version inside entry. A stale version "
             + "fails only that item with VERSION_CONFLICT. "
@@ -193,7 +193,7 @@ internal sealed class QuestionTools
         UseStructuredContent = true
     )]
     [Description(
-        "Delete a question and its answer only after explicit owner confirmation. Use the current id and version from question_get."
+        "Delete a question and its answer only after explicit user confirmation. Use the current id and version from question_get."
     )]
     public static Task<bool> Delete(
         IQuestionService service,

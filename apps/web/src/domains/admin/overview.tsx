@@ -13,17 +13,17 @@ export function Overview({ open }: { open: (tab: string) => void }) {
     <section className="panel stack" aria-label="Overview">
       <div>
         <h2>Overview</h2>
-        <p>The state of this installation. Only you can see this page.</p>
+        <p>The state of this installation. Only admins can see this page.</p>
       </div>
       <State pending={overview.isPending} error={overview.isError} retry={overview.refetch}>
         {data && (
           <>
             <dl className="data">
               <div>
-                <dt>Members</dt>
+                <dt>People</dt>
                 <dd>
-                  {data.members}
-                  {Number(data.disabledMembers) > 0 && ` (${data.disabledMembers} disabled)`}
+                  {data.users}
+                  {Number(data.disabledUsers) > 0 && ` (${data.disabledUsers} disabled)`}
                 </dd>
               </div>
               <div>
@@ -35,15 +35,11 @@ export function Overview({ open }: { open: (tab: string) => void }) {
                 <dd>{data.assistantConnections}</dd>
               </div>
               <div>
-                <dt>OAuth sign-in for assistants</dt>
+                <dt>Assistant access</dt>
                 <dd>{on(data.oAuthEnabled)}</dd>
               </div>
               <div>
-                <dt>Static MCP key</dt>
-                <dd>{on(data.staticKeyEnabled)}</dd>
-              </div>
-              <div>
-                <dt>Google sync</dt>
+                <dt>Provider sync</dt>
                 <dd>{on(data.syncEnabled)}</dd>
               </div>
               <div>

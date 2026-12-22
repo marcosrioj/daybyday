@@ -5,9 +5,9 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace DayByDay.Security.Business.Session.Users.Controllers;
 
-// The owner manages who can sign in. A member gets 403 owner_only.
+// An admin manages who can sign in. Anyone else gets 403 admin_only.
 [ApiController]
-[OwnerOnly]
+[AdminOnly]
 [Route("api/users")]
 public sealed class UsersController(IUserService service) : ControllerBase
 {
@@ -18,6 +18,11 @@ public sealed class UsersController(IUserService service) : ControllerBase
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]
     public Task<bool> Disable(Guid id, [FromQuery] bool value, CancellationToken ct) =>
         service.Disable(id, value, ct);
+
+    [HttpPut("{id:guid}/role")]
+    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
+    public Task<bool> Role(Guid id, [FromBody] UserRoleRequestDto request, CancellationToken ct) =>
+        service.SetRole(id, request.Role, ct);
 
     [HttpDelete("{id:guid}")]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]

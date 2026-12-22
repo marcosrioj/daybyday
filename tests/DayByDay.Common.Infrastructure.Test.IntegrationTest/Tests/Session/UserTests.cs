@@ -1,4 +1,6 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Telemetry;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.GoogleTask;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Knowledge.Business.Question.Persistence;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
@@ -48,12 +50,12 @@ public sealed class UserTests(PlanningDatabase database)
         private readonly ServiceProvider services;
 
         // The database is shared by every test, so sign-up is unlimited unless a test asks for a limit.
-        public Server(NpgsqlDataSource source, bool signup, int maxMembers = 0, int perHour = 0)
+        public Server(NpgsqlDataSource source, bool signup, int maxUsers = 0, int perHour = 0)
         {
             Sessions = new Sessions();
             Spy = new Spy();
             Clock = new TestClock(new DateTimeOffset(2026, 12, 21, 15, 0, 0, TimeSpan.Zero));
-            User = new TestUser(OwnerUser.OwnerId);
+            User = new TestUser(Guid.NewGuid());
             services = new ServiceCollection()
                 .AddSingleton(source)
                 .AddSingleton<TimeProvider>(Clock)
@@ -62,16 +64,17 @@ public sealed class UserTests(PlanningDatabase database)
                     new UserOptions
                     {
                         SignupOpen = signup,
-                        MaxMembers = maxMembers,
+                        MaxUsers = maxUsers,
                         SignupsPerHour = perHour,
                     }
                 )
                 .AddSingleton<IUserSessions>(Sessions)
+                .AddSingleton<IChangeLog>(Log)
                 .AddSingleton<IUserDataEraser>(Spy)
                 .AddSingleton<IUserDataEraser, UserEraser>()
                 .AddSingleton<IUserDataEraser, KnowledgeEraser>()
                 .AddSecurityPersistence()
-                .AddKnowledgePersistence(OwnerUser.OwnerId)
+                .AddKnowledgePersistence()
                 .AddMediatR(config => config.RegisterServicesFromAssemblyContaining<UserService>())
                 .AddSingleton<IUserDirectory, UserDirectory>()
                 .AddScoped<IUserService, UserService>()
@@ -81,6 +84,7 @@ public sealed class UserTests(PlanningDatabase database)
         public TestClock Clock { get; }
         public TestUser User { get; }
         public Sessions Sessions { get; }
+        public PlanningChangeLog Log { get; } = new();
         public Spy Spy { get; }
         public IUserDirectory Directory => services.GetRequiredService<IUserDirectory>();
         public IUserService Users =>
@@ -93,79 +97,168 @@ public sealed class UserTests(PlanningDatabase database)
 
     private static string Email() => $"person-{Guid.NewGuid():N}@example.test";
 
-    [PlanningFact]
-    public async Task TheOwnerKeepsTheFixedIdAndTheFirstSignInPinsTheirGoogleAccount()
+    private static Task<Guid> SignIn(Server server, string? subject = null, string? email = null) =>
+        server.Directory.SignIn("google", subject ?? Subject(), email ?? Email(), default);
+
+    // The way the first admin is made: whoever has access to the database sets the role.
+    private static async Task MakeAdmin(NpgsqlDataSource source, Guid id)
     {
-        // A database of its own, so the pin never reaches the tests that sign the owner in with their own subject.
-        await using var own = await database.Isolated();
-        using var server = new Server(own.Source, signup: false);
-        var email = Email();
-        Assert.Equal(
-            OwnerUser.OwnerId,
-            await server.Directory.SignIn(Subject(), email, owner: true, default)
-        );
-        await using var db = PlanningDatabase.SecurityContext(own.Source);
-        var row = await db.Users.SingleAsync(user => user.Id == OwnerUser.OwnerId);
-        var pinned = row.GoogleSubject;
-        Assert.Equal(UserRoles.Owner, row.Role);
-        // The same Google account signs in again as the owner.
-        Assert.Equal(OwnerUser.OwnerId, await server.Directory.SignIn(pinned, email, owner: true, default));
-        // Another Google account behind the owner's address never becomes the owner and changes nothing.
-        var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            server.Directory.SignIn(Subject(), email, owner: true, default)
-        );
-        Assert.Equal("google_consent_invalid", error.Message);
-        await using var after = PlanningDatabase.SecurityContext(own.Source);
-        Assert.Equal(
-            pinned,
-            (await after.Users.SingleAsync(user => user.Id == OwnerUser.OwnerId)).GoogleSubject
-        );
+        await using var db = PlanningDatabase.SecurityContext(source);
+        await db
+            .Users.Where(user => user.Id == id)
+            .ExecuteUpdateAsync(set => set.SetProperty(user => user.Role, UserRoles.Admin));
     }
 
     [PlanningFact]
-    public async Task ClosedSignupDeniesUnknownPeopleAndOpenSignupCreatesMembers()
+    public async Task TheFirstPersonIsAUserLikeEveryoneElseAndAnyProviderIdentifiesThem()
+    {
+        await using var own = await database.Isolated();
+        using var server = new Server(own.Source, signup: true);
+        var subject = Subject();
+        var first = await SignIn(server, subject, "First@Example.test");
+        Assert.Equal(
+            new UserProfile("first@example.test", UserRoles.User),
+            await server.Directory.Find(first, default)
+        );
+
+        // The same subject at another provider is a different account, and its address must be free.
+        var other = await server.Directory.SignIn("other", subject, Email(), default);
+        Assert.NotEqual(first, other);
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
+            server.Directory.SignIn("other", Subject(), "first@example.test", default)
+        );
+        Assert.Null(await server.Directory.Find(Guid.NewGuid(), default));
+    }
+
+    [PlanningFact]
+    public async Task ANewAddressAtTheProviderIsFollowedUnlessSomeoneElseHasIt()
+    {
+        using var server = new Server(database.Source!, signup: true);
+        var subject = Subject();
+        var id = await SignIn(server, subject);
+        var renamed = Email();
+        Assert.Equal(id, await SignIn(server, subject, renamed));
+        Assert.Equal(renamed, (await server.Directory.Find(id, default))!.Email);
+
+        var taken = Email();
+        await SignIn(server, email: taken);
+        Assert.Equal(id, await SignIn(server, subject, taken));
+        Assert.Equal(renamed, (await server.Directory.Find(id, default))!.Email);
+    }
+
+    [PlanningFact]
+    public async Task AnAdminGivesAndTakesTheRoleAndTheLastOneAlwaysStays()
+    {
+        await using var own = await database.Isolated();
+        using var server = new Server(own.Source, signup: true);
+        var admin = await SignIn(server);
+        var user = await SignIn(server);
+        await MakeAdmin(own.Source, admin);
+
+        foreach (
+            var refused in new Func<Task>[]
+            {
+                () => server.Users.SetRole(admin, UserRoles.User, default),
+                () => server.Users.Disable(admin, true, default),
+                () => server.Users.Remove(admin, default),
+            }
+        )
+        {
+            var last = await Assert.ThrowsAsync<ApiErrorException>(refused);
+            Assert.Equal(("last_admin", 409), (last.Message, last.Status));
+        }
+        Assert.Empty(server.Spy.Erased);
+        Assert.Empty(server.Sessions.Revoked);
+
+        Assert.True(await server.Users.SetRole(user, UserRoles.Admin, default));
+        Assert.True(await server.Users.SetRole(user, UserRoles.Admin, default));
+        Assert.Equal(UserRoles.Admin, (await server.Directory.Find(user, default))!.Role);
+        Assert.True(await server.Users.SetRole(admin, UserRoles.User, default));
+        Assert.Equal(2, server.Log.Entries.Count(entry => entry.Action == "user_role"));
+
+        // A disabled admin does not count as the one who is left.
+        await server.Users.SetRole(admin, UserRoles.Admin, default);
+        await server.Users.Disable(admin, true, default);
+        await Assert.ThrowsAsync<ApiErrorException>(() => server.Users.Remove(user, default));
+
+        foreach (
+            var (id, role, code) in new[]
+            {
+                (user, "owner", "invalid_role"),
+                (Guid.NewGuid(), "user", "user_missing"),
+            }
+        )
+        {
+            var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
+                server.Users.SetRole(id, role, default)
+            );
+            Assert.Equal(code, error.Message);
+        }
+    }
+
+    [PlanningFact]
+    public async Task TwoAdminsCannotStepDownAtTheSameMoment()
+    {
+        await using var own = await database.Isolated();
+        using var server = new Server(own.Source, signup: true);
+        var pair = new[] { await SignIn(server), await SignIn(server) };
+        foreach (var id in pair)
+        {
+            await MakeAdmin(own.Source, id);
+        }
+        var results = await Task.WhenAll(
+            pair.Select(async id =>
+            {
+                try
+                {
+                    return await server.Users.SetRole(id, UserRoles.User, default);
+                }
+                catch (ApiErrorException error) when (error.Message == "last_admin")
+                {
+                    return false;
+                }
+            })
+        );
+        Assert.Single(results, result => result);
+    }
+
+    [PlanningFact]
+    public async Task ClosedSignupDeniesUnknownPeopleAndOpenSignupCreatesUsers()
     {
         var subject = Subject();
         var email = Email();
         using (var closed = new Server(database.Source!, signup: false))
         {
-            await Assert.ThrowsAsync<ApiErrorException>(() =>
-                closed.Directory.SignIn(subject, email, owner: false, default)
-            );
+            await Assert.ThrowsAsync<ApiErrorException>(() => SignIn(closed, subject, email));
         }
         using var open = new Server(database.Source!, signup: true);
-        var id = await open.Directory.SignIn(subject, email, owner: false, default);
-        Assert.NotEqual(OwnerUser.OwnerId, id);
-        Assert.Equal(id, await open.Directory.SignIn(subject, email, owner: false, default));
+        var id = await SignIn(open, subject, email);
+        Assert.Equal(id, await SignIn(open, subject, email));
         // A second Google account never takes over an email another user already holds.
-        await Assert.ThrowsAsync<ApiErrorException>(() =>
-            open.Directory.SignIn(Subject(), email, owner: false, default)
-        );
-        // Known members still sign in after sign-up closes.
+        await Assert.ThrowsAsync<ApiErrorException>(() => SignIn(open, Subject(), email));
+        // Known users still sign in after sign-up closes.
         using var closedAgain = new Server(database.Source!, signup: false);
-        Assert.Equal(id, await closedAgain.Directory.SignIn(subject, email, owner: false, default));
+        Assert.Equal(id, await SignIn(closedAgain, subject, email));
     }
 
     [PlanningFact]
-    public async Task SignupStopsAtTheMemberCapAndRemovingAMemberFreesAPlace()
+    public async Task SignupStopsAtTheUserCapAndRemovingAUserFreesAPlace()
     {
         // A database of its own, so the cap counts only the people this test makes.
         await using var own = await database.Isolated();
         await using var db = PlanningDatabase.SecurityContext(own.Source);
-        using var server = new Server(own.Source, signup: true, maxMembers: 1);
+        using var server = new Server(own.Source, signup: true, maxUsers: 1);
         var subject = Subject();
         var email = Email();
-        var first = await server.Directory.SignIn(subject, email, owner: false, default);
-        var full = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            server.Directory.SignIn(Subject(), Email(), owner: false, default)
-        );
+        var first = await SignIn(server, subject, email);
+        var full = await Assert.ThrowsAsync<ApiErrorException>(() => SignIn(server, Subject(), Email()));
         Assert.Equal(("signup_full", 403), (full.Message, full.Status));
-        // Nothing was recorded for the refused person, and the member who is already in is not affected.
-        Assert.Equal(1, await db.Users.CountAsync(user => user.Role == UserRoles.Member));
-        Assert.Equal(first, await server.Directory.SignIn(subject, email, owner: false, default));
+        // Nothing was recorded for the refused person, and the user who is already in is not affected.
+        Assert.Equal(1, await db.Users.CountAsync());
+        Assert.Equal(first, await SignIn(server, subject, email));
 
         Assert.True(await server.Users.Remove(first, default));
-        Assert.NotEqual(first, await server.Directory.SignIn(Subject(), Email(), owner: false, default));
+        Assert.NotEqual(first, await SignIn(server, Subject(), Email()));
     }
 
     [PlanningFact]
@@ -174,24 +267,22 @@ public sealed class UserTests(PlanningDatabase database)
         // A database of its own, so the hour holds only the people this test makes.
         await using var own = await database.Isolated();
         using var limited = new Server(own.Source, signup: true, perHour: 1);
-        await limited.Directory.SignIn(Subject(), Email(), owner: false, default);
-        var busy = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            limited.Directory.SignIn(Subject(), Email(), owner: false, default)
-        );
+        await SignIn(limited, Subject(), Email());
+        var busy = await Assert.ThrowsAsync<ApiErrorException>(() => SignIn(limited, Subject(), Email()));
         Assert.Equal(("signup_limited", 429), (busy.Message, busy.Status));
         limited.Clock.Advance(TimeSpan.FromMinutes(61));
-        await limited.Directory.SignIn(Subject(), Email(), owner: false, default);
+        await SignIn(limited, Subject(), Email());
     }
 
     [PlanningFact]
-    public async Task AMemberRemovesTheirOwnAccountAfterTypingTheirEmail()
+    public async Task AUserRemovesTheirOwnAccountAfterTypingTheirEmail()
     {
         using var server = new Server(database.Source!, signup: true);
         var email = Email();
-        var id = await server.Directory.SignIn(Subject(), email, owner: false, default);
-        var other = await server.Directory.SignIn(Subject(), Email(), owner: false, default);
+        var id = await SignIn(server, Subject(), email);
+        var other = await SignIn(server, Subject(), Email());
 
-        // Only the member's own email confirms, and the owner's account is the installation.
+        // Only their own email confirms.
         server.User.UserId = id;
         var wrong = await Assert.ThrowsAsync<ApiErrorException>(() =>
             server.Users.RemoveAccount(new("someone@example.test"), default)
@@ -205,44 +296,23 @@ public sealed class UserTests(PlanningDatabase database)
         Assert.False(await db.Users.AnyAsync(user => user.Id == id));
         Assert.True(await db.Users.AnyAsync(user => user.Id == other));
         Assert.DoesNotContain(other, server.Spy.Erased);
-
-        server.User.UserId = OwnerUser.OwnerId;
-        var owner = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            server.Users.RemoveAccount(new("owner@example.test"), default)
-        );
-        Assert.Equal(("owner_cannot_be_changed", 409), (owner.Message, owner.Status));
     }
 
     [PlanningFact]
-    public async Task DisablingAMemberBlocksSignInAndEndsTheirSessions()
+    public async Task DisablingAUserBlocksSignInAndEndsTheirSessions()
     {
         using var server = new Server(database.Source!, signup: true);
         var subject = Subject();
         var email = Email();
-        var id = await server.Directory.SignIn(subject, email, owner: false, default);
+        var id = await SignIn(server, subject, email);
 
         Assert.True(await server.Users.Disable(id, true, default));
         Assert.Contains(id, server.Sessions.Revoked);
-        await Assert.ThrowsAsync<ApiErrorException>(() =>
-            server.Directory.SignIn(subject, email, false, default)
-        );
+        Assert.Null(await server.Directory.Find(id, default));
+        await Assert.ThrowsAsync<ApiErrorException>(() => SignIn(server, subject, email));
 
         Assert.True(await server.Users.Disable(id, false, default));
-        Assert.Equal(id, await server.Directory.SignIn(subject, email, false, default));
-    }
-
-    [PlanningFact]
-    public async Task TheOwnerCannotBeDisabledOrRemoved()
-    {
-        using var server = new Server(database.Source!, signup: false);
-        var disable = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            server.Users.Disable(OwnerUser.OwnerId, true, default)
-        );
-        Assert.Equal("owner_cannot_be_changed", disable.Message);
-        var remove = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            server.Users.Remove(OwnerUser.OwnerId, default)
-        );
-        Assert.Equal("owner_cannot_be_changed", remove.Message);
+        Assert.Equal(id, await SignIn(server, subject, email));
     }
 
     [PlanningFact]
@@ -289,11 +359,11 @@ public sealed class UserTests(PlanningDatabase database)
     }
 
     [PlanningFact]
-    public async Task RemovingAMemberErasesTheirDataAndLeavesEveryoneElsesAlone()
+    public async Task RemovingAUserErasesTheirDataAndLeavesEveryoneElsesAlone()
     {
         using var server = new Server(database.Source!, signup: true);
-        var keep = await server.Directory.SignIn(Subject(), Email(), owner: false, default);
-        var drop = await server.Directory.SignIn(Subject(), Email(), owner: false, default);
+        var keep = await SignIn(server, Subject(), Email());
+        var drop = await SignIn(server, Subject(), Email());
         foreach (var user in new[] { keep, drop })
         {
             await using var db = Scoped(user);
@@ -338,49 +408,6 @@ public sealed class UserTests(PlanningDatabase database)
         check.UserScope = keep;
         Assert.Single(await check.Activity.ToListAsync());
     }
-
-    [Theory]
-    [InlineData("/api/questions", "GET", true)]
-    [InlineData("/api/questions/abc", "DELETE", true)]
-    [InlineData("/api/planning/google-tasks", "POST", true)]
-    [InlineData("/api/activity", "GET", true)]
-    [InlineData("/api/oauth/connections", "GET", true)]
-    [InlineData("/api/session", "GET", true)]
-    [InlineData("/api/session/logout", "POST", true)]
-    [InlineData("/api/session/google", "POST", true)]
-    [InlineData("/api/session/google", "DELETE", true)]
-    [InlineData("/api/planning/sync/run", "POST", true)]
-    [InlineData("/api/mail", "GET", true)]
-    [InlineData("/api/mail/notifications", "GET", true)]
-    [InlineData("/api/mail/notifications/read", "PUT", true)]
-    [InlineData("/api/mail/messages", "POST", true)]
-    [InlineData("/api/mail/settings", "PUT", true)]
-    [InlineData("/api/mail/watch", "POST", true)]
-    [InlineData("/api/mail/watch", "DELETE", true)]
-    [InlineData("/api/mail/other", "GET", false)]
-    [InlineData("/api/account/removal", "POST", true)]
-    [InlineData("/api/account/removal", "GET", false)]
-    [InlineData("/api/account", "DELETE", false)]
-    [InlineData("/api/openai", "GET", true)]
-    [InlineData("/api/openai", "PUT", false)]
-    [InlineData("/api/openai/settings", "PUT", false)]
-    [InlineData("/api/openai/platform/key", "PUT", false)]
-    [InlineData("/api/openai/chatgpt/connect", "POST", false)]
-    [InlineData("/api/openai/chatgpt", "DELETE", false)]
-    [InlineData("/api/backups", "GET", true)]
-    [InlineData("/api/backups", "POST", true)]
-    [InlineData("/api/backups/upload", "POST", true)]
-    [InlineData("/api/backups/00000000-0000-0000-0000-000000000001/restore", "POST", true)]
-    [InlineData("/api/mcp-access", "GET", true)]
-    [InlineData("/api/mcp-access", "POST", false)]
-    [InlineData("/api/mcp-access", "DELETE", false)]
-    [InlineData("/api/users", "GET", false)]
-    [InlineData("/api/anything-new", "GET", false)]
-    public void MembersReachOnlyTheirOwnAreasAndNewRoutesStartOwnerOnly(
-        string path,
-        string method,
-        bool allowed
-    ) => Assert.Equal(allowed, DayByDay.Api.Host.Middleware.LocalAccessMiddleware.MemberAllows(path, method));
 
     private KnowledgeDbContext Scoped(Guid user)
     {

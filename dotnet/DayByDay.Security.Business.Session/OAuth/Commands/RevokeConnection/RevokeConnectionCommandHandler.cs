@@ -28,7 +28,7 @@ internal sealed class RevokeConnectionCommandHandler(
         grant.RevokedUtc = now;
         await db.OAuthTokens.Where(row => row.GrantId == grant.Id).ExecuteDeleteAsync(ct);
         await db.OAuthCodes.Where(row => row.GrantId == grant.Id).ExecuteDeleteAsync(ct);
-        OAuthAudit.Add(db, now, "revoked", grant.ClientId, grant.Id, "owner");
+        OAuthAudit.Add(db, now, "revoked", grant.ClientId, grant.Id, user.UserId, "user");
         await db.SaveChangesAsync(ct);
         return true;
     }

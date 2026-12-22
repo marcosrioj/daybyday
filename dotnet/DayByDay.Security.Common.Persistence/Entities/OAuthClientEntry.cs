@@ -1,6 +1,6 @@
 namespace DayByDay.Security.Common.Persistence.Entities;
 
-// A public client that registered itself. It holds no secret and can do nothing until the owner approves it.
+// A public client that registered itself. It holds no secret and can do nothing until a user approves it.
 public sealed class OAuthClientEntry
 {
     public Guid Id { get; set; }

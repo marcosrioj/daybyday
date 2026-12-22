@@ -34,9 +34,9 @@ export function useNotifications() {
     if (!known) return;
     const arrivals = query.data.filter((item) => !known.has(item.id));
     if (arrivals.some((item) => item.kind === "task"))
-      void client.invalidateQueries({ queryKey: ["google-tasks"] });
+      void client.invalidateQueries({ queryKey: ["tasks"] });
     if (arrivals.some((item) => item.kind === "event"))
-      void client.invalidateQueries({ queryKey: ["google-calendar"] });
+      void client.invalidateQueries({ queryKey: ["calendar"] });
     announce(arrivals.filter((item) => !item.read));
   }, [client, query.data]);
 
@@ -112,14 +112,12 @@ export function NotificationDialog({ query, mark, browser, items, unread, close 
       <State pending={query.isPending} error={query.isError} retry={() => query.refetch()} />
       {query.isSuccess && !items.length && (
         <EmptyState title="No notifications.">
-          <p>
-            When OpenAI reviews an email and Google creates a task or event, it will appear here.
-          </p>
+          <p>When a new email becomes a task or event, it will appear here.</p>
         </EmptyState>
       )}
       {items.length > 0 && (
         <>
-          <p className="hint">Created from Gmail after OpenAI review</p>
+          <p className="hint">Created from an email</p>
           <ul className="notification-list">
             {items.map((item) => {
               const task = item.kind === "task";

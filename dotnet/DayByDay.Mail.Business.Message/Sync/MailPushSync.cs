@@ -1,20 +1,17 @@
 using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message.Abstractions;
-using DayByDay.Mail.Business.Message.Google;
+using DayByDay.Mail.Business.Message.Compose;
+using DayByDay.Mail.Business.Message.Mailbox;
 
 namespace DayByDay.Mail.Business.Message.Sync;
 
-internal sealed record MailNotice(string EmailAddress, ulong HistoryId);
-
-// Process a verified Pub/Sub notification for the user this scope acts for, synchronously. A 503 asks Pub/Sub to
-// deliver it again, which continues a window that did not finish. Messages are marked before any provider call.
+// Process a verified notification for the user this scope acts for, synchronously. A 503 asks the provider to deliver it
+// again, which continues a window that did not finish. Messages are marked before any provider call.
 // The budget leaves room for one OpenAI call inside the tunnel's response timeout.
 internal sealed class MailPushSync(
     MailStore store,
-    MailInstallation installation,
-    GoogleMail gmail,
-    IGoogleMailCredentials credentials,
+    Mailboxes mailboxes,
     IOpenAiService openai,
     MailTriage triage,
     TimeProvider clock
@@ -24,48 +21,41 @@ internal sealed class MailPushSync(
     private static readonly TimeSpan Renewal = TimeSpan.FromDays(3);
     private const int MaxMessages = 200;
 
-    public MailState Current() => store.Read();
-
     public async Task<bool> Run(MailNotice notice, CancellationToken ct)
     {
         var state = store.Read();
-        if (
-            state.HistoryId is not { } cursor
-            || state.WatchEmail == null
-            || !notice.EmailAddress.Equals(state.WatchEmail, StringComparison.OrdinalIgnoreCase)
-            || notice.HistoryId <= cursor
-        )
+        if (state.Position is not { } position || !state.Watches(notice.Provider, notice.Email))
         {
             return true;
         }
-        var access = await credentials.GetAccess(ct);
-        if (access == null || !access.Email.Equals(state.WatchEmail, StringComparison.OrdinalIgnoreCase))
+        var access = await mailboxes.Find(ct);
+        if (access == null || !state.Watches(access.Provider.Id, access.Email))
         {
             store.Update(current =>
                 current with
                 {
                     LastSyncUtc = clock.GetUtcNow(),
-                    LastError = "gmail_disconnected",
+                    LastError = "mail_disconnected",
                 }
             );
             return true;
         }
+        var mail = access.Provider;
+        if (mail.Covers(position, notice.Position))
+        {
+            return true;
+        }
 
-        var changes = await gmail.History(
-            access.Token,
-            state.Progress ?? new MailProgress(cursor),
-            MaxMessages,
-            ct
-        );
+        var changes = await mail.Changes(access.Token, state.Resume ?? position, MaxMessages, ct);
         if (changes == null)
         {
-            // Gmail keeps a limited history. Resume from now and report the gap.
-            var latest = await gmail.Latest(access.Token, ct);
+            // A provider keeps a limited history. Resume from now and report the gap.
+            var latest = await mail.Latest(access.Token, ct);
             store.Update(current =>
                 current with
                 {
-                    HistoryId = latest,
-                    Progress = null,
+                    Position = latest,
+                    Resume = null,
                     LastSyncUtc = clock.GetUtcNow(),
                     LastError = "history_expired",
                 }
@@ -82,7 +72,7 @@ internal sealed class MailPushSync(
             failed = 0;
         string? error = null;
         var progress = changes.Next;
-        // Without triage there is nothing to read. The cursor still advances.
+        // Without triage there is nothing to read. The position still advances.
         foreach (var (id, before) in state.TriageEnabled ? changes.Messages : [])
         {
             if (state.Handled.Contains(id))
@@ -133,19 +123,16 @@ internal sealed class MailPushSync(
         store.Update(current =>
         {
             // A concurrent stop or account change invalidates this window.
-            if (
-                current.HistoryId != cursor
-                || !string.Equals(current.WatchEmail, notice.EmailAddress, StringComparison.OrdinalIgnoreCase)
-            )
+            if (current.Position != position || !current.Watches(notice.Provider, notice.Email))
             {
                 return current;
             }
             var next = current with
             {
-                HistoryId = progress == null ? Math.Max(changes.Latest, cursor) : cursor,
-                Progress = progress,
+                Position = progress == null ? changes.Latest : position,
+                Resume = progress,
             };
-            // Gmail also notifies for read and label changes. Keep the last review until new mail is reviewed.
+            // A provider also notifies for read and label changes. Keep the last review until new mail is reviewed.
             return checkedCount == 0
                 ? next
                 : next with
@@ -180,16 +167,16 @@ internal sealed class MailPushSync(
             : (null, status.Problem);
     }
 
-    private async Task Renew(MailState state, GoogleMailAccess access, CancellationToken ct)
+    private async Task Renew(MailState state, MailSession access, CancellationToken ct)
     {
-        if (installation.Read().Topic is not { } topic || state.WatchExpiresUtc - clock.GetUtcNow() > Renewal)
+        if (!access.Provider.CanWatch || state.WatchExpiresUtc - clock.GetUtcNow() > Renewal)
         {
             return;
         }
         try
         {
-            var (_, expires) = await gmail.StartWatch(access.Token, topic, ct);
-            store.Update(current => current with { WatchExpiresUtc = expires });
+            var watch = await access.Provider.StartWatch(access.Token, ct);
+            store.Update(current => current with { WatchExpiresUtc = watch.ExpiresUtc });
         }
         catch (ApiErrorException failure)
         {

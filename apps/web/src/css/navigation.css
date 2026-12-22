@@ -108,7 +108,7 @@ button.brand:enabled:hover {
   height: 34px;
 }
 .mark > span,
-.owner-name small,
+.user-name small,
 .toolbar-inner nav > span,
 .toolbar-inner h1 {
   overflow: hidden;
@@ -236,7 +236,7 @@ button.brand:enabled:hover {
   }
 }
 
-/* Owner menu */
+/* User menu */
 .user-menu {
   position: relative;
   min-width: 0;
@@ -252,23 +252,23 @@ button.brand:enabled:hover {
   text-align: left;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
 }
-.owner-name {
+.user-name {
   display: grid;
   min-width: 0;
   max-width: 11rem;
   flex: 1;
   color: var(--ink);
 }
-.owner-name strong {
+.user-name strong {
   font-size: 0.875rem;
   font-weight: 600;
 }
 .user-menu small,
-.owner-details p {
+.user-details p {
   font-size: 0.75rem;
   font-weight: 540;
 }
-.owner-avatar {
+.user-avatar {
   width: 32px;
   height: 32px;
   flex: none;
@@ -296,7 +296,7 @@ button.brand:enabled:hover {
   max-height: 55dvh;
   overflow-y: auto;
 }
-.owner-details {
+.user-details {
   border-bottom: 1px solid var(--line);
   padding: 8px 12px 12px;
   margin-bottom: 4px;
@@ -542,7 +542,7 @@ button.brand:enabled:hover {
     width: 40px;
     min-height: 40px;
   }
-  .mobile-header .owner-name,
+  .mobile-header .user-name,
   .mobile-header .user-menu > button > .lucide {
     display: none;
   }

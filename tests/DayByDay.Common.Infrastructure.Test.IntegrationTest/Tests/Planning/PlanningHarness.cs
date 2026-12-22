@@ -17,6 +17,17 @@ internal sealed class TestUser(Guid id) : ICurrentUser
     public Guid UserId { get; set; } = id;
 }
 
+// One user's access to a provider: connected while there is a token.
+internal sealed class FakePlanningCredentials(string? token = "fixture") : IPlanningCredentials
+{
+    public string? Token { get; set; } = token;
+
+    public string? Account(string provider) => Token == null ? null : "account-1";
+
+    public ValueTask<string?> GetAccessToken(string provider, CancellationToken ct) =>
+        ValueTask.FromResult(Token);
+}
+
 internal sealed class TestClock(DateTimeOffset start) : TimeProvider
 {
     public DateTimeOffset Now { get; set; } = start;
@@ -60,7 +71,7 @@ internal sealed class PlanningHarness : IDisposable
     public PlanningChangeLog Log { get; }
     public IServiceScope Scope { get; }
 
-    public IGoogleTasksService Tasks => Scope.ServiceProvider.GetRequiredService<IGoogleTasksService>();
+    public ITasksService Tasks => Scope.ServiceProvider.GetRequiredService<ITasksService>();
     public ITaskPatchService Patches => Scope.ServiceProvider.GetRequiredService<ITaskPatchService>();
     public ICalendarService Calendar => Scope.ServiceProvider.GetRequiredService<ICalendarService>();
 

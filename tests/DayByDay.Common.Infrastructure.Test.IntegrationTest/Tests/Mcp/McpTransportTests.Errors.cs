@@ -75,11 +75,14 @@ public sealed partial class McpTransportTests
             subject = "S",
             body = "B",
         };
-        mail.Failure = new ApiErrorException("gmail_unavailable", 502);
+        mail.Failure = new ApiErrorException("mail_unavailable", 502)
+        {
+            Details = new Dictionary<string, object?> { ["provider"] = "google" },
+        };
         var provider = await Failed("mail_send", new { email, detail = "Send." });
         Assert.Equal("PROVIDER_ERROR", provider.Code);
-        Assert.Equal("gmail", provider.Body.GetProperty("details").GetProperty("provider").GetString());
-        mail.Failure = new ApiErrorException("gmail_missing", 404);
+        Assert.Equal("google", provider.Body.GetProperty("details").GetProperty("provider").GetString());
+        mail.Failure = new ApiErrorException("mail_missing", 404);
         Assert.Equal("NOT_FOUND", (await Failed("mail_send", new { email, detail = "Send." })).Code);
         mail.Failure = new ApiErrorException("invalid_mail");
         Assert.Equal("VALIDATION_ERROR", (await Failed("mail_send", new { email, detail = "Send." })).Code);
@@ -159,15 +162,15 @@ public sealed partial class McpTransportTests
         Assert.Equal("VALIDATION_ERROR", Code("invalid_mcp", 400));
         Assert.Equal("NOT_FOUND", Code("question_not_found", 404));
         Assert.Equal("NOT_FOUND", Code("calendar_event_missing", 404));
-        Assert.Equal("TASK_NOT_FOUND", Code("google_task_missing", 404));
+        Assert.Equal("TASK_NOT_FOUND", Code("task_missing", 404));
         Assert.Equal("ETAG_CONFLICT", Code("revision_conflict", 409));
         Assert.Equal("VERSION_CONFLICT", Code("revision_conflict", 409, ApiErrorCatalog.VersionConflict));
         Assert.Equal("RATE_LIMITED", Code("rate_limit", 429));
         Assert.Equal("DESCRIPTION_TOO_LONG", Code("description_too_long"));
         Assert.Equal("IDEMPOTENCY_KEY_REUSED", Code("idempotency_key_reused", 409));
-        Assert.Equal("PROVIDER_ERROR", Code("google_calendar_busy", 503));
-        Assert.Equal("PROVIDER_ERROR", Code("google_tasks_disconnected"));
-        Assert.Equal("PROVIDER_ERROR", Code("gmail_busy", 503));
+        Assert.Equal("PROVIDER_ERROR", Code("provider_busy", 503));
+        Assert.Equal("PROVIDER_ERROR", Code("provider_disconnected"));
+        Assert.Equal("PROVIDER_ERROR", Code("mail_busy", 503));
         Assert.Equal("UNAUTHORIZED", Code("access_denied", 401));
         Assert.Equal("FORBIDDEN", Code("insufficient_scope", 403));
         Assert.Equal("CURSOR_EXPIRED", Code("cursor_expired"));

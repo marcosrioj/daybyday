@@ -5,277 +5,177 @@ import type { Schema } from "../src/shared/types/contracts";
 import { fixtures, lists } from "./fixtures";
 
 const today = "2026-12-17";
-type Occurrence = Schema["GoogleTaskOccurrenceDto"];
+type Occurrence = Schema["TaskOccurrenceDto"];
+const rule = "RRULE:FREQ=WEEKLY";
 
-function weekly(id: string, title: string, scheduledDate: string): Occurrence {
-  return {
-    id: "mcp/" + id,
-    title,
-    scheduledDate,
-    completed: false,
-    recurrence: "Every week",
-    countLimited: false,
-    nextDate: shift(scheduledDate, 7),
-    webLink: "https://tasks.google.com/task/" + id,
-    updatedUtc: null,
-    readOnly: true,
-  };
-}
+const repeating = (id: string, title: string, dueDate: string) => ({
+  ...createItem(lists[0], dueDate, title),
+  id,
+  etag: '"v1"',
+  recurrence: rule,
+});
+type Repeating = ReturnType<typeof repeating>;
 
-function writable(row: Occurrence) {
-  return {
-    ...createItem(lists[0], row.scheduledDate, row.title),
-    id: "saved",
-    etag: '"v1"',
-    webLink: row.webLink,
-  };
-}
-
-async function schedules(page: Page, occurrences: Occurrence[], saved?: Occurrence) {
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks: saved ? [writable(saved)] : [] } }),
+// Answers like the server: a task sits on its own date, and the feed gives the dates its weekly rule falls on.
+async function serve(page: Page, tasks: Repeating[], ranges: string[] = []) {
+  await page.route("**/api/planning/tasks", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: { lists, tasks } })
+      : route.fallback(),
   );
-  await page.route("**/api/planning/google-tasks/occurrences?*", (route) => {
+  await page.route("**/api/planning/tasks/occurrences?*", (route) => {
     const params = new URL(route.request().url()).searchParams;
     const from = params.get("from")!;
     const to = params.get("to")!;
-    return route.fulfill({
-      json: {
-        connected: true,
-        occurrences: occurrences.filter(
-          (row) => row.scheduledDate >= from && row.scheduledDate < to,
-        ),
-      },
-    });
+    ranges.push(from + " " + to);
+    const occurrences = tasks
+      .filter((task) => !task.completed)
+      .flatMap((task) => {
+        const rows: Occurrence[] = [];
+        for (let date = task.dueDate!; date < to; date = shift(date, 7))
+          if (date >= from)
+            rows.push({
+              id: task.id,
+              listId: task.listId,
+              title: task.title,
+              scheduledDate: date,
+              recurrence: rule,
+            });
+        return rows;
+      });
+    return route.fulfill({ json: { occurrences } });
   });
 }
 
 test.beforeEach(async ({ context, page }) => {
   await fixtures(context);
   await page.clock.setFixedTime(new Date(today + "T19:00:00Z"));
-  await page.route("**/api/session", (route) =>
-    route.fulfill({
-      json: {
-        authenticated: true,
-        expiresUtc: "2099-01-01T00:00:00Z",
-        configured: true,
-        connected: true,
-        occurrencesConfigured: true,
-        occurrencesConnected: true,
-        email: "sample@example.invalid",
-        csrf: "unit-test",
-      },
-    }),
-  );
 });
 
-test("Today and Tasks count open schedules once and keep day eight outside Next 7 days", async ({
+test("Today and Tasks count each coming date once and keep day eight outside Next 7 days", async ({
   page,
 }, info) => {
-  const saved = weekly("paint", "Order paint", "2026-12-21");
-  const tomorrow = weekly("keys", "Collect the keys", "2026-12-18");
-  const last = weekly("supplies", "Check supplies", "2026-12-24");
-  const later = weekly("agenda", "Send the agenda", "2026-12-25");
-  const done = weekly("dues", "Pay dues", "2026-12-19");
-  await schedules(page, [tomorrow, { ...done, completed: true }, saved, last, later], saved);
+  const paint = repeating("paint", "Order paint", "2026-12-16");
+  const supplies = repeating("supplies", "Check supplies", "2026-12-24");
+  const agenda = repeating("agenda", "Send the agenda", "2026-12-25");
+  await serve(page, [paint, supplies, agenda]);
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto("/#/today");
-  const next = page.getByRole("button", { name: "Tasks in the next 7 days: 3" });
+  // The overdue task falls again on December 23 and the second one is on December 24.
+  const next = page.getByRole("button", { name: "Tasks in the next 7 days: 2" });
   await expect(next).toBeVisible();
-
   await next.click();
   await expect(page).toHaveURL(/#\/calendar\/tasks\/next$/);
-  await expect(page.locator(".week-board")).toHaveCount(0);
-  await expect(page.getByText(tomorrow.title, { exact: true })).toBeVisible();
-  await expect(page.getByText(saved.title, { exact: true })).toHaveCount(1);
-  await expect(page.getByText(last.title, { exact: true })).toBeVisible();
-  await expect(page.getByText(later.title)).toHaveCount(0);
-  await expect(page.getByText(done.title)).toHaveCount(0);
+  const list = page.getByRole("main");
+  await expect(list.getByText(paint.title, { exact: true })).toHaveCount(1);
+  await expect(list.getByText(supplies.title, { exact: true })).toHaveCount(1);
+  await expect(list.getByText(agenda.title)).toHaveCount(0);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await expect(page.getByLabel(/Select task/)).toHaveCount(1);
-  await expect(page.getByLabel("Select task · " + saved.title)).toBeEnabled();
-  await page.getByRole("button", { name: "Filters", exact: true }).click();
-  await page.getByLabel("Task dates").selectOption("future");
-  await expect(page).toHaveURL(/#\/calendar\/tasks\/future$/);
-  await expect(page.getByText(later.title, { exact: true })).toBeVisible();
-  await expect(page.getByText(saved.title, { exact: true })).toHaveCount(1);
+  await expect(page.getByLabel("Select task · " + supplies.title)).toBeEnabled();
   await page.getByRole("button", { name: "Done selecting" }).click();
   await page.evaluate(() => document.fonts.ready);
-  const height = await page.getByRole("main").evaluate((area) => area.scrollHeight + 32);
-  await page.setViewportSize({ width: 1440, height });
   await page.screenshot({ path: info.outputPath("scheduled-items.png"), fullPage: true });
-  await page.getByLabel("Find events and tasks").fill("supplies");
-  await expect(page.getByText(last.title, { exact: true })).toBeVisible();
-  await expect(page.getByText(saved.title)).toHaveCount(0);
-  await expect(page.getByLabel(/Select task/)).toHaveCount(0);
 });
 
-test("a future schedule appears on Today even when there are no regular tasks", async ({
-  page,
-}) => {
-  const repeat = weekly("books", "Return books", "2026-12-18");
-  await schedules(page, [repeat]);
-  await page.goto("/");
-  await expect(page.getByRole("button", { name: "Tasks in the next 7 days: 1" })).toBeVisible();
-  await page.goto("/#/calendar/tasks/future");
-  await expect(page.locator(".week-board")).toHaveCount(0);
-  await expect(page.getByText(repeat.title, { exact: true })).toBeVisible();
-  await expect(page.getByText("Read-only", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Google Tasks" })).toHaveAttribute(
-    "href",
-    repeat.webLink!,
-  );
-  await expect(page.getByRole("button", { name: /Complete or reopen|Defer one day/ })).toHaveCount(
+test("a coming date is a preview that leads back to its task", async ({ page }) => {
+  const books = repeating("books", "Return books", "2026-12-16");
+  await serve(page, [books]);
+  await page.goto("/#/calendar/tasks/next");
+  const main = page.getByRole("main");
+  await expect(main.getByText("Repeats every week")).toBeVisible();
+  await expect(main.getByRole("button", { name: /Complete or reopen|Defer one day/ })).toHaveCount(
     0,
   );
-  await expect(page.getByLabel(/Select task/)).toHaveCount(0);
+  await main.getByRole("link", { name: books.title }).click();
+  await expect(page).toHaveURL(new RegExp("/task/view/" + lists[0].id + "/books$"));
+  await expect(page.getByRole("article")).toContainText(books.title);
 });
 
-test("opening an overdue repeat from Tasks offers completion for its original date", async ({
-  page,
-}, info) => {
-  const overdue = weekly("review", "Review orders", "2026-12-16");
-  await schedules(page, [overdue], overdue);
-  await page.setViewportSize({ width: 375, height: 800 });
-  await page.goto("/#/calendar/tasks/overdue");
-  await page.getByRole("link", { name: "Edit task · " + overdue.title }).click();
-  const editor = page.getByRole("form", { name: "Task" });
-  const action = editor.getByRole("button", { name: "Mark this day’s task as done" });
-  await expect(action).toBeEnabled();
-  await expect(action).toHaveAccessibleDescription(/2026-12-16.*2026-12-23/);
-  await expect(editor.getByLabel("Scheduled date", { exact: true })).toHaveValue("2026-12-16");
-  await page.evaluate(() => document.fonts.ready);
-  await expect(action).toBeInViewport({ ratio: 1 });
-  await page.screenshot({ path: info.outputPath("task-day-action.png") });
+test("completing a repeating task opens it on its next date", async ({ page }) => {
+  const orders = repeating("orders", "Review orders", today);
+  const tasks = [orders];
+  await serve(page, tasks);
+  const writes: unknown[] = [];
+  await page.route("**/api/planning/tasks/orders/completion", (route) => {
+    writes.push(route.request().postDataJSON());
+    orders.completed = true;
+    tasks.push(repeating("following", orders.title, "2026-12-24"));
+    return route.fulfill({ json: orders.id });
+  });
+  await page.goto("/#/calendar/tasks/today");
+  await page.getByRole("button", { name: /Complete or reopen/ }).click();
+  await expect
+    .poll(() => writes)
+    .toEqual([{ etag: '"v1"', listId: lists[0].id, dueDate: today, completed: true }]);
+  await page.goto("/#/calendar/tasks/next");
+  await expect(page.getByRole("main").getByText(orders.title, { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /Complete or reopen/ })).toBeEnabled();
 });
 
-test("a failed schedule lookup keeps regular tasks visible and can be retried", async ({
-  page,
-}) => {
-  const saved = weekly("paper", "Order paper", "2026-12-18");
-  const preview = weekly("ink", "Order ink", "2026-12-19");
-  await schedules(page, [saved, preview], saved);
+test("a failed lookup keeps the tasks themselves visible and can be retried", async ({ page }) => {
+  const paper = repeating("paper", "Order paper", "2026-12-16");
+  await serve(page, [paper]);
   await page.route(
-    "**/api/planning/google-tasks/occurrences?*",
-    (route) =>
-      route.fulfill({ status: 502, json: { errorCode: "google_task_occurrences_unavailable" } }),
+    "**/api/planning/tasks/occurrences?*",
+    (route) => route.fulfill({ status: 503, json: { errorCode: "service_unavailable" } }),
     { times: 1 },
   );
   await page.goto("/#/calendar/tasks/next");
-  const retry = page.getByRole("button", { name: "Retry schedules" });
-  await expect(retry).toBeEnabled();
-  await expect(page.getByText(saved.title, { exact: true })).toBeVisible();
-  await expect(page.getByText(preview.title)).toHaveCount(0);
-  await retry.click();
-  await expect(page.getByText(preview.title, { exact: true })).toBeVisible();
-  await expect(page.getByText(saved.title, { exact: true })).toHaveCount(1);
-  await expect(retry).toHaveCount(0);
+  const notice = page.getByRole("alert").filter({ hasText: "repeating tasks are unavailable" });
+  await expect(notice).toBeVisible();
+  await notice.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("main").getByText(paper.title, { exact: true })).toBeVisible();
+  await expect(notice).toHaveCount(0);
 });
 
-test("a regular task returned by Google replaces its schedule preview after day completion", async ({
-  page,
-}) => {
-  const original = weekly("current", "Review orders", "2026-12-16");
-  const next = weekly("following", original.title, "2026-12-23");
-  await schedules(page, [original, next], original);
-  const writes: string[] = [];
-  await page.route("**/api/planning/google-tasks/saved/complete-day", async (route) => {
-    writes.push(route.request().method());
-    expect(route.request().postDataJSON()).toEqual({
-      etag: '"v1"',
-      listId: lists[0].id,
-      dueDate: original.scheduledDate,
-      nextDate: next.scheduledDate,
-    });
-    original.completed = true;
-    await route.fulfill({ json: "saved" });
-  });
-  await page.route("**/api/planning/google-tasks", (route) => {
-    if (!original.completed) return route.fallback();
-    const tasks = [
-      { ...writable(original), completed: true, etag: '"v2"' },
-      { ...writable(next), id: "next" },
-    ];
-    return route.fulfill({ json: { connected: true, lists, tasks } });
-  });
-
-  await page.goto("/#/calendar/tasks/future");
-  const preview = page.getByText("Read-only", { exact: true });
-  await expect(preview).toBeVisible();
-  await page.goto("/#/calendar/tasks/overdue");
-  await page.getByRole("link", { name: "Edit task · " + original.title }).click();
-  const editor = page.getByRole("form", { name: "Task" });
-  await editor.getByRole("button", { name: "Mark this day’s task as done" }).click();
-  await expect(editor).toHaveCount(0);
-  await page.goto("/#/calendar/tasks/future");
-  await expect(page.getByRole("button", { name: /Complete or reopen/ })).toBeEnabled();
-  await expect(preview).toHaveCount(0);
-  await page.goto("/#/calendar/tasks/next");
-  await expect(page.getByText(next.title, { exact: true })).toHaveCount(1);
-  await page.getByRole("button", { name: "Select", exact: true }).click();
-  await expect(page.getByLabel("Select task · " + next.title)).toBeEnabled();
-  expect(writes).toEqual(["POST"]);
-});
-
-test("an uncertain day request refreshes both sources without replaying the old task", async ({
-  page,
-}) => {
-  const original = weekly("review", "Review orders", today);
-  const next = weekly("review", original.title, "2026-12-24");
-  await schedules(page, [original, next], original);
-  const writes: string[] = [];
-  let taskReads = 0;
-  let scheduleReads = 0;
-  await page.route("**/api/planning/google-tasks**", (route) => {
-    const request = route.request();
-    if (request.method() !== "GET") {
-      writes.push(request.method() + " " + new URL(request.url()).pathname);
-      original.completed = true;
-      return route.fulfill({ status: 502, json: { errorCode: "google_task_day_unconfirmed" } });
-    }
-    if (!original.completed) return route.fallback();
-    if (request.url().includes("/occurrences")) {
-      scheduleReads++;
-      return route.fallback();
-    }
-    taskReads++;
-    const tasks = [{ ...writable(original), completed: true, etag: '"v2"' }];
-    return route.fulfill({ json: { connected: true, lists, tasks } });
-  });
+test("without a repeating task no dates are asked for", async ({ page }) => {
+  const ranges: string[] = [];
+  await serve(page, [{ ...repeating("once", "Buy stamps", today), recurrence: "" }], ranges);
   await page.goto("/#/calendar/tasks/today");
-  await page.getByRole("link", { name: "Edit task · " + original.title }).click();
-  const editor = page.getByRole("article");
-  await editor.getByRole("button", { name: "Mark this day’s task as done" }).click();
-  await expect(editor.getByRole("alert")).toContainText("Check the selected date in Google Tasks");
-  await expect(editor).toContainText(today);
-  await expect(editor.getByRole("link", { name: "Open Google Tasks" })).toHaveAttribute(
-    "href",
-    original.webLink!,
+  await expect(page.getByText("Buy stamps", { exact: true })).toBeVisible();
+  expect(ranges).toEqual([]);
+});
+
+test("Repeating tasks lists the dates in a range and opens each task", async ({ page }, info) => {
+  const ranges: string[] = [];
+  const review = repeating("review", "Review orders", today);
+  await serve(page, [review, repeating("water", "Water the plants", "2026-12-18")], ranges);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/#/calendar/tasks");
+  await page.getByRole("button", { name: "Repeating tasks" }).click();
+  const dialog = page.getByRole("dialog", { name: "Repeating tasks" });
+  const rows = dialog.getByRole("listitem");
+  await expect(rows.filter({ hasText: review.title }).first()).toContainText(
+    today + " · Repeats every week",
   );
-  await expect(editor.getByRole("button", { name: /Mark this day|Save|Delete/ })).toHaveCount(0);
-  await expect.poll(() => taskReads).toBeGreaterThan(0);
-  await expect.poll(() => scheduleReads).toBeGreaterThan(0);
-  await editor.getByRole("button", { name: "Back to planner" }).click();
-  await page.goto("/#/today");
-  await expect(page.getByRole("button", { name: "Tasks today: 0" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Tasks in the next 7 days: 1" })).toBeVisible();
-  expect(writes).toEqual(["POST /api/planning/google-tasks/saved/complete-day"]);
+  await dialog.getByLabel("Filter repeating tasks").fill("plants");
+  await expect(rows.first()).toContainText("Water the plants");
+  await expect(rows.filter({ hasText: review.title })).toHaveCount(0);
+  expect(page.url()).not.toContain("plants");
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: info.outputPath("repeating-tasks.png") });
+  await dialog.getByLabel("Filter repeating tasks").clear();
+  await dialog.getByRole("button", { name: "Today", exact: true }).click();
+  await expect(rows).toHaveCount(1);
+  expect(ranges).toContain(today + " 2026-12-18");
+  await rows.first().getByRole("link", { name: review.title }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp("/task/view/" + lists[0].id + "/review$"));
 });
 
 test("a stale task keeps unsaved notes visible and blocks another save or delete", async ({
   page,
 }) => {
-  const original = weekly("order", "Order paper", today);
-  await schedules(page, [original], original);
+  await serve(page, [repeating("saved", "Order paper", today)]);
   const writes: string[] = [];
-  await page.route("**/api/planning/google-tasks/saved", (route) => {
+  await page.route("**/api/planning/tasks/saved", (route) => {
     writes.push(route.request().method());
     return route.fulfill({ status: 409, json: { errorCode: "revision_conflict" } });
   });
-  await page.route("**/api/planning/google-tasks", (route) =>
-    writes.length
-      ? route.fulfill({ json: { connected: true, lists, tasks: [] } })
-      : route.fallback(),
+  await page.route("**/api/planning/tasks", (route) =>
+    writes.length ? route.fulfill({ json: { lists, tasks: [] } }) : route.fallback(),
   );
   // A deep link doesn't have the in-memory snapshot provided by clicking a task.
   await page.goto("/#/today/task/edit/" + lists[0].id + "/saved");
@@ -286,33 +186,8 @@ test("a stale task keeps unsaved notes visible and blocks another save or delete
   await expect(editor.getByRole("alert")).toContainText("Copy any edits");
   await expect(notes).not.toBeEditable();
   await expect(notes).toHaveValue("Bring the sample");
-  await expect(editor.getByRole("button", { name: /Mark this day|Save|Delete/ })).toHaveCount(0);
+  await expect(editor.getByRole("button", { name: /Save|Delete/ })).toHaveCount(0);
   await editor.evaluate((form: HTMLFormElement) => form.requestSubmit());
   await page.keyboard.press("Escape");
-  await page.goto("/#/calendar/tasks/today");
-  await expect(page.getByText("Read-only", { exact: true })).toHaveCount(1);
   expect(writes).toEqual(["PUT"]);
-});
-
-test("Check schedules flags a separate task even beside a completed repeat", async ({ page }) => {
-  const repeated = weekly("delivery", "Check delivery", today);
-  const standalone = {
-    ...weekly("separate", repeated.title, today),
-    recurrence: null,
-    nextDate: null,
-  };
-  const later = { ...standalone, id: "mcp/later", scheduledDate: shift(today, 1) };
-  await schedules(page, [{ ...repeated, completed: true }, standalone, later], standalone);
-  await page.goto("/#/calendar/tasks");
-  await page.getByRole("button", { name: "Check schedules" }).click();
-  const rows = page.getByRole("dialog").getByRole("article");
-  await expect(rows).toHaveCount(3);
-  await expect(rows.first()).toContainText("Completed");
-  const hint = rows.filter({ hasText: "A repeating task has the same title and date" });
-  await expect(hint).toHaveCount(1);
-  await expect(hint.getByRole("link", { name: "Open Google Tasks" })).toHaveAttribute(
-    "href",
-    standalone.webLink!,
-  );
-  await expect(hint.getByRole("button", { name: /Mark this day/ })).toHaveCount(0);
 });

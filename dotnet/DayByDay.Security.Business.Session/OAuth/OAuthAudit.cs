@@ -12,6 +12,7 @@ internal static class OAuthAudit
         string name,
         string? clientId,
         Guid? grantId,
+        Guid? userId,
         string detail = ""
     ) =>
         db.OAuthAudit.Add(
@@ -22,6 +23,7 @@ internal static class OAuthAudit
                 Event = name,
                 ClientId = clientId,
                 GrantId = grantId,
+                UserId = userId,
                 Detail = detail,
             }
         );

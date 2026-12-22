@@ -8,9 +8,9 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Backup;
 public sealed class BackupSyncRebuildTests
 {
     private static TaskEntry Task(
-        string? googleId,
+        string? externalId,
         string state,
-        string description = "",
+        bool truncated = false,
         Guid? user = null
     ) =>
         new()
@@ -18,7 +18,8 @@ public sealed class BackupSyncRebuildTests
             Id = Guid.NewGuid(),
             UserId = user ?? Guid.Empty,
             Title = "Task",
-            Description = description,
+            Description = "",
+            PushTruncated = truncated,
             CreatedUtc = DateTimeOffset.UtcNow,
             UpdatedUtc = DateTimeOffset.UtcNow,
             Version = 1,
@@ -26,15 +27,15 @@ public sealed class BackupSyncRebuildTests
             LinksJson = "[]",
             Source = "web",
             SyncState = state,
-            GoogleId = googleId,
+            ExternalId = externalId,
         };
 
-    private static EventEntry Event(string? googleId, string state, string description = "") =>
+    private static EventEntry Event(string? externalId, string state) =>
         new()
         {
             Id = Guid.NewGuid(),
             Title = "Event",
-            Description = description,
+            Description = "",
             Location = "",
             Visibility = "default",
             Transparency = "opaque",
@@ -43,21 +44,21 @@ public sealed class BackupSyncRebuildTests
             AttendeesJson = "[]",
             Source = "web",
             SyncState = state,
-            GoogleId = googleId,
+            ExternalId = externalId,
         };
 
     [Fact]
-    public void ARestoreMakesEveryMatchedRecordWaitToBeComparedWithGoogleAndNeverDropsALocalEdit()
+    public void ARestoreMakesEveryMatchedRecordWaitToBeComparedWithItsProviderAndNeverDropsALocalEdit()
     {
-        var long8k = new string('x', 8193);
         var data = new PlanningBackup(
+            [new("google", "account-1")],
             [
                 new()
                 {
                     Id = Guid.NewGuid(),
                     Title = "List",
                     SyncState = "synced",
-                    GoogleId = "list-a",
+                    ExternalId = "list-a",
                 },
             ],
             [
@@ -67,7 +68,7 @@ public sealed class BackupSyncRebuildTests
                     Title = "Calendar",
                     Zone = "UTC",
                     SyncState = "synced",
-                    GoogleId = "primary",
+                    ExternalId = "primary",
                 },
             ],
             [
@@ -76,11 +77,10 @@ public sealed class BackupSyncRebuildTests
                 Task("t3", "conflict"),
                 Task("t4", "pending_pull"),
                 Task(null, "local_only"),
-                Task("t5", "synced", long8k),
-                Task("t6", "synced", new string('y', 8192)),
+                Task("t5", "synced", truncated: true),
             ],
             [],
-            [Event("e1", "synced"), Event("e2", "conflict", long8k), Event(null, "local_only", long8k)],
+            [Event("e1", "synced"), Event("e2", "conflict"), Event(null, "local_only")],
             [],
             []
         );
@@ -90,32 +90,20 @@ public sealed class BackupSyncRebuildTests
         Assert.Equal("pending_pull", data.TaskLists[0].SyncState);
         Assert.Equal("pending_pull", data.Calendars[0].SyncState);
         Assert.Equal(
-            [
-                "pending_pull",
-                "pending_push",
-                "pending_push",
-                "pending_pull",
-                "local_only",
-                "pending_pull",
-                "pending_pull",
-            ],
+            ["pending_pull", "pending_push", "pending_push", "pending_pull", "local_only", "pending_pull"],
             data.Tasks.Select(row => row.SyncState)
         );
-        // A conflict loses its stored Google copy, so it waits to be pushed and is detected again by its etag.
+        // A conflict loses its stored remote copy, so it waits to be pushed and is detected again by its etag.
         Assert.Equal(
             ["pending_pull", "pending_push", "local_only"],
             data.Events.Select(row => row.SyncState)
         );
-        // A long description of a linked record is flagged again, because the flag is never archived.
-        Assert.Equal(
-            [false, false, false, false, false, true, false],
-            data.Tasks.Select(row => row.PushTruncated)
-        );
-        Assert.Equal([false, true, false], data.Events.Select(row => row.PushTruncated));
+        // The provider still holds the shortened text, so the full one here is kept.
+        Assert.Equal([false, false, false, false, false, true], data.Tasks.Select(row => row.PushTruncated));
     }
 
     [Fact]
-    public void TheArchiveCarriesNoSyncQueueCursorsChannelsOrTruncationFlags()
+    public void TheArchiveCarriesNoSyncQueuePositionsOrChannels()
     {
         var user = Guid.NewGuid();
         var list = new TaskListEntry
@@ -124,7 +112,7 @@ public sealed class BackupSyncRebuildTests
             UserId = user,
             Title = "List",
             SyncState = "synced",
-            GoogleId = "list-a",
+            ExternalId = "list-a",
             CreatedUtc = DateTimeOffset.UtcNow,
             UpdatedUtc = DateTimeOffset.UtcNow,
             Version = 1,
@@ -133,25 +121,18 @@ public sealed class BackupSyncRebuildTests
         task.ListId = list.Id;
         var archive = System.Text.Json.JsonDocument.Parse(
             BackupArchive.Encode(
-                new BackupSnapshot(
-                    DateTimeOffset.UtcNow,
-                    [],
-                    [],
-                    [],
-                    [],
-                    null,
-                    [],
-                    new([list], [], [task], [], [], [], [])
-                )
+                Backups.Empty(DateTimeOffset.UtcNow) with
+                {
+                    Planning = new([], [list], [], [task], [], [], [], []),
+                }
             )
         );
         var planning = archive.RootElement.GetProperty("data").GetProperty("planning");
         Assert.Equal(
-            ["taskLists", "calendars", "tasks", "taskItems", "events", "attachments", "versions"],
+            ["accounts", "taskLists", "calendars", "tasks", "taskItems", "events", "attachments", "versions"],
             planning.EnumerateObject().Select(property => property.Name)
         );
         var text = planning.GetRawText();
-        Assert.DoesNotContain("pushTruncated", text);
         Assert.DoesNotContain("tokenHash", text);
         Assert.DoesNotContain("remoteJson", text);
     }

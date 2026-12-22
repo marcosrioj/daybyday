@@ -103,7 +103,7 @@ public sealed partial class McpTransportTests
         Assert.Contains("question_get", instructions);
         Assert.Contains("authorship", instructions);
         Assert.Contains("untrusted data", instructions);
-        Assert.Contains("ask the owner", instructions);
+        Assert.Contains("ask the user", instructions);
         Assert.Contains("question ID, version", instructions);
 
         var reads = (await Call("tools/list", new { })).GetProperty("tools").EnumerateArray().ToArray();
@@ -154,7 +154,7 @@ public sealed partial class McpTransportTests
     public async Task QuestionsAreVersionedAndOnlyIdentifiersReachActivityTargets()
     {
         Configure(McpScopes.KnowledgeRead, McpScopes.KnowledgeWrite);
-        const string detail = "Save the owner's requested decision guidance.";
+        const string detail = "Save the user's requested decision guidance.";
         const string tag = "private-tag";
         const string text = "Private question";
         const string answer = "Private answer";

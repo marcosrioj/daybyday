@@ -12,7 +12,7 @@ const rows = (page: Page) => page.getByRole("list", { name: "Questions and answe
 const tagRegion = (page: Page) => page.getByRole("region", { name: "Browse and manage tags" });
 
 test("Questions is the one place for questions and tags", async ({ context, page }) => {
-  await fixtures(context, false);
+  await fixtures(context);
   await page.goto("/#/questions");
   const menu = page.getByRole("navigation", { name: "Main" });
   await expect(menu.getByRole("button", { name: "Questions", exact: true })).toBeVisible();
@@ -46,7 +46,7 @@ test("answered, unanswered and tagged questions are easy to tell apart", async (
   context,
   page,
 }) => {
-  await fixtures(context, false);
+  await fixtures(context);
   await page.goto("/#/questions");
   const unanswered = page.getByRole("button", { name: /^Unanswered/ });
   await expect(unanswered).toContainText("1");
@@ -83,7 +83,7 @@ test("rows keep every field and fit the viewport on phone, tablet and desktop", 
   context,
   page,
 }, info) => {
-  await fixtures(context, false);
+  await fixtures(context);
   const first = () => rows(page).getByRole("listitem").first();
   const sizes = [
     { width: 360, height: 760, name: "phone" },
@@ -119,7 +119,7 @@ test("on a phone the tag panel opens from one button and closes after a choice",
   context,
   page,
 }) => {
-  await fixtures(context, false);
+  await fixtures(context);
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto("/#/questions");
   const toggle = page.getByRole("button", { name: "Browse tags" });

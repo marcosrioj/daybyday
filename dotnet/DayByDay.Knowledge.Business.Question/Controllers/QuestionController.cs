@@ -11,7 +11,7 @@ namespace DayByDay.Knowledge.Business.Question.Controllers;
 [Route("api/questions")]
 public sealed class QuestionController(IQuestionService service) : ControllerBase
 {
-    private string Source => Request.Headers.ContainsKey("Authorization") ? "api" : "web";
+    private const string Source = "web";
 
     [HttpGet]
     public Task<QuestionPageDto> List(

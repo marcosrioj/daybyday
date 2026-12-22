@@ -22,7 +22,7 @@ public sealed class SyncController(IPlanningSyncService service) : ControllerBas
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status502BadGateway, "application/json")]
     public Task<ImportReportDto> Preview(CancellationToken ct) => service.Import(true, ct);
 
-    // Copies Google Tasks and Google Calendar into the local data. The answer is the import report as JSON text.
+    // Copies the connected account's tasks and calendar into the local data. The answer is the import report as JSON text.
     [HttpPost("import")]
     [Produces("application/json")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status502BadGateway, "application/json")]
@@ -35,8 +35,8 @@ public sealed class SyncController(IPlanningSyncService service) : ControllerBas
             )
         );
 
-    // One run of the sync engine: pull what changed in Google, then push the local edits Google has not seen. The
-    // answer is the run report as JSON text.
+    // One run of the sync engine: pull what changed at the connected providers, then push the local edits they have not
+    // seen. The answer is the run report as JSON text.
     [HttpPost("run")]
     [Produces("application/json")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status502BadGateway, "application/json")]
@@ -49,14 +49,14 @@ public sealed class SyncController(IPlanningSyncService service) : ControllerBas
             )
         );
 
-    // Records that need a choice: changed in this app and in Google, refused by Google when created here, or a task
-    // list deleted here that Google still holds tasks in. Each carries both versions.
+    // Records that need a choice: changed on both sides, refused by the provider when created there, or a task list
+    // deleted here that still holds tasks there. Each carries both versions.
     [HttpGet("conflicts")]
     public Task<SyncConflictPageDto> Conflicts(CancellationToken ct) => service.Conflicts(ct);
 
-    // keep=mine pushes this app's version over Google's, creates the record again when Google has none, or deletes a
-    // task list at Google with the tasks it still holds. keep=google replaces this app's version with Google's, deletes
-    // the record here when Google has none, or brings a deleted task list back. kind is task, event or task_list.
+    // keep=mine pushes this app's version over the provider's, creates the record again when the provider has none, or
+    // deletes a task list there with the tasks it still holds. keep=theirs takes the provider's version, deletes the
+    // record here when the provider has none, or brings a deleted task list back. kind is task, event or task_list.
     [HttpPost("conflicts/{kind}/{id}")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status404NotFound, "application/json")]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]

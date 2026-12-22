@@ -3,8 +3,8 @@ using DayByDay.Knowledge.Business.Question.Abstractions;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Models.Mail.Dtos.Mail;
 using DayByDay.Models.Planning.Dtos.Calendar;
-using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Models.Planning.Dtos.Overview;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.Overview.BusinessRules;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using MediatR;
@@ -12,14 +12,14 @@ using MediatR;
 namespace DayByDay.Planning.Business.Overview.Queries.SearchEverything;
 
 internal sealed class SearchEverythingQueryHandler(
-    IGoogleTasksService tasks,
+    ITasksService tasks,
     ICalendarService calendar,
     IQuestionService questions,
     IMailService mail,
     TimeProvider clock
 ) : IRequestHandler<SearchEverythingQuery, SearchEverythingDto>
 {
-    // Google lists a calendar range of at most 62 days.
+    // The calendar lists a range of at most 62 days.
     private const int EventWindowDays = 62;
 
     public async Task<SearchEverythingDto> Handle(SearchEverythingQuery query, CancellationToken ct)
@@ -44,23 +44,21 @@ internal sealed class SearchEverythingQueryHandler(
         if (use.Contains(OverviewTypes.Tasks))
         {
             var page = await tasks.Search(
-                new GoogleTaskQueryDto(Status: "all", Search: term, Fields: "full", Limit: request.Limit),
+                new TaskQueryDto(Status: "all", Search: term, Fields: "full", Limit: request.Limit),
                 ct
             );
-            tasksHits = page.Connected
-                ? page
-                    .Tasks.OfType<GoogleTaskDto>()
-                    .Select(task => new SearchHitDto(
-                        task.Id,
-                        task.Title,
-                        (task.DueDate ?? task.Deadline)?.ToString("yyyy-MM-dd"),
-                        OverviewText.Snippet(
-                            Contains(task.Description, term) ? task.Description : task.Title,
-                            term
-                        )
-                    ))
-                    .ToArray()
-                : Missing(unavailable, OverviewTypes.Tasks);
+            tasksHits = page
+                .Tasks.OfType<TaskDto>()
+                .Select(task => new SearchHitDto(
+                    task.Id,
+                    task.Title,
+                    (task.DueDate ?? task.Deadline)?.ToString("yyyy-MM-dd"),
+                    OverviewText.Snippet(
+                        Contains(task.Description, term) ? task.Description : task.Title,
+                        term
+                    )
+                ))
+                .ToArray();
         }
 
         if (use.Contains(OverviewTypes.Events))
@@ -71,21 +69,19 @@ internal sealed class SearchEverythingQueryHandler(
                 new CalendarQueryDto(from, from.AddDays(EventWindowDays), zone, term, 0, request.Limit),
                 ct
             );
-            eventHits = page.Connected
-                ? page
-                    .Events.Select(item => new SearchHitDto(
-                        item.Id,
-                        item.Title,
-                        item.StartUtc?.ToString("O") ?? item.DueDate?.ToString("yyyy-MM-dd"),
-                        OverviewText.Snippet(
-                            Contains(item.Description, term) ? item.Description
-                                : Contains(item.Location, term) ? item.Location
-                                : item.Title,
-                            term
-                        )
-                    ))
-                    .ToArray()
-                : Missing(unavailable, OverviewTypes.Events);
+            eventHits = page
+                .Events.Select(item => new SearchHitDto(
+                    item.Id,
+                    item.Title,
+                    item.StartUtc?.ToString("O") ?? item.DueDate?.ToString("yyyy-MM-dd"),
+                    OverviewText.Snippet(
+                        Contains(item.Description, term) ? item.Description
+                            : Contains(item.Location, term) ? item.Location
+                            : item.Title,
+                        term
+                    )
+                ))
+                .ToArray();
         }
 
         if (use.Contains(OverviewTypes.Questions))

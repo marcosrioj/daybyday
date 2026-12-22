@@ -106,9 +106,7 @@ export function EventEditor({ item, close }: { item: CalendarEvent; close: () =>
         <div className="between">
           <EditorMode detailed={detailed} change={setDetailed} />
           {item.completed && <span className="badge green">Completed</span>}
-          {item.etag && item.webLink && (
-            <ProviderLink href={item.webLink}>Open Google Calendar</ProviderLink>
-          )}
+          {item.etag && item.webLink && <ProviderLink href={item.webLink} />}
         </div>
         {item.recurring && (
           <p className="series-hint">
@@ -199,7 +197,7 @@ export function EventEditor({ item, close }: { item: CalendarEvent; close: () =>
                 {item.attendeeCount} {attendeeCount === 1 ? "attendee" : "attendees"}
               </ContextHint>
             )}
-            <ProviderLink href={item.meetingLink}>Join Google Meet</ProviderLink>
+            <ProviderLink href={item.meetingLink}>Join meeting</ProviderLink>
           </div>
         )}
         {readOnly ? (

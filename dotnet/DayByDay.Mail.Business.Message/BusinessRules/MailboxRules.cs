@@ -1,19 +1,20 @@
 using System.Text.RegularExpressions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Mail.Business.Message.Google;
+using DayByDay.Mail.Business.Message.Compose;
+using DayByDay.Mail.Business.Message.Mailbox;
 using DayByDay.Models.Mail.Constants;
 using DayByDay.Models.Mail.Dtos.Mail;
 
 namespace DayByDay.Mail.Business.Message.BusinessRules;
 
-// Checks for reading and organizing the mailbox. IDs must look like Gmail's before they reach a URL.
+// Checks for reading and organizing the mailbox. An ID must have a safe shape before it reaches a URL.
 internal static partial class MailboxRules
 {
     public const int MaxQuery = 500;
     public const int MaxLabels = 20;
     public const int MaxLabelName = 225;
 
-    // Gmail's labels for drafts, sent mail and Trash cannot be applied directly. Use the draft and
+    // The labels for drafts, sent mail and Trash cannot be applied directly. Use the draft and
     // Trash actions instead.
     private static readonly string[] Reserved = ["DRAFT", "SENT", "TRASH", "CHAT"];
 
@@ -50,20 +51,18 @@ internal static partial class MailboxRules
     public static Search Validate(MailDraftSearchRequestDto request) =>
         new(Query(request.Query), [], false, Page(request.PageToken), Limit(request.Limit));
 
-    public static string MessageId(string? id) => GoogleMail.ValidId(id) ? id! : throw MailRules.Invalid();
+    public static string MessageId(string? id) => MailIds.Valid(id) ? id! : throw MailRules.Invalid();
 
-    public static string ThreadId(string? id) => GoogleMail.ValidId(id) ? id! : throw MailRules.Invalid();
+    public static string ThreadId(string? id) => MailIds.Valid(id) ? id! : throw MailRules.Invalid();
 
-    public static string DraftId(string? id) => GoogleMail.ValidDraftId(id) ? id! : throw MailRules.Invalid();
+    public static string DraftId(string? id) => MailIds.Valid(id) ? id! : throw MailRules.Invalid();
 
     public static string Part(string? id) =>
         id != null && PartId().IsMatch(id) ? id : throw MailRules.Invalid();
 
-    // Only labels the owner created can be renamed or deleted. Their IDs start with Label_.
-    public static string UserLabelId(string? id) =>
-        GoogleMail.ValidLabelId(id) && id!.StartsWith("Label_", StringComparison.Ordinal)
-            ? id
-            : throw InvalidLabel();
+    // Only labels the user made can be renamed or deleted.
+    public static string UserLabelId(MailSession mailbox, string? id) =>
+        MailIds.Valid(id) && mailbox.Provider.IsUserLabel(id!) ? id! : throw InvalidLabel();
 
     public static Composed Validate(MailReplyRequestDto request)
     {
@@ -267,9 +266,7 @@ internal static partial class MailboxRules
     private static string[] Labels(string[]? values)
     {
         var labels = values ?? [];
-        return labels.Length <= MaxLabels && labels.All(GoogleMail.ValidLabelId)
-            ? labels
-            : throw MailRules.Invalid();
+        return labels.Length <= MaxLabels && labels.All(MailIds.Valid) ? labels : throw MailRules.Invalid();
     }
 
     private static void LabelName(string? name)

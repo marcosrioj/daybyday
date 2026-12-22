@@ -1,6 +1,7 @@
 using System.Text.Json;
-using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Planning.Dtos.Calendar;
+using DayByDay.Models.Planning.Dtos.Planner;
+using DayByDay.Planning.Business.TaskItem.Sync;
 
 namespace DayByDay.Planning.Business.TaskItem.Google;
 
@@ -74,48 +75,62 @@ internal sealed record GoogleEvent(
     internal bool ReadOnly =>
         Locked || Organizer is not { Self: true } || EventType is not (null or "default") || !HasSingleTarget;
 
-    // A copied or inherited marker must never complete another occurrence.
-    internal bool Completed =>
-        HasSingleTarget && ExtendedProperties?.Private?.GetValueOrDefault(CompletionKey) == Id;
-
-    internal CalendarEventDto ToEvent(bool writable)
-    {
-        if (
-            string.IsNullOrWhiteSpace(Id)
-            || string.IsNullOrWhiteSpace(Etag)
-            || Start is null
-            || End is null
-            || (Start.Date is null && Start.DateTime is null)
-            || (Start.Date is not null && End.Date is null)
-            || (Start.DateTime is not null && End.DateTime is null)
-        )
-        {
-            throw new ApiErrorException("google_calendar_unavailable", 502);
-        }
-
-        return new CalendarEventDto(
+    // The event in the shape every provider shares. Google sends a cancelled occurrence without its times.
+    internal RemoteEvent ToRemote() =>
+        new(
             Id,
             Etag,
             Summary ?? "",
             Description ?? "",
-            Start.Date,
-            End.Date,
-            Start.DateTime?.ToUniversalTime(),
-            End.DateTime?.ToUniversalTime(),
-            Recurring,
-            !writable || ReadOnly,
             Location ?? "",
-            Start.TimeZone,
+            Moment(Start),
+            Moment(End),
+            RecurringEventId,
+            Moment(OriginalStartTime),
+            // The first RRULE line. Other lines such as EXDATE are removed occurrences, which arrive as cancelled
+            // exceptions.
+            Recurrence?.FirstOrDefault(line => line.StartsWith("RRULE:", StringComparison.OrdinalIgnoreCase)),
+            Status == "cancelled",
             Visibility ?? "default",
             Transparency ?? "opaque",
             ColorId,
             Reminders?.Mode ?? "default",
             Reminders?.Overrides ?? [],
-            RecurringEventId,
-            GoogleLink.ToGoogle(HtmlLink),
+            People(),
             GoogleLink.ToGoogle(HangoutLink),
-            Attendees?.Length ?? 0,
-            Completed
+            GoogleLink.ToGoogle(HtmlLink),
+            ExtendedProperties?.Private?.GetValueOrDefault(CompletionKey) == Id,
+            Locked || Organizer is not { Self: true } || EventType is not (null or "default"),
+            Created
         );
-    }
+
+    private static RemoteMoment? Moment(When? when) =>
+        when == null ? null : new(when.Date, when.DateTime?.ToUniversalTime(), when.TimeZone);
+
+    private CalendarAttendeeDto[] People() =>
+        (Attendees ?? [])
+            .Select(element =>
+            {
+                string? Text(string name) =>
+                    element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+                        ? value.GetString()
+                        : null;
+                var email = Text("email");
+                if (string.IsNullOrWhiteSpace(email) || email.Length > 320)
+                {
+                    return null;
+                }
+                var name = Text("displayName");
+                var response = Text("responseStatus");
+                return new CalendarAttendeeDto(
+                    email.Trim().ToLowerInvariant(),
+                    string.IsNullOrWhiteSpace(name) ? null : name.Trim(),
+                    response is "accepted" or "declined" or "tentative" ? response : "needsAction",
+                    element.TryGetProperty("optional", out var flag) && flag.ValueKind == JsonValueKind.True
+                );
+            })
+            .OfType<CalendarAttendeeDto>()
+            .DistinctBy(attendee => attendee.Email)
+            .Take(200)
+            .ToArray();
 }

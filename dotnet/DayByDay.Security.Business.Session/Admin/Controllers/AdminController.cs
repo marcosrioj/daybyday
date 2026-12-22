@@ -6,10 +6,10 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace DayByDay.Security.Business.Session.Admin.Controllers;
 
-// Everything the owner administers lives here: the installation's variables, where the files are stored and what the
-// host is set to. A member gets 403 owner_only, and so does every path under /api/admin even before it is routed.
+// Everything an admin manages lives here: the installation's variables, where the files are stored and what the host is
+// set to. Anyone else gets 403 admin_only, and so does every path under /api/admin even before it is routed.
 [ApiController]
-[OwnerOnly]
+[AdminOnly]
 [Route("api/admin")]
 public sealed class AdminController(IAdminService service) : ControllerBase
 {
@@ -31,11 +31,6 @@ public sealed class AdminController(IAdminService service) : ControllerBase
 
     [HttpGet("storage")]
     public Task<StorageDto> Storage(CancellationToken ct) => service.Storage(ct);
-
-    // Moves the files that still live outside the store into it.
-    [HttpPost("storage/{area}/move")]
-    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
-    public Task<bool> MoveStorage(string area, CancellationToken ct) => service.MoveStorage(area, ct);
 
     // Removes the stored files that nothing names.
     [HttpPost("storage/{area}/sweep")]

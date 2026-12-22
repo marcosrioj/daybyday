@@ -7,9 +7,9 @@ using System.Text.Json;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Extensions;
 using DayByDay.Api.Mcp;
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Storage.Abstractions;
 using DayByDay.Common.Infrastructure.Storage.Memory;
-using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Security.Business.Session.Activity;
@@ -43,8 +43,6 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
             UseCookies = false,
         }
     );
-    private readonly MemoryDocuments documents = new();
-    private McpKeyStore keys = null!;
     private WebApplication app = null!;
 
     public async Task InitializeAsync()
@@ -62,7 +60,6 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
         );
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        keys = new McpKeyStore(documents);
         builder
             .Services.AddSingleton(database.Source)
             .AddSingleton(new McpIngress(MachineHost, Public))
@@ -71,8 +68,7 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
             )
             .AddSingleton<IObjectStore>(new MemoryObjectStore())
             .AddFeatures()
-            .AddWebServices()
-            .AddSingleton(keys);
+            .AddWebServices();
         app = builder.Build();
         app.Use(
             (context, next) =>
@@ -159,11 +155,15 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
     [PlanningFact]
     public async Task MetadataIsPublicOnTheMachineHostnameAndNowhereElseThroughTheConnector()
     {
-        using var resource = await Send(MachineHost, "/.well-known/oauth-protected-resource");
+        var user = Guid.NewGuid();
+        using var resource = await Send(MachineHost, McpAddress.MetadataPath(user));
         Assert.Equal(HttpStatusCode.OK, resource.StatusCode);
         Assert.Equal("application/json", resource.Content.Headers.ContentType?.MediaType);
         var document = await resource.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal($"https://{MachineHost}", document.GetProperty("resource").GetString());
+        Assert.Equal(AddressOf(user), document.GetProperty("resource").GetString());
+        // The bare hostname is nobody's address, so it has no resource of its own.
+        using var bare = await Send(MachineHost, "/.well-known/oauth-protected-resource");
+        Assert.Equal(HttpStatusCode.Forbidden, bare.StatusCode);
 
         using var server = await Send(MachineHost, "/.well-known/oauth-authorization-server");
         var meta = await server.Content.ReadFromJsonAsync<JsonElement>();
@@ -340,7 +340,7 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
     }
 
     [PlanningFact]
-    public async Task AuthorizeSendsTheBrowserToTheOwnerApprovalPage()
+    public async Task AuthorizeSendsTheBrowserToTheApprovalPage()
     {
         var id = await Register();
         var query = QueryHelpers.AddQueryString(
@@ -352,6 +352,7 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
                 ["response_type"] = "code",
                 ["scope"] = "planning:read",
                 ["state"] = "abc",
+                ["resource"] = AddressOf(Guid.NewGuid()),
                 ["code_challenge"] = Challenge(),
                 ["code_challenge_method"] = "S256",
             }
@@ -370,7 +371,7 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, evil.StatusCode);
         Assert.Null(evil.Headers.Location);
 
-        // The approval page itself needs the owner.
+        // The approval page itself needs a signed-in user.
         var pending = response.Headers.Location!.ToString();
         using var anonymous = await Send(
             Public,
@@ -381,15 +382,19 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, connections.StatusCode);
     }
 
-    private async Task<string> AccessToken(params string[] scopes)
+    // A token for one user's address. The approval acts for that user, as their signed-in browser would.
+    private async Task<string> AccessTokenFor(Guid user, params string[] scopes)
     {
+        PlanningDatabase.AddUser(database.Source!, user);
         var id = await Register();
-        // The owner's approval needs a signed-in browser. The tests stand in for it with the service.
+        var resource = AddressOf(user);
         using var scope = app.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<DayByDay.Security.Business.Session.Users.ActingUser>().Id =
+            user;
         var service =
             scope.ServiceProvider.GetRequiredService<DayByDay.Security.Business.Session.OAuth.Abstractions.IOAuthService>();
         var location = await service.Authorize(
-            new(id, Redirect, "code", string.Join(' ', scopes), "s", Challenge(), "S256", null),
+            new(id, Redirect, "code", string.Join(' ', scopes), "s", Challenge(), "S256", resource),
             default
         );
         var redirect = await service.Decide(
@@ -408,49 +413,11 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
                 ("redirect_uri", Redirect),
                 ("client_id", id),
                 ("code_verifier", Verifier),
-                ("resource", $"https://{MachineHost}")
+                ("resource", resource)
             )
         );
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
-        return (await response.Content.ReadFromJsonAsync<JsonElement>())
-            .GetProperty("access_token")
-            .GetString()!;
-    }
-
-    // A token for one user's address. The approval acts for that user, as their signed-in browser would.
-    private async Task<string> AccessTokenFor(Guid user, string? resource, params string[] scopes)
-    {
-        var id = await Register();
-        using var scope = app.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<DayByDay.Security.Business.Session.Users.ActingUser>().Id =
-            user;
-        var service =
-            scope.ServiceProvider.GetRequiredService<DayByDay.Security.Business.Session.OAuth.Abstractions.IOAuthService>();
-        var location = await service.Authorize(
-            new(id, Redirect, "code", string.Join(' ', scopes), "s", Challenge(), "S256", resource),
-            default
-        );
-        var redirect = await service.Decide(
-            location[(location.LastIndexOf('/') + 1)..],
-            new(true, scopes),
-            default
-        );
-        var code = QueryHelpers.ParseQuery(new Uri(redirect).Query)["code"].ToString();
-        var fields = new List<(string, string)>
-        {
-            ("grant_type", "authorization_code"),
-            ("code", code),
-            ("redirect_uri", Redirect),
-            ("client_id", id),
-            ("code_verifier", Verifier),
-        };
-        if (resource != null)
-        {
-            fields.Add(("resource", resource));
-        }
-        using var response = await Send(MachineHost, "/api/oauth/token", HttpMethod.Post, Form([.. fields]));
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<JsonElement>())
             .GetProperty("access_token")
             .GetString()!;
@@ -469,21 +436,17 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
     {
         var ada = Guid.NewGuid();
         var grace = Guid.NewGuid();
-        var token = await AccessTokenFor(ada, AddressOf(ada), McpScopes.PlanningRead);
+        var token = await AccessTokenFor(ada, McpScopes.PlanningRead);
 
         Assert.Equal(HttpStatusCode.OK, await Call(MachineHost, McpAddress.Path(ada), token));
-        // The same address answers on the local listener, where the loopback endpoint is the owner's.
+        // The same address answers on the local listener.
         Assert.Equal(HttpStatusCode.OK, await Call(Local, McpAddress.Path(ada), token));
         Assert.Equal(HttpStatusCode.Unauthorized, await Call(Local, McpAccess.Path, token));
 
-        // Another user's address, the owner's legacy addresses and the owner's own address all refuse it.
+        // Another user's address refuses it, and an address that names nobody does not exist.
         Assert.Equal(HttpStatusCode.Unauthorized, await Call(MachineHost, McpAddress.Path(grace), token));
-        Assert.Equal(
-            HttpStatusCode.Unauthorized,
-            await Call(MachineHost, McpAddress.Path(OwnerUser.OwnerId), token)
-        );
-        Assert.Equal(HttpStatusCode.Unauthorized, await Call(MachineHost, "/", token));
-        Assert.Equal(HttpStatusCode.Unauthorized, await Call(MachineHost, McpAccess.Path, token));
+        Assert.Equal(HttpStatusCode.Forbidden, await Call(MachineHost, "/", token));
+        Assert.Equal(HttpStatusCode.Forbidden, await Call(MachineHost, McpAccess.Path, token));
 
         // The challenge sends the client to the metadata of the address it used.
         using var refused = await Send(
@@ -503,7 +466,7 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
     public async Task ATokenIsBoundToTheUserAndTheAddressItWasApprovedFor()
     {
         var ada = Guid.NewGuid();
-        // A member cannot take the owner's legacy address, and a token never moves to another user's address.
+        // A token never moves to another user's address.
         using var scope = app.Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<DayByDay.Security.Business.Session.Users.ActingUser>().Id =
             ada;
@@ -515,36 +478,18 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
                 new(id, Redirect, "code", McpScopes.PlanningRead, "s", Challenge(), "S256", resource),
                 default
             );
+        var location = await Open(AddressOf(Guid.NewGuid()));
+        var request = location[(location.LastIndexOf('/') + 1)..];
         foreach (
-            var resource in new string?[]
+            var refused in new Func<Task>[]
             {
-                null,
-                $"https://{MachineHost}",
-                AddressOf(OwnerUser.OwnerId),
-                AddressOf(Guid.NewGuid()),
+                () => service.Request(request, default),
+                () => service.Decide(request, new(true, [McpScopes.PlanningRead]), default),
             }
         )
         {
-            var location = await Open(resource);
-            var request = location[(location.LastIndexOf('/') + 1)..];
-            Assert.Equal(
-                "oauth_address_mismatch",
-                (
-                    await Assert.ThrowsAsync<DayByDay.Common.Infrastructure.ApiErrorHandling.Exception.ApiErrorException>(
-                        () =>
-                            service.Request(request, default)
-                    )
-                ).Message
-            );
-            Assert.Equal(
-                "oauth_address_mismatch",
-                (
-                    await Assert.ThrowsAsync<DayByDay.Common.Infrastructure.ApiErrorHandling.Exception.ApiErrorException>(
-                        () =>
-                            service.Decide(request, new(true, [McpScopes.PlanningRead]), default)
-                    )
-                ).Message
-            );
+            var error = await Assert.ThrowsAsync<ApiErrorException>(refused);
+            Assert.Equal("oauth_address_mismatch", error.Message);
         }
 
         // An address that is none of ours is refused when the request starts.
@@ -556,47 +501,12 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
                 $"https://{MachineHost}/{ada:N}",
                 $"https://{MachineHost}/{ada.ToString("D").ToUpperInvariant()}",
                 $"https://{MachineHost}/api/mcp",
+                $"https://{MachineHost}",
             }
         )
         {
-            var redirect = await service.Authorize(
-                new(id, Redirect, "code", McpScopes.PlanningRead, "s", Challenge(), "S256", resource),
-                default
-            );
+            var redirect = await Open(resource);
             Assert.Equal("invalid_target", QueryHelpers.ParseQuery(new Uri(redirect).Query)["error"]);
-        }
-    }
-
-    [PlanningFact]
-    public async Task TheStaticKeyIsTheOwnersAndOpensOnlyTheOwnersAddresses()
-    {
-        var key = keys.Issue(new([McpScopes.PlanningRead], keys.Status(null).KeyId), default);
-        Assert.Equal(HttpStatusCode.OK, await Call(MachineHost, "/", key));
-        Assert.Equal(HttpStatusCode.OK, await Call(MachineHost, McpAddress.Path(OwnerUser.OwnerId), key));
-        Assert.Equal(HttpStatusCode.OK, await Call(Local, McpAccess.Path, key));
-        Assert.Equal(HttpStatusCode.OK, await Call(Local, McpAddress.Path(OwnerUser.OwnerId), key));
-        Assert.Equal(
-            HttpStatusCode.Unauthorized,
-            await Call(MachineHost, McpAddress.Path(Guid.NewGuid()), key)
-        );
-        Assert.Equal(HttpStatusCode.Unauthorized, await Call(Local, McpAddress.Path(Guid.NewGuid()), key));
-    }
-
-    [PlanningFact]
-    public async Task TheOwnersTwoAddressesAreOneEndpoint()
-    {
-        var owner = OwnerUser.OwnerId;
-        // A token approved at the owner's own address works at the legacy one, and the reverse.
-        var named = await AccessTokenFor(owner, AddressOf(owner), McpScopes.PlanningRead);
-        var legacy = await AccessTokenFor(owner, $"https://{MachineHost}", McpScopes.PlanningRead);
-        foreach (var token in new[] { named, legacy })
-        {
-            Assert.Equal(HttpStatusCode.OK, await Call(MachineHost, "/", token));
-            Assert.Equal(HttpStatusCode.OK, await Call(MachineHost, McpAddress.Path(owner), token));
-            Assert.Equal(
-                HttpStatusCode.Unauthorized,
-                await Call(MachineHost, McpAddress.Path(Guid.NewGuid()), token)
-            );
         }
     }
 
@@ -634,10 +544,6 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
             bearer: new string('a', 64)
         );
         Assert.Equal(HttpStatusCode.Unauthorized, withKey.StatusCode);
-        // The browser hostname answers the address's metadata exactly as it answers the owner's legacy metadata.
-        using var browser = await Send(Public, McpAddress.MetadataPath(ada));
-        using var legacy = await Send(Public, OAuthRoutes.ResourceMetadata);
-        Assert.Equal(legacy.StatusCode, browser.StatusCode);
     }
 
     private static StringContent Rpc(string method, object? parameters = null) =>
@@ -658,16 +564,18 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
     [PlanningFact]
     public async Task AnAccessTokenOpensTheMcpRouteWithinItsScopesAndAChallengeNamesTheMetadata()
     {
-        var token = await AccessToken(McpScopes.PlanningRead);
+        var user = Guid.NewGuid();
+        var address = McpAddress.Path(user);
+        var token = await AccessTokenFor(user, McpScopes.PlanningRead);
 
-        using var list = await Send(MachineHost, "/", HttpMethod.Post, Rpc("tools/list"), token);
+        using var list = await Send(MachineHost, address, HttpMethod.Post, Rpc("tools/list"), token);
         Assert.NotEqual(HttpStatusCode.Unauthorized, list.StatusCode);
         Assert.NotEqual(HttpStatusCode.Forbidden, list.StatusCode);
 
         // A tool outside the granted scopes is refused with the standard challenge.
         using var write = await Send(
             MachineHost,
-            "/",
+            address,
             HttpMethod.Post,
             Rpc(
                 "tools/call",
@@ -685,37 +593,25 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
             write.Headers.WwwAuthenticate.Single().ToString()
         );
 
-        using var bad = await Send(MachineHost, "/", HttpMethod.Post, Rpc("tools/list"), new string('0', 64));
+        using var bad = await Send(
+            MachineHost,
+            address,
+            HttpMethod.Post,
+            Rpc("tools/list"),
+            new string('0', 64)
+        );
         Assert.Equal(HttpStatusCode.Unauthorized, bad.StatusCode);
         Assert.Contains("error=\"invalid_token\"", bad.Headers.WwwAuthenticate.Single().ToString());
-        using var none = await Send(MachineHost, "/", HttpMethod.Post, Rpc("tools/list"));
+        using var none = await Send(MachineHost, address, HttpMethod.Post, Rpc("tools/list"));
         Assert.Equal(HttpStatusCode.Unauthorized, none.StatusCode);
         Assert.DoesNotContain("error=", none.Headers.WwwAuthenticate.Single().ToString());
     }
 
     [PlanningFact]
-    public async Task AnOAuthTokenDoesNotOpenTheLocalScriptRoutes()
+    public async Task AnAccessTokenOpensNoRouteOfTheBrowser()
     {
-        var token = await AccessToken(McpScopes.KnowledgeRead, McpScopes.ActivityRead);
-        // Local scripts keep the static key. A token for the MCP route is not one.
+        var token = await AccessTokenFor(Guid.NewGuid(), McpScopes.KnowledgeRead, McpScopes.ActivityRead);
         using var questions = await Send(Local, "/api/questions", bearer: token);
         Assert.Equal(HttpStatusCode.Unauthorized, questions.StatusCode);
-    }
-
-    [PlanningFact]
-    public async Task TheStaticKeyKeepsWorkingAndCanBeSwitchedOff()
-    {
-        var key = keys.Issue(new([McpScopes.PlanningRead], keys.Status(null).KeyId), default);
-        using var accepted = await Send(MachineHost, "/", HttpMethod.Post, Rpc("tools/list"), key);
-        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
-
-        var off = new McpKeyStore(documents, enabled: false);
-        Assert.Null(off.TryAuthenticate(key));
-        Assert.False(off.Status(null).StaticKeyEnabled);
-        var issue =
-            Assert.Throws<DayByDay.Common.Infrastructure.ApiErrorHandling.Exception.ApiErrorException>(() =>
-                off.Issue(new([McpScopes.PlanningRead], null), default)
-            );
-        Assert.Equal("static_key_disabled", issue.Message);
     }
 }

@@ -15,7 +15,7 @@ test("a weekly series keeps advanced fields and protects series-wide visibility"
     if (route.request().method() === "GET") {
       const path = new URL(route.request().url()).pathname;
       if (path.startsWith("/api/planning/calendar/")) return route.fulfill({ json: events[0] });
-      return route.fulfill({ json: { connected: true, events } });
+      return route.fulfill({ json: { events } });
     }
     const draft = route.request().postDataJSON();
     events = [
@@ -145,8 +145,7 @@ test("subtasks use an eligible parent in the same list and a separate deadline",
   await page.screenshot({ path: test.info().outputPath("subtask.png") });
   await editor.getByRole("button", { name: "Simple" }).click();
   const write = page.waitForRequest(
-    (request) =>
-      request.method() === "POST" && request.url().endsWith("/api/planning/google-tasks"),
+    (request) => request.method() === "POST" && request.url().endsWith("/api/planning/tasks"),
   );
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   expect((await write).postDataJSON()).toMatchObject({
@@ -164,8 +163,7 @@ test("subtasks use an eligible parent in the same list and a separate deadline",
   await form.getByRole("button", { name: "Detailed" }).click();
   await form.getByLabel("Deadline", { exact: true }).fill("");
   const change = page.waitForRequest(
-    (request) =>
-      request.method() === "PUT" && request.url().includes("/api/planning/google-tasks/"),
+    (request) => request.method() === "PUT" && request.url().includes("/api/planning/tasks/"),
   );
   await form.getByRole("button", { name: "Save", exact: true }).click();
   const body = (await change).postDataJSON();
@@ -179,10 +177,9 @@ test("direct routes show assigned tasks and locked events without write controls
 }) => {
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await page.setViewportSize({ width: 720, height: 450 });
-  await page.route("**/api/planning/google-tasks", (route) =>
+  await page.route("**/api/planning/tasks", (route) =>
     route.fulfill({
       json: {
-        connected: true,
         lists: [{ id: "demo", title: "Workshop" }],
         tasks: [
           {
@@ -214,7 +211,7 @@ test("direct routes show assigned tasks and locked events without write controls
     location: "Studio 3",
   };
   await page.route("**/api/planning/calendar?*", (route) =>
-    route.fulfill({ json: { connected: true, events: [locked] } }),
+    route.fulfill({ json: { events: [locked] } }),
   );
   await page.route("**/api/planning/calendar/locked", (route) => route.fulfill({ json: locked }));
   const record = page.getByRole("article");
@@ -228,7 +225,7 @@ test("direct routes show assigned tasks and locked events without write controls
   };
   await page.goto("/#/calendar/task/edit/demo/assigned");
   await expect(record.getByRole("heading", { name: "Space assignment" })).toBeVisible();
-  await expect(record.getByRole("link", { name: "Open Google Tasks" })).toBeVisible();
+  await expect(record.getByRole("link", { name: "Open in Google" })).toBeVisible();
   await expect(record.getByText("Deadline", { exact: true })).toBeVisible();
   await noEditor();
   await page.goto("/#/calendar/edit/2026-12-17/locked");

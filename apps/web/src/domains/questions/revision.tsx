@@ -3,7 +3,6 @@ import type { Question } from "../../shared/types/contracts";
 const sources = new Map([
   ["web", "Web"],
   ["mcp", "MCP"],
-  ["api", "API"],
 ]);
 export function sourceLabel(source: string) {
   return sources.get(source) ?? source;

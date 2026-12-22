@@ -8,8 +8,8 @@ using DayByDay.Knowledge.Business.Question.Extensions;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Knowledge.Common.Persistence.Entities;
 using DayByDay.Models.Knowledge.Dtos.Question;
-using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Models.Planning.Dtos.Planner;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Extensions;
 using DayByDay.Security.Business.Session.Activity;
@@ -26,12 +26,12 @@ using Xunit.Abstractions;
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Scale;
 
 // Seeds a large synthetic collection into a disposable PostgreSQL server and times the queries that the
-// remaining-work guide asks about. It stays skipped unless DAY_MEASURE_SCALE=1, so the ordinary suite is not slowed.
+// remaining-work guide asks about. It stays skipped unless ENV_MEASURE_SCALE=1, so the ordinary suite is not slowed.
 //
-//   DAY_MEASURE_SCALE=1 dotnet test tests/DayByDay.Common.Infrastructure.Test.IntegrationTest -c Release \
+//   ENV_MEASURE_SCALE=1 dotnet test tests/DayByDay.Common.Infrastructure.Test.IntegrationTest -c Release \
 //     --no-build --filter FullyQualifiedName~ScaleMeasurementTests --logger "console;verbosity=detailed"
 //
-// DAY_SCALE_QUESTIONS (default 100000), DAY_SCALE_ACTIVITY (default 200000) and DAY_SCALE_TASKS (default 20000)
+// ENV_SCALE_QUESTIONS (default 100000), ENV_SCALE_ACTIVITY (default 200000) and ENV_SCALE_TASKS (default 20000)
 // choose the sizes. Every record is synthetic. Results go to the test output and are not assertions about speed.
 public sealed class ScaleFactAttribute : FactAttribute
 {
@@ -41,9 +41,9 @@ public sealed class ScaleFactAttribute : FactAttribute
         {
             Skip = "Needs PostgreSQL binaries in .tools/postgres or on PATH.";
         }
-        else if (Environment.GetEnvironmentVariable("DAY_MEASURE_SCALE") != "1")
+        else if (Environment.GetEnvironmentVariable("ENV_MEASURE_SCALE") != "1")
         {
-            Skip = "Set DAY_MEASURE_SCALE=1 to seed a large collection and measure it.";
+            Skip = "Set ENV_MEASURE_SCALE=1 to seed a large collection and measure it.";
         }
     }
 }
@@ -71,9 +71,9 @@ public sealed class ScaleMeasurementTests(PlanningDatabase database, ITestOutput
     [ScaleFact]
     public async Task MeasureQuestionsTagsActivityAndTasks()
     {
-        var questionCount = Size("DAY_SCALE_QUESTIONS", 100_000);
-        var activityCount = Size("DAY_SCALE_ACTIVITY", 200_000);
-        var taskCount = Size("DAY_SCALE_TASKS", 20_000);
+        var questionCount = Size("ENV_SCALE_QUESTIONS", 100_000);
+        var activityCount = Size("ENV_SCALE_ACTIVITY", 200_000);
+        var taskCount = Size("ENV_SCALE_TASKS", 20_000);
         var source = database.Source!;
         await using (var security = Security(source))
         {
@@ -438,13 +438,13 @@ public sealed class ScaleMeasurementTests(PlanningDatabase database, ITestOutput
         }
     }
 
-    private static async Task<GoogleTaskDto[]> SeedTasks(PlanningHarness h, int count)
+    private static async Task<TaskDto[]> SeedTasks(PlanningHarness h, int count)
     {
-        var made = new List<GoogleTaskDto>();
+        var made = new List<TaskDto>();
         var day = new DateOnly(2026, 12, 21);
         var creates = Enumerable
             .Range(0, count)
-            .Select(index => new GoogleTaskBatchCreateItemDto(
+            .Select(index => new TaskBatchCreateItemDto(
                 new(
                     "@default",
                     $"{Words[index % Words.Length]} task {index}",
@@ -461,7 +461,7 @@ public sealed class ScaleMeasurementTests(PlanningDatabase database, ITestOutput
         var page = await h.Tasks.Search(new(Limit: 100), CancellationToken.None);
         foreach (var item in page.Tasks)
         {
-            made.Add((GoogleTaskDto)item);
+            made.Add((TaskDto)item);
         }
         return made.ToArray();
     }

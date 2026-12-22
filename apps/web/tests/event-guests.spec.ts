@@ -16,7 +16,7 @@ test("guests are saved with an event, keep their answers and block a save when o
     if (request.method() === "GET") {
       const path = new URL(request.url()).pathname;
       if (path.startsWith("/api/planning/calendar/")) return route.fulfill({ json: events[0] });
-      return route.fulfill({ json: { connected: true, events } });
+      return route.fulfill({ json: { events } });
     }
     const draft = request.postDataJSON();
     writes.push({ method: request.method(), body: draft });

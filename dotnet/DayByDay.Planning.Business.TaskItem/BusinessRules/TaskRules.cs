@@ -6,7 +6,7 @@ namespace DayByDay.Planning.Business.TaskItem.BusinessRules;
 // Limits and checks shared by every way of writing a task.
 internal static class TaskRules
 {
-    // Google Tasks stops at 8,192 characters. A local task takes far more, but still has a bound.
+    // A provider may keep far less text than this. A local task still has a bound.
     public const int MaxDescription = 200_000;
     public const int MaxTitle = 1024;
     public const int MaxReminders = 10;
@@ -92,7 +92,7 @@ internal static class TaskRules
     }
 
     public static ApiErrorException Invalid(string field, string reason) =>
-        new("invalid_google_task")
+        new("invalid_task")
         {
             Details = new Dictionary<string, object?> { ["field"] = field, ["reason"] = reason },
         };

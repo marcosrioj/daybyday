@@ -17,7 +17,7 @@ public interface IActivityService
         string? target = null,
         string? search = null
     );
-    Task<Guid> Append(ActivityAppendRequestDto request, Guid? mcpEntryId, bool viaApi, CancellationToken ct);
+    Task<Guid> Append(ActivityAppendRequestDto request, Guid? mcpEntryId, CancellationToken ct);
     Task<Guid> Start(
         string action,
         string target,

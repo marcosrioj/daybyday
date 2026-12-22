@@ -49,8 +49,8 @@ test("task dates and list name stay together on phones and tablets", async ({ pa
     id: "workshop",
     deadline: "2026-12-24",
   };
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks: [task] } }),
+  await page.route("**/api/planning/tasks", (route) =>
+    route.fulfill({ json: { lists, tasks: [task] } }),
   );
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/#/calendar/tasks");

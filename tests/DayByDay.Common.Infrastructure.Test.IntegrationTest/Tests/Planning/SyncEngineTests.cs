@@ -14,12 +14,6 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 [Collection("planning")]
 public sealed class SyncEngineTests(PlanningDatabase database)
 {
-    private sealed class Credentials : IGoogleCalendarCredentials
-    {
-        public ValueTask<string?> GetAccessToken(CancellationToken ct) =>
-            ValueTask.FromResult<string?>("fixture");
-    }
-
     private static SyncEngine Engine(PlanningHarness h) => h.Get<SyncEngine>();
 
     private static PlanningHarness Start(
@@ -28,8 +22,7 @@ public sealed class SyncEngineTests(PlanningDatabase database)
         SyncOptions? options = null
     ) => new(database.Source!, configure: services =>
         {
-            services.AddSingleton<IGoogleSync>(google);
-            services.AddSingleton<IGoogleCalendarCredentials>(new Credentials());
+            services.AddOnly(google);
             if (options != null)
             {
                 services.AddSingleton(options);
@@ -97,12 +90,88 @@ public sealed class SyncEngineTests(PlanningDatabase database)
         Assert.Equal("Water the garden", google.Tasks["t1"].Title);
         var row = await Task(h, "Water the garden");
         Assert.Equal(SyncStates.Synced, row.SyncState);
-        Assert.Equal(google.Tasks["t1"].Etag, row.GoogleEtag);
+        Assert.Equal(google.Tasks["t1"].Etag, row.ExternalEtag);
 
         // Nothing is left to push, and the next run reads Google and sends nothing.
         google.Calls.Clear();
         Assert.Equal(0, (await Engine(h).Run(default)).Pushed);
         Assert.DoesNotContain(google.Calls, call => call.StartsWith("push:"));
+    }
+
+    // An undo puts back what the record said, never where it is linked. An older link would push to a copy that has moved
+    // on, or make a second one.
+    [PlanningFact]
+    public async Task AnUndoKeepsTheLinkToTheProvidersCopyAndPushesTheEarlierText()
+    {
+        var google = new FakeGoogle();
+        using var h = Start(database, google);
+        var id = await h.Tasks.Create(new("@default", "Before", "", null, false), default);
+        // The first version was saved before the task had a copy at the provider.
+        await Engine(h).Run(default);
+        var linked = await Task(h, "Before");
+        Assert.NotNull(linked.ExternalId);
+        await Edit(h, "Before", "After");
+        await Engine(h).Run(default);
+        var etag = (await Task(h, "After")).ExternalEtag;
+
+        await h.Get<IRecordHistoryService>().Undo("task", id, null, default);
+        var undone = await Task(h, "Before");
+        Assert.Equal(
+            ("google", linked.ExternalId, etag, SyncStates.PendingPush),
+            (undone.Provider, undone.ExternalId, undone.ExternalEtag, undone.SyncState)
+        );
+
+        var run = await Engine(h).Run(default);
+        Assert.Equal((1, 0), (run.Pushed, run.Conflicts));
+        Assert.Equal("Before", Assert.Single(google.Tasks.Values).Title);
+    }
+
+    // Records linked to one account mean nothing to another. After a switch they stay here, are matched again with what
+    // the new account holds and are created there when it holds no copy. Nothing is deleted on either side.
+    [PlanningFact]
+    public async Task ConnectingAnotherAccountMatchesTheRecordsAgainAndDeletesNothing()
+    {
+        var google = new FakeGoogle();
+        google.AddTask("t1", "Shared");
+        google.AddTask("t2", "Only at the first");
+        google.AddEvent("e1", "Meeting");
+        using var h = Start(database, google);
+        await Engine(h).Run(default);
+        Assert.Equal("t1", (await Task(h, "Shared")).ExternalId);
+
+        var second = new[] { google.Tasks["t1"] };
+        google.Tasks.Clear();
+        google.Events.Clear();
+        google.Subject = "account-2";
+        google.AddTask("n1", second[0].Title);
+
+        var run = await Engine(h).Run(default);
+        Assert.Equal(0, run.Conflicts);
+        var shared = await Task(h, "Shared");
+        Assert.Equal(
+            ("n1", SyncStates.Synced, null),
+            (shared.ExternalId, shared.SyncState, shared.DeletedUtc)
+        );
+        var moved = await Task(h, "Only at the first");
+        Assert.Equal((SyncStates.Synced, null), (moved.SyncState, moved.DeletedUtc));
+        Assert.NotEqual("t2", moved.ExternalId);
+        Assert.Equal("Only at the first", google.Tasks[moved.ExternalId!].Title);
+        Assert.Equal("Meeting", Assert.Single(google.Events.Values).ToRemote().Title);
+        await using var db = h.Db();
+        Assert.Equal(2, await db.Tasks.CountAsync(row => row.UserId == h.User.UserId));
+        Assert.Equal(
+            "account-2",
+            (
+                await db.SyncCursors.SingleAsync(row =>
+                    row.UserId == h.User.UserId && row.Name == SyncCursorEntry.Account
+                )
+            ).Value
+        );
+
+        // The next run finds everything in place.
+        google.Calls.Clear();
+        Assert.Equal(0, (await Engine(h).Run(default)).Pushed);
+        Assert.Empty(google.Calls);
     }
 
     [PlanningFact]
@@ -119,7 +188,7 @@ public sealed class SyncEngineTests(PlanningDatabase database)
         Assert.Equal("Second", google.Tasks["t1"].Title);
         var waiting = await Task(h, "Third");
         Assert.Equal(SyncStates.PendingPush, waiting.SyncState);
-        Assert.Equal(google.Tasks["t1"].Etag, waiting.GoogleEtag);
+        Assert.Equal(google.Tasks["t1"].Etag, waiting.ExternalEtag);
 
         google.OnPush = null;
         await Engine(h).Run(default);
@@ -151,13 +220,13 @@ public sealed class SyncEngineTests(PlanningDatabase database)
         await Engine(h).Run(default);
         await Edit(h, "Errand", "Errand, edited");
         var id = (await Task(h, "Errand, edited")).Id;
-        google.Failures.Enqueue(new("google_tasks_unavailable", 502));
-        google.Failures.Enqueue(new("google_tasks_busy", 503));
+        google.Failures.Enqueue(new("provider_unavailable", 502));
+        google.Failures.Enqueue(new("provider_busy", 503));
 
         var first = await Engine(h).Run(default);
         Assert.Equal(1, first.Retrying);
         var entry = (await Queue(h, id))!;
-        Assert.Equal((1, "google_tasks_unavailable"), (entry.Attempts, entry.LastError));
+        Assert.Equal((1, "provider_unavailable"), (entry.Attempts, entry.LastError));
         Assert.Equal(h.Clock.Now + TimeSpan.FromSeconds(30), entry.NextAttemptUtc);
         Assert.Equal(SyncStates.PendingPush, (await Task(h, "Errand, edited")).SyncState);
 
@@ -170,7 +239,7 @@ public sealed class SyncEngineTests(PlanningDatabase database)
         h.Clock.Advance(TimeSpan.FromSeconds(2));
         await Engine(h).Run(default);
         entry = (await Queue(h, id))!;
-        Assert.Equal((2, "google_tasks_busy"), (entry.Attempts, entry.LastError));
+        Assert.Equal((2, "provider_busy"), (entry.Attempts, entry.LastError));
         Assert.Equal(h.Clock.Now + TimeSpan.FromSeconds(60), entry.NextAttemptUtc);
 
         h.Clock.Advance(TimeSpan.FromSeconds(61));
@@ -186,7 +255,7 @@ public sealed class SyncEngineTests(PlanningDatabase database)
     [InlineData(10, 15360)]
     [InlineData(40, 21600)]
     public void TheBackoffDoublesFromHalfAMinuteAndStopsAtSixHours(int attempts, int seconds) =>
-        Assert.Equal(TimeSpan.FromSeconds(seconds), SyncEngine.Backoff(attempts));
+        Assert.Equal(TimeSpan.FromSeconds(seconds), ProviderSync.Backoff(attempts));
 
     [PlanningFact]
     public async Task ARecordChangedOnBothSidesIsNeverOverwrittenAndShowsBothVersions()
@@ -211,7 +280,7 @@ public sealed class SyncEngineTests(PlanningDatabase database)
             (conflict.Kind, conflict.Id, conflict.Reason)
         );
         Assert.Equal("Report, mine", conflict.Local!.Value.GetProperty("title").GetString());
-        Assert.Equal("Report, Google's", conflict.Google!.Value.GetProperty("title").GetString());
+        Assert.Equal("Report, Google's", conflict.Remote!.Value.GetProperty("title").GetString());
 
         // Later runs leave it alone, and a further local edit keeps the state.
         await Engine(h).Run(default);
@@ -253,7 +322,7 @@ public sealed class SyncEngineTests(PlanningDatabase database)
         await Engine(h).Run(default);
         var id = (await Task(h, "Report, mine")).Id.ToString("D");
 
-        Assert.True(await Engine(h).Resolve("task", id, "google", default));
+        Assert.True(await Engine(h).Resolve("task", id, "theirs", default));
         await Engine(h).Run(default);
 
         var row = await Task(h, "Report, Google's");
@@ -283,22 +352,22 @@ public sealed class SyncEngineTests(PlanningDatabase database)
         var run = await Engine(h).Run(default);
         Assert.Equal(2, run.Conflicts);
         var conflicts = await Engine(h).Conflicts(default);
-        Assert.All(conflicts, item => Assert.Null(item.Google));
-        Assert.All(conflicts, item => Assert.Equal("google_task_missing", item.Reason));
+        Assert.All(conflicts, item => Assert.Null(item.Remote));
+        Assert.All(conflicts, item => Assert.Equal("task_missing", item.Reason));
 
         var mine = (await Task(h, "Gone, edited")).Id.ToString("D");
         var theirs = (await Task(h, "Also gone, edited")).Id.ToString("D");
         await Engine(h).Resolve("task", mine, "mine", default);
-        await Engine(h).Resolve("task", theirs, "google", default);
+        await Engine(h).Resolve("task", theirs, "theirs", default);
 
         // Mine keeps the record with no Google link, which a run creates again. Google's removes it here.
         var kept = await Task(h, "Gone, edited");
-        Assert.Equal((SyncStates.LocalOnly, null), (kept.SyncState, kept.GoogleId));
+        Assert.Equal((SyncStates.LocalOnly, null), (kept.SyncState, kept.ExternalId));
         Assert.NotNull((await Task(h, "Also gone, edited")).DeletedUtc);
         Assert.Equal(1, (await Engine(h).Run(default)).Pushed);
         var again = await Task(h, "Gone, edited");
         Assert.Equal(SyncStates.Synced, again.SyncState);
-        Assert.Equal("Gone, edited", google.Tasks[again.GoogleId!].Title);
+        Assert.Equal("Gone, edited", google.Tasks[again.ExternalId!].Title);
         Assert.Single(google.Tasks);
     }
 
@@ -351,10 +420,10 @@ public sealed class SyncEngineTests(PlanningDatabase database)
     public void ShorteningNeverSplitsASurrogatePair()
     {
         var text = new string('a', 8191) + "😀😀";
-        var shortened = SyncQueues.Shorten(text, out var truncated);
+        var shortened = SyncQueues.Shorten(text, 8192, out var truncated);
         Assert.True(truncated);
         Assert.Equal(8191, shortened.Length);
-        Assert.Equal("short", SyncQueues.Shorten("short", out var no));
+        Assert.Equal("short", SyncQueues.Shorten("short", 8192, out var no));
         Assert.False(no);
     }
 
@@ -450,7 +519,7 @@ public sealed class SyncEngineTests(PlanningDatabase database)
         await Engine(h).Run(default);
         await Edit(h, "One", "One, edited");
         await Edit(h, "Two", "Two, edited");
-        google.Failures.Enqueue(new("google_reconnect", 503));
+        google.Failures.Enqueue(new("provider_reconnect", 503));
 
         var run = await Engine(h).Run(default);
         Assert.Equal(0, run.Pushed);
@@ -467,13 +536,13 @@ public sealed class SyncEngineTests(PlanningDatabase database)
         using var h = Start(database, google);
         await Engine(h).Run(default);
         await Edit(h, "Assigned elsewhere", "Assigned elsewhere, edited");
-        google.Failures.Enqueue(new("google_task_read_only"));
+        google.Failures.Enqueue(new("task_read_only"));
 
         var run = await Engine(h).Run(default);
         Assert.Equal((0, 1), (run.Retrying, run.Conflicts));
         var conflict = Assert.Single(await Engine(h).Conflicts(default));
-        Assert.Equal("google_task_read_only", conflict.Reason);
-        Assert.NotNull(conflict.Google);
+        Assert.Equal("task_read_only", conflict.Reason);
+        Assert.NotNull(conflict.Remote);
     }
 
     [PlanningFact]

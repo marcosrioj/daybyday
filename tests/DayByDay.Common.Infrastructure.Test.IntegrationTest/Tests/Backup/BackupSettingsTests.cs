@@ -17,20 +17,14 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Backup;
 // Settings pass through the Mail feature, as a restore applies them. No provider is called.
 public sealed class BackupSettingsTests : IDisposable
 {
+    private static readonly Guid User = Guid.NewGuid();
     private readonly MemoryDocuments documents = new();
     private readonly GmailFake gmail = new();
     private readonly ServiceProvider services;
     private readonly BackupConfiguration configuration;
 
     private static readonly BackupSettings Saved = new(
-        new BackupMailSettings(
-            "projects/sample-project/topics/daybyday-mail",
-            "projects/sample-project/subscriptions/daybyday-mail",
-            "daybyday-push@sample-project.iam.gserviceaccount.com",
-            true,
-            "sample-list",
-            "America/Toronto"
-        )
+        new BackupMailSettings(true, "sample-list", "America/Toronto")
     );
 
     public BackupSettingsTests()
@@ -39,12 +33,12 @@ public sealed class BackupSettingsTests : IDisposable
         services = new ServiceCollection()
             .AddMessageBusiness()
             .AddSingleton<IUserDocuments>(documents)
-            .AddSingleton(new MailStore(documents, OwnerUser.OwnerId))
-            .AddSingleton(new MailEndpoint(null))
+            .AddSingleton(new MailStore(documents, User))
+            .AddSingleton(new PushSettings().At(null))
             .AddSingleton(TimeProvider.System)
             .AddSingleton<IHttpClientFactory>(gmail)
-            .AddSingleton<IGoogleMailCredentials>(new MailCredentials())
-            .AddSingleton<IGoogleTasksService>(planner)
+            .AddSingleton<IMailCredentials>(new MailCredentials())
+            .AddSingleton<ITasksService>(planner)
             .AddSingleton<ICalendarService>(planner)
             .AddSingleton<IActivityService>(new ActivityFake())
             .AddSingleton<IChangeLog>(new ChangeLogFake())
@@ -95,45 +89,15 @@ public sealed class BackupSettingsTests : IDisposable
     }
 
     [Fact]
-    public async Task LongestPubSubNamesAcceptedByMailSurviveBackupAndRestore()
-    {
-        var project = new string('p', 30);
-        var resource = new string('r', 255);
-        var settings = Saved with
-        {
-            Mail = Saved.Mail with
-            {
-                Topic = $"projects/{project}/topics/{resource}",
-                Subscription = $"projects/{project}/subscriptions/{resource}",
-            },
-        };
-        var before = await configuration.Capture(default);
-        await configuration.Apply(settings, before, default);
-        var snapshot = new BackupSnapshot(
-            DateTimeOffset.UnixEpoch,
-            [],
-            [],
-            [],
-            [],
-            await configuration.Capture(default)
-        );
-        var copy = BackupArchive.Decode(BackupArchive.Encode(snapshot));
-        Assert.Equal(settings, copy.Settings);
-        await configuration.Apply(before, settings, default);
-        await configuration.Apply(copy.Settings!, before, default);
-        Assert.Equal(settings, await configuration.Capture(default));
-    }
-
-    [Fact]
     public async Task ADamagedMailDocumentCannotBeBackedUpAsDefaults()
     {
-        documents.Write(OwnerUser.OwnerId, "gmail", "{");
+        documents.Write(User, "mail", "{");
         var failure = await Assert.ThrowsAsync<ApiErrorException>(() => configuration.Capture(default));
         Assert.Equal((503, "mail_unavailable"), (failure.Status, failure.Message));
         var (settings, error) = await configuration.TryCapture(default);
         Assert.Null(settings);
         Assert.Equal("mail_unavailable", error?.Message);
-        Assert.Equal("{", documents.Read(OwnerUser.OwnerId, "gmail"));
+        Assert.Equal("{", documents.Read(User, "mail"));
     }
 
     [Fact]
@@ -141,8 +105,8 @@ public sealed class BackupSettingsTests : IDisposable
     {
         var before = await configuration.Capture(default);
         await configuration.Apply(Saved, before, default);
-        documents.Write(OwnerUser.OwnerId, "gmail", "{");
+        documents.Write(User, "mail", "{");
         Assert.False(await configuration.TryRevert(before, Saved));
-        Assert.Equal("{", documents.Read(OwnerUser.OwnerId, "gmail"));
+        Assert.Equal("{", documents.Read(User, "mail"));
     }
 }

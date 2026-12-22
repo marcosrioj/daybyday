@@ -4,46 +4,48 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Mail.Business.Message.Compose;
+using DayByDay.Mail.Business.Message.Mailbox;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Primitives;
-using Microsoft.IdentityModel.Tokens;
 
 namespace DayByDay.Mail.Business.Message.Google;
 
-// Search, read and organize the owner's mailbox. Each method is one Gmail call. Callers validate IDs first.
+// Search, read and organize the mailbox. Each method is one Gmail call. Callers validate IDs first.
 internal sealed partial class GoogleMail
 {
     private const string MetadataFields = "id,threadId,labelIds,snippet,internalDate,payload/headers";
     private static readonly string[] SummaryHeaders = ["From", "To", "Subject", "Date"];
 
-    internal sealed record Listed(string? Id, string? ThreadId);
+    private sealed record Ref(string? Id);
 
-    internal sealed record MessagePage(Listed[]? Messages, string? NextPageToken, long? ResultSizeEstimate);
+    private sealed record MessagePage(Ref[]? Messages, string? NextPageToken, long? ResultSizeEstimate);
 
-    internal sealed record Conversation(string Id, Message[]? Messages);
+    private sealed record DraftPage(Ref[]? Drafts, string? NextPageToken, long? ResultSizeEstimate);
 
-    internal sealed record AttachmentData(string? Data, long Size);
+    private sealed record AttachmentData(string? Data, long Size);
 
-    internal sealed record LabelColor(string? TextColor, string? BackgroundColor);
+    private sealed record LabelList(MailLabel[]? Labels);
 
-    internal sealed record Label(
-        string Id,
-        string Name,
-        string? Type,
-        string? LabelListVisibility,
-        string? MessageListVisibility,
-        LabelColor? Color
-    );
+    private static MailIdPage Page(
+        Ref[]? items,
+        Func<string?, bool> valid,
+        int limit,
+        string? next,
+        long? estimate
+    ) =>
+        new(
+            (items ?? [])
+                .Select(item => item.Id)
+                .Where(valid)
+                .Distinct(StringComparer.Ordinal)
+                .Take(limit)
+                .ToArray()!,
+            string.IsNullOrEmpty(next) ? null : next,
+            (int)Math.Clamp(estimate ?? 0, 0, int.MaxValue)
+        );
 
-    internal sealed record LabelList(Label[]? Labels);
-
-    internal sealed record Draft(string Id, Message? Message);
-
-    internal sealed record DraftRef(string? Id);
-
-    internal sealed record DraftPage(DraftRef[]? Drafts, string? NextPageToken, long? ResultSizeEstimate);
-
-    public async Task<MessagePage> List(
+    public async Task<MailIdPage> List(
         string token,
         string? query,
         string[] labels,
@@ -79,11 +81,12 @@ internal sealed partial class GoogleMail
             Query(Root + "/messages", [.. parameters])
         );
         using var response = await Call(request, token, ct);
-        return await Read<MessagePage>(response, ct);
+        var found = await Read<MessagePage>(response, ct);
+        return Page(found.Messages, ValidId, limit, found.NextPageToken, found.ResultSizeEstimate);
     }
 
     // Headers, labels and the snippet only. The body stays at Gmail.
-    public async Task<Message> Metadata(string token, string id, CancellationToken ct)
+    public async Task<MailItem> Metadata(string token, string id, CancellationToken ct)
     {
         var url = Query(
             $"{Root}/messages/{id}",
@@ -93,14 +96,14 @@ internal sealed partial class GoogleMail
         );
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         using var response = await Call(request, token, ct);
-        var message = await Read<Message>(response, ct);
+        var message = await Read<MailItem>(response, ct);
         return message.Id == id && ValidId(message.ThreadId) ? message : throw Unavailable();
     }
 
     // Up to five reads at a time. A message removed since the list was read is skipped.
-    public async Task<Message[]> MetadataMany(string token, string[] ids, CancellationToken ct)
+    public async Task<MailItem[]> MetadataMany(string token, string[] ids, CancellationToken ct)
     {
-        var found = new Message?[ids.Length];
+        var found = new MailItem?[ids.Length];
         await Parallel.ForEachAsync(
             Enumerable.Range(0, ids.Length),
             new ParallelOptions { MaxDegreeOfParallelism = 5, CancellationToken = ct },
@@ -110,13 +113,13 @@ internal sealed partial class GoogleMail
                 {
                     found[index] = await Metadata(token, ids[index], token2);
                 }
-                catch (ApiErrorException error) when (error.Message == "gmail_missing") { }
+                catch (ApiErrorException error) when (error.Message == "mail_missing") { }
             }
         );
-        return found.OfType<Message>().ToArray();
+        return found.OfType<MailItem>().ToArray();
     }
 
-    public async Task<Conversation> GetThread(string token, string id, bool full, CancellationToken ct)
+    public async Task<MailConversation> GetThread(string token, string id, bool full, CancellationToken ct)
     {
         var url = full
             ? $"{Root}/threads/{id}?format=full"
@@ -128,7 +131,7 @@ internal sealed partial class GoogleMail
             );
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         using var response = await Call(request, token, ct);
-        var thread = await Read<Conversation>(response, ct);
+        var thread = await Read<MailConversation>(response, ct);
         return thread.Id == id && thread.Messages?.All(message => ValidId(message.Id)) != false
             ? thread
             : throw Unavailable();
@@ -152,44 +155,49 @@ internal sealed partial class GoogleMail
         );
         using var response = await Call(request, token, ct, SendLimit);
         var data = await Read<AttachmentData>(response, ct);
-        return Decode(data.Data) ?? throw Unavailable();
+        return MailMime.Decode(data.Data) ?? throw Unavailable();
     }
 
-    public async Task<Label[]> Labels(string token, CancellationToken ct)
+    public async Task<MailLabel[]> Labels(string token, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, Root + "/labels");
         using var response = await Call(request, token, ct);
         return (await Read<LabelList>(response, ct)).Labels ?? [];
     }
 
-    public async Task<Label> GetLabel(string token, string id, CancellationToken ct)
+    public async Task<MailLabel> GetLabel(string token, string id, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{Root}/labels/{id}");
         using var response = await Call(request, token, ct);
-        var label = await Read<Label>(response, ct);
+        var label = await Read<MailLabel>(response, ct);
         return label.Id == id ? label : throw Unavailable();
     }
 
     // A name that already exists answers 409, reported as mail_label_exists.
-    public async Task<Label> CreateLabel(string token, object label, CancellationToken ct)
+    public async Task<MailLabel> CreateLabel(string token, MailLabelEdit label, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, Root + "/labels")
         {
             Content = Json(label),
         };
         using var response = await Call(request, token, ct, conflict: "mail_label_exists");
-        var created = await Read<Label>(response, ct);
+        var created = await Read<MailLabel>(response, ct);
         return ValidLabelId(created.Id) ? created : throw Unavailable();
     }
 
-    public async Task<Label> PatchLabel(string token, string id, object label, CancellationToken ct)
+    public async Task<MailLabel> PatchLabel(
+        string token,
+        string id,
+        MailLabelEdit label,
+        CancellationToken ct
+    )
     {
         using var request = new HttpRequestMessage(HttpMethod.Patch, $"{Root}/labels/{id}")
         {
             Content = Json(label),
         };
         using var response = await Call(request, token, ct, conflict: "mail_label_exists");
-        return await Read<Label>(response, ct);
+        return await Read<MailLabel>(response, ct);
     }
 
     // Removes the label from every message. The messages stay in the mailbox.
@@ -199,7 +207,7 @@ internal sealed partial class GoogleMail
         using var response = await Call(request, token, ct);
     }
 
-    public async Task<DraftPage> Drafts(
+    public async Task<MailIdPage> Drafts(
         string token,
         string? query,
         string? page,
@@ -222,10 +230,11 @@ internal sealed partial class GoogleMail
         }
         using var request = new HttpRequestMessage(HttpMethod.Get, Query(Root + "/drafts", [.. parameters]));
         using var response = await Call(request, token, ct);
-        return await Read<DraftPage>(response, ct);
+        var found = await Read<DraftPage>(response, ct);
+        return Page(found.Drafts, ValidDraftId, limit, found.NextPageToken, found.ResultSizeEstimate);
     }
 
-    public async Task<Draft> GetDraft(string token, string id, bool full, CancellationToken ct)
+    public async Task<MailDraftItem> GetDraft(string token, string id, bool full, CancellationToken ct)
     {
         var url = full
             ? $"{Root}/drafts/{id}?format=full"
@@ -237,7 +246,7 @@ internal sealed partial class GoogleMail
             );
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         using var response = await Call(request, token, ct);
-        var draft = await Read<Draft>(response, ct);
+        var draft = await Read<MailDraftItem>(response, ct);
         return
             draft.Id == id && draft.Message is { } message && ValidId(message.Id) && ValidId(message.ThreadId)
             ? draft
@@ -260,7 +269,7 @@ internal sealed partial class GoogleMail
             Content = content,
         };
         using var response = await Call(request, token, ct, SendLimit);
-        var draft = await Read<DraftRef>(response, ct);
+        var draft = await Read<Ref>(response, ct);
         return ValidDraftId(draft.Id) ? draft.Id! : throw Unavailable();
     }
 
@@ -284,7 +293,7 @@ internal sealed partial class GoogleMail
     }
 
     // Like Send, a lost response may still mean the draft went out. Never resend it.
-    public async Task<Sent> SendDraft(string token, string id, CancellationToken ct)
+    public async Task<MailSent> SendDraft(string token, string id, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, Root + "/drafts/send?fields=id,threadId")
         {
@@ -295,16 +304,16 @@ internal sealed partial class GoogleMail
         {
             response = await Call(request, token, ct, SendLimit);
         }
-        catch (ApiErrorException error) when (error.Message == "gmail_unavailable")
+        catch (ApiErrorException error) when (error.Message == "mail_unavailable")
         {
-            throw new ApiErrorException("gmail_send_unconfirmed", 502);
+            throw new ApiErrorException("mail_send_unconfirmed", 502);
         }
         using (response)
         {
-            var sent = await Read<Sent>(response, ct);
+            var sent = await Read<MailSent>(response, ct);
             return ValidId(sent.Id) && ValidId(sent.ThreadId)
                 ? sent
-                : throw new ApiErrorException("gmail_send_unconfirmed", 502);
+                : throw new ApiErrorException("mail_send_unconfirmed", 502);
         }
     }
 
@@ -369,31 +378,15 @@ internal sealed partial class GoogleMail
         using var response = await Call(request, token, ct);
     }
 
-    internal static bool ValidDraftId(string? id) =>
+    private static bool ValidDraftId(string? id) =>
         id is { Length: > 0 and <= 128 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
-    internal static bool ValidLabelId(string? id) =>
+    private static bool ValidLabelId(string? id) =>
         id is { Length: > 0 and <= 128 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
     private static bool ValidToken(string? value) =>
         value is { Length: > 0 and <= 4096 }
         && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
-
-    internal static byte[]? Decode(string? data)
-    {
-        if (data == null)
-        {
-            return null;
-        }
-        try
-        {
-            return Base64UrlEncoder.DecodeBytes(data.TrimEnd('='));
-        }
-        catch (FormatException)
-        {
-            return null;
-        }
-    }
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 

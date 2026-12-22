@@ -71,7 +71,7 @@ internal sealed class ExchangeTokenCommandHandler(
         if (code.UsedUtc != null)
         {
             // A code that comes back is stolen or replayed. Everything it opened is closed.
-            await Close(db, code.GrantId, code.ClientId, "code_reused", now, ct);
+            await Close(db, code.GrantId, "code_reused", now, ct);
             throw new OAuthException("invalid_grant", invalid);
         }
         var grant = await db.OAuthGrants.Where(row => row.Id == code.GrantId).SingleOrDefaultAsync(ct);
@@ -96,7 +96,7 @@ internal sealed class ExchangeTokenCommandHandler(
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.UsedUtc, now), ct);
         if (claimed != 1)
         {
-            await Close(db, code.GrantId, code.ClientId, "code_reused", now, ct);
+            await Close(db, code.GrantId, "code_reused", now, ct);
             throw new OAuthException("invalid_grant", invalid);
         }
         return await Issue(db, grant, grant.Scopes, "token_issued", now, ct);
@@ -129,7 +129,7 @@ internal sealed class ExchangeTokenCommandHandler(
         if (token.UsedUtc != null)
         {
             // A rotated refresh token that comes back means two parties hold it. The connection is closed.
-            await Close(db, grant.Id, grant.ClientId, "refresh_reused", now, ct);
+            await Close(db, grant.Id, "refresh_reused", now, ct);
             throw new OAuthException("invalid_grant", invalid);
         }
         if (grant.RevokedUtc != null || token.ExpiresUtc < now)
@@ -144,14 +144,14 @@ internal sealed class ExchangeTokenCommandHandler(
         var wanted = request.Scope == null ? scopes : OAuthSecrets.SplitScopes(request.Scope);
         if (wanted.Length == 0 || wanted.Any(scope => !scopes.Contains(scope)))
         {
-            throw new OAuthException("invalid_scope", "The scope exceeds what the owner approved.");
+            throw new OAuthException("invalid_scope", "The scope exceeds what was approved.");
         }
         var claimed = await db
             .OAuthTokens.Where(row => row.TokenHash == hash && row.UsedUtc == null)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.UsedUtc, now), ct);
         if (claimed != 1)
         {
-            await Close(db, grant.Id, grant.ClientId, "refresh_reused", now, ct);
+            await Close(db, grant.Id, "refresh_reused", now, ct);
             throw new OAuthException("invalid_grant", invalid);
         }
         return await Issue(db, grant, string.Join(' ', wanted), "token_refreshed", now, ct);
@@ -194,7 +194,7 @@ internal sealed class ExchangeTokenCommandHandler(
         await db
             .OAuthClients.Where(row => row.ClientId == grant.ClientId)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.LastUsedUtc, now), ct);
-        OAuthAudit.Add(db, now, name, grant.ClientId, grant.Id);
+        OAuthAudit.Add(db, now, name, grant.ClientId, grant.Id, grant.UserId);
         await db.SaveChangesAsync(ct);
         return JsonSerializer.Serialize(
             new Dictionary<string, object>
@@ -212,17 +212,17 @@ internal sealed class ExchangeTokenCommandHandler(
     private static async Task Close(
         SecurityDbContext db,
         Guid grantId,
-        string clientId,
         string reason,
         DateTimeOffset now,
         CancellationToken ct
     )
     {
+        var grant = await db.OAuthGrants.AsNoTracking().SingleOrDefaultAsync(row => row.Id == grantId, ct);
         await db
             .OAuthGrants.Where(row => row.Id == grantId && row.RevokedUtc == null)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.RevokedUtc, now), ct);
         await db.OAuthTokens.Where(row => row.GrantId == grantId).ExecuteDeleteAsync(ct);
-        OAuthAudit.Add(db, now, reason, clientId, grantId);
+        OAuthAudit.Add(db, now, reason, grant?.ClientId, grantId, grant?.UserId);
         await db.SaveChangesAsync(ct);
     }
 }

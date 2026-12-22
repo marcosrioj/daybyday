@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace DayByDay.Planning.Business.TaskItem.Controllers;
 
 [ApiController]
-[Route("api/planning/google-tasks/{taskId}/items")]
+[Route("api/planning/tasks/{taskId}/items")]
 public sealed class ChecklistController(ITaskChecklistService service) : ControllerBase
 {
     [HttpGet]

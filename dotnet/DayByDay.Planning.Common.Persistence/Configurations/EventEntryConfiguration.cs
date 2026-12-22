@@ -54,8 +54,9 @@ internal sealed class EventEntryConfiguration : IEntityTypeConfiguration<EventEn
         builder.Property(row => row.CreatedUtc).HasColumnName("created_utc");
         builder.Property(row => row.UpdatedUtc).HasColumnName("updated_utc");
         builder.Property(row => row.DeletedUtc).HasColumnName("deleted_utc");
-        builder.Property(row => row.GoogleId).HasColumnName("google_id").HasMaxLength(256);
-        builder.Property(row => row.GoogleEtag).HasColumnName("google_etag").HasMaxLength(256);
+        builder.Property(row => row.Provider).HasColumnName("provider").HasMaxLength(16);
+        builder.Property(row => row.ExternalId).HasColumnName("external_id").HasMaxLength(256);
+        builder.Property(row => row.ExternalEtag).HasColumnName("external_etag").HasMaxLength(256);
         builder.Property(row => row.SyncState).HasColumnName("sync_state").HasMaxLength(16);
         builder.Property(row => row.LastSyncedUtc).HasColumnName("last_synced_utc");
         builder.Property(row => row.PushTruncated).HasColumnName("push_truncated").HasDefaultValue(false);
@@ -72,10 +73,15 @@ internal sealed class EventEntryConfiguration : IEntityTypeConfiguration<EventEn
             .HasConstraintName("events_series_fkey")
             .OnDelete(DeleteBehavior.Restrict);
         builder
-            .HasIndex(row => new { row.UserId, row.GoogleId })
+            .HasIndex(row => new
+            {
+                row.UserId,
+                row.Provider,
+                row.ExternalId,
+            })
             .IsUnique()
-            .HasFilter("google_id IS NOT NULL")
-            .HasDatabaseName("events_google");
+            .HasFilter("external_id IS NOT NULL")
+            .HasDatabaseName("events_external");
         builder.HasIndex(row => new { row.UserId, row.StartUtc }).HasDatabaseName("events_start");
         builder.HasIndex(row => new { row.UserId, row.StartDate }).HasDatabaseName("events_start_date");
         builder

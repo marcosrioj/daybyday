@@ -6,12 +6,12 @@ using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Storage;
 
-// Runs only when DAY_TEST_S3_ENDPOINT, DAY_TEST_S3_ACCESS_KEY and DAY_TEST_S3_SECRET_KEY name a disposable S3-compatible
+// Runs only when ENV_TEST_S3_ENDPOINT, ENV_TEST_S3_ACCESS_KEY and ENV_TEST_S3_SECRET_KEY name a disposable S3-compatible
 // service, for example the MinIO image of this installation started by hand on a temporary folder. The tests create their
 // own bucket and write only under their own prefixes.
 public sealed class S3ObjectStoreTests
 {
-    private static readonly string? Endpoint = Environment.GetEnvironmentVariable("DAY_TEST_S3_ENDPOINT");
+    private static readonly string? Endpoint = Environment.GetEnvironmentVariable("ENV_TEST_S3_ENDPOINT");
     private static readonly string Bucket = "day-test-" + Guid.NewGuid().ToString("N")[..12];
 
     public sealed class S3FactAttribute : FactAttribute
@@ -20,7 +20,7 @@ public sealed class S3ObjectStoreTests
         {
             if (Endpoint is not { Length: > 0 })
             {
-                Skip = "Needs DAY_TEST_S3_ENDPOINT, DAY_TEST_S3_ACCESS_KEY and DAY_TEST_S3_SECRET_KEY.";
+                Skip = "Needs ENV_TEST_S3_ENDPOINT, ENV_TEST_S3_ACCESS_KEY and ENV_TEST_S3_SECRET_KEY.";
             }
         }
     }
@@ -30,8 +30,8 @@ public sealed class S3ObjectStoreTests
             endpoint ?? Endpoint,
             Bucket,
             "us-east-1",
-            Environment.GetEnvironmentVariable("DAY_TEST_S3_ACCESS_KEY"),
-            secret ?? Environment.GetEnvironmentVariable("DAY_TEST_S3_SECRET_KEY"),
+            Environment.GetEnvironmentVariable("ENV_TEST_S3_ACCESS_KEY"),
+            secret ?? Environment.GetEnvironmentVariable("ENV_TEST_S3_SECRET_KEY"),
             true
         );
 

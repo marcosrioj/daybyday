@@ -18,19 +18,12 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 [Collection("planning")]
 public sealed class SyncCreateTests(PlanningDatabase database)
 {
-    private sealed class Credentials : IGoogleCalendarCredentials
-    {
-        public ValueTask<string?> GetAccessToken(CancellationToken ct) =>
-            ValueTask.FromResult<string?>("fixture");
-    }
-
     private const string Zone = "America/Toronto";
 
     private static PlanningHarness Start(PlanningDatabase database, FakeGoogle google) =>
         new(database.Source!, configure: services =>
         {
-            services.AddSingleton<IGoogleSync>(google);
-            services.AddSingleton<IGoogleCalendarCredentials>(new Credentials());
+            services.AddOnly(google);
         });
 
     private static SyncEngine Engine(PlanningHarness h) => h.Get<SyncEngine>();
@@ -107,14 +100,14 @@ public sealed class SyncCreateTests(PlanningDatabase database)
         var task = await TaskRow(h, "Plan the trip");
         var sub = await TaskRow(h, "Book the flight");
         Assert.Equal(
-            (SyncStates.Synced, google.Tasks[task.GoogleId!].Etag),
-            (task.SyncState, task.GoogleEtag)
+            (SyncStates.Synced, google.Tasks[task.ExternalId!].Etag),
+            (task.SyncState, task.ExternalEtag)
         );
-        Assert.Equal(task.GoogleId, google.Tasks[sub.GoogleId!].ParentId);
-        Assert.Equal("Notes", google.Tasks[task.GoogleId!].Description);
-        Assert.Equal(new DateOnly(2026, 12, 24), google.Tasks[task.GoogleId!].DueDate);
+        Assert.Equal(task.ExternalId, google.Tasks[sub.ExternalId!].ParentId);
+        Assert.Equal("Notes", google.Tasks[task.ExternalId!].Description);
+        Assert.Equal(new DateOnly(2026, 12, 24), google.Tasks[task.ExternalId!].DueDate);
         var list = await ListRow(h, "My Tasks");
-        Assert.Equal(list.GoogleId, google.Tasks[task.GoogleId!].ListId);
+        Assert.Equal(list.ExternalId, google.Tasks[task.ExternalId!].ListId);
         Assert.Equal(SyncStates.Synced, list.SyncState);
 
         // Later runs read Google, find every record linked, and create nothing.
@@ -148,7 +141,7 @@ public sealed class SyncCreateTests(PlanningDatabase database)
         Assert.Equal(1, (await Engine(h).Run(default)).Pushed);
         var row = await TaskRow(h, "Added here");
         Assert.Equal(SyncStates.Synced, row.SyncState);
-        Assert.Equal("list-b", google.Tasks[row.GoogleId!].ListId);
+        Assert.Equal("list-b", google.Tasks[row.ExternalId!].ListId);
         Assert.Equal(["task:Added here"], google.Created);
     }
 
@@ -173,8 +166,8 @@ public sealed class SyncCreateTests(PlanningDatabase database)
         await Engine(h).Run(default);
         Assert.Equal(3, google.Created.Count);
         var local = await EventRow(h, "Old event");
-        Assert.Equal((SyncStates.Synced, local.Id.ToString("N")), (local.SyncState, local.GoogleId));
-        Assert.Equal(google.Events[local.GoogleId!].Etag, local.GoogleEtag);
+        Assert.Equal((SyncStates.Synced, local.Id.ToString("N")), (local.SyncState, local.ExternalId));
+        Assert.Equal(google.Events[local.ExternalId!].Etag, local.ExternalEtag);
     }
 
     [PlanningFact]
@@ -183,7 +176,7 @@ public sealed class SyncCreateTests(PlanningDatabase database)
         var google = new FakeGoogle();
         using var h = Start(database, google);
         await h.Tasks.Create(new("@default", "Wait here", "", null, false), default);
-        google.Failures.Enqueue(new ApiErrorException("google_tasks_busy", 503));
+        google.Failures.Enqueue(new ApiErrorException("provider_busy", 503));
 
         var run = await Engine(h).Run(default);
         Assert.Equal((0, 1), (run.Pushed, run.Retrying));
@@ -213,16 +206,16 @@ public sealed class SyncCreateTests(PlanningDatabase database)
         await Engine(h).Run(default);
         await h.Tasks.Create(new("@default", "Refused", "", null, false), default);
         await h.Tasks.Create(new("@default", "Discard", "", null, false), default);
-        google.Failures.Enqueue(new ApiErrorException("invalid_google_task"));
-        google.Failures.Enqueue(new ApiErrorException("invalid_google_task"));
+        google.Failures.Enqueue(new ApiErrorException("invalid_task"));
+        google.Failures.Enqueue(new ApiErrorException("invalid_task"));
 
         var run = await Engine(h).Run(default);
         Assert.Equal((0, 2, 0), (run.Pushed, run.Conflicts, run.Retrying));
         var refused = await TaskRow(h, "Refused");
         Assert.Equal(SyncStates.Conflict, refused.SyncState);
         var conflicts = await Engine(h).Conflicts(default);
-        Assert.All(conflicts, item => Assert.Equal("invalid_google_task", item.Reason));
-        Assert.All(conflicts, item => Assert.Null(item.Google));
+        Assert.All(conflicts, item => Assert.Equal("invalid_task", item.Reason));
+        Assert.All(conflicts, item => Assert.Null(item.Remote));
 
         // A conflict is not tried again, and an edit does not hide it.
         google.Calls.Clear();
@@ -237,7 +230,7 @@ public sealed class SyncCreateTests(PlanningDatabase database)
 
         var discard = await TaskRow(h, "Discard");
         await Engine(h).Resolve("task", refused.Id.ToString("D"), "mine", default);
-        await Engine(h).Resolve("task", discard.Id.ToString("D"), "google", default);
+        await Engine(h).Resolve("task", discard.Id.ToString("D"), "theirs", default);
         Assert.Equal(SyncStates.LocalOnly, (await TaskRow(h, "Refused, edited")).SyncState);
         Assert.NotNull((await TaskRow(h, "Discard")).DeletedUtc);
 
@@ -274,13 +267,13 @@ public sealed class SyncCreateTests(PlanningDatabase database)
         Assert.Equal(0, run.Pushed);
         await using var db = h.Db();
         var rows = await db.Tasks.Where(row => row.UserId == h.User.UserId).ToArrayAsync();
-        Assert.Equal(("t1", SyncStates.Synced), (Assert.Single(rows).GoogleId, rows[0].SyncState));
+        Assert.Equal(("t1", SyncStates.Synced), (Assert.Single(rows).ExternalId, rows[0].SyncState));
         var lists = await db
             .TaskLists.Where(row => row.UserId == h.User.UserId && row.Title == "Personal")
             .ToArrayAsync();
-        Assert.Equal("list-a", Assert.Single(lists).GoogleId);
+        Assert.Equal("list-a", Assert.Single(lists).ExternalId);
         var events = await db.Events.Where(row => row.UserId == h.User.UserId).ToArrayAsync();
-        Assert.Equal(new[] { "e1", lonely }.Order(), events.Select(row => row.GoogleId!).Order());
+        Assert.Equal(new[] { "e1", lonely }.Order(), events.Select(row => row.ExternalId!).Order());
     }
 
     [PlanningFact]
@@ -302,7 +295,7 @@ public sealed class SyncCreateTests(PlanningDatabase database)
         var row = await EventRow(h, "Lost answer");
         Assert.Equal(
             (id, SyncStates.Synced, google.Events[id].Etag),
-            (row.GoogleId, row.SyncState, row.GoogleEtag)
+            (row.ExternalId, row.SyncState, row.ExternalEtag)
         );
         Assert.Single(google.Events);
         Assert.Empty(google.Created);
@@ -323,7 +316,7 @@ public sealed class SyncCreateTests(PlanningDatabase database)
         await Engine(h).Run(default);
         Assert.Equal(["list:My Tasks", "task:Kept"], google.Created);
         Assert.DoesNotContain("Never sent", google.Lists.Values);
-        Assert.Null((await TaskRow(h, "Dropped")).GoogleId);
+        Assert.Null((await TaskRow(h, "Dropped")).ExternalId);
     }
 
     [PlanningFact]
@@ -341,13 +334,13 @@ public sealed class SyncCreateTests(PlanningDatabase database)
         var run = await Engine(h).Run(default);
         Assert.Equal(2, run.Truncated);
         var task = await TaskRow(h, "Long notes");
-        Assert.Equal(8192, google.Tasks[task.GoogleId!].Description.Length);
+        Assert.Equal(8192, google.Tasks[task.ExternalId!].Description.Length);
         Assert.Equal((9000, true), (task.Description.Length, task.PushTruncated));
         var local = await EventRow(h, "Long event");
-        Assert.Equal(8192, google.Events[local.GoogleId!].Description!.Length);
+        Assert.Equal(8192, google.Events[local.ExternalId!].Description!.Length);
         Assert.True(local.PushTruncated);
         // A later pull never replaces the full text with the short copy.
-        google.Edit(task.GoogleId!, "Long notes");
+        google.Edit(task.ExternalId!, "Long notes");
         await Engine(h).Run(default);
         Assert.Equal(9000, (await TaskRow(h, "Long notes")).Description.Length);
     }
@@ -358,7 +351,7 @@ public sealed class SyncCreateTests(PlanningDatabase database)
         var google = new FakeGoogle();
         using var h = Start(database, google);
         await h.Tasks.Create(new("@default", "First", "", null, false), default);
-        google.Failures.Enqueue(new ApiErrorException("google_reconnect", 503));
+        google.Failures.Enqueue(new ApiErrorException("provider_reconnect", 503));
 
         var run = await Engine(h).Run(default);
         Assert.Contains(run.Notes, note => note.Contains("sign in again"));
@@ -383,7 +376,7 @@ public sealed class SyncCreateTests(PlanningDatabase database)
 
         // A record that Google refused is a conflict, and a conflict never keeps the worker busy.
         await h.Tasks.Create(new("@default", "Three", "", null, false), default);
-        google.Failures.Enqueue(new ApiErrorException("invalid_google_task"));
+        google.Failures.Enqueue(new ApiErrorException("invalid_task"));
         await Engine(h).Run(default);
         Assert.False(await Engine(h).Due(default));
     }
@@ -407,10 +400,10 @@ public sealed class SyncCreateTests(PlanningDatabase database)
         await Engine(h).Run(default);
         var row = await TaskRow(h, "Water plants");
         Assert.Equal("RRULE:FREQ=DAILY", row.RecurrenceRule);
-        Assert.Equal("Water plants", google.Tasks[row.GoogleId!].Title);
+        Assert.Equal("Water plants", google.Tasks[row.ExternalId!].Title);
 
         // Google changes the task. The pull takes the new title and keeps the repeat rule that only exists here.
-        google.Edit(row.GoogleId!, "Water the plants");
+        google.Edit(row.ExternalId!, "Water the plants");
         await Engine(h).Run(default);
         var pulled = await TaskRow(h, "Water the plants");
         Assert.Equal("RRULE:FREQ=DAILY", pulled.RecurrenceRule);
@@ -533,7 +526,10 @@ public sealed class SyncCreateTests(PlanningDatabase database)
             .Events.Where(row => row.UserId == h.User.UserId && row.SeriesId != null)
             .ToArrayAsync();
         Assert.All(exceptions, row => Assert.Equal(SyncStates.Synced, row.SyncState));
-        Assert.Equal(new[] { second.Id, third.Id }.Order(), exceptions.Select(row => row.GoogleId!).Order());
+        Assert.Equal(
+            new[] { second.Id, third.Id }.Order(),
+            exceptions.Select(row => row.ExternalId!).Order()
+        );
 
         // Nothing is created again, and the pull that follows keeps both exceptions.
         Assert.Equal(0, (await Engine(h).Run(default)).Pushed);
@@ -552,7 +548,7 @@ public sealed class SyncCreateTests(PlanningDatabase database)
         var occurrences = (await h.Calendar.List(Monday, Monday.AddDays(28), Zone, default)).Events;
         await h.Calendar.Delete(occurrences[1].Id, occurrences[1].Etag, default);
         // The series create fails once. Its exception must wait and then follow it.
-        google.Failures.Enqueue(new ApiErrorException("google_calendar_busy", 503));
+        google.Failures.Enqueue(new ApiErrorException("provider_busy", 503));
 
         var first = await Engine(h).Run(default);
         Assert.Equal((0, 1), (first.Pushed, first.Retrying));
@@ -707,7 +703,7 @@ public sealed class SyncCreateTests(PlanningDatabase database)
         await Engine(h).Run(default);
         await h.Get<ITaskListService>()
             .Delete((await ListRow(h, "Work")).Id.ToString("D"), null, true, default);
-        google.Failures.Enqueue(new ApiErrorException("google_tasks_busy", 503));
+        google.Failures.Enqueue(new ApiErrorException("provider_busy", 503));
 
         var first = await Engine(h).Run(default);
         Assert.Equal((0, 1, 0), (first.Pushed, first.Retrying, first.Conflicts));
@@ -737,11 +733,11 @@ public sealed class SyncCreateTests(PlanningDatabase database)
         Assert.Equal(["t9"], google.Tasks.Keys.ToArray());
         var conflict = Assert.Single(await Engine(h).Conflicts(default));
         Assert.Equal(
-            ("task_list", "Work", SyncEngine.ListNotEmpty),
+            ("task_list", "Work", ProviderSync.ListNotEmpty),
             (conflict.Kind, conflict.Title, conflict.Reason)
         );
         Assert.True(conflict.Local!.Value.GetProperty("deleted").GetBoolean());
-        Assert.Equal(1, conflict.Google!.Value.GetProperty("tasks").GetInt32());
+        Assert.Equal(1, conflict.Remote!.Value.GetProperty("tasks").GetInt32());
         Assert.Equal(SyncStates.Conflict, (await ListRow(h, "Work")).SyncState);
 
         // Later runs leave it alone.
@@ -749,7 +745,7 @@ public sealed class SyncCreateTests(PlanningDatabase database)
         await Engine(h).Run(default);
         Assert.DoesNotContain(google.Calls, call => call.StartsWith("delete-list"));
 
-        await Engine(h).Resolve("task_list", work.Id.ToString("D"), "google", default);
+        await Engine(h).Resolve("task_list", work.Id.ToString("D"), "theirs", default);
         var back = await ListRow(h, "Work");
         Assert.Null(back.DeletedUtc);
         Assert.Equal(SyncStates.PendingPull, back.SyncState);
@@ -790,11 +786,11 @@ public sealed class SyncCreateTests(PlanningDatabase database)
         var personal = await ListRow(h, "Personal");
         await h.Get<ITaskListService>().Delete(personal.Id.ToString("D"), null, false, default);
         // Google refuses to delete the default list.
-        google.Failures.Enqueue(new ApiErrorException("invalid_google_task"));
+        google.Failures.Enqueue(new ApiErrorException("invalid_task"));
 
         var run = await Engine(h).Run(default);
         Assert.Equal((0, 1, 0), (run.Pushed, run.Conflicts, run.Retrying));
-        Assert.Equal("invalid_google_task", Assert.Single(await Engine(h).Conflicts(default)).Reason);
+        Assert.Equal("invalid_task", Assert.Single(await Engine(h).Conflicts(default)).Reason);
         Assert.Contains("list-a", google.Lists.Keys);
     }
 

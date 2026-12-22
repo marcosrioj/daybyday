@@ -7,6 +7,7 @@ import io
 import json
 import os
 import ssl
+import sys
 import tarfile
 import tempfile
 import time
@@ -17,15 +18,19 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import cli
 
+sys.path.insert(0, str(cli.REPO / "tests"))
+from oauth_client import connect  # noqa: E402
+
 PORT = 17443
 AUTHORITY = "localhost:7443"
 MCP_PORT = 18081
 MCP_HOST = "mcp.example.com"
 WEB_HOST = "web.example.com"
-# The owner's fixed ID, and the address every user has: the MCP hostname and their own ID.
-OWNER_ID = "00000000-0000-4000-8000-0000000d4b01"
-OWNER_ADDRESS = "/" + OWNER_ID
+EMAIL = "daybyday.fixture@gmail.com"
+# An address in the right shape that belongs to nobody in this installation.
 OTHER_ADDRESS = "/6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e22"
+# Every tool that the planning, activity and knowledge scopes open.
+TOOLS = 41
 SCOPES = tuple(
     f"{name}:{mode}" for name in ("planning", "activity", "knowledge") for mode in ("read", "write")
 )
@@ -36,7 +41,9 @@ class Client:
         self.tls = ssl.create_default_context(cafile=str(home / "app/ca.crt"))
         self.host = host
         self.cookies = {}
-        self.key = None
+        self.token = None
+        # The signed-in user's own MCP address: a slash and their ID.
+        self.address = None
 
     def browser(self, path, body=None, *, method=None, status=200):
         headers = {"Host": self.host}
@@ -54,11 +61,10 @@ class Client:
         )
 
     def sign_in(self):
-        # The host's environment holds the Google client, so the owner signs in like everyone else.
         state = self.browser("/api/session")
         cli.check(
             state["authenticated"] is False
-            and state["configured"] is True
+            and state["providers"] == [{"id": "google", "name": "Google"}]
             and not state["email"]
             and state["csrf"] == self.cookies["__Host-Anti"],
             "Unexpected anonymous session.",
@@ -66,10 +72,9 @@ class Client:
         self.browser("/api/questions", status=401)
         self.browser("/api/backups", status=401)
         self.browser("/api/openapi/v1.json", status=401)
-        self.browser("/api/mcp-access", {}, status=401)
-        self.browser("/api/session/setup", {}, status=401)
+        self.browser("/api/mcp-access", status=401)
         destination = "/#/questions"
-        url = self.browser("/api/session/login", {"returnTo": destination})
+        url = self.browser("/api/session/login", {"provider": "google", "returnTo": destination})
         query = parse_qs(urlsplit(url).query)
         cli.check(
             query["redirect_uri"] == [f"https://{self.host}/api/session/google/callback"]
@@ -82,23 +87,26 @@ class Client:
             {"state": query["state"][0], "code": code}
         )
         cli.check(self.browser(callback, status=302) == destination, "Synthetic sign-in failed.")
-        cli.check(self.browser("/api/session")["authenticated"], "Missing browser session.")
-        cli.check(not self.browser("/api/session")["connected"], "Unexpected integration grant.")
-
-    def issue(self, scopes):
-        previous = self.browser("/api/mcp-access")
-        draft = {"scopes": scopes, "expectedKeyId": previous["keyId"]}
-        self.key = self.browser("/api/mcp-access", draft)
-        status = self.browser("/api/mcp-access")
+        cli.check(self.browser("/api/session")["email"] == EMAIL, "Missing browser session.")
         cli.check(
-            status["enabled"]
-            and sorted(status["scopes"]) == sorted(scopes)
-            and status["keyId"] != previous["keyId"]
-            and self.key not in json.dumps(status),
-            "Key status mismatch or secret disclosure.",
+            [(item["provider"], item["connected"]) for item in self.browser("/api/integrations")]
+            == [("google", False)],
+            "Signing in connected an integration.",
         )
-        self.browser("/api/mcp-access", draft, status=409)
-        return status["keyId"]
+        self.address = urlsplit(self.browser("/api/mcp-access")["address"]).path
+
+    def assistant(self, scopes):
+        """Connect an assistant through the public MCP hostname and use its token from here on."""
+        self.token = connect(
+            lambda path, body=None, status=200: self.browser(path, body, status=status),
+            lambda path, body, form=False: self.request(path, body, form=form, connector=True),
+            f"https://{MCP_HOST}{self.address}",
+            scopes,
+        )[1]["access_token"]
+
+    def disconnect(self):
+        for connection in self.browser("/api/oauth/connections")["items"]:
+            self.browser("/api/oauth/connections/" + connection["id"], method="DELETE")
 
     def request(
         self,
@@ -110,6 +118,7 @@ class Client:
         headers=None,
         bearer=False,
         connector=False,
+        form=False,
         cookies=None,
     ):
         # The test connector is a second local loopback socket. No external DNS or Cloudflare calls.
@@ -129,13 +138,18 @@ class Client:
             if cookies:
                 request_headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
             if body is not None:
-                request_headers["Content-Type"] = "application/json"
-            if bearer and self.key:
-                request_headers["Authorization"] = "Bearer " + self.key
+                request_headers["Content-Type"] = (
+                    "application/x-www-form-urlencoded" if form else "application/json"
+                )
+            if bearer and self.token:
+                request_headers["Authorization"] = "Bearer " + self.token
+            payload = None
+            if body is not None:
+                payload = (urlencode(body) if form else json.dumps(body)).encode()
             connection.request(
                 method or ("GET" if body is None else "POST"),
                 path,
-                json.dumps(body).encode() if body is not None else None,
+                payload,
                 {**request_headers, **(headers or {})},
             )
             response = connection.getresponse()
@@ -156,15 +170,11 @@ class Client:
                 return response.getheader("Location")
             if response.getheader("Content-Type", "").startswith("text/html"):
                 return payload
-            address = path.startswith("/") and path in (OWNER_ADDRESS, OTHER_ADDRESS)
-            if (
-                path == "/api/mcp" or (connector and path == "/") or address
-            ) and response.status == 401:
-                # An address points to its own metadata. The legacy ones point to the owner's.
-                suffix = path if address else ""
+            if path in (self.address, OTHER_ADDRESS) and response.status == 401:
+                # An address points to its own metadata, which is how a client finds the sign-in page.
                 metadata = (
                     "resource_metadata="
-                    f'"https://{MCP_HOST}/.well-known/oauth-protected-resource{suffix}"'
+                    f'"https://{MCP_HOST}/.well-known/oauth-protected-resource{path}"'
                 )
                 cli.check(
                     response.getheader("WWW-Authenticate")
@@ -195,7 +205,7 @@ class Client:
 
     def rpc(self, method, params, *, status=200, headers=None, connector=False, path=None):
         response = self.request(
-            path or ("/" if connector else "/api/mcp"),
+            path or self.address,
             {"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
             status=status,
             bearer=True,
@@ -226,61 +236,44 @@ def check_access(client):
     client.request("/api/session", status=403, headers={"Host": "untrusted.example"})
     client.request("/api/session", status=403, headers={"X-Forwarded-Proto": "https"})
     # The metadata of each address is public on the MCP hostname and names that address as its resource.
-    for path, resource in (
-        ("/.well-known/oauth-protected-resource", f"https://{MCP_HOST}"),
-        (
-            "/.well-known/oauth-protected-resource" + OTHER_ADDRESS,
-            f"https://{MCP_HOST}{OTHER_ADDRESS}",
-        ),
-    ):
-        document = client.request(path, connector=True)
-        cli.check(document["resource"] == resource, f"Unexpected resource metadata for {path}.")
-    client.request(
-        "/.well-known/oauth-protected-resource/" + OWNER_ID.upper(),
-        connector=True,
-        status=(403, 404),
-    )
-    initial = client.browser("/api/mcp-access")
+    metadata = "/.well-known/oauth-protected-resource"
+    for path in (client.address, OTHER_ADDRESS):
+        document = client.request(metadata + path, connector=True)
+        cli.check(
+            document["resource"] == f"https://{MCP_HOST}{path}", "Unexpected resource metadata."
+        )
+    for path in (metadata, metadata + client.address.upper()):
+        client.request(path, connector=True, status=(403, 404))
     cli.check(
-        initial
-        == {
-            "enabled": False,
-            "scopes": [],
-            "keyId": None,
-            "remoteEndpoint": f"https://{MCP_HOST}{OWNER_ADDRESS}",
-            "staticKeyEnabled": True,
-            "oAuthEnabled": True,
-        },
-        f"Expected no initial key and a configured test endpoint. Got {initial!r}.",
+        client.browser("/api/mcp-access")
+        == {"address": f"https://{MCP_HOST}{client.address}", "oAuthEnabled": True},
+        "Unexpected MCP address.",
     )
-    client.request("/api/mcp-access", {}, status=401)
-    client.request("/api/mcp-access", {}, cookies=client.cookies, status=403)
-    client.browser("/api/mcp-access", {"scopes": [], "expectedKeyId": None}, status=422)
-    client.rpc("tools/list", {}, status=401)
-    client.rpc("tools/list", {}, status=401, connector=True)
-    client.rpc("tools/list", {}, status=401, connector=True, path="/api/mcp")
+    client.request("/api/mcp-access", status=401)
+    for connector in (False, True):
+        client.rpc("tools/list", {}, status=401, connector=connector)
     client.request("/", connector=True, status=403)
     client.request("/", connector=True, headers={"Host": WEB_HOST}, status=403)
     client.request("/", connector=True, headers={"X-Forwarded-Proto": "http"}, status=403)
-    first_id = client.issue(["planning:read", "activity:read"])
-    client.request("/", {}, bearer=True, status=401)
-    client.request("/api/activity", bearer=True)
-    client.request("/api/activity", {}, bearer=True, status=403)
-    client.request(
-        "/api/activity", headers={"Origin": f"https://{AUTHORITY}"}, bearer=True, status=401
-    )
-    client.request("/api/activity", headers={"Cookie": "fixture=1"}, bearer=True, status=401)
-    for path in ("/api/planning/google-tasks", "/api/planning/calendar", "/api/mcp-access"):
+    client.assistant(["planning:read", "activity:read"])
+    # A token opens the user's MCP address and no other route.
+    for path in (
+        "/api/activity",
+        "/api/planning/tasks",
+        "/api/planning/calendar",
+        "/api/mcp-access",
+        "/api/questions",
+        "/api/questions/tags",
+    ):
         client.request(path, bearer=True, status=401)
-    for path in ("/api/questions", "/api/questions/tags"):
-        client.request(path, bearer=True, status=403)
         client.request(path, bearer=True, connector=True, status=403)
     for path in ("/", "/index.html", "/api/openapi/v1.json", "/api/backups"):
         client.request(path, bearer=True, connector=True, status=403)
     for path in (
+        "/",
         "/?query=1",
         "/./",
-        "/api/mcp?query=1",
+        "/api/mcp",
         "/api/mcp/",
         "/api/session",
         "/api/activity",
@@ -301,16 +294,9 @@ def check_access(client):
         },
     )
     cli.check("activity_append" in result["instructions"], "Missing interaction instructions.")
-    # Exercise local HTTPS, the public root and the compatible path used by older clients, and the owner's own
-    # address on both listeners. The static key is the owner's, so another user's address refuses it.
-    for connector, path in (
-        (False, "/api/mcp"),
-        (True, "/"),
-        (True, "/api/mcp"),
-        (True, OWNER_ADDRESS),
-        (False, OWNER_ADDRESS),
-    ):
-        tools = client.rpc("tools/list", {}, connector=connector, path=path)
+    # The address answers on local HTTPS and on the public hostname alike.
+    for connector in (False, True):
+        tools = client.rpc("tools/list", {}, connector=connector)
         cli.check(
             {tool["name"] for tool in tools["tools"]}
             == {
@@ -322,8 +308,6 @@ def check_access(client):
                 "record_history",
                 "attachments_list",
                 "attachment_get",
-                "sync_status",
-                "sync_conflicts",
                 "today_context",
                 "search_all",
                 "changes_since",
@@ -336,34 +320,34 @@ def check_access(client):
     client.rpc("tools/list", {}, status=401, path=OTHER_ADDRESS)
     # Only the canonical lower-case ID is an address, and only without a query or a trailing slash.
     for path in (
-        OWNER_ADDRESS + "?query=1",
-        OWNER_ADDRESS + "/",
-        OWNER_ADDRESS.upper(),
-        "/" + OWNER_ID.replace("-", ""),
+        client.address + "?query=1",
+        client.address + "/",
+        client.address.upper(),
+        client.address.replace("-", ""),
     ):
         client.request(path, {}, bearer=True, connector=True, status=403)
-    print("Checking scope changes after atomic key replacement.")
-    old = client.key
-    client.issue(SCOPES)
-    client.browser("/api/mcp-access?expectedKeyId=" + first_id, method="DELETE", status=409)
-    remote = client.rpc("tools/list", {}, connector=True)
-    cli.check(len(remote["tools"]) == 45, "Missing remote tools.")
-    cli.check(len(client.rpc("tools/list", {})["tools"]) == 45, "Incomplete tool registry.")
-    client.rpc("tools/list", {}, status=401, headers={"Authorization": "Bearer " + old})
+    print("Checking a second connection with more scopes.")
+    first = client.token
+    client.assistant(SCOPES)
+    for connector in (False, True):
+        tools = client.rpc("tools/list", {}, connector=connector)["tools"]
+        cli.check(len(tools) == TOOLS, f"Expected {TOOLS} tools, got {len(tools)}.")
+    client.rpc("tools/list", {}, headers={"Authorization": "Bearer " + first})
+    client.disconnect()
+    client.rpc("tools/list", {}, status=401)
+    client.rpc("tools/list", {}, status=401, headers={"Authorization": "Bearer " + first})
+    client.assistant(SCOPES)
 
 
 def check_planning_and_activity(client):
     tasks, interaction = client.tool("tasks_list", detail="Check for open tasks.")
-    cli.check(tasks["connected"] and not tasks["tasks"], "Unexpected task source.")
+    cli.check(not tasks["tasks"], "Unexpected tasks.")
     occurrences, _ = client.tool("task_occurrences", **{"from": "2026-12-18", "to": "2026-12-19"})
-    cli.check(
-        occurrences["connected"] and not occurrences["occurrences"],
-        "Unexpected task occurrence source.",
-    )
+    cli.check(not occurrences["occurrences"], "Unexpected task occurrences.")
     events, _ = client.tool(
         "events_list", **{"from": "2026-12-18", "to": "2026-12-19", "zone": "America/Vancouver"}
     )
-    cli.check(events["connected"] and not events["events"], "Unexpected event source.")
+    cli.check(not events["events"], "Unexpected events.")
     draft = {
         "listId": "@default",
         "title": "Synthetic private title",
@@ -411,20 +395,15 @@ def check_planning_and_activity(client):
         and all(row["action"] == "task_create" and row["status"] == "failed" for row in rows),
         "Activity filters returned unexpected results.",
     )
-    for source in ("web", "api"):
-        body = {"interactionId": interaction, "detail": f"Verified from {source}."}
-        if source == "web":
-            added = client.browser("/api/activity", body)
-        else:
-            added = client.request("/api/activity", body, bearer=True)
-        rows = client.request(
-            f"/api/activity?source={source}&interactionId={interaction}", bearer=True
-        )["items"]
-        cli.check(
-            len(rows) == 1 and rows[0]["id"] == added and rows[0]["source"] == source,
-            "Unexpected local append or source.",
-        )
-    client.request("/api/activity?limit=101", bearer=True, status=422)
+    added = client.browser(
+        "/api/activity", {"interactionId": interaction, "detail": "Verified from the browser."}
+    )
+    rows = client.browser(f"/api/activity?source=web&interactionId={interaction}")["items"]
+    cli.check(
+        len(rows) == 1 and rows[0]["id"] == added and rows[0]["source"] == "web",
+        "Unexpected browser append or source.",
+    )
+    client.browser("/api/activity?limit=101", status=422)
     return interaction
 
 
@@ -540,8 +519,25 @@ def check_object_store(home, compose, client, backup):
     cli.check(export_store(compose) == again, "A refused import changed the store.")
 
 
-def check_admin(client):
+def check_admin(compose, client):
     print("Checking Admin.")
+    client.browser("/api/admin/overview", status=403)
+    # The first admin is chosen by someone with access to the database. It applies to the next request.
+    compose(
+        "exec",
+        "-T",
+        "-u",
+        "postgres",
+        "postgres",
+        "psql",
+        "-X",
+        "-d",
+        "daybyday",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-c",
+        f"UPDATE security.users SET role = 'admin' WHERE email = '{EMAIL}'",
+    )
     overview = client.browser("/api/admin/overview")
     cli.check(
         overview["signupOpen"] is True
@@ -558,24 +554,24 @@ def check_admin(client):
         set(areas) == {"attachments", "backups"}
         and areas["backups"]["objects"] >= 4
         and areas["backups"]["unreferenced"] == 0
-        and areas["attachments"]["pending"] == 0,
+        and areas["attachments"]["objects"] == 0,
         "Unexpected Admin storage report.",
     )
     variables = {item["name"]: item for item in client.browser("/api/admin/variables")["items"]}
     cli.check(
-        variables["DAY_SIGNUP"]["source"] == "default" and variables["DAY_SIGNUP"]["value"] == "1",
+        variables["ENV_SIGNUP"]["source"] == "default" and variables["ENV_SIGNUP"]["value"] == "1",
         "Unexpected variable.",
     )
-    client.browser("/api/admin/variables/DAY_SIGNUP", {"value": "0"}, method="PUT")
+    client.browser("/api/admin/variables/ENV_SIGNUP", {"value": "0"}, method="PUT")
     cli.check(
         client.browser("/api/users")["signupOpen"] is False,
         "A saved variable did not apply at once.",
     )
-    client.browser("/api/admin/variables/DAY_SIGNUP", {"value": "maybe"}, method="PUT", status=422)
+    client.browser("/api/admin/variables/ENV_SIGNUP", {"value": "maybe"}, method="PUT", status=422)
     client.browser("/api/admin/variables/NOT_A_VARIABLE", {"value": "1"}, method="PUT", status=404)
-    client.browser("/api/admin/variables/DAY_SIGNUP", method="DELETE")
+    client.browser("/api/admin/variables/ENV_SIGNUP", method="DELETE")
     cli.check(client.browser("/api/users")["signupOpen"] is True, "Reset did not apply at once.")
-    # Admin changes are recorded for the owner and carry no secret.
+    # Admin changes are recorded for the admin who made them and carry no secret.
     rows = client.browser("/api/activity?action=variable_set")["items"]
     cli.check(
         len(rows) == 1 and "storage-secret" not in json.dumps(rows), "Missing Admin activity."
@@ -590,7 +586,7 @@ def check_web(home, client, web_host):
     for method in ("GET", "HEAD"):
         location = remote.request("/", connector=True, headers=insecure, method=method, status=301)
         cli.check(location == f"https://{web_host}/", "Invalid browser HTTPS redirect.")
-    for path in ("/", "/api/mcp", "/api/mail/push"):
+    for path in ("/", client.address, "/api/mail/push"):
         client.request(path, {}, connector=True, headers={"X-Forwarded-Proto": "http"}, status=403)
     cli.check("<html" in remote.browser("/"), "Missing web entry.")
     remote.request(
@@ -623,38 +619,38 @@ def check_web(home, client, web_host):
     # Exhaust only the anonymous entry limit. Machine credentials must still work.
     for _ in range(31):
         result = remote.request(
-            "/api/session/login", {}, connector=True, headers={"Host": web_host}, status=(403, 429)
+            "/api/session/login",
+            {"provider": "google"},
+            connector=True,
+            headers={"Host": web_host},
+            status=(403, 429),
         )
         if result["errorCode"] == "rate_limit":
             break
     else:
         raise SystemExit("Expected anonymous login attempts to be limited.")
     client.rpc("tools/list", {}, connector=True)
-    client.rpc("tools/list", {}, connector=True, path="/api/mcp")
-    client.request("/api/activity", bearer=True)
 
 
 def check_push(client, web_host, token):
     path = "/api/mail/push"
-    settings = {
-        "topic": "projects/sample-project/topics/daybyday-mail",
-        "subscription": "projects/sample-project/subscriptions/daybyday-push",
-        "serviceAccount": "daybyday-push@sample-project.iam.gserviceaccount.com",
-        "triageEnabled": False,
-        "taskListId": None,
-        "zone": "UTC",
-    }
-    client.browser("/api/mail/settings", settings, method="PUT")
-    cli.check(
-        client.browser("/api/mail")["pushEndpoint"] == f"https://{MCP_HOST}{path}",
-        "The web hostname changed the push audience.",
-    )
-    notice = {"emailAddress": "daybyday.fixture@gmail.com", "historyId": 1}
+    subscription = "projects/sample-project/subscriptions/daybyday-push"
+    push = {"message": {"data": ""}, "subscription": subscription}
+    headers = {"Authorization": "Bearer " + token}
+    # Until an admin names the topic, the subscription and the sender, no push is accepted.
+    client.request(path, push, connector=True, headers=headers, status=(401, 403))
+    for name, value in (
+        ("ENV_GMAIL_TOPIC", "projects/sample-project/topics/daybyday-mail"),
+        ("ENV_GMAIL_SUBSCRIPTION", subscription),
+        ("ENV_GMAIL_SERVICE_ACCOUNT", "daybyday-push@sample-project.iam.gserviceaccount.com"),
+    ):
+        client.browser("/api/admin/variables/" + name, {"value": value}, method="PUT")
+    cli.check(client.browser("/api/mail")["pushConfigured"], "Push settings did not apply.")
+    notice = {"emailAddress": EMAIL, "historyId": 1}
     push = {
         "message": {"data": base64.b64encode(json.dumps(notice).encode()).decode()},
-        "subscription": settings["subscription"],
+        "subscription": subscription,
     }
-    headers = {"Authorization": "Bearer " + token}
     client.request(path, push, connector=True, status=401)
     client.request(path, push, connector=True, bearer=True, status=401)
     client.request(path + "/", push, connector=True, headers=headers, status=403)
@@ -665,7 +661,7 @@ def check_push(client, web_host, token):
     client.request(
         path, {**push, "subscription": "wrong"}, connector=True, headers=headers, status=403
     )
-    # Valid and signed, no browser cookies. With no active watch this is acknowledged without work.
+    # Valid and signed, no browser cookies. With no connected mailbox this is acknowledged without work.
     cli.check(client.request(path, push, connector=True, headers=headers) is True, "Push rejected.")
 
 
@@ -697,7 +693,7 @@ def fixture(home):
 
 
 def run(home, *, database_only, origin_port):
-    cli.create_installation(home, "daybyday.fixture@gmail.com")
+    cli.create_installation(home)
     project = json.loads(cli.read(home / "config.json"))["project"]
     cli.settings(home, project)
     # The host's Google client and OpenAI settings are environment variables. The fixture values never leave this
@@ -705,11 +701,11 @@ def run(home, *, database_only, origin_port):
     cli.write_operator_settings(
         home,
         {
-            "DAY_GOOGLE_CLIENT_ID": "fixture-2026.apps.googleusercontent.com",
-            "DAY_GOOGLE_CLIENT_SECRET": "synthetic",
-            "DAY_OPENAI_API_KEY": "sk-synthetic-placeholder-0000000000",
-            "DAY_OPENAI_MODEL": "sample-model",
-            "DAY_OPENAI_REASONING": "low",
+            "ENV_GOOGLE_CLIENT_ID": "fixture-2026.apps.googleusercontent.com",
+            "ENV_GOOGLE_CLIENT_SECRET": "synthetic",
+            "ENV_OPENAI_API_KEY": "sk-synthetic-placeholder-0000000000",
+            "ENV_OPENAI_MODEL": "sample-model",
+            "ENV_OPENAI_REASONING": "low",
         },
     )
     folder = fixture(home)
@@ -719,9 +715,9 @@ def run(home, *, database_only, origin_port):
         f"""services:
   app:
     environment:
-      DAY_MCP_HOSTNAME: "{MCP_HOST}"
-      DAY_MCP_PORT: "{origin_port}"
-      DAY_WEB_HOSTNAME: "${{DAY_WEB_HOSTNAME:-}}"
+      ENV_MCP_HOSTNAME: "{MCP_HOST}"
+      ENV_MCP_PORT: "{origin_port}"
+      ENV_WEB_HOSTNAME: "${{ENV_WEB_HOSTNAME:-}}"
       SSL_CERT_FILE: /run/fixture.crt
     volumes:
       - "{folder}/tls.crt:/run/fixture.crt:ro"
@@ -737,7 +733,7 @@ def run(home, *, database_only, origin_port):
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     environment:
-      DAY_MCP_PORT: "{origin_port}"
+      ENV_MCP_PORT: "{origin_port}"
     volumes:
       - "{folder}:/fixture:ro"
     networks:
@@ -774,11 +770,9 @@ networks:
         and all(v["name"].startswith(project + "_") for v in config["volumes"].values()),
         "The disposable project is not isolated.",
     )
-    # The application has no volume but the test's own certificate, and no setting that names a folder or a file.
+    # The application has no volume but the test's own certificate, and no other folder or file.
     cli.check(
         [volume["target"] for volume in app.get("volumes", [])] == ["/run/fixture.crt"]
-        and not {"DAY_CONFIG", "DAY_GOOGLE_DIR", "DAY_MCP_DIR", "DAY_OPENAI_DIR"}
-        & set(app["environment"])
         and app["environment"]["PGHOST"] == "postgres"
         and app["environment"]["PGUSER"] == "dayapp",
         "The application receives a folder or a file.",
@@ -824,14 +818,13 @@ networks:
         compose("stop", "app")
         compose("run", "--rm", "--no-deps", "-T", "migrate")
         web_host = WEB_HOST if origin_port == "8081" else MCP_HOST
-        os.environ["DAY_WEB_HOSTNAME"] = web_host
+        os.environ["ENV_WEB_HOSTNAME"] = web_host
         compose("up", "-d", "--no-build", "--no-deps", "app")
         client.wait()
         client.sign_in()
         check_web(home, client, web_host)
         token = compose("exec", "-T", "tunnel", "cat", "/tmp/push", capture=True).decode()
-        check_push(client, web_host, token)
-        rows = client.tool("activity_list", interactionId=interaction, limit=1, offset=3)[0][
+        rows = client.tool("activity_list", interactionId=interaction, limit=1, offset=2)[0][
             "items"
         ]
         cli.check(
@@ -844,18 +837,17 @@ networks:
         )
         check_backup_restore(client, backup, question, saved["tagIds"][0])
         check_object_store(home, compose, client, backup)
-        check_admin(client)
-        print("Checking key removal.")
-        key_id = client.browser("/api/mcp-access")["keyId"]
-        client.browser("/api/mcp-access?expectedKeyId=" + key_id, method="DELETE")
-        client.request("/api/activity", bearer=True, status=401)
-        client.rpc("tools/list", {}, status=401, connector=True)
-        client.rpc("tools/list", {}, status=401)
+        check_admin(compose, client)
+        check_push(client, web_host, token)
+        print("Checking disconnection.")
+        client.disconnect()
+        for connector in (False, True):
+            client.rpc("tools/list", {}, status=401, connector=connector)
     finally:
         compose("down", "--volumes", "--timeout", "15")
     print(
         "Disposable HTTPS, Google sign-in, password authentication, migration, Settings backup, "
-        "object store, Admin, activity, MCP and signed Gmail push checks passed."
+        "object store, first admin, Admin, activity, OAuth, MCP and signed mail push checks passed."
     )
 
 

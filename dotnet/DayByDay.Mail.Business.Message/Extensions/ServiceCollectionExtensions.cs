@@ -1,5 +1,7 @@
 using DayByDay.Mail.Business.Message.Abstractions;
+using DayByDay.Mail.Business.Message.Compose;
 using DayByDay.Mail.Business.Message.Google;
+using DayByDay.Mail.Business.Message.Mailbox;
 using DayByDay.Mail.Business.Message.Recording;
 using DayByDay.Mail.Business.Message.Service;
 using DayByDay.Mail.Business.Message.Sync;
@@ -13,19 +15,19 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddMessageBusiness(this IServiceCollection services)
     {
-        services.TryAddSingleton<ICurrentUser, OwnerUser>();
         // Each request reads and writes the mail state of the user it acts for.
         services.AddScoped(provider => new MailStore(
             provider.GetRequiredService<IUserDocuments>(),
             provider.GetRequiredService<ICurrentUser>().UserId
         ));
-        services.AddScoped(provider => new MailInstallation(
-            UserRoles.IsOwner(provider.GetRequiredService<ICurrentUser>().UserId)
-                ? provider.GetRequiredService<MailStore>()
-                : new MailStore(provider.GetRequiredService<IUserDocuments>(), OwnerUser.OwnerId)
+        services.TryAddSingleton<IVariables>(EnvironmentVariables.Default);
+        services.AddSingleton(provider => new GooglePush(
+            provider.GetRequiredService<IVariables>(),
+            Environment.GetEnvironmentVariable("ENV_MCP_HOSTNAME")
         ));
-        services.AddSingleton(provider => new MailMailboxes(provider.GetRequiredService<IUserDocuments>()));
-        services.AddSingleton(new MailEndpoint(Environment.GetEnvironmentVariable("DAY_MCP_HOSTNAME")));
+        services.AddScoped<IMailProvider>(provider => provider.GetRequiredService<GoogleMail>());
+        services.AddScoped<Mailboxes>();
+        services.AddScoped<MailWindows>();
         services.AddSingleton<MailGate>();
         services.AddSingleton(provider => new PushToken(
             new HttpClient(

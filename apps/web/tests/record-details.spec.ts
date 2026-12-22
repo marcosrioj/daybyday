@@ -48,9 +48,7 @@ test("task details use the exact list and return to the filtered page", async ({
     })),
     task,
   ];
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks } }),
-  );
+  await page.route("**/api/planning/tasks", (route) => route.fulfill({ json: { lists, tasks } }));
   const targets: string[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
@@ -123,8 +121,8 @@ test("a formatted task keeps the original description for reading and editing", 
     etag: '"v1"',
     description,
   };
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks: [task] } }),
+  await page.route("**/api/planning/tasks", (route) =>
+    route.fulfill({ json: { lists, tasks: [task] } }),
   );
   const writes: string[] = [];
   page.on("request", (request) => {
@@ -302,7 +300,7 @@ test("a disconnected task link keeps local history accessible without edit actio
   context,
   page,
 }) => {
-  await fixtures(context, false);
+  await fixtures(context);
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto("/#/today/task/view/demo/supplies");
   await expect(activity(page)).toContainText("Create task");
@@ -333,8 +331,8 @@ test("Activity can open one task when the full list exceeds the provider limit",
 }) => {
   await fixtures(context);
   await page.setViewportSize({ width: 320, height: 720 });
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ status: 422, json: { errorCode: "google_tasks_limit" } }),
+  await page.route("**/api/planning/tasks", (route) =>
+    route.fulfill({ status: 422, json: { errorCode: "provider_limit" } }),
   );
   const task = {
     ...createItem(lists[0], today, "Order drawing supplies"),
@@ -342,7 +340,7 @@ test("Activity can open one task when the full list exceeds the provider limit",
     etag: '"v1"',
     description: "Delivery reference " + "A".repeat(120),
   };
-  await page.route("**/api/planning/google-tasks/supplies?*", (route) => {
+  await page.route("**/api/planning/tasks/supplies?*", (route) => {
     expect(new URL(route.request().url()).searchParams.get("listId")).toBe(task.listId);
     return route.fulfill({ json: task });
   });
@@ -430,8 +428,7 @@ test("the event and its activity load independently and a retry preserves the cu
   });
   await page.route("**/api/planning/calendar/brief", async (route) => {
     await pending;
-    if (failed)
-      return route.fulfill({ status: 502, json: { errorCode: "google_calendar_unavailable" } });
+    if (failed) return route.fulfill({ status: 502, json: { errorCode: "provider_unavailable" } });
     return route.fallback();
   });
   await page.route("**/api/activity?*", async (route) => {
@@ -459,7 +456,7 @@ test("the event and its activity load independently and a retry preserves the cu
   await expect(history).toContainText("Workshop change 5");
   await expect(page.getByRole("article").getByRole("status")).toContainText("Loading event");
   release();
-  await expect(page.getByRole("article")).toContainText("Google Calendar is unavailable");
+  await expect(page.getByRole("article")).toContainText("The connected account is not answering");
   await history.getByRole("button", { name: "Next", exact: true }).click();
   await expect(history).toContainText("Workshop change 7");
   failed = false;

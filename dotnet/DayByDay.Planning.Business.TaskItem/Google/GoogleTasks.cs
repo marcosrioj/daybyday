@@ -4,18 +4,14 @@ using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Common.Infrastructure.Telemetry;
-using DayByDay.Models.Planning.Dtos.GoogleTask;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using Microsoft.AspNetCore.WebUtilities;
 
 namespace DayByDay.Planning.Business.TaskItem.Google;
 
-internal sealed class GoogleTasks(
-    HttpClient client,
-    IGoogleCalendarCredentials credentials,
-    IChangeLog? log = null
-)
+// The Google Tasks REST API for the connected account. The sync engine reaches it through GooglePlanningProvider.
+internal sealed class GoogleTasks(HttpClient client, IPlanningCredentials credentials)
 {
     private const string Root = "https://tasks.googleapis.com/tasks/v1";
     private const string Fields =
@@ -27,17 +23,6 @@ internal sealed class GoogleTasks(
     private sealed record Page<T>(T[]? Items, string? NextPageToken);
 
     private sealed record Receipt(string Id, string? Etag = null);
-
-    private sealed record ChangeEntry(
-        string Id,
-        string? Title,
-        string? Status,
-        bool Deleted,
-        DateTimeOffset? Updated,
-        DateTimeOffset? Completed
-    );
-
-    private sealed record DayReceipt(string Id, string Status, DateTimeOffset? Due);
 
     private sealed record DeadlineInfo(CalendarDate? Date);
 
@@ -75,34 +60,7 @@ internal sealed class GoogleTasks(
         public bool ReadOnly => AssignmentInfo is not null;
         public DateOnly? DueDate => Due is { } due ? DateOnly.FromDateTime(due.Date) : null;
 
-        public FieldChange CompletionChange(bool? completed) =>
-            new(
-                "Status",
-                Status switch
-                {
-                    "completed" => "Completed",
-                    "needsAction" => "Open",
-                    _ => null,
-                },
-                GoogleChanges.Status(completed)
-            );
-
-        public FieldChange[] Changes(GoogleTaskUpdateRequestDto? edit)
-        {
-            var deadline = Deadline?.Date?.CompleteDate();
-            var after = edit == null || edit.ClearDeadline ? null : edit.Deadline ?? deadline;
-            return
-            [
-                new("Title", GoogleChanges.Text(Title), GoogleChanges.Text(edit?.Title)),
-                new("Description", GoogleChanges.Text(Notes), GoogleChanges.Text(edit?.Description)),
-                new("Scheduled date", GoogleChanges.Date(DueDate), GoogleChanges.Date(edit?.DueDate)),
-                new("Deadline", GoogleChanges.Date(deadline), GoogleChanges.Date(after)),
-                new("Parent task", Parent, edit == null ? null : Parent),
-                CompletionChange(edit?.Completed),
-            ];
-        }
-
-        public GoogleTaskDto ToTask(string listId)
+        public TaskDto ToTask(string listId)
         {
             if (
                 !ValidId(Id)
@@ -112,7 +70,7 @@ internal sealed class GoogleTasks(
             {
                 throw Unavailable();
             }
-            var links = new List<GoogleTaskLinkDto>();
+            var links = new List<TaskLinkDto>();
             foreach (var item in Links ?? [])
             {
                 if (GoogleLink.Https(item.Link) is { } url)
@@ -139,18 +97,18 @@ internal sealed class GoogleTasks(
         }
     }
 
-    public async Task<GoogleTaskPageDto> List(CancellationToken ct)
+    public async Task<TaskPageDto?> List(CancellationToken ct)
     {
-        var token = await credentials.GetAccessToken(ct);
+        var token = await credentials.GetAccessToken(GooglePlanningProvider.ProviderId, ct);
         if (token == null)
         {
-            return new(false, [], []);
+            return null;
         }
 
-        var lists = new List<GoogleTaskListDto>();
-        var tasks = new List<GoogleTaskDto>();
+        var lists = new List<TaskListDto>();
+        var tasks = new List<TaskDto>();
         const string url = Root + "/users/@me/lists?maxResults=1000&fields=nextPageToken,items(id,title)";
-        await foreach (var list in Items<GoogleTaskListDto>(url, token, ct))
+        await foreach (var list in Items<TaskListDto>(url, token, ct))
         {
             if (lists.Count >= MaxLists)
             {
@@ -163,15 +121,10 @@ internal sealed class GoogleTasks(
             lists.Add(list);
             await AppendTasks(list.Id, token, tasks, ct);
         }
-        return new(true, lists.ToArray(), tasks.ToArray());
+        return new(lists.ToArray(), tasks.ToArray());
     }
 
-    private async Task AppendTasks(
-        string listId,
-        string token,
-        List<GoogleTaskDto> tasks,
-        CancellationToken ct
-    )
+    private async Task AppendTasks(string listId, string token, List<TaskDto> tasks, CancellationToken ct)
     {
         var records =
             Collection(listId)
@@ -191,41 +144,7 @@ internal sealed class GoogleTasks(
         }
     }
 
-    internal async Task<(GoogleTaskDto Current, List<GoogleTaskDto> Tasks)> ReadDayList(
-        string id,
-        GoogleTaskDayRequestDto draft,
-        CancellationToken ct
-    )
-    {
-        if (
-            !ValidId(id)
-            || !ValidId(draft.ListId)
-            || draft.DueDate == default
-            || draft.NextDate <= draft.DueDate
-        )
-        {
-            throw Invalid();
-        }
-        var tag = StrongTag(draft.Etag);
-        var tasks = new List<GoogleTaskDto>();
-        await AppendTasks(draft.ListId, await RequireToken(ct), tasks, ct);
-        if (
-            tasks.Where(t => t.Id == id).ToArray() is not [var current]
-            || !StrongTag(current.Etag).Equals(tag)
-            || current.DueDate != draft.DueDate
-            || current.Completed
-        )
-        {
-            throw ApiErrorException.Conflict;
-        }
-        if (current.ReadOnly || current.ParentId != null || current.Deadline != null)
-        {
-            throw new ApiErrorException("google_task_read_only");
-        }
-        return (current, tasks);
-    }
-
-    public async Task<GoogleTaskDto> Get(string id, string listId, CancellationToken ct)
+    public async Task<TaskDto> Get(string id, string listId, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         using var request = new HttpRequestMessage(
@@ -240,99 +159,9 @@ internal sealed class GoogleTasks(
         }
         if (item.Deleted)
         {
-            throw new ApiErrorException("google_task_missing", 404);
+            throw new ApiErrorException("task_missing", 404);
         }
         return item.ToTask(listId);
-    }
-
-    // Google filters by update time on its side, so only changed tasks (including deleted ones) travel.
-    public async Task<GoogleTaskChangePageDto> Changes(DateTimeOffset since, CancellationToken ct)
-    {
-        var token = await credentials.GetAccessToken(ct);
-        if (token == null)
-        {
-            return new(false, []);
-        }
-        var changes = new List<GoogleTaskChangeDto>();
-        var count = 0;
-        const string lists = Root + "/users/@me/lists?maxResults=1000&fields=nextPageToken,items(id,title)";
-        var min = since.UtcDateTime.ToString(
-            "yyyy-MM-dd'T'HH:mm:ss.fff'Z'",
-            System.Globalization.CultureInfo.InvariantCulture
-        );
-        await foreach (var list in Items<GoogleTaskListDto>(lists, token, ct))
-        {
-            if (++count > MaxLists)
-            {
-                throw Limit();
-            }
-            if (!ValidId(list.Id))
-            {
-                throw Unavailable();
-            }
-            var url =
-                Collection(list.Id)
-                + "?maxResults=100&showCompleted=true&showHidden=true&showAssigned=true&showDeleted=true"
-                + $"&updatedMin={Uri.EscapeDataString(min)}"
-                + "&fields=nextPageToken,items(id,title,status,deleted,updated,completed)";
-            await foreach (var item in Items<ChangeEntry>(url, token, ct))
-            {
-                if (!ValidId(item.Id) || item.Updated is not { } updated)
-                {
-                    throw Unavailable();
-                }
-                if (changes.Count >= MaxTasks)
-                {
-                    throw Limit();
-                }
-                changes.Add(
-                    new(
-                        item.Id,
-                        list.Id,
-                        item.Title ?? "",
-                        item.Status == "completed",
-                        item.Deleted,
-                        updated.ToUniversalTime(),
-                        item.Completed?.ToUniversalTime()
-                    )
-                );
-            }
-        }
-        return new(true, changes.ToArray());
-    }
-
-    // The Tasks API reads a task only inside its list, so ask each list until one has the ID.
-    public async Task<GoogleTaskDto> Find(string id, CancellationToken ct)
-    {
-        // An ID that cannot be a Google task ID names no task.
-        if (!ValidId(id))
-        {
-            throw new ApiErrorException("google_task_missing", 404);
-        }
-        var token = await RequireToken(ct);
-        var lists = new List<GoogleTaskListDto>();
-        const string url = Root + "/users/@me/lists?maxResults=1000&fields=nextPageToken,items(id,title)";
-        await foreach (var list in Items<GoogleTaskListDto>(url, token, ct))
-        {
-            if (lists.Count >= MaxLists || !ValidId(list.Id))
-            {
-                throw lists.Count >= MaxLists ? Limit() : Unavailable();
-            }
-            lists.Add(list);
-        }
-        foreach (var list in lists)
-        {
-            try
-            {
-                return await Get(id, list.Id, ct);
-            }
-            catch (ApiErrorException error)
-                when (error.Message is "google_task_missing" or "invalid_google_task")
-            {
-                // Google answers 404, or 400 for an ID another list does not know. Try the next list.
-            }
-        }
-        throw new ApiErrorException("google_task_missing", 404);
     }
 
     private async IAsyncEnumerable<T> Items<T>(
@@ -366,7 +195,7 @@ internal sealed class GoogleTasks(
         throw Limit();
     }
 
-    public async Task<string> Create(GoogleTaskCreateRequestDto draft, CancellationToken ct)
+    public async Task<string> Create(TaskCreateRequestDto draft, CancellationToken ct)
     {
         var url = Collection(draft.ListId) + "?fields=id";
         if (draft.ParentId is { } parent)
@@ -388,26 +217,11 @@ internal sealed class GoogleTasks(
         {
             throw Unavailable();
         }
-        if (log != null)
-        {
-            await log.Record("task_create", $"list={draft.ListId} task={receipt.Id}");
-        }
         return receipt.Id;
     }
 
-    public async Task<string> Update(string id, GoogleTaskUpdateRequestDto draft, CancellationToken ct) =>
-        (await Edit(id, draft, false, ct)).Id;
-
-    // The same edit, answering with the etag Google assigned so a batch can chain later edits.
-    public async Task<string> UpdateEtag(string id, GoogleTaskUpdateRequestDto draft, CancellationToken ct) =>
-        (await Edit(id, draft, true, ct)).Etag ?? throw Unavailable();
-
-    private async Task<Receipt> Edit(
-        string id,
-        GoogleTaskUpdateRequestDto draft,
-        bool etag,
-        CancellationToken ct
-    )
+    // Answers the etag Google assigned, so the next push passes its precondition.
+    public async Task<string> Update(string id, TaskUpdateRequestDto draft, CancellationToken ct)
     {
         var resource = Resource(draft.ListId, id);
         var body = GoogleTaskBody.Update(draft);
@@ -415,144 +229,16 @@ internal sealed class GoogleTasks(
         var token = await RequireToken(ct);
         var current = await RequireEditable(resource, id, tag, token, ct);
         body.OmitUnchanged(current.Title, current.Notes, current.Status);
-        var saved = await Patch(
-            resource,
-            id,
-            tag,
-            token,
-            body.WithDueDate(draft.DueDate, current.DueDate),
-            ct,
-            withEtag: etag
-        );
-        if (log != null)
+        using var request = new HttpRequestMessage(HttpMethod.Patch, resource + "?fields=id,etag")
         {
-            await log.Record("task_update", $"list={draft.ListId} task={id}", current.Changes(draft));
-        }
-        return saved;
-    }
-
-    public async Task<string> SetCompletion(
-        string id,
-        GoogleTaskCompletionRequestDto draft,
-        CancellationToken ct,
-        GoogleTaskDto? completeDay = null
-    )
-    {
-        var resource = Resource(draft.ListId, id);
-        var tag = StrongTag(draft.Etag);
-        var token = await RequireToken(ct);
-        var current = await RequireEditable(resource, id, tag, token, ct);
-        if (
-            current.DueDate != draft.DueDate
-            || completeDay != null
-                && (
-                    !draft.Completed
-                    || current.Status != "needsAction"
-                    || current.Parent != null
-                    || current.Deadline != null
-                    || current.Title != completeDay.Title
-                    || GoogleLink.ToTask(current.WebViewLink) != completeDay.WebLink
-                )
-        )
-        {
-            throw ApiErrorException.Conflict;
-        }
-        var body = JsonContent.Create(new { status = draft.Completed ? "completed" : "needsAction" });
-        ct.ThrowIfCancellationRequested();
-        var saved = (await Patch(resource, id, tag, token, body, ct, completeDay)).Id;
-        if (log != null)
-        {
-            await log.Record(
-                completeDay != null ? "task_complete_day" : "task_completion",
-                $"list={draft.ListId} task={id}",
-                current.CompletionChange(draft.Completed)
-            );
-        }
-        return saved;
-    }
-
-    private async Task<Receipt> Patch(
-        string resource,
-        string id,
-        EntityTagHeaderValue tag,
-        string token,
-        JsonContent body,
-        CancellationToken ct,
-        GoogleTaskDto? day = null,
-        bool withEtag = false
-    )
-    {
-        var fields =
-            day != null ? "id,status,due"
-            : withEtag ? "id,etag"
-            : "id";
-        using var request = new HttpRequestMessage(HttpMethod.Patch, resource + "?fields=" + fields)
-        {
-            Content = body,
+            Content = body.WithDueDate(draft.DueDate, current.DueDate),
         };
         request.Headers.IfMatch.Add(tag);
-        if (day == null)
-        {
-            using var response = await Send(request, token, ct);
-            var receipt = await Read<Receipt>(response, ct);
-            return receipt.Id == id && (!withEtag || !string.IsNullOrWhiteSpace(receipt.Etag))
-                ? receipt
-                : throw Unavailable();
-        }
-
-        try
-        {
-            using var response = await Send(request, token, ct);
-            var receipt = await Read<DayReceipt>(response, ct);
-            if (
-                receipt.Id == day.Id
-                && receipt.Status == "completed"
-                && receipt.Due is { } due
-                && DateOnly.FromDateTime(due.Date) == day.DueDate
-            )
-            {
-                return new(day.Id);
-            }
-        }
-        catch (ApiErrorException error) when (error.Message == "invalid_google_task")
-        {
-            throw new ApiErrorException("google_task_day_rejected");
-        }
-        catch (Exception error) when (error is ApiErrorException { Status: 502 } or IOException)
-        {
-            // The PATCH may have succeeded. Never repeat it or assume a future task proves completion.
-        }
-
-        return await ReconcileDay(day, tag, ct);
-    }
-
-    private async Task<Receipt> ReconcileDay(
-        GoogleTaskDto day,
-        EntityTagHeaderValue tag,
-        CancellationToken ct
-    )
-    {
-        ct.ThrowIfCancellationRequested();
-        GoogleTaskDto original;
-        EntityTagHeaderValue version;
-        try
-        {
-            original = await Get(day.Id, day.ListId, ct);
-            version = StrongTag(original.Etag);
-        }
-        catch (Exception error) when (error is ApiErrorException or IOException)
-        {
-            throw DayUnconfirmed();
-        }
-        if (original.DueDate != day.DueDate || original.WebLink != day.WebLink || original.Title != day.Title)
-        {
-            throw DayUnconfirmed();
-        }
-        if (!original.Completed)
-        {
-            throw new ApiErrorException("google_task_day_open", 409);
-        }
-        return !version.Equals(tag) ? new(day.Id) : throw DayUnconfirmed();
+        using var response = await Send(request, token, ct);
+        var receipt = await Read<Receipt>(response, ct);
+        return receipt.Id == id && !string.IsNullOrWhiteSpace(receipt.Etag)
+            ? receipt.Etag
+            : throw Unavailable();
     }
 
     // Renames a task list. Google keeps no etag precondition for a list title, so the last write wins.
@@ -619,20 +305,15 @@ internal sealed class GoogleTasks(
         return count;
     }
 
-    public async Task<bool> Delete(string id, string listId, string etag, CancellationToken ct)
+    public async Task Delete(string id, string listId, string etag, CancellationToken ct)
     {
         var resource = Resource(listId, id);
         var tag = StrongTag(etag);
         var token = await RequireToken(ct);
-        var current = await RequireEditable(resource, id, tag, token, ct);
+        await RequireEditable(resource, id, tag, token, ct);
         using var request = new HttpRequestMessage(HttpMethod.Delete, resource);
         request.Headers.IfMatch.Add(tag);
         using var response = await Send(request, token, ct);
-        if (log != null)
-        {
-            await log.Record("task_delete", $"list={listId} task={id}", current.Changes(null));
-        }
-        return true;
     }
 
     private async Task<Entry> RequireEditable(
@@ -657,7 +338,7 @@ internal sealed class GoogleTasks(
         // Removing an assigned task also deletes the original in Docs or Chat.
         if (current.ReadOnly)
         {
-            throw new ApiErrorException("google_task_read_only");
+            throw new ApiErrorException("task_read_only");
         }
         return current;
     }
@@ -690,7 +371,8 @@ internal sealed class GoogleTasks(
     }
 
     private async Task<string> RequireToken(CancellationToken ct) =>
-        await credentials.GetAccessToken(ct) ?? throw new ApiErrorException("google_tasks_disconnected");
+        await credentials.GetAccessToken(GooglePlanningProvider.ProviderId, ct)
+        ?? throw GoogleErrors.Disconnected();
 
     private async Task<HttpResponseMessage> Send(
         HttpRequestMessage request,
@@ -707,19 +389,7 @@ internal sealed class GoogleTasks(
                 return response;
             }
             response.Dispose();
-            throw response.StatusCode switch
-            {
-                HttpStatusCode.Unauthorized => new ApiErrorException("google_reconnect", 503),
-                HttpStatusCode.Forbidden => new ApiErrorException("google_tasks_denied"),
-                HttpStatusCode.TooManyRequests => new ApiErrorException("google_tasks_busy", 503),
-                HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity => Invalid(),
-                HttpStatusCode.NotFound or HttpStatusCode.Gone => new ApiErrorException(
-                    "google_task_missing",
-                    404
-                ),
-                HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict => ApiErrorException.Conflict,
-                _ => Unavailable(),
-            };
+            throw GoogleErrors.From(response.StatusCode, "invalid_task", "task_missing");
         }
         catch (HttpRequestException)
         {
@@ -744,11 +414,9 @@ internal sealed class GoogleTasks(
         }
     }
 
-    private static ApiErrorException Invalid() => new("invalid_google_task");
+    private static ApiErrorException Invalid() => new("invalid_task");
 
-    private static ApiErrorException DayUnconfirmed() => new("google_task_day_unconfirmed", 502);
+    private static ApiErrorException Limit() => GoogleErrors.Limit();
 
-    private static ApiErrorException Limit() => new("google_tasks_limit");
-
-    private static ApiErrorException Unavailable() => new("google_tasks_unavailable", 502);
+    private static ApiErrorException Unavailable() => GoogleErrors.Unavailable();
 }

@@ -15,7 +15,7 @@ internal sealed class CreateQuestionCommandHandler(
     TimeProvider clock,
     QuestionOperation operation,
     IChangeLog log,
-    MemberLimits? limits = null
+    UserLimits? limits = null
 ) : IRequestHandler<CreateQuestionCommand, Guid>
 {
     public async Task<Guid> Handle(CreateQuestionCommand command, CancellationToken ct)
@@ -24,12 +24,8 @@ internal sealed class CreateQuestionCommandHandler(
         var tags = QuestionRules.Tags(command.Request.Tags);
 
         await using var transaction = await QuestionWrites.Begin(db, ct);
-        // A member keeps a bounded number of questions. The count runs under the write lock, so it cannot be raced.
-        if (
-            limits is { Questions: > 0 }
-            && !UserRoles.IsOwner(db.UserScope)
-            && await db.Questions.CountAsync(ct) >= limits.Questions
-        )
+        // A user keeps a bounded number of questions. The count runs under the write lock, so it cannot be raced.
+        if (limits is { Questions: > 0 } && await db.Questions.CountAsync(ct) >= limits.Questions)
         {
             throw new ApiErrorException("question_limit", 409);
         }

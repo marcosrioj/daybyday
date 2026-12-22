@@ -49,17 +49,17 @@
   text-align: center;
   padding-block: 44px;
 }
-button.google-sign-in {
+button.provider-sign-in {
   padding: 0;
   max-width: 100%;
   border: none;
   background: transparent;
   border-radius: 5px;
 }
-button.google-sign-in:enabled:hover {
+button.provider-sign-in:enabled:hover {
   outline: 3px solid var(--selected);
 }
-.google-sign-in img {
+.provider-sign-in img {
   height: auto;
 }
 .icon-block {

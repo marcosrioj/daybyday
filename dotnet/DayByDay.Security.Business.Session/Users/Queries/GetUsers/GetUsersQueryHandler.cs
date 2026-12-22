@@ -25,6 +25,6 @@ internal sealed class GetUsersQueryHandler(IDbContextFactory<SecurityDbContext> 
             ))
             .Take(500)
             .ToListAsync(ct);
-        return new UserPageDto([.. rows], options.SignupOpen, options.MaxMembers, options.SignupsPerHour);
+        return new UserPageDto([.. rows], options.SignupOpen, options.MaxUsers, options.SignupsPerHour);
     }
 }

@@ -2,8 +2,8 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Knowledge.Business.Question.Abstractions;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Models.Mail.Dtos.Mail;
-using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Models.Planning.Dtos.Overview;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.Overview.BusinessRules;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using MediatR;
@@ -11,7 +11,7 @@ using MediatR;
 namespace DayByDay.Planning.Business.Overview.Queries.GetTodayContext;
 
 internal sealed class GetTodayContextQueryHandler(
-    IGoogleTasksService tasks,
+    ITasksService tasks,
     ICalendarService calendar,
     IQuestionService questions,
     IMailService mail,
@@ -42,7 +42,6 @@ internal sealed class GetTodayContextQueryHandler(
             return allowed;
         }
 
-        var connected = true;
         TodayTaskDto[] overdue = [],
             today = [],
             deadlines = [];
@@ -50,7 +49,6 @@ internal sealed class GetTodayContextQueryHandler(
         if (Reads(OverviewTypes.Tasks))
         {
             var page = await tasks.List(ct);
-            connected &= page.Connected;
             var open = page.Tasks.Where(task => !task.Completed).ToArray();
             var late = open.Where(task => (task.DueDate ?? task.Deadline) is { } day && day < date)
                 .OrderBy(task => task.DueDate ?? task.Deadline)
@@ -74,7 +72,6 @@ internal sealed class GetTodayContextQueryHandler(
         if (Reads(OverviewTypes.Events))
         {
             var page = await calendar.List(date, date.AddDays(1), request.Zone, ct);
-            connected &= page.Connected;
             events = page
                 .Events.Take(MaxEvents)
                 .Select(item => new TodayEventDto(
@@ -133,7 +130,6 @@ internal sealed class GetTodayContextQueryHandler(
             now,
             date,
             request.Zone,
-            connected,
             overdue,
             overdueTotal,
             today,
@@ -145,6 +141,6 @@ internal sealed class GetTodayContextQueryHandler(
         );
     }
 
-    private static TodayTaskDto Compact(GoogleTaskDto task) =>
+    private static TodayTaskDto Compact(TaskDto task) =>
         new(task.Id, task.ListId, task.Etag, task.Title, task.DueDate, task.Deadline);
 }

@@ -10,14 +10,15 @@ using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
 using DayByDay.Knowledge.Business.Question.Abstractions;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Models.Planning.Dtos.Calendar;
-using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Models.Planning.Dtos.Planner;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.Activity;
 using DayByDay.Planning.Business.Overview.Extensions;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
+using DayByDay.Security.Business.Session.OAuth.Abstractions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,24 +35,23 @@ public sealed partial class McpTransportTests : IAsyncLifetime
     private readonly Questions questions = new();
     private readonly Mail mail = new();
     private readonly Tasks tasks;
-    private readonly McpKeyStore keys;
+    private readonly FakeOAuth oauth = new();
     private readonly MemoryIdempotencyRecords records = new();
     private readonly StepClock clock = new();
     private readonly WebApplication app;
 
     public McpTransportTests()
     {
-        keys = new McpKeyStore(new MemoryDocuments());
         tasks = new Tasks(activity);
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 64 * 1024);
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Services.AddSingleton(keys);
+        builder.Services.AddSingleton<IOAuthService>(oauth);
         builder.Services.AddSingleton(new McpIdempotencyStore(records, clock));
         builder.Services.AddScoped<RequestCorrelation>();
         builder.Services.AddSingleton<IActivityService>(activity);
-        builder.Services.AddSingleton<IGoogleTasksService>(tasks);
+        builder.Services.AddSingleton<ITasksService>(tasks);
         builder.Services.AddSingleton<ICalendarService>(calendar);
         builder.Services.AddSingleton<ITaskPatchService>(tasks);
         builder.Services.AddSingleton<IEventPatchService>(calendar);
@@ -63,14 +63,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         builder.Services.AddDayByDayMcp();
         app = builder.Build();
         app.UseMiddleware<ApiErrorHandlingMiddleware>();
-        app.Use(
-            async (context, next) =>
-            {
-                await McpAccess.Validate(context.Request, context.RequestAborted);
-                await next(context);
-            }
-        );
-        app.MapMcp(McpAccess.Path);
+        app.MapMcpFor(oauth.User);
     }
 
     public async Task InitializeAsync()
@@ -90,11 +83,11 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         finally { }
     }
 
-    private void Configure(params string[] scopes)
-    {
-        var key = keys.Issue(new(scopes, keys.Status(null).KeyId), default);
-        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
-    }
+    private void Configure(params string[] scopes) =>
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            oauth.Issue(scopes)
+        );
 
     [Fact]
     public async Task EachDocumentedScopeMatchesToolDiscovery()
@@ -219,7 +212,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             }
         );
         Assert.Equal(
-            new GoogleTaskQueryDto(
+            new TaskQueryDto(
                 null,
                 "open",
                 new(2026, 12, 1),
@@ -234,7 +227,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             tasks.LastFilter
         );
         await Call("tools/call", new { name = "tasks_list", arguments = new { } });
-        Assert.Equal(new GoogleTaskQueryDto(), tasks.LastFilter);
+        Assert.Equal(new TaskQueryDto(), tasks.LastFilter);
 
         var read = await Call("tools/call", new { name = "task_get", arguments = new { id = "t1" } });
         var text = read.GetProperty("content")[0].GetProperty("text").GetString()!;
@@ -272,7 +265,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task TaskOccurrencesUseAnExclusiveRangeAndCannotBeUsedForWrites()
+    public async Task TaskOccurrencesUseAnExclusiveRangeAndNameTheirTask()
     {
         Configure("planning:read");
         var from = new DateOnly(2026, 3, 8);
@@ -304,9 +297,9 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             var page = JsonSerializer.Deserialize<JsonElement>(text!);
             Assert.Equal(offset == 0, page.GetProperty("hasMore").GetBoolean());
             var row = Assert.Single(page.GetProperty("occurrences").EnumerateArray());
-            Assert.True(row.GetProperty("readOnly").GetBoolean());
-            Assert.Equal("mcp/" + offset, row.GetProperty("id").GetString());
-            Assert.Equal("Every day", row.GetProperty("recurrence").GetString());
+            Assert.Equal($"{offset}", row.GetProperty("id").GetString());
+            Assert.Equal("list", row.GetProperty("listId").GetString());
+            Assert.Equal("RRULE:FREQ=DAILY", row.GetProperty("recurrence").GetString());
             Assert.Equal("from=2026-03-08 to=2026-03-10", activity.Last.Target);
             Assert.DoesNotContain("Private", JsonSerializer.Serialize(activity.Last));
         }
@@ -316,12 +309,6 @@ public sealed partial class McpTransportTests : IAsyncLifetime
 
         Configure("planning:write");
         await Tool("task_occurrences", new { from, to }, 403);
-        foreach (var name in new[] { "task_completion", "task_update", "task_delete" })
-        {
-            await Tool(name, new { id = "mcp/0", detail = "Attempt a read-only action." }, 422);
-            Assert.Equal("invalid_arguments", activity.Last.Outcome);
-            Assert.Empty(activity.Last.Target);
-        }
         Assert.Empty(tasks.Completions);
     }
 
@@ -331,7 +318,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         Configure("planning:write");
         const string detail = "Change the selected occurrence.";
         const string etag = "private-version";
-        var task = new GoogleTaskCompletionRequestDto(etag, "sample", new DateOnly(2026, 3, 8), true);
+        var task = new TaskCompletionRequestDto(etag, "sample", new DateOnly(2026, 3, 8), true);
         await Tool("task_completion", new { id = "one", completion = task }, 422);
         Assert.Equal("invalid_detail", activity.Last.Outcome);
         var incomplete = await Tool(
@@ -416,8 +403,6 @@ public sealed partial class McpTransportTests : IAsyncLifetime
                 "events_list",
                 "record_history",
                 "search_all",
-                "sync_conflicts",
-                "sync_status",
                 "task_get",
                 "task_items_list",
                 "task_occurrences",
@@ -444,7 +429,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             .EnumerateArray()
             .Where(tool => tool.GetProperty("name").GetString() is not ("activity_list" or "changes_since"))
             .ToArray();
-        Assert.Equal(23, writes.Length);
+        Assert.Equal(21, writes.Length);
         foreach (var writeTool in writes)
         {
             var required = writeTool.GetProperty("inputSchema").GetProperty("required");
@@ -575,12 +560,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             return Task.FromResult(true);
         }
 
-        public Task<Guid> Append(
-            ActivityAppendRequestDto request,
-            Guid? mcpEntryId,
-            bool viaApi,
-            CancellationToken ct
-        )
+        public Task<Guid> Append(ActivityAppendRequestDto request, Guid? mcpEntryId, CancellationToken ct)
         {
             Assert.Equal(Last.Id, mcpEntryId);
             Entries[^1] = Last with { InteractionId = request.InteractionId };
@@ -602,7 +582,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         ) => Task.FromResult(new ActivityPageDto(Entries.ToArray(), false, Entries.Count));
     }
 
-    private sealed class Tasks(Activity activity) : IGoogleTasksService, ITaskPatchService
+    private sealed class Tasks(Activity activity) : ITasksService, ITaskPatchService
     {
         public bool Delay { get; set; }
         public TaskCompletionSource Started { get; } =
@@ -612,35 +592,35 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         public ApiErrorException? UpdateFailure { get; set; }
         public string? CreatedDescription { get; private set; }
         public List<(DateOnly From, DateOnly To)> Ranges { get; } = [];
-        public List<(string Id, GoogleTaskCompletionRequestDto Request)> Completions { get; } = [];
+        public List<(string Id, TaskCompletionRequestDto Request)> Completions { get; } = [];
 
-        public async Task<GoogleTaskPageDto> List(CancellationToken ct)
+        public async Task<TaskPageDto> List(CancellationToken ct)
         {
             if (Delay)
             {
                 Started.TrySetResult();
                 await Task.Delay(TimeSpan.FromSeconds(10), ct);
             }
-            return new GoogleTaskPageDto(true, [], []);
+            return new TaskPageDto([], []);
         }
 
-        public GoogleTaskQueryDto? LastFilter { get; private set; }
+        public TaskQueryDto? LastFilter { get; private set; }
 
-        public async Task<GoogleTaskQueryPageDto> Search(GoogleTaskQueryDto filter, CancellationToken ct)
+        public async Task<TaskQueryPageDto> Search(TaskQueryDto filter, CancellationToken ct)
         {
             LastFilter = filter;
             var page = await List(ct);
-            return new(page.Connected, page.Lists, page.Tasks.Cast<object>().ToArray(), false);
+            return new(page.Lists, page.Tasks.Cast<object>().ToArray(), false);
         }
 
-        public Task<GoogleTaskChangePageDto> Changes(DateTimeOffset sinceUtc, CancellationToken ct) =>
-            Task.FromResult(new GoogleTaskChangePageDto(true, []));
+        public Task<TaskChangePageDto> Changes(DateTimeOffset sinceUtc, CancellationToken ct) =>
+            Task.FromResult(new TaskChangePageDto([]));
 
-        public Task<GoogleTaskDto> Find(string id, CancellationToken ct) =>
+        public Task<TaskDto> Find(string id, CancellationToken ct) =>
             id == "missing"
-                ? throw new ApiErrorException("google_task_missing", 404)
+                ? throw new ApiErrorException("task_missing", 404)
                 : Task.FromResult(
-                    new GoogleTaskDto(
+                    new TaskDto(
                         id,
                         "v1",
                         "sample",
@@ -658,21 +638,21 @@ public sealed partial class McpTransportTests : IAsyncLifetime
                     )
                 );
 
-        public Task<GoogleTaskDto> Get(string id, string listId, CancellationToken ct) =>
+        public Task<TaskDto> Get(string id, string listId, CancellationToken ct) =>
             throw new NotSupportedException();
 
-        public Task<GoogleTaskOccurrencePageDto> Occurrences(DateOnly from, DateOnly to, CancellationToken ct)
+        public Task<TaskOccurrencePageDto> Occurrences(DateOnly from, DateOnly to, CancellationToken ct)
         {
             Ranges.Add((from, to));
-            GoogleTaskOccurrenceDto[] rows =
+            TaskOccurrenceDto[] rows =
             [
-                new("mcp/0", "Private", from, false, "Every day", null, null, true),
-                new("mcp/1", "Private", from.AddDays(1), false, "Every day", null, null, true),
+                new("0", "list", "Private", from, "RRULE:FREQ=DAILY"),
+                new("1", "list", "Private", from.AddDays(1), "RRULE:FREQ=DAILY"),
             ];
-            return Task.FromResult(new GoogleTaskOccurrencePageDto(true, rows));
+            return Task.FromResult(new TaskOccurrencePageDto(rows));
         }
 
-        public Task<string> Create(GoogleTaskCreateRequestDto request, CancellationToken ct)
+        public Task<string> Create(TaskCreateRequestDto request, CancellationToken ct)
         {
             Assert.Equal("started", activity.Last.Status);
             if (CreateFailure != null)
@@ -685,10 +665,10 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         }
 
         public List<TaskPatchItemDto[]> UpdateBatches { get; } = [];
-        public List<GoogleTaskBatchCreateItemDto[]> CreateBatches { get; } = [];
+        public List<TaskBatchCreateItemDto[]> CreateBatches { get; } = [];
 
         // The batch fake fails every item whose etag is "stale", like Google answering 412.
-        public Task<GoogleTaskBatchResultDto[]> PatchBatch(TaskPatchItemDto[] items, CancellationToken ct)
+        public Task<TaskBatchResultDto[]> PatchBatch(TaskPatchItemDto[] items, CancellationToken ct)
         {
             Assert.Equal("started", activity.Last.Status);
             UpdateBatches.Add(items);
@@ -697,7 +677,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
                     .Select(
                         (item, index) =>
                             item.Task.Etag == "stale"
-                                ? new GoogleTaskBatchResultDto(
+                                ? new TaskBatchResultDto(
                                     index,
                                     item.Id,
                                     false,
@@ -710,42 +690,28 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             );
         }
 
-        public Task<GoogleTaskBatchResultDto[]> CreateBatch(
-            GoogleTaskBatchCreateItemDto[] items,
-            CancellationToken ct
-        )
+        public Task<TaskBatchResultDto[]> CreateBatch(TaskBatchCreateItemDto[] items, CancellationToken ct)
         {
             CreateBatches.Add(items);
             return Task.FromResult(
-                items
-                    .Select((item, index) => new GoogleTaskBatchResultDto(index, "new-" + index, true))
-                    .ToArray()
+                items.Select((item, index) => new TaskBatchResultDto(index, "new-" + index, true)).ToArray()
             );
         }
 
         public Task<string> Patch(string id, TaskPatchDto patch, CancellationToken ct) =>
             throw (System.Exception?)UpdateFailure ?? new NotSupportedException();
 
-        public Task<GoogleTaskBatchResultDto[]> UpdateBatch(
-            GoogleTaskBatchUpdateItemDto[] items,
-            CancellationToken ct
-        ) => throw new NotSupportedException();
-
-        public Task<string> Update(string id, GoogleTaskUpdateRequestDto request, CancellationToken ct) =>
+        public Task<TaskBatchResultDto[]> UpdateBatch(TaskBatchUpdateItemDto[] items, CancellationToken ct) =>
             throw new NotSupportedException();
 
-        public Task<string> SetCompletion(
-            string id,
-            GoogleTaskCompletionRequestDto request,
-            CancellationToken ct
-        )
+        public Task<string> Update(string id, TaskUpdateRequestDto request, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<string> SetCompletion(string id, TaskCompletionRequestDto request, CancellationToken ct)
         {
             Completions.Add((id, request));
             return Task.FromResult(id);
         }
-
-        public Task<string> CompleteDay(string id, GoogleTaskDayRequestDto request, CancellationToken ct) =>
-            throw new NotSupportedException();
 
         public Task<bool> Delete(string id, string listId, string etag, CancellationToken ct) =>
             throw new ApiErrorException("private response");
@@ -770,13 +736,13 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         public List<(string Id, CalendarCompletionRequestDto Request)> Completions { get; } = [];
 
         public Task<CalendarPageDto> List(DateOnly from, DateOnly to, string zone, CancellationToken ct) =>
-            Task.FromResult(new CalendarPageDto(true, []));
+            Task.FromResult(new CalendarPageDto([]));
 
         public Task<CalendarQueryPageDto> Search(CalendarQueryDto filter, CancellationToken ct) =>
             throw new NotSupportedException();
 
         public Task<CalendarChangePageDto> Changes(DateTimeOffset sinceUtc, CancellationToken ct) =>
-            Task.FromResult(new CalendarChangePageDto(true, []));
+            Task.FromResult(new CalendarChangePageDto([]));
 
         public Task<CalendarEventDto> Get(string id, CancellationToken ct) =>
             throw new NotSupportedException();

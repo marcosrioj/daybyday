@@ -8,7 +8,7 @@ namespace DayByDay.Planning.Business.Overview.BusinessRules;
 // An opaque position in time. Callers store it and send it back. It carries no data.
 internal static class ChangeCursor
 {
-    // Google keeps deleted tasks and cancelled events for a limited time, so the cursor lives a week.
+    // A position older than a week is refused, so a caller that was away for long reads everything again.
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(7);
     private const string Prefix = "c1.";
 

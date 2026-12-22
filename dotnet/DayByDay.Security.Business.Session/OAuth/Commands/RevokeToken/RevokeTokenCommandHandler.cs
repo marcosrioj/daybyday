@@ -31,7 +31,7 @@ internal sealed class RevokeTokenCommandHandler(
         {
             db.OAuthTokens.Remove(token);
         }
-        OAuthAudit.Add(db, now, "token_revoked", grant.ClientId, grant.Id, token.Kind);
+        OAuthAudit.Add(db, now, "token_revoked", grant.ClientId, grant.Id, grant.UserId, token.Kind);
         await db.SaveChangesAsync(ct);
         return true;
     }

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Eraser, PackageOpen } from "lucide-react";
+import { Eraser } from "lucide-react";
 import { useSession, useWrite } from "../../providers/session";
 import { ContextHint, State } from "../../shared/ui/controls";
 
@@ -46,8 +46,6 @@ export function Storage() {
                   ...raw,
                   objects: Number(raw.objects),
                   bytes: Number(raw.bytes),
-                  pending: Number(raw.pending),
-                  pendingBytes: Number(raw.pendingBytes),
                   unreferenced: Number(raw.unreferenced),
                 };
                 return (
@@ -56,19 +54,10 @@ export function Storage() {
                       <h3>{titles.get(area.name) ?? area.name}</h3>
                       <small>
                         {area.objects} files, {size(area.bytes)} stored.
-                        {area.pending > 0 &&
-                          ` ${area.pending} still outside the store (${size(area.pendingBytes)}).`}
                         {area.unreferenced > 0 && ` ${area.unreferenced} that nothing uses.`}
                       </small>
                     </div>
                     <div className="actions">
-                      <button
-                        disabled={busy || area.pending === 0 || !data.reachable}
-                        onClick={() => void write(() => api.moveStorage(area.name))}
-                      >
-                        <PackageOpen />
-                        Move into the store
-                      </button>
                       <button
                         disabled={busy || area.unreferenced === 0 || !data.reachable}
                         onClick={() => void write(() => api.sweepStorage(area.name))}
@@ -85,9 +74,8 @@ export function Storage() {
         )}
       </State>
       <ContextHint>
-        Moving checks every file by reading it back before the old copy goes. Unused files are what
-        a write that failed half way leaves behind. The store address, bucket and keys are host
-        settings.
+        Unused files are what a write that failed half way leaves behind. The store address, bucket
+        and keys are host settings.
       </ContextHint>
       {error && <p role="alert">{error}</p>}
     </section>

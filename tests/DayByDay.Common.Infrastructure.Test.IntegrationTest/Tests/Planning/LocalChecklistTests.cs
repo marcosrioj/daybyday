@@ -1,7 +1,7 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Planning.Dtos.Checklist;
-using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Models.Planning.Dtos.Planner;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using Xunit;
 
@@ -10,7 +10,7 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 [Collection("planning")]
 public sealed class LocalChecklistTests(PlanningDatabase database)
 {
-    private static async Task<GoogleTaskDto> Make(PlanningHarness h) =>
+    private static async Task<TaskDto> Make(PlanningHarness h) =>
         await h.Tasks.Find(
             await h.Tasks.Create(new("@default", "Plan the trip", "", null, false), CancellationToken.None),
             CancellationToken.None

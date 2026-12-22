@@ -4,6 +4,7 @@ using DayByDay.Security.Business.Session.Users.Abstractions;
 using DayByDay.Security.Business.Session.Users.Commands.RemoveAccount;
 using DayByDay.Security.Business.Session.Users.Commands.RemoveUser;
 using DayByDay.Security.Business.Session.Users.Commands.SetUserDisabled;
+using DayByDay.Security.Business.Session.Users.Commands.SetUserRole;
 using DayByDay.Security.Business.Session.Users.Queries.GetUsers;
 using MediatR;
 
@@ -21,6 +22,12 @@ internal sealed class UserService(ISender sender) : IUserService
     {
         using var activity = FeatureTelemetry.Start("Users.Disable");
         return await sender.Send(new SetUserDisabledCommand(id, disabled), ct);
+    }
+
+    public async Task<bool> SetRole(Guid id, string role, CancellationToken ct)
+    {
+        using var activity = FeatureTelemetry.Start("Users.SetRole");
+        return await sender.Send(new SetUserRoleCommand(id, role), ct);
     }
 
     public async Task<bool> Remove(Guid id, CancellationToken ct)

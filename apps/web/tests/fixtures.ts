@@ -1,17 +1,42 @@
 import { demoQuestions } from "../dev/questions";
 import { demoActivity } from "../dev/activity";
 import { expect, type BrowserContext } from "@playwright/test";
-import type { TaskRecord } from "../src/shared/types/contracts";
+import type { Integration, TaskRecord } from "../src/shared/types/contracts";
 
 export const lists = [
   { id: "demo", title: "Workshop" },
   { id: "books", title: "Reading" },
 ];
+// The session of one signed-in user. A test spreads over it what it needs.
+export const user = {
+  authenticated: true,
+  expiresUtc: "2099-01-01T00:00:00Z",
+  email: "sam@example.invalid",
+  csrf: "unit-test",
+  role: "user",
+  providers: [{ id: "google", name: "Google" }],
+};
+// One provider as GET /api/integrations lists it.
+export const integration = (
+  connected: boolean,
+  changes: Partial<Integration> = {},
+): Integration => ({
+  provider: "google",
+  name: "Google",
+  configured: true,
+  connected,
+  needsReconnect: false,
+  email: connected ? user.email : null,
+  connectedUtc: connected ? "2026-12-17T16:00:00Z" : null,
+  capabilities: ["tasks", "calendar", "mail", "mail_manage"].map((id) => ({
+    id,
+    granted: connected,
+  })),
+  ...changes,
+});
 export async function fixtures(
   context: BrowserContext,
-  connected = true,
-  configured = true,
-  { browserNotifications = false } = {},
+  { browserNotifications = false, connected = true, configured = true, role = "user" } = {},
 ) {
   // Keep native permission prompts out of unrelated scenarios and visual captures.
   if (!browserNotifications)
@@ -19,19 +44,15 @@ export async function fixtures(
   const activity = demoActivity("2026-12-17");
   const questions = demoQuestions("2026-12-17", activity.recordChange);
   const items: TaskRecord[] = [];
-  const csrf = "unit-test";
-  // The host's environment holds the Google client and the separate client for task schedules.
-  const occurrencesConfigured = true;
-  let occurrencesConnected = false;
-  let connectingSchedules = false;
-  // Respond entirely in the test context. No Google API or sign-in request leaves the browser.
+  const { csrf } = user;
+  // Respond entirely in the test context. No provider or sign-in request leaves the browser.
   await context.route("https://accounts.google.com/**", (route) => {
     const url = new URL(route.request().url());
     const callback = url.searchParams.get("redirect_uri");
     if (!callback || !callback.endsWith("/api/session/google/callback")) return route.abort();
     return route.fulfill({
       contentType: "text/html",
-      body: '<a href="' + callback + '?code=demo&state=fixture">Continue as demo owner</a>',
+      body: '<a href="' + callback + '?code=demo&state=fixture">Continue as demo user</a>',
     });
   });
   await context.route("**/api/**", async (route) => {
@@ -40,28 +61,15 @@ export async function fixtures(
     const ok = (json: unknown) => route.fulfill({ json });
     if (req.method() !== "GET" && req.headers()["x-csrf"] !== csrf)
       return route.fulfill({ status: 403 });
-    if (path === "/api/session")
-      return ok({
-        authenticated: true,
-        expiresUtc: "2099-01-01T00:00:00Z",
-        connected,
-        configured,
-        occurrencesConfigured,
-        occurrencesConnected,
-        email: connected ? "owner@example.invalid" : null,
-        csrf,
-      });
-    if (path === "/api/session/google") {
-      if (req.method() === "DELETE") {
-        connected = false;
-        occurrencesConnected = false;
-        return ok(true);
-      }
+    if (path === "/api/session") return ok({ ...user, role });
+    if (path === "/api/integrations") return ok([integration(connected, { configured })]);
+    if (path === "/api/integrations/google") {
+      expect(req.method()).toBe("DELETE");
+      connected = false;
+      return ok(true);
+    }
+    if (path === "/api/integrations/google/connect") {
       expect(req.method()).toBe("POST");
-      const body = req.postDataJSON();
-      connectingSchedules = body.taskOccurrences === true;
-      if (connectingSchedules) expect(connected).toBe(true);
-      else expect(body).toEqual({});
       const query = new URLSearchParams({
         redirect_uri: origin + "/api/session/google/callback",
         state: "fixture",
@@ -69,26 +77,18 @@ export async function fixtures(
       return ok("https://accounts.google.com/o/oauth2/v2/auth?" + query);
     }
     if (path === "/api/session/google/callback") {
-      if (connectingSchedules) {
-        occurrencesConnected = true;
-      } else {
-        connected = true;
-      }
+      connected = true;
       // WebKit cannot fulfil an intercepted request with a 302.
       return route.fulfill({
         contentType: "text/html",
-        body: '<meta http-equiv="refresh" content="0; url=/?google=connected">',
+        body: '<meta http-equiv="refresh" content="0; url=/?integration=connected">',
       });
     }
     if (path === "/api/oauth/connections") return ok({ items: [] });
     if (path === "/api/oauth/audit") return ok({ items: [] });
     if (path === "/api/mcp-access" && req.method() === "GET")
       return ok({
-        enabled: false,
-        keyId: null,
-        remoteEndpoint: "https://example.invalid",
-        scopes: [],
-        staticKeyEnabled: true,
+        address: "https://mcp.example.invalid/00000000-0000-4000-8000-000000000001",
         oAuthEnabled: true,
       });
     if (path === "/api/activity" || path.startsWith("/api/questions")) {
@@ -106,17 +106,11 @@ export async function fixtures(
       expect(req.method()).toBe("GET");
       return ok([]);
     }
-    // Planning data is local, so it never depends on the Google connection.
-    if (path === "/api/planning/calendar") return ok({ connected: true, events: [] });
-    if (path === "/api/planning/google-tasks/occurrences")
-      return ok({ connected: occurrencesConnected, occurrences: [] });
-    if (path.startsWith("/api/planning/google-tasks")) {
-      if (req.method() === "GET")
-        return ok({
-          connected: true,
-          lists: connected ? lists : [],
-          tasks: connected ? items : [],
-        });
+    // Planning data is local, so it never depends on a connected account.
+    if (path === "/api/planning/calendar") return ok({ events: [] });
+    if (path === "/api/planning/tasks/occurrences") return ok({ occurrences: [] });
+    if (path.startsWith("/api/planning/tasks")) {
+      if (req.method() === "GET") return ok({ lists, tasks: items });
       if (req.method() === "POST") {
         const id = "task-" + items.length;
         items.push({ ...req.postDataJSON(), id, etag: '"1"', readOnly: false });

@@ -4,12 +4,12 @@ import type { Backup } from "../src/shared/types/contracts";
 export const sampleArchive = Buffer.from(JSON.stringify({ format: "daybyday", fixture: true }));
 export const sampleFileName = "daybyday-20261217-230000-12345678.daybyday.json";
 
-// A member is held to a limit. When the list is full, restoring deletes the oldest other backup, as the host does.
+// Everyone is held to the same limit, 0 for none. When the list is full, restoring deletes the oldest other backup, as the host does.
 export async function backupFixture(
   context: BrowserContext,
   count = 0,
   rejectUpload = false,
-  member?: { limit: number },
+  limit = 0,
 ) {
   const backups: Backup[] = [];
   const actions: string[] = [];
@@ -44,8 +44,7 @@ export async function backupFixture(
           items: backups.slice(offset, end),
           hasMore: end < backups.length,
           total: backups.length,
-          limit: member?.limit ?? 100,
-          replacesOldest: !!member,
+          limit: limit || 100,
         },
       });
     }
@@ -81,9 +80,9 @@ export async function backupFixture(
     expect(pathname).toMatch(/^\/api\/backups\/[0-9a-f-]{36}\/restore$/);
     expect(request.postDataJSON()).toEqual({ confirmation: "RESTORE" });
     const restoring = pathname.split("/")[3];
-    // The server answers with the safety copy's ID alone. A member at the limit loses the oldest other backup, which
+    // The server answers with the safety copy's ID alone. A user at the limit loses the oldest other backup, which
     // the page finds out by reading the list again.
-    if (member && backups.length >= member.limit) {
+    if (limit && backups.length >= limit) {
       const oldest = backups.findLast((copy) => copy.id !== restoring)!;
       backups.splice(backups.indexOf(oldest), 1);
     }

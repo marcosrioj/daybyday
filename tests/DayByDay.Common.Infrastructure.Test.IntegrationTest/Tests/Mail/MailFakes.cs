@@ -5,12 +5,14 @@ using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Mail.Business.Message.Abstractions;
+using DayByDay.Mail.Business.Message.Google;
 using DayByDay.Models.Assistant.Dtos.OpenAi;
 using DayByDay.Models.Planning.Dtos.Calendar;
-using DayByDay.Models.Planning.Dtos.GoogleTask;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Models.Security.Dtos.Activity;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
+using DayByDay.Security.Common.Domain;
 using Microsoft.IdentityModel.Tokens;
 using Xunit;
 
@@ -106,7 +108,7 @@ internal sealed class GmailFake : HttpMessageHandler, IHttpClientFactory
                 headers = new[]
                 {
                     new { name = "From", value = from },
-                    new { name = "To", value = "owner@example.test" },
+                    new { name = "To", value = "user@example.test" },
                     new { name = "Subject", value = subject },
                 },
                 body = new { data = Base64UrlEncoder.Encode(Encoding.UTF8.GetBytes(body)) },
@@ -141,19 +143,28 @@ internal sealed class GmailFake : HttpMessageHandler, IHttpClientFactory
     }
 }
 
-internal sealed class MailCredentials(string? email = "owner@example.test") : IGoogleMailCredentials
+// The connected mailbox of one user, or none.
+internal sealed class MailCredentials(string? email = "user@example.test") : IMailCredentials
 {
     public string? Email { get; set; } = email;
 
-    // Gmail management is a separate permission on the consent page.
+    // Managing mail is a separate permission on the consent page.
     public bool Modify { get; set; } = true;
 
-    public string? Account() => Email;
+    public MailAccount? Account(string provider) =>
+        provider == GoogleMail.ProviderId && Email != null ? new(Email, Modify) : null;
 
-    public bool CanModify() => Email != null && Modify;
+    public ValueTask<string?> GetAccessToken(string provider, CancellationToken ct) =>
+        ValueTask.FromResult(Account(provider) == null ? null : "fixture-token");
+}
 
-    public ValueTask<GoogleMailAccess?> GetAccess(CancellationToken ct) =>
-        ValueTask.FromResult(Email == null ? null : new GoogleMailAccess(Email, "fixture-token", Modify));
+// What an admin set for Gmail notifications. Nothing is set unless a test does.
+internal sealed class PushSettings
+{
+    public Dictionary<string, string> Values { get; } = [];
+
+    public GooglePush At(string? hostname) =>
+        new(new EnvironmentVariables(name => Values.GetValueOrDefault(name)), hostname);
 }
 
 internal sealed class OpenAiFake : IOpenAiService
@@ -178,14 +189,14 @@ internal sealed class OpenAiFake : IOpenAiService
     }
 }
 
-internal sealed class PlannerFake : IGoogleTasksService, ICalendarService
+internal sealed class PlannerFake : ITasksService, ICalendarService
 {
-    public List<GoogleTaskCreateRequestDto> CreatedTasks { get; } = [];
+    public List<TaskCreateRequestDto> CreatedTasks { get; } = [];
     public List<CalendarCreateRequestDto> CreatedEvents { get; } = [];
     public ApiErrorException? EventFailure { get; set; }
     public string? CreationId { get; set; }
 
-    public Task<string> Create(GoogleTaskCreateRequestDto request, CancellationToken ct)
+    public Task<string> Create(TaskCreateRequestDto request, CancellationToken ct)
     {
         CreatedTasks.Add(request);
         return Task.FromResult(CreationId ?? $"task-{CreatedTasks.Count}");
@@ -197,23 +208,19 @@ internal sealed class PlannerFake : IGoogleTasksService, ICalendarService
         return EventFailure is { } failure ? throw failure : Task.FromResult(CreationId ?? request.Id);
     }
 
-    public Task<GoogleTaskQueryPageDto> Search(GoogleTaskQueryDto filter, CancellationToken ct) =>
+    public Task<TaskQueryPageDto> Search(TaskQueryDto filter, CancellationToken ct) =>
         throw new NotSupportedException();
 
-    public Task<GoogleTaskDto> Find(string id, CancellationToken ct) => throw new NotSupportedException();
+    public Task<TaskDto> Find(string id, CancellationToken ct) => throw new NotSupportedException();
 
-    public Task<GoogleTaskChangePageDto> Changes(DateTimeOffset sinceUtc, CancellationToken ct) =>
+    public Task<TaskChangePageDto> Changes(DateTimeOffset sinceUtc, CancellationToken ct) =>
         throw new NotSupportedException();
 
-    public Task<GoogleTaskBatchResultDto[]> CreateBatch(
-        GoogleTaskBatchCreateItemDto[] items,
-        CancellationToken ct
-    ) => throw new NotSupportedException();
+    public Task<TaskBatchResultDto[]> CreateBatch(TaskBatchCreateItemDto[] items, CancellationToken ct) =>
+        throw new NotSupportedException();
 
-    public Task<GoogleTaskBatchResultDto[]> UpdateBatch(
-        GoogleTaskBatchUpdateItemDto[] items,
-        CancellationToken ct
-    ) => throw new NotSupportedException();
+    public Task<TaskBatchResultDto[]> UpdateBatch(TaskBatchUpdateItemDto[] items, CancellationToken ct) =>
+        throw new NotSupportedException();
 
     public Task<CalendarQueryPageDto> Search(CalendarQueryDto filter, CancellationToken ct) =>
         throw new NotSupportedException();
@@ -222,9 +229,9 @@ internal sealed class PlannerFake : IGoogleTasksService, ICalendarService
         throw new NotSupportedException();
 
     // Mail actions read the linked task or event for its title before changing anything at Gmail.
-    public Task<GoogleTaskDto> Get(string id, string listId, CancellationToken ct) =>
+    public Task<TaskDto> Get(string id, string listId, CancellationToken ct) =>
         Task.FromResult(
-            new GoogleTaskDto(
+            new TaskDto(
                 id,
                 "etag-1",
                 listId,
@@ -269,34 +276,28 @@ internal sealed class PlannerFake : IGoogleTasksService, ICalendarService
             )
         );
 
-    public Task<GoogleTaskPageDto> List(CancellationToken ct) => throw new NotSupportedException();
+    public Task<TaskPageDto> List(CancellationToken ct) => throw new NotSupportedException();
 
     public Task<CalendarPageDto> List(DateOnly from, DateOnly to, string zone, CancellationToken ct) =>
         throw new NotSupportedException();
 
-    public Task<GoogleTaskOccurrencePageDto> Occurrences(DateOnly from, DateOnly to, CancellationToken ct) =>
+    public Task<TaskOccurrencePageDto> Occurrences(DateOnly from, DateOnly to, CancellationToken ct) =>
         throw new NotSupportedException();
 
-    public Task<string> Update(string id, GoogleTaskUpdateRequestDto request, CancellationToken ct) =>
+    public Task<string> Update(string id, TaskUpdateRequestDto request, CancellationToken ct) =>
         throw new NotSupportedException();
 
     public Task<string> Update(string id, CalendarUpdateRequestDto request, CancellationToken ct) =>
         throw new NotSupportedException();
 
-    public Task<string> SetCompletion(
-        string id,
-        GoogleTaskCompletionRequestDto request,
-        CancellationToken ct
-    ) => throw new NotSupportedException();
+    public Task<string> SetCompletion(string id, TaskCompletionRequestDto request, CancellationToken ct) =>
+        throw new NotSupportedException();
 
     public Task<string> SetCompletion(
         string id,
         CalendarCompletionRequestDto request,
         CancellationToken ct
     ) => throw new NotSupportedException();
-
-    public Task<string> CompleteDay(string id, GoogleTaskDayRequestDto request, CancellationToken ct) =>
-        throw new NotSupportedException();
 
     public Task<bool> Delete(string id, string listId, string etag, CancellationToken ct) =>
         throw new NotSupportedException();
@@ -351,12 +352,8 @@ internal sealed class ActivityFake : IActivityService
         string? search = null
     ) => throw new NotSupportedException();
 
-    public Task<Guid> Append(
-        ActivityAppendRequestDto request,
-        Guid? mcpEntryId,
-        bool viaApi,
-        CancellationToken ct
-    ) => throw new NotSupportedException();
+    public Task<Guid> Append(ActivityAppendRequestDto request, Guid? mcpEntryId, CancellationToken ct) =>
+        throw new NotSupportedException();
 }
 
 internal sealed class ChangeLogFake : IChangeLog

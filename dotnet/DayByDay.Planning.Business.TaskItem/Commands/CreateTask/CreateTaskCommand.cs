@@ -1,6 +1,6 @@
-using DayByDay.Models.Planning.Dtos.GoogleTask;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using MediatR;
 
 namespace DayByDay.Planning.Business.TaskItem.Commands.CreateTask;
 
-internal sealed record CreateTaskCommand(GoogleTaskCreateRequestDto Request) : IRequest<string>;
+internal sealed record CreateTaskCommand(TaskCreateRequestDto Request) : IRequest<string>;

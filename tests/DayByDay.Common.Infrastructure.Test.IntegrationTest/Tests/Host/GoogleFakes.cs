@@ -1,43 +1,83 @@
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Security.Business.Session.Integrations.Abstractions;
 using DayByDay.Security.Business.Session.Users.Abstractions;
 using DayByDay.Security.Common.Domain;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Host;
 
-// Each user's Google grant in memory, in place of the encrypted rows of security.google_grants. The grant is copied
-// through JSON, so a caller never holds the stored object.
-internal sealed class MemoryVault : IGoogleGrantVault
+// Each user's connected accounts in memory, in place of the encrypted rows of security.integrations. A grant is copied
+// through JSON, so a caller never holds the stored object. The users named at the start have a Google account.
+internal sealed class MemoryVault : IIntegrationVault
 {
-    private readonly Dictionary<Guid, string> items = [];
+    private readonly Dictionary<(Guid User, string Provider), string> items = [];
     private readonly Lock gate = new();
 
-    public GoogleCalendarGrant? Peek(Guid userId)
+    public MemoryVault(params Guid[] users)
+    {
+        foreach (var user in users)
+        {
+            var id = user.ToString("N");
+            Store(user, new("google", id, id + "@example.test", "client", "refresh", [Capabilities.Tasks]));
+        }
+    }
+
+    public IntegrationGrant? Peek(Guid userId, string provider)
     {
         lock (gate)
         {
-            return items.TryGetValue(userId, out var text)
-                ? JsonSerializer.Deserialize<GoogleCalendarGrant>(text)
+            return items.TryGetValue((userId, provider), out var text)
+                ? JsonSerializer.Deserialize<IntegrationGrant>(text)
                 : null;
         }
     }
 
-    public Task<GoogleCalendarGrant?> Get(Guid userId, CancellationToken ct) => Task.FromResult(Peek(userId));
+    public Task<IntegrationGrant?> Get(Guid userId, string provider, CancellationToken ct) =>
+        Task.FromResult(Peek(userId, provider));
 
-    public Task Save(Guid userId, GoogleCalendarGrant grant, CancellationToken ct)
+    private void Store(Guid userId, IntegrationGrant grant)
     {
         lock (gate)
         {
-            items[userId] = JsonSerializer.Serialize(grant);
+            if (
+                Grants()
+                    .Any(item =>
+                        item.User != userId
+                        && item.Grant.Provider == grant.Provider
+                        && item.Grant.Subject == grant.Subject
+                    )
+            )
+            {
+                throw new ApiErrorException("integration_in_use", 409);
+            }
+            items[(userId, grant.Provider)] = JsonSerializer.Serialize(grant);
         }
+    }
+
+    public Task Save(Guid userId, IntegrationGrant grant, CancellationToken ct)
+    {
+        Store(userId, grant);
         return Task.CompletedTask;
     }
 
-    public Task<bool> Remove(Guid userId, CancellationToken ct)
+    public Task<bool> Remove(Guid userId, string provider, CancellationToken ct)
     {
         lock (gate)
         {
-            return Task.FromResult(items.Remove(userId));
+            return Task.FromResult(items.Remove((userId, provider)));
+        }
+    }
+
+    public Task<ConnectedAccount[]> List(Guid userId, CancellationToken ct)
+    {
+        lock (gate)
+        {
+            return Task.FromResult(
+                Grants()
+                    .Where(item => item.User == userId)
+                    .Select(item => new ConnectedAccount(item.Grant.Provider, item.Grant.Email, default))
+                    .ToArray()
+            );
         }
     }
 
@@ -45,45 +85,53 @@ internal sealed class MemoryVault : IGoogleGrantVault
     {
         lock (gate)
         {
-            return Task.FromResult(items.Keys.ToArray());
+            return Task.FromResult(items.Keys.Select(key => key.User).Distinct().ToArray());
         }
     }
+
+    public Task<Guid[]> FindByEmail(string provider, string email, CancellationToken ct)
+    {
+        lock (gate)
+        {
+            return Task.FromResult(
+                Grants()
+                    .Where(item => item.Grant.Provider == provider && item.Grant.Email == email)
+                    .Select(item => item.User)
+                    .ToArray()
+            );
+        }
+    }
+
+    private IEnumerable<(Guid User, IntegrationGrant Grant)> Grants() =>
+        items.Select(item => (item.Key.User, JsonSerializer.Deserialize<IntegrationGrant>(item.Value)!));
 }
 
-// The sign-in rules of the user directory without a database: the owner is pinned to the first Google subject that
-// signs in, and members exist only while sign-up is open.
-internal sealed class FakeDirectory(bool signupOpen = false) : IUserDirectory
+// The sign-in rules of the user directory without a database: an account seen for the first time becomes a user while
+// sign-up is open.
+internal sealed class FakeDirectory(bool signupOpen = true) : IUserDirectory
 {
-    private readonly Dictionary<Guid, string> subjects = [];
+    private readonly Dictionary<(string Provider, string Subject), Guid> subjects = [];
+    private readonly Dictionary<Guid, UserProfile> users = [];
 
-    public bool SignupOpen => signupOpen;
+    public int Count => users.Count;
 
-    public Task<bool> OwnsSubject(Guid userId, string subject, CancellationToken ct) =>
-        Task.FromResult(subjects.TryGetValue(userId, out var pinned) && pinned == subject);
-
-    public Task<Guid> SignIn(string subject, string email, bool owner, CancellationToken ct)
+    public Guid Add(string subject, string email, string role = UserRoles.User)
     {
-        if (owner)
+        var id = Guid.NewGuid();
+        subjects[("google", subject)] = id;
+        users[id] = new(email, role);
+        return id;
+    }
+
+    public Task<UserProfile?> Find(Guid userId, CancellationToken ct) =>
+        Task.FromResult(users.GetValueOrDefault(userId));
+
+    public Task<Guid> SignIn(string provider, string subject, string email, CancellationToken ct)
+    {
+        if (!subjects.TryGetValue((provider, subject), out var user))
         {
-            if (subjects.TryGetValue(OwnerUser.OwnerId, out var pinned) && pinned != subject)
-            {
-                throw new ApiErrorException("google_consent_invalid");
-            }
-            subjects[OwnerUser.OwnerId] = subject;
-            return Task.FromResult(OwnerUser.OwnerId);
+            user = signupOpen ? Add(subject, email) : throw new ApiErrorException("access_denied", 403);
         }
-        if (!signupOpen)
-        {
-            throw new ApiErrorException("access_denied", 403);
-        }
-        var member = subjects
-            .FirstOrDefault(item => item.Value == subject && item.Key != OwnerUser.OwnerId)
-            .Key;
-        if (member == Guid.Empty)
-        {
-            member = Guid.NewGuid();
-            subjects[member] = subject;
-        }
-        return Task.FromResult(member);
+        return Task.FromResult(user);
     }
 }

@@ -34,9 +34,8 @@ def stored_files():
 
 
 def drill(base):
-    owner = "sample@gmail.com"
     source, destination = base / "source", base / "destination"
-    cli.create_installation(source, owner)
+    cli.create_installation(source)
     cli.HOME = source
     project = cli.load()["project"]
     cli.check(not cli.database_volume_exists(project), "Expected a new project.")
@@ -51,12 +50,12 @@ def drill(base):
         (dump,) = (source / "exports").glob("*.dump")
         (store,) = (source / "exports").glob("*.store.tar")
         cli.HOME = destination
-        cli.restore(dump, owner, store)
+        cli.restore(dump, store)
         cli.check(cli.load()["project"] != project, "Restore reused the source project.")
         try:
             cli.check(not cli.running_services(), "Restore should be offline.")
             cli.check(not cli.configured_tunnel(destination), "Unexpected remote access.")
-            cli.check(not (destination / "day.env").exists(), "Unexpected owner settings.")
+            cli.check(not (destination / "day.env").exists(), "Unexpected settings.")
             cli.check(
                 cli.read(destination / "app/vault-key") != cli.read(source / "app/vault-key"),
                 "Restore reused the source vault key.",

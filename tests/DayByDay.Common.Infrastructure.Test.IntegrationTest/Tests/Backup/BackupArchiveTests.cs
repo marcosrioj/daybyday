@@ -16,36 +16,6 @@ public sealed class BackupArchiveTests
     private static readonly DateTimeOffset NowUtc = DateTimeOffset.UnixEpoch.AddYears(55);
 
     [Fact]
-    public void PreviousArchiveChecksAllOriginalDataButRestoresOnlySupportedTables()
-    {
-        var data = """
-            {"createdUtc":"2025-01-01T00:00:00+00:00","routines":[{"definition":"legacy"}],
-            "runs":[{"scheduledUtc":"2025-01-01T00:00:00+00:00"}],"activity":[
-            {"id":"12345678-1234-1234-1234-123456789abc","interactionId":null,"source":"mcp",
-            "action":"task_update","status":"started","target":"","detail":"","outcome":"",
-            "startedUtc":"2025-01-01T00:00:00+00:00","finishedUtc":null}],
-            "questions":[{"id":"12345678-1234-1234-1234-123456789abc","question":"Where?","answer":"Here",
-            "version":1,"createdUtc":"2025-01-01T00:00:00+00:00","updatedUtc":"2025-01-01T00:00:00+00:00",
-            "source":"web"}],"tags":[],"questionTags":[]}
-            """.ReplaceLineEndings("");
-        var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(data)));
-        var file = Encoding.UTF8.GetBytes(
-            $$$"""{"format":"daybyday","version":1,"sha256":"{{{digest}}}","data":{{{data}}}}"""
-        );
-        var copy = BackupArchive.Decode(file);
-        Assert.Null(Assert.Single(copy.Activity).ChangesJson);
-        Assert.Equal("Here", Assert.Single(copy.Questions).Answer);
-        Reject(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(file).Replace("legacy", "changed")));
-        Assert.Null(copy.Settings);
-        var updated = JsonElement.Parse(BackupArchive.Encode(copy));
-        Assert.Equal(4, updated.GetProperty("version").GetInt32());
-        Assert.False(updated.GetProperty("data").TryGetProperty("routines", out _));
-        Assert.False(updated.GetProperty("data").TryGetProperty("runs", out _));
-        Assert.Equal(JsonValueKind.Null, updated.GetProperty("data").GetProperty("settings").ValueKind);
-        Assert.Equal(JsonValueKind.Null, updated.GetProperty("data").GetProperty("planning").ValueKind);
-    }
-
-    [Fact]
     public void PlanningDataAndQuestionHistorySurviveTheArchiveAndAreCheckedForReferences()
     {
         var user = Guid.NewGuid();
@@ -75,6 +45,7 @@ public sealed class BackupArchiveTests
         var child = Task(user, list.Id, parent.Id);
         var bytes = "notes"u8.ToArray();
         var planning = new PlanningBackup(
+            [new("google", "account-1")],
             [list],
             [calendar],
             [child, parent],
@@ -112,19 +83,16 @@ public sealed class BackupArchiveTests
                 },
             ],
             [
-                new AttachmentEntry
-                {
-                    Id = Guid.NewGuid(),
-                    UserId = user,
-                    OwnerKind = "task",
-                    OwnerId = parent.Id,
-                    FileName = "notes.txt",
-                    ContentType = "text/plain",
-                    SizeBytes = bytes.Length,
-                    Sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)),
-                    Content = bytes,
-                    CreatedUtc = NowUtc,
-                },
+                new AttachmentBackup(
+                    Guid.NewGuid(),
+                    "task",
+                    parent.Id,
+                    "notes.txt",
+                    "text/plain",
+                    Convert.ToHexStringLower(SHA256.HashData(bytes)),
+                    bytes,
+                    NowUtc
+                ),
             ],
             [
                 new RecordVersionEntry
@@ -156,11 +124,21 @@ public sealed class BackupArchiveTests
         var snapshot = Sample() with { Planning = planning, QuestionVersions = [step] };
 
         var copy = BackupArchive.Decode(BackupArchive.Encode(snapshot));
-        Assert.Equal(2, copy.Planning!.Tasks.Length);
+        Assert.Equal(2, copy.Planning.Tasks.Length);
         Assert.Equal(bytes, Assert.Single(copy.Planning.Attachments).Content);
-        Assert.Equal(step.Id, Assert.Single(copy.QuestionVersions!).Id);
+        Assert.Equal(step.Id, Assert.Single(copy.QuestionVersions).Id);
+        Assert.Equal(
+            ("google", "account-1"),
+            (copy.Planning.Accounts[0].Provider, copy.Planning.Accounts[0].Account)
+        );
 
-        // A task in a missing list, a missing parent, a changed attachment and a changed size are not restorable.
+        // No row names its user, so the archive opens for the same person on another installation.
+        var text = Encoding.UTF8.GetString(BackupArchive.Encode(snapshot));
+        Assert.DoesNotContain("userId", text);
+        Assert.DoesNotContain(user.ToString(), text);
+
+        // A task in a missing list, a missing parent, a changed attachment, an unknown state and a provider listed twice
+        // are not restorable.
         Reject(
             WithDigest(
                 snapshot with
@@ -181,7 +159,10 @@ public sealed class BackupArchiveTests
             WithDigest(
                 snapshot with
                 {
-                    Planning = planning with { Attachments = [Changed(planning.Attachments[0])] },
+                    Planning = planning with
+                    {
+                        Attachments = [planning.Attachments[0] with { Content = "other"u8.ToArray() }],
+                    },
                 }
             )
         );
@@ -193,22 +174,15 @@ public sealed class BackupArchiveTests
                 }
             )
         );
+        Reject(
+            WithDigest(
+                snapshot with
+                {
+                    Planning = planning with { Accounts = [planning.Accounts[0], planning.Accounts[0]] },
+                }
+            )
+        );
     }
-
-    private static AttachmentEntry Changed(AttachmentEntry row) =>
-        new()
-        {
-            Id = row.Id,
-            UserId = row.UserId,
-            OwnerKind = row.OwnerKind,
-            OwnerId = row.OwnerId,
-            FileName = row.FileName,
-            ContentType = row.ContentType,
-            SizeBytes = row.SizeBytes,
-            Sha256 = row.Sha256,
-            Content = "other"u8.ToArray(),
-            CreatedUtc = row.CreatedUtc,
-        };
 
     private static TaskEntry Task(Guid user, Guid list, Guid? parent, string state = "local_only") =>
         new()
@@ -229,55 +203,6 @@ public sealed class BackupArchiveTests
         };
 
     [Fact]
-    public void VersionThreeArchivesRestoreRecordsAndSettingsAndLeavePlanningAlone()
-    {
-        var sample = Sample();
-        var data = new SnapshotV3(
-            sample.CreatedUtc,
-            sample.Activity,
-            sample.Questions,
-            sample.Tags,
-            sample.QuestionTags,
-            sample.Settings
-        );
-        var file = Envelope(3, data);
-        var copy = BackupArchive.Decode(file);
-        Assert.Equal(sample.Settings, copy.Settings);
-        Assert.Null(copy.Planning);
-        Assert.Null(copy.QuestionVersions);
-        // A version 4 file cannot pass as version 3, and version 3 keeps its own checksum.
-        Reject(Envelope(3, sample));
-        var text = Encoding.UTF8.GetString(file);
-        Reject(Encoding.UTF8.GetBytes(text.Replace("\"work\"", "\"home\"")));
-    }
-
-    [Fact]
-    public void VersionTwoArchivesRestoreRecordsAndKeepCurrentSettings()
-    {
-        var sample = Sample();
-        var data = new SnapshotV2(
-            sample.CreatedUtc,
-            sample.Activity,
-            sample.Questions,
-            sample.Tags,
-            sample.QuestionTags
-        );
-        var file = Envelope(2, data);
-        var copy = BackupArchive.Decode(file);
-        Assert.Null(copy.Settings);
-        Assert.Equal(sample.Activity.Select(row => row.Id), copy.Activity.Select(row => row.Id));
-        Assert.Equal("Café", Assert.Single(copy.Questions).Answer);
-
-        // A version 4 file cannot pass as version 2, and version 2 keeps its own checksum.
-        Reject(Envelope(2, sample));
-        var text = Encoding.UTF8.GetString(file);
-        Assert.Contains("\"work\"", text);
-        Reject(Encoding.UTF8.GetBytes(text.Replace("\"work\"", "\"home\"")));
-        var json = Encoding.UTF8.GetString(BackupArchive.Encode(sample));
-        Reject(Encoding.UTF8.GetBytes(json.Replace("\"version\":4", "\"version\":2")));
-    }
-
-    [Fact]
     public void SettingsSurviveTheArchiveWithoutCredentials()
     {
         var snapshot = Sample();
@@ -286,45 +211,15 @@ public sealed class BackupArchiveTests
         Assert.Equal(snapshot.Settings, copy.Settings);
         Assert.Equal(bytes, BackupArchive.Encode(copy));
         var settings = JsonElement.Parse(bytes).GetProperty("data").GetProperty("settings");
-        // OpenAI is the host's choice, so a new archive carries no section for it.
         Assert.Equal(["mail"], settings.EnumerateObject().Select(property => property.Name).ToArray());
         Assert.Equal(
-            ["topic", "subscription", "serviceAccount", "triageEnabled", "taskListId", "zone"],
+            ["triageEnabled", "taskListId", "zone"],
             settings.GetProperty("mail").EnumerateObject().Select(property => property.Name).ToArray()
         );
         var json = Encoding.UTF8.GetString(bytes);
         Reject(Encoding.UTF8.GetBytes(json.Replace("\"zone\":", "\"key\":\"sk-fixture\",\"zone\":")));
         // Any edit to the settings breaks the digest.
-        Reject(Encoding.UTF8.GetBytes(json.Replace("daybyday-mail", "other-mail")));
-    }
-
-    private static readonly BackupLegacyOpenAiSettings Legacy = new(
-        "chatgpt",
-        "sample-model",
-        "low",
-        null,
-        null
-    );
-
-    [Fact]
-    public void AnArchiveWithTheEarlierOpenAiSectionStillOpensAndTheSectionIsIgnored()
-    {
-        var mail = Sample().Settings!.Mail;
-        var earlier = Sample() with { Settings = new BackupSettings(mail, Legacy) };
-        var decoded = BackupArchive.Decode(WithDigest(earlier));
-        Assert.Equal(Legacy, decoded.Settings!.OpenAi);
-        Assert.Equal(mail, decoded.Settings.Mail);
-        // The configuration writer reads only Mail, so nothing of the section is applied.
-        Assert.Equal(
-            ["mail"],
-            JsonElement
-                .Parse(BackupArchive.Encode(Sample()))
-                .GetProperty("data")
-                .GetProperty("settings")
-                .EnumerateObject()
-                .Select(p => p.Name)
-                .ToArray()
-        );
+        Reject(Encoding.UTF8.GetBytes(json.Replace("sample-list", "other-list")));
     }
 
     [Fact]
@@ -333,19 +228,6 @@ public sealed class BackupArchiveTests
         var settings = Sample().Settings!;
         BackupSettings[] invalid =
         [
-            // An earlier archive's OpenAi section is read and ignored, but it must still have the right shape.
-            settings with
-            {
-                OpenAi = Legacy with { Provider = "other" },
-            },
-            settings with
-            {
-                OpenAi = Legacy with { PlatformModel = "" },
-            },
-            settings with
-            {
-                OpenAi = Legacy with { PlatformModel = new string('m', 129) },
-            },
             settings with
             {
                 Mail = settings.Mail with { TaskListId = null },
@@ -356,39 +238,34 @@ public sealed class BackupArchiveTests
             },
             settings with
             {
-                Mail = settings.Mail with { Topic = "projects/sample\nproject" },
+                Mail = settings.Mail with { TaskListId = "sample\nlist" },
             },
             settings with
             {
-                Mail = settings.Mail with { Topic = new string('t', 303) },
+                Mail = settings.Mail with { TaskListId = new string('t', 513) },
             },
             settings with
             {
-                Mail = settings.Mail with { Subscription = new string('s', 310) },
+                Mail = settings.Mail with { Zone = new string('z', 101) },
             },
         ];
         foreach (var value in invalid)
         {
             Reject(WithDigest(Sample() with { Settings = value }));
         }
-        var empty = settings with
-        {
-            Mail = new BackupMailSettings(null, null, null, false, null, "UTC"),
-            OpenAi = null,
-        };
+        var empty = new BackupSettings(new BackupMailSettings(false, null, "UTC"));
         Assert.Equal(empty, BackupArchive.Decode(WithDigest(Sample() with { Settings = empty })).Settings);
     }
 
     [Theory]
-    [InlineData("gmail", "task_create", false)]
-    [InlineData("gmail", "event_create", false)]
+    [InlineData("mail", "task_create", false)]
+    [InlineData("mail", "event_create", false)]
     [InlineData("web", "task_create", false)]
-    [InlineData("api", "event_create", false)]
+    [InlineData("web", "event_create", false)]
     [InlineData("web", "question_create", false)]
-    [InlineData("api", "question_create", false)]
     [InlineData("web", "tag_update", true)]
-    [InlineData("api", "tag_delete", true)]
-    [InlineData("api", "mail_send", true)]
+    [InlineData("web", "tag_delete", true)]
+    [InlineData("web", "mail_send", true)]
     [InlineData("mcp", "mail_reply", true)]
     [InlineData("mcp", "mail_forward", true)]
     [InlineData("mcp", "mail_draft_create", true)]
@@ -421,7 +298,7 @@ public sealed class BackupArchiveTests
     }
 
     [Fact]
-    public void BrowserEntriesStillNeedChangesUnlessTheyLinkACreation()
+    public void BrowserEntriesNeedChangesUnlessTheyLinkACreation()
     {
         var data = Sample();
         var row = data.Activity[1];
@@ -436,8 +313,8 @@ public sealed class BackupArchiveTests
     }
 
     [Theory]
-    [InlineData("api", "question_update")]
-    [InlineData("web", "routine_update")]
+    [InlineData("web", "question_update")]
+    [InlineData("web", "task_completion")]
     [InlineData("mcp", "task_completion")]
     public void ChangesSurviveRestoreAlongsideLinkedDetails(string source, string action)
     {
@@ -516,7 +393,7 @@ public sealed class BackupArchiveTests
             json[..^1],
             json + "{}",
             json.Replace("daybyday", "foreign"),
-            json.Replace("\"version\":4", "\"version\":5"),
+            json.Replace("\"version\":1,\"sha256\"", "\"version\":2,\"sha256\""),
             json.Replace("\"activity\":[", "\"runs\":[],\"activity\":["),
             json.Replace("\"work\"", "\"home\""),
             json.Replace("\"data\":", "\"data\":{},\"data\":"),
@@ -525,7 +402,7 @@ public sealed class BackupArchiveTests
             json.Replace("\"position\":0", "\"position\":0,\"tag\":null"),
             json.Replace(",\"position\":0", ""),
             json.Replace("\"position\":0", "\"position\":\"0\""),
-            json.Replace("\"source\":\"api\"", "\"source\":null"),
+            json.Replace("\"source\":\"mcp\"", "\"source\":null"),
             json.Replace("\"tags\":[", "\"tags\":[null,"),
             json.Replace("\"answer\":", "\"answer\":null,\"answer\":"),
             json.Replace("\"questions\":[", "\"questions\":null,\"other\":["),
@@ -608,7 +485,7 @@ public sealed class BackupArchiveTests
                 Source = "web",
             })
             .ToArray();
-        var snapshot = new BackupSnapshot(NowUtc, [], questions, [], []);
+        var snapshot = Backups.Empty(NowUtc) with { Questions = questions };
         var error = Assert.Throws<ApiErrorException>(() => BackupArchive.Encode(snapshot));
         Assert.Equal(413, error.Status);
         Assert.Equal("backup_too_large", error.Message);
@@ -621,9 +498,7 @@ public sealed class BackupArchiveTests
         Assert.Equal("invalid_backup", error.Message);
     }
 
-    private static byte[] WithDigest(BackupSnapshot data) => Envelope(4, data);
-
-    private static byte[] Envelope<T>(int version, T data)
+    private static byte[] WithDigest(BackupSnapshot data)
     {
         var payload = JsonSerializer.SerializeToUtf8Bytes(data, ArchiveJson.File);
         var sha256 = Convert.ToHexString(SHA256.HashData(payload));
@@ -631,7 +506,7 @@ public sealed class BackupArchiveTests
             new
             {
                 format = "daybyday",
-                version,
+                version = 1,
                 sha256,
                 data,
             },
@@ -673,7 +548,7 @@ public sealed class BackupArchiveTests
             Answer = "Café",
             CreatedUtc = NowUtc,
             UpdatedUtc = NowUtc,
-            Source = "api",
+            Source = "mcp",
         };
         var tag = new Tag { Id = Guid.NewGuid(), Name = "work" };
         var link = new QuestionTag
@@ -686,17 +561,13 @@ public sealed class BackupArchiveTests
         };
         question.QuestionTags.Add(link);
         tag.QuestionTags.Add(link);
-        var settings = new BackupSettings(
-            new BackupMailSettings(
-                "projects/sample-project/topics/daybyday-mail",
-                "projects/sample-project/subscriptions/daybyday-mail",
-                "daybyday-push@sample-project.iam.gserviceaccount.com",
-                true,
-                "sample-list",
-                "America/Vancouver"
-            ),
-            null
-        );
-        return new BackupSnapshot(NowUtc, [addition, call], [question], [tag], [link], settings);
+        return Backups.Empty(NowUtc) with
+        {
+            Activity = [addition, call],
+            Questions = [question],
+            Tags = [tag],
+            QuestionTags = [link],
+            Settings = new BackupSettings(new BackupMailSettings(true, "sample-list", "America/Vancouver")),
+        };
     }
 }

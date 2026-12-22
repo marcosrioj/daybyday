@@ -25,10 +25,10 @@ internal sealed class McpInvocation(string action, string target, string detail)
     // Set for a create that carries an idempotencyKey. Hash is the digest of the request without detail and key.
     public string? Key { get; init; }
     public string? Hash { get; init; }
-    public string[] Scopes { get; init; } = [];
 
-    // The user, the client and the way in. Every tool call carries them.
-    public McpPrincipal? Principal { get; init; }
+    // The user this call acts for, the assistant and its scopes.
+    public required McpPrincipal Principal { get; init; }
+    public string[] Scopes => Principal.Scopes;
     public Guid Id { get; private set; }
     public string Target { get; private set; } = target;
     public string Outcome { get; set; } = "Completed.";
@@ -52,25 +52,25 @@ internal sealed class McpInvocation(string action, string target, string detail)
 
     public string SentMail(string id, string what = "Email sent")
     {
-        Outcome = $"{what}. Gmail message {McpTarget.Identifier(id)}.";
+        Outcome = $"{what}. Message {McpTarget.Identifier(id)}.";
         return id;
     }
 
-    // An unlinked draft or label is logged against its new Gmail ID.
+    // An unlinked draft or label is logged against its new ID.
     public string CreatedDraft(string id)
     {
-        if (Target == "gmail")
+        if (Target == "mail")
         {
-            Target = $"gmail draft={McpTarget.Identifier(id)}";
+            Target = $"mail draft={McpTarget.Identifier(id)}";
         }
-        Outcome = $"Gmail draft {McpTarget.Identifier(id)} saved.";
+        Outcome = $"Draft {McpTarget.Identifier(id)} saved.";
         return id;
     }
 
     public string CreatedLabel(string id)
     {
-        Target = $"gmail label={McpTarget.Identifier(id)}";
-        Outcome = "Gmail label created.";
+        Target = $"mail label={McpTarget.Identifier(id)}";
+        Outcome = "Label created.";
         return id;
     }
 
@@ -101,13 +101,12 @@ internal sealed class McpInvocation(string action, string target, string detail)
         CallToolResult response;
         try
         {
-            RequireScope(request);
             ct.ThrowIfCancellationRequested();
             var decision =
                 Key == null
                     ? null
                     : (store ?? throw new ApiErrorException("idempotency_unavailable", 503)).Begin(
-                        (Principal ?? throw ApiErrorException.Denied).UserId,
+                        Principal.UserId,
                         Key,
                         Action,
                         Hash!
@@ -129,12 +128,12 @@ internal sealed class McpInvocation(string action, string target, string detail)
                     response = AsStructured(response);
                     if (reserved)
                     {
-                        store!.Abandon(Principal!.UserId, Key!);
+                        store!.Abandon(Principal.UserId, Key!);
                     }
                 }
                 else if (reserved)
                 {
-                    store!.Complete(Principal!.UserId, Key!, Stored.Write(response));
+                    store!.Complete(Principal.UserId, Key!, Stored.Write(response));
                 }
             }
             if (response.IsError == true)
@@ -173,7 +172,7 @@ internal sealed class McpInvocation(string action, string target, string detail)
             // A rejected request changed nothing, so its key can be used again. Any other end is uncertain.
             if (reserved && error is ApiErrorException { Status: >= 400 and < 500 and not 429 })
             {
-                store!.Abandon(Principal!.UserId, Key!);
+                store!.Abandon(Principal.UserId, Key!);
             }
         }
         finally
@@ -181,8 +180,11 @@ internal sealed class McpInvocation(string action, string target, string detail)
             await Finish(service, Id, status, Target, outcome);
         }
 
-        // A change to the key or scopes in flight must prevent disclosure of the result.
-        RequireScope(request);
+        // An assistant that was disconnected while the tool ran must not receive the result.
+        if (!McpAccess.Allows((await McpAccess.Authenticate(request, ct)).Scopes, Action))
+        {
+            throw ApiErrorException.Denied;
+        }
         response.Meta ??= new();
         response.Meta["interactionId"] = Id.ToString();
         response.Content =
@@ -224,14 +226,6 @@ internal sealed class McpInvocation(string action, string target, string detail)
                         ?? ApiErrorCatalog.DefaultMessage
                 )
             );
-
-    private void RequireScope(HttpRequest request)
-    {
-        if (!McpAccess.Allows(McpAccess.CheckBearer(request), Action))
-        {
-            throw ApiErrorException.Denied;
-        }
-    }
 
     public static async Task Finish(
         IActivityService service,

@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Models.Planning.Dtos.GoogleTask;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 
 namespace DayByDay.Planning.Business.TaskItem.Google;
 
@@ -41,7 +41,7 @@ internal sealed class GoogleTaskBody
             || (deadline != null && clearDeadline)
         )
         {
-            throw new ApiErrorException("invalid_google_task");
+            throw new ApiErrorException("invalid_task");
         }
 
         _body = new()
@@ -69,7 +69,7 @@ internal sealed class GoogleTaskBody
         }
     }
 
-    internal static JsonContent Create(GoogleTaskCreateRequestDto draft) =>
+    internal static JsonContent Create(TaskCreateRequestDto draft) =>
         new GoogleTaskBody(
             draft.Title,
             draft.Description,
@@ -78,7 +78,7 @@ internal sealed class GoogleTaskBody
             false
         ).WithDueDate(draft.DueDate, null);
 
-    internal static GoogleTaskBody Update(GoogleTaskUpdateRequestDto draft) =>
+    internal static GoogleTaskBody Update(TaskUpdateRequestDto draft) =>
         new(draft.Title, draft.Description, draft.Completed, draft.Deadline, draft.ClearDeadline);
 
     internal void OmitUnchanged(string? title, string? notes, string? status)

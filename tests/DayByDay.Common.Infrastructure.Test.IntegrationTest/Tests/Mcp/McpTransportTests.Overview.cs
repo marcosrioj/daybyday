@@ -68,7 +68,7 @@ public sealed partial class McpTransportTests
         Configure(McpScopes.PlanningRead);
         var raw = await Tool("today_context", new { zone = "UTC" });
         Assert.True(raw.TryGetProperty("structuredContent", out var planning), raw.ToString());
-        Assert.True(planning.GetProperty("connected").GetBoolean());
+        Assert.Empty(planning.GetProperty("todayTasks").EnumerateArray());
         Assert.Equal(
             ["questions", "mail"],
             planning.GetProperty("skipped").EnumerateArray().Select(item => item.GetString())

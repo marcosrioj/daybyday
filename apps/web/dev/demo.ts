@@ -3,6 +3,8 @@ import { demoActivity } from "./activity";
 import { shift } from "../src/shared/lib/time";
 import { demoCalendar } from "./calendar";
 import type {
+  Integration,
+  McpAccess,
   TaskRecord,
   Session,
   MailStatus,
@@ -10,7 +12,7 @@ import type {
   OpenAiStatus,
 } from "../src/shared/types/contracts";
 
-// No Google requests leave the demo. Each full reload starts a new sample session.
+// No request leaves the demo. Each full reload starts a new sample session.
 export function createDemo(today: string) {
   const lists = [
     { id: "demo", title: "Demo" },
@@ -32,7 +34,7 @@ export function createDemo(today: string) {
       return Response.json(created.id);
     }
     const list = lists.find((l) => l.id === id);
-    if (!list) return invalid("google_task_missing", 404);
+    if (!list) return invalid("task_missing", 404);
     if (request.method === "PUT") {
       const title = String((await request.json()).title ?? "").trim();
       if (
@@ -104,7 +106,7 @@ export function createDemo(today: string) {
     {
       ...sample,
       id: "chapter",
-      webLink: "https://tasks.google.com/task/chapter",
+      recurrence: "RRULE:FREQ=WEEKLY",
       title: "Read the last chapter",
       listId: "reading",
       dueDate: shift(today, 1),
@@ -155,36 +157,22 @@ export function createDemo(today: string) {
       read: true,
     },
   ];
-  // The demo schedule has a second chapter date even before completion.
-  // Only the first date has a writable Google Tasks record.
-  function schedule() {
+  // The dates that open repeating tasks fall on in a range. The demo only repeats by the day or week.
+  function schedule(from: string, to: string) {
     return [...records.values()].flatMap((task) => {
-      if (!task.dueDate) return [];
-      const nextDate = task.id === "chapter" ? shift(task.dueDate, 7) : null;
-      const row = {
-        id: "mcp/" + task.id,
+      const rule = task.recurrence;
+      if (!rule || !task.dueDate || task.completed) return [];
+      const step = rule.includes("FREQ=DAILY") ? 1 : 7;
+      const dates: string[] = [];
+      for (let date = task.dueDate; date < to; date = shift(date, step))
+        if (date >= from) dates.push(date);
+      return dates.map((scheduledDate) => ({
+        id: task.id,
+        listId: task.listId,
         title: task.title,
-        scheduledDate: task.dueDate,
-        completed: task.completed,
-        recurrence: nextDate ? "Every week" : null,
-        countLimited: false,
-        nextDate,
-        webLink: task.webLink,
-        updatedUtc: task.updatedUtc,
-        readOnly: true,
-      };
-      if (!nextDate) return [row];
-      return [
-        row,
-        {
-          ...row,
-          id: "mcp/chapter-next",
-          scheduledDate: nextDate,
-          completed: false,
-          nextDate: null,
-          updatedUtc: null,
-        },
-      ];
+        scheduledDate,
+        recurrence: rule,
+      }));
     });
   }
   const activity = demoActivity(today, true);
@@ -193,14 +181,10 @@ export function createDemo(today: string) {
   const session: Session = {
     authenticated: true,
     expiresUtc: new Date(Date.now() + 86_400_000).toISOString(),
-    connected: true,
-    configured: true,
-    occurrencesConnected: true,
-    occurrencesConfigured: true,
     email: "demo@example.invalid",
     csrf: "demo",
-    mailConnected: true,
-    role: "owner",
+    role: "admin",
+    providers: [{ id: "google", name: "Google" }],
   };
   return async (request: Request) => {
     const url = new URL(request.url);
@@ -215,24 +199,33 @@ export function createDemo(today: string) {
     }
     if (path === "/api/mcp-access" && request.method === "GET")
       return Response.json({
-        enabled: false,
-        scopes: [],
-        remoteEndpoint: null,
-        keyId: null,
-        staticKeyEnabled: true,
+        address: "https://mcp.example.invalid/00000000-0000-4000-8000-000000000001",
         oAuthEnabled: true,
-      });
+      } satisfies McpAccess);
+    if (path === "/api/integrations" && request.method === "GET")
+      return Response.json([
+        {
+          provider: "google",
+          name: "Google",
+          configured: true,
+          connected: true,
+          needsReconnect: false,
+          email: session.email,
+          connectedUtc: today + "T15:00:00Z",
+          capabilities: ["tasks", "calendar", "mail", "mail_manage"].map((id) => ({
+            id,
+            granted: true,
+          })),
+        },
+      ] satisfies Integration[]);
     if (path === "/api/oauth/connections") return Response.json({ items: [] });
     if (path === "/api/oauth/audit") return Response.json({ items: [] });
     if (path === "/api/mail" && request.method === "GET")
       return Response.json({
         connected: true,
+        provider: "google",
         email: session.email,
         pushConfigured: false,
-        pushEndpoint: null,
-        topic: null,
-        subscription: null,
-        serviceAccount: null,
         watching: false,
         watchExpiresUtc: null,
         triageEnabled: false,
@@ -259,23 +252,17 @@ export function createDemo(today: string) {
     if (path === "/api/activity") return activity(request);
 
     if (path.startsWith("/api/planning/calendar")) return calendar(request);
-    const tasks = "/api/planning/google-tasks";
+    const tasks = "/api/planning/tasks";
     if (path === tasks && request.method === "GET") {
-      return Response.json({ connected: true, lists, tasks: [...records.values()] });
+      return Response.json({ lists, tasks: [...records.values()] });
     }
     if (path === tasks + "/occurrences" && request.method === "GET") {
       const from = url.searchParams.get("from") ?? "";
       const to = url.searchParams.get("to") ?? "";
-      const occurrences = schedule().filter(
-        (row) => row.scheduledDate >= from && row.scheduledDate < to,
-      );
-      return Response.json({ connected: true, occurrences });
+      return Response.json({ occurrences: schedule(from, to) });
     }
-    const completion = path.match(
-      /^\/api\/planning\/google-tasks\/([^/]+)\/(completion|complete-day)$/,
-    );
-    const checkNext = completion?.[2] === "complete-day";
-    if (completion && request.method === (checkNext ? "POST" : "PUT")) {
+    const completion = path.match(/^\/api\/planning\/tasks\/([^/]+)\/completion$/);
+    if (completion && request.method === "PUT") {
       const draft = await request.json();
       const task = records.get(completion[1]);
       if (
@@ -287,20 +274,12 @@ export function createDemo(today: string) {
         return Response.json({}, { status: 409 });
       if (task.readOnly) return Response.json({}, { status: 403 });
       const now = new Date().toISOString();
-      if (checkNext) {
-        const rows = schedule();
-        const date = rows.find((row) => row.id === "mcp/" + task.id)?.nextDate;
-        if (!date || task.completed || date !== draft.nextDate)
-          return Response.json({ errorCode: "google_task_repeat_changed" }, { status: 409 });
-        const next = rows.filter(
-          (row) => row.webLink === task.webLink && row.scheduledDate === date,
-        );
-        if (next.length > 1)
-          return Response.json({ errorCode: "google_task_next_conflict" }, { status: 409 });
-        if (!next.length || next[0].completed || !next[0].recurrence)
-          return Response.json({ errorCode: "google_task_next_unconfirmed" }, { status: 502 });
-      }
-      const completed = checkNext || draft.completed;
+      const { completed } = draft;
+      // Like the server, completing a repeating task opens it again on its next date.
+      const next =
+        completed && task.dueDate
+          ? schedule(shift(task.dueDate, 1), shift(task.dueDate, 8))[0]
+          : undefined;
       records.set(task.id, {
         ...task,
         completed,
@@ -308,19 +287,19 @@ export function createDemo(today: string) {
         completedUtc: completed ? now : null,
         etag: JSON.stringify(crypto.randomUUID()),
       });
-      activity.record(
-        checkNext ? "task_complete_day" : "task_completion",
-        task,
-        records.get(task.id),
-      );
+      if (next) {
+        const id = crypto.randomUUID();
+        records.set(id, { ...task, id, dueDate: next.scheduledDate, updatedUtc: now });
+      }
+      activity.record("task_completion", task, records.get(task.id));
       return Response.json(task.id);
     }
-    const task = path.match(/^\/api\/planning\/google-tasks\/([^/]+)$/);
+    const task = path.match(/^\/api\/planning\/tasks\/([^/]+)$/);
     if (task && request.method === "GET") {
       const listId = url.searchParams.get("listId");
       const record = records.get(decodeURIComponent(task[1]));
       if (!record || record.listId !== (listId === "@default" ? lists[0].id : listId)) {
-        return Response.json({ errorCode: "google_task_missing" }, { status: 404 });
+        return Response.json({ errorCode: "task_missing" }, { status: 404 });
       }
       return Response.json({ ...record, listId });
     }

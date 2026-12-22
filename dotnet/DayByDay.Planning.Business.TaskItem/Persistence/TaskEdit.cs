@@ -1,5 +1,5 @@
-using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Models.Planning.Dtos.Planner;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 
 namespace DayByDay.Planning.Business.TaskItem.Persistence;
 
@@ -20,7 +20,7 @@ internal sealed record TaskEdit(
 )
 {
     // The original full-update contract: every listed field is sent, so each one is set.
-    public static TaskEdit From(GoogleTaskUpdateRequestDto request) =>
+    public static TaskEdit From(TaskUpdateRequestDto request) =>
         new(
             Opt<string>.Of(request.ListId),
             Opt<string>.Of(request.Title),

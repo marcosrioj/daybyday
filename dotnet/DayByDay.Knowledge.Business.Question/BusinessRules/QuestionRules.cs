@@ -94,7 +94,7 @@ internal static class QuestionRules
     }
 
     public static string Source(string value) =>
-        value is "web" or "api" or "mcp" ? value : throw new ApiErrorException("invalid_question");
+        value is "web" or "mcp" ? value : throw new ApiErrorException("invalid_question");
 
     public static void CheckVersion(int expected, int actual)
     {

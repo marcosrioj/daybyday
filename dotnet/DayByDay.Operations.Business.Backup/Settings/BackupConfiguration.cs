@@ -13,14 +13,7 @@ internal sealed class BackupConfiguration(IMailService mail)
     {
         var current = await mail.Status(ct);
         return new BackupSettings(
-            new BackupMailSettings(
-                current.Topic,
-                current.Subscription,
-                current.ServiceAccount,
-                current.TriageEnabled,
-                current.TaskListId,
-                current.Zone
-            )
+            new BackupMailSettings(current.TriageEnabled, current.TaskListId, current.Zone)
         );
     }
 
@@ -37,7 +30,7 @@ internal sealed class BackupConfiguration(IMailService mail)
         }
     }
 
-    // Write only what differs, so that an unchanged installation needs no settings change at all.
+    // Write only what differs, so that unchanged settings need no settings change at all.
     public async Task Apply(BackupSettings target, BackupSettings current, CancellationToken ct)
     {
         if (target.Mail != current.Mail)
@@ -66,14 +59,7 @@ internal sealed class BackupConfiguration(IMailService mail)
 
     private Task<bool> WriteMail(BackupMailSettings settings, CancellationToken ct) =>
         mail.Configure(
-            new MailSettingsRequestDto(
-                settings.Topic,
-                settings.Subscription,
-                settings.ServiceAccount,
-                settings.TriageEnabled,
-                settings.TaskListId,
-                settings.Zone
-            ),
+            new MailSettingsRequestDto(settings.TriageEnabled, settings.TaskListId, settings.Zone),
             ct
         );
 }

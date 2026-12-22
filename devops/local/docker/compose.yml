@@ -1,4 +1,4 @@
-name: ${DAY_PROJECT:?run ./setup.sh}
+name: ${ENV_PROJECT:?run ./setup.sh}
 
 x-private: &private
   read_only: true
@@ -13,7 +13,7 @@ x-private: &private
 
 x-host: &host
   <<: *private
-  image: daybyday-host:google
+  image: daybyday-host:v3
   pull_policy: never
   build:
     context: ../../..
@@ -29,15 +29,15 @@ x-pg: &pg
 
 # Where attachments and backups live. The keys reach the container as environment variables.
 x-store: &store
-  DAY_STORAGE_ENDPOINT: http://storage:9000
-  DAY_STORAGE_BUCKET: daybyday
-  DAY_STORAGE_REGION: us-east-1
-  DAY_STORAGE_ACCESS_KEY: "${DAY_STORAGE_ACCESS_KEY:-}"
-  DAY_STORAGE_SECRET_KEY: "${DAY_STORAGE_SECRET_KEY:-}"
+  ENV_STORAGE_ENDPOINT: http://storage:9000
+  ENV_STORAGE_BUCKET: daybyday
+  ENV_STORAGE_REGION: us-east-1
+  ENV_STORAGE_ACCESS_KEY: "${ENV_STORAGE_ACCESS_KEY:-}"
+  ENV_STORAGE_SECRET_KEY: "${ENV_STORAGE_SECRET_KEY:-}"
 
 services:
   postgres:
-    image: daybyday-postgres:google
+    image: daybyday-postgres:v3
     pull_policy: never
     build:
       context: ../../..
@@ -45,8 +45,8 @@ services:
     networks: [database]
     restart: unless-stopped
     environment:
-      POSTGRES_APP_PASSWORD: "${DAY_DB_APP_PASSWORD:-}"
-      POSTGRES_MIGRATOR_PASSWORD: "${DAY_DB_MIGRATOR_PASSWORD:-}"
+      POSTGRES_APP_PASSWORD: "${ENV_DB_APP_PASSWORD:-}"
+      POSTGRES_MIGRATOR_PASSWORD: "${ENV_DB_MIGRATOR_PASSWORD:-}"
     volumes:
       - pgdata:/var/lib/postgresql
     healthcheck:
@@ -71,11 +71,11 @@ services:
     <<: *host
     profiles: [tools]
     networks: [database]
-    user: "${DAY_UID}:${DAY_GID}"
+    user: "${ENV_UID}:${ENV_GID}"
     environment:
       <<: *pg
       PGUSER: migrator
-      PGPASSWORD: "${DAY_DB_MIGRATOR_PASSWORD:-}"
+      PGPASSWORD: "${ENV_DB_MIGRATOR_PASSWORD:-}"
     command: ["--migrate"]
     depends_on:
       postgres: { condition: service_healthy }
@@ -83,38 +83,38 @@ services:
   permissions:
     <<: *private
     profiles: [tools]
-    image: daybyday-postgres:google
+    image: daybyday-postgres:v3
     pull_policy: never
     networks: [database]
-    user: "${DAY_UID}:${DAY_GID}"
+    user: "${ENV_UID}:${ENV_GID}"
     environment:
       <<: *pg
       PGUSER: migrator
-      PGPASSWORD: "${DAY_DB_MIGRATOR_PASSWORD:-}"
+      PGPASSWORD: "${ENV_DB_MIGRATOR_PASSWORD:-}"
     entrypoint: ["psql", "-X", "-w", "-f", "/opt/day/permissions.sql"]
     depends_on:
       postgres: { condition: service_healthy }
 
   # Attachments and backups. It speaks the S3 API, has no published port and sits on a network with no way out, so only the
-  # app can reach it. Replace it with Amazon S3 or Azure by pointing DAY_STORAGE_* at another service. See
+  # app can reach it. Replace it with Amazon S3 or Azure by pointing ENV_STORAGE_* at another service. See
   # docs/backend/object-storage.md.
   storage:
     <<: *private
-    image: daybyday-storage:minio
+    image: daybyday-storage:v3
     pull_policy: never
     build:
       context: ../../..
       dockerfile: devops/local/docker/Storage.Dockerfile
-    user: "${DAY_UID}:${DAY_GID}"
+    user: "${ENV_UID}:${ENV_GID}"
     networks: [storage]
     restart: unless-stopped
     environment:
       HOME: /tmp
-      MINIO_ROOT_USER: "${DAY_STORAGE_ACCESS_KEY:-}"
-      MINIO_ROOT_PASSWORD: "${DAY_STORAGE_SECRET_KEY:-}"
+      MINIO_ROOT_USER: "${ENV_STORAGE_ACCESS_KEY:-}"
+      MINIO_ROOT_PASSWORD: "${ENV_STORAGE_SECRET_KEY:-}"
     volumes:
       - type: bind
-        source: "${DAY_HOME}/storage"
+        source: "${ENV_HOME}/storage"
         target: /data
         bind: { create_host_path: false }
     healthcheck:
@@ -128,7 +128,7 @@ services:
   files:
     <<: *host
     profiles: [tools]
-    user: "${DAY_UID}:${DAY_GID}"
+    user: "${ENV_UID}:${ENV_GID}"
     networks: [storage]
     environment: *store
     depends_on:
@@ -137,7 +137,7 @@ services:
   # The application has no volume and no file of its own: every setting is an environment variable.
   app:
     <<: *host
-    user: "${DAY_UID}:${DAY_GID}"
+    user: "${ENV_UID}:${ENV_GID}"
     networks: [web, storage, database]
     restart: unless-stopped
     depends_on:
@@ -147,20 +147,17 @@ services:
     environment:
       <<: [*pg, *store]
       PGUSER: dayapp
-      PGPASSWORD: "${DAY_DB_APP_PASSWORD:-}"
-      DAY_MCP_HOSTNAME: ""
-      DAY_WEB_HOSTNAME: ""
-      DAY_OWNER_EMAIL: "${DAY_OWNER_EMAIL:-}"
-      DAY_VAULT_KEY: "${DAY_VAULT_KEY:-}"
-      DAY_TLS_CERT: "${DAY_TLS_CERT:-}"
-      DAY_TLS_KEY: "${DAY_TLS_KEY:-}"
-      DAY_OPENAI_API_KEY: "${DAY_OPENAI_API_KEY:-}"
-      DAY_OPENAI_MODEL: "${DAY_OPENAI_MODEL:-}"
-      DAY_OPENAI_REASONING: "${DAY_OPENAI_REASONING:-}"
-      DAY_GOOGLE_CLIENT_ID: "${DAY_GOOGLE_CLIENT_ID:-}"
-      DAY_GOOGLE_CLIENT_SECRET: "${DAY_GOOGLE_CLIENT_SECRET:-}"
-      DAY_GOOGLE_SCHEDULE_CLIENT_ID: "${DAY_GOOGLE_SCHEDULE_CLIENT_ID:-}"
-      DAY_GOOGLE_SCHEDULE_CLIENT_SECRET: "${DAY_GOOGLE_SCHEDULE_CLIENT_SECRET:-}"
+      PGPASSWORD: "${ENV_DB_APP_PASSWORD:-}"
+      ENV_MCP_HOSTNAME: ""
+      ENV_WEB_HOSTNAME: ""
+      ENV_VAULT_KEY: "${ENV_VAULT_KEY:-}"
+      ENV_TLS_CERT: "${ENV_TLS_CERT:-}"
+      ENV_TLS_KEY: "${ENV_TLS_KEY:-}"
+      ENV_OPENAI_API_KEY: "${ENV_OPENAI_API_KEY:-}"
+      ENV_OPENAI_MODEL: "${ENV_OPENAI_MODEL:-}"
+      ENV_OPENAI_REASONING: "${ENV_OPENAI_REASONING:-}"
+      ENV_GOOGLE_CLIENT_ID: "${ENV_GOOGLE_CLIENT_ID:-}"
+      ENV_GOOGLE_CLIENT_SECRET: "${ENV_GOOGLE_CLIENT_SECRET:-}"
       ASPNETCORE_URLS: https://+:8443
       HOME: /tmp
 

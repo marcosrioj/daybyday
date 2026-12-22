@@ -36,17 +36,15 @@ prerequisites_only=false
 cloudflare=false
 no_web=false
 recreate=false
-owner=''
 retry='./setup.sh'
 while [ "$#" -gt 0 ]; do
     case "$1" in
         -h|--help)
-            printf '%s\n' 'Usage: ./setup.sh [--cloudflare] [--no-web] [--owner EMAIL] [--recreate] | --prerequisites-only' \
+            printf '%s\n' 'Usage: ./setup.sh [--cloudflare] [--no-web] [--recreate] | --prerequisites-only' \
                 'Run the local production release on Linux or macOS.' \
-                'Use --owner for the only Gmail address allowed to sign in and connect Google.' \
-                'Use --cloudflare to add a Docker connector for browser access, MCP and Gmail.' \
-                'With a connector, browser access defaults to https://daybyday.marcoslima.ca/.' \
-                'Use --no-web to keep browser access local across updates. MCP and Gmail are unchanged.' \
+                'Use --cloudflare to add a Docker connector for browser access, MCP and mail.' \
+                'With a connector, setup asks for the public browser hostname.' \
+                'Use --no-web to keep browser access local across updates. MCP and mail are unchanged.' \
                 'Saved connectors run only in Docker Compose and start automatically.' \
                 'Use --recreate to archive the previous installation and start a fresh database.' \
                 'Use --prerequisites-only to check host tools without starting DayByDay.'
@@ -54,14 +52,13 @@ while [ "$#" -gt 0 ]; do
         --cloudflare) cloudflare=true ;;
         --no-web) no_web=true ;;
         --recreate) recreate=true ;;
-        --owner) shift; owner=${1:?Supply the owner Gmail address} ;;
         --prerequisites-only) prerequisites_only=true; retry='./setup.sh --prerequisites-only' ;;
         *) stop_setup 'Run ./setup.sh --help for usage.' ;;
     esac
     shift
 done
 if [ "$prerequisites_only" = true ] && {
-    [ "$cloudflare" = true ] || [ "$no_web" = true ] || [ "$recreate" = true ] || [ -n "$owner" ]
+    [ "$cloudflare" = true ] || [ "$no_web" = true ] || [ "$recreate" = true ]
 }; then
     stop_setup 'Run --prerequisites-only separately. See ./setup.sh --help.'
 fi
@@ -184,5 +181,4 @@ set -- start
 if [ "$cloudflare" = true ]; then set -- "$@" --cloudflare; fi
 if [ "$no_web" = true ]; then set -- "$@" --no-web; fi
 if [ "$recreate" = true ]; then set -- "$@" --recreate; fi
-if [ -n "$owner" ]; then set -- "$@" --owner "$owner"; fi
 exec "$root/daybyday" "$@"

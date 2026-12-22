@@ -3,7 +3,7 @@ namespace DayByDay.Security.Common.Domain;
 // Work that reads or writes one user's records holds a lease for that user: a request, a sync run, a mailbox window.
 // A restore of that user, or the removal of their account, waits for those leases to end and refuses new ones until it
 // finishes. Nobody else's work is
-// held back, so one member's restore never pauses another member or the owner.
+// held back, so one user's restore never pauses another user.
 public interface IUserWork
 {
     // Throws backup_busy (503) while that user is being restored.

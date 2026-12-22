@@ -13,7 +13,6 @@ export const actions = new Map([
   ["task_create", "Create task"],
   ["task_update", "Update task"],
   ["task_completion", "Complete or reopen task"],
-  ["task_complete_day", "Complete task for one day"],
   ["task_delete", "Delete task"],
   ["events_list", "List events"],
   ["event_create", "Create event"],
@@ -35,7 +34,7 @@ export const actions = new Map([
   ["mail_get", "Read email"],
   ["mail_thread_get", "Read conversation"],
   ["mail_attachment_get", "Read email attachment"],
-  ["mail_labels_list", "List Gmail labels"],
+  ["mail_labels_list", "List mail labels"],
   ["mail_drafts_list", "List drafts"],
   ["mail_draft_get", "Read draft"],
   ["mail_reply", "Reply to email"],
@@ -44,17 +43,16 @@ export const actions = new Map([
   ["mail_draft_update", "Update draft"],
   ["mail_draft_delete", "Delete draft"],
   ["mail_draft_send", "Send draft"],
-  ["mail_label_create", "Create Gmail label"],
-  ["mail_label_update", "Update Gmail label"],
-  ["mail_label_delete", "Delete Gmail label"],
+  ["mail_label_create", "Create mail label"],
+  ["mail_label_update", "Update mail label"],
+  ["mail_label_delete", "Delete mail label"],
   ["mail_modify", "Organize email"],
   ["mail_trash", "Move email to or from Trash"],
 ]);
 export const sources = new Map([
   ["mcp", "MCP"],
   ["web", "Web"],
-  ["api", "API"],
-  ["gmail", "Gmail"],
+  ["mail", "Mail"],
 ]);
 
 export function sourceLabel(value: string) {

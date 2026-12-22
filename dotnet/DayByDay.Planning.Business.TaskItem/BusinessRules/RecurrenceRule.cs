@@ -174,7 +174,7 @@ internal sealed record RecurrenceRule(
         );
     }
 
-    // The rule written again from its parts, so what is sent to Google never carries text that was not parsed.
+    // The rule written again from its parts, so what is sent to a provider never carries text that was not parsed.
     public string ToRrule()
     {
         var parts = new List<string> { "FREQ=" + Frequency };

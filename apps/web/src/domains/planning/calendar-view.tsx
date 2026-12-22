@@ -25,8 +25,8 @@ import { shift, when } from "../../shared/lib/time";
 import type { CalendarRecord, Item } from "../../shared/types/contracts";
 import { actionDate, byDate, createItem, isOverdue, search, taskKey } from "./items";
 import { eventsOnDay, newEvent } from "./calendar";
-import { CalendarContent, useCalendar } from "./google-calendar";
-import { TaskContent, TaskRepeatHint, TaskSchedules } from "./google-tasks";
+import { CalendarContent, useCalendar } from "./calendar-data";
+import { TaskContent, TaskSchedules } from "./tasks";
 import { TaskListsLink } from "./task-lists";
 import { ListPagination, useListPage, usePageSize } from "../../shared/ui/pagination";
 import { DayStrip } from "./day-strip";
@@ -91,7 +91,7 @@ type Panel = {
   late?: number;
 };
 
-export function CalendarView({ items, lists, today, open, connect, tasksPending }: Props) {
+export function CalendarView({ items, lists, today, open, tasksPending }: Props) {
   const { date, zone } = useLocale();
   const { path, navigate } = useRoute();
   const tasksView = path[0] === "tasks";
@@ -114,8 +114,8 @@ export function CalendarView({ items, lists, today, open, connect, tasksPending 
   const last = shift(first, days - 1);
   const todayInView = first <= today && today <= last;
   const calendar = useCalendar(first, tasksView ? 1 : days);
-  const fetching = useIsFetching({ queryKey: ["google-tasks"] }) > 0 || calendar.isFetching;
-  const calendarReady = !!calendar.data?.connected && !calendar.isError;
+  const fetching = useIsFetching({ queryKey: ["tasks"] }) > 0 || calendar.isFetching;
+  const calendarReady = calendar.isSuccess;
   const tasksReady = lists.length > 0;
   const selectedList = lists.find((entry) => entry.id === list) ?? lists[0];
   const { fresh, updated } = useRecentTasks(tasksReady);
@@ -441,7 +441,6 @@ export function CalendarView({ items, lists, today, open, connect, tasksPending 
           Next 30 days <ChevronRight />
         </button>
       )}
-      {tasksView && (period === "future" || period === "next" || emptySearch) && <TaskRepeatHint />}
     </>
   );
 
@@ -533,7 +532,7 @@ export function CalendarView({ items, lists, today, open, connect, tasksPending 
           {showTasks && tasksReady && (
             <SearchSelect
               label="List"
-              description="Show tasks from one Google Tasks list."
+              description="Show tasks from one list."
               options={lists.map((row) => ({ label: row.title, value: row.id }))}
               value={list}
               onChange={setList}
@@ -619,7 +618,7 @@ export function CalendarView({ items, lists, today, open, connect, tasksPending 
                 }}
               />
               <IconButton
-                label="Refresh Google Calendar"
+                label="Refresh calendar"
                 disabled={calendar.isFetching}
                 onClick={() => void calendar.refetch()}
               >
@@ -727,8 +726,8 @@ export function CalendarView({ items, lists, today, open, connect, tasksPending 
             )}
             {tasksView && period === "new" && (
               <p className="hint">
-                Tasks created in the last 2 hours from DayByDay, Gmail sorting or MCP clients. Tasks
-                added directly in Google Tasks do not appear here.
+                Tasks created in the last 2 hours here, from email or by an assistant. Tasks that a
+                connected account brought in do not appear here.
               </p>
             )}
             {tasksReady &&
@@ -755,14 +754,12 @@ export function CalendarView({ items, lists, today, open, connect, tasksPending 
         )}
       </section>
       {tasksView ? (
-        <TaskContent connect={connect}>{body}</TaskContent>
+        <TaskContent>{body}</TaskContent>
       ) : tasksReady && !calendarReady ? (
         <>
           {!calendar.isPending && (
             <div role="alert" className="actions notice">
-              {calendar.isError
-                ? "Google Calendar is unavailable. Only tasks are shown."
-                : "Connect your primary Google Calendar in Settings to see events."}
+              The calendar is unavailable. Only tasks are shown.
               <button disabled={calendar.isFetching} onClick={() => void calendar.refetch()}>
                 Retry
               </button>
@@ -773,9 +770,7 @@ export function CalendarView({ items, lists, today, open, connect, tasksPending 
       ) : tasksReady || calendarReady ? (
         body
       ) : (
-        <CalendarContent calendar={calendar} connect={connect}>
-          {tasksPending ? null : body}
-        </CalendarContent>
+        <CalendarContent calendar={calendar}>{tasksPending ? null : body}</CalendarContent>
       )}
     </ListLayout>
   );

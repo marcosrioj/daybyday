@@ -263,11 +263,7 @@ function BackupFiles() {
         <RestoreBackup
           key={selected.id}
           backup={selected}
-          replacesOldest={
-            query.isSuccess &&
-            query.data.replacesOldest &&
-            backups.length >= Number(query.data.limit)
-          }
+          replacesOldest={query.isSuccess && backups.length >= Number(query.data.limit)}
           close={() => navigate(pagePath(page), true)}
           restored={() => {
             // A write answers with one ID, so the list says what the restore deleted: read it again and compare it

@@ -43,15 +43,15 @@ test("each interaction and its notes keep their own source across activity and e
   await checkSources(history, ["Web", "MCP"]);
 });
 
-test("task activity names API, unknown and unrecognized sources without losing the entry", async ({
+test("task activity names Mail, unknown and unrecognized sources without losing the entry", async ({
   page,
   context,
 }) => {
-  await fixtures(context, false);
+  await fixtures(context);
   await page.route("**/api/activity?*", (route) =>
     route.fulfill({
       json: pageOf(
-        ["api", "", "Legacy import"].map((source, i) => ({
+        ["mail", "", "Other import"].map((source, i) => ({
           id: String(i),
           source,
           action: "task_create",
@@ -66,5 +66,5 @@ test("task activity names API, unknown and unrecognized sources without losing t
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/#/today/task/view/demo/supplies");
   const panel = page.getByRole("region", { name: "Activity", exact: true });
-  await checkSources(panel, ["API", "Unknown", "Legacy import"]);
+  await checkSources(panel, ["Mail", "Unknown", "Other import"]);
 });

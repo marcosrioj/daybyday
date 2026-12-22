@@ -18,7 +18,7 @@ function openBell() {
 }
 
 function summary(item: MailNotification) {
-  return item.kind === "task" ? "Task created from Gmail." : "Event created from Gmail.";
+  return item.kind === "task" ? "Task created from email." : "Event created from email.";
 }
 
 export function useBrowserNotifications() {
@@ -63,7 +63,7 @@ export function useBrowserNotifications() {
   }
 
   const invite = useEffectEvent(() =>
-    toast("Get browser notifications for tasks and events created from Gmail.", {
+    toast("Get browser notifications for tasks and events created from email.", {
       action: { label: "Enable alerts", onClick: request },
       duration: 8_000,
     }),
@@ -117,7 +117,7 @@ export function useBrowserNotifications() {
     const current = permission();
     setStatus(current);
     const text =
-      items.length === 1 ? summary(items[0]) : items.length + " items created from Gmail.";
+      items.length === 1 ? summary(items[0]) : items.length + " items created from email.";
     toast.success(text, {
       action:
         current === "default"

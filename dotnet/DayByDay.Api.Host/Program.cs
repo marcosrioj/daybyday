@@ -84,7 +84,7 @@ internal static class Program
         app.UseRouting();
         app.UseMiddleware<ApiErrorHandlingMiddleware>();
         app.Use(LocalAccessMiddleware.SetSecurityHeaders);
-        app.Use(OAuthLimitsMiddleware.Apply);
+        app.Use(ClientLimitsMiddleware.Apply);
         app.UseRateLimiter();
         app.UseMiddleware<LocalAccessMiddleware>();
         app.UseWhen(

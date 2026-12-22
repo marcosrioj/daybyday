@@ -19,8 +19,8 @@ test("a task shows its sync state, checklist, attachments and history with undo"
     itemsChecked: 1,
     syncState: "pending_push",
   };
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks: [task] } }),
+  await page.route("**/api/planning/tasks", (route) =>
+    route.fulfill({ json: { lists, tasks: [task] } }),
   );
   let items = [
     {
@@ -50,7 +50,7 @@ test("a task shows its sync state, checklist, attachments and history with undo"
     itemsChecked: items.filter((item) => item.checked).length,
     items,
   });
-  await page.route("**/api/planning/google-tasks/van/items**", async (route) => {
+  await page.route("**/api/planning/tasks/van/items**", async (route) => {
     const request = route.request();
     if (request.method() === "GET") return route.fulfill({ json: checklist() });
     if (request.method() === "PATCH") {
@@ -136,7 +136,7 @@ test("a task shows its sync state, checklist, attachments and history with undo"
   await page.goto("/#/calendar/tasks/next/task/view/demo/van");
   const record = page.getByRole("article");
   await expect(record.getByRole("heading", { level: 2, name: "Pack the van" })).toBeVisible();
-  await expect(record.getByText("Waiting to send to Google")).toBeVisible();
+  await expect(record.getByText("Waiting to be sent")).toBeVisible();
   await expect(record.getByText("High", { exact: true })).toBeVisible();
 
   await expect(record.getByRole("heading", { name: "Checklist · 1 of 2" })).toBeVisible();
@@ -155,7 +155,7 @@ test("a task shows its sync state, checklist, attachments and history with undo"
   await expect.poll(() => writes.at(-1)).toBe("undo op-2");
 });
 
-test("the Google import previews counts and reports what changed", async ({ context, page }) => {
+test("the import previews counts and reports what changed", async ({ context, page }) => {
   await fixtures(context);
   const counts = (n: number) => ({
     taskLists: n,
@@ -169,7 +169,7 @@ test("the Google import previews counts and reports what changed", async ({ cont
   const report = (saved: boolean) => ({
     connected: true,
     before: counts(0),
-    google: counts(2),
+    remote: counts(2),
     after: counts(saved ? 2 : 0),
     created: 12,
     updated: 0,
@@ -180,7 +180,7 @@ test("the Google import previews counts and reports what changed", async ({ cont
   await page.route("**/api/planning/sync/status", (route) =>
     route.fulfill({
       json: {
-        googleConnected: true,
+        connected: true,
         lastSyncedUtc: null,
         synced: 0,
         pendingPush: 1,
@@ -196,9 +196,9 @@ test("the Google import previews counts and reports what changed", async ({ cont
   await page.route("**/api/planning/sync/import", (route) =>
     route.fulfill({ json: JSON.stringify(report(true)) }),
   );
-  await page.goto("/#/settings/google");
+  await page.goto("/#/settings/integrations");
   const panel = page.getByRole("region", { name: "Import from Google" });
-  await expect(panel.getByText("Saved on this device only")).toBeVisible();
+  await expect(panel.getByText("Only in DayByDay")).toBeVisible();
   await panel.getByRole("button", { name: "Preview import" }).click();
   await expect(panel.getByRole("heading", { name: "Preview · nothing was saved" })).toBeVisible();
   await panel.getByRole("button", { name: "Import from Google" }).click();

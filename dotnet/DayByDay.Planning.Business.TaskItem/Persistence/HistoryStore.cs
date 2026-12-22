@@ -257,7 +257,7 @@ internal sealed class HistoryStore(
         else
         {
             var restored = JsonSerializer.Deserialize<TaskEntry>(step.BeforeJson, PlanningJson.Options)!;
-            db.Entry(task).CurrentValues.SetValues(restored);
+            PlanningHistory.Restore(db.Entry(task), restored);
             var wanted = JsonNode
                 .Parse(step.BeforeJson)!["items"]
                 ?.Deserialize<List<TaskItemEntry>>(PlanningJson.Options)
@@ -268,6 +268,7 @@ internal sealed class HistoryStore(
             }
             foreach (var item in wanted)
             {
+                item.UserId = UserId;
                 var existing = items.FirstOrDefault(other => other.Id == item.Id);
                 if (existing != null)
                 {
@@ -281,7 +282,7 @@ internal sealed class HistoryStore(
         }
         task.Version = version;
         task.UpdatedUtc = now;
-        task.SyncState = SyncStates.AfterLocalEdit(task.GoogleId, task.SyncState);
+        task.SyncState = SyncStates.AfterLocalEdit(task.ExternalId, task.SyncState);
         var after = TaskStore.Snapshot(
             task,
             step.BeforeJson == null
@@ -326,14 +327,14 @@ internal sealed class HistoryStore(
         }
         else
         {
-            db.Entry(row)
-                .CurrentValues.SetValues(
-                    JsonSerializer.Deserialize<EventEntry>(step.BeforeJson, PlanningJson.Options)!
-                );
+            PlanningHistory.Restore(
+                db.Entry(row),
+                JsonSerializer.Deserialize<EventEntry>(step.BeforeJson, PlanningJson.Options)!
+            );
         }
         row.Version = version;
         row.UpdatedUtc = now;
-        row.SyncState = SyncStates.AfterLocalEdit(row.GoogleId, row.SyncState);
+        row.SyncState = SyncStates.AfterLocalEdit(row.ExternalId, row.SyncState);
         PlanningHistory.Add(
             db,
             UserId,

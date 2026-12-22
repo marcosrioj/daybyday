@@ -41,7 +41,7 @@ async function notifications(
   permission: NotificationPermission | "unsupported" | "mobile" = "granted",
   replies: NotificationPermission[] = [],
 ) {
-  await fixtures(page.context(), true, true, { browserNotifications: true });
+  await fixtures(page.context(), { browserNotifications: true });
   await page.addInitScript(
     ({ permission, replies }) => {
       if (permission !== "mobile")
@@ -117,7 +117,7 @@ async function notifications(
 }
 
 for (const mobile of [false, true]) {
-  test(`Gmail notifications open the created ${mobile ? "event on mobile" : "task on desktop"}`, async ({
+  test(`mail notifications open the created ${mobile ? "event on mobile" : "task on desktop"}`, async ({
     page,
   }, info) => {
     const { state, bell, dialog } = await notifications(page, [event, task]);
@@ -127,9 +127,7 @@ for (const mobile of [false, true]) {
     const tasks = [
       { ...createItem(lists[0], "2026-12-18", task.title), id: task.recordId, etag: '"v1"' },
     ];
-    await page.route("**/api/planning/google-tasks", (route) =>
-      route.fulfill({ json: { connected: true, lists, tasks } }),
-    );
+    await page.route("**/api/planning/tasks", (route) => route.fulfill({ json: { lists, tasks } }));
     await page.route("**/api/planning/calendar/studio", (route) =>
       route.fulfill({
         json: { ...newEvent("2026-12-19", event.title), id: event.recordId, etag: '"v1"' },
@@ -170,13 +168,13 @@ test("the bell polls while closed and marking all read leaves later arrivals unr
   await page.goto("/");
   const oneUnread = bell.locator('[aria-label="1 unread notification"]');
   await expect(oneUnread).toBeVisible();
-  const announcements = page.getByText(/created from Gmail\.$/);
+  const announcements = page.getByText(/created from email\.$/);
   await expect(announcements).toHaveCount(0);
   expect(await shown()).toEqual([]);
   state.notices.unshift(event);
   await page.clock.fastForward(16_000);
   await expect(bell.locator('[aria-label="2 unread notifications"]')).toBeVisible();
-  await expect(announcements).toHaveText(["Event created from Gmail."]);
+  await expect(announcements).toHaveText(["Event created from email."]);
   await expect.poll(shown).toHaveLength(1);
   await page.evaluate(() => window.browserNotices.click());
   await expect(dialog).toContainText("Browser notifications are on");
@@ -209,7 +207,7 @@ test("the bell polls while closed and marking all read leaves later arrivals unr
   expect(issued).toEqual(
     ["Event", "Task"].map((kind) => ({
       title: "DayByDay",
-      options: { body: kind + " created from Gmail.", tag: expect.stringMatching(/\S/) },
+      options: { body: kind + " created from email.", tag: expect.stringMatching(/\S/) },
     })),
   );
   expect(issued[0].options.tag).not.toEqual(issued[1].options.tag);
@@ -344,7 +342,7 @@ test("mobile delivery uses the installed worker without exposing the record", as
   await expect.poll(shown).toEqual([
     {
       title: "DayByDay",
-      options: { body: "Task created from Gmail.", tag: "daybyday-" + task.id },
+      options: { body: "Task created from email.", tag: "daybyday-" + task.id },
     },
   ]);
   const worker = await page.evaluate(

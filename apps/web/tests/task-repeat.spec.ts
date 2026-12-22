@@ -32,8 +32,7 @@ test("a task can repeat weekly with reminders, and stopping the repeat clears th
   expect(await editor.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
 
   const created = page.waitForRequest(
-    (request) =>
-      request.method() === "POST" && request.url().endsWith("/api/planning/google-tasks"),
+    (request) => request.method() === "POST" && request.url().endsWith("/api/planning/tasks"),
   );
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   const body = (await created).postDataJSON();
@@ -66,8 +65,7 @@ test("a task can repeat weekly with reminders, and stopping the repeat clears th
   // Saving without a change to either leaves both out of the request.
   await form.getByLabel("Title").fill("Water the plants on the porch");
   const rename = page.waitForRequest(
-    (request) =>
-      request.method() === "PUT" && request.url().includes("/api/planning/google-tasks/"),
+    (request) => request.method() === "PUT" && request.url().includes("/api/planning/tasks/"),
   );
   await form.getByRole("button", { name: "Save", exact: true }).click();
   const renamed = (await rename).postDataJSON();
@@ -80,8 +78,7 @@ test("a task can repeat weekly with reminders, and stopping the repeat clears th
   await form.getByRole("button", { name: "Remove reminder 1" }).click();
   await form.getByRole("button", { name: "Remove reminder 1" }).click();
   const stop = page.waitForRequest(
-    (request) =>
-      request.method() === "PUT" && request.url().includes("/api/planning/google-tasks/"),
+    (request) => request.method() === "PUT" && request.url().includes("/api/planning/tasks/"),
   );
   await form.getByRole("button", { name: "Save", exact: true }).click();
   const stopped = (await stop).postDataJSON();
@@ -129,7 +126,7 @@ test("a repeat rule the form cannot show is kept until another schedule is chose
   await page.getByRole("button", { name: "New task", exact: true }).click();
   await page.getByRole("dialog").getByLabel("Title").fill("Team meeting");
   await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
-  await page.route("**/api/planning/google-tasks", async (route) => {
+  await page.route("**/api/planning/tasks", async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const tasks = [
       {
@@ -145,7 +142,7 @@ test("a repeat rule the form cannot show is kept until another schedule is chose
         recurrence: "RRULE:FREQ=MONTHLY;BYDAY=2TU",
       },
     ];
-    return route.fulfill({ json: { connected: true, lists, tasks } });
+    return route.fulfill({ json: { lists, tasks } });
   });
   await page.goto("/#/calendar/tasks");
   await page
@@ -160,8 +157,7 @@ test("a repeat rule the form cannot show is kept until another schedule is chose
   await expect(repeat).toHaveValue("custom");
   await expect(form.getByText(/RRULE:FREQ=MONTHLY;BYDAY=2TU/)).toBeVisible();
   const keep = page.waitForRequest(
-    (request) =>
-      request.method() === "PUT" && request.url().includes("/api/planning/google-tasks/"),
+    (request) => request.method() === "PUT" && request.url().includes("/api/planning/tasks/"),
   );
   await form.getByLabel("Title").fill("Team meeting, room 4");
   await form.getByRole("button", { name: "Save", exact: true }).click();
@@ -183,11 +179,10 @@ test("a task reminder that falls due is announced once and never for a completed
     links: [],
     reminders: [{ atUtc }],
   });
-  await page.route("**/api/planning/google-tasks", (route) =>
+  await page.route("**/api/planning/tasks", (route) =>
     route.request().method() === "GET"
       ? route.fulfill({
           json: {
-            connected: true,
             lists,
             tasks: [
               task("a", "Call the dentist", "2026-12-17T15:00:00Z"),

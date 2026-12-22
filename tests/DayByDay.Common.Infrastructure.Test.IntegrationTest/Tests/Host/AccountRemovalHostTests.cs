@@ -9,9 +9,7 @@ using DayByDay.Models.Security.Constants;
 using DayByDay.Operations.Business.Backup.Persistence;
 using DayByDay.Planning.Common.Persistence.Entities;
 using DayByDay.Planning.Common.Persistence.Storage;
-using DayByDay.Security.Business.Session.Abstractions;
 using DayByDay.Security.Business.Session.OAuth;
-using DayByDay.Security.Business.Session.Users.Abstractions;
 using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -23,17 +21,17 @@ using HostProgram = DayByDay.Api.Host.Program;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Host;
 
-// A member removes their own account through the real host: the sign-in cookie, the CSRF header, the member route gate
-// and every module's eraser, over a disposable database. Google is a fixture and nothing leaves the machine.
+// A user removes their own account through the real host: the sign-in cookie, the CSRF header, the admin routes and every
+// module's eraser, over a disposable database. Google is a fixture and nothing leaves the machine.
 [Collection("planning")]
 public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncLifetime
 {
     private const string Local = "localhost:7443";
     private const string MachineHost = "mcp.example.test";
-    private const string Public = "daybyday.marcoslima.ca";
+    private const string Public = "daybyday.example.test";
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory();
     private readonly MemoryObjectStore store = new();
-    private readonly GoogleConnectionTests.Provider provider = new();
+    private readonly GoogleFixture provider = new();
     private readonly HttpClient client = new(
         new SocketsHttpHandler
         {
@@ -48,7 +46,7 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
 
     public async Task InitializeAsync()
     {
-        // A database of its own, so the member cap and the hourly sign-up limit see only this test's people.
+        // A database of its own, so counting admins and rows sees only this test's people.
         own = await database.Isolated();
         var builder = WebApplication.CreateBuilder(
             new WebApplicationOptions
@@ -61,14 +59,8 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
         builder.Logging.AddProvider(Errors);
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         File.WriteAllText(Path.Combine(root.FullName, "wwwroot", "index.html"), "public shell");
-        var clients = new GoogleClients(
-            GoogleConnectionTests.Email,
-            GoogleConnectionTests.Client,
-            "fixture-secret"
-        );
         builder
-            .Services.AddSingleton(clients)
-            .AddSingleton(own.Source)
+            .Services.AddSingleton(own.Source)
             .AddSingleton(new McpIngress(MachineHost, Public))
             .AddSingleton(
                 new OAuthOptions { Issuer = $"https://{MachineHost}", AuthorizeBase = $"https://{Public}" }
@@ -77,13 +69,7 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
             .AddFeatures()
             .AddWebServices()
             .AddSingleton<TimeProvider>(TimeProvider.System)
-            .AddSingleton<IGoogleConnection>(services => new GoogleConnection(
-                clients,
-                TimeProvider.System,
-                new HttpClient(provider),
-                services.GetRequiredService<IUserDirectory>(),
-                services.GetRequiredService<IGoogleGrantVault>()
-            ));
+            .AddGoogle(provider);
         app = builder.Build();
         app.Use(
             (context, next) =>
@@ -148,8 +134,8 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
 
     private sealed record Browser(string Cookies, string Csrf);
 
-    // Signs in through the fixture provider, as the owner or as the person whose email the provider reports.
-    private async Task<Browser> SignIn(bool owner, string? email = null)
+    // Signs in through the fixture provider as the person whose email it reports.
+    private async Task<Browser> SignIn(string email)
     {
         using var first = await Send("/api/session", 200);
         var status = (
@@ -157,13 +143,13 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
         )!;
         var anti = SessionCookies.Anti + "=" + status.Csrf;
         provider.PersonEmail = email;
-        provider.PersonSubject = email == null ? null : "sub-" + email;
+        provider.PersonSubject = "sub-" + email;
         using var begin = await Send(
             "/api/session/login",
             200,
             anti,
             status.Csrf,
-            new { returnTo = "/#/questions" },
+            new { provider = "google", returnTo = "/#/questions" },
             "POST"
         );
         var state = provider.Record(
@@ -171,25 +157,39 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
             "https://" + Local,
             login: true
         );
-        var binding = CookieOf(begin, SessionCookies.Google + state);
-        using var done = await Send($"{SessionCookies.Callback}?state={state}&code={state}", 302, binding);
-        var session = CookieOf(done, SessionCookies.Owner);
+        var binding = CookieOf(begin, SessionCookies.Consent + state);
+        using var done = await Send(
+            $"{SessionCookies.CallbackPath("google")}?state={state}&code={state}",
+            302,
+            binding
+        );
+        var session = CookieOf(done, SessionCookies.Session);
         return new(session + "; " + anti, status.Csrf);
     }
 
-    [PlanningFact]
-    public async Task AMemberRemovesTheirAccountThroughTheRealPipelineAndTheOwnerKeepsEverything()
+    // The first admin is made in the database. Their open session has the role at once.
+    private async Task<(Browser Browser, Guid Id, string Email)> SignInAdmin()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-        var owner = await SignIn(owner: true);
-        var email = $"member-{Guid.NewGuid():N}@example.test";
-        var member = await SignIn(owner: false, email);
+        var email = $"admin-{Guid.NewGuid():N}@example.test";
+        var browser = await SignIn(email);
+        await Send("/api/users", 403, browser.Cookies);
+        await using var security = PlanningDatabase.SecurityContext(own.Source);
+        await security
+            .Users.Where(user => user.Email == email)
+            .ExecuteUpdateAsync(set => set.SetProperty(user => user.Role, UserRoles.Admin));
+        await Send("/api/users", 200, browser.Cookies);
+        return (browser, await UserId(email), email);
+    }
 
-        // Each person writes through the same routes. The member's rows carry the member's ID, the owner's the owner's.
-        foreach (var (who, name) in new[] { (owner, "Owner"), (member, "Member") })
+    [PlanningFact]
+    public async Task AUserRemovesTheirAccountThroughTheRealPipelineAndEveryoneElseKeepsEverything()
+    {
+        var (admin, adminId, adminEmail) = await SignInAdmin();
+        var email = $"user-{Guid.NewGuid():N}@example.test";
+        var user = await SignIn(email);
+
+        // Each person writes through the same routes, and their rows carry their own ID.
+        foreach (var (who, name) in new[] { (admin, "Admin"), (user, "User") })
         {
             await Send(
                 "/api/questions",
@@ -205,7 +205,7 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
                 "POST"
             );
             await Send(
-                "/api/planning/google-tasks",
+                "/api/planning/tasks",
                 200,
                 who.Cookies,
                 who.Csrf,
@@ -220,66 +220,58 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
                 "POST"
             );
         }
-        // The member reaches only what the member gate lists, so the owner's user list is closed to them.
-        await Send("/api/users", 200, owner.Cookies);
-        using (var closed = await Send("/api/users", 403, member.Cookies))
+        // Managing people and the installation needs the admin role, whatever the method.
+        await Send("/api/users", 200, admin.Cookies);
+        using (var closed = await Send("/api/users", 403, user.Cookies))
         {
-            Assert.Contains("owner_only", await closed.Content.ReadAsStringAsync());
+            Assert.Contains("admin_only", await closed.Content.ReadAsStringAsync());
         }
-        // The owner's Admin area is closed to a member, whatever the method, and open to the owner.
         foreach (var path in new[] { "/api/admin/overview", "/api/admin/variables", "/api/admin/storage" })
         {
-            await Send(path, 200, owner.Cookies);
-            using var denied = await Send(path, 403, member.Cookies);
-            Assert.Contains("owner_only", await denied.Content.ReadAsStringAsync());
+            await Send(path, 200, admin.Cookies);
+            using var denied = await Send(path, 403, user.Cookies);
+            Assert.Contains("admin_only", await denied.Content.ReadAsStringAsync());
         }
         foreach (
             var (path, method) in new[]
             {
-                ("/api/admin/variables/DAY_SIGNUP", "PUT"),
-                ("/api/admin/variables/DAY_SIGNUP", "DELETE"),
-                ("/api/admin/storage/attachments/move", "POST"),
+                ("/api/admin/variables/ENV_SIGNUP", "PUT"),
+                ("/api/admin/variables/ENV_SIGNUP", "DELETE"),
+                ($"/api/users/{adminId}/role", "PUT"),
                 ("/api/admin/storage/attachments/sweep", "POST"),
             }
         )
         {
-            using var denied = await Send(
-                path,
-                403,
-                member.Cookies,
-                member.Csrf,
-                new { value = "0" },
-                method
-            );
-            Assert.Contains("owner_only", await denied.Content.ReadAsStringAsync());
+            using var denied = await Send(path, 403, user.Cookies, user.Csrf, new { value = "0" }, method);
+            Assert.Contains("admin_only", await denied.Content.ReadAsStringAsync());
         }
-        // The owner saves a variable with the CSRF header only, and the sign-up page's setting follows at once.
-        await Send("/api/admin/variables/DAY_SIGNUP", 403, owner.Cookies, null, new { value = "1" }, "PUT");
+        // The admin saves a variable with the CSRF header only.
+        await Send("/api/admin/variables/ENV_SIGNUP", 403, admin.Cookies, null, new { value = "1" }, "PUT");
         await Send(
-            "/api/admin/variables/DAY_SIGNUP",
+            "/api/admin/variables/ENV_SIGNUP",
             200,
-            owner.Cookies,
-            owner.Csrf,
+            admin.Cookies,
+            admin.Csrf,
             new { value = "1" },
             "PUT"
         );
-        await Send("/api/admin/variables/DAY_SIGNUP", 200, owner.Cookies, owner.Csrf, null, "DELETE");
-        var id = await MemberId(email);
-        // The member's archive and an attachment file stand in for what the store holds for them.
+        await Send("/api/admin/variables/ENV_SIGNUP", 200, admin.Cookies, admin.Csrf, null, "DELETE");
+        var id = await UserId(email);
+        // The user's archive and an attachment file stand in for what the store holds for them.
         await store.Put(BackupKeys.Prefix(id) + "marker", "private"u8.ToArray(), null, default);
         await store.Put(AttachmentKeys.For(id, Guid.NewGuid()), "private"u8.ToArray(), null, default);
         Assert.Equal(1, await Rows(id));
-        var ownerRows = await Rows(OwnerUser.OwnerId);
+        var adminRows = await Rows(adminId);
 
-        // Nothing is removed without the CSRF header, the right confirmation and the member's own session.
-        await Send("/api/account/removal", 403, member.Cookies, null, new { confirmation = email }, "POST");
+        // Nothing is removed without the CSRF header, the right confirmation and the user's own session.
+        await Send("/api/account/removal", 403, user.Cookies, null, new { confirmation = email }, "POST");
         await Send("/api/account/removal", 401, null, null, new { confirmation = email }, "POST");
         using (
             var wrong = await Send(
                 "/api/account/removal",
                 422,
-                member.Cookies,
-                member.Csrf,
+                user.Cookies,
+                user.Csrf,
                 new { confirmation = "someone@example.test" },
                 "POST"
             )
@@ -288,32 +280,32 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
             Assert.Contains("invalid_confirmation", await wrong.Content.ReadAsStringAsync());
         }
         using (
-            var theOwner = await Send(
+            var last = await Send(
                 "/api/account/removal",
                 409,
-                owner.Cookies,
-                owner.Csrf,
-                new { confirmation = GoogleConnectionTests.Email },
+                admin.Cookies,
+                admin.Csrf,
+                new { confirmation = adminEmail },
                 "POST"
             )
         )
         {
-            Assert.Contains("owner_cannot_be_changed", await theOwner.Content.ReadAsStringAsync());
+            Assert.Contains("last_admin", await last.Content.ReadAsStringAsync());
         }
         Assert.Equal(1, await Rows(id));
 
         using var removed = await Send(
             "/api/account/removal",
             200,
-            member.Cookies,
-            member.Csrf,
+            user.Cookies,
+            user.Csrf,
             new { confirmation = " " + email.ToUpperInvariant() + " " },
             "POST"
         );
         Assert.Equal("true", (await removed.Content.ReadAsStringAsync()).Trim());
 
         // The session ended with the account, and every module's rows and files went with it.
-        await Send("/api/questions", 401, member.Cookies);
+        await Send("/api/questions", 401, user.Cookies);
         Assert.Equal(0, await Rows(id));
         Assert.Empty(await Leftovers(id));
         Assert.Empty(await store.List(BackupKeys.Prefix(id), default));
@@ -322,45 +314,41 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
         {
             Assert.False(await security.Users.AnyAsync(user => user.Id == id));
         }
-        // The owner's data and session were not touched.
-        Assert.Equal(ownerRows, await Rows(OwnerUser.OwnerId));
-        await Send("/api/questions", 200, owner.Cookies);
+        // The admin's data and session were not touched.
+        Assert.Equal(adminRows, await Rows(adminId));
+        await Send("/api/questions", 200, admin.Cookies);
     }
 
-    // Regression: the real host never registered IUserSessions, so disabling and removing a member answered 500
+    // Regression: the real host never registered IUserSessions, so disabling and removing a user answered 500
     // "unexpected" in production while the unit tests, which bring their own sessions, passed.
     [PlanningFact]
-    public async Task TheOwnerDisablesEnablesAndRemovesAMemberThroughTheRealPipeline()
+    public async Task AnAdminDisablesEnablesAndRemovesAUserThroughTheRealPipeline()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-        var owner = await SignIn(owner: true);
-        var email = $"member-{Guid.NewGuid():N}@example.test";
-        var member = await SignIn(owner: false, email);
+        var (admin, adminId, adminEmail) = await SignInAdmin();
+        var email = $"user-{Guid.NewGuid():N}@example.test";
+        var user = await SignIn(email);
         await Send(
             "/api/questions",
             201,
-            member.Cookies,
-            member.Csrf,
+            user.Cookies,
+            user.Csrf,
             new
             {
-                question = "Member question?",
+                question = "User question?",
                 answer = "Yes.",
-                tags = new[] { "Member" },
+                tags = new[] { "User" },
             },
             "POST"
         );
-        var id = await MemberId(email);
+        var id = await UserId(email);
 
-        // Disabling ends the member's session at once and refuses their next sign-in.
+        // Disabling ends the user's session at once and refuses their next sign-in.
         using (
             var disabled = await Send(
                 $"/api/users/{id}/disabled?value=true",
                 200,
-                owner.Cookies,
-                owner.Csrf,
+                admin.Cookies,
+                admin.Csrf,
                 null,
                 "POST"
             )
@@ -368,54 +356,50 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
         {
             Assert.Equal("true", (await disabled.Content.ReadAsStringAsync()).Trim());
         }
-        await Send("/api/questions", 401, member.Cookies);
-        await Send($"/api/users/{id}/disabled?value=false", 200, owner.Cookies, owner.Csrf, null, "POST");
-        var again = await SignIn(owner: false, email);
+        await Send("/api/questions", 401, user.Cookies);
+        await Send($"/api/users/{id}/disabled?value=false", 200, admin.Cookies, admin.Csrf, null, "POST");
+        var again = await SignIn(email);
         await Send("/api/questions", 200, again.Cookies);
 
-        // Removing erases the member's rows in every module, ends their session and leaves the owner alone.
-        var ownerRows = await Rows(OwnerUser.OwnerId);
-        await Send($"/api/users/{id}", 403, owner.Cookies, null, null, "DELETE");
-        using (var removed = await Send($"/api/users/{id}", 200, owner.Cookies, owner.Csrf, null, "DELETE"))
+        // Removing erases the user's rows in every module, ends their session and leaves the admin alone.
+        var adminRows = await Rows(adminId);
+        await Send($"/api/users/{id}", 403, admin.Cookies, null, null, "DELETE");
+        using (var removed = await Send($"/api/users/{id}", 200, admin.Cookies, admin.Csrf, null, "DELETE"))
         {
             Assert.Equal("true", (await removed.Content.ReadAsStringAsync()).Trim());
         }
         await Send("/api/questions", 401, again.Cookies);
         Assert.Equal(0, await Rows(id));
         Assert.Empty(await Leftovers(id));
-        Assert.Equal(ownerRows, await Rows(OwnerUser.OwnerId));
-        await Send("/api/questions", 200, owner.Cookies);
+        Assert.Equal(adminRows, await Rows(adminId));
+        await Send("/api/questions", 200, admin.Cookies);
     }
 
     // A sync run that is already going when an account is removed must be told to stop and be waited for, or it could
     // write planning rows after the erasers ran and leave them behind with no account to reach them.
     [PlanningFact]
-    public async Task RemovingAMemberStopsAndWaitsForTheirRunInFlightBeforeErasing()
+    public async Task RemovingAUserStopsAndWaitsForTheirRunInFlightBeforeErasing()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-        var owner = await SignIn(owner: true);
-        var email = $"member-{Guid.NewGuid():N}@example.test";
-        var member = await SignIn(owner: false, email);
+        var (admin, adminId, adminEmail) = await SignInAdmin();
+        var email = $"user-{Guid.NewGuid():N}@example.test";
+        var user = await SignIn(email);
         await Send(
             "/api/questions",
             201,
-            member.Cookies,
-            member.Csrf,
+            user.Cookies,
+            user.Csrf,
             new
             {
-                question = "Member question?",
+                question = "User question?",
                 answer = "Yes.",
-                tags = new[] { "Member" },
+                tags = new[] { "User" },
             },
             "POST"
         );
-        var id = await MemberId(email);
+        var id = await UserId(email);
 
         var run = app.Services.GetRequiredService<IUserWork>().Enter(id);
-        var removal = Send($"/api/users/{id}", 200, owner.Cookies, owner.Csrf, null, "DELETE");
+        var removal = Send($"/api/users/{id}", 200, admin.Cookies, admin.Csrf, null, "DELETE");
         for (var wait = 0; wait < 100 && !run.Paused.IsCancellationRequested; wait++)
         {
             await Task.Delay(50);
@@ -433,6 +417,7 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
                 new SyncCursorEntry
                 {
                     UserId = id,
+                    Provider = "google",
                     Name = "tasks",
                     Value = "late",
                     UpdatedUtc = DateTimeOffset.UtcNow,
@@ -484,7 +469,7 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
         return [.. left];
     }
 
-    private async Task<Guid> MemberId(string email)
+    private async Task<Guid> UserId(string email)
     {
         await using var security = PlanningDatabase.SecurityContext(own.Source);
         return await security.Users.Where(user => user.Email == email).Select(user => user.Id).SingleAsync();

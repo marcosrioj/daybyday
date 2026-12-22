@@ -19,7 +19,7 @@ export default function WorkspaceSearch({ planning, go, close, showQuestions }: 
   const [query, setQuery] = useState("");
   const completion = questionSearch(query);
   const { session } = useSession();
-  const destinations = visiblePages(session.role === "member").filter((page) =>
+  const destinations = visiblePages(session.role === "admin").filter((page) =>
     screens[page].title.toLowerCase().includes(query.trim().toLowerCase()),
   );
   return (

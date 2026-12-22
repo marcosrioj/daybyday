@@ -3,16 +3,10 @@ using DayByDay.Security.Common.Domain;
 
 namespace DayByDay.Operations.Business.Backup.Persistence;
 
-// Removes a member's archives, including any safety copies, when the owner removes them.
+// Removes a user's archives, including any safety copies, when that user is removed.
 internal sealed class BackupEraser(IObjectStore store) : IUserDataEraser
 {
     public string Module => "backups";
 
-    public async Task Erase(Guid userId, CancellationToken ct)
-    {
-        if (!UserRoles.IsOwner(userId))
-        {
-            await store.DeletePrefix(BackupKeys.Prefix(userId), ct);
-        }
-    }
+    public Task Erase(Guid userId, CancellationToken ct) => store.DeletePrefix(BackupKeys.Prefix(userId), ct);
 }

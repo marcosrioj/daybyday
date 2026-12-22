@@ -4,7 +4,7 @@ import { IconButton } from "../../shared/ui/controls";
 import type { Item } from "../../shared/types/contracts";
 import { useWrite } from "../../providers/session";
 
-import { useTasks } from "./google-tasks";
+import { useTasks } from "./tasks";
 type Change = { previous: Item; next: Item };
 const UndoContext = createContext<(change: Change) => void>(() => {});
 export function useUndo() {

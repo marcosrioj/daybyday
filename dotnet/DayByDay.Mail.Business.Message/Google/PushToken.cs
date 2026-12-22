@@ -70,7 +70,7 @@ internal sealed class PushToken(HttpClient http, TimeProvider clock) : IDisposab
             using var response = await http.GetAsync(Certificates, ct);
             if (!response.IsSuccessStatusCode)
             {
-                throw new ApiErrorException("gmail_unavailable", 503);
+                throw new ApiErrorException("mail_unavailable", 503);
             }
             keys = new JsonWebKeySet(await response.Content.ReadAsStringAsync(ct)).GetSigningKeys();
             var lifetime = response.Headers.CacheControl?.MaxAge ?? TimeSpan.FromMinutes(5);
@@ -81,7 +81,7 @@ internal sealed class PushToken(HttpClient http, TimeProvider clock) : IDisposab
         }
         catch (HttpRequestException)
         {
-            throw new ApiErrorException("gmail_unavailable", 503);
+            throw new ApiErrorException("mail_unavailable", 503);
         }
         finally
         {

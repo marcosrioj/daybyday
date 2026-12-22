@@ -24,15 +24,15 @@ internal sealed class RecordChangesCommandHandler(
                 {
                     Id = Guid.NewGuid(),
                     UserId = db.UserScope,
-                    Source = command.ViaApi ? "api" : "web",
+                    Source = "web",
                     Action = command.Action,
                     Status = "succeeded",
                     Target = target,
                     Detail = "",
                     Outcome = command.Action switch
                     {
-                        "task_create" => "Google task created.",
-                        "event_create" => "Google event created.",
+                        "task_create" => "Task created.",
+                        "event_create" => "Event created.",
                         "question_create" => "Question created.",
                         "task_list_create" => "Task list created.",
                         "mail_send" => "Email sent.",

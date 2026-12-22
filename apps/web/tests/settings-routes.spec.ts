@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { backupFixture } from "./backup-fixture";
 import { fixtures } from "./fixtures";
 
-test("settings tabs and Google disconnection follow browser history without disconnecting", async ({
+test("settings tabs and a disconnection follow browser history without disconnecting", async ({
   page,
   context,
 }) => {
@@ -13,14 +13,14 @@ test("settings tabs and Google disconnection follow browser history without disc
   });
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await page.goto("/#/settings");
-  await expect(page).toHaveURL(/#\/settings\/google$/);
+  await expect(page).toHaveURL(/#\/settings\/integrations$/);
   await button("Preferences").click();
   await expect(page).toHaveURL(/#\/settings\/preferences$/);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Dates and times" })).toBeVisible();
   await page.goBack();
-  await button("Disconnect Google").click();
-  await expect(page).toHaveURL(/#\/settings\/google\/disconnect$/);
+  await button("Disconnect").click();
+  await expect(page).toHaveURL(/#\/settings\/integrations\/disconnect\/google$/);
   const review = page.getByRole("dialog", { name: "Disconnect Google" });
   await expect(review).toBeVisible();
   await page.goBack();
@@ -28,50 +28,8 @@ test("settings tabs and Google disconnection follow browser history without disc
   await page.goForward();
   await expect(review).toBeVisible();
   await button("Cancel").click();
-  await expect(page).toHaveURL(/#\/settings\/google$/);
-  await expect(button("Disconnect Google")).toBeVisible();
-  expect(writes).toEqual([]);
-});
-
-test("MCP review links expose only action names and never grant access on navigation", async ({
-  page,
-  context,
-}) => {
-  await fixtures(context);
-  const writes: string[] = [];
-  let enabled = false;
-  await page.route("**/api/mcp-access**", async (route) => {
-    const method = route.request().method();
-    if (method !== "GET") writes.push(method);
-    await route.fulfill({
-      json: {
-        enabled,
-        keyId: enabled ? "private-key-id" : null,
-        scopes: enabled ? ["activity:read"] : [],
-        remoteEndpoint: null,
-      },
-    });
-  });
-  const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await page.goto("/#/settings/mcp");
-  await button("Generate key").click();
-  await expect(page).toHaveURL(/#\/settings\/mcp\/generate$/);
-  await expect(page.getByRole("dialog", { name: "Generate key" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/#\/settings\/mcp$/);
-  enabled = true;
-  await page.reload();
-  await button("Rotate key").click();
-  await expect(page).toHaveURL(/#\/settings\/mcp\/rotate$/);
-  await expect(page.getByRole("dialog", { name: "Rotate key" })).toBeVisible();
-  await button("Cancel").click();
-  await button("Revoke key").click();
-  await expect(page).toHaveURL(/#\/settings\/mcp\/revoke$/);
-  await page.reload();
-  await expect(page.getByRole("dialog", { name: "Revoke key" })).toBeVisible();
-  await button("Cancel").click();
-  await expect(page).toHaveURL(/#\/settings\/mcp$/);
-  await expect(page.getByText("Active key · private-key-id")).toBeVisible();
+  await expect(page).toHaveURL(/#\/settings\/integrations$/);
+  await expect(button("Disconnect")).toBeVisible();
   expect(writes).toEqual([]);
 });
 

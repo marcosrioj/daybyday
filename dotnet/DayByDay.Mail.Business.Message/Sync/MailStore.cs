@@ -6,12 +6,12 @@ using DayByDay.Security.Common.Domain;
 
 namespace DayByDay.Mail.Business.Message.Sync;
 
-// One user's Gmail state and notifications, two private documents in the database. Writes replace a whole document
+// One user's mail state and notifications, two private documents in the database. Writes replace a whole document
 // under one lock for the user.
 internal sealed class MailStore(IUserDocuments documents, Guid userId)
 {
     public const int NotificationLimit = 100;
-    internal const string StateName = "gmail";
+    internal const string StateName = "mail";
     private const string NotificationName = "notifications";
 
     // One lock for each user, because a store is created for each request and the documents are shared.

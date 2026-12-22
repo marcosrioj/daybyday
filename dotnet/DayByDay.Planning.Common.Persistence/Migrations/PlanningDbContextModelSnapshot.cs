@@ -16,7 +16,7 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222014017_AttachmentStorage";
+    public override string LastMigrationId => "20261222055837_Initial";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -80,10 +80,6 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("id");
 
-                b.Property<byte[]>("Content")
-                    .HasColumnType("bytea")
-                    .HasColumnName("content");
-
                 b.Property<string>("ContentType")
                     .IsRequired()
                     .HasMaxLength(255)
@@ -121,6 +117,7 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("size_bytes");
 
                 b.Property<string>("StorageKey")
+                    .IsRequired()
                     .HasMaxLength(300)
                     .HasColumnType("character varying(300)")
                     .HasColumnName("storage_key");
@@ -137,8 +134,6 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("attachments", "planning", t =>
                     {
-                        t.HasCheckConstraint("attachments_bytes_in_one_place", "(content IS NULL) <> (storage_key IS NULL)");
-
                         t.HasCheckConstraint("attachments_kind", "owner_kind IN ('task', 'event', 'question')");
                     });
             });
@@ -157,15 +152,15 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("deleted_utc");
 
-                b.Property<string>("GoogleEtag")
+                b.Property<string>("ExternalEtag")
                     .HasMaxLength(256)
                     .HasColumnType("character varying(256)")
-                    .HasColumnName("google_etag");
+                    .HasColumnName("external_etag");
 
-                b.Property<string>("GoogleId")
+                b.Property<string>("ExternalId")
                     .HasMaxLength(256)
                     .HasColumnType("character varying(256)")
-                    .HasColumnName("google_id");
+                    .HasColumnName("external_id");
 
                 b.Property<DateTimeOffset?>("LastSyncedUtc")
                     .HasColumnType("timestamp with time zone")
@@ -174,6 +169,11 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("Primary")
                     .HasColumnType("boolean")
                     .HasColumnName("is_primary");
+
+                b.Property<string>("Provider")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("provider");
 
                 b.Property<string>("SyncState")
                     .IsRequired()
@@ -214,10 +214,10 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("calendars_primary")
                     .HasFilter("is_primary AND deleted_utc IS NULL");
 
-                b.HasIndex("UserId", "GoogleId")
+                b.HasIndex("UserId", "Provider", "ExternalId")
                     .IsUnique()
-                    .HasDatabaseName("calendars_google")
-                    .HasFilter("google_id IS NOT NULL");
+                    .HasDatabaseName("calendars_external")
+                    .HasFilter("external_id IS NOT NULL");
 
                 b.ToTable("calendars", "planning", t =>
                     {
@@ -275,15 +275,15 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("end_utc");
 
-                b.Property<string>("GoogleEtag")
+                b.Property<string>("ExternalEtag")
                     .HasMaxLength(256)
                     .HasColumnType("character varying(256)")
-                    .HasColumnName("google_etag");
+                    .HasColumnName("external_etag");
 
-                b.Property<string>("GoogleId")
+                b.Property<string>("ExternalId")
                     .HasMaxLength(256)
                     .HasColumnType("character varying(256)")
-                    .HasColumnName("google_id");
+                    .HasColumnName("external_id");
 
                 b.Property<DateTimeOffset?>("LastSyncedUtc")
                     .HasColumnType("timestamp with time zone")
@@ -307,6 +307,11 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("OriginalStartUtc")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("original_start_utc");
+
+                b.Property<string>("Provider")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("provider");
 
                 b.Property<bool>("PushTruncated")
                     .ValueGeneratedOnAdd()
@@ -407,16 +412,16 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("SeriesId")
                     .HasDatabaseName("events_series");
 
-                b.HasIndex("UserId", "GoogleId")
-                    .IsUnique()
-                    .HasDatabaseName("events_google")
-                    .HasFilter("google_id IS NOT NULL");
-
                 b.HasIndex("UserId", "StartDate")
                     .HasDatabaseName("events_start_date");
 
                 b.HasIndex("UserId", "StartUtc")
                     .HasDatabaseName("events_start");
+
+                b.HasIndex("UserId", "Provider", "ExternalId")
+                    .IsUnique()
+                    .HasDatabaseName("events_external")
+                    .HasFilter("external_id IS NOT NULL");
 
                 b.HasIndex("UserId", "UpdatedUtc", "Id")
                     .HasDatabaseName("events_updated");
@@ -519,6 +524,12 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("expires_utc");
 
+                b.Property<string>("Provider")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("provider");
+
                 b.Property<string>("ResourceId")
                     .IsRequired()
                     .HasMaxLength(256)
@@ -550,6 +561,11 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("user_id");
 
+                b.Property<string>("Provider")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("provider");
+
                 b.Property<string>("Name")
                     .HasMaxLength(64)
                     .HasColumnType("character varying(64)")
@@ -565,7 +581,7 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(2048)")
                     .HasColumnName("value");
 
-                b.HasKey("UserId", "Name")
+                b.HasKey("UserId", "Provider", "Name")
                     .HasName("sync_cursors_pkey");
 
                 b.ToTable("sync_cursors", "planning");
@@ -599,6 +615,12 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("NextAttemptUtc")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("next_attempt_utc");
+
+                b.Property<string>("Provider")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("provider");
 
                 b.Property<Guid>("RecordId")
                     .HasColumnType("uuid")
@@ -686,15 +708,15 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer")
                     .HasColumnName("estimate_minutes");
 
-                b.Property<string>("GoogleEtag")
+                b.Property<string>("ExternalEtag")
                     .HasMaxLength(256)
                     .HasColumnType("character varying(256)")
-                    .HasColumnName("google_etag");
+                    .HasColumnName("external_etag");
 
-                b.Property<string>("GoogleId")
+                b.Property<string>("ExternalId")
                     .HasMaxLength(256)
                     .HasColumnType("character varying(256)")
-                    .HasColumnName("google_id");
+                    .HasColumnName("external_id");
 
                 b.Property<DateTimeOffset?>("LastSyncedUtc")
                     .HasColumnType("timestamp with time zone")
@@ -720,6 +742,11 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                 b.Property<short>("Priority")
                     .HasColumnType("smallint")
                     .HasColumnName("priority");
+
+                b.Property<string>("Provider")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("provider");
 
                 b.Property<bool>("PushTruncated")
                     .ValueGeneratedOnAdd()
@@ -794,13 +821,13 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("UserId", "DueDate")
                     .HasDatabaseName("tasks_due");
 
-                b.HasIndex("UserId", "GoogleId")
-                    .IsUnique()
-                    .HasDatabaseName("tasks_google")
-                    .HasFilter("google_id IS NOT NULL");
-
                 b.HasIndex("UserId", "ListId", "Position")
                     .HasDatabaseName("tasks_order");
+
+                b.HasIndex("UserId", "Provider", "ExternalId")
+                    .IsUnique()
+                    .HasDatabaseName("tasks_external")
+                    .HasFilter("external_id IS NOT NULL");
 
                 b.HasIndex("UserId", "UpdatedUtc", "Id")
                     .HasDatabaseName("tasks_updated");
@@ -891,15 +918,15 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("deleted_utc");
 
-                b.Property<string>("GoogleEtag")
+                b.Property<string>("ExternalEtag")
                     .HasMaxLength(256)
                     .HasColumnType("character varying(256)")
-                    .HasColumnName("google_etag");
+                    .HasColumnName("external_etag");
 
-                b.Property<string>("GoogleId")
+                b.Property<string>("ExternalId")
                     .HasMaxLength(256)
                     .HasColumnType("character varying(256)")
-                    .HasColumnName("google_id");
+                    .HasColumnName("external_id");
 
                 b.Property<DateTimeOffset?>("LastSyncedUtc")
                     .HasColumnType("timestamp with time zone")
@@ -908,6 +935,11 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("Position")
                     .HasColumnType("integer")
                     .HasColumnName("position");
+
+                b.Property<string>("Provider")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("provider");
 
                 b.Property<string>("SyncState")
                     .IsRequired()
@@ -937,13 +969,13 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id")
                     .HasName("task_lists_pkey");
 
-                b.HasIndex("UserId", "GoogleId")
-                    .IsUnique()
-                    .HasDatabaseName("task_lists_google")
-                    .HasFilter("google_id IS NOT NULL");
-
                 b.HasIndex("UserId", "Position")
                     .HasDatabaseName("task_lists_order");
+
+                b.HasIndex("UserId", "Provider", "ExternalId")
+                    .IsUnique()
+                    .HasDatabaseName("task_lists_external")
+                    .HasFilter("external_id IS NOT NULL");
 
                 b.ToTable("task_lists", "planning", t =>
                     {

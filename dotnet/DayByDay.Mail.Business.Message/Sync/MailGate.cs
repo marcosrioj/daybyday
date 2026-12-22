@@ -2,8 +2,7 @@ using System.Collections.Concurrent;
 
 namespace DayByDay.Mail.Business.Message.Sync;
 
-// One Gmail history window of one mailbox at a time. Two users' windows run side by side, so a member's notification
-// never holds back the owner's, and the same mailbox never overlaps itself.
+// One review of one mailbox at a time. Two users' reviews run side by side.
 internal sealed class MailGate : IDisposable
 {
     private readonly ConcurrentDictionary<Guid, SemaphoreSlim> gates = new();

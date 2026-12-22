@@ -3,20 +3,24 @@ import { useQuery } from "@tanstack/react-query";
 import { BellOff, BellRing, CircleAlert, ExternalLink, Save, TriangleAlert } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useSession, useWrite } from "../../providers/session";
-import { useRoute } from "../../shared/lib/route";
+import { mailLink } from "../../platform/providers";
+import { useRoute, visit } from "../../shared/lib/route";
 import type { MailSettings as Settings, MailStatus } from "../../shared/types/contracts";
 import { ContextHint, Dialog, State } from "../../shared/ui/controls";
-import { CopyRow } from "../../shared/ui/copy-row";
-import { Field } from "../../shared/ui/form-fields";
 import { SearchSelect, TimeZoneField } from "../../shared/ui/search-select";
-import { useTasks } from "../planning/google-tasks";
-import { gmailLink, mailProblem } from "./mail-problems";
+import { useTasks } from "../planning/tasks";
+import { mailProblem } from "./mail-problems";
 import { stillReviewing } from "./settings-route";
 
 function ProblemCard({ code }: { code: string }) {
   const { navigate } = useRoute();
+  const { session } = useSession();
   const problem = mailProblem(code);
-  const action = problem.action;
+  // OpenAI belongs to the installation, so only an admin is offered a way there.
+  const action =
+    problem.action && "admin" in problem.action && session.role !== "admin"
+      ? undefined
+      : problem.action;
   const Icon = problem.tone === "amber" ? TriangleAlert : CircleAlert;
   return (
     <div role="alert" className={"problem-card " + problem.tone}>
@@ -35,7 +39,13 @@ function ProblemCard({ code }: { code: string }) {
               {action.label} <ExternalLink aria-hidden />
             </a>
           ) : (
-            <button onClick={() => navigate([action.tab])}>{action.label}</button>
+            <button
+              onClick={() =>
+                "tab" in action ? navigate([action.tab]) : visit("admin", [action.admin])
+              }
+            >
+              {action.label}
+            </button>
           ))}
         <small>
           Code <code>{code}</code>
@@ -51,98 +61,47 @@ function RecentFailures({ status, time }: { status: MailStatus; time: (value: st
     <div className="stack">
       <h3>Recent failures</h3>
       <ul className="failure-list" aria-label="Recent failures">
-        {status.failures.map((failure) => (
-          <li key={failure.messageId + failure.failedUtc}>
-            <div>
-              <strong>{mailProblem(failure.code).title}</strong>
-              <time dateTime={failure.failedUtc}>{time(failure.failedUtc)}</time>
-            </div>
-            <a
-              className="provider-link"
-              href={gmailLink(status.email, failure.messageId)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Open in Gmail <ExternalLink aria-hidden />
-            </a>
-          </li>
-        ))}
+        {status.failures.map((failure) => {
+          const link = mailLink(status.provider, status.email, failure.messageId);
+          return (
+            <li key={failure.messageId + failure.failedUtc}>
+              <div>
+                <strong>{mailProblem(failure.code).title}</strong>
+                <time dateTime={failure.failedUtc}>{time(failure.failedUtc)}</time>
+              </div>
+              {link && (
+                <a className="provider-link" href={link} target="_blank" rel="noopener noreferrer">
+                  Open message <ExternalLink aria-hidden />
+                </a>
+              )}
+            </li>
+          );
+        })}
       </ul>
       <ContextHint>
-        Failed messages are not reviewed again. Open one in Gmail to add a task or event yourself.
+        Failed messages are not reviewed again. Open one to add a task or event yourself.
       </ContextHint>
     </div>
   );
 }
 
-function PushForm({
-  status,
-  refreshFailed,
-  member,
-}: {
-  status: MailStatus;
-  refreshFailed: boolean;
-  member: boolean;
-}) {
+// How new mail becomes tasks and events. The notification channel itself belongs to the installation.
+function SortingForm({ status, refreshFailed }: { status: MailStatus; refreshFailed: boolean }) {
   const { api, write, busy, error } = useWrite();
   const tasks = useTasks();
   const [draft, setDraft] = useState<Settings>({
-    topic: status.topic,
-    subscription: status.subscription,
-    serviceAccount: status.serviceAccount,
     triageEnabled: status.triageEnabled,
     taskListId: status.taskListId,
     zone: status.zone,
   });
-  const text = (key: "topic" | "subscription" | "serviceAccount") => ({
-    value: draft[key] ?? "",
-    disabled: busy,
-    spellCheck: false,
-    autoComplete: "off",
-    onChange: (event: { target: { value: string } }) =>
-      setDraft({ ...draft, [key]: event.target.value.trim() || null }),
-  });
   function save(event: FormEvent) {
     event.preventDefault();
     if (import.meta.env.DEV || refreshFailed) return;
-    void write(() =>
-      api.saveMailSettings({
-        ...draft,
-        serviceAccount: draft.serviceAccount?.toLowerCase() ?? null,
-      }),
-    );
+    void write(() => api.saveMailSettings(draft));
   }
-  const lists = tasks.data?.connected ? tasks.data.lists : [];
+  const lists = tasks.data?.lists ?? [];
   return (
     <form className="stack" onSubmit={save} autoComplete="off">
-      {!member && (
-        <div className="grid">
-          <Field
-            label="Pub/Sub topic"
-            description="The full topic name that Gmail publishes to, such as projects/my-project/topics/daybyday-mail."
-          >
-            <input {...text("topic")} placeholder="projects/my-project/topics/daybyday-mail" />
-          </Field>
-          <Field
-            label="Push subscription"
-            description="The full name of the push subscription that delivers to the endpoint above."
-          >
-            <input
-              {...text("subscription")}
-              placeholder="projects/my-project/subscriptions/daybyday-push"
-            />
-          </Field>
-          <Field
-            label="Push service account"
-            description="The service account selected for authentication on the push subscription."
-          >
-            <input
-              {...text("serviceAccount")}
-              placeholder="daybyday-push@my-project.iam.gserviceaccount.com"
-            />
-          </Field>
-        </div>
-      )}
       <label className="check">
         <input
           type="checkbox"
@@ -160,7 +119,7 @@ function PushForm({
       <div className="grid">
         <SearchSelect
           label="Task list"
-          description="New tasks from email go to this Google Tasks list."
+          description="New tasks from email go to this list."
           placeholder={tasks.isPending ? "Loading lists…" : "Find a list"}
           options={lists.map((list) => ({ value: list.id, label: list.title }))}
           value={draft.taskListId ?? ""}
@@ -222,7 +181,7 @@ function Notifications({ status }: { status: MailStatus }) {
       <p>
         {status.watching && status.watchExpiresUtc
           ? `Notifications end ${time(status.watchExpiresUtc)} unless renewed. DayByDay renews them when mail arrives in their last three days.`
-          : "Start notifications after you save the Pub/Sub settings."}
+          : "Start notifications to have new mail reviewed as it arrives."}
       </p>
       {status.lastSyncUtc && (
         <dl className="data">
@@ -253,8 +212,8 @@ function Notifications({ status }: { status: MailStatus }) {
         </dl>
       )}
       <ContextHint>
-        Gmail usually notifies DayByDay within seconds of new mail. There is no polling, so the last
-        review changes only when new inbox mail arrives.
+        Your mail provider usually notifies DayByDay within seconds of new mail. The last review
+        changes only when new inbox mail arrives.
       </ContextHint>
       {status.lastSyncUtc && (
         <ContextHint>
@@ -306,71 +265,66 @@ function Notifications({ status }: { status: MailStatus }) {
 }
 
 export function MailSettings() {
-  const { api, session } = useSession();
+  const { api } = useSession();
   const { navigate } = useRoute();
-  const member = session.role === "member";
   const status = useQuery({ queryKey: ["mail"], queryFn: ({ signal }) => api.mailStatus(signal) });
+  const openai = useQuery({ queryKey: ["openai"], queryFn: ({ signal }) => api.openAi(signal) });
   const current = status.data;
   return (
     <>
       <State pending={status.isPending} error={status.isError} retry={status.refetch} />
       {current && (
         <>
-          <section className="panel stack">
+          <section className="panel stack" aria-label="Mailbox">
             <div className="between">
               <div>
-                <h2>Gmail</h2>
+                <h2>Mailbox</h2>
                 <p>
-                  {current.email ||
-                    (session.connected
-                      ? "Sign in with Google again and allow Gmail to read and send email."
-                      : "Connect Google first, then allow Gmail.")}
+                  {current.connected
+                    ? current.email
+                    : "Connect an account that includes mail under Integrations."}
                 </p>
               </div>
               <span className={current.connected ? "badge green" : "badge"}>
-                {current.connected ? "Connected" : "Not allowed"}
+                {current.connected ? "Connected" : "Not connected"}
               </span>
             </div>
             <p>
-              MCP clients with <code>mail:read</code> can search and read this mailbox. Clients with{" "}
-              <code>mail:send</code> can send email, replies, forwards and drafts. Clients with{" "}
-              <code>mail:write</code> can manage drafts, labels, stars, archive, Trash and read
-              status. Activity records each change with the email it concerns and any linked task or
-              event.
+              Your assistants use this mailbox with the permissions you give them:{" "}
+              <code>mail:read</code> to search and read, <code>mail:send</code> to send, reply and
+              forward, and <code>mail:write</code> to manage drafts, labels, stars, archive, Trash
+              and read status. Activity records each change with the email it concerns and any
+              linked task or event.
             </p>
             {current.connected && (
               <p role="status">
                 {current.canModify
-                  ? "Gmail management is allowed. Email can be moved to Trash but never deleted permanently."
-                  : "Gmail management is not allowed. Sign in with Google again and allow Gmail to manage email to use drafts, labels, stars, archive and Trash."}
+                  ? "Organizing mail is allowed. Email can be moved to Trash but never deleted permanently."
+                  : "Organizing mail is not allowed. Connect the account again and allow it to use drafts, labels, stars, archive and Trash."}
               </p>
             )}
-            {!current.connected && (
+            {(!current.connected || !current.canModify) && (
               <div className="actions">
-                <button onClick={() => navigate(["google"])}>Open Google settings</button>
+                <button onClick={() => navigate(["integrations"])}>Open Integrations</button>
               </div>
             )}
           </section>
           <section className="panel stack" aria-label="Incoming email">
             <h2>Incoming email</h2>
             <p>
-              {member
-                ? "Gmail notifies DayByDay through the Google Cloud Pub/Sub topic that the owner set up. Choose how your own mail is sorted, then start notifications."
-                : "Gmail notifies DayByDay through Google Cloud Pub/Sub. Create a push subscription that delivers to this endpoint with authentication enabled."}
+              DayByDay can review each new inbox message and turn the relevant ones into tasks and
+              events.
             </p>
-            {member ? (
-              !current.pushConfigured && (
-                <p role="status">
-                  The owner has not set up Gmail notifications yet. Ask them to open Settings →
-                  Mail.
-                </p>
-              )
-            ) : current.pushEndpoint ? (
-              <CopyRow label="push endpoint" value={current.pushEndpoint} />
-            ) : (
+            {!current.pushConfigured && (
               <p role="status">
-                No tunnel configured. Configure the MCP hostname on the host computer to receive
-                Gmail notifications.
+                Mail notifications are not set up on this installation yet. An admin sets them up
+                under Variables.
+              </p>
+            )}
+            {openai.data?.ready === false && (
+              <p role="status">
+                Email sorting is not available right now, because OpenAI is not set up on this
+                installation.
               </p>
             )}
             {import.meta.env.DEV ? (
@@ -378,17 +332,9 @@ export function MailSettings() {
                 The demo uses sample data. Configure mail on the installed app.
               </ContextHint>
             ) : (
-              <PushForm
+              <SortingForm
                 refreshFailed={status.isError}
-                member={member}
-                key={[
-                  current.topic,
-                  current.subscription,
-                  current.serviceAccount,
-                  current.triageEnabled,
-                  current.taskListId,
-                  current.zone,
-                ].join("|")}
+                key={[current.triageEnabled, current.taskListId, current.zone].join("|")}
                 status={current}
               />
             )}

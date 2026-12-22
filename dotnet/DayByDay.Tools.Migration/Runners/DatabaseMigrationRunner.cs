@@ -27,24 +27,16 @@ public static class DatabaseMigrationRunner
         await planning.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
         await catalog.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
 
-        // A pre-Questions export has Security and the retired schema. Never mistake
-        // an incomplete export with Security alone for that supported upgrade path.
-        const string legacySchema = "automation";
-        var installed = await catalog.Inspect([security.Schema, knowledge.Schema, legacySchema], ct);
-        if (
-            installed.Count > 0
-            && (
-                !installed.Contains(security.Schema)
-                || (!installed.Contains(knowledge.Schema) && !installed.Contains(legacySchema))
-            )
-        )
+        // The modules are installed together, so a database with only some of them is not one of ours to change.
+        ModuleDbContext[] modules = [security, knowledge, planning];
+        var installed = await catalog.Inspect([.. modules.Select(context => context.Schema)], ct);
+        if (installed.Count > 0 && installed.Count < modules.Length)
         {
             throw new InvalidOperationException(
                 "Incomplete database. Check the installation before migrating."
             );
         }
 
-        ModuleDbContext[] modules = [security, knowledge, planning];
         foreach (var context in modules)
         {
             if (context.Database.HasPendingModelChanges())
@@ -61,11 +53,8 @@ public static class DatabaseMigrationRunner
                 var applied = await History(context, ct);
                 if (applied.Length == 0 || !applied.SequenceEqual(known.Take(applied.Length)))
                 {
+                    // Also a database of an earlier product version, which is not upgraded.
                     throw new InvalidOperationException($"Unsupported {context.Schema} migration history.");
-                }
-                if (context is KnowledgeDbContext questions)
-                {
-                    await QuestionTagUpgrade.Apply(questions, applied[^1], ct);
                 }
             }
 

@@ -66,7 +66,7 @@ internal sealed class RegisterClientCommandHandler(
 
         var now = clock.GetUtcNow();
         await using var db = await factory.CreateDbContextAsync(ct);
-        // A client the owner never approved is removed after a week, and so is old audit history.
+        // A client nobody approved is removed after a week, and so is old audit history.
         await db
             .OAuthClients.Where(client =>
                 client.CreatedUtc < now.AddDays(-7)
@@ -74,9 +74,13 @@ internal sealed class RegisterClientCommandHandler(
             )
             .ExecuteDeleteAsync(ct);
         await db.OAuthAudit.Where(entry => entry.TimeUtc < now.AddDays(-180)).ExecuteDeleteAsync(ct);
-        if (await db.OAuthClients.CountAsync(ct) >= OAuthOptions.MaxClients)
+        var pending = await db.OAuthClients.CountAsync(
+            client => !db.OAuthGrants.Any(grant => grant.ClientId == client.ClientId),
+            ct
+        );
+        if (pending >= OAuthOptions.MaxPendingClients)
         {
-            throw new OAuthException("invalid_client_metadata", "Too many clients are registered.");
+            throw new OAuthException("invalid_client_metadata", "Too many clients are waiting for approval.");
         }
         var id = OAuthSecrets.ClientId();
         db.OAuthClients.Add(
@@ -89,7 +93,7 @@ internal sealed class RegisterClientCommandHandler(
                 CreatedUtc = now,
             }
         );
-        OAuthAudit.Add(db, now, "client_registered", id, null);
+        OAuthAudit.Add(db, now, "client_registered", id, null, null);
         await db.SaveChangesAsync(ct);
         return JsonSerializer.Serialize(
             new Dictionary<string, object>

@@ -72,7 +72,7 @@ internal sealed partial class TaskStore
             row.Title = name;
             row.Version++;
             row.UpdatedUtc = clock.GetUtcNow();
-            row.SyncState = SyncStates.AfterLocalEdit(row.GoogleId, row.SyncState);
+            row.SyncState = SyncStates.AfterLocalEdit(row.ExternalId, row.SyncState);
             await Save(db, ct);
             if (log != null)
             {
@@ -125,7 +125,7 @@ internal sealed partial class TaskStore
         }
         if (tasks.Any(task => task.ReadOnly))
         {
-            throw new ApiErrorException("google_task_read_only");
+            throw new ApiErrorException("task_read_only");
         }
         var now = clock.GetUtcNow();
         var operationId = ops.Next();
@@ -146,7 +146,7 @@ internal sealed partial class TaskStore
             }
             task.Version++;
             task.UpdatedUtc = now;
-            task.SyncState = SyncStates.AfterLocalEdit(task.GoogleId, task.SyncState);
+            task.SyncState = SyncStates.AfterLocalEdit(task.ExternalId, task.SyncState);
             Record(
                 db,
                 task,
@@ -160,7 +160,7 @@ internal sealed partial class TaskStore
         row.DeletedUtc = now;
         row.Version++;
         row.UpdatedUtc = now;
-        row.SyncState = SyncStates.AfterLocalEdit(row.GoogleId, row.SyncState);
+        row.SyncState = SyncStates.AfterLocalEdit(row.ExternalId, row.SyncState);
         await Save(db, ct);
         if (log != null)
         {

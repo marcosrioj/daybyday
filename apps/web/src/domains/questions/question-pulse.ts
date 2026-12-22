@@ -7,7 +7,7 @@ export const pulseDays = 7;
 const latestLimit = 3;
 const openLimit = 25;
 
-// What the owner has been saving: questions created or edited per day and the ones still waiting
+// What the user has been saving: questions created or edited per day and the ones still waiting
 // for an answer. Creating a question also stamps its update time, so one date covers both. The
 // server counts each day and the whole week, so no number depends on how many rows are listed.
 export function useQuestionPulse(today: string) {

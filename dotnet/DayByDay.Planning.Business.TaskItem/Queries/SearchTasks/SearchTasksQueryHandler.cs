@@ -1,12 +1,12 @@
-using DayByDay.Models.Planning.Dtos.GoogleTask;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Persistence;
 using MediatR;
 
 namespace DayByDay.Planning.Business.TaskItem.Queries.SearchTasks;
 
 internal sealed class SearchTasksQueryHandler(TaskStore store)
-    : IRequestHandler<SearchTasksQuery, GoogleTaskQueryPageDto>
+    : IRequestHandler<SearchTasksQuery, TaskQueryPageDto>
 {
-    public Task<GoogleTaskQueryPageDto> Handle(SearchTasksQuery request, CancellationToken ct) =>
+    public Task<TaskQueryPageDto> Handle(SearchTasksQuery request, CancellationToken ct) =>
         store.Search(request.Filter, ct);
 }

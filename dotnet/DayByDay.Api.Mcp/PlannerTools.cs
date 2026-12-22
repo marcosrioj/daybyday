@@ -8,7 +8,7 @@ using ModelContextProtocol.Server;
 
 namespace DayByDay.Api.Mcp;
 
-// Checklists, history and undo, attachments and sync status for tasks, events and questions.
+// Checklists, history and undo, and attachments for tasks, events and questions.
 internal sealed class PlannerTools
 {
     internal sealed record ItemsOutcome(
@@ -153,7 +153,7 @@ internal sealed class PlannerTools
     )]
     [Description(
         "Create or update up to 100 checklist items in one call, found by their key inside the task. "
-            + "A new key adds an item. A known key updates the text. The owner's checked state is never overwritten: "
+            + "A new key adds an item. A known key updates the text. The user's checked state is never overwritten: "
             + "checked only applies to a new item. Running the same call again changes nothing. "
             + "Each result says created, updated or unchanged, in the order sent. Keys appear once per call. "
             + McpServerExtensions.RateLimits
@@ -229,7 +229,7 @@ internal sealed class PlannerTools
         "Undo the latest change that has not been undone. A batch is undone as a whole, so one call reverses every "
             + "record it changed. Narrow it with kind and recordId, or name an operation from record_history. "
             + "It fails with ETAG_CONFLICT and changes nothing when a record changed after that operation. "
-            + "Undoing again redoes the change. Ask the owner before undoing an edit you did not make."
+            + "Undoing again redoes the change. Ask the user before undoing an edit you did not make."
     )]
     public static async Task<UndoResultDto> Undo(
         IRecordHistoryService service,
@@ -314,7 +314,7 @@ internal sealed class PlannerTools
             + TaskKinds
             + " and return the attachment id. Send exactly one of text (UTF-8) or "
             + "contentBase64. This tool accepts files of up to 1 MiB in one call. A record holds at most 20 files. "
-            + "Attach only files the owner supplied or asked for."
+            + "Attach only files the user supplied or asked for."
     )]
     public static async Task<string> AddAttachment(
         IAttachmentService service,
@@ -365,115 +365,5 @@ internal sealed class PlannerTools
         var done = await service.Delete(id, ct);
         call.Outcome = "Attachment deleted.";
         return done;
-    }
-
-    // ---- sync ----
-
-    [McpServerTool(
-        Name = "sync_status",
-        ReadOnly = true,
-        Destructive = false,
-        OpenWorld = false,
-        UseStructuredContent = true
-    )]
-    [Description(
-        "Read how tasks and events relate to Google: counts that are synced, waiting to be pushed or pulled, in "
-            + "conflict, or local only, the last sync time and whether Google is connected. It also reports whether the "
-            + "optional sync is on, how many records wait for a retry or were pushed with a shortened description, and the "
-            + "next retry and its error code. For a member at a task or event limit, overLimitTasks and overLimitEvents "
-            + "count the new Google records the last pull did not copy because there was no room. A local-only record is valid."
-    )]
-    public static async Task<SyncStatusDto> SyncStatus(
-        IPlanningSyncService service,
-        McpInvocation call,
-        CancellationToken ct,
-        [Description(McpInvocation.DetailHint)] string? detail = null
-    )
-    {
-        var status = await service.Status(ct);
-        call.Outcome = status.GoogleConnected ? "Google connected." : "Google not connected.";
-        return status;
-    }
-
-    [McpServerTool(
-        Name = "sync_conflicts",
-        ReadOnly = true,
-        Destructive = false,
-        OpenWorld = false,
-        UseStructuredContent = true
-    )]
-    [Description(
-        "List the tasks, events and task lists that need a choice. A task or event changed here and in Google since they "
-            + "last matched, or Google refused to create it. A task list was deleted here while Google still holds tasks in "
-            + "it. Each shows both versions: local is the record as saved here and google is Google's copy, or null when "
-            + "Google deleted it or never had it. Nothing in a conflict is overwritten or deleted until sync_resolve is called."
-    )]
-    public static async Task<SyncConflictPageDto> SyncConflicts(
-        IPlanningSyncService service,
-        McpInvocation call,
-        CancellationToken ct,
-        [Description(McpInvocation.DetailHint)] string? detail = null
-    )
-    {
-        var page = await service.Conflicts(ct);
-        call.Outcome = $"{page.Conflicts.Length} conflict(s).";
-        return page;
-    }
-
-    [McpServerTool(
-        Name = "sync_run",
-        ReadOnly = false,
-        Destructive = false,
-        OpenWorld = true,
-        UseStructuredContent = true
-    )]
-    [Description(
-        "Run the Google sync once: read what changed in Google, then push the local edits that Google has not seen, "
-            + "create the lists, tasks and events that Google does not hold yet and delete a task list that was deleted "
-            + "here once Google holds no task in it. A record changed in both places becomes a conflict and is never "
-            + "overwritten. Reports what was pulled, pushed, retried and left in conflict."
-    )]
-    public static async Task<SyncRunDto> SyncRun(
-        IPlanningSyncService service,
-        McpInvocation call,
-        [Description(McpInvocation.DetailHint)] string detail,
-        CancellationToken ct
-    )
-    {
-        var run = (await service.Run(false, ct))!;
-        call.Outcome = run.Connected
-            ? $"Pushed {run.Pushed}, {run.Conflicts} in conflict."
-            : "Google not connected.";
-        return run;
-    }
-
-    [McpServerTool(
-        Name = "sync_resolve",
-        ReadOnly = false,
-        Destructive = true,
-        OpenWorld = false,
-        UseStructuredContent = true
-    )]
-    [Description(
-        "Settle one conflict from sync_conflicts after confirmation. kind is task, event or task_list. keep=mine keeps "
-            + "the local version and pushes it on the next sync, creates the record again in Google when Google deleted it "
-            + "or refused it, or deletes a task list in Google together with the tasks it still holds. keep=google replaces "
-            + "the local version with Google's on the next sync, deletes the record here when Google deleted it or never "
-            + "had it, or brings a deleted task list back. The replaced local version of a task or event stays in the "
-            + "record history, so undo_last can bring it back."
-    )]
-    public static async Task<bool> SyncResolve(
-        IPlanningSyncService service,
-        McpInvocation call,
-        string kind,
-        string id,
-        string keep,
-        [Description(McpInvocation.DetailHint)] string detail,
-        CancellationToken ct
-    )
-    {
-        var result = await service.Resolve(kind, id, keep, ct);
-        call.Outcome = keep == "mine" ? "Kept the local version." : "Took Google's version.";
-        return result;
     }
 }

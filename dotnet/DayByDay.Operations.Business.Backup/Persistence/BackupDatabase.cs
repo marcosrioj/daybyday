@@ -23,7 +23,7 @@ internal sealed class BackupDatabase(
     BackupConfiguration configuration,
     IObjectStore store,
     TimeProvider clock,
-    MemberLimits? limits = null
+    UserLimits? limits = null
 )
 {
     public async Task<Guid> Create(CancellationToken ct)
@@ -38,8 +38,8 @@ internal sealed class BackupDatabase(
         return await files.Save(snapshot, BackupArchive.Encode(snapshot), "manual", ct);
     }
 
-    // The restore saves a safety copy of the current data first. When the user's folder is full and the user is a
-    // member, the oldest archive other than the one being restored is deleted to make room. The ID of the safety copy
+    // The restore saves a safety copy of the current data first. When the user's folder is full, the
+    // oldest archive other than the one being restored is deleted to make room. The ID of the safety copy
     // is returned. The deleted archive is not, because a write answers with one ID: the caller lists the folder again.
     public async Task<Guid> Restore(BackupSnapshot snapshot, Guid restoring, CancellationToken ct)
     {
@@ -61,27 +61,9 @@ internal sealed class BackupDatabase(
             throw readError;
         }
 
-        // The archive format carries no user ID. Every restored row belongs to the user whose backup this is.
-        foreach (var row in snapshot.Questions)
-        {
-            row.UserId = knowledge.UserScope;
-        }
-        foreach (var row in snapshot.Tags)
-        {
-            row.UserId = knowledge.UserScope;
-        }
-        foreach (var row in snapshot.QuestionVersions ?? [])
-        {
-            row.UserId = knowledge.UserScope;
-        }
-        foreach (var row in snapshot.Activity)
-        {
-            row.UserId = knowledge.UserScope;
-        }
+        Assign(snapshot, knowledge.UserScope);
         await using var security = await Join<SecurityDbContext>(tx, ct);
         await using var planning = await Join<PlanningDbContext>(tx, ct);
-        // The stored files this user keeps once the restore is committed. Null leaves the user's files alone.
-        HashSet<string>? kept = null;
 
         await security.Activity.Where(row => row.InteractionId != null).ExecuteDeleteAsync(ct);
         await security.Activity.ExecuteDeleteAsync(ct);
@@ -90,52 +72,32 @@ internal sealed class BackupDatabase(
         await knowledge.QuestionTags.ExecuteDeleteAsync(ct);
         await knowledge.Questions.ExecuteDeleteAsync(ct);
         await knowledge.Tags.ExecuteDeleteAsync(ct);
-        // Only an archive that carries them replaces history and planning data. Older archives leave both alone.
-        if (snapshot.QuestionVersions != null)
-        {
-            await knowledge.QuestionVersions.ExecuteDeleteAsync(ct);
-        }
-        if (snapshot.Planning != null)
-        {
-            await PlanningRows.Clear(planning, knowledge.UserScope, ct);
-        }
+        await knowledge.QuestionVersions.ExecuteDeleteAsync(ct);
+        await PlanningRows.Clear(planning, knowledge.UserScope, ct);
 
         await Insert(knowledge, snapshot.Questions, ct);
         await Insert(knowledge, snapshot.Tags, ct);
         await Insert(knowledge, snapshot.QuestionTags, ct);
         await Insert(security, snapshot.Activity.Where(row => row.InteractionId == null), ct);
         await Insert(security, snapshot.Activity.Where(row => row.InteractionId != null), ct);
-        if (snapshot.QuestionVersions != null)
-        {
-            await Insert(knowledge, snapshot.QuestionVersions, ct);
-        }
-        if (snapshot.Planning is { } data)
-        {
-            // Planning rows name their user, so an archive of someone else's planning cannot be restored here.
-            if (
-                data.TaskLists.Any(row => row.UserId != knowledge.UserScope)
-                || data.Calendars.Any(row => row.UserId != knowledge.UserScope)
-                || data.Tasks.Any(row => row.UserId != knowledge.UserScope)
-                || data.Events.Any(row => row.UserId != knowledge.UserScope)
-            )
-            {
-                throw new ApiErrorException("invalid_backup", 422);
-            }
-            Rebuild(data);
-            await Insert(planning, data.TaskLists, ct);
-            await Insert(planning, data.Calendars, ct);
-            await Insert(planning, Parents(data.Tasks), ct);
-            await Insert(planning, data.TaskItems, ct);
-            await Insert(planning, Series(data.Events), ct);
-            // The archive carries each file's bytes. They go to the object store first, and the rows then point at them.
-            await Insert(planning, await Store(data.Attachments, ct), ct);
-            await Insert(planning, data.Versions, ct);
-            kept = data
-                .Attachments.Select(row => AttachmentKeys.For(knowledge.UserScope, row.Id))
-                .ToHashSet();
-        }
+        await Insert(knowledge, snapshot.QuestionVersions, ct);
+        var data = snapshot.Planning;
+        Rebuild(data);
+        await Insert(planning, Accounts(data.Accounts), ct);
+        await Insert(planning, data.TaskLists, ct);
+        await Insert(planning, data.Calendars, ct);
+        await Insert(planning, Parents(data.Tasks), ct);
+        await Insert(planning, data.TaskItems, ct);
+        await Insert(planning, Series(data.Events), ct);
+        // The archive carries each file's bytes. They go to the object store first, and the rows then point at them.
+        await Insert(planning, await Store(data.Attachments, ct), ct);
+        await Insert(planning, data.Versions, ct);
+        // The stored files this user keeps once the restore is committed.
+        var kept = data
+            .Attachments.Select(row => AttachmentKeys.For(knowledge.UserScope, row.Id))
+            .ToHashSet();
 
-        // Files are outside the transaction. Minimize the time between applying settings and committing.
+        // Settings are outside the transaction. Minimize the time between applying them and committing.
         try
         {
             if (target != null && current != null)
@@ -149,19 +111,64 @@ internal sealed class BackupDatabase(
         {
             if (!await configuration.TryRevert(current, target))
             {
-                Console.Error.WriteLine("Backup recovery incomplete. Check Mail and OpenAI settings.");
+                Console.Error.WriteLine("Backup recovery incomplete. Check the Mail settings.");
             }
             throw;
         }
         return safetyId;
     }
 
-    // A restore replaces what a member holds, so what the archive holds becomes what they keep. An archive that would
-    // take them past a limit is refused before a safety copy is saved or anything is changed, and the owner is never
-    // limited. Only what an archive carries is counted: one without planning data leaves tasks and events alone.
+    // The archive carries no user ID. Every restored row belongs to the user whose restore this is.
+    private static void Assign(BackupSnapshot snapshot, Guid user)
+    {
+        foreach (var row in snapshot.Questions)
+        {
+            row.UserId = user;
+        }
+        foreach (var row in snapshot.Tags)
+        {
+            row.UserId = user;
+        }
+        foreach (var row in snapshot.QuestionVersions)
+        {
+            row.UserId = user;
+        }
+        foreach (var row in snapshot.Activity)
+        {
+            row.UserId = user;
+        }
+        var planning = snapshot.Planning;
+        foreach (var row in planning.TaskLists)
+        {
+            row.UserId = user;
+        }
+        foreach (var row in planning.Calendars)
+        {
+            row.UserId = user;
+        }
+        foreach (var row in planning.Tasks)
+        {
+            row.UserId = user;
+        }
+        foreach (var row in planning.TaskItems)
+        {
+            row.UserId = user;
+        }
+        foreach (var row in planning.Events)
+        {
+            row.UserId = user;
+        }
+        foreach (var row in planning.Versions)
+        {
+            row.UserId = user;
+        }
+    }
+
+    // A restore replaces what a user holds, so what the archive holds becomes what they keep. An archive that would take
+    // them past a limit is refused before a safety copy is saved or anything is changed.
     private void CheckLimits(BackupSnapshot snapshot)
     {
-        if (limits == null || UserRoles.IsOwner(knowledge.UserScope))
+        if (limits == null)
         {
             return;
         }
@@ -169,10 +176,7 @@ internal sealed class BackupDatabase(
         {
             throw new ApiErrorException("question_limit", 409);
         }
-        if (snapshot.Planning is not { } data)
-        {
-            return;
-        }
+        var data = snapshot.Planning;
         if (limits.Tasks > 0 && data.Tasks.Count(row => row.DeletedUtc == null) > limits.Tasks)
         {
             throw new ApiErrorException("task_limit", 409);
@@ -204,37 +208,45 @@ internal sealed class BackupDatabase(
             await reader.Read(knowledge.Questions, ct),
             await reader.Read(knowledge.Tags, ct),
             await reader.Read(knowledge.QuestionTags, ct),
-            settings,
             await reader.Read(knowledge.QuestionVersions, ct),
             new PlanningBackup(
+                await planning
+                    .SyncCursors.AsNoTracking()
+                    .Where(row => row.UserId == user && row.Name == SyncCursorEntry.Account)
+                    .OrderBy(row => row.Provider)
+                    .Select(row => new LinkedAccountBackup(row.Provider, row.Value))
+                    .ToArrayAsync(ct),
                 await reader.Read(planning.TaskLists.Where(row => row.UserId == user), ct),
                 await reader.Read(planning.Calendars.Where(row => row.UserId == user), ct),
                 await reader.Read(planning.Tasks.Where(row => row.UserId == user), ct),
                 await reader.Read(planning.TaskItems.Where(row => row.UserId == user), ct),
                 await reader.Read(planning.Events.Where(row => row.UserId == user), ct),
-                await Hydrate(
-                    await reader.Read(planning.Attachments.Where(row => row.UserId == user), ct),
-                    strict,
-                    ct
-                ),
+                await Hydrate(planning, reader, strict, ct),
                 await reader.Read(planning.RecordVersions.Where(row => row.UserId == user), ct)
-            )
+            ),
+            settings
         );
     }
 
-    // An archive carries the bytes of every attachment, so each stored file is read back into its row. A file that is missing
-    // stops a backup, because an archive without it could not restore the record whole. The safety copy of a restore is not
+    // An archive carries the bytes of every attachment, so each stored file is read back. A file that is missing stops a
+    // backup, because an archive without it could not restore the record whole. The safety copy of a restore is not
     // strict: it leaves out a file that is already gone, so the restore can still replace the data.
-    private async Task<AttachmentEntry[]> Hydrate(AttachmentEntry[] rows, bool strict, CancellationToken ct)
+    private async Task<AttachmentBackup[]> Hydrate(
+        PlanningDbContext planning,
+        SnapshotReader reader,
+        bool strict,
+        CancellationToken ct
+    )
     {
-        var whole = new List<AttachmentEntry>(rows.Length);
+        var rows = await planning
+            .Attachments.AsNoTracking()
+            .Where(row => row.UserId == knowledge.UserScope)
+            .OrderBy(row => row.CreatedUtc)
+            .ThenBy(row => row.Id)
+            .ToArrayAsync(ct);
+        var whole = new List<AttachmentBackup>(rows.Length);
         foreach (var row in rows)
         {
-            if (row.StorageKey == null)
-            {
-                whole.Add(row);
-                continue;
-            }
             var bytes = await store.Get(row.StorageKey, ct);
             if (bytes == null)
             {
@@ -244,49 +256,63 @@ internal sealed class BackupDatabase(
                 }
                 continue;
             }
-            whole.Add(Copy(row, null, bytes));
+            var file = new AttachmentBackup(
+                row.Id,
+                row.OwnerKind,
+                row.OwnerId,
+                row.FileName,
+                row.ContentType,
+                row.Sha256,
+                bytes,
+                row.CreatedUtc
+            );
+            reader.Count(file);
+            whole.Add(file);
         }
         return [.. whole];
     }
 
-    // The reverse: the bytes of each archived attachment are stored, and the row that is inserted keeps only their key.
-    private async Task<AttachmentEntry[]> Store(AttachmentEntry[] rows, CancellationToken ct)
+    // The reverse: the bytes of each archived attachment are stored, and its row keeps only their key.
+    private async Task<AttachmentEntry[]> Store(AttachmentBackup[] files, CancellationToken ct)
     {
-        var stored = new AttachmentEntry[rows.Length];
-        for (var index = 0; index < rows.Length; index++)
+        var rows = new AttachmentEntry[files.Length];
+        for (var index = 0; index < files.Length; index++)
         {
-            var row = rows[index];
-            var key = AttachmentKeys.For(knowledge.UserScope, row.Id);
-            await store.Put(key, row.Content!, row.ContentType, ct);
-            stored[index] = Copy(row, key, null);
+            var file = files[index];
+            var key = AttachmentKeys.For(knowledge.UserScope, file.Id);
+            await store.Put(key, file.Content, file.ContentType, ct);
+            rows[index] = new AttachmentEntry
+            {
+                Id = file.Id,
+                UserId = knowledge.UserScope,
+                OwnerKind = file.OwnerKind,
+                OwnerId = file.OwnerId,
+                FileName = file.FileName,
+                ContentType = file.ContentType,
+                SizeBytes = file.Content.Length,
+                Sha256 = file.Sha256,
+                StorageKey = key,
+                CreatedUtc = file.CreatedUtc,
+            };
         }
-        return stored;
+        return rows;
     }
 
-    private static AttachmentEntry Copy(AttachmentEntry row, string? key, byte[]? content) =>
-        new()
+    // The next sync compares these with the connected account and matches the records again when it is another one.
+    private IEnumerable<SyncCursorEntry> Accounts(LinkedAccountBackup[] accounts) =>
+        accounts.Select(row => new SyncCursorEntry
         {
-            Id = row.Id,
-            UserId = row.UserId,
-            OwnerKind = row.OwnerKind,
-            OwnerId = row.OwnerId,
-            FileName = row.FileName,
-            ContentType = row.ContentType,
-            SizeBytes = row.SizeBytes,
-            Sha256 = row.Sha256,
-            StorageKey = key,
-            Content = content,
-            CreatedUtc = row.CreatedUtc,
-        };
+            UserId = knowledge.UserScope,
+            Provider = row.Provider,
+            Name = SyncCursorEntry.Account,
+            Value = row.Account,
+            UpdatedUtc = clock.GetUtcNow(),
+        });
 
     // After a committed restore, the user's stored files that no restored row names are removed. A failure leaves them for
     // the storage check in Admin and never undoes the restore.
-    private async Task Forget(HashSet<string>? kept, CancellationToken ct)
+    private async Task Forget(HashSet<string> kept, CancellationToken ct)
     {
-        if (kept == null)
-        {
-            return;
-        }
         try
         {
             foreach (var item in await store.List(AttachmentKeys.Prefix(knowledge.UserScope), ct))
@@ -303,37 +329,32 @@ internal sealed class BackupDatabase(
         }
     }
 
-    // Google keeps this many characters of a description. A longer local text was pushed shortened.
-    private const int GoogleDescription = 8192;
-
-    // The sync queue, its cursors and its watch channels are never archived, so a restore starts them again. Every
-    // record that matched Google now waits to be compared with it, because the stored etags may be stale. A record
+    // The sync queue, its positions and its watch channels are never archived, so a restore starts them again. Every
+    // record that matched its provider now waits to be compared with it, because the stored etags may be stale. A record
     // with an edit that was never pushed keeps that edit and is compared by its etag on the next pull. A conflict
-    // loses its stored Google copy, so it goes back to waiting to be pushed and is detected again.
+    // loses its stored remote copy, so it goes back to waiting to be pushed and is detected again.
     internal static void Rebuild(PlanningBackup data)
     {
-        static string State(string? googleId, string state) =>
-            googleId == null ? state
+        static string State(string? externalId, string state) =>
+            externalId == null ? state
             : state == "synced" ? "pending_pull"
             : state == "conflict" ? "pending_push"
             : state;
         foreach (var row in data.TaskLists)
         {
-            row.SyncState = State(row.GoogleId, row.SyncState);
+            row.SyncState = State(row.ExternalId, row.SyncState);
         }
         foreach (var row in data.Calendars)
         {
-            row.SyncState = State(row.GoogleId, row.SyncState);
+            row.SyncState = State(row.ExternalId, row.SyncState);
         }
         foreach (var row in data.Tasks)
         {
-            row.SyncState = State(row.GoogleId, row.SyncState);
-            row.PushTruncated = row.GoogleId != null && row.Description.Length > GoogleDescription;
+            row.SyncState = State(row.ExternalId, row.SyncState);
         }
         foreach (var row in data.Events)
         {
-            row.SyncState = State(row.GoogleId, row.SyncState);
-            row.PushTruncated = row.GoogleId != null && row.Description.Length > GoogleDescription;
+            row.SyncState = State(row.ExternalId, row.SyncState);
         }
     }
 
@@ -370,7 +391,7 @@ internal sealed class BackupDatabase(
             await context.Database.UseTransactionAsync(tx.GetDbTransaction(), ct);
             if (context is SecurityDbContext security)
             {
-                // The same owner scope as the knowledge context this backup runs in.
+                // The same user scope as the knowledge context this backup runs in.
                 security.UserScope = knowledge.UserScope;
             }
             return context;

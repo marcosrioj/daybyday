@@ -32,7 +32,6 @@ internal static class SnapshotRules
         "task_update",
         "task_delete",
         "task_completion",
-        "task_complete_day",
         "event_update",
         "event_delete",
         "event_completion",
@@ -52,9 +51,6 @@ internal static class SnapshotRules
         "mail_label_delete",
         "mail_modify",
         "mail_trash",
-        // Historical comparisons can still be present in the activity log.
-        "routine_update",
-        "run_cancel",
     ];
 
     private static void Activity(BackupSnapshot snapshot)
@@ -64,8 +60,8 @@ internal static class SnapshotRules
         foreach (var entry in snapshot.Activity)
         {
             Require(entry != null && entry.Id != Guid.Empty && ids.Add(entry.Id));
-            // Gmail marks tasks and events that mail sorting created.
-            Require(entry.Source is "mcp" or "api" or "web" or "gmail");
+            // Mail marks tasks and events that mail sorting created.
+            Require(entry.Source is "mcp" or "web" or "mail");
             Require(Text(entry.Action, 64) && entry.Action.Length > 0);
             Require(entry.Action.All(c => char.IsAsciiLetterLower(c) || c == '_'));
             Require(entry.Status is "started" or "succeeded" or "failed" or "cancelled");
@@ -84,11 +80,11 @@ internal static class SnapshotRules
             }
             if (entry.Action != "activity_append")
             {
-                // A browser or API change is logged after it succeeds, with its comparison. A creation links
+                // A browser change is logged after it succeeds, with its comparison. A creation links
                 // the new record without one. MCP calls and mail sorting open an entry before the work.
                 Require(entry.InteractionId == null);
                 Require(
-                    entry.Source is "mcp" or "gmail"
+                    entry.Source is "mcp" or "mail"
                         || entry.ChangesJson != null
                         || entry.Action
                             is "task_create"
@@ -117,7 +113,7 @@ internal static class SnapshotRules
         foreach (var row in snapshot.Questions)
         {
             Require(row != null && row.Id != Guid.Empty && questions.Add(row.Id));
-            Require(row.Version > 0 && row.Source is "api" or "web" or "mcp");
+            Require(row.Version > 0 && row.Source is "web" or "mcp");
             Require(Utc(row.CreatedUtc) && Utc(row.UpdatedUtc));
             Require(Text(row.Question, 500) && !string.IsNullOrWhiteSpace(row.Question));
             Require(row.Answer == null || (Text(row.Answer, 8000) && !string.IsNullOrWhiteSpace(row.Answer)));
@@ -154,19 +150,15 @@ internal static class SnapshotRules
 
     private static void History(BackupSnapshot snapshot)
     {
-        if (snapshot.QuestionVersions is not { } steps)
-        {
-            return;
-        }
         var ids = new HashSet<Guid>();
-        foreach (var step in steps)
+        foreach (var step in snapshot.QuestionVersions)
         {
             Require(
                 step != null && step.Id != Guid.Empty && ids.Add(step.Id) && step.OperationId != Guid.Empty
             );
             Require(step.QuestionId != Guid.Empty && step.RecordVersion > 0);
             Require(Line(step.Operation, 32) && step.Operation.Length > 0);
-            Require(step.Source is "api" or "web" or "mcp");
+            Require(step.Source is "web" or "mcp");
             Require(Utc(step.CreatedUtc) && (step.UndoneUtc == null || Utc(step.UndoneUtc.Value)));
             Require(Json(step.BeforeJson, 2_000_000) && Json(step.AfterJson, 2_000_000));
         }
@@ -184,24 +176,17 @@ internal static class SnapshotRules
     // Planning rows are checked for the references a restore needs and for values the database would refuse.
     private static void Planning(BackupSnapshot snapshot)
     {
-        if (snapshot.Planning is not { } data)
+        var data = snapshot.Planning;
+        var providers = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in data.Accounts)
         {
-            return;
+            Require(row != null && Line(row.Provider, 16) && row.Provider.Length > 0);
+            Require(Line(row.Account, 255) && providers.Add(row.Provider));
         }
-        Require(
-            data.TaskLists != null
-                && data.Calendars != null
-                && data.Tasks != null
-                && data.TaskItems != null
-                && data.Events != null
-                && data.Attachments != null
-                && data.Versions != null
-        );
-        var users = new HashSet<Guid>();
         var lists = new HashSet<Guid>();
         foreach (var row in data.TaskLists)
         {
-            Require(row != null && row.Id != Guid.Empty && lists.Add(row.Id) && row.UserId != Guid.Empty);
+            Require(row != null && row.Id != Guid.Empty && lists.Add(row.Id));
             Require(Line(row.Title, 1024) && row.Version > 0 && SyncStates.Contains(row.SyncState));
             Require(
                 Utc(row.CreatedUtc)
@@ -209,13 +194,12 @@ internal static class SnapshotRules
                     && Optional(row.DeletedUtc)
                     && Optional(row.LastSyncedUtc)
             );
-            users.Add(row.UserId);
         }
 
         var calendars = new HashSet<Guid>();
         foreach (var row in data.Calendars)
         {
-            Require(row != null && row.Id != Guid.Empty && calendars.Add(row.Id) && row.UserId != Guid.Empty);
+            Require(row != null && row.Id != Guid.Empty && calendars.Add(row.Id));
             Require(
                 Line(row.Title, 1024)
                     && Line(row.Zone, 100)
@@ -228,15 +212,12 @@ internal static class SnapshotRules
                     && Optional(row.DeletedUtc)
                     && Optional(row.LastSyncedUtc)
             );
-            users.Add(row.UserId);
         }
 
         var tasks = new Dictionary<Guid, TaskEntry>();
         foreach (var row in data.Tasks)
         {
-            Require(
-                row != null && row.Id != Guid.Empty && tasks.TryAdd(row.Id, row) && row.UserId != Guid.Empty
-            );
+            Require(row != null && row.Id != Guid.Empty && tasks.TryAdd(row.Id, row));
             Require(lists.Contains(row.ListId) && row.ParentId != row.Id);
             Require(Text(row.Title, 1024) && Text(row.Description, 200_000) && Text(row.Source, 8));
             Require(row.Version > 0 && row.Priority is >= 0 and <= 3 && SyncStates.Contains(row.SyncState));
@@ -267,7 +248,7 @@ internal static class SnapshotRules
         var events = new HashSet<Guid>();
         foreach (var row in data.Events)
         {
-            Require(row != null && row.Id != Guid.Empty && events.Add(row.Id) && row.UserId != Guid.Empty);
+            Require(row != null && row.Id != Guid.Empty && events.Add(row.Id));
             Require(calendars.Contains(row.CalendarId) && row.SeriesId != row.Id);
             Require(
                 Text(row.Title, 1024)
@@ -295,8 +276,8 @@ internal static class SnapshotRules
         var attachments = new HashSet<Guid>();
         foreach (var row in data.Attachments)
         {
-            Require(row != null && row.Id != Guid.Empty && attachments.Add(row.Id) && row.Content != null);
-            Require(row.OwnerKind is "task" or "event" or "question" && row.SizeBytes == row.Content.Length);
+            Require(row != null && row.Id != Guid.Empty && attachments.Add(row.Id));
+            Require(row.OwnerKind is "task" or "event" or "question");
             Require(Line(row.FileName, 255) && row.FileName.Length > 0 && Line(row.ContentType, 255));
             Require(
                 Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(row.Content))
@@ -316,7 +297,6 @@ internal static class SnapshotRules
             );
             Require(Utc(row.CreatedUtc) && Optional(row.UndoneUtc));
         }
-        Require(users.Count <= 1);
     }
 
     private static bool Optional(DateTimeOffset? instant) => instant == null || Utc(instant.Value);
@@ -351,17 +331,8 @@ internal static class SnapshotRules
         }
         var mail = settings.Mail;
         Require(mail != null);
-        // Mail accepts a 30-character project and a 255-character resource plus the path segments.
-        Require(Line(mail.Topic, 302) && Line(mail.Subscription, 309) && Line(mail.ServiceAccount, 300));
         Require(Line(mail.TaskListId, 512) && (!mail.TriageEnabled || mail.TaskListId != null));
         Require(Line(mail.Zone, 100) && mail.Zone.Length > 0);
-        // Earlier archives carry an OpenAI section. It is checked for shape and then ignored.
-        if (settings.OpenAi is { } ai)
-        {
-            Require(ai.Provider is "chatgpt" or "platform");
-            Require(Line(ai.ChatGptModel, 128) && Line(ai.ChatGptEffort, 32));
-            Require(Line(ai.PlatformModel, 128) && Line(ai.PlatformEffort, 32));
-        }
     }
 
     private static bool Line(string? value, int limit) =>

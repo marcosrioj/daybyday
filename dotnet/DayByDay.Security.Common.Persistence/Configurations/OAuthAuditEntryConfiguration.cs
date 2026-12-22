@@ -15,7 +15,16 @@ internal sealed class OAuthAuditEntryConfiguration : IEntityTypeConfiguration<OA
         builder.Property(row => row.Event).HasColumnName("event").HasMaxLength(32);
         builder.Property(row => row.ClientId).HasColumnName("client_id").HasMaxLength(64);
         builder.Property(row => row.GrantId).HasColumnName("grant_id");
+        builder.Property(row => row.UserId).HasColumnName("user_id");
         builder.Property(row => row.Detail).HasColumnName("detail").HasMaxLength(64);
         builder.HasIndex(row => new { row.TimeUtc, row.Id }).HasDatabaseName("oauth_audit_time");
+        builder
+            .HasIndex(row => new
+            {
+                row.UserId,
+                row.TimeUtc,
+                row.Id,
+            })
+            .HasDatabaseName("oauth_audit_user");
     }
 }

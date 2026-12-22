@@ -1,6 +1,6 @@
-using DayByDay.Models.Planning.Dtos.GoogleTask;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using MediatR;
 
 namespace DayByDay.Planning.Business.TaskItem.Queries.GetTask;
 
-internal sealed record GetTaskQuery(string Id, string ListId) : IRequest<GoogleTaskDto>;
+internal sealed record GetTaskQuery(string Id, string ListId) : IRequest<TaskDto>;

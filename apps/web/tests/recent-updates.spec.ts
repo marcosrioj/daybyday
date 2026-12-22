@@ -14,7 +14,7 @@ function created(task: string, startedUtc: string) {
     target: "list=" + lists[0].id + " task=" + task,
     detail: "",
     status: "succeeded",
-    outcome: "Google task created.",
+    outcome: "Task created.",
     hasChanges: false,
     changes: null,
     startedUtc,
@@ -48,9 +48,7 @@ test.beforeEach(async ({ context, page }) => {
     { id: "old", title: "Water the plants", updatedUtc: "2026-12-16T10:00:00Z" },
     { id: "done", title: "Mail the form", updatedUtc: "2026-12-17T18:30:00Z", completed: true },
   ].map((task) => ({ ...createItem(lists[0], today), etag: '"v1"', dueDate: today, ...task }));
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks } }),
-  );
+  await page.route("**/api/planning/tasks", (route) => route.fulfill({ json: { lists, tasks } }));
   await page.route("**/api/activity?*", (route) =>
     route.fulfill({ json: pageOf([created("fresh", "2026-12-17T18:20:00Z")]) }),
   );

@@ -12,9 +12,7 @@ test("the overdue filter survives Back and Forward while task rows adapt to the 
     ...createItem(lists[0], date, "Sample " + index + " " + "a".repeat(120)),
     id: "task-" + index,
   }));
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks } }),
-  );
+  await page.route("**/api/planning/tasks", (route) => route.fulfill({ json: { lists, tasks } }));
   await page.goto("/#/calendar/tasks/overdue");
   const entries = page.locator(".day-panel .item-row");
   await expect(entries).toHaveCount(2);
@@ -55,9 +53,7 @@ test("opening a new page of tasks returns focus to its first results on a phone"
     ...createItem(lists[0], null, "Task " + String(index).padStart(2, "0")),
     id: "task-" + index,
   }));
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks } }),
-  );
+  await page.route("**/api/planning/tasks", (route) => route.fulfill({ json: { lists, tasks } }));
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto("/#/calendar/tasks");
   await page.getByRole("button", { name: "Next", exact: true }).click();

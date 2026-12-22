@@ -1,4 +1,11 @@
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using Microsoft.AspNetCore.Http;
+
 namespace DayByDay.Api.Mcp;
 
-// The request context of an MCP call. Method is static_key or oauth. ClientId is set for OAuth only.
-public sealed record McpPrincipal(Guid UserId, string Method, string? ClientId, string[] Scopes);
+// Who an MCP request acts for: the user whose address it used, the assistant that user approved and what it may do.
+public sealed record McpPrincipal(Guid UserId, string ClientId, string[] Scopes)
+{
+    internal static McpPrincipal Current(HttpContext http) =>
+        http.Items[typeof(McpPrincipal)] as McpPrincipal ?? throw ApiErrorException.Denied;
+}

@@ -1,6 +1,6 @@
 using DayByDay.Models.Planning.Dtos.Checklist;
-using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Models.Planning.Dtos.Planner;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Common.Persistence.Entities;
 using DayByDay.Security.Common.Domain;
@@ -11,7 +11,7 @@ using Xunit;
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 
 // Removing a user must leave none of their planning rows behind. The real host test found that no eraser covered the
-// planning module, so a removed member's tasks, events and history stayed in the database while the privacy statement
+// planning module, so a removed user's tasks, events and history stayed in the database while the privacy statement
 // said they were deleted.
 [Collection("planning")]
 public sealed class PlanningEraserTests(PlanningDatabase database)
@@ -69,6 +69,7 @@ public sealed class PlanningEraserTests(PlanningDatabase database)
             {
                 Id = Guid.NewGuid(),
                 UserId = h.User.UserId,
+                Provider = "google",
                 Kind = "task",
                 RecordId = Guid.NewGuid(),
                 State = SyncQueueEntry.Queued,
@@ -81,6 +82,7 @@ public sealed class PlanningEraserTests(PlanningDatabase database)
             new SyncCursorEntry
             {
                 UserId = h.User.UserId,
+                Provider = "google",
                 Name = "tasks",
                 Value = "cursor",
                 UpdatedUtc = h.Clock.Now,
@@ -91,6 +93,7 @@ public sealed class PlanningEraserTests(PlanningDatabase database)
             {
                 Id = Guid.NewGuid(),
                 UserId = h.User.UserId,
+                Provider = "google",
                 ResourceId = "resource",
                 TokenHash = "hash",
                 ExpiresUtc = h.Clock.Now.AddDays(1),

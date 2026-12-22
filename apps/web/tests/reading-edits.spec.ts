@@ -5,7 +5,7 @@ test("edit dates, JSON, table rows and checklist order in a local answer on a ph
   page,
   context,
 }, info) => {
-  await fixtures(context, false);
+  await fixtures(context);
   await page.setViewportSize({ width: 360, height: 800 });
   const question = "What do I need for the workshop?";
   const original = [

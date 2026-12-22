@@ -2,14 +2,10 @@ using System.Security.Cryptography;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
 using DayByDay.Mail.Business.Message;
 using DayByDay.Models.Security.Constants;
-using DayByDay.Models.Security.Dtos.McpAccess;
-using DayByDay.Security.Business.Session.Activity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Host;
@@ -24,7 +20,7 @@ public sealed class SessionMiddlewareTests
     [Fact]
     public async Task OnlyTopLevelRedirectAndHomeTolerateCrossSiteNavigation()
     {
-        var callback = Navigation(SessionCookies.Callback);
+        var callback = Navigation(SessionCookies.CallbackPath("google"));
         await Invoke(callback);
         await Invoke(Navigation("/"));
         await Rejected(Navigation("/api/session"), 403);
@@ -32,19 +28,17 @@ public sealed class SessionMiddlewareTests
         await Rejected(callback, 403);
         await Invoke(Request("/api/activity"));
         await Invoke(Request("/api/openapi/v1.json"));
-        await Invoke(Request("/api/planning/google-tasks"));
+        await Invoke(Request("/api/planning/tasks"));
         await Invoke(Request("/api/planning/calendar"));
         await Invoke(Request("/api/session"));
     }
 
     [Theory]
     [InlineData("/api/session/login", "POST")]
-    [InlineData("/api/session/setup", "POST")]
     [InlineData("/api/session/logout", "POST")]
-    [InlineData("/api/session/google", "POST")]
-    [InlineData("/api/session/google", "DELETE")]
-    [InlineData("/api/mcp-access", "POST")]
-    [InlineData("/api/mcp-access", "DELETE")]
+    [InlineData("/api/integrations/google/connect", "POST")]
+    [InlineData("/api/integrations/google", "DELETE")]
+    [InlineData("/api/users/11111111-1111-1111-1111-111111111111/role", "PUT")]
     [InlineData("/api/planning/calendar", "POST")]
     [InlineData("/api/activity", "POST")]
     [InlineData("/api/backups", "POST")]
@@ -59,11 +53,6 @@ public sealed class SessionMiddlewareTests
     [InlineData("/api/mail/settings", "PUT")]
     [InlineData("/api/mail/notifications/read", "PUT")]
     [InlineData("/api/mail/watch", "POST")]
-    [InlineData("/api/openai/chatgpt/connect", "POST")]
-    [InlineData("/api/openai/settings", "PUT")]
-    [InlineData("/api/openai/chatgpt", "DELETE")]
-    [InlineData("/api/openai/platform/key", "PUT")]
-    [InlineData("/api/openai/platform/key", "DELETE")]
     public async Task BrowserWritesRequireExactOriginAndCsrf(string path, string method)
     {
         var context = Request(path, method);
@@ -185,204 +174,42 @@ public sealed class SessionMiddlewareTests
         Assert.Equal(1, reached);
     }
 
+    // The browser signs in with a cookie and an assistant uses its own user's MCP address. A bearer opens nothing else.
     [Theory]
-    [InlineData("GET", McpScopes.ActivityRead, 200)]
-    [InlineData("POST", McpScopes.ActivityWrite, 200)]
-    [InlineData("GET", McpScopes.ActivityWrite, 403)]
-    [InlineData("POST", McpScopes.ActivityRead, 403)]
-    [InlineData("GET", McpScopes.PlanningRead, 403)]
-    [InlineData("POST", McpScopes.PlanningWrite, 403)]
-    [InlineData("PUT", McpScopes.ActivityWrite, 401)]
-    [InlineData("DELETE", McpScopes.ActivityWrite, 401)]
-    public async Task LocalActivityRequiresTheExactBearerScope(string method, string scope, int status)
+    [InlineData("/api/activity", "GET")]
+    [InlineData("/api/activity", "POST")]
+    [InlineData("/api/questions", "GET")]
+    [InlineData("/api/questions/tags", "GET")]
+    [InlineData("/api/planning/tasks", "POST")]
+    [InlineData("/api/mail/messages", "POST")]
+    [InlineData("/api/session", "GET")]
+    [InlineData("/api/users", "GET")]
+    [InlineData("/api/mcp", "POST")]
+    public async Task ABearerTokenOpensNoRouteOfTheBrowser(string path, string method)
     {
-        using var key = new LocalApiKey(scope);
-        var context = key.RequestFor(method);
+        var context = Request(path, method);
+        context.Request.Headers.Authorization = "Bearer " + RandomToken();
+        await Rejected(context, 401);
+        context.Request.Scheme = "http";
+        await Rejected(context, 403);
+    }
+
+    [Theory]
+    [InlineData("/api/session/google/callback", 200)]
+    [InlineData("/api/session/other/callback", 200)]
+    [InlineData("/api/session/Google/callback", 403)]
+    [InlineData("/api/session/google/callback/", 403)]
+    [InlineData("/api/session/a-provider-with-a-long-name/callback", 403)]
+    [InlineData("/api/session//callback", 403)]
+    public async Task OnlyAProvidersExactCallbackMayBeOpenedFromAnotherSite(string path, int status)
+    {
         if (status == 200)
         {
-            await Invoke(context);
-            key.Revoke();
-            await Rejected(context, 401);
+            await Invoke(Navigation(path));
         }
         else
         {
-            await Rejected(context, status);
-        }
-    }
-
-    [Theory]
-    [InlineData("/api/questions", "GET", McpScopes.KnowledgeRead, 200)]
-    [InlineData("/api/questions", "POST", McpScopes.KnowledgeWrite, 200)]
-    [InlineData("/api/questions/tags", "GET", McpScopes.KnowledgeRead, 200)]
-    [InlineData("/api/questions/tags", "GET", McpScopes.KnowledgeWrite, 403)]
-    [InlineData(
-        "/api/questions/tags/11111111-1111-1111-1111-111111111111",
-        "GET",
-        McpScopes.KnowledgeRead,
-        200
-    )]
-    [InlineData(
-        "/api/questions/tags/11111111-1111-1111-1111-111111111111",
-        "GET",
-        McpScopes.KnowledgeWrite,
-        403
-    )]
-    [InlineData(
-        "/api/questions/tags/11111111-1111-1111-1111-111111111111",
-        "PUT",
-        McpScopes.KnowledgeWrite,
-        200
-    )]
-    [InlineData(
-        "/api/questions/tags/11111111-1111-1111-1111-111111111111",
-        "PUT",
-        McpScopes.KnowledgeRead,
-        403
-    )]
-    [InlineData(
-        "/api/questions/tags/11111111-1111-1111-1111-111111111111",
-        "DELETE",
-        McpScopes.KnowledgeWrite,
-        200
-    )]
-    [InlineData(
-        "/api/questions/tags/11111111-1111-1111-1111-111111111111",
-        "DELETE",
-        McpScopes.KnowledgeRead,
-        403
-    )]
-    [InlineData("/api/questions/tags/other", "GET", McpScopes.KnowledgeRead, 401)]
-    [InlineData("/api/questions", "POST", McpScopes.KnowledgeRead, 403)]
-    [InlineData("/api/questions", "GET", McpScopes.ActivityRead, 403)]
-    [InlineData("/api/questions/11111111-1111-1111-1111-111111111111", "GET", McpScopes.KnowledgeRead, 200)]
-    [InlineData("/api/questions/11111111-1111-1111-1111-111111111111", "PUT", McpScopes.KnowledgeWrite, 200)]
-    [InlineData(
-        "/api/questions/11111111-1111-1111-1111-111111111111",
-        "DELETE",
-        McpScopes.KnowledgeRead,
-        403
-    )]
-    [InlineData("/api/questions/other", "GET", McpScopes.KnowledgeRead, 401)]
-    [InlineData("/api/questions/tags", "POST", McpScopes.KnowledgeWrite, 401)]
-    [InlineData("/api/questions", "DELETE", McpScopes.KnowledgeWrite, 401)]
-    [InlineData("/api/activity", "GET", McpScopes.KnowledgeRead, 403)]
-    [InlineData("/api/mcp-access", "GET", McpScopes.KnowledgeRead, 401)]
-    public async Task KnowledgeScopesAreLimitedToLocalQuestionOperations(
-        string path,
-        string method,
-        string scope,
-        int expected
-    )
-    {
-        using var key = new LocalApiKey(scope);
-        var context = key.RequestFor(method);
-        context.Request.Path = path;
-        if (expected == 200)
-        {
-            await Invoke(context);
-            context.Request.Headers.Origin = "https://" + Host;
-            await Rejected(context, 401);
-        }
-        else
-        {
-            await Rejected(context, expected);
-        }
-    }
-
-    [Theory]
-    [InlineData("/api/mail/messages", "POST", McpScopes.MailSend, 200)]
-    [InlineData("/api/mail/messages", "POST", McpScopes.PlanningWrite, 403)]
-    [InlineData("/api/mail/messages", "GET", McpScopes.MailSend, 401)]
-    [InlineData("/api/mail/settings", "PUT", McpScopes.MailSend, 401)]
-    [InlineData("/api/mail/watch", "POST", McpScopes.MailSend, 401)]
-    [InlineData("/api/mail/notifications", "GET", McpScopes.MailRead, 401)]
-    [InlineData("/api/mail/notifications/read", "PUT", McpScopes.MailWrite, 401)]
-    [InlineData("/api/mail/push", "POST", McpScopes.MailSend, 401)]
-    [InlineData("/api/openai/settings", "PUT", McpScopes.MailSend, 401)]
-    [InlineData("/api/openai/platform/key", "PUT", McpScopes.MailSend, 401)]
-    public async Task MailKeysCanOnlySendMessagesLocally(
-        string path,
-        string method,
-        string scope,
-        int expected
-    )
-    {
-        using var key = new LocalApiKey(scope);
-        var context = key.RequestFor(method);
-        context.Request.Path = path;
-        if (expected == 200)
-        {
-            await Invoke(context);
-        }
-        else
-        {
-            await Rejected(context, expected);
-        }
-    }
-
-    [Fact]
-    public async Task ActivityTokenCannotReplaceTransportChecksOrBrowserCredentials()
-    {
-        using var key = new LocalApiKey(McpScopes.ActivityRead, McpScopes.ActivityWrite);
-        var insecure = key.RequestFor("GET");
-        insecure.Request.Scheme = "http";
-        await Rejected(insecure, 403);
-        var wrongHost = key.RequestFor("POST");
-        wrongHost.Request.Host = new HostString("planner.example.test");
-        await Rejected(wrongHost, 403);
-        var forwarded = key.RequestFor("GET");
-        forwarded.Request.Headers["CF-Connecting-IP"] = "192.0.2.10";
-        await Rejected(forwarded, 403);
-        var origin = key.RequestFor("POST");
-        origin.Request.Headers.Origin = "https://" + Host;
-        await Rejected(origin, 401);
-        var browser = key.RequestFor("GET");
-        browser.Request.Headers.Cookie = $"{SessionCookies.Anti}={RandomToken()}";
-        await Rejected(browser, 401);
-        browser.Request.Headers.Authorization = "Bearer " + RandomToken();
-        await Rejected(browser, 401);
-        browser.Request.Headers.Remove("Authorization");
-        await Invoke(browser);
-        var unknown = key.RequestFor("GET");
-        unknown.Request.Headers.Authorization = "Bearer " + RandomToken();
-        await Rejected(unknown, 401);
-        foreach (
-            var path in new[] { "/api/activity/", "/api/planning/calendar", "/api/session", "/api/backups" }
-        )
-        {
-            var another = key.RequestFor("GET");
-            another.Request.Path = path;
-            await Rejected(another, 401);
-        }
-    }
-
-    private sealed class LocalApiKey : IDisposable
-    {
-        private readonly MemoryDocuments documents = new();
-        private readonly string key;
-        private readonly ServiceProvider services;
-
-        public LocalApiKey(params string[] scopes)
-        {
-            var store = new McpKeyStore(documents);
-            key = store.Issue(new McpAccessRequestDto(scopes, null), default);
-            services = new ServiceCollection().AddSingleton(store).BuildServiceProvider();
-        }
-
-        public DefaultHttpContext RequestFor(string method)
-        {
-            var context = Request("/api/activity", method);
-            context.RequestServices = services;
-            context.Request.Headers.Authorization = "Bearer " + key;
-            return context;
-        }
-
-        public void Revoke() =>
-            documents.Delete(DayByDay.Security.Common.Domain.OwnerUser.OwnerId, "mcp-key");
-
-        public void Dispose()
-        {
-            services.Dispose();
+            await Rejected(Navigation(path), status);
         }
     }
 

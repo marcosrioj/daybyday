@@ -134,7 +134,7 @@ function Reminders({ form, readOnly }: { form: EventForm; readOnly: boolean }) {
         <>
           {fields.map((field, index) => (
             <div className="reminder-controls" key={field.id}>
-              <Field label="Delivery" description="Choose how Google Calendar sends this reminder.">
+              <Field label="Delivery" description="Choose how your calendar sends this reminder.">
                 <select {...register(`reminders.${index}.method`)}>
                   <option value="popup">Notification</option>
                   <option value="email">Email</option>

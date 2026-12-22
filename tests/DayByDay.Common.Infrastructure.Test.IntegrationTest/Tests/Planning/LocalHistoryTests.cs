@@ -1,6 +1,6 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Models.Planning.Dtos.Planner;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using Xunit;
 
@@ -9,7 +9,7 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 [Collection("planning")]
 public sealed class LocalHistoryTests(PlanningDatabase database)
 {
-    private static async Task<GoogleTaskDto> Make(PlanningHarness h, string title = "Draft report") =>
+    private static async Task<TaskDto> Make(PlanningHarness h, string title = "Draft report") =>
         await h.Tasks.Find(
             await h.Tasks.Create(new("@default", title, "First version", null, false), default),
             default

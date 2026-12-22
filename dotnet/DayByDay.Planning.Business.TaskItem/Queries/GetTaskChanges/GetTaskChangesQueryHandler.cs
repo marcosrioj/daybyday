@@ -1,12 +1,12 @@
-using DayByDay.Models.Planning.Dtos.GoogleTask;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Persistence;
 using MediatR;
 
 namespace DayByDay.Planning.Business.TaskItem.Queries.GetTaskChanges;
 
 internal sealed class GetTaskChangesQueryHandler(TaskStore store)
-    : IRequestHandler<GetTaskChangesQuery, GoogleTaskChangePageDto>
+    : IRequestHandler<GetTaskChangesQuery, TaskChangePageDto>
 {
-    public Task<GoogleTaskChangePageDto> Handle(GetTaskChangesQuery request, CancellationToken ct) =>
+    public Task<TaskChangePageDto> Handle(GetTaskChangesQuery request, CancellationToken ct) =>
         store.Changes(request.SinceUtc, ct);
 }

@@ -79,7 +79,6 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("setup.sh", result.stdout)
         self.assertIn("--prerequisites-only", result.stdout)
         self.assertIn("--cloudflare", result.stdout)
-        self.assertIn("daybyday.marcoslima.ca", result.stdout)
         self.assertIn("--no-web", result.stdout)
         for name in ("probes", "changes"):
             self.assertFalse((self.home / name).exists())
@@ -245,10 +244,10 @@ class LauncherTests(unittest.TestCase):
             ["apt-get update", "apt-get install --no-remove openssl"],
         )
 
-    def test_passes_owner_and_explicit_recreation(self):
-        status, output = self.launch("--owner", "owner@gmail.com", "--recreate")
+    def test_passes_the_choices_to_the_installer(self):
+        status, output = self.launch("--cloudflare", "--no-web", "--recreate")
         self.assertEqual(status, 0, output)
-        self.assertIn("daybyday start --recreate --owner owner@gmail.com", output)
+        self.assertIn("daybyday start --cloudflare --no-web --recreate", output)
 
 
 if __name__ == "__main__":

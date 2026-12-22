@@ -2,12 +2,12 @@ import { expect, test } from "@playwright/test";
 import { fixtures, lists } from "./fixtures";
 import { createItem } from "../src/domains/planning/items";
 
-// Measures the web app with a large task list. Skipped unless DAY_MEASURE_SCALE=1.
-// Run: DAY_MEASURE_SCALE=1 DAY_SCALE_TASKS=20000 npx playwright test tests/scale.spec.ts --project chromium
-const measure = process.env.DAY_MEASURE_SCALE === "1";
-const count = Number(process.env.DAY_SCALE_TASKS ?? 20000);
+// Measures the web app with a large task list. Skipped unless ENV_MEASURE_SCALE=1.
+// Run: ENV_MEASURE_SCALE=1 ENV_SCALE_TASKS=20000 npx playwright test tests/scale.spec.ts --project chromium
+const measure = process.env.ENV_MEASURE_SCALE === "1";
+const count = Number(process.env.ENV_SCALE_TASKS ?? 20000);
 
-test.skip(!measure, "Set DAY_MEASURE_SCALE=1 to measure a large collection.");
+test.skip(!measure, "Set ENV_MEASURE_SCALE=1 to measure a large collection.");
 
 test(`calendar list with ${count} tasks`, async ({ page, context }) => {
   test.setTimeout(180_000);
@@ -20,9 +20,7 @@ test(`calendar list with ${count} tasks`, async ({ page, context }) => {
     completed: i % 3 === 0,
     description: "Synthetic notes for entry " + i + ". ".repeat(8),
   }));
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks } }),
-  );
+  await page.route("**/api/planning/tasks", (route) => route.fulfill({ json: { lists, tasks } }));
   const lines: string[] = [];
   const started = Date.now();
   await page.goto("/#/calendar/tasks");

@@ -19,7 +19,7 @@ internal sealed partial class EventStore(
     IHttpContextAccessor http,
     OperationContext ops,
     IChangeLog? log = null,
-    MemberLimits? limits = null
+    UserLimits? limits = null
 )
 {
     private Guid UserId => user.UserId;
@@ -108,7 +108,7 @@ internal sealed partial class EventStore(
         {
             row = await Mine(db, tracked).FirstOrDefaultAsync(item => item.Id == guid, ct);
         }
-        row ??= await Mine(db, tracked).FirstOrDefaultAsync(item => item.GoogleId == id, ct);
+        row ??= await Mine(db, tracked).FirstOrDefaultAsync(item => item.ExternalId == id, ct);
         if (row == null)
         {
             throw Missing();
@@ -354,7 +354,6 @@ internal sealed partial class EventStore(
         var items = await Window(db, from, to, zone, ct);
         var files = await AttachmentCounts(db, items, ct);
         return new(
-            true,
             items
                 .Select(item => ToDto(item, files.GetValueOrDefault(item.Series?.Id ?? item.Row.Id)))
                 .ToArray()
@@ -369,7 +368,7 @@ internal sealed partial class EventStore(
         }
         if (filter.Search is { Length: > PlanningText.MaxSearch })
         {
-            throw GoogleTaskFilter.Invalid("search", $"Use at most {PlanningText.MaxSearch} characters.");
+            throw TaskFilter.Invalid("search", $"Use at most {PlanningText.MaxSearch} characters.");
         }
         await using var db = await Open(ct);
         var items = await Window(db, filter.From, filter.To, filter.Zone, ct);
@@ -386,7 +385,6 @@ internal sealed partial class EventStore(
         var visible = page.Take(filter.Limit).ToArray();
         var files = await AttachmentCounts(db, visible, ct);
         return new(
-            true,
             visible
                 .Select(item => ToDto(item, files.GetValueOrDefault(item.Series?.Id ?? item.Row.Id)))
                 .ToArray(),
@@ -453,7 +451,6 @@ internal sealed partial class EventStore(
             throw new ApiErrorException("invalid_calendar_range");
         }
         return new(
-            true,
             rows.Select(row => new CalendarChangeDto(
                     row.SeriesId != null
                         ? EventRules.OccurrenceId(

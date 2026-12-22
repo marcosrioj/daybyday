@@ -34,17 +34,6 @@ public sealed class MemoryDocuments : IUserDocuments
         }
     }
 
-    public (Guid UserId, string Content)[] All(string name)
-    {
-        lock (gate)
-        {
-            return items
-                .Where(item => item.Key.Item2 == name)
-                .Select(item => (item.Key.Item1, item.Value))
-                .ToArray();
-        }
-    }
-
     public void DeleteAll(Guid userId)
     {
         lock (gate)

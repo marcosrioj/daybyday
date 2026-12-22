@@ -11,9 +11,6 @@ internal static class SyncQueues
     public const string Event = "event";
     public const string List = "task_list";
 
-    // Google keeps this many characters of a task or event description.
-    public const int GoogleDescription = 8192;
-
     public const string BothSides = "changed_both_sides";
 
     public static Task<SyncQueueEntry?> Find(
@@ -28,11 +25,12 @@ internal static class SyncQueues
             ct
         );
 
-    // Both sides changed, or Google refused the edit for good. The record keeps its local edit, the queue keeps
-    // Google's version beside it, and nothing is pushed or pulled until the owner chooses.
+    // Both sides changed, or the provider refused the edit for good. The record keeps its local edit, the queue keeps
+    // the provider's version beside it, and nothing is pushed or pulled until the user chooses.
     public static async Task Conflict(
         PlanningDbContext db,
         Guid userId,
+        string provider,
         string kind,
         Guid recordId,
         string? remoteJson,
@@ -49,6 +47,7 @@ internal static class SyncQueues
                 {
                     Id = Guid.NewGuid(),
                     UserId = userId,
+                    Provider = provider,
                     Kind = kind,
                     RecordId = recordId,
                     State = SyncQueueEntry.Conflict,
@@ -61,30 +60,28 @@ internal static class SyncQueues
             );
             return;
         }
+        entry.Provider = provider;
         entry.State = SyncQueueEntry.Conflict;
         entry.LastError = reason;
         entry.RemoteJson = remoteJson;
         entry.UpdatedUtc = now;
     }
 
-    // Keeps the full local text when Google holds only the shortened copy this app pushed.
-    public static bool KeepsFullText(bool truncated, string local, string remote) =>
+    // Keeps the full local text when the provider holds only the shortened copy this app pushed.
+    public static bool KeepsFullText(bool truncated, string local, string remote, int limit) =>
         truncated
-        && remote.Length <= GoogleDescription
+        && remote.Length <= limit
         && local.Length > remote.Length
         && local.StartsWith(remote, StringComparison.Ordinal);
 
-    // The text Google can hold. A pair of surrogate characters is never cut in half.
-    public static string Shorten(string text, out bool truncated)
+    // The text the provider can hold. A pair of surrogate characters is never cut in half.
+    public static string Shorten(string text, int limit, out bool truncated)
     {
-        truncated = text.Length > GoogleDescription;
+        truncated = text.Length > limit;
         if (!truncated)
         {
             return text;
         }
-        var length = char.IsHighSurrogate(text[GoogleDescription - 1])
-            ? GoogleDescription - 1
-            : GoogleDescription;
-        return text[..length];
+        return text[..(char.IsHighSurrogate(text[limit - 1]) ? limit - 1 : limit)];
     }
 }

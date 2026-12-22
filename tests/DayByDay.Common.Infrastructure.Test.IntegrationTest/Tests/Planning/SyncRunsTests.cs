@@ -10,12 +10,6 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 [Collection("planning")]
 public sealed class SyncRunsTests(PlanningDatabase database)
 {
-    private sealed class Credentials : IGoogleCalendarCredentials
-    {
-        public ValueTask<string?> GetAccessToken(CancellationToken ct) =>
-            ValueTask.FromResult<string?>("fixture");
-    }
-
     [Fact]
     public void OneUserHoldsOneRunAndAnotherUserIsNotHeldBackByIt()
     {
@@ -49,8 +43,7 @@ public sealed class SyncRunsTests(PlanningDatabase database)
         };
         using var h = new PlanningHarness(database.Source!, configure: services =>
         {
-            services.AddSingleton<IGoogleSync>(google);
-            services.AddSingleton<IGoogleCalendarCredentials>(new Credentials());
+            services.AddOnly(google);
         });
         var service = h.Get<IPlanningSyncService>();
 

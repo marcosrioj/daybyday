@@ -44,6 +44,6 @@ internal static class OverviewTypes
 
     // A provider that is disconnected or refuses the request leaves its section out. Anything else is a failure.
     public static bool Unavailable(ApiErrorException error) =>
-        error.Message.StartsWith("gmail_", StringComparison.Ordinal) && error.Message != "gmail_missing"
-        || error.Message is "google_reconnect" or "google_tasks_disconnected";
+        error.Message.StartsWith("mail_", StringComparison.Ordinal) && error.Message != "mail_missing"
+        || error.Message is "provider_reconnect" or "provider_disconnected";
 }

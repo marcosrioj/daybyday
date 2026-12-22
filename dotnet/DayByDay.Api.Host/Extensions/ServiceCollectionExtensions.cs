@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using DayByDay.Api.Host.Configuration;
+using DayByDay.Api.Host.Google;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Api.Mcp;
 using DayByDay.Assistant.Business.OpenAi.Controllers;
@@ -21,19 +22,17 @@ using DayByDay.Planning.Business.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Controllers;
 using DayByDay.Planning.Business.TaskItem.Extensions;
-using DayByDay.Security.Business.Session.Abstractions;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Controllers;
 using DayByDay.Security.Business.Session.Extensions;
+using DayByDay.Security.Business.Session.Integrations.Abstractions;
 using DayByDay.Security.Business.Session.OAuth;
 using DayByDay.Security.Business.Session.Users.Abstractions;
-using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace DayByDay.Api.Host.Extensions;
 
@@ -58,25 +57,16 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddFeatures(this IServiceCollection services)
     {
         services.AddSingleton(TimeProvider.System);
-        // The Google clients and the owner's address come from the host's environment.
-        services.TryAddSingleton(_ => GoogleClients.FromEnvironment());
-        services.AddSingleton(provider => new GoogleAccessTokens(
-            provider.GetRequiredService<IGoogleGrantVault>(),
-            provider.GetRequiredService<GoogleClients>(),
+        // The account providers. Another one is registered here next to Google, with its planning and mail adapters.
+        services.AddSingleton<IAccountProvider>(provider => new GoogleAccount(
+            GoogleClient.FromEnvironment(),
             provider.GetRequiredService<TimeProvider>(),
             ProviderClient()
         ));
-        // A request reads Google as the user it acts for.
-        services.AddScoped<IGoogleCalendarCredentials, UserCalendarCredentials>();
-        services.AddSingleton<IGoogleOccurrenceCredentials, GoogleOccurrenceCredentials>();
-        services.AddSingleton<IGoogleConnection>(provider => new GoogleConnection(
-            provider.GetRequiredService<GoogleClients>(),
-            provider.GetRequiredService<TimeProvider>(),
-            ProviderClient(),
-            provider.GetRequiredService<IUserDirectory>(),
-            provider.GetRequiredService<IGoogleGrantVault>()
-        ));
-        services.AddScoped<IGoogleMailCredentials, UserMailCredentials>();
+        // Planning and mail reach a provider as the user a request acts for.
+        services.AddScoped<UserCredentials>();
+        services.AddScoped<IPlanningCredentials>(provider => provider.GetRequiredService<UserCredentials>());
+        services.AddScoped<IMailCredentials>(provider => provider.GetRequiredService<UserCredentials>());
         services.AddActivityBusiness();
         services.AddBackupBusiness();
         services.AddOpenAiBusiness();
@@ -98,8 +88,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IUserSessions>(provider => provider.GetRequiredService<BrowserSessions>());
         services.AddSingleton<OAuthRateLimits>();
         services
-            .AddAuthentication(OwnerAuthentication.Name)
-            .AddScheme<AuthenticationSchemeOptions, OwnerAuthentication>(OwnerAuthentication.Name, _ => { });
+            .AddAuthentication(BrowserAuthentication.Name)
+            .AddScheme<AuthenticationSchemeOptions, BrowserAuthentication>(BrowserAuthentication.Name, _ =>
+            { });
         services.AddAuthorization(options =>
             options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()
         );
@@ -184,32 +175,32 @@ public static class ServiceCollectionExtensions
         );
     }
 
-    // The per-minute request quota of each partition. MCP and Gmail pushes share the default of 60.
+    // The per-minute request quota of each partition. The part after | names whose quota it is, so one user or one
+    // address never uses up the quota of the others. Notifications arrive for every user at once.
     private static int Limit(string partition) =>
         partition switch
         {
-            "local" or "web" => 600,
-            "local-entry" or "web-entry" => 30,
+            "browser" => 600,
+            "entry" => 30,
             "oauth" => OAuthRateLimits.Ceiling,
+            "push" => 3000,
             _ => 60,
         };
 
     private static string Partition(HttpContext context)
     {
-        var remote = McpIngress.IsConnector(context);
-        if (remote && context.RequestServices.GetRequiredService<McpIngress>().MachineTarget(context))
-        {
-            return OAuthRoutes.IsMachine(context.Request.Path.Value, context.Request.Method) ? "oauth"
-                : context.Request.Path == MailPush.Path || context.Request.Path == SyncPush.Path ? "push"
-                : "mcp";
-        }
-        if (OAuthRoutes.IsMachine(context.Request.Path.Value, context.Request.Method))
+        var request = context.Request;
+        if (OAuthRoutes.IsMachine(request.Path.Value, request.Method))
         {
             return "oauth";
         }
-        if (!remote && context.Request.Path.Value == McpAccess.Path)
+        if (request.Path == MailPush.Path || request.Path == SyncPush.Path)
         {
-            return "mcp";
+            return "push";
+        }
+        if (McpAccess.AddressUser(context) is { } address)
+        {
+            return $"mcp|{address:N}";
         }
         // Use the matched action so MVC's trailing-slash and case variants share the same limit.
         var action = context.GetEndpoint()?.Metadata.GetMetadata<ControllerActionDescriptor>();
@@ -218,18 +209,15 @@ public static class ServiceCollectionExtensions
             && action.ActionName is nameof(SessionController.Login) or nameof(SessionController.Callback)
         )
         {
-            return remote ? "web-entry" : "local-entry";
+            return $"entry|{ClientLimitsMiddleware.Address(context)}";
         }
-        var name = remote ? "web" : "local";
-        // Each signed-in user has their own quota, so one person's load cannot lock the others out.
-        var cookie = context.Request.Cookies[SessionCookies.Owner];
         return
             context
                 .RequestServices.GetService<BrowserSessions>()
-                ?.Lookup(context.Request.Host.Value ?? "", cookie)
+                ?.Lookup(request.Host.Value ?? "", request.Cookies[SessionCookies.Session])
                 is { } session
-            ? $"{name}|{session.User:N}"
-            : name;
+            ? $"browser|{session.User:N}"
+            : $"browser|{ClientLimitsMiddleware.Address(context)}";
     }
 
     private static class RateWindow

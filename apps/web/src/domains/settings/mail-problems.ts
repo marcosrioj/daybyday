@@ -1,7 +1,10 @@
 import { ApiFailure, message } from "../../platform/api";
 
+// An action marked admin leads somewhere only an admin can go, so nobody else is offered it.
 export type MailAction =
-  { label: string; tab: "openai" | "google" } | { label: string; href: string };
+  | { label: string; tab: "integrations" }
+  | { label: string; admin: "openai" }
+  | { label: string; admin: true; href: string };
 
 export type MailProblem = {
   title: string;
@@ -10,12 +13,12 @@ export type MailProblem = {
   action?: MailAction;
 };
 
-const openAiSettings: MailAction = { label: "Open OpenAI settings", tab: "openai" };
-const googleSettings: MailAction = { label: "Open Google settings", tab: "google" };
+const openAiStatus: MailAction = { label: "Open OpenAI status", admin: "openai" };
+const integrations: MailAction = { label: "Open Integrations", tab: "integrations" };
 const noAnswer: MailProblem = {
   title: "OpenAI gave no usable answer",
   detail:
-    "The message was not sorted. DayByDay does not retry it, because the request may already count against your plan or credit.",
+    "The message was not sorted. DayByDay does not retry it, because the request may already count against the credit of this installation.",
   tone: "red",
 };
 const slow: MailProblem = {
@@ -23,23 +26,28 @@ const slow: MailProblem = {
   detail:
     "The answer took longer than 45 seconds. A smaller model or a lower reasoning level is faster.",
   tone: "red",
-  action: openAiSettings,
+  action: openAiStatus,
 };
 const notSetUp: MailProblem = {
   title: "OpenAI is not set up",
   detail:
     "The host has no OpenAI key, model or reasoning level that works. Whoever runs DayByDay sets them in its environment, and mail is sorted again after a restart.",
   tone: "red",
-  action: openAiSettings,
+  action: openAiStatus,
 };
 const unavailable: MailProblem = {
   title: "OpenAI was unavailable",
   detail: "OpenAI did not accept the request. Later mail is sorted normally.",
   tone: "red",
 };
+const mailUnavailable: MailProblem = {
+  title: "Your mail account was unavailable",
+  detail: "The provider did not respond. Later mail is sorted normally.",
+  tone: "red",
+};
 const refused: MailProblem = {
   title: "OpenAI declined to answer",
-  detail: "The message was not sorted. Review it in Gmail.",
+  detail: "The message was not sorted. Review it in your mailbox.",
   tone: "red",
 };
 
@@ -52,7 +60,11 @@ const problems = new Map<string, MailProblem>([
       detail:
         "The OpenAI account has no credit left, reached its budget or hit a rate limit. Mail that arrives meanwhile is not sorted or retried.",
       tone: "red",
-      action: { label: "Check OpenAI usage", href: "https://platform.openai.com/usage" },
+      action: {
+        label: "Check OpenAI usage",
+        admin: true,
+        href: "https://platform.openai.com/usage",
+      },
     },
   ],
   ["openai_timeout", slow],
@@ -66,7 +78,7 @@ const problems = new Map<string, MailProblem>([
       detail:
         "OpenAI no longer accepts the host's key. Whoever runs DayByDay replaces it and restarts the host to resume sorting.",
       tone: "red",
-      action: openAiSettings,
+      action: openAiStatus,
     },
   ],
   [
@@ -76,7 +88,7 @@ const problems = new Map<string, MailProblem>([
       detail:
         "Allow the key to write responses, and allow the chosen model in its project. Then restart the host.",
       tone: "red",
-      action: openAiSettings,
+      action: openAiStatus,
     },
   ],
   [
@@ -85,7 +97,7 @@ const problems = new Map<string, MailProblem>([
       title: "OpenAI rejected the request",
       detail: "The host's model may no longer be available. Whoever runs DayByDay chooses another.",
       tone: "red",
-      action: openAiSettings,
+      action: openAiStatus,
     },
   ],
   ["openai_unavailable", unavailable],
@@ -95,36 +107,31 @@ const problems = new Map<string, MailProblem>([
   ["openai_invalid_output", noAnswer],
   ["openai_refused", refused],
   [
-    "gmail_disconnected",
+    "mail_disconnected",
     {
-      title: "Gmail is disconnected",
-      detail: "Sign in with Google again and allow Gmail.",
+      title: "No mailbox is connected",
+      detail: "Connect an account and allow mail.",
       tone: "red",
-      action: googleSettings,
+      action: integrations,
     },
   ],
   [
-    "google_reconnect",
+    "provider_reconnect",
     {
-      title: "Google needs you to sign in again",
-      detail: "Sign in with Google again to resume sorting and creating records.",
+      title: "Your mail account needs you to sign in again",
+      detail: "Sign in again to resume sorting and creating records.",
       tone: "red",
-      action: googleSettings,
+      action: integrations,
     },
   ],
-  [
-    "google_unavailable",
-    {
-      title: "Google was unavailable",
-      detail: "Gmail or Google Tasks did not respond. Later mail is sorted normally.",
-      tone: "red",
-    },
-  ],
+  ["provider_unavailable", mailUnavailable],
+  ["mail_unavailable", mailUnavailable],
   [
     "history_expired",
     {
       title: "Some messages were skipped",
-      detail: "Gmail no longer had the earlier changes. Sorting resumed from the latest message.",
+      detail:
+        "The mailbox no longer had the earlier changes. Sorting resumed from the latest message.",
       tone: "amber",
     },
   ],
@@ -147,10 +154,4 @@ export function mailProblem(code: string): MailProblem {
       tone: "red",
     }
   );
-}
-
-// Gmail accepts the API message ID in its web address. The account selects the right session.
-export function gmailLink(account: string | null, messageId: string) {
-  const user = account ? "?authuser=" + encodeURIComponent(account) : "";
-  return `https://mail.google.com/mail/${user}#all/${encodeURIComponent(messageId)}`;
 }

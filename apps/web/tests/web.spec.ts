@@ -1,15 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { backupFixture, sampleArchive, sampleFileName } from "./backup-fixture";
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import { fixtures, lists, pageOf } from "./fixtures";
 
 const sentinel = "Prepare review <script>oops()</script>";
-const signIn = (page: Page) => page.getByRole("button", { name: "Sign in with Google" });
 for (const width of [360, 768, 1440]) {
-  test("navigation and Google settings " + width, async ({ context, page }, info) => {
+  test("navigation and Integrations " + width, async ({ context, page }, info) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.name));
-    await fixtures(context, false);
+    await fixtures(context, { connected: false });
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({
       colorScheme: width === 768 ? "dark" : "light",
@@ -32,19 +31,17 @@ for (const width of [360, 768, 1440]) {
     };
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Plan your first day" })).toBeVisible();
-    await expect(signIn(page)).toHaveCount(0);
     await expect(page.getByRole("textbox")).toHaveCount(1);
     await expect(page.locator("html")).toHaveAttribute("lang", "en-CA");
     await shot("start");
     await expect(page.getByRole("progressbar", { name: "Setup progress" })).toBeVisible();
-    await page.goto("/#/settings/google");
-    await expect(signIn(page)).toBeEnabled();
-    await shot("google");
-    await signIn(page).press("Enter");
-    await page.getByRole("link", { name: "Continue as demo owner" }).click();
-    await expect(
-      page.getByText("Google Tasks and Calendar connected.", { exact: true }),
-    ).toBeVisible();
+    await page.goto("/#/settings/integrations");
+    const connect = page.getByRole("button", { name: "Connect Google" });
+    await expect(connect).toBeEnabled();
+    await shot("integrations");
+    await connect.press("Enter");
+    await page.getByRole("link", { name: "Continue as demo user" }).click();
+    await expect(page.getByText("Account connected.", { exact: true })).toBeVisible();
     expect(new URL(page.url()).search).toBe("");
     await go("Today");
     const input = page.getByLabel("New task", { exact: true });
@@ -109,18 +106,12 @@ for (const width of [360, 768, 1440]) {
     if (width === 360) {
       await tags.getByRole("button", { name: /^#work · / }).click();
       await expect(page.getByRole("button", { name: "Remove filter work" })).toBeVisible();
-      await expect(page.getByText("Updated via API", { exact: true })).toHaveCount(0);
       await shot("questions-work");
     }
     await go("Settings");
     await page.getByRole("button", { name: "MCP access" }).click();
-    await expect(page.getByText("No active key")).toBeVisible();
+    await expect(page.getByText(/^https:\/\/mcp\.example\.invalid\/[0-9a-f-]{36}$/)).toBeVisible();
     await expect(page.getByText("Saved", { exact: true })).toHaveCount(0, { timeout: 7500 });
-    await expect(page.getByText("https://example.invalid", { exact: true })).toBeVisible();
-    await expect(page.getByText("https://localhost:7443/api/mcp", { exact: true })).toBeVisible();
-    await expect(
-      page.getByText(/The tunnel accepts MCP requests and Gmail notifications/),
-    ).toBeVisible();
     if (width === 1440) await page.setViewportSize({ width, height: 1400 });
     await shot("mcp");
     if (width === 1440) await page.setViewportSize({ width, height: 900 });
@@ -134,12 +125,12 @@ for (const width of [360, 768, 1440]) {
   });
 }
 
-test("Inbox quick add uses the first list returned by Google Tasks", async ({ page, context }) => {
+test("Inbox quick add uses the first list", async ({ page, context }) => {
   await fixtures(context);
   const ordered = [...lists].reverse();
-  await page.route("**/api/planning/google-tasks", (route) =>
+  await page.route("**/api/planning/tasks", (route) =>
     route.request().method() === "GET"
-      ? route.fulfill({ json: { connected: true, lists: ordered, tasks: [] } })
+      ? route.fulfill({ json: { lists: ordered, tasks: [] } })
       : route.fallback(),
   );
   await page.goto("/#/calendar/tasks");
@@ -147,8 +138,7 @@ test("Inbox quick add uses the first list returned by Google Tasks", async ({ pa
   await expect(input).toHaveAttribute("placeholder", "Add a task to " + ordered[0].title + "…");
   await input.fill("Review the next chapter");
   const submitted = page.waitForRequest(
-    (request) =>
-      request.method() === "POST" && request.url().endsWith("/api/planning/google-tasks"),
+    (request) => request.method() === "POST" && request.url().endsWith("/api/planning/tasks"),
   );
   await input.press("Enter");
   expect((await submitted).postDataJSON()).toMatchObject({ listId: ordered[0].id, dueDate: null });
@@ -249,7 +239,7 @@ test("task completion, undo, details and private local search", async ({ context
   await expect(page.getByRole("dialog").getByText("Appointment", { exact: true })).toBeVisible();
   expect(page.url()).not.toContain("journal");
 });
-test("Google Tasks preserves the selected list and deletes with the latest revision", async ({
+test("a task keeps its selected list and deletes with the latest revision", async ({
   context,
   page,
 }) => {
@@ -263,7 +253,7 @@ test("Google Tasks preserves the selected list and deletes with the latest revis
   const capture = page.getByLabel("New task", { exact: true });
   await capture.fill("Select a chapter");
   const created = page.waitForRequest(
-    (r) => r.url().endsWith("/api/planning/google-tasks") && r.method() === "POST",
+    (r) => r.url().endsWith("/api/planning/tasks") && r.method() === "POST",
   );
   await capture.press("Enter");
   expect((await created).postDataJSON()).toEqual({
@@ -298,9 +288,7 @@ test("synthetic day with conflicts and 200% text size", async ({ context, page }
     { id: "c", title: "Gather drawing supplies", listId: "demo", dueDate: "2026-12-17" },
     { id: "d", title: "Return library books", listId: "books", dueDate: "2026-12-17" },
   ].map((task) => ({ ...task, description: "", completed: false, readOnly: false, etag: '"v1"' }));
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks } }),
-  );
+  await page.route("**/api/planning/tasks", (route) => route.fulfill({ json: { lists, tasks } }));
   const events = [
     { id: "e", title: "Workshop planning", startUtc: "2026-12-17T18:00:00Z" },
     { id: "f", title: "Agenda review", startUtc: "2026-12-17T18:30:00Z" },
@@ -314,9 +302,7 @@ test("synthetic day with conflicts and 200% text size", async ({ context, page }
     recurring: false,
     readOnly: false,
   }));
-  await page.route("**/api/planning/calendar?*", (route) =>
-    route.fulfill({ json: { connected: true, events } }),
-  );
+  await page.route("**/api/planning/calendar?*", (route) => route.fulfill({ json: { events } }));
   await page.goto("/#/calendar/day/2026-12-17");
   await expect(page.getByText("Conflict", { exact: true })).toHaveCount(2);
   await page.evaluate(() => document.fonts.ready);
@@ -350,9 +336,7 @@ test("tasks paginate locally and filtering returns to the first page", async ({
     completed: false,
     dueDate: null,
   }));
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks } }),
-  );
+  await page.route("**/api/planning/tasks", (route) => route.fulfill({ json: { lists, tasks } }));
   await page.goto("/");
   await page.getByRole("button", { name: "Calendar", exact: true }).click();
   await page.getByRole("button", { name: /^No date/ }).click();
@@ -369,7 +353,7 @@ test("tasks paginate locally and filtering returns to the first page", async ({
   expect(page.url()).not.toContain("Reading");
 });
 
-test("Google Calendar owns event creation, search, edits and confirmed deletion", async ({
+test("the calendar creates, finds, edits and deletes an event after confirmation", async ({
   context,
   page,
 }) => {
@@ -380,8 +364,7 @@ test("Google Calendar owns event creation, search, edits and confirmed deletion"
   let event: { id: string; etag: string; title: string } | null = null;
   let taskWrites = 0;
   page.on("request", (request) => {
-    if (request.url().includes("/api/planning/google-tasks") && request.method() !== "GET")
-      taskWrites++;
+    if (request.url().includes("/api/planning/tasks") && request.method() !== "GET") taskWrites++;
   });
   await page.route("**/api/planning/calendar**", async (route) => {
     const req = route.request();
@@ -395,7 +378,7 @@ test("Google Calendar owns event creation, search, edits and confirmed deletion"
       }
       expect(url.searchParams.get("zone")).toBe("America/Vancouver");
       ranges.push(url.searchParams.get("from") + "/" + url.searchParams.get("to"));
-      return route.fulfill({ json: { connected: true, events: event ? [event] : [] } });
+      return route.fulfill({ json: { events: event ? [event] : [] } });
     }
     writes.push(req.method());
     expect(req.headers()["x-csrf"]).toBe("unit-test");
@@ -517,7 +500,7 @@ test("activity pagination keeps the filters and resets to the first page on chan
     const first = Number(query.get("offset"));
     const count = Number(query.get("limit"));
     const source = query.get("source");
-    const rows = Array.from({ length: source === "api" ? 1 : 26 }, (_, index) => ({
+    const rows = Array.from({ length: source === "mail" ? 1 : 26 }, (_, index) => ({
       id: String(index),
       interactionId: null,
       source: source ?? "mcp",
@@ -537,9 +520,9 @@ test("activity pagination keeps the filters and resets to the first page on chan
   await pages.getByRole("button", { name: "Next" }).click();
   await expect(page.getByText("Workshop 26")).toBeVisible();
   await page.getByRole("button", { name: "Filters", exact: true }).click();
-  await page.getByLabel("Source", { exact: true }).selectOption("api");
+  await page.getByLabel("Source", { exact: true }).selectOption("mail");
   await expect(page.getByText("Workshop 1", { exact: true })).toBeVisible();
-  await expect(page.getByRole("listitem").getByText("API", { exact: true })).toBeVisible();
+  await expect(page.getByRole("listitem").getByText("Mail", { exact: true })).toBeVisible();
   await expect(pages).toHaveCount(0);
 });
 
@@ -567,45 +550,8 @@ test("a rejected log addition keeps its draft and leaves the interaction unchang
   await expect(dialog.getByRole("listitem")).toHaveCount(1);
   expect(await page.content()).not.toContain("private sentinel");
 });
-test("Google sign-in and disconnection both stay in Settings and never ask for a client", async ({
-  context,
-  page,
-}, info) => {
-  await fixtures(context, false);
-  await page.goto("/");
-  await page.goto("/#/settings/google");
-  await expect(page.locator('input[type="file"]')).toHaveCount(0);
-  await expect(page.getByText("https://localhost:7443/api/session/google/callback")).toBeVisible();
-  await signIn(page).click();
-  await page.getByRole("link", { name: "Continue as demo owner" }).click();
-  await expect(page.getByText("Google Tasks and Calendar connected.")).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: info.outputPath("google.png") });
-  expect(
-    await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)),
-  ).not.toContain("fixture-only");
-  const disconnect = page.getByRole("button", { name: "Disconnect Google" });
-  await disconnect.click();
-  await page.getByRole("button", { name: "Cancel" }).click();
-  await disconnect.click();
-  await page.getByRole("button", { name: "Confirm disconnection" }).click();
-  await expect(page.getByText("Disconnected", { exact: true })).toBeVisible();
-  await expect(signIn(page)).toBeEnabled();
-  await page.getByRole("button", { name: "Today", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Plan your first day" })).toBeVisible();
-});
-
-test("Google consent failures return to Settings with safe feedback", async ({ context, page }) => {
-  await fixtures(context, false);
-  await page.goto("/?google=failed&detail=private-sentinel");
-  await expect(page.getByRole("alert")).toContainText("Google could not connect.");
-  await expect(page.locator("body")).not.toContainText("private-sentinel");
-  expect(new URL(page.url()).search).toBe("");
-  await expect(signIn(page)).toBeEnabled();
-});
-
-test("questions, answers and tags work with Google disconnected", async ({ page, context }) => {
-  await fixtures(context, false, false);
+test("questions, answers and tags work without a connected account", async ({ page, context }) => {
+  await fixtures(context, { connected: false });
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const input = (name: string) => page.locator("main").getByLabel(name, { exact: true });
@@ -680,7 +626,7 @@ test("only the full answer renders Markdown and it never loads embedded images",
   page,
   context,
 }) => {
-  await fixtures(context, false);
+  await fixtures(context);
   const requests: string[] = [];
   await page.route("https://images.example.invalid/**", (route) => {
     requests.push(route.request().url());
@@ -724,7 +670,7 @@ test("tag suggestions support creation, reuse, filtering and keyboard navigation
   page,
   context,
 }, info) => {
-  await fixtures(context, false);
+  await fixtures(context);
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const lookup = (name: string) => page.getByRole("combobox", { name, exact: true });
@@ -791,7 +737,7 @@ test("tag suggestions support creation, reuse, filtering and keyboard navigation
 test.describe("Mobile tag suggestions", () => {
   test.use({ hasTouch: true, viewport: { width: 360, height: 700 }, colorScheme: "dark" });
   test("support taps and tolerate an unavailable directory", async ({ page, context }) => {
-    await fixtures(context, false);
+    await fixtures(context);
     await page.goto("/");
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await button("Menu").tap();
@@ -820,7 +766,7 @@ test("question editor keeps the draft while a concurrent MCP change is reviewed"
   page,
   context,
 }) => {
-  await fixtures(context, false);
+  await fixtures(context);
   const sample = {
     id: "00000000-0000-4000-8000-000000000101",
     source: "web",
@@ -868,107 +814,8 @@ test("question editor keeps the draft while a concurrent MCP change is reviewed"
   expect(sample.version).toBe(3);
 });
 
-test("MCP permissions, key rotation and revocation work without Google", async ({
-  context,
-  page,
-}) => {
-  await fixtures(context, false);
-  let keyId: string | null = null;
-  let scopes: string[] = [];
-  const defaults = ["planning:read", "activity:read"];
-  const replacement = [...defaults, "activity:write", "knowledge:read", "knowledge:write"];
-  const sample = "a".repeat(64);
-  const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await page.route("**/api/mcp-access**", async (route) => {
-    const req = route.request();
-    if (req.method() === "GET")
-      return route.fulfill({
-        json: { enabled: keyId !== null, scopes, keyId, remoteEndpoint: null },
-      });
-    expect(req.headers()["x-csrf"]).toBe("unit-test");
-    if (req.method() === "POST") {
-      const draft = req.postDataJSON();
-      expect(draft).toEqual({ expectedKeyId: keyId, scopes: keyId ? replacement : defaults });
-      keyId = keyId ? "second" : "first";
-      scopes = draft.scopes;
-      return route.fulfill({ json: sample });
-    }
-    expect(req.method()).toBe("DELETE");
-    expect(new URL(req.url()).searchParams.get("expectedKeyId")).toBe("second");
-    keyId = null;
-    scopes = [];
-    return route.fulfill({ json: true });
-  });
-  await page.addInitScript(() => {
-    let allowed = false;
-    Object.defineProperty(navigator, "clipboard", {
-      value: {
-        writeText: async (value: string) => {
-          if (!allowed) {
-            allowed = true;
-            throw new Error("blocked");
-          }
-          if (value !== "a".repeat(64)) throw new Error("unexpected clipboard content");
-        },
-      },
-    });
-  });
-  await page.goto("/");
-  await button("Settings").click();
-  await button("MCP access").click();
-  await expect(page.getByText("https://localhost:7443/api/mcp")).toBeVisible();
-  await expect(page.getByText(/No tunnel configured/)).toBeVisible();
-  const confirm = button("Confirm");
-  await button("Generate key").click();
-  await button("Cancel").click();
-  expect(keyId).toBeNull();
-  await button("Generate key").click();
-  await confirm.click();
-  const dialog = page.getByRole("dialog", { name: "Save your MCP key" });
-  await expect(dialog).toBeVisible();
-  const key = page.getByRole("textbox", { name: "MCP key" });
-  await expect(key).toHaveCount(0);
-  await button("Show key").click();
-  await expect(key).toHaveValue(sample);
-  await button("Hide key").click();
-  await expect(key).toHaveCount(0);
-  await button("Copy key").click();
-  await expect(dialog).toContainText("Clipboard unavailable");
-  await expect(key).toHaveValue(sample);
-  await button("Done").click();
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByText("Active key · first")).toBeVisible();
-  expect(
-    await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)),
-  ).not.toContain(sample);
-  await page.getByRole("checkbox", { name: /Add details/ }).check();
-  await page.getByRole("checkbox", { name: /Read questions/ }).check();
-  await page.getByRole("checkbox", { name: /Create, edit and delete questions/ }).check();
-  await button("Rotate key").click();
-  await confirm.click();
-  await expect(dialog).toBeVisible();
-  await button("Copy key").click();
-  await expect(dialog).toContainText("Copied to clipboard.");
-  await expect(key).toHaveCount(0);
-  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByText("Active key · second")).toBeVisible();
-  await button("Revoke key").click();
-  await page.route(
-    "**/api/mcp-access?expectedKeyId=second",
-    (route) => route.fulfill({ status: 409 }),
-    { times: 1 },
-  );
-  await confirm.click();
-  await expect(page.getByRole("alert")).toContainText("Concurrent change");
-  await expect(page.getByText("Active key · second")).toBeVisible();
-  await button("Revoke key").click();
-  await confirm.click();
-  await expect(page.getByText("No active key")).toBeVisible();
-});
-
 test("global search opens questions by tag from any page", async ({ page, context }) => {
-  await fixtures(context, false);
+  await fixtures(context);
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Questions", exact: true })).toBeVisible();
   for (const term of ["focus #wor", "#pla"]) {
@@ -993,7 +840,7 @@ test("Settings saves, downloads and uploads backups without changing data until 
   page,
   context,
 }, info) => {
-  await fixtures(context, false);
+  await fixtures(context);
   const { actions, backups } = await backupFixture(context);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await page.goto("/");
@@ -1018,7 +865,7 @@ test("Settings saves, downloads and uploads backups without changing data until 
   const start = row.getByRole("button", { name: "Restore" });
   await start.press("Enter");
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("replaces your questions, answers, tags and activity");
+  await expect(dialog).toContainText("replaces your questions, tags, tasks, events and activity");
   await expect(dialog).toContainText("Tags");
   const field = dialog.getByLabel("Type RESTORE to confirm");
   await expect(field).toBeFocused();
@@ -1046,7 +893,7 @@ test("restore explains whether a copy includes settings regardless of its source
   page,
   context,
 }, info) => {
-  await fixtures(context, false);
+  await fixtures(context);
   const { backups, actions } = await backupFixture(context, 3);
   const safety = backups.find((copy) => copy.source === "safety")!;
   safety.hasSettings = false;
@@ -1063,7 +910,7 @@ test("restore explains whether a copy includes settings regardless of its source
     ).toBeVisible();
     await expect(dialog).toContainText(
       included
-        ? "replaces your questions, answers, tags, activity, and mail settings"
+        ? "replaces your questions, tags, tasks, events, activity and mail settings"
         : "Your current mail settings stay unchanged.",
     );
     await expect(dialog.getByRole("button", { name: "Restore database" })).toBeDisabled();
@@ -1077,12 +924,12 @@ test("restore explains whether a copy includes settings regardless of its source
   expect(actions).toEqual([]);
 });
 
-test("a member at the backup limit is warned before a restore and told which backup was deleted", async ({
+test("a user at the backup limit is warned before a restore and told which backup was deleted", async ({
   page,
   context,
 }, info) => {
-  await fixtures(context, false);
-  const { backups, actions } = await backupFixture(context, 3, false, { limit: 3 });
+  await fixtures(context);
+  const { backups, actions } = await backupFixture(context, 3, false, 3);
   // The manual copy is the oldest, so it is the one being restored. The next oldest, the upload, is deleted instead.
   const restoring = backups.find((copy) => copy.source === "manual")!;
   const oldest = backups.find((copy) => copy.source === "upload")!;
@@ -1108,13 +955,13 @@ test("a member at the backup limit is warned before a restore and told which bac
   expect(backups.map((copy) => copy.id)).toContain(restoring.id);
 });
 
-for (const [name, member] of [
-  ["a member below the limit", { limit: 3 }],
-  ["the owner", undefined],
+for (const [name, limit] of [
+  ["below the limit", 3],
+  ["without a limit", 0],
 ] as const) {
-  test(`${name} gets no deletion warning before a restore`, async ({ page, context }) => {
-    await fixtures(context, false);
-    await backupFixture(context, 2, false, member);
+  test(`a user ${name} gets no deletion warning before a restore`, async ({ page, context }) => {
+    await fixtures(context);
+    await backupFixture(context, 2, false, limit);
     await page.goto("/#/settings/backups");
     await page
       .getByRole("listitem")
@@ -1132,13 +979,13 @@ test("Settings rejects invalid backup files and keeps restoration separate on na
   page,
   context,
 }, info) => {
-  await fixtures(context, false);
+  await fixtures(context);
   const { actions } = await backupFixture(context, 11, true);
   await page.setViewportSize({ width: 360, height: 800 });
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await page.goto("/");
-  await page.goto("/#/settings/google");
+  await page.goto("/#/settings/integrations");
   await button("Backups").click();
   await button("Next").click();
   await expect(page.getByText("Page 2")).toBeVisible();

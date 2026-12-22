@@ -17,7 +17,7 @@ test("desktop navigation opens settings directly and search preserves the page t
   const trail = page.getByRole("navigation", { name: "Breadcrumb" });
   await expect(button("Google connected")).toBeVisible();
   await expect(page.getByRole("button", { name: /workspace/i })).toHaveCount(0);
-  await expect(nav.getByRole("group")).toHaveCount(3);
+  await expect(nav.getByRole("group")).toHaveCount(2);
   await expect(nav.getByRole("button", { name: "Today" })).toHaveAttribute("aria-current", "page");
   await button("Collapse sidebar").click();
   await page.reload();
@@ -31,7 +31,7 @@ test("desktop navigation opens settings directly and search preserves the page t
   await button("Expand sidebar").click();
   await nav.getByRole("button", { name: "Settings" }).click();
   const settings = page.getByRole("navigation", { name: "Settings" });
-  await expect(settings.getByRole("button", { name: "Google" })).toHaveAttribute(
+  await expect(settings.getByRole("button", { name: "Integrations" })).toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -46,7 +46,7 @@ test("desktop navigation opens settings directly and search preserves the page t
   await search.getByRole("combobox").fill("acti");
   await search.getByRole("button", { name: "Activity" }).click();
   await expect(page).toHaveURL(/#\/activity$/);
-  await expect(trail).toContainText("Administration");
+  await expect(trail).toContainText("Account");
   await page.goBack();
   await expect(page).toHaveURL(/#\/settings\/backups$/);
   await expect(search).toHaveCount(0);
@@ -56,13 +56,15 @@ test("the drawer yields to desktop navigation and account actions remain availab
   page,
   context,
 }) => {
-  await fixtures(context, false);
+  await fixtures(context, { connected: false });
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Open user menu").click();
-  await expect(page.getByText("Owner", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(
+    page.getByText("Your account", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
   await expect(page.getByText(/workspace/i)).toHaveCount(0);
   const toggle = page.getByRole("switch", { name: "Toggle dark mode" });
   await toggle.click();
@@ -83,17 +85,17 @@ test("the drawer yields to desktop navigation and account actions remain availab
   }
   await button("Menu").click();
   const drawer = page.getByRole("dialog", { name: "Navigation" });
-  await expect(drawer.getByRole("button", { name: "Google settings" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Integrations" })).toBeVisible();
   await expect(drawer.getByRole("button", { name: /workspace/i })).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 640 });
   await expect(drawer).toHaveCount(0);
   await expect(button("Menu")).toHaveCount(0);
   await expect(button("Collapse sidebar")).toBeVisible();
-  await button("Google settings").click();
-  await expect(page).toHaveURL(/#\/settings\/google$/);
+  await page.getByRole("complementary").getByRole("button", { name: "Integrations" }).click();
+  await expect(page).toHaveURL(/#\/settings\/integrations$/);
 });
 
-test("Today keeps overdue tasks separate from Gmail notifications and skips completed items", async ({
+test("Today keeps overdue tasks separate from mail notifications and skips completed items", async ({
   context,
   page,
 }) => {
@@ -104,9 +106,7 @@ test("Today keeps overdue tasks separate from Gmail notifications and skips comp
     { ...createItem(lists[1], "2026-12-16", "Finish reading"), id: "read", completed: true },
     { ...createItem(lists[0], "2026-12-17", "Print pictures"), id: "prints" },
   ];
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks } }),
-  );
+  await page.route("**/api/planning/tasks", (route) => route.fulfill({ json: { lists, tasks } }));
   await page.goto("/");
   const review = page.getByRole("button", { name: "Review overdue" });
   await expect(review).toBeVisible();

@@ -1,11 +1,11 @@
 namespace DayByDay.Models.Planning.Dtos.Planner;
 
-// Counts per sync state for tasks and events. Local records without a Google counterpart are valid. The last fields
-// describe the optional sync engine: how many records wait for a retry, how many were pushed with a shortened
-// description, when the next retry is due, the last failure code and when Google was last read. OverLimitTasks and
-// OverLimitEvents count the Google records that the last pull did not copy because a member reached their limit.
+// Counts per sync state for tasks and events. Local records without a remote counterpart are valid. The last fields
+// describe the sync engine: how many records wait for a retry, how many were pushed with a shortened description, when
+// the next retry is due, the last failure code and when a provider was last read. OverLimitTasks and OverLimitEvents
+// count the remote records that the last pull did not copy because the user reached a limit.
 public sealed record SyncStatusDto(
-    bool GoogleConnected,
+    bool Connected,
     DateTimeOffset? LastSyncedUtc,
     int Synced,
     int PendingPush,

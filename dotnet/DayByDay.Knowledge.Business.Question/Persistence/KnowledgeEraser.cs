@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Knowledge.Business.Question.Persistence;
 
-// Removes everything a user wrote when the owner removes that user.
+// Removes everything a user wrote when that user is removed.
 internal sealed class KnowledgeEraser(IDbContextFactory<KnowledgeDbContext> factory) : IUserDataEraser
 {
     public string Module => "knowledge";

@@ -1,69 +1,46 @@
-import {
-  SlidersHorizontal,
-  DatabaseBackup,
-  KeyRound,
-  CalendarDays,
-  Mail,
-  Bot,
-  ShieldCheck,
-} from "lucide-react";
+import { DatabaseBackup, KeyRound, Mail, Plug, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { useLayoutEffect } from "react";
+import type { ConsentOutcome } from "../../platform/providers";
 import { useLocale } from "../../providers/preferences";
-import { useSession } from "../../providers/session";
-import type { GoogleResult } from "../../platform/google";
 import { SettingsLayout } from "../../shared/layout/page-layouts";
-import { useRoute, visit } from "../../shared/lib/route";
+import { useRoute } from "../../shared/lib/route";
 import { TimeZoneField } from "../../shared/ui/search-select";
 import { ThemePicker } from "../../shared/ui/theme-picker";
 import { BackupSettings } from "./backups";
-import { GoogleSettings } from "./google";
+import { IntegrationSettings } from "./integrations";
 import { MailSettings } from "./mail";
 import { McpSettings } from "./mcp";
-import { MemberGoogle } from "./member-google";
-import { OpenAiSettings } from "./openai";
 import { PrivacySettings } from "./privacy";
 
+// Every user has the same settings. Running the installation lives in Admin.
 const tabs = [
-  ["google", "Google", CalendarDays],
+  ["integrations", "Integrations", Plug],
   ["mail", "Mail", Mail],
-  ["openai", "OpenAI", Bot],
   ["mcp", "MCP access", KeyRound],
   ["backups", "Backups", DatabaseBackup],
   ["privacy", "Privacy", ShieldCheck],
   ["preferences", "Preferences", SlidersHorizontal],
 ] as const;
-// A member keeps their own Google account, Gmail, assistant connections, backups and preferences. OpenAI is the
-// host's one key, so the member only sees whether it works.
-// Running the installation (variables, people and storage) lives in Admin and belongs to the owner.
-const memberTabs = new Set<string>([
-  "google",
-  "mail",
-  "openai",
-  "mcp",
-  "backups",
-  "privacy",
-  "preferences",
-]);
-export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismiss: () => void }) {
+
+export function Settings({
+  outcome,
+  dismiss,
+}: {
+  outcome: ConsentOutcome | null;
+  dismiss: () => void;
+}) {
   const {
     page,
     path: [tab],
     navigate,
   } = useRoute();
-  const { session } = useSession();
-  const member = session.role === "member";
-  const visible = tabs.filter(([id]) => !member || memberTabs.has(id));
-  const current = visible.find(([id]) => id === tab)?.[0] ?? visible[0][0];
-  // People moved to Admin. An old link opens it there for the owner.
-  const moved = tab === "users" && !member;
+  const current = tabs.find(([id]) => id === tab)?.[0] ?? tabs[0][0];
   useLayoutEffect(() => {
-    if (page !== "settings") return;
-    if (moved) visit("admin", ["people"], true);
-    else if (tab !== current && tab !== "overlay") navigate([current], true);
-  }, [current, moved, navigate, page, tab]);
+    if (page === "settings" && tab !== current && tab !== "overlay") navigate([current], true);
+  }, [current, navigate, page, tab]);
   return (
     <SettingsLayout
-      nav={visible.map(([id, name, Icon]) => (
+      nav={tabs.map(([id, name, Icon]) => (
         <button
           key={id}
           aria-current={current === id ? "page" : undefined}
@@ -77,10 +54,8 @@ export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismis
         </button>
       ))}
     >
-      {current === "google" &&
-        (member ? <MemberGoogle /> : <GoogleSettings feedback={feedback} dismiss={dismiss} />)}
+      {current === "integrations" && <IntegrationSettings outcome={outcome} dismiss={dismiss} />}
       {current === "mail" && <MailSettings />}
-      {current === "openai" && <OpenAiSettings />}
       {current === "mcp" && <McpSettings />}
       {current === "backups" && <BackupSettings />}
       {current === "privacy" && <PrivacySettings />}
@@ -88,6 +63,7 @@ export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismis
     </SettingsLayout>
   );
 }
+
 function Preferences() {
   const { zone, setZone } = useLocale();
   return (

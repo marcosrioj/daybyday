@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
-using DayByDay.Models.Planning.Dtos.GoogleTask;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.TaskItem.BusinessRules;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.Entities;
@@ -27,13 +27,12 @@ internal sealed partial class TaskStore
         }
     }
 
-    // A member keeps a bounded number of tasks. The count runs under the member's quota lock (see PlanningQuota), so it
+    // A user keeps a bounded number of tasks. The count runs under the user's quota lock (see PlanningQuota), so it
     // cannot be raced. Completing a repeating task never counts as creating one.
     private async Task CheckQuota(PlanningDbContext db, CancellationToken ct)
     {
         if (
             limits is { Tasks: > 0 }
-            && !UserRoles.IsOwner(UserId)
             && await db.Tasks.CountAsync(row => row.UserId == UserId && row.DeletedUtc == null, ct)
                 >= limits.Tasks
         )
@@ -83,7 +82,7 @@ internal sealed partial class TaskStore
 
     // ---- create ----
 
-    public async Task<string> Create(GoogleTaskCreateRequestDto request, CancellationToken ct)
+    public async Task<string> Create(TaskCreateRequestDto request, CancellationToken ct)
     {
         var title = TaskRules.Title(request.Title);
         var description = TaskRules.Description(request.Description);
@@ -126,7 +125,7 @@ internal sealed partial class TaskStore
             Version = 1,
             CreatedUtc = now,
             UpdatedUtc = now,
-            SyncState = list.GoogleId == null ? SyncStates.LocalOnly : SyncStates.PendingPush,
+            SyncState = list.ExternalId == null ? SyncStates.LocalOnly : SyncStates.PendingPush,
         };
         db.Tasks.Add(row);
         Record(db, row, "create", ops.Next(), null, Snapshot(row, []), now);
@@ -142,7 +141,7 @@ internal sealed partial class TaskStore
         return row.Id.ToString("D");
     }
 
-    // The first task of a new installation lands in a list the owner never had to create.
+    // The first task of a new user lands in a list that user never had to create.
     private async Task<TaskListEntry> EnsureDefaultList(PlanningDbContext db, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
@@ -196,7 +195,6 @@ internal sealed partial class TaskStore
         TaskEdit edit,
         string action,
         string operation,
-        Func<TaskEntry, DateOnly?>? expectNext,
         CancellationToken ct
     )
     {
@@ -204,7 +202,7 @@ internal sealed partial class TaskStore
         var row = await FindTask(db, id, true, ct) ?? throw Missing();
         if (row.ReadOnly)
         {
-            throw new ApiErrorException("google_task_read_only");
+            throw new ApiErrorException("task_read_only");
         }
         if (!Etags.Matches(etag, row.Version))
         {
@@ -217,28 +215,19 @@ internal sealed partial class TaskStore
         var now = clock.GetUtcNow();
         var wasCompleted = row.Completed;
         var list = await Apply(db, row, edit, now, operationId, ct);
-        TaskEntry? next = null;
         if (!wasCompleted && row.Completed && row.RecurrenceRule != null)
         {
-            if (expectNext != null && expectNext(row) is { } expected)
-            {
-                if (SpawnDate(row) != expected)
-                {
-                    throw ApiErrorException.Conflict;
-                }
-            }
-            next = await Spawn(db, row, items, now, operationId, ct);
+            await Spawn(db, row, items, now, operationId, ct);
         }
         row.Version++;
         row.UpdatedUtc = now;
-        row.SyncState = SyncStates.AfterLocalEdit(row.GoogleId, row.SyncState);
+        row.SyncState = SyncStates.AfterLocalEdit(row.ExternalId, row.SyncState);
         Record(db, row, operation, operationId, before, Snapshot(row, items), now);
         await Save(db, ct);
         if (log != null)
         {
             await log.Record(action, $"list={list.Id:D} task={row.Id:D}", fields.Changes(Fields.Of(row)));
         }
-        _ = next;
         return (row.Id.ToString("D"), Etags.Of(row.Version));
     }
 
@@ -356,7 +345,7 @@ internal sealed partial class TaskStore
             child.ListId = listId;
             child.Version++;
             child.UpdatedUtc = now;
-            child.SyncState = SyncStates.AfterLocalEdit(child.GoogleId, child.SyncState);
+            child.SyncState = SyncStates.AfterLocalEdit(child.ExternalId, child.SyncState);
             Record(db, child, "update", operationId, before, Snapshot(child, items), now);
         }
     }
@@ -412,7 +401,7 @@ internal sealed partial class TaskStore
             Version = 1,
             CreatedUtc = now,
             UpdatedUtc = now,
-            SyncState = done.GoogleId == null ? SyncStates.LocalOnly : SyncStates.PendingPush,
+            SyncState = done.ExternalId == null ? SyncStates.LocalOnly : SyncStates.PendingPush,
         };
         db.Tasks.Add(copy);
         var fresh = items
@@ -436,24 +425,21 @@ internal sealed partial class TaskStore
 
     public Task<(string Id, string Etag)> Update(
         string id,
-        GoogleTaskUpdateRequestDto request,
+        TaskUpdateRequestDto request,
         CancellationToken ct
-    ) => Edit(id, request.Etag, TaskEdit.From(request), "task_update", "update", null, ct);
+    ) => Edit(id, request.Etag, TaskEdit.From(request), "task_update", "update", ct);
 
     public Task<(string Id, string Etag)> Patch(
         string id,
         Models.Planning.Dtos.Planner.TaskPatchDto patch,
         CancellationToken ct
-    ) => Edit(id, patch.Etag, TaskEdit.From(patch), "task_update", "update", null, ct);
+    ) => Edit(id, patch.Etag, TaskEdit.From(patch), "task_update", "update", ct);
 
-    public async Task<string> UpdateId(string id, GoogleTaskUpdateRequestDto request, CancellationToken ct) =>
+    public async Task<string> UpdateId(string id, TaskUpdateRequestDto request, CancellationToken ct) =>
         (await Update(id, request, ct)).Id;
 
-    public async Task<string> UpdateEtag(
-        string id,
-        GoogleTaskUpdateRequestDto request,
-        CancellationToken ct
-    ) => (await Update(id, request, ct)).Etag;
+    public async Task<string> UpdateEtag(string id, TaskUpdateRequestDto request, CancellationToken ct) =>
+        (await Update(id, request, ct)).Etag;
 
     public async Task<string> PatchEtag(
         string id,
@@ -461,22 +447,7 @@ internal sealed partial class TaskStore
         CancellationToken ct
     ) => (await Patch(id, patch, ct)).Etag;
 
-    public Task<string> CompleteDay(string id, GoogleTaskDayRequestDto request, CancellationToken ct) =>
-        SetCompletion(
-            id,
-            new(request.Etag, request.ListId, request.DueDate, true),
-            true,
-            request.NextDate,
-            ct
-        );
-
-    public async Task<string> SetCompletion(
-        string id,
-        GoogleTaskCompletionRequestDto request,
-        bool day,
-        DateOnly? nextDate,
-        CancellationToken ct
-    )
+    public async Task<string> SetCompletion(string id, TaskCompletionRequestDto request, CancellationToken ct)
     {
         await using (var db = await Open(ct))
         {
@@ -489,19 +460,6 @@ internal sealed partial class TaskStore
             if (!Etags.Matches(request.Etag, row.Version) || row.DueDate != request.DueDate)
             {
                 throw ApiErrorException.Conflict;
-            }
-            if (day)
-            {
-                if (
-                    !request.Completed
-                    || row.Completed
-                    || row.ParentId != null
-                    || row.Deadline != null
-                    || row.RecurrenceRule == null
-                )
-                {
-                    throw ApiErrorException.Conflict;
-                }
             }
         }
         var edit = new TaskEdit(
@@ -522,9 +480,8 @@ internal sealed partial class TaskStore
             id,
             request.Etag,
             edit,
-            day ? "task_complete_day" : "task_completion",
+            "task_completion",
             request.Completed ? "complete" : "reopen",
-            day ? _ => nextDate : null,
             ct
         );
         return result.Id;
@@ -546,7 +503,7 @@ internal sealed partial class TaskStore
         }
         if (row.ReadOnly)
         {
-            throw new ApiErrorException("google_task_read_only");
+            throw new ApiErrorException("task_read_only");
         }
         if (!Etags.Matches(etag, row.Version))
         {
@@ -567,7 +524,7 @@ internal sealed partial class TaskStore
             task.DeletedUtc = now;
             task.Version++;
             task.UpdatedUtc = now;
-            task.SyncState = SyncStates.AfterLocalEdit(task.GoogleId, task.SyncState);
+            task.SyncState = SyncStates.AfterLocalEdit(task.ExternalId, task.SyncState);
             Record(db, task, "delete", operationId, before, Snapshot(task, items), now);
         }
         await Save(db, ct);

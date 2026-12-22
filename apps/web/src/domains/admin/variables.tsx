@@ -20,7 +20,7 @@ function Row({ item }: { item: Variable }) {
   const value = draft ?? item.value;
   const changed = draft !== null && draft !== item.value;
   const id = "variable-" + item.name;
-  const label = item.name.replace(/^DAY_/, "").toLowerCase().replaceAll("_", " ");
+  const label = item.name.replace(/^ENV_/, "").toLowerCase().replaceAll("_", " ");
   return (
     <li className="between">
       <div>
@@ -62,7 +62,8 @@ function Row({ item }: { item: Variable }) {
           <input
             id={id}
             aria-label={label}
-            type="url"
+            type={item.kind === "address" ? "url" : "text"}
+            spellCheck={false}
             maxLength={300}
             placeholder="None"
             value={value}
@@ -100,7 +101,7 @@ function Row({ item }: { item: Variable }) {
   );
 }
 
-// Every setting that used to be an environment variable. A saved value wins over the host environment and applies at
+// Every setting an admin changes while DayByDay runs. A saved value wins over the host environment and applies at
 // once, without a restart. Reset removes the saved value, so the environment or the built-in default applies again.
 export function Variables() {
   const { api } = useSession();
@@ -112,8 +113,8 @@ export function Variables() {
       <div>
         <h2>Variables</h2>
         <p>
-          Settings for sign-up, member limits, assistant access and Google sync. A change applies at
-          once and is recorded in Activity.
+          Settings for sign-up, limits, assistant access, provider sync and mail notifications. A
+          change applies at once and is recorded in Activity.
         </p>
       </div>
       <State pending={variables.isPending} error={variables.isError} retry={variables.refetch}>
@@ -131,8 +132,8 @@ export function Variables() {
         ))}
       </State>
       <ContextHint>
-        Limits count what a member keeps and never apply to you. 0 removes a limit. A value the host
-        environment still sets is the starting point until you save one here.
+        Limits count what each person keeps and apply to everyone. 0 removes a limit. A value the
+        host environment sets is the starting point until you save one here.
       </ContextHint>
     </section>
   );

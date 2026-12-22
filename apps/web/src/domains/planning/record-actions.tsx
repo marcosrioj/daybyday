@@ -13,13 +13,12 @@ import { useLocale } from "../../providers/preferences";
 import { useWrite } from "../../providers/session";
 import { useRoute } from "../../shared/lib/route";
 import { when, dayOf } from "../../shared/lib/time";
-import type { Entry, Item } from "../../shared/types/contracts";
+import type { Entry } from "../../shared/types/contracts";
 import { ActionIcon } from "../../shared/ui/action-icon";
 import { deferEvent, deferTaskDate } from "./defer-day";
 import { DeleteConfirmation } from "./editor-controls";
 import { recordDestination } from "./record-route";
-import { TaskDayAction } from "./task-day-action";
-import { OriginalTasks, useTaskRepeat } from "./task-schedules";
+import { OriginalTasks } from "./task-schedules";
 import { useUndo } from "./undo";
 
 type Props = {
@@ -31,32 +30,6 @@ type Props = {
   series?: () => void;
   children?: ReactNode;
 };
-
-function RepeatAction({
-  item,
-  today,
-  disabled,
-  mutation,
-}: {
-  item: Item;
-  today?: string;
-  disabled: boolean;
-  mutation: ReturnType<typeof useWrite>;
-}) {
-  const items = useContext(OriginalTasks);
-  const match = useTaskRepeat(item, items, today);
-  if (!match) return null;
-  const { api, write, error } = mutation;
-  return (
-    <TaskDayAction
-      compact
-      item={item}
-      occurrence={match.occurrence}
-      busy={disabled || match.checking || !!error}
-      complete={(draft) => void write(() => api.completeTaskDay(item.id, draft))}
-    />
-  );
-}
 
 // Keep writes and their exact versions together whether the item is in a list or on its own page.
 export function RecordActions({
@@ -143,14 +116,6 @@ export function RecordActions({
             >
               <StatusIcon aria-hidden />
             </ActionIcon>
-            {task && !direct && !item.completed && item.webLink && item.dueDate && (
-              <RepeatAction
-                item={item}
-                today={details ? undefined : today}
-                mutation={mutation}
-                disabled={disabled}
-              />
-            )}
             {next && (
               <ActionIcon
                 className="defer-day"

@@ -21,12 +21,12 @@ internal static class HttpContract
         document.Components ??= new OpenApiComponents();
         document.Components.SecuritySchemes = new Dictionary<string, IOpenApiSecurityScheme>
         {
-            ["Owner"] = new OpenApiSecurityScheme
+            ["Session"] = new OpenApiSecurityScheme
             {
                 Type = SecuritySchemeType.ApiKey,
                 In = ParameterLocation.Cookie,
-                Name = SessionCookies.Owner,
-                Description = "Revocable owner session for this HTTPS origin.",
+                Name = SessionCookies.Session,
+                Description = "Revocable session of the signed-in user for this HTTPS origin.",
             },
             ["Csrf"] = new OpenApiSecurityScheme
             {
@@ -34,13 +34,6 @@ internal static class HttpContract
                 In = ParameterLocation.Header,
                 Name = "X-CSRF",
                 Description = "Token from GET /api/session with its matching cookie and exact Origin.",
-            },
-            ["LocalScript"] = new OpenApiSecurityScheme
-            {
-                Type = SecuritySchemeType.Http,
-                Scheme = "bearer",
-                Description =
-                    "Local scripts only. Requires the corresponding activity or knowledge read/write scope, or mail:send.",
             },
             ["GooglePush"] = new OpenApiSecurityScheme
             {
@@ -95,7 +88,7 @@ internal static class HttpContract
         var path = context.Description.RelativePath;
         var anonymous = context.Description.ActionDescriptor.EndpointMetadata.OfType<IAllowAnonymous>().Any();
         var channel = path == "api/planning/sync/notify";
-        // OAuth registration, tokens and metadata have no owner session and no CSRF cookie.
+        // OAuth registration, tokens and metadata have no session and no CSRF cookie.
         var oauth = OAuthRoutes.IsMachine("/" + path, context.Description.HttpMethod ?? "");
         var push = path == "api/mail/push" || channel;
         var access = new OpenApiSecurityRequirement();
@@ -105,7 +98,7 @@ internal static class HttpContract
                 new OpenApiSecuritySchemeReference(
                     channel ? "CalendarChannel"
                         : push ? "GooglePush"
-                        : "Owner",
+                        : "Session",
                     context.Document
                 )
             ] = [];
@@ -115,23 +108,6 @@ internal static class HttpContract
             access[new OpenApiSecuritySchemeReference("Csrf", context.Document)] = [];
         }
         operation.Security = access.Count > 0 ? [access] : [];
-        if (
-            path
-            is "api/activity"
-                or "api/questions"
-                or "api/questions/tags"
-                or "api/questions/{id}"
-                or "api/questions/tags/{id}"
-                or "api/mail/messages"
-        )
-        {
-            operation.Security.Add(
-                new OpenApiSecurityRequirement
-                {
-                    [new OpenApiSecuritySchemeReference("LocalScript", context.Document)] = [],
-                }
-            );
-        }
         if (!anonymous || push)
         {
             operation.Responses.TryAdd(

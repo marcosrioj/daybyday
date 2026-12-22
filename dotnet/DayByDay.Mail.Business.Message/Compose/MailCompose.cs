@@ -2,7 +2,7 @@ using System.Net.Mail;
 using System.Text;
 using System.Text.RegularExpressions;
 using DayByDay.Mail.Business.Message.BusinessRules;
-using DayByDay.Mail.Business.Message.Google;
+using DayByDay.Mail.Business.Message.Mailbox;
 using DayByDay.Mail.Business.Message.Projections;
 using DayByDay.Models.Mail.Constants;
 
@@ -16,7 +16,7 @@ internal static partial class MailCompose
     private const int MaxDerivedSubject = 900;
     private const int MaxReferences = 20;
 
-    // Quoted and forwarded text is the owner's own mail at Gmail, so it may be longer than a typed body.
+    // Quoted and forwarded text is the user's own mail, so it may be longer than a typed body.
     internal const int MaxOriginalText = 100_000;
 
     [GeneratedRegex(@"<[^<>\s""\\]{1,250}>")]
@@ -63,17 +63,17 @@ internal static partial class MailCompose
         return found.Where(MailRules.IsAddress).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
-    // Reply to Reply-To or the sender. A reply to the owner's own message goes to its original recipients.
-    // Reply all adds the other To and Cc addresses. The owner is never a recipient of their own reply.
-    public static Reply ForReply(GoogleMail.Message original, string owner, bool all)
+    // Reply to Reply-To or the sender. A reply to the user's own message goes to its original recipients.
+    // Reply all adds the other To and Cc addresses. The user is never a recipient of their own reply.
+    public static Reply ForReply(MailItem original, string self, bool all)
     {
         var payload = original.Payload;
         var from = Addresses(MailMime.Find(payload, "From"));
         var replyTo = Addresses(MailMime.Find(payload, "Reply-To"));
         var originalTo = Addresses(MailMime.Find(payload, "To"));
         var originalCc = Addresses(MailMime.Find(payload, "Cc"));
-        bool Owner(string address) => address.Equals(owner, StringComparison.OrdinalIgnoreCase);
-        var own = from.Length > 0 && from.All(Owner);
+        bool Self(string address) => address.Equals(self, StringComparison.OrdinalIgnoreCase);
+        var own = from.Length > 0 && from.All(Self);
 
         var to = new List<string>(
             own ? originalTo
@@ -88,17 +88,17 @@ internal static partial class MailCompose
         }
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string[] Keep(IEnumerable<string> values) =>
-            values.Where(value => !Owner(value) && seen.Add(value)).ToArray();
+            values.Where(value => !Self(value) && seen.Add(value)).ToArray();
         var toList = Keep(to);
         var ccList = Keep(cc);
         return new(toList, ccList, Subject("Re", MailMime.Find(payload, "Subject")), Threading(payload));
     }
 
-    public static string ForwardSubject(GoogleMail.Message original) =>
+    public static string ForwardSubject(MailItem original) =>
         Subject("Fwd", MailMime.Find(original.Payload, "Subject"));
 
-    // The owner's text, then the original message quoted line by line as most mail clients do.
-    public static string Quote(string body, GoogleMail.Message original)
+    // The user's text, then the original message quoted line by line as most mail clients do.
+    public static string Quote(string body, MailItem original)
     {
         var text = MailMime.Text(original.Payload, MaxOriginalText);
         var quoted = new StringBuilder(body);
@@ -116,8 +116,8 @@ internal static partial class MailCompose
         return quoted.ToString();
     }
 
-    // The owner's note, then the original headers and text, in the layout Gmail uses for forwards.
-    public static string Forwarded(string body, GoogleMail.Message original)
+    // The user's note, then the original headers and text, in the layout Gmail uses for forwards.
+    public static string Forwarded(string body, MailItem original)
     {
         var payload = original.Payload;
         var text = new StringBuilder(body);
@@ -141,9 +141,9 @@ internal static partial class MailCompose
 
     // Copy the original files. The bound applies to everything sent with the message.
     public static async Task<MailRules.Attachment[]> Files(
-        GoogleMail gmail,
+        IMailProvider provider,
         string token,
-        GoogleMail.Message original,
+        MailItem original,
         long budget,
         CancellationToken ct
     )
@@ -155,7 +155,7 @@ internal static partial class MailCompose
             {
                 throw MailRules.TooLarge();
             }
-            var data = await MailProjection.Content(gmail, token, original.Id, part, ct);
+            var data = await MailProjection.Content(provider, token, original.Id, part, ct);
             budget -= data.Length;
             if (budget < 0)
             {
@@ -174,7 +174,7 @@ internal static partial class MailCompose
     }
 
     // Keep In-Reply-To and References on a reply so that Gmail and other clients join the conversation.
-    public static KeyValuePair<string, string>[] Threading(GoogleMail.Part? payload)
+    public static KeyValuePair<string, string>[] Threading(MailPart? payload)
     {
         var id = MessageReference().Match(MailMime.Find(payload, "Message-ID") ?? "");
         if (!id.Success)
@@ -191,7 +191,7 @@ internal static partial class MailCompose
     }
 
     // An edited reply draft keeps the In-Reply-To and References it already had.
-    public static KeyValuePair<string, string>[] KeepThreading(GoogleMail.Part? payload)
+    public static KeyValuePair<string, string>[] KeepThreading(MailPart? payload)
     {
         var reply = MessageReference().Match(MailMime.Find(payload, "In-Reply-To") ?? "");
         if (!reply.Success)
@@ -247,7 +247,7 @@ internal static partial class MailCompose
         return safe.Length == 0 ? "attachment" : safe;
     }
 
-    private static string Date(GoogleMail.Message message) =>
+    private static string Date(MailItem message) =>
         MailProjection
             .Date(message)
             ?.ToString("ddd, d MMM yyyy HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture)

@@ -23,7 +23,7 @@ import { usePreferences } from "../providers/preferences";
 import { IconButton } from "../shared/ui/controls";
 
 export type Tools = {
-  settings: (tab: "google" | "preferences") => void;
+  settings: (tab: "integrations" | "preferences") => void;
   open: (dialog: "search" | "alerts") => void;
   unread: number;
   mobile: boolean;
@@ -97,28 +97,29 @@ export function UserMenu({ settings }: Pick<Tools, "settings">) {
   const { theme, setTheme } = usePreferences();
   const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
   const dark = theme === "dark" || (theme === "system" && systemDark);
-  const email = session.connected ? session.email : null;
+  const email = session.email ?? "";
+  const role = session.role === "admin" ? "Admin" : "Your account";
   return (
     <UserPopover
       trigger={
         <>
-          <span className="owner-avatar">
+          <span className="user-avatar">
             {email ? email.slice(0, 2).toUpperCase() : <UserRound />}
           </span>
-          <span className="owner-name">
-            <strong>Owner</strong>
+          <span className="user-name">
+            <strong>{role}</strong>
             {email && <small>{email}</small>}
           </span>
           <ChevronDown />
         </>
       }
     >
-      <div className="owner-details">
-        <strong>Owner</strong>
+      <div className="user-details">
+        <strong>{role}</strong>
         {email && <p>{email}</p>}
       </div>
-      <button onClick={() => settings("google")}>
-        <Settings2 /> Google settings
+      <button onClick={() => settings("integrations")}>
+        <Settings2 /> Integrations
       </button>
       <button onClick={() => settings("preferences")}>
         <SlidersHorizontal /> Preferences

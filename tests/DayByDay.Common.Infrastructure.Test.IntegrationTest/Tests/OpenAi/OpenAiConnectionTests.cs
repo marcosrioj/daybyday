@@ -50,15 +50,15 @@ public sealed class OpenAiConnectionTests : IDisposable
     [Fact]
     public void TheKeyAndTheModelComeFromTheEnvironmentAndAnEmptyValueCountsAsMissing()
     {
-        var names = new[] { "DAY_OPENAI_API_KEY", "DAY_OPENAI_MODEL", "DAY_OPENAI_REASONING" };
+        var names = new[] { "ENV_OPENAI_API_KEY", "ENV_OPENAI_MODEL", "ENV_OPENAI_REASONING" };
         var before = names.Select(Environment.GetEnvironmentVariable).ToArray();
         try
         {
-            Environment.SetEnvironmentVariable("DAY_OPENAI_API_KEY", $"  {Key} ");
-            Environment.SetEnvironmentVariable("DAY_OPENAI_MODEL", "sample-mini");
-            Environment.SetEnvironmentVariable("DAY_OPENAI_REASONING", "");
+            Environment.SetEnvironmentVariable("ENV_OPENAI_API_KEY", $"  {Key} ");
+            Environment.SetEnvironmentVariable("ENV_OPENAI_MODEL", "sample-mini");
+            Environment.SetEnvironmentVariable("ENV_OPENAI_REASONING", "");
             Assert.Equal(new OpenAiOptions(Key, "sample-mini", null), OpenAiOptions.FromEnvironment());
-            Environment.SetEnvironmentVariable("DAY_OPENAI_API_KEY", "   ");
+            Environment.SetEnvironmentVariable("ENV_OPENAI_API_KEY", "   ");
             Assert.Equal("openai_key_required", OpenAiOptions.FromEnvironment().Problem);
         }
         finally

@@ -7,10 +7,10 @@ test("Settings sections form one scrolling row of tabs on a phone and keep the o
 }, info) => {
   await fixtures(context);
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto("/#/settings/google");
+  await page.goto("/#/settings/integrations");
   const tabs = page.getByRole("navigation", { name: "Settings" });
   const buttons = tabs.getByRole("button");
-  await expect(buttons).toHaveCount(7);
+  await expect(buttons).toHaveCount(6);
   const tops = await buttons.evaluateAll((nodes) =>
     nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
   );
@@ -38,10 +38,10 @@ test("Appearance lives in Preferences and Settings lists its sections down the s
 }) => {
   await fixtures(context);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/#/settings/google");
+  await page.goto("/#/settings/integrations");
   await expect(page.getByRole("group", { name: "Theme" })).toHaveCount(0);
   const tabs = page.getByRole("navigation", { name: "Settings" });
-  await expect(tabs.getByRole("button")).toHaveCount(7);
+  await expect(tabs.getByRole("button")).toHaveCount(6);
   const lefts = await tabs
     .getByRole("button")
     .evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().left)));

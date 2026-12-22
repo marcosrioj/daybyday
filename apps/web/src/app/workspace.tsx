@@ -15,7 +15,7 @@ import { Toaster } from "sonner";
 import { useLocale, usePreferences } from "../providers/preferences";
 import { useSession } from "../providers/session";
 import type { Page } from "../shared/constants/app";
-import type { GoogleResult } from "../platform/google";
+import type { ConsentOutcome } from "../platform/providers";
 import type { Entry } from "../shared/types/contracts";
 import { Dialog } from "../shared/ui/controls";
 import { PageHeader } from "../shared/layout/page-layouts";
@@ -31,7 +31,7 @@ import { Today, TodayActions } from "../domains/planning/today";
 import { QuickAccess } from "./quick-access";
 import type { QuestionTarget } from "../domains/questions/question-board";
 
-import { useTasks } from "../domains/planning/google-tasks";
+import { useTasks } from "../domains/planning/tasks";
 import { OriginalTasks, useTaskOutlook } from "../domains/planning/task-schedules";
 import { taskItems } from "../domains/planning/items";
 import { TaskListsDialogContent } from "../domains/planning/task-lists";
@@ -88,7 +88,7 @@ const Admin = lazy(() =>
 
 function useWorkspaceData() {
   const query = useTasks();
-  const tasks = query.isSuccess && query.data.connected ? query.data : null;
+  const tasks = query.isSuccess ? query.data : null;
   const items = useMemo(() => (tasks ? taskItems(tasks) : []), [tasks]);
   // A new installation has no list yet. The first task creates one named My Tasks.
   const lists = tasks
@@ -99,10 +99,10 @@ function useWorkspaceData() {
   return { lists, items, tasksPending: query.isPending };
 }
 
-export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
+export function Workspace({ outcome }: { outcome: ConsentOutcome | null }) {
   useLayoutEffect(() => {
-    if (googleResult) visit("settings", ["google"], true);
-  }, [googleResult]);
+    if (outcome?.kind === "integration") visit("settings", ["integrations"], true);
+  }, [outcome]);
   const [compact, setCompact] = useState(sidebarPreference);
   function toggleSidebar() {
     setCompact(!compact);
@@ -117,11 +117,11 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
   const { theme } = usePreferences();
   const { page, path, navigate } = useRoute();
   const { session } = useSession();
-  const member = session.role === "member";
-  // Admin is the owner's. A member who opens its link lands on Today.
+  const admin = session.role === "admin";
+  // Anyone else who opens a link to Admin lands on Today.
   useLayoutEffect(() => {
-    if (page === "admin" && member) visit("today", [], true);
-  }, [page, member]);
+    if (page === "admin" && !admin) visit("today", [], true);
+  }, [page, admin]);
   const { base, editor } = planningRoute(page, path);
   const planningRecord = recordRoute(page, path);
   const knowledge = knowledgeRoute(page, path);
@@ -151,7 +151,7 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
   useLayoutEffect(() => {
     if (!editor || editor.key !== snapshot.current?.key) snapshot.current = null;
   }, [editor]);
-  const [feedback, setFeedback] = useState<GoogleResult>(googleResult);
+  const [feedback, setFeedback] = useState(outcome);
   const [questionFilter, setQuestionFilter] = useState({
     tag: "",
     search: "",
@@ -316,7 +316,6 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
     settings: (tab) => changePage("settings", [tab]),
   };
   const planning = {
-    connect: () => go("settings"),
     lists,
     items,
     today,
@@ -335,12 +334,12 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
   const display = { ...planning, items: outlook.items };
   const schedules = (
     <>
-      {outlook.checking && <p role="status">Checking task schedules…</p>}
+      {outlook.checking && <p role="status">Checking repeating tasks…</p>}
       {outlook.unavailable && (
         <div role="alert" className="actions notice">
-          Task schedules are unavailable. Only regular Google Tasks are shown.
+          The coming dates of repeating tasks are unavailable.
           <button disabled={outlook.fetching} onClick={() => void outlook.retry()}>
-            Retry schedules
+            Retry
           </button>
         </div>
       )}
@@ -367,9 +366,9 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
       case "activity":
         return <Activity />;
       case "admin":
-        return member ? null : <Admin />;
+        return admin ? <Admin /> : null;
       case "settings":
-        return <Settings feedback={feedback} dismiss={() => setFeedback(null)} />;
+        return <Settings outcome={feedback} dismiss={() => setFeedback(null)} />;
       default:
         return (
           <>
@@ -452,7 +451,7 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
               editing
                 ? knowledge
                   ? "Save changes or cancel to return to the previous view."
-                  : "Save to Google or cancel to return to the previous view. Changes to a recurring event apply only to the selected date."
+                  : "Save or cancel to return to the previous view. Changes to a recurring event apply only to the selected date."
                 : record
                   ? "Review this " +
                     record.ref.kind +
@@ -498,9 +497,9 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
         </main>
         {modal === "alerts" && <NotificationDialog {...notifications} close={closeModal} />}
         {modal === "schedules" && (
-          <Dialog title="Task schedules and repeats" close={closeModal}>
+          <Dialog title="Repeating tasks" close={closeModal}>
             <Suspense fallback={<p role="status">Loading…</p>}>
-              <TaskOccurrences today={today} items={items} connect={planning.connect} />
+              <TaskOccurrences today={today} items={items} />
             </Suspense>
           </Dialog>
         )}

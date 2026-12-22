@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message.Compose;
-using DayByDay.Mail.Business.Message.Google;
+using DayByDay.Mail.Business.Message.Mailbox;
 using DayByDay.Models.Mail.Dtos.Mail;
 
 namespace DayByDay.Mail.Business.Message.Projections;
@@ -22,7 +22,7 @@ internal static class MailProjection
         "application/csv",
     ];
 
-    public static MailSummaryDto Summary(GoogleMail.Message message) =>
+    public static MailSummaryDto Summary(MailItem message) =>
         new(
             message.Id,
             message.ThreadId,
@@ -36,7 +36,7 @@ internal static class MailProjection
             Has(message, "STARRED")
         );
 
-    public static MailMessageDto Message(GoogleMail.Message message, int limit) =>
+    public static MailMessageDto Message(MailItem message, int limit) =>
         new(
             message.Id,
             message.ThreadId,
@@ -62,7 +62,7 @@ internal static class MailProjection
                 .ToArray()
         );
 
-    public static MailLabelDto Label(GoogleMail.Label label) =>
+    public static MailLabelDto Label(MailLabel label) =>
         new(
             label.Id,
             label.Name,
@@ -74,10 +74,10 @@ internal static class MailProjection
         );
 
     // Parts that carry a named file, in message order. Inline text bodies have no file name.
-    public static IEnumerable<GoogleMail.Part> AttachmentParts(GoogleMail.Part? payload)
+    public static IEnumerable<MailPart> AttachmentParts(MailPart? payload)
     {
-        var result = new List<GoogleMail.Part>();
-        void Walk(GoogleMail.Part? part, int depth)
+        var result = new List<MailPart>();
+        void Walk(MailPart? part, int depth)
         {
             if (part == null || depth > MaxDepth)
             {
@@ -103,17 +103,17 @@ internal static class MailProjection
 
     // Small files arrive inline. Larger ones need the attachment ID from this read of the message.
     public static async Task<byte[]> Content(
-        GoogleMail gmail,
+        IMailProvider provider,
         string token,
         string messageId,
-        GoogleMail.Part part,
+        MailPart part,
         CancellationToken ct
     ) =>
         part.Body!.Data is { } inline
-            ? GoogleMail.Decode(inline) ?? throw new ApiErrorException("gmail_unavailable", 502)
-            : await gmail.Attachment(token, messageId, part.Body.AttachmentId!, ct);
+            ? MailMime.Decode(inline) ?? throw new ApiErrorException("mail_unavailable", 502)
+            : await provider.Attachment(token, messageId, part.Body.AttachmentId!, ct);
 
-    public static string ContentType(GoogleMail.Part part)
+    public static string ContentType(MailPart part)
     {
         var type = part.MimeType?.Trim().ToLowerInvariant() ?? "";
         return
@@ -142,21 +142,21 @@ internal static class MailProjection
         return (null, Convert.ToBase64String(data));
     }
 
-    public static DateTimeOffset? Date(GoogleMail.Message message) =>
+    public static DateTimeOffset? Date(MailItem message) =>
         long.TryParse(message.InternalDate, NumberStyles.None, CultureInfo.InvariantCulture, out var ms)
         && ms is > 0 and < 253_402_300_800_000
             ? DateTimeOffset.FromUnixTimeMilliseconds(ms)
             : null;
 
-    public static string? Header(GoogleMail.Message message, string name)
+    public static string? Header(MailItem message, string name)
     {
         var value = MailCompose.Line(MailMime.Find(message.Payload, name));
         return value is { Length: > MaxHeader } ? value[..MaxHeader] : value;
     }
 
-    private static string Snippet(GoogleMail.Message message) =>
+    private static string Snippet(MailItem message) =>
         MailCompose.Line(System.Net.WebUtility.HtmlDecode(message.Snippet ?? "")) ?? "";
 
-    private static bool Has(GoogleMail.Message message, string label) =>
+    private static bool Has(MailItem message, string label) =>
         message.LabelIds?.Contains(label, StringComparer.Ordinal) == true;
 }

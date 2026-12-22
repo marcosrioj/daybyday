@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Planning.Dtos.Calendar;
+using DayByDay.Planning.Business.TaskItem.BusinessRules;
 using DayByDay.Planning.Business.TaskItem.Sync;
 
 namespace DayByDay.Planning.Business.TaskItem.Google;
@@ -47,7 +48,7 @@ internal static class GoogleEventBody
             }
             body["recurrence"] = new JsonArray(rule);
         }
-        else if (GoogleRecurrence.Rule(draft, zone!) is { } typed)
+        else if (RecurrenceOptions.Rule(draft, zone!) is { } typed)
         {
             body["recurrence"] = new JsonArray(typed);
         }
@@ -128,7 +129,7 @@ internal static class GoogleEventBody
             // A more restrictive visibility on one occurrence applies to the entire series at Google.
             if (draft.Visibility != (current.Visibility ?? "default"))
             {
-                throw new ApiErrorException("google_calendar_forbidden");
+                throw new ApiErrorException("event_read_only");
             }
             body.Remove("visibility");
         }

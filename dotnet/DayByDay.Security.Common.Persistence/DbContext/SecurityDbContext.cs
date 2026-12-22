@@ -15,8 +15,9 @@ public sealed class SecurityDbContext(DbContextOptions<SecurityDbContext> option
         options.MigrationsHistoryTable("ef_migrations", "security");
 
     public DbSet<ActivityEntry> Activity => Set<ActivityEntry>();
-    public DbSet<UserEntry> Users => Set<UserEntry>();
-    public DbSet<GoogleGrantEntry> GoogleGrants => Set<GoogleGrantEntry>();
+    public DbSet<User> Users => Set<User>();
+    public DbSet<UserIdentityEntry> UserIdentities => Set<UserIdentityEntry>();
+    public DbSet<IntegrationEntry> Integrations => Set<IntegrationEntry>();
     public DbSet<VariableEntry> Variables => Set<VariableEntry>();
     public DbSet<UserDocumentEntry> UserDocuments => Set<UserDocumentEntry>();
     public DbSet<McpIdempotencyEntry> McpIdempotency => Set<McpIdempotencyEntry>();

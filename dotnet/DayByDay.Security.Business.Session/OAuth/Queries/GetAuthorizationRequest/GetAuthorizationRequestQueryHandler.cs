@@ -34,7 +34,7 @@ internal sealed class GetAuthorizationRequestQueryHandler(
             .Take(1)
             .ToListAsync(ct);
         var request = rows.SingleOrDefault() ?? throw new ApiErrorException("oauth_request_missing", 404);
-        if (!OAuthAddress.Belongs(options, request.Resource, user.UserId))
+        if (!options.Belongs(request.Resource, user.UserId))
         {
             throw new ApiErrorException("oauth_address_mismatch", 403);
         }
@@ -45,7 +45,7 @@ internal sealed class GetAuthorizationRequestQueryHandler(
             .Select(row => row.Name)
             .Take(1)
             .ToListAsync(ct);
-        // The owner decides by the client's name and where the code would go, so show the host of the redirect.
+        // The user decides by the client's name and where the code would go, so show the host of the redirect.
         var host = new Uri(request.RedirectUri).Authority;
         return new OAuthRequestDto(
             request.Id,

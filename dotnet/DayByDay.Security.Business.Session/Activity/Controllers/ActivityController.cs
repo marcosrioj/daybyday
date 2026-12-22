@@ -34,7 +34,7 @@ public sealed class ActivityController(IActivityService service) : ControllerBas
             interactionId,
             ct,
             changesOnly,
-            includeChanges: interactionId.HasValue && !Request.Headers.ContainsKey("Authorization"),
+            includeChanges: interactionId.HasValue,
             // Model binding turns empty values into null. An empty filter must not return all activity.
             target: Request.Headers.ContainsKey(TargetHeader) ? target ?? "" : null,
             // The header keeps typed text out of request URLs and logs.
@@ -44,5 +44,5 @@ public sealed class ActivityController(IActivityService service) : ControllerBas
     [HttpPost]
     [ProducesResponseType<Guid>(StatusCodes.Status200OK)]
     public Task<Guid> Append([FromBody] ActivityAppendRequestDto request, CancellationToken ct) =>
-        service.Append(request, null, Request.Headers.ContainsKey("Authorization"), ct);
+        service.Append(request, null, ct);
 }

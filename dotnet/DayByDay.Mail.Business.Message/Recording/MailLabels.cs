@@ -1,28 +1,20 @@
 using DayByDay.Mail.Business.Message.Compose;
-using DayByDay.Mail.Business.Message.Google;
+using DayByDay.Mail.Business.Message.Mailbox;
 
 namespace DayByDay.Mail.Business.Message.Recording;
 
 // Readable names and fields for the activity log of label and mailbox changes.
 internal static class MailLabels
 {
-    // The JSON body for creating or patching a label. Null fields are left out of the request.
-    public static object Body(
+    public static MailLabelEdit Edit(
         string? name,
         string? labelList,
         string? messageList,
         string? background,
         string? text
-    ) =>
-        new
-        {
-            name,
-            labelListVisibility = labelList,
-            messageListVisibility = messageList,
-            color = background == null ? null : new { backgroundColor = background, textColor = text },
-        };
+    ) => new(name, labelList, messageList, background == null ? null : new MailLabelColor(text, background));
 
-    public static Dictionary<string, string?> Fields(GoogleMail.Label label) =>
+    public static Dictionary<string, string?> Fields(MailLabel label) =>
         new()
         {
             ["Name"] = label.Name,
@@ -33,19 +25,19 @@ internal static class MailLabels
                 : null,
         };
 
-    // The owner's label IDs look like Label_12. Resolve them to names. Gmail's own labels are already readable.
+    // Resolves the IDs of the user's own labels to names. System label IDs are already readable.
     public static async Task<Dictionary<string, string>> Names(
-        GoogleMail gmail,
+        IMailProvider provider,
         string token,
         string[] ids,
         CancellationToken ct
     )
     {
-        if (!ids.Any(id => id.StartsWith("Label_", StringComparison.Ordinal)))
+        if (!ids.Any(provider.IsUserLabel))
         {
             return [];
         }
-        return (await gmail.Labels(token, ct))
+        return (await provider.Labels(token, ct))
             .Where(label => ids.Contains(label.Id, StringComparer.Ordinal))
             .ToDictionary(
                 label => label.Id,
@@ -57,17 +49,17 @@ internal static class MailLabels
     // The subject of one message or conversation, so that its history says which email changed.
     // Several messages are named by ID only.
     public static async Task<string?> Subject(
-        GoogleMail gmail,
+        IMailProvider provider,
         string token,
         string? thread,
         string[] messages,
         CancellationToken ct
     )
     {
-        GoogleMail.Message? first =
+        MailItem? first =
             thread != null
-                ? (await gmail.GetThread(token, thread, full: false, ct)).Messages?.FirstOrDefault()
-            : messages.Length == 1 ? await gmail.Metadata(token, messages[0], ct)
+                ? (await provider.GetThread(token, thread, full: false, ct)).Messages?.FirstOrDefault()
+            : messages.Length == 1 ? await provider.Metadata(token, messages[0], ct)
             : null;
         return first == null ? null : MailCompose.Line(MailMime.Find(first.Payload, "Subject"));
     }

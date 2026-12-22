@@ -1,6 +1,6 @@
 namespace DayByDay.Planning.Business.TaskItem.Persistence;
 
-// How a record relates to Google. A record with no Google counterpart is local_only and fully valid.
+// How a record relates to the provider it is linked to. A record with no counterpart is local_only and fully valid.
 internal static class SyncStates
 {
     public const string Synced = "synced";
@@ -9,10 +9,10 @@ internal static class SyncStates
     public const string Conflict = "conflict";
     public const string LocalOnly = "local_only";
 
-    // A local edit of a record that Google already holds waits to be pushed. A record with no Google link waits to be
-    // created. One in conflict stays in conflict until the owner chooses.
-    public static string AfterLocalEdit(string? googleId, string current) =>
+    // A local edit of a record that a provider already holds waits to be pushed. A record without a link waits to be
+    // created. One in conflict stays in conflict until the user chooses.
+    public static string AfterLocalEdit(string? externalId, string current) =>
         current == Conflict ? Conflict
-        : googleId == null ? LocalOnly
+        : externalId == null ? LocalOnly
         : PendingPush;
 }

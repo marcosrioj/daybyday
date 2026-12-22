@@ -1,12 +1,11 @@
-import { createDemo } from "../dev/demo";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { fixtures } from "./fixtures";
+import { fixtures, user } from "./fixtures";
 
 const local = "https://localhost:7443";
-const remote = "https://daybyday.marcoslima.ca";
+const remote = "https://daybyday.example.test";
 const signIn = (page: Page) =>
   page.getByRole("button", { name: "Sign in with Google", exact: true });
-const continueAsOwner = (page: Page) => page.getByRole("link", { name: "Continue as demo owner" });
+const continueAsUser = (page: Page) => page.getByRole("link", { name: "Continue as demo user" });
 const workspace = (page: Page) => page.getByRole("button", { name: "Open user menu" });
 test.use({ serviceWorkers: "block" });
 
@@ -24,7 +23,6 @@ async function installation(context: BrowserContext, origin: string, configured 
   let destination = "";
   const state = {
     authenticated: false,
-    connected: false,
     configured,
     reject: false,
     damaged: false,
@@ -39,11 +37,11 @@ async function installation(context: BrowserContext, origin: string, configured 
     if (path === "/api/session")
       return ok({
         authenticated: state.authenticated,
-        configured: state.configured,
         expiresUtc: state.authenticated ? state.expiresUtc : null,
-        connected: state.authenticated && state.connected,
-        csrf: "unit-test",
-        email: state.authenticated ? "owner@example.invalid" : null,
+        csrf: user.csrf,
+        email: state.authenticated ? user.email : null,
+        role: state.authenticated ? user.role : null,
+        providers: state.configured ? user.providers : [],
       });
     if (req.method() !== "GET") expect(req.headers()["x-csrf"]).toBe("unit-test");
     if (path === "/api/session/login") {
@@ -52,8 +50,9 @@ async function installation(context: BrowserContext, origin: string, configured 
       if (state.damaged)
         return route.fulfill({
           status: 422,
-          json: { errorCode: "google_setup_invalid", messageError: "private sentinel" },
+          json: { errorCode: "provider_not_configured", messageError: "private sentinel" },
         });
+      expect(req.postDataJSON().provider).toBe("google");
       destination = req.postDataJSON().returnTo;
       expect(destination).toMatch(/^\/#\/[a-z]+/);
       const query = new URLSearchParams({
@@ -66,7 +65,7 @@ async function installation(context: BrowserContext, origin: string, configured 
       if (!state.reject) {
         state.authenticated = true;
       }
-      const next = state.reject ? "/?google=failed&detail=private-sentinel" : destination;
+      const next = state.reject ? "/?signin=failed&detail=private-sentinel" : destination;
       return route.fulfill({
         contentType: "text/html",
         body: '<meta http-equiv="refresh" content="0; url=' + next + '">',
@@ -89,13 +88,13 @@ async function installation(context: BrowserContext, origin: string, configured 
 
 for (const origin of [local, remote]) {
   test(
-    "a host without a Google client explains it and offers nothing to type at " + origin,
+    "a host without a sign-in provider explains it and offers nothing to type at " + origin,
     async ({ context, page }, info) => {
       const state = await installation(context, origin, false);
       await page.setViewportSize({ width: 360, height: 800 });
       await page.goto(origin + "/#/settings/backups");
-      await expect(page.getByRole("status")).toContainText("DAY_GOOGLE_CLIENT_ID");
-      await expect(signIn(page)).toBeDisabled();
+      await expect(page.getByRole("status")).toContainText("Nobody can sign in yet");
+      await expect(page.getByRole("button")).toHaveCount(0);
       await expect(workspace(page)).toHaveCount(0);
       await expect(page.locator("input")).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -113,11 +112,11 @@ for (const origin of [local, remote]) {
     await expect(signIn(page)).toBeVisible();
     await expect(page.getByRole("button")).toHaveCount(1);
     await expect(page.locator("input")).toHaveCount(0);
-    await expect(page.locator("body")).not.toContainText("owner@example.invalid");
+    await expect(page.locator("body")).not.toContainText(user.email);
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: info.outputPath("sign-in.png") });
     await signIn(page).click();
-    await continueAsOwner(page).click();
+    await continueAsUser(page).click();
     await expect(page.getByRole("heading", { name: "Questions", exact: true })).toBeVisible();
     await expect(page.getByText("Updated via MCP", { exact: true })).toBeVisible();
     const other = await context.newPage();
@@ -156,11 +155,11 @@ test("a full installation and a sign-up limit are told apart and the markers lea
   page,
 }) => {
   const state = await installation(context, remote);
-  await page.goto(remote + "/?google=full&detail=private-sentinel");
-  await expect(page.getByRole("alert")).toContainText("reached its limit of members");
+  await page.goto(remote + "/?signin=full&detail=private-sentinel");
+  await expect(page.getByRole("alert")).toContainText("reached its limit of accounts");
   await expect(page.locator("body")).not.toContainText("private-sentinel");
   expect(new URL(page.url()).search).toBe("");
-  await page.goto(remote + "/?google=limited");
+  await page.goto(remote + "/?signin=limited");
   await expect(page.getByRole("alert")).toContainText("Too many new accounts were created");
   await expect(signIn(page)).toBeEnabled();
   expect(state.privateRequests).toEqual([]);
@@ -171,19 +170,22 @@ test("the privacy statement opens before sign-in and leads back", async ({ conte
   await page.goto(remote);
   await page.getByRole("link", { name: "Privacy statement" }).click();
   await expect(page.getByRole("heading", { name: "Privacy statement", level: 2 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "What the owner can see" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What others can see" })).toBeVisible();
   await expect(signIn(page)).toHaveCount(0);
   await page.getByRole("link", { name: "Back to sign in" }).click();
   await expect(signIn(page)).toBeVisible();
   expect(state.privateRequests).toEqual([]);
 });
 
-test("a damaged host client never offers anonymous replacement", async ({ context, page }) => {
+test("a provider that stopped working is explained without private details", async ({
+  context,
+  page,
+}) => {
   const state = await installation(context, remote);
   state.damaged = true;
   await page.goto(remote);
   await signIn(page).click();
-  await expect(page.getByRole("alert")).toContainText("host's environment");
+  await expect(page.getByRole("alert")).toContainText("not set up on this host");
   await expect(page.locator("body")).not.toContainText("private sentinel");
   await expect(page.locator("input")).toHaveCount(0);
   expect(state.privateRequests).toEqual([]);
@@ -206,17 +208,29 @@ test("session expiry closes the workspace without waiting for the next API poll"
   await expect(page.getByText("Updated via MCP", { exact: true })).toHaveCount(0);
 });
 
-test("a remote owner reads the OpenAI status and has no key to type", async ({ context, page }) => {
+test("a rejected sign-in returns to the sign-in page", async ({ context, page }) => {
   const state = await installation(context, remote);
-  state.authenticated = true;
-  const demo = createDemo("2026-12-18");
-  await page.route("**/api/openai", async (route) => {
-    const response = await demo(new Request(route.request().url()));
-    return route.fulfill({ json: await response.json() });
-  });
-  await page.goto(remote + "/#/settings/openai");
-  const panel = page.getByRole("region", { name: "OpenAI connection", exact: true });
-  await expect(panel).toContainText("DAY_OPENAI_API_KEY");
-  await expect(panel.getByRole("textbox")).toHaveCount(0);
-  await expect(panel.getByRole("button")).toHaveCount(0);
+  state.reject = true;
+  await page.goto(remote);
+  await signIn(page).click();
+  await continueAsUser(page).click();
+  await expect(page.getByRole("alert")).toContainText("could not confirm sign-in");
+  await expect(page.locator("body")).not.toContainText("private-sentinel");
+  await expect(signIn(page)).toBeEnabled();
+});
+
+test("a second provider gets its own button without any change here", async ({ context, page }) => {
+  await installation(context, remote);
+  await context.route("**/api/session", (route) =>
+    route.fulfill({
+      json: {
+        authenticated: false,
+        csrf: user.csrf,
+        providers: [...user.providers, { id: "example", name: "Example" }],
+      },
+    }),
+  );
+  await page.goto(remote);
+  await expect(signIn(page)).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Sign in with Example" })).toBeEnabled();
 });

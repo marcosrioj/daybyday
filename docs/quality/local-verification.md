@@ -1,25 +1,22 @@
 # Local verification
 
-Run builds, tests and scans on your development machine. Work from the repository root and use synthetic data. Keep personal credentials, logs and backups outside the checkout.
+Run builds, tests and scans on your own machine, from the repository root, with synthetic data. The [execution guide](../execution-guide.md#local-checks) lists the usual commands.
 
 ## Choose the checks
 
-- For documentation changes, run `python3 -B tests/docs.py` and `git diff --check`.
-- For application changes, follow the [local build and test commands](../execution-guide.md#local-checks). They cover .NET, both EF Core models, the web app, browser tests and Docker configuration.
-- For database, security and integration changes, run the [native Linux drill](../execution-guide.md#disposable-native-integration) with a disposable database and HTTPS certificate.
-- For deployment and recovery changes, run `python3 -B devops/local/docker/test_ops.py` and `python3 -B devops/local/docker/test_setup.py`. The launcher tests use simulated host tools. Run the [Compose drill](../execution-guide.md#disposable-compose-drill) for local production images, owner sign-in, the MCP listener, signed Gmail pushes and activity persistence. The drill uses a synthetic Google issuer and connector. The public tunnel stays disabled.
-- For Gmail and OpenAI, run the [mail](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Mail) and [OpenAI](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/OpenAi) tests, the push and scope cases in `SessionMiddlewareTests`, `tests/native.sh` and the browser tests for [settings](../../apps/web/tests/mail-settings.spec.ts) and [notifications](../../apps/web/tests/notifications.spec.ts). They use fake providers, synthetic addresses and simulated browser permissions. Check [alerts on a device](../frontend/README.md#browser-notifications) separately. A live mail check needs a disposable Google account, Pub/Sub and an OpenAI Platform key with a budget. Record it separately in the [verification record](../verification.md).
-- For Settings backups, run the [file and gate tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Backup), [disposable HTTP checks](../../tests/backup_checks.py) through `tests/native.sh`, both Compose configurations and the [browser tests](../frontend/visual.md). Use synthetic archives. Verify rejection before confirmation, transaction rollback on a failed insert with the settings unchanged, restoration of records and mail and OpenAI settings from a safety copy, preservation across restart and connector isolation. The [settings tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Backup/BackupSettingsTests.cs) check that restored settings never replace credentials.
-- For attachments, backups and Admin, run the [storage](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Storage) and [Admin](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Session/AdminTests.cs) tests, `LegacyBackupImportTests`, the web `admin.spec.ts` scenarios and the Compose drill. Run the [object store contract](#object-store) against a real S3 service when the store, its image or the S3 client changes. Check Admin on a real phone and on Firefox and WebKit separately.
-- For database networking changes, check that PostgreSQL publishes no port, that its Docker network is `internal`, that the application and migrator sign in as `dayapp` and `migrator` with SCRAM passwords and that `pg_hba.conf` rejects everything else. [test-compose.py](../../devops/local/docker/test-compose.py) asserts these on the real images.
-- For a change to a host setting, check that the application container has no volume and no `DAY_CONFIG`, `DAY_GOOGLE_DIR`, `DAY_MCP_DIR` or `DAY_OPENAI_DIR` variable, and that every value reaches it as an environment variable ([test_ops.py](../../devops/local/docker/test_ops.py) and test-compose.py).
-- To verify macOS support, run the applicable local checks on a Mac and record the hardware and software versions.
+| Change                      | Run                                                                                                               |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Documentation               | `python3 -B tests/docs.py`, `./format --check` and `git diff --check`                                             |
+| .NET code                   | The full .NET suite and `./ef migrations-check` for each module                                                   |
+| Database, sign-in, MCP      | The .NET suite and the [native drill](#drills)                                                                    |
+| Web app                     | Lint, types, Vitest, build and Playwright in Chromium, Firefox and WebKit                                         |
+| Installer, Compose, backups | `test_ops.py`, `test_setup.py` and the [Compose drills](#drills)                                                  |
+| Object store or its client  | The [object store contract](#object-store) against a real service                                                 |
+| Providers                   | The .NET suite. It uses synthetic answers. A check with a real account is separate and needs a disposable account |
 
-Record completed checks and any gaps in the [verification record](../verification.md). Keep results from simulated clients separate from live provider checks.
+Record what ran and what did not in the [verification record](../verification.md).
 
 ## Documentation and contracts
-
-Follow the [documentation sync check](../execution-guide.md#check-documentation-against-behaviour) for each change. Run these commands from the repository root with the [local prerequisites](../execution-guide.md#local-checks). The focused tests require a current Release build and the web dependencies. They use local files and a disposable MCP host.
 
 ```sh
 python3 -B tests/docs.py
@@ -28,10 +25,23 @@ dotnet test tests/DayByDay.Common.Infrastructure.Test.IntegrationTest -c Release
 npm --prefix apps/web test -- tests/openapi.test.ts
 ```
 
-- The [offline checker](../../tests/docs.py) checks the reading path, index, relative links, headings and JSON examples. Read the affected instructions and run safe examples against disposable data. Parsing a sample alone does not validate its meaning.
-- With `DAY_EXPORT_SCHEMA` unset, [OpenApiTests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Host/OpenApiTests.cs) compares the generated document with [OpenAPI](../backend/openapi.json). The [client test](../../apps/web/tests/openapi.test.ts) generates types in memory and compares them to the saved TypeScript. For an intentional change, [regenerate both files](../frontend/README.md#update-the-api-contract), review the diff and repeat the checks without the export variable.
-- The [MCP transport test](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Mcp/McpTransportTests.cs) issues a synthetic key per scope and compares discovery to the [permissions table](../integrations/mcp.md#permission-scopes). Keep one row per scope with comma-separated tool names in the second column. Test authorization and denial independently.
-- For changes to navigation, labels, errors or help text, run the affected [browser scenarios](../frontend/visual.md) and compare their screenshots with the user guide. For changes to retention, consent or restore, check the [security model](../security/README.md) and [recovery instructions](../operations/recovery.md).
+- The [offline checker](../../tests/docs.py) checks the index, links, headings and JSON examples.
+- `OpenApiTests` compares the [contract](../backend/openapi.json) with the host, and the web test compares the generated types. For an intended change, [regenerate both](../frontend/README.md#update-the-api-contract).
+- The MCP test compares the [permissions table](../integrations/mcp.md#permissions) with the tools that each scope opens. Keep one row for each scope.
+
+## Drills
+
+**Native.** `tests/native.sh` starts a disposable PostgreSQL and the Release host with a synthetic Google, then checks migrations, grants, sign-in, integrations, OAuth, MCP, backups and refusals over HTTPS. It needs a regular Linux user, OpenSSL 3, Python 3, port 17443 and the PostgreSQL 19 tools on PATH or in `.tools/postgres`.
+
+**Compose.** These run the real images in disposable projects with random names and remove only their own volumes. They need `./daybyday build` first and ports 17443 and 18081. A simulated connector stands in for Cloudflare.
+
+```sh
+python3 -B devops/local/docker/test-compose.py
+python3 -B devops/local/docker/test-compose.py --origin-port 8082
+python3 -B devops/local/docker/test_restore.py
+```
+
+Build images only when no installation on the same computer would pick them up by accident. A running installation keeps its images until `./setup.sh` or `./daybyday up`.
 
 ## Local outputs
 
@@ -57,7 +67,7 @@ Run `./format` to apply fixes, inspect the diff and run `./format --check` again
 
 ## Object store
 
-The contract tests in `Tests/Storage` run on every build against the in-memory store. They run against a real S3-compatible service only when `DAY_TEST_S3_ENDPOINT`, `DAY_TEST_S3_ACCESS_KEY` and `DAY_TEST_S3_SECRET_KEY` are set, so a build never needs a network. To run them against the bundled store, build the image with `./daybyday build`, start a disposable container with synthetic keys and an empty data folder inside the checkout's git-ignored `outputs/` (Docker Desktop shares only some paths), run the tests and remove the container and folder:
+The contract tests in `Tests/Storage` run on every build against the in-memory store. They run against a real S3-compatible service only when `ENV_TEST_S3_ENDPOINT`, `ENV_TEST_S3_ACCESS_KEY` and `ENV_TEST_S3_SECRET_KEY` are set, so a build never needs a network. To run them against the bundled store, build the image with `./daybyday build`, start a disposable container with synthetic keys and an empty data folder inside the checkout's git-ignored `outputs/` (Docker Desktop shares only some paths), run the tests and remove the container and folder:
 
 ```sh
 mkdir -p outputs/s3t/data && chmod 700 outputs/s3t outputs/s3t/data
@@ -66,22 +76,20 @@ docker run -d --rm --name day-storage-test --read-only --cap-drop ALL --security
   --tmpfs /tmp:size=64m --user "$(id -u):$(id -g)" -p 127.0.0.1:19000:9000 \
   -v "$PWD/outputs/s3t/data:/data" \
   -e MINIO_ROOT_USER="$(cat outputs/s3t/access-key)" \
-  -e MINIO_ROOT_PASSWORD="$(cat outputs/s3t/secret-key)" daybyday-storage:minio
-DAY_TEST_S3_ENDPOINT=http://127.0.0.1:19000 DAY_TEST_S3_ACCESS_KEY="$(cat outputs/s3t/access-key)" \
-  DAY_TEST_S3_SECRET_KEY="$(cat outputs/s3t/secret-key)" \
+  -e MINIO_ROOT_PASSWORD="$(cat outputs/s3t/secret-key)" daybyday-storage:v3
+ENV_TEST_S3_ENDPOINT=http://127.0.0.1:19000 ENV_TEST_S3_ACCESS_KEY="$(cat outputs/s3t/access-key)" \
+  ENV_TEST_S3_SECRET_KEY="$(cat outputs/s3t/secret-key)" \
   dotnet test tests/DayByDay.Common.Infrastructure.Test.IntegrationTest -c Release --no-build \
   --filter FullyQualifiedName~Tests.Storage
 docker rm -f day-storage-test && rm -rf outputs/s3t
 ```
 
-The Compose drill (`python3 -B devops/local/docker/test-compose.py`, also with `--origin-port 8082`) starts the real images with a disposable store and checks that backups reach it, that a folder from the earlier release is imported once, that a stopped store answers 503 and loses nothing, that a hostile tar is refused, that Admin reads the store and that the owner's address and another user's address answer their own challenge and metadata, with the static key refused at the other user's address. Stop only containers you started.
-
 ## Large collections
 
-[ScaleMeasurementTests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Scale/ScaleMeasurementTests.cs) stays skipped unless `DAY_MEASURE_SCALE=1`. It seeds 100,000 questions with two tags each (one tag on a third of them), 200,000 activity entries and 20,000 tasks, runs `ANALYZE` and times each query twice, reporting the second run. `DAY_SCALE_QUESTIONS`, `DAY_SCALE_ACTIVITY` and `DAY_SCALE_TASKS` change the sizes. Use a private disposable PostgreSQL such as `.tools/postgres`.
+[ScaleMeasurementTests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Scale/ScaleMeasurementTests.cs) stays skipped unless `ENV_MEASURE_SCALE=1`. It seeds 100,000 questions with two tags each (one tag on a third of them), 200,000 activity entries and 20,000 tasks, runs `ANALYZE` and times each query twice, reporting the second run. `ENV_SCALE_QUESTIONS`, `ENV_SCALE_ACTIVITY` and `ENV_SCALE_TASKS` change the sizes. Use a private disposable PostgreSQL such as `.tools/postgres`.
 
 ```sh
-DAY_MEASURE_SCALE=1 dotnet test tests/DayByDay.Common.Infrastructure.Test.IntegrationTest -c Release --no-build \
+ENV_MEASURE_SCALE=1 dotnet test tests/DayByDay.Common.Infrastructure.Test.IntegrationTest -c Release --no-build \
   --filter FullyQualifiedName~ScaleMeasurementTests --logger "console;verbosity=detailed"
 ```
 
@@ -107,7 +115,7 @@ Build the local images before scanning them. A failed download or an unavailable
 (
   set -e
   ./daybyday build
-  for image in daybyday-host:google daybyday-postgres:google daybyday-storage:minio
+  for image in daybyday-host:v3 daybyday-postgres:v3 daybyday-storage:v3
   do
     trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$image"
   done

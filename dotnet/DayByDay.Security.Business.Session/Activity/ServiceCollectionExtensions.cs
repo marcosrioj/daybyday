@@ -5,6 +5,9 @@ using DayByDay.Security.Business.Session.Activity.Service;
 using DayByDay.Security.Business.Session.Admin;
 using DayByDay.Security.Business.Session.Admin.Abstractions;
 using DayByDay.Security.Business.Session.Admin.Service;
+using DayByDay.Security.Business.Session.Integrations;
+using DayByDay.Security.Business.Session.Integrations.Abstractions;
+using DayByDay.Security.Business.Session.Integrations.Service;
 using DayByDay.Security.Business.Session.OAuth;
 using DayByDay.Security.Business.Session.OAuth.Abstractions;
 using DayByDay.Security.Business.Session.OAuth.Service;
@@ -24,7 +27,7 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddActivityBusiness(this IServiceCollection services)
     {
-        // The variables the owner saves in Admin replace the environment's. The options read them every time, so a change
+        // The variables an admin saves replace the environment's. The options read them every time, so a change
         // applies without a restart. A test can register its own options before this runs.
         services.AddObjectStorage();
         services.TryAddSingleton(provider => new DatabaseVariables(
@@ -49,18 +52,21 @@ public static class ServiceCollectionExtensions
             return db;
         });
         services.TryAddSingleton<IUserDirectory, UserDirectory>();
-        services.AddSingleton<IGoogleGrantVault>(provider => new GoogleGrantVault(
-            new Lazy<IDbContextFactory<SecurityDbContext>>(
-                provider.GetRequiredService<IDbContextFactory<SecurityDbContext>>
-            ),
-            provider.GetRequiredService<TimeProvider>()
+        services.AddSingleton<IIntegrationVault>(provider => new IntegrationVault(
+            provider.GetRequiredService<IDbContextFactory<SecurityDbContext>>(),
+            provider.GetRequiredService<TimeProvider>(),
+            GrantCipher.FromEnvironment()
         ));
+        services.AddSingleton<AccountProviders>();
+        services.AddSingleton<ProviderTokens>();
+        services.AddSingleton<ConsentFlow>();
+        services.AddScoped<IIntegrationService, IntegrationService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IAdminService, AdminService>();
         services.AddSingleton<AdminCounts>();
-        // A request acts for the signed-in user. This replaces the owner-only default of the planning feature.
+        // A request acts for the signed-in user.
         services.AddScoped<ActingUser>();
-        services.Replace(ServiceDescriptor.Scoped<ICurrentUser, RequestUser>());
+        services.AddScoped<ICurrentUser, RequestUser>();
         services.TryAddSingleton<TimeProvider>(TimeProvider.System);
         return services
             .AddSecurityPersistence()
@@ -69,9 +75,6 @@ public static class ServiceCollectionExtensions
             .AddSingleton<IUserDocuments>(provider => new UserDocuments(
                 provider.GetRequiredService<IDbContextFactory<SecurityDbContext>>(),
                 provider.GetRequiredService<TimeProvider>()
-            ))
-            .AddSingleton(provider => new McpKeyStore(provider.GetRequiredService<IUserDocuments>(), () =>
-                provider.GetRequiredService<OAuthOptions>().StaticKeyEnabled
             ))
             .AddSingleton<IMcpIdempotencyRecords>(provider => new McpIdempotencyRecords(
                 provider.GetRequiredService<IDbContextFactory<SecurityDbContext>>()

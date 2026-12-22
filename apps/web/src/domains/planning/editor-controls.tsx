@@ -2,6 +2,7 @@ import { ExternalLink, Save, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useLocale } from "../../providers/preferences";
+import { webHostName } from "../../platform/providers";
 import type { Entry } from "../../shared/types/contracts";
 import { ActionIcon } from "../../shared/ui/action-icon";
 import { Dialog } from "../../shared/ui/controls";
@@ -60,18 +61,18 @@ export function ProviderLink({
   resource = false,
 }: {
   href?: string | null;
-  children: ReactNode;
+  children?: ReactNode;
   resource?: boolean;
 }) {
   if (!href || !URL.canParse(href)) return null;
   const url = new URL(href);
   if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
-  if (!resource && !url.hostname.endsWith(".google.com") && url.hostname !== "google.com")
-    return null;
+  const name = webHostName(url);
+  if (!resource && !name) return null;
   return (
     <a className="provider-link" href={url.href} target="_blank" rel="noopener noreferrer">
       <span>
-        {children}
+        {children ?? `Open in ${name}`}
         {resource && " · " + url.hostname}
       </span>{" "}
       <ExternalLink aria-hidden />

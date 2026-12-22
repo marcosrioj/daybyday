@@ -1,5 +1,5 @@
-using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Models.Planning.Dtos.Planner;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 
 namespace DayByDay.Planning.Business.TaskItem.Abstractions;
 
@@ -7,5 +7,5 @@ namespace DayByDay.Planning.Business.TaskItem.Abstractions;
 public interface ITaskPatchService
 {
     Task<string> Patch(string id, TaskPatchDto patch, CancellationToken ct);
-    Task<GoogleTaskBatchResultDto[]> PatchBatch(TaskPatchItemDto[] items, CancellationToken ct);
+    Task<TaskBatchResultDto[]> PatchBatch(TaskPatchItemDto[] items, CancellationToken ct);
 }

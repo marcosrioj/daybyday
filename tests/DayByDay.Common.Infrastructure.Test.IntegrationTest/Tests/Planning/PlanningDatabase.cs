@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.DbContext;
+using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
+using DayByDay.Security.Common.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Xunit;
@@ -80,6 +82,26 @@ public sealed class PlanningDatabase : IAsyncLifetime
         await knowledge.Database.MigrateAsync();
         await using var security = SecurityContext(Source);
         await security.Database.MigrateAsync();
+    }
+
+    // The account that a signed-in user has. A token or a session counts only while its account exists.
+    public static void AddUser(NpgsqlDataSource source, Guid id)
+    {
+        using var db = SecurityContext(source);
+        if (db.Users.Any(user => user.Id == id))
+        {
+            return;
+        }
+        db.Users.Add(
+            new User
+            {
+                Id = id,
+                Email = $"{id:N}@example.test",
+                Role = UserRoles.User,
+                CreatedUtc = DateTimeOffset.UnixEpoch,
+            }
+        );
+        db.SaveChanges();
     }
 
     // A database of its own on the same disposable server, migrated and empty, for a test whose result depends on

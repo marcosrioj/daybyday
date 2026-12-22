@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
@@ -39,7 +40,7 @@ public static class McpAccess
 
     private sealed record Tool(string Scope, params string[] Arguments)
     {
-        // A tool that reads across areas needs any one of these scopes. It then returns only what the key may read.
+        // A tool that reads across areas needs any one of these scopes. It then returns only what the assistant may read.
         public string[]? Any { get; init; }
 
         public bool Permits(string[] scopes) => Any?.Any(scopes.Contains) ?? scopes.Contains(Scope);
@@ -108,10 +109,6 @@ public static class McpAccess
         ["attachment_get"] = new(McpScopes.PlanningRead, "id"),
         ["attachment_add"] = new(McpScopes.PlanningWrite, "kind", "ownerId", "file", "idempotencyKey"),
         ["attachment_delete"] = new(McpScopes.PlanningWrite, "id"),
-        ["sync_status"] = new(McpScopes.PlanningRead),
-        ["sync_conflicts"] = new(McpScopes.PlanningRead),
-        ["sync_run"] = new(McpScopes.PlanningWrite),
-        ["sync_resolve"] = new(McpScopes.PlanningWrite, "kind", "id", "keep"),
         ["mail_send"] = new(McpScopes.MailSend, "email", "idempotencyKey"),
         ["mail_reply"] = new(McpScopes.MailSend, "reply", "idempotencyKey"),
         ["mail_forward"] = new(McpScopes.MailSend, "forward", "idempotencyKey"),
@@ -176,52 +173,29 @@ public static class McpAccess
         return value[7..];
     }
 
-    // The static key only. Local scripts use it, and DAY_MCP_STATIC_KEY=0 turns it off.
-    public static string[] CheckBearer(HttpRequest request) =>
-        request.HttpContext.RequestServices.GetRequiredService<McpKeyStore>().Authenticate(Token(request));
-
-    // The user whose address the request used, or null for the owner's legacy address (the bare hostname and the
-    // local /api/mcp path). The connector routing sets it from the request line and nothing else can.
+    // The user whose address the request used. The connector routing sets it from the request line and nothing else can.
     public static Guid? AddressUser(HttpContext context) =>
         context.Items.TryGetValue(McpAddress.ItemKey, out var value) && value is Guid user ? user : null;
 
-    // Who is calling: the static key or an OAuth access token. Both reach the same scope check. Either must belong to
-    // the user the address names. The static key is the owner's, so it works only at the owner's addresses.
+    // The caller's OAuth access token must belong to the user the address names.
     public static async Task<McpPrincipal> Authenticate(HttpRequest request, CancellationToken ct)
     {
-        var token = Token(request);
-        var services = request.HttpContext.RequestServices;
-        var address = AddressUser(request.HttpContext);
-        if (
-            UserRoles.IsOwner(address ?? OwnerUser.OwnerId)
-            && services.GetRequiredService<McpKeyStore>().TryAuthenticate(token) is { } scopes
-        )
-        {
-            return new McpPrincipal(OwnerUser.OwnerId, "static_key", null, scopes);
-        }
-        if (
-            services.GetService<IOAuthService>() is { } server
-            && await server.Authenticate(token, address, ct) is { } oauth
-        )
-        {
-            return new McpPrincipal(oauth.UserId, "oauth", oauth.ClientId, oauth.Scopes);
-        }
-        throw ApiErrorException.Denied;
+        var address = AddressUser(request.HttpContext) ?? throw ApiErrorException.Denied;
+        var server = request.HttpContext.RequestServices.GetRequiredService<IOAuthService>();
+        return await server.Authenticate(Token(request), address, ct) is { } oauth
+            ? new McpPrincipal(oauth.UserId, oauth.ClientId, oauth.Scopes)
+            : throw ApiErrorException.Denied;
     }
 
-    public static System.Security.Claims.ClaimsPrincipal Acting(string type, Guid userId) =>
-        new(
-            new System.Security.Claims.ClaimsIdentity(
-                [new System.Security.Claims.Claim(RequestUser.Claim, userId.ToString("D"))],
-                type
-            )
-        );
+    public static ClaimsPrincipal Acting(string type, Guid userId) =>
+        new(new ClaimsIdentity([new Claim(RequestUser.Claim, userId.ToString("D"))], type));
 
     public static async Task Validate(HttpRequest request, CancellationToken ct)
     {
         var principal = await Authenticate(request, ct);
         // Everything after this point, including the activity a rejection records, acts for the connection's user.
         request.HttpContext.User = Acting("Mcp", principal.UserId);
+        request.HttpContext.Items[typeof(McpPrincipal)] = principal;
         var scopes = principal.Scopes;
         // Authenticate before raising the bound. The tool named in the body must then fit its own bound.
         var limit =
@@ -327,15 +301,6 @@ public static class McpAccess
             await Reject(service, action, "invalid_arguments", 422, ct);
         }
 
-        // The occurrence feed has its own read-only IDs. Only tasks_list returns writable task IDs.
-        if (
-            action is "task_completion" or "task_update" or "task_delete"
-            && Text(args, "id")?.StartsWith("mcp/", StringComparison.Ordinal) == true
-        )
-        {
-            await Reject(service, action, "invalid_arguments", 422, ct);
-        }
-
         string? key = null;
         if (hasArguments && args.TryGetProperty("idempotencyKey", out var keyValue))
         {
@@ -347,7 +312,7 @@ public static class McpAccess
         }
 
         var detail = Text(args, "detail");
-        // mail:send sends as the owner and mail:write changes the mailbox, so both need a reason.
+        // mail:send sends as the user and mail:write changes the mailbox, so both need a reason.
         var required =
             tool.Scope.EndsWith(":write", StringComparison.Ordinal) || tool.Scope == McpScopes.MailSend;
         if (
@@ -366,7 +331,6 @@ public static class McpAccess
         {
             Key = key,
             Hash = key == null ? null : Digest(args),
-            Scopes = scopes,
             Principal = principal,
         };
     }

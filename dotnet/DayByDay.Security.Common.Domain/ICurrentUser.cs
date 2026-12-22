@@ -1,6 +1,7 @@
 namespace DayByDay.Security.Common.Domain;
 
 // The user a request acts for. Code that reads or writes user data takes the ID from here, never from a request field.
+// Reading it where nobody is signed in throws access_denied, so no work ever falls back to some default user.
 public interface ICurrentUser
 {
     Guid UserId { get; }

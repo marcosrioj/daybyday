@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Host;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.Extensions;
@@ -14,6 +15,7 @@ using DayByDay.Models.Mail.Dtos.Mail;
 using DayByDay.Operations.Business.Backup.Persistence;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
+using DayByDay.Security.Business.Session.Integrations.Abstractions;
 using DayByDay.Security.Business.Session.Users;
 using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.WebUtilities;
@@ -31,6 +33,7 @@ public sealed class MailReceiveTests : IDisposable
     private const string Account = "daybyday-push@sample-project.iam.gserviceaccount.com";
     private const string Topic = "projects/sample-project/topics/daybyday-mail";
     private const string Subscription = "projects/sample-project/subscriptions/daybyday-push";
+    private static readonly Guid Someone = Guid.NewGuid();
     private readonly MemoryDocuments documents = new();
     private readonly RSA key = RSA.Create(2048);
     private readonly MailClock clock = new(new DateTimeOffset(2026, 12, 18, 20, 0, 0, TimeSpan.Zero));
@@ -39,6 +42,8 @@ public sealed class MailReceiveTests : IDisposable
     private readonly PlannerFake planner = new();
     private readonly ActivityFake activity = new();
     private readonly MailCredentials credentials = new();
+    private readonly PushSettings push = new();
+    private readonly MemoryVault vault = new();
     private readonly ServiceProvider services;
     private readonly IMailService service;
     private readonly MailStore store;
@@ -46,18 +51,24 @@ public sealed class MailReceiveTests : IDisposable
 
     public MailReceiveTests()
     {
-        store = new MailStore(documents, OwnerUser.OwnerId);
+        store = new MailStore(documents, Someone);
+        push.Values["ENV_GMAIL_TOPIC"] = Topic;
+        push.Values["ENV_GMAIL_SUBSCRIPTION"] = Subscription;
+        push.Values["ENV_GMAIL_SERVICE_ACCOUNT"] = Account;
+        Connect(Someone, "user@example.test");
         services = new ServiceCollection()
             .AddMessageBusiness()
             .AddSingleton<IUserDocuments>(documents)
             .AddSingleton(store)
-            .AddSingleton(new MailEndpoint(Host))
+            .AddScoped<ActingUser>()
+            .AddSingleton<IIntegrationVault>(vault)
+            .AddSingleton(push.At(Host))
             .AddSingleton(new PushToken(new HttpClient(new Certificates(this)), clock))
             .AddSingleton<TimeProvider>(clock)
             .AddSingleton<IHttpClientFactory>(gmail)
-            .AddSingleton<IGoogleMailCredentials>(credentials)
+            .AddSingleton<IMailCredentials>(credentials)
             .AddSingleton<IOpenAiService>(openai)
-            .AddSingleton<IGoogleTasksService>(planner)
+            .AddSingleton<ITasksService>(planner)
             .AddSingleton<ICalendarService>(planner)
             .AddSingleton<IActivityService>(activity)
             .BuildServiceProvider();
@@ -74,7 +85,7 @@ public sealed class MailReceiveTests : IDisposable
                 ),
                 "/gmail/v1/users/me/stop" => new HttpResponseMessage(HttpStatusCode.NoContent),
                 "/gmail/v1/users/me/profile" => GmailFake.Reply(
-                    new { emailAddress = "owner@example.test", historyId = "900" }
+                    new { emailAddress = "user@example.test", historyId = "900" }
                 ),
                 _ => new HttpResponseMessage(HttpStatusCode.InternalServerError),
             };
@@ -118,6 +129,19 @@ public sealed class MailReceiveTests : IDisposable
         }
     }
 
+    private void Connect(Guid user, string email) =>
+        vault
+            .Save(user, new("google", email, email, "client", "refresh", [Capabilities.Mail]), default)
+            .GetAwaiter()
+            .GetResult();
+
+    // Where a Gmail mailbox was reviewed up to.
+    private static ulong? At(MailStore mailbox) =>
+        mailbox.Read().Position is { } text ? GoogleMail.HistoryPosition.Parse(text).Start : null;
+
+    private static string? Page(MailStore mailbox) =>
+        mailbox.Read().Resume is { } text ? GoogleMail.HistoryPosition.Parse(text).PageToken : null;
+
     private string Token(
         string audience = Audience,
         string email = Account,
@@ -151,7 +175,7 @@ public sealed class MailReceiveTests : IDisposable
 
     private static MailPushRequestDto Push(
         ulong history,
-        string email = "owner@example.test",
+        string email = "user@example.test",
         string subscription = Subscription
     ) =>
         new(
@@ -170,14 +194,7 @@ public sealed class MailReceiveTests : IDisposable
     {
         Assert.True(
             await service.Configure(
-                new MailSettingsRequestDto(
-                    Topic,
-                    Subscription,
-                    Account,
-                    triage,
-                    "sample-list",
-                    "America/Vancouver"
-                ),
+                new MailSettingsRequestDto(triage, "sample-list", "America/Vancouver"),
                 default
             )
         );
@@ -254,103 +271,95 @@ public sealed class MailReceiveTests : IDisposable
         Assert.Empty(await service.Notifications(default));
     }
 
-    // The owner and one member in one installation, each with their own Gmail grant.
-    private (
-        ServiceProvider Shared,
-        IMailService Owner,
-        IMailService Member,
-        Guid Id,
-        MailStore MemberStore,
-        IServiceScope Scope
-    ) Installation()
+    // Two people in one installation, each with their own mailbox.
+    private sealed class Installation : IDisposable
     {
-        var member = Guid.NewGuid();
-        var memberStore = new MailStore(documents, member);
+        public required ServiceProvider Services { get; init; }
+        public required Person Ana { get; init; }
+        public required Person Ben { get; init; }
+
+        public void Dispose()
+        {
+            Ana.Scope.Dispose();
+            Ben.Scope.Dispose();
+            Services.Dispose();
+        }
+    }
+
+    private sealed record Person(Guid Id, string Email, IServiceScope Scope, MailStore Store)
+    {
+        public IMailService Mail => Scope.ServiceProvider.GetRequiredService<IMailService>();
+    }
+
+    // A task list ID holds only the characters a provider or DayByDay would use.
+    private static string List(string email) => email.Split('@')[0] + "-list";
+
+    private async Task<Installation> Two(bool triage = false)
+    {
+        var emails = new Dictionary<Guid, string>
+        {
+            [Guid.NewGuid()] = "ana@example.test",
+            [Guid.NewGuid()] = "ben@example.test",
+        };
         var shared = new ServiceCollection()
             .AddMessageBusiness()
             .AddSingleton<IUserDocuments>(documents)
+            .AddSingleton<IIntegrationVault>(vault)
             .AddScoped<ActingUser>()
             .AddScoped<ICurrentUser>(provider => new TestUser(
-                provider.GetRequiredService<ActingUser>().Id ?? OwnerUser.OwnerId
+                provider.GetRequiredService<ActingUser>().Id ?? Guid.Empty
             ))
-            .AddScoped<IGoogleMailCredentials>(provider => new MailCredentials(
-                UserRoles.IsOwner(provider.GetRequiredService<ICurrentUser>().UserId)
-                    ? "owner@example.test"
-                    : "member@example.test"
+            .AddScoped<IMailCredentials>(provider => new MailCredentials(
+                emails.GetValueOrDefault(provider.GetRequiredService<ICurrentUser>().UserId)
             ))
-            .AddSingleton(new MailEndpoint(Host))
+            .AddSingleton(push.At(Host))
             .AddSingleton(new PushToken(new HttpClient(new Certificates(this)), clock))
             .AddSingleton<TimeProvider>(clock)
             .AddSingleton<IHttpClientFactory>(gmail)
             .AddSingleton<IOpenAiService>(openai)
-            .AddSingleton<IGoogleTasksService>(planner)
+            .AddSingleton<ITasksService>(planner)
             .AddSingleton<ICalendarService>(planner)
             .AddSingleton<IActivityService>(activity)
             .AddSingleton(Work)
             .AddSingleton<IUserWork>(Work)
             .BuildServiceProvider();
-        var owner = shared.CreateScope().ServiceProvider.GetRequiredService<IMailService>();
-        var memberScope = shared.CreateScope();
-        memberScope.ServiceProvider.GetRequiredService<ActingUser>().Id = member;
-        return (
-            shared,
-            owner,
-            memberScope.ServiceProvider.GetRequiredService<IMailService>(),
-            member,
-            memberStore,
-            memberScope
-        );
+        var people = new List<Person>();
+        foreach (var (id, email) in emails)
+        {
+            Connect(id, email);
+            var scope = shared.CreateScope();
+            scope.ServiceProvider.GetRequiredService<ActingUser>().Id = id;
+            var person = new Person(id, email, scope, new MailStore(documents, id));
+            await person.Mail.Configure(new(triage, List(email), "America/Toronto"), default);
+            Assert.True(await person.Mail.Watch(default));
+            people.Add(person);
+        }
+        return new()
+        {
+            Services = shared,
+            Ana = people[0],
+            Ben = people[1],
+        };
+    }
+
+    // A notice arrives in a request that acts for nobody.
+    private async Task<bool> Notice(Installation two, ulong history, string email)
+    {
+        using var scope = two.Services.CreateScope();
+        return await scope
+            .ServiceProvider.GetRequiredService<IMailService>()
+            .Receive(Push(history, email), Token(), default);
     }
 
     [Fact]
-    public async Task AMembersMailboxIsSyncedAsThatMemberAndNeverAsTheOwner()
+    public async Task ANotificationIsReviewedAsTheUserWhoConnectedThatMailboxAndNobodyElse()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-        var (shared, owner, mine, member, memberStore, memberScope) = Installation();
-        using var _ = shared;
-        using var __ = memberScope;
-        // The owner sets up the installation's push details. A member chooses only their own triage settings.
-        Assert.True(
-            await owner.Configure(
-                new MailSettingsRequestDto(Topic, Subscription, Account, false, null, "America/Vancouver"),
-                default
-            )
-        );
-        Assert.True(
-            await mine.Configure(
-                new MailSettingsRequestDto(
-                    "projects/x/topics/y",
-                    null,
-                    null,
-                    true,
-                    "member-list",
-                    "America/Toronto"
-                ),
-                default
-            )
-        );
-        Assert.True(await mine.Watch(default));
-        var memberState = memberStore.Read();
-        Assert.Null(memberState.Topic);
+        using var two = await Two(triage: true);
+        var status = await two.Ben.Mail.Status(default);
         Assert.Equal(
-            ("member@example.test", true, "member-list"),
-            (memberState.WatchEmail, memberState.TriageEnabled, memberState.TaskListId)
+            ("google", "ben@example.test", true, true),
+            (status.Provider, status.Email, status.PushConfigured, status.Watching)
         );
-        var status = await mine.Status(default);
-        Assert.True(status.PushConfigured);
-        Assert.Equal(("member@example.test", true), (status.Email, status.Watching));
-        Assert.Null(status.Topic);
-        Assert.Null(status.Subscription);
-        Assert.Null(status.ServiceAccount);
-        // The push address names the owner's public hostname. The owner sees it and a member never does.
-        Assert.Null(status.PushEndpoint);
-        Assert.Equal($"https://{Host}/api/mail/push", (await owner.Status(default)).PushEndpoint);
-        Assert.False((await owner.Status(default)).Watching);
-        Assert.Null(store.Read().WatchEmail);
-
         gmail.Messages["m1"] = GmailFake.Message(
             "m1",
             "billing@example.test",
@@ -362,20 +371,27 @@ public sealed class MailReceiveTests : IDisposable
         );
         History("m1");
 
-        // A notification for a mailbox nobody watches is acknowledged without work.
-        Assert.True(await owner.Receive(Push(120, "stranger@example.test"), Token(), default));
+        // A notification for a mailbox nobody connected is acknowledged without work.
+        Assert.True(await Notice(two, 120, "stranger@example.test"));
         Assert.DoesNotContain(gmail.Calls, call => call.Contains("/history", StringComparison.Ordinal));
 
-        // The member's notification is processed as the member, with their cursor, settings and notifications.
-        Assert.True(await owner.Receive(Push(120, "member@example.test"), Token(), default));
-        Assert.Single(planner.CreatedTasks);
+        Assert.True(await Notice(two, 120, "Ben@Example.test"));
+        Assert.Equal(List("ben@example.test"), Assert.Single(planner.CreatedTasks).ListId);
         Assert.Single(openai.Prompts);
-        Assert.Equal(120UL, memberStore.Read().HistoryId);
-        Assert.Equal(["m1"], memberStore.Read().Handled);
-        Assert.Equal("Pay the sample invoice", Assert.Single(await mine.Notifications(default)).Title);
-        Assert.Empty(await owner.Notifications(default));
-        Assert.Null(store.Read().HistoryId);
-        Assert.Equal("member-list", planner.CreatedTasks[0].ListId);
+        Assert.Equal(120UL, At(two.Ben.Store));
+        Assert.Equal(["m1"], two.Ben.Store.Read().Handled);
+        Assert.Equal(
+            "Pay the sample invoice",
+            Assert.Single(await two.Ben.Mail.Notifications(default)).Title
+        );
+        Assert.Equal(100UL, At(two.Ana.Store));
+        Assert.Empty(await two.Ana.Mail.Notifications(default));
+
+        // Removing one person's documents leaves the other's.
+        documents.DeleteAll(two.Ben.Id);
+        Assert.Null(two.Ben.Store.Read().Position);
+        Assert.Empty(two.Ben.Store.Notifications());
+        Assert.True(two.Ana.Store.Read().TriageEnabled);
     }
 
     private BackupGate Work { get; } = new(TimeSpan.FromSeconds(10));
@@ -385,27 +401,7 @@ public sealed class MailReceiveTests : IDisposable
     [Fact]
     public async Task ARestoreOfOneUserWaitsForTheirMailboxWindowAndHoldsBackOnlyTheirNotices()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-        var (shared, owner, mine, member, _, memberScope) = Installation();
-        using var _ = shared;
-        using var __ = memberScope;
-        Assert.True(
-            await owner.Configure(
-                new MailSettingsRequestDto(Topic, Subscription, Account, false, null, "America/Vancouver"),
-                default
-            )
-        );
-        Assert.True(
-            await mine.Configure(
-                new MailSettingsRequestDto("projects/x/topics/y", null, null, false, null, "America/Toronto"),
-                default
-            )
-        );
-        Assert.True(await owner.Watch(default));
-        Assert.True(await mine.Watch(default));
+        using var two = await Two();
 
         using var entered = new SemaphoreSlim(0);
         using var release = new ManualResetEventSlim();
@@ -420,18 +416,16 @@ public sealed class MailReceiveTests : IDisposable
             return GmailFake.Reply(new { history = Array.Empty<object>(), historyId = "120" });
         };
 
-        // The member's window is open when the member's restore begins, so the restore waits for it.
-        var window = Task.Run(() => owner.Receive(Push(120, "member@example.test"), Token(), default));
+        // Ben's window is open when Ben's restore begins, so the restore waits for it.
+        var window = Task.Run(() => Notice(two, 120, "ben@example.test"));
         Assert.True(await entered.WaitAsync(TimeSpan.FromSeconds(10)));
-        var restore = Work.BeginRestore(member, default);
+        var restore = Work.BeginRestore(two.Ben.Id, default);
         await Task.Delay(200);
         Assert.False(restore.IsCompleted);
 
-        // The owner's notice is served and the member's own is refused with a retryable answer.
-        Assert.True(await owner.Receive(Push(120), Token(), default).WaitAsync(TimeSpan.FromSeconds(10)));
-        var refused = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            owner.Receive(Push(130, "member@example.test"), Token(), default)
-        );
+        // Ana's notice is served and Ben's own is refused with a retryable answer.
+        Assert.True(await Notice(two, 120, "ana@example.test").WaitAsync(TimeSpan.FromSeconds(10)));
+        var refused = await Assert.ThrowsAsync<ApiErrorException>(() => Notice(two, 130, "ben@example.test"));
         Assert.Equal(("backup_busy", 503), (refused.Message, refused.Status));
 
         release.Set();
@@ -441,39 +435,17 @@ public sealed class MailReceiveTests : IDisposable
         );
         Assert.Equal(("backup_busy", 503), (stopped.Message, stopped.Status));
         using var held = await restore.WaitAsync(TimeSpan.FromSeconds(10));
-        var during = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            owner.Receive(Push(130, "member@example.test"), Token(), default)
-        );
+        var during = await Assert.ThrowsAsync<ApiErrorException>(() => Notice(two, 130, "ben@example.test"));
         Assert.Equal("backup_busy", during.Message);
-        Assert.True(await owner.Receive(Push(130), Token(), default));
+        Assert.True(await Notice(two, 130, "ana@example.test"));
         held.Dispose();
-        Assert.True(await owner.Receive(Push(130, "member@example.test"), Token(), default));
+        Assert.True(await Notice(two, 130, "ben@example.test"));
     }
 
     [Fact]
     public async Task OneMailboxNeverOverlapsItselfButTwoMailboxesSyncAtTheSameTime()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-        var (shared, owner, mine, _, _, memberScope) = Installation();
-        using var _ = shared;
-        using var __ = memberScope;
-        Assert.True(
-            await owner.Configure(
-                new MailSettingsRequestDto(Topic, Subscription, Account, false, null, "America/Vancouver"),
-                default
-            )
-        );
-        Assert.True(
-            await mine.Configure(
-                new MailSettingsRequestDto("projects/x/topics/y", null, null, false, null, "America/Toronto"),
-                default
-            )
-        );
-        Assert.True(await owner.Watch(default));
-        Assert.True(await mine.Watch(default));
+        using var two = await Two();
 
         // The first window to reach Gmail waits there, as a slow mailbox would. Every later one is answered at once.
         using var entered = new SemaphoreSlim(0);
@@ -489,21 +461,19 @@ public sealed class MailReceiveTests : IDisposable
             return GmailFake.Reply(new { history = Array.Empty<object>(), historyId = "120" });
         };
 
-        var slow = Task.Run(() => owner.Receive(Push(120, "member@example.test"), Token(), default));
+        var slow = Task.Run(() => Notice(two, 120, "ben@example.test"));
         Assert.True(await entered.WaitAsync(TimeSpan.FromSeconds(10)));
 
-        // The owner's mailbox is not held back by the member's.
-        Assert.True(await owner.Receive(Push(120), Token(), default).WaitAsync(TimeSpan.FromSeconds(10)));
-        // The member's own mailbox is busy, so Pub/Sub is asked to deliver the notice again.
-        var busy = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            owner.Receive(Push(130, "member@example.test"), Token(), default)
-        );
+        // Ana's mailbox is not held back by Ben's.
+        Assert.True(await Notice(two, 120, "ana@example.test").WaitAsync(TimeSpan.FromSeconds(10)));
+        // Ben's own mailbox is busy, so Pub/Sub is asked to deliver the notice again.
+        var busy = await Assert.ThrowsAsync<ApiErrorException>(() => Notice(two, 130, "ben@example.test"));
         Assert.Equal(("mail_sync_busy", 503), (busy.Message, busy.Status));
 
         release.Set();
         Assert.True(await slow.WaitAsync(TimeSpan.FromSeconds(10)));
         // Once the window ends the same mailbox is served again.
-        Assert.True(await owner.Receive(Push(130, "member@example.test"), Token(), default));
+        Assert.True(await Notice(two, 130, "ben@example.test"));
     }
 
     [Fact]
@@ -517,10 +487,10 @@ public sealed class MailReceiveTests : IDisposable
             "Pay by Christmas Eve."
         );
         gmail.Messages["m2"] = GmailFake.Message("m2", "news@example.test", "Digest", "Nothing to do.");
-        // A message from the owner's own address is skipped before OpenAI, like a test sent to oneself.
+        // A message from the user's own address is skipped before OpenAI, like a test sent to oneself.
         gmail.Messages["m3"] = GmailFake.Message(
             "m3",
-            "Owner <owner@example.test>",
+            "User <user@example.test>",
             "Interview",
             "Please book an interview."
         );
@@ -543,10 +513,9 @@ public sealed class MailReceiveTests : IDisposable
         var status = await service.Status(default);
         Assert.True(status.Watching);
         Assert.True(status.PushConfigured);
-        Assert.Equal(Audience, status.PushEndpoint);
         // Each reviewed message is skipped, ignored, created from or failed.
         Assert.Equal((3, 1, 1, 1, 0, (string?)null), Review(status));
-        Assert.Equal(120UL, store.Read().HistoryId);
+        Assert.Equal(120UL, At(store));
         Assert.Equal(["m1", "m2", "m3"], store.Read().Handled);
 
         // A later notification at or before the cursor is acknowledged without reading Gmail again.
@@ -570,13 +539,13 @@ public sealed class MailReceiveTests : IDisposable
         Assert.Equal(reviewed, status.LastSyncUtc);
         // Each reviewed message is skipped, ignored, created from or failed.
         Assert.Equal((3, 1, 1, 1, 0, (string?)null), Review(status));
-        Assert.Equal(130UL, store.Read().HistoryId);
+        Assert.Equal(130UL, At(store));
         var receipt = Assert.Single(await service.Notifications(default));
         Assert.Equal(("task", "sample-list", "task-1"), (receipt.Kind, receipt.ListId, receipt.RecordId));
         Assert.Equal("Pay the sample invoice", receipt.Title);
         Assert.Equal(reviewed, receipt.CreatedUtc);
         Assert.False(receipt.Read);
-        Assert.DoesNotContain("Pay the sample invoice", documents.Read(OwnerUser.OwnerId, "gmail"));
+        Assert.DoesNotContain("Pay the sample invoice", documents.Read(Someone, "mail"));
     }
 
     [Fact]
@@ -614,7 +583,7 @@ public sealed class MailReceiveTests : IDisposable
         Assert.Equal(calls, gmail.Calls.Count);
         Assert.Equal(2, openai.Prompts.Count);
         Assert.Equal(2, activity.Entries.Count);
-        var stored = documents.Read(OwnerUser.OwnerId, "notifications")!;
+        var stored = documents.Read(Someone, "notifications")!;
         Assert.DoesNotContain("desk@example.test", stored);
         Assert.DoesNotContain("Private notes", stored);
         Assert.DoesNotContain("Appointment", stored);
@@ -713,7 +682,7 @@ public sealed class MailReceiveTests : IDisposable
         ];
         foreach (var json in invalid)
         {
-            documents.Write(OwnerUser.OwnerId, "notifications", json);
+            documents.Write(Someone, "notifications", json);
             var error = await Assert.ThrowsAsync<ApiErrorException>(() => service.Notifications(default));
             Assert.Equal((503, "mail_unavailable"), (error.Status, error.Message));
         }
@@ -723,7 +692,7 @@ public sealed class MailReceiveTests : IDisposable
     public async Task UnavailableNotificationStorageCannotTurnAConfirmedCreationIntoARetry()
     {
         await Configure();
-        documents.Write(OwnerUser.OwnerId, "notifications", "damaged");
+        documents.Write(Someone, "notifications", "damaged");
         gmail.Messages["reply"] = GmailFake.Message("reply", "desk@example.test", "Reply", "Details");
         openai.Outputs.Enqueue(
             """{"decision":"task","reason":"Request","title":"Reply to Sam","notes":"","date":null,"start_time":null,"end_time":null,"location":null}"""
@@ -742,7 +711,7 @@ public sealed class MailReceiveTests : IDisposable
             service.MarkNotificationsRead(new([Guid.NewGuid()]), default)
         );
         Assert.Equal(503, update.Status);
-        Assert.Equal("damaged", documents.Read(OwnerUser.OwnerId, "notifications"));
+        Assert.Equal("damaged", documents.Read(Someone, "notifications"));
     }
 
     [Fact]
@@ -752,7 +721,7 @@ public sealed class MailReceiveTests : IDisposable
         var ids = Enumerable.Range(1, 201).Select(n => $"m{n}").ToArray();
         foreach (var id in ids)
         {
-            var from = id is "m1" or "m201" ? "desk@example.test" : "owner@example.test";
+            var from = id is "m1" or "m201" ? "desk@example.test" : "user@example.test";
             gmail.Messages[id] = GmailFake.Message(id, from, "Sample", "Please reply.");
         }
         foreach (var title in new[] { "First task", "Last task" })
@@ -802,8 +771,8 @@ public sealed class MailReceiveTests : IDisposable
             ["Last task", "First task"],
             (await service.Notifications(default)).Select(item => item.Title)
         );
-        Assert.Equal(320UL, store.Read().HistoryId);
-        Assert.Null(store.Read().Progress);
+        Assert.Equal(320UL, At(store));
+        Assert.Null(store.Read().Resume);
     }
 
     [Fact]
@@ -842,7 +811,7 @@ public sealed class MailReceiveTests : IDisposable
         Assert.True(await service.Receive(Push(320), Token(), default));
         Assert.Equal(6, pages);
         Assert.Empty(store.Read().Handled);
-        Assert.Equal(320UL, store.Read().HistoryId);
+        Assert.Equal(320UL, At(store));
     }
 
     [Fact]
@@ -852,7 +821,7 @@ public sealed class MailReceiveTests : IDisposable
         var ids = Enumerable.Range(1, 602).Select(n => $"m{n}").ToArray();
         foreach (var id in ids)
         {
-            gmail.Messages[id] = GmailFake.Message(id, "owner@example.test", "Sample", "Sample");
+            gmail.Messages[id] = GmailFake.Message(id, "user@example.test", "Sample", "Sample");
         }
         gmail.History = _ =>
             GmailFake.Reply(
@@ -879,7 +848,7 @@ public sealed class MailReceiveTests : IDisposable
             gmail.Calls.Where(call => call.StartsWith("GET /messages/", StringComparison.Ordinal))
         );
         Assert.Equal(MailState.HandledLimit, store.Read().Handled.Length);
-        Assert.Equal(320UL, store.Read().HistoryId);
+        Assert.Equal(320UL, At(store));
     }
 
     [Fact]
@@ -889,8 +858,8 @@ public sealed class MailReceiveTests : IDisposable
         var pages = 0;
         gmail.History = _ => GmailFake.Reply(new { nextPageToken = $"page{++pages}", historyId = "320" });
         await Pending();
-        Assert.Equal("page5", store.Read().Progress?.PageToken);
-        gmail.Messages["m1"] = GmailFake.Message("m1", "owner@example.test", "Sample", "Sample");
+        Assert.Equal("page5", Page(store));
+        gmail.Messages["m1"] = GmailFake.Message("m1", "user@example.test", "Sample", "Sample");
         gmail.History = request =>
         {
             var query = QueryHelpers.ParseQuery(request.RequestUri!.Query);
@@ -912,7 +881,7 @@ public sealed class MailReceiveTests : IDisposable
         };
         Assert.True(await service.Receive(Push(320), Token(), default));
         Assert.Equal(["m1"], store.Read().Handled);
-        Assert.Equal(320UL, store.Read().HistoryId);
+        Assert.Equal(320UL, At(store));
         Assert.DoesNotContain("GET /profile", gmail.Calls);
     }
 
@@ -920,17 +889,17 @@ public sealed class MailReceiveTests : IDisposable
     public async Task ARejectedTokenAfterMailDoesNotSkipToLatestAndStoppingClearsProgress()
     {
         await Configure();
-        store.Update(state => state with { Progress = new MailProgress(100, "expired") });
+        store.Update(state => state with { Resume = new GoogleMail.HistoryPosition(100, "expired").Text() });
         gmail.History = _ => new HttpResponseMessage(HttpStatusCode.BadRequest);
         var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
             service.Receive(Push(320), Token(), default)
         );
-        Assert.Equal("gmail_unavailable", error.Message);
-        Assert.Equal(100UL, store.Read().HistoryId);
-        Assert.Equal("expired", store.Read().Progress?.PageToken);
+        Assert.Equal("mail_unavailable", error.Message);
+        Assert.Equal(100UL, At(store));
+        Assert.Equal("expired", Page(store));
         Assert.DoesNotContain("GET /profile", gmail.Calls);
         Assert.True(await service.StopWatch(default));
-        Assert.Null(store.Read().Progress);
+        Assert.Null(store.Read().Resume);
     }
 
     private async Task Pending()
@@ -940,8 +909,8 @@ public sealed class MailReceiveTests : IDisposable
         );
         Assert.Equal(503, error.Status);
         Assert.Equal("mail_sync_pending", error.Message);
-        Assert.Equal(100UL, store.Read().HistoryId);
-        Assert.NotNull(store.Read().Progress);
+        Assert.Equal(100UL, At(store));
+        Assert.NotNull(store.Read().Resume);
     }
 
     [Fact]
@@ -978,7 +947,7 @@ public sealed class MailReceiveTests : IDisposable
         History("m9");
         Assert.True(await service.Receive(Push(120), Token(), default));
         Assert.DoesNotContain("GET /messages/m9", gmail.Calls);
-        Assert.Equal(120UL, store.Read().HistoryId);
+        Assert.Equal(120UL, At(store));
 
         // What the host is missing is reported instead of calling OpenAI.
         openai.Current = openai.Current with { Ready = false, Problem = "openai_key_required" };
@@ -997,10 +966,10 @@ public sealed class MailReceiveTests : IDisposable
         await Configure();
         gmail.History = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
         Assert.True(await service.Receive(Push(120), Token(), default));
-        Assert.Equal(900UL, store.Read().HistoryId);
+        Assert.Equal(900UL, At(store));
         Assert.Equal("history_expired", (await service.Status(default)).LastError);
 
-        store.Update(state => state with { HistoryId = 100 });
+        store.Update(state => state with { Position = new GoogleMail.HistoryPosition(100).Text() });
         History();
         clock.Now = clock.Now.AddDays(5);
         var renewals = gmail.Calls.Count(call => call == "POST /watch");
@@ -1013,24 +982,26 @@ public sealed class MailReceiveTests : IDisposable
     }
 
     [Fact]
-    public async Task WatchNeedsPushSettingsAndGmailConsent()
+    public async Task WatchNeedsPushSettingsAndAConnectedMailbox()
     {
-        Assert.Equal(
-            "mail_push_unconfigured",
-            (await Assert.ThrowsAsync<ApiErrorException>(() => service.Watch(default))).Message
-        );
-        Assert.True(
-            await service.Configure(
-                new MailSettingsRequestDto(Topic, Subscription, Account, false, null, "UTC"),
-                default
-            )
-        );
+        foreach (var name in push.Values.Keys.ToArray())
+        {
+            var value = push.Values[name];
+            push.Values.Remove(name);
+            Assert.False((await service.Status(default)).PushConfigured);
+            Assert.Equal(
+                "mail_push_unconfigured",
+                (await Assert.ThrowsAsync<ApiErrorException>(() => service.Watch(default))).Message
+            );
+            push.Values[name] = value;
+        }
         credentials.Email = null;
         Assert.Equal(
-            "gmail_disconnected",
+            "mail_disconnected",
             (await Assert.ThrowsAsync<ApiErrorException>(() => service.Watch(default))).Message
         );
-        Assert.False((await service.Status(default)).Connected);
+        var status = await service.Status(default);
+        Assert.Equal((false, null, null), (status.Connected, status.Provider, status.Email));
         Assert.False(await service.StopWatch(default));
     }
 }

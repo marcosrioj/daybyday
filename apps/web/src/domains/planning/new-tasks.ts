@@ -10,9 +10,8 @@ import { isScheduledItem } from "./scheduled-items";
 export const newTaskHours = 2;
 const lookup = { action: "task_create", status: "succeeded", offset: 0, limit: 100 };
 
-// Google Tasks does not report when a task was created. DayByDay does: every task made from the
-// web app, MCP or Gmail sorting leaves a successful create entry in Activity. A task is new for
-// two hours after that entry.
+// Every task made from the web app, an assistant or email sorting leaves a successful create entry in Activity. A task is
+// new for two hours after that entry. One that a connected account brought in is not.
 export function useNewTasks(enabled = true) {
   const { api } = useSession();
   const query = useQuery({
@@ -36,9 +35,7 @@ export function useNewTasks(enabled = true) {
   }, [query.data, minute]);
 }
 
-// A task is recently updated when Google changed it in the last 2 hours and DayByDay did not just
-// create it. Google reports no creation time, so a task made directly in Google Tasks within the
-// window cannot be told apart from an edited one and shows as updated.
+// A task is recently updated when it changed in the last 2 hours and was not just created here.
 export function useRecentTasks(enabled = true) {
   const fresh = useNewTasks(enabled);
   const updated = (item: Item) =>

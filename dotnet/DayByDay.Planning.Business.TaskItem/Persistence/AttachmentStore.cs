@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DayByDay.Planning.Business.TaskItem.Persistence;
 
 // Files attached to a task, an event or a question. The database keeps the name, type, size and hash. The bytes live in the
-// object store. A row written before the store existed still holds them, and AttachmentMover moves them. A file is
+// object store. A file is
 // stored before its row is saved and deleted after its row is removed, so the table never names a missing file. A
 // failure between the two steps can leave an unreferenced file, which the storage check in Admin lists and removes.
 internal sealed class AttachmentStore(
@@ -241,7 +241,7 @@ internal sealed class AttachmentStore(
         {
             throw new ApiErrorException("attachment_missing", 404);
         }
-        var content = row.StorageKey == null ? row.Content : await store.Get(row.StorageKey, ct);
+        var content = await store.Get(row.StorageKey, ct);
         // A file that is gone or no longer matches its hash is reported, never returned as if it were whole.
         if (
             content == null
@@ -279,10 +279,7 @@ internal sealed class AttachmentStore(
         }
         db.Attachments.Remove(row);
         await db.SaveChangesAsync(ct);
-        if (row.StorageKey != null)
-        {
-            await Forget(row.StorageKey);
-        }
+        await Forget(row.StorageKey);
         if (log != null)
         {
             await log.Record(

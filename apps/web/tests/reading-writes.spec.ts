@@ -36,10 +36,10 @@ async function taskFixture(page: Page, text = description) {
     title: "Another list",
     readOnly: true,
   };
-  await page.route("**/api/planning/google-tasks", (route) =>
-    route.fulfill({ json: { connected: true, lists, tasks: [other, task] } }),
+  await page.route("**/api/planning/tasks", (route) =>
+    route.fulfill({ json: { lists, tasks: [other, task] } }),
   );
-  await page.route("**/api/planning/google-tasks/chalk", (route) => {
+  await page.route("**/api/planning/tasks/chalk", (route) => {
     const body = route.request().postDataJSON();
     expect(body.etag).toEqual(task.etag);
     task.description = body.description;
@@ -57,7 +57,7 @@ test("checking the last item only offers completion until explicitly accepted", 
   await fixtures(context);
   const writes = writesOn(page);
   const task = await taskFixture(page);
-  await page.route("**/api/planning/google-tasks/chalk/completion", (route) => {
+  await page.route("**/api/planning/tasks/chalk/completion", (route) => {
     task.completed = true;
     task.etag = '"v3"';
     return route.fulfill({ json: task.id });
@@ -142,7 +142,7 @@ test("a changed date in the refresh prevents automatic completion", async ({ con
   const writes = writesOn(page);
   const task = await taskFixture(page);
   await automatic(page).check();
-  await page.route("**/api/planning/google-tasks/chalk", (route) => {
+  await page.route("**/api/planning/tasks/chalk", (route) => {
     task.dueDate = "2026-12-19";
     return route.fallback();
   });
@@ -164,7 +164,7 @@ test("leaving during a save never completes the task or edits a different list",
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/api/planning/google-tasks/chalk", async (route) => {
+  await page.route("**/api/planning/tasks/chalk", async (route) => {
     await pending;
     return route.fallback();
   });
@@ -175,7 +175,7 @@ test("leaving during a save never completes the task or edits a different list",
   const record = article(page);
   await expect(record.getByRole("heading", { name: "Another list" })).toBeVisible();
   const refreshed = page.waitForResponse((response) =>
-    response.url().endsWith("/api/planning/google-tasks"),
+    response.url().endsWith("/api/planning/tasks"),
   );
   release();
   await refreshed;
@@ -195,7 +195,7 @@ test("a failed completion keeps the saved checklist and never replays a write", 
   await fixtures(context);
   const writes = writesOn(page);
   await taskFixture(page);
-  await page.route("**/api/planning/google-tasks/chalk/completion", (route) =>
+  await page.route("**/api/planning/tasks/chalk/completion", (route) =>
     route.fulfill({ status: 409, json: { errorCode: "revision_conflict" } }),
   );
   await automatic(page).check();
@@ -280,7 +280,7 @@ test("sorting an answer is local until saved, keeps tags and rejects a stale edi
   context,
   page,
 }) => {
-  await fixtures(context, false);
+  await fixtures(context);
   const writes = writesOn(page);
   const header = "| Item | Qty |\n| --- | --- |\n";
   const answer = header + "| Paper | 10 |\n| Chalk | 2 |\n\n- [ ] Check stock";

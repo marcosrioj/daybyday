@@ -3,7 +3,7 @@ import type { CalendarRecord, TaskRecord } from "../src/shared/types/contracts";
 import { createDemo } from "../dev/demo";
 
 const day = "2026-12-18";
-const tasks = "/api/planning/google-tasks";
+const tasks = "/api/planning/tasks";
 
 function request(path: string, method = "GET", body?: unknown) {
   return new Request(new URL(path, "http://127.0.0.1:5173"), {
@@ -13,7 +13,7 @@ function request(path: string, method = "GET", body?: unknown) {
 }
 
 describe("local UI demo", () => {
-  it("models Google Tasks revisions in one page until reload", async () => {
+  it("models task revisions in one page until reload", async () => {
     const demo = createDemo(day);
     const draft = {
       title: "Read agenda",
@@ -38,51 +38,35 @@ describe("local UI demo", () => {
     );
   });
 
-  it("completes only the original date and preserves the next occurrence and a same-title task", async () => {
+  it("completes a repeating task and opens it once on its next date", async () => {
     const demo = createDemo(day);
     const read = async (): Promise<TaskRecord[]> =>
       (await (await demo(request(tasks))).json()).tasks;
     const chapter = (await read()).find((task) => task.id === "chapter")!;
     const path = tasks + "/" + chapter.id;
-    const { etag, listId, dueDate } = chapter;
     const nextDate = "2026-12-26";
     const next = async () =>
       (await demo(request(tasks + "/occurrences?from=" + nextDate + "&to=2026-12-27"))).json();
-    const schedule = await next();
-    expect(schedule.occurrences).toMatchObject([
-      { scheduledDate: nextDate, webLink: chapter.webLink, completed: false, readOnly: true },
-    ]);
-    await demo(
-      request(tasks, "POST", {
-        listId,
+    expect((await next()).occurrences).toEqual([
+      {
+        id: chapter.id,
+        listId: chapter.listId,
         title: chapter.title,
-        description: "Separate reminder",
-        dueDate: nextDate,
-        completed: false,
-      }),
-    );
+        scheduledDate: nextDate,
+        recurrence: "RRULE:FREQ=WEEKLY",
+      },
+    ]);
     const before = await read();
-    const withReminder = await next();
-    const draft = { etag, listId, dueDate, nextDate };
-    const complete = (fields: typeof draft) =>
-      demo(request(path + "/complete-day", "POST", fields));
-    expect((await complete({ ...draft, nextDate: day })).status).toBe(409);
-    expect(await read()).toEqual(before);
-    expect((await complete(draft)).ok).toBe(true);
+    const { etag, listId, dueDate } = chapter;
+    const complete = () =>
+      demo(request(path + "/completion", "PUT", { etag, listId, dueDate, completed: true }));
+    expect((await complete()).ok).toBe(true);
     const after = await read();
-    const done = after.find((task) => task.id === chapter.id)!;
-    expect(done.completed).toBe(true);
-    const others = (rows: TaskRecord[]) => rows.filter((row) => row.id !== chapter.id);
-    expect(others(after)).toEqual(others(before));
-    expect(await next()).toEqual(withReminder);
-    expect((await complete(draft)).status).toBe(409);
-    await demo(
-      request(path + "/completion", "PUT", { etag: done.etag, listId, dueDate, completed: false }),
-    );
-    const reopened = (await read()).find((task) => task.id === chapter.id)!;
-    expect((await complete({ ...draft, etag: reopened.etag })).ok).toBe(true);
-    expect(others(await read())).toEqual(others(before));
-    expect(await next()).toEqual(withReminder);
+    expect(after.find((task) => task.id === chapter.id)?.completed).toBe(true);
+    const added = after.filter((task) => !before.some((row) => row.id === task.id));
+    expect(added).toMatchObject([{ title: chapter.title, dueDate: nextDate, completed: false }]);
+    expect((await next()).occurrences).toMatchObject([{ id: added[0].id }]);
+    expect((await complete()).status).toBe(409);
   });
 
   it("keeps local answers and tag counts consistent across revisions", async () => {
@@ -111,16 +95,16 @@ describe("local UI demo", () => {
     expect((await createDemo(day)(request(detail))).status).toBe(404);
   });
 
-  it("keeps Google connections and MCP secrets out of the demo", async () => {
+  it("shows a connected provider but never starts a sign-in", async () => {
     const demo = createDemo(day);
-    for (const path of ["/api/session/google", "/api/mcp-access"]) {
-      expect((await demo(request(path, "POST", {}))).status).toBe(501);
-    }
-    expect(await (await demo(request("/api/session"))).json()).toMatchObject({ connected: true });
+    expect((await demo(request("/api/integrations/google/connect", "POST"))).status).toBe(501);
+    expect(await (await demo(request("/api/integrations"))).json()).toMatchObject([
+      { provider: "google", connected: true },
+    ]);
   });
 });
 
-it("keeps synthetic Google Calendar events isolated from Google Tasks", async () => {
+it("keeps sample events apart from tasks", async () => {
   const demo = createDemo(day);
   const calendar = "/api/planning/calendar";
   const range = calendar + "?from=2026-12-18&to=2026-12-19&zone=UTC";
@@ -163,7 +147,7 @@ it("manages task lists in the demo with the server's rules", async () => {
   expect((await demo(request(lists, "POST", { title: "" }))).status).toBe(422);
   expect((await demo(request(lists + "/" + id, "PUT", { title: "Chores" }))).ok).toBe(true);
   expect((await demo(request(lists + "/" + id, "PUT", { title: "Reading" }))).status).toBe(422);
-  const page = await (await demo(request("/api/planning/google-tasks"))).json();
+  const page = await (await demo(request("/api/planning/tasks"))).json();
   expect(page.lists.map((list: { title: string }) => list.title)).toEqual([
     "Demo",
     "Reading",
@@ -179,14 +163,14 @@ it("manages task lists in the demo with the server's rules", async () => {
   expect((await demo(request(lists + "/" + first + "?moveTo=" + id, "DELETE"))).ok).toBe(true);
   const inFirst = page.tasks.filter((task: { listId: string }) => task.listId === first);
   expect(inFirst.length).toBeGreaterThan(0);
-  const after = await (await demo(request("/api/planning/google-tasks"))).json();
+  const after = await (await demo(request("/api/planning/tasks"))).json();
   expect(after.lists).toHaveLength(2);
   expect(after.tasks.filter((task: { listId: string }) => task.listId === id)).toHaveLength(
     inFirst.length,
   );
   expect(after.tasks).toHaveLength(page.tasks.length);
   expect((await demo(request(lists + "/" + id + "?deleteTasks=true", "DELETE"))).ok).toBe(true);
-  const rest = (await (await demo(request("/api/planning/google-tasks"))).json()).tasks;
+  const rest = (await (await demo(request("/api/planning/tasks"))).json()).tasks;
   expect(rest).toHaveLength(page.tasks.length - inFirst.length);
   expect(rest.every((task: { listId: string }) => task.listId !== id)).toBe(true);
   expect((await demo(request(lists + "/missing", "PUT", { title: "x" }))).status).toBe(404);

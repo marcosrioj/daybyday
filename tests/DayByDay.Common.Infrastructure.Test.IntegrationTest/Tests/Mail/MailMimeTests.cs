@@ -1,5 +1,6 @@
 using System.Text;
-using DayByDay.Mail.Business.Message.Google;
+using DayByDay.Mail.Business.Message.Compose;
+using DayByDay.Mail.Business.Message.Mailbox;
 using Microsoft.IdentityModel.Tokens;
 using Xunit;
 
@@ -13,7 +14,7 @@ public sealed class MailMimeTests
     public void BuildsAPlainTextMessageWithEncodedHeadersAndBody()
     {
         var raw = MailMime.Build(
-            "owner@example.test",
+            "user@example.test",
             ["first@example.test"],
             ["second@example.test"],
             [],
@@ -24,7 +25,7 @@ public sealed class MailMimeTests
         var text = Encoding.UTF8.GetString(raw);
         var parts = text.Split("\r\n\r\n", 2);
         var head = parts[0];
-        Assert.Contains("From: owner@example.test\r\n", head);
+        Assert.Contains("From: user@example.test\r\n", head);
         Assert.Contains("To: first@example.test\r\n", head);
         Assert.Contains("Cc: second@example.test\r\n", head);
         Assert.DoesNotContain("Bcc:", head);
@@ -56,7 +57,7 @@ public sealed class MailMimeTests
         Random.Shared.NextBytes(pdf);
         var raw = Encoding.ASCII.GetString(
             MailMime.Build(
-                "owner@example.test",
+                "user@example.test",
                 ["first@example.test"],
                 [],
                 [],
@@ -121,7 +122,7 @@ public sealed class MailMimeTests
     [Fact]
     public void ReadsInlinePlainTextBeforeHtmlAndIgnoresAttachments()
     {
-        var payload = new GoogleMail.Part(
+        var payload = new MailPart(
             "multipart/mixed",
             null,
             [new("Subject", "Sample"), new("From", "Sender <sender@example.test>")],
@@ -150,7 +151,7 @@ public sealed class MailMimeTests
         var html =
             "<html><head><title>x</title></head><style>p{}</style><body><p>Dinner &amp; drinks</p>"
             + "<script>alert(1)</script><div>Friday 7 pm</div></body></html>";
-        var payload = new GoogleMail.Part("text/html", null, null, new(Encode(html)), null);
+        var payload = new MailPart("text/html", null, null, new(Encode(html)), null);
         Assert.Equal("Dinner & drinks\nFriday 7 pm", MailMime.Text(payload, 100));
         Assert.Equal("Dinner\n[truncated]", MailMime.Text(payload, 6));
         Assert.Equal("", MailMime.Text(null, 100));

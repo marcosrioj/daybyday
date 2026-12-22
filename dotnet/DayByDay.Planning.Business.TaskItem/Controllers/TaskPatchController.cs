@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace DayByDay.Planning.Business.TaskItem.Controllers;
 
 [ApiController]
-[Route("api/planning/google-tasks")]
+[Route("api/planning/tasks")]
 public sealed class TaskPatchController(ITaskPatchService service) : ControllerBase
 {
     // A field left out is unchanged. A field sent as null is cleared. DescriptionAppend adds text.

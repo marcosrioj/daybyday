@@ -1,6 +1,6 @@
 namespace DayByDay.Common.Infrastructure.Storage.S3;
 
-// Where the files live. The values come from the installation, never from the owner's browser: the endpoint and the
+// Where the files live. The values come from the installation, never from a browser: the endpoint and the
 // keys decide who can read every attachment and backup. Both keys are environment variables, so the host needs no file
 // or folder for them.
 public sealed record StorageOptions(
@@ -21,18 +21,18 @@ public sealed record StorageOptions(
 
     public static StorageOptions From(Func<string, string?> read)
     {
-        var endpoint = read("DAY_STORAGE_ENDPOINT");
-        var bucket = read("DAY_STORAGE_BUCKET") is { Length: > 0 } named ? named : DefaultBucket;
-        var region = read("DAY_STORAGE_REGION") is { Length: > 0 } where ? where : DefaultRegion;
+        var endpoint = read("ENV_STORAGE_ENDPOINT");
+        var bucket = read("ENV_STORAGE_BUCKET") is { Length: > 0 } named ? named : DefaultBucket;
+        var region = read("ENV_STORAGE_REGION") is { Length: > 0 } where ? where : DefaultRegion;
         return new StorageOptions(
             Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
                 ? uri.GetLeftPart(UriPartial.Authority)
                 : null,
             ValidBucket(bucket) ? bucket : DefaultBucket,
             region,
-            Key(read("DAY_STORAGE_ACCESS_KEY")),
-            Key(read("DAY_STORAGE_SECRET_KEY")),
-            read("DAY_STORAGE_PATH_STYLE") is not ("0" or "false" or "False")
+            Key(read("ENV_STORAGE_ACCESS_KEY")),
+            Key(read("ENV_STORAGE_SECRET_KEY")),
+            read("ENV_STORAGE_PATH_STYLE") is not ("0" or "false" or "False")
         );
     }
 

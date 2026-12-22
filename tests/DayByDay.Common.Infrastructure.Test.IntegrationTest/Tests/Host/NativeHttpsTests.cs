@@ -1,15 +1,15 @@
 using System.Text.RegularExpressions;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Extensions;
+using DayByDay.Api.Host.Google;
 using DayByDay.Common.Infrastructure.Storage.Abstractions;
 using DayByDay.Common.Infrastructure.Storage.Memory;
-using DayByDay.Models.Security.Dtos.Session;
-using DayByDay.Security.Business.Session.Abstractions;
-using DayByDay.Security.Business.Session.Users.Abstractions;
+using DayByDay.Security.Business.Session.Integrations.Abstractions;
 using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Xunit;
 using HostProgram = DayByDay.Api.Host.Program;
@@ -24,7 +24,7 @@ public sealed class NativeHttpsTests
     {
         public NativeFactAttribute()
         {
-            if (Environment.GetEnvironmentVariable("DAY_NATIVE_FIXTURE") == null)
+            if (Environment.GetEnvironmentVariable("ENV_NATIVE_FIXTURE") == null)
             {
                 Skip = "Run through tests/native.sh with its disposable PostgreSQL instance.";
             }
@@ -34,23 +34,15 @@ public sealed class NativeHttpsTests
     [NativeFact]
     public async Task DisposableHost()
     {
-        var root = Environment.GetEnvironmentVariable("DAY_NATIVE_FIXTURE")!;
+        var root = Environment.GetEnvironmentVariable("ENV_NATIVE_FIXTURE")!;
         Assert.Matches(new Regex(@"^/tmp/day-test[.][a-zA-Z0-9]{8}$"), root);
         Assert.True(File.Exists(Path.Combine(root, "data", "postmaster.pid")));
         Assert.Equal(root, Environment.GetEnvironmentVariable("PGHOST"));
         // Every setting is an environment variable. The host has no private folder.
-        Assert.Equal(GoogleConnectionTests.Email, Environment.GetEnvironmentVariable("DAY_OWNER_EMAIL"));
-        Assert.Equal(
-            GoogleConnectionTests.Client,
-            Environment.GetEnvironmentVariable("DAY_GOOGLE_CLIENT_ID")
-        );
-        Assert.False(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DAY_VAULT_KEY")));
-        Assert.StartsWith("-----BEGIN", Environment.GetEnvironmentVariable("DAY_TLS_CERT"));
-        Assert.StartsWith("-----BEGIN", Environment.GetEnvironmentVariable("DAY_TLS_KEY"));
-        foreach (var retired in new[] { "DAY_CONFIG", "DAY_GOOGLE_DIR", "DAY_MCP_DIR", "DAY_OPENAI_DIR" })
-        {
-            Assert.Null(Environment.GetEnvironmentVariable(retired));
-        }
+        Assert.Equal(GoogleFixture.Client, Environment.GetEnvironmentVariable("ENV_GOOGLE_CLIENT_ID"));
+        Assert.False(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ENV_VAULT_KEY")));
+        Assert.StartsWith("-----BEGIN", Environment.GetEnvironmentVariable("ENV_TLS_CERT"));
+        Assert.StartsWith("-----BEGIN", Environment.GetEnvironmentVariable("ENV_TLS_KEY"));
         var builder = WebApplication.CreateBuilder(
             new WebApplicationOptions
             {
@@ -74,7 +66,8 @@ public sealed class NativeHttpsTests
             .AddSingleton<IObjectStore>(new MemoryObjectStore())
             .AddFeatures()
             .AddWebServices()
-            .AddSingleton<IGoogleConnection, FixtureConnection>();
+            .RemoveAll<IAccountProvider>()
+            .AddSingleton<IAccountProvider>(new RecordedGoogle());
         await using var app = builder.Build();
         HostProgram.ConfigurePipeline(app);
         await app.StartAsync();
@@ -89,56 +82,33 @@ public sealed class NativeHttpsTests
         await app.StopAsync();
     }
 
-    private sealed class FixtureConnection(
-        GoogleClients clients,
-        IUserDirectory users,
-        IGoogleGrantVault vault
-    ) : IGoogleConnection, IDisposable
+    // The host's own Google provider over the fixture. Each consent address is recorded, so the shell script can finish
+    // it with the state as the code.
+    private sealed class RecordedGoogle : IAccountProvider
     {
-        private readonly GoogleConnectionTests.Provider provider = new();
-        private GoogleConnection Connection =>
-            field ??= new GoogleConnection(
-                clients,
-                TimeProvider.System,
-                new HttpClient(provider),
-                users,
-                vault
-            );
+        private readonly GoogleFixture fixture = new();
+        private readonly GoogleAccount google;
 
-        public SessionDto Status(string csrf, bool authenticated) => Connection.Status(csrf, authenticated);
+        public RecordedGoogle() => google = fixture.Account();
 
-        public void CancelPending() => Connection.CancelPending();
+        public string Id => google.Id;
+        public string Name => google.Name;
+        public bool Configured => google.Configured;
+        public bool SignIn => google.SignIn;
+        public string[] Capabilities => google.Capabilities;
 
-        public string Begin(
-            GoogleConnectRequestDto request,
-            string browser,
-            string origin,
-            GooglePurpose purpose,
-            string? returnTo,
-            Guid? userId = null
-        )
+        public string Authorize(ConsentAttempt attempt)
         {
-            var url = Connection.Begin(request, browser, origin, purpose, returnTo, userId);
-            provider.Record(url, origin, request.TaskOccurrences, purpose == GooglePurpose.Login);
+            var url = google.Authorize(attempt);
+            var origin = new Uri(attempt.Callback).GetLeftPart(UriPartial.Authority);
+            fixture.Record(url, origin, attempt.Purpose == ConsentPurpose.SignIn);
             return url;
         }
 
-        public Task<string> Complete(
-            string browser,
-            string origin,
-            string state,
-            string code,
-            CancellationToken ct
-        ) => Connection.Complete(browser, origin, state, code, ct);
+        public Task<ProviderAccount> Exchange(ConsentAttempt attempt, string code, CancellationToken ct) =>
+            google.Exchange(attempt, code, ct);
 
-        public Task<GoogleCompletion> CompleteSignIn(
-            string browser,
-            string origin,
-            string state,
-            string code,
-            CancellationToken ct
-        ) => Connection.CompleteSignIn(browser, origin, state, code, ct);
-
-        public void Dispose() => Connection.Dispose();
+        public Task<ProviderToken?> Refresh(IntegrationGrant grant, CancellationToken ct) =>
+            google.Refresh(grant, ct);
     }
 }

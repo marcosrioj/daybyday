@@ -1,7 +1,4 @@
-using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
-using DayByDay.Models.Security.Constants;
-using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Queries.GetMcpAccess;
 using DayByDay.Security.Business.Session.OAuth;
 using DayByDay.Security.Common.Domain;
@@ -19,25 +16,13 @@ public sealed class McpAddressTests
         Assert.Equal("/6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e22", McpAddress.Path(Ada));
         Assert.Equal(
             "https://mcp.example.com/6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e22",
-            McpAddress.Remote("mcp.example.com", Ada)
-        );
-        Assert.Equal(
-            "https://mcp.example.com/6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e22",
-            McpAddress.Remote("MCP.Example.com", Ada)
+            new OAuthOptions { Issuer = "https://mcp.example.com" }.ResourceFor(Ada)
         );
         Assert.Equal(
             "/.well-known/oauth-protected-resource/6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e22",
             McpAddress.MetadataPath(Ada)
         );
     }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("localhost")]
-    [InlineData("not a host.example.com")]
-    public void NoAddressIsOfferedWithoutATunnelHostname(string? hostname) =>
-        Assert.Null(McpAddress.Remote(hostname, Ada));
 
     [Fact]
     public void OnlyTheCanonicalLowerCaseFormNamesAUser()
@@ -84,31 +69,17 @@ public sealed class McpAddressTests
     }
 
     [Fact]
-    public async Task AMemberSeesTheirOwnAddressAndNeverTheOwnersKey()
+    public async Task EveryUserIsToldTheirAddressAndWhetherAssistantsCanConnect()
     {
+        foreach (var enabled in new[] { true, false })
         {
-            var keys = new McpKeyStore(new MemoryDocuments());
-            keys.Issue(new([McpScopes.PlanningRead], null), default);
-            var oauth = new OAuthOptions { Enabled = true };
-
-            var owner = await new GetMcpAccessQueryHandler(
-                keys,
-                oauth,
-                new TestUser(OwnerUser.OwnerId)
+            var access = await new GetMcpAccessQueryHandler(
+                new OAuthOptions { Enabled = enabled },
+                new TestUser(Ada)
             ).Handle(new GetMcpAccessQuery(), default);
-            Assert.True(owner.Enabled);
-            Assert.Equal([McpScopes.PlanningRead], owner.Scopes);
-            Assert.NotNull(owner.KeyId);
-
-            var member = await new GetMcpAccessQueryHandler(keys, oauth, new TestUser(Ada)).Handle(
-                new GetMcpAccessQuery(),
-                default
-            );
-            Assert.False(member.Enabled);
-            Assert.Empty(member.Scopes);
-            Assert.Null(member.KeyId);
-            Assert.False(member.StaticKeyEnabled);
-            Assert.True(member.OAuthEnabled);
+            Assert.Equal(enabled, access.OAuthEnabled);
+            // Without an MCP hostname the address is the one on this computer.
+            Assert.Equal("https://localhost:7443" + McpAddress.Path(Ada), access.Address);
         }
     }
 }

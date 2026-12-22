@@ -19,16 +19,15 @@ internal sealed class GetAdminOverviewQueryHandler(
     {
         var totals = await counts.Read(ct);
         variables.Invalidate();
-        var port = int.TryParse(Environment.GetEnvironmentVariable("DAY_MCP_PORT"), out var number)
+        var port = int.TryParse(Environment.GetEnvironmentVariable("ENV_MCP_PORT"), out var number)
             ? number
             : 8081;
         return new AdminOverviewDto(
-            totals.Members,
-            totals.DisabledMembers,
+            totals.Users,
+            totals.DisabledUsers,
             totals.AssistantConnections,
             variables.Flag(Variables.Signup),
             variables.Flag(Variables.OAuth),
-            variables.Flag(Variables.McpStaticKey),
             variables.Flag(Variables.Sync),
             totals.SavedVariables,
             new DeploymentDto(oauth.AuthorizeBase, oauth.Issuer, port),

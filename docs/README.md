@@ -1,34 +1,33 @@
-# DayByDay guides
+# Documentation
 
-Start with the [project overview](../README.md) and [agent instructions](../AGENTS.md).
+Start with [setup](setup.md) to run DayByDay and with [AGENTS.md](../AGENTS.md) to change it. Each subject has one guide.
 
-## Use and operate
+| Use DayByDay                             | Contents                                                                |
+| ---------------------------------------- | ----------------------------------------------------------------------- |
+| [Set up from zero](setup.md)             | The only configuration guide: host, Google, OpenAI, tunnel, first admin |
+| [Daily use](business/README.md)          | Tasks, events, questions, mail sorting, activity and undo               |
+| [Integrations](integrations/README.md)   | Providers, two-way sync, conflicts, and how to add a provider           |
+| [Mail](integrations/mail.md)             | Mail permissions, assistant mail tools and sorting                      |
+| [MCP](integrations/mcp.md)               | Connect an assistant, permissions, tools, errors and OAuth              |
+| [OpenAI](integrations/openai.md)         | The one Platform key that sorts email                                   |
+| [Privacy statement](security/privacy.md) | What is kept, what leaves and how to delete it                          |
 
-- [Owner sign-in and sign-out](frontend/README.md#sign-in-and-sign-out), [giving the host its Google client](integrations/google-calendar.md#give-the-client-to-the-host), [first sign-in](integrations/google-calendar.md#first-use-and-sign-in), [the host's environment settings](operations/README.md#give-the-host-its-settings), [recover sign-in](operations/recovery.md#recover-google-sign-in) and [session and API permissions](backend/README.md#owner-sessions)
-- [Browser defaults and `--no-web`](operations/README.md#guided-production-installation), [publish the browser hostname](integrations/cloudflare-tunnel.md#enable-browser-access), [correct a saved hostname](integrations/cloudflare-tunnel.md#correct-a-saved-browser-hostname), [use standard ports 80 and 443](integrations/cloudflare-tunnel.md#use-standard-browser-ports), [disable web access alone](integrations/cloudflare-tunnel.md#disable-browser-access-only) and [verify browser and machine access](verification.md#owner-sign-in-and-browser-tunnel)
-- [Questions and answers](business/questions.md), [one Questions page with its tags panel, tag details, editing and history](frontend/README.md#question-and-tag-details), [managing shared tags](business/questions.md#share-a-tag-across-questions), [local REST API](business/questions.md#use-the-local-rest-api) and [how assistants use answers](integrations/mcp.md#use-answers-to-make-decisions)
-- [Today and upcoming events](frontend/README.md#today-and-upcoming-events), [Next 7 days and scheduled repeats](frontend/README.md#find-a-future-task), [completing one date](frontend/README.md#complete-one-date), [bulk changes](frontend/README.md#review-several-records) and [frontend routes](frontend/README.md#local-routes)
-- [Daily workflow](business/README.md), [navigation, search and themes](frontend/README.md#navigation-and-themes), [selection](business/README.md#browse-long-lists), [page sizes](frontend/README.md#page-through-results) and [implemented features](implementation-status.md)
-- [Installation and HTTPS](operations/README.md), [updating an existing installation](operations/README.md#daily-operation) and [exports, recreation and rollback](operations/recovery.md)
-- [Backups in Settings](frontend/README.md#backups), [file formats and recovery](operations/recovery.md#choose-a-backup), [unreadable settings](operations/recovery.md#unreadable-settings), [failed restores](operations/recovery.md#if-a-restore-fails) and [local backup API](backend/README.md#database-backups)
-- [Google Cloud, Calendar and Tasks](integrations/google-calendar.md), [task schedules](integrations/google-calendar.md#check-task-schedules), [verifying the next occurrence](integrations/google-calendar.md#verify-the-next-task-before-completing-this-day), [completion errors and earlier copies](integrations/google-calendar.md#review-a-day-completion), [single event completion](integrations/google-calendar.md#complete-one-event), [separate deadlines](integrations/google-calendar.md#schedule-a-task-and-set-a-deadline) and [recurring events](integrations/google-calendar.md#plan-recurring-events)
-- [Task and event details](frontend/README.md#task-and-event-details), [editing and quick actions](frontend/README.md#edit-defer-or-delete), [activity sources](frontend/README.md#activity), [record and history API](backend/README.md#read-a-record-and-its-history) and [responsive layouts](frontend/interface-guide.md)
-- [Read formatted descriptions and answers](frontend/README.md#read-formatted-descriptions-and-answers), [edit text, dates, lists and table checkboxes](frontend/README.md#edit-formatted-text), [complete a record from a checklist](frontend/README.md#complete-from-a-checklist) and [write for the browser through MCP](integrations/mcp.md#write-for-the-browser)
-- [Read changes in Activity](frontend/README.md#review-edits-and-deletions) and [update the activity table](backend/tools/migration-tool.md#activity-changes)
-- [Sign in assistants with OAuth: approval page, connections, lifetimes and switching the static key off](integrations/oauth.md)
-- [MCP tools, permissions, the daily overview, search and changes, batches and the request quota, idempotency keys, error codes and activity history](integrations/mcp.md) and [Docker tunnel with an empty Path](integrations/cloudflare-tunnel.md#deliver-the-root-to-mcp) and [DNS checks](integrations/cloudflare-tunnel.md#check-dns-separately)
-- [Gmail through MCP: search, read, send, reply, forward, drafts, labels and mailbox changes](integrations/gmail.md), [incoming email sorted into tasks and events, with an optional preparation checklist](integrations/gmail.md#how-daybyday-sorts-a-message), [the bell](frontend/README.md#notifications), [browser notifications](frontend/README.md#browser-notifications), [Pub/Sub setup](integrations/gmail.md#receive-new-email), [redelivery](integrations/gmail.md#notification-handling) and [mail history](integrations/gmail.md#activity-and-linked-records)
-- [OpenAI through one Platform API key set in the host's environment](integrations/openai.md), with its [read-only Settings panel](integrations/openai.md#settings--openai), [failures](integrations/openai.md#requests-and-failures) and [what is stored and sent](integrations/openai.md#what-is-stored-and-sent)
-- [Admin: the owner's variables, people, storage report and host settings](operations/admin.md)
-- [People and member accounts: sign-in, isolation, who can do what and removal](security/multi-user.md)
-- [Privacy statement: what is kept, what leaves the installation, what the owner can see and how to delete](security/privacy.md)
-- [Owner access and secrets](security/README.md), [data sent to providers and retained locally](security/README.md#what-remains-visible) and [threat model](security/daybyday-threat-model.md)
+| Operate DayByDay                              | Contents                                           |
+| --------------------------------------------- | -------------------------------------------------- |
+| [Commands](operations/README.md)              | Daily commands, updates and incidents              |
+| [Admin](operations/admin.md)                  | People, variables, limits and storage              |
+| [Backup and recovery](operations/recovery.md) | Backups in Settings, database exports and restores |
+| [Security](security/README.md)                | Accounts, roles, boundaries, threats and response  |
 
-## Develop and verify
-
-- [Execution and debugging guide](execution-guide.md), [behaviour change playbook](behavior-change-playbook.md), [documentation sync check](execution-guide.md#check-documentation-against-behaviour) and [contract checks](quality/local-verification.md#documentation-and-contracts)
-- [Architecture](architecture/README.md) and [conventions and reference projects](architecture/reference-map.md)
-- [Object storage for attachments and backups: key layout, configuration, the bundled store, moving to Amazon S3 or Azure](backend/object-storage.md)
-- [Backend and HTTP](backend/README.md), [browser assets and sessions](backend/README.md#owner-sessions), [notification API](backend/README.md#mail-notifications), [CQRS and backend conventions](backend/patterns.md#cqrs-folders), [migrations](backend/tools/migration-tool.md) and [OpenAPI](backend/openapi.json)
-- [Frontend](frontend/README.md), [interface principles and shared components](frontend/interface-guide.md) and [interface review](frontend/visual.md)
-- [Local verification](quality/local-verification.md), [local outputs](quality/local-verification.md#local-outputs), [ECC review](quality/ecc.md), [evidence](verification.md), [documentation review decisions](verification.md#documentation-and-contract-review) and [remaining work](future/README.md)
+| Change DayByDay                                     | Contents                                                  |
+| --------------------------------------------------- | --------------------------------------------------------- |
+| [Execution guide](execution-guide.md)               | Which guide to read, how to work and local commands       |
+| [Architecture](architecture/README.md)              | Decisions, data ownership and the path to several servers |
+| [Backend](backend/README.md)                        | HTTP routes, response rules and background work           |
+| [Backend conventions](backend/patterns.md)          | Projects, CQRS and persistence                            |
+| [Migrations](backend/tools/migration-tool.md)       | Schemas, the EF tool and grants                           |
+| [Object storage](backend/object-storage.md)         | Attachments and backups in S3                             |
+| [Web app](frontend/README.md)                       | Structure, interface rules, routes and contract updates   |
+| [Local verification](quality/local-verification.md) | Tests, drills, formatting and scans                       |
+| [Verification record](verification.md)              | What was checked, and what was not                        |
+| [Remaining work](future/README.md)                  | Open checks and known limits                              |

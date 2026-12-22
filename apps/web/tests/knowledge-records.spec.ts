@@ -59,7 +59,7 @@ test("question row actions preserve selection and drafts, and activity links bac
   page,
   context,
 }, info) => {
-  await fixtures(context, false);
+  await fixtures(context);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/#/questions");
   const title = "When do I prefer to do focused work?";
@@ -113,7 +113,7 @@ test("renaming a tag keeps its ID, linked questions, filtered list and exact his
   page,
   context,
 }, info) => {
-  await fixtures(context, false, false);
+  await fixtures(context);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/#/questions");
   const search = page.getByLabel("Find a tag");
@@ -158,7 +158,7 @@ test("a filtered question list follows a shared tag renamed through question det
   page,
   context,
 }) => {
-  await fixtures(context, false);
+  await fixtures(context);
   await page.goto("/#/questions");
   const search = page.getByLabel("Search questions and answers");
   await search.fill("group");
@@ -188,7 +188,7 @@ test("the phone editor keeps a tag draft on cancellation and deletion leaves the
   page,
   context,
 }, info) => {
-  await fixtures(context, false);
+  await fixtures(context);
   const writes: string[] = [];
   page.on("request", (request) => {
     if (request.method() !== "GET") writes.push(request.method());
@@ -238,7 +238,7 @@ test("a tag cannot be deleted after another tab changes its linked questions", a
   page,
   context,
 }) => {
-  await fixtures(context, false);
+  await fixtures(context);
   await page.goto("/#/questions");
   await page.getByRole("button", { name: "Delete tag · planning" }).click();
   const dialog = page.getByRole("dialog");
@@ -271,7 +271,7 @@ test("a duplicate name leaves the tag draft and both existing tags intact", asyn
   page,
   context,
 }) => {
-  await fixtures(context, false);
+  await fixtures(context);
   await page.goto("/#/questions");
   await page.getByRole("link", { name: "Edit tag · planning" }).click();
   const field = page.getByLabel("Tag name", { exact: true });

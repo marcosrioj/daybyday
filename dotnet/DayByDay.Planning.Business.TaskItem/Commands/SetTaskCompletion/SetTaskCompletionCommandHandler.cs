@@ -1,4 +1,4 @@
-using DayByDay.Models.Planning.Dtos.GoogleTask;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Persistence;
 using MediatR;
 
@@ -8,5 +8,5 @@ internal sealed class SetTaskCompletionCommandHandler(TaskStore store)
     : IRequestHandler<SetTaskCompletionCommand, string>
 {
     public Task<string> Handle(SetTaskCompletionCommand request, CancellationToken ct) =>
-        store.SetCompletion(request.Id, request.Request, false, null, ct);
+        store.SetCompletion(request.Id, request.Request, ct);
 }

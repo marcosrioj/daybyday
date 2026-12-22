@@ -74,7 +74,7 @@ internal static class OverviewText
         return (start > 0 ? "…" : "") + collapsed[start..end] + (end < collapsed.Length ? "…" : "");
     }
 
-    // Gmail reads these as search operators. Letters and digits are what a plain search needs.
+    // A mailbox search reads these as operators. Letters and digits are what a plain search needs.
     public static string MailQuery(string term) =>
         string.Join(
             ' ',

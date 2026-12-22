@@ -5,22 +5,17 @@ using Microsoft.Extensions.Logging;
 
 namespace DayByDay.Knowledge.Common.Persistence.Retention;
 
-// Removes a member's question history once it is older than the retention window. A history step keeps the text a
-// question held before and after a change, which an undo needs and which makes a database or backup copy sensitive,
-// so the window bounds how long overwritten text of other people is kept. The owner's history is never trimmed:
-// it is the owner's own knowledge base and keeping it is their decision.
+// Removes question history once it is older than the retention window. A history step keeps the text a question held
+// before and after a change, which an undo needs and which makes a database or backup copy sensitive, so the window
+// bounds how long overwritten text is kept.
 //
-// It follows the model of the Planning history retention. The sweep follows the first save that happens after the
-// interval, because the application has no background worker, and it never fails the save that triggered it. It
-// sees every member's rows, whoever the context is scoped to, so a quiet member is trimmed by a busy one's save.
-// The questions themselves are never touched.
-public sealed class QuestionHistoryRetention(
-    TimeProvider clock,
-    ILogger<QuestionHistoryRetention> logger,
-    Guid owner
-) : SaveChangesInterceptor
+// The sweep follows the first save that happens after the interval, because the application has no background worker
+// for it, and it never fails the save that triggered it. It sees every user's rows, whoever the context is scoped to,
+// so a quiet user is trimmed by a busy one's save. The questions themselves are never touched.
+public sealed class QuestionHistoryRetention(TimeProvider clock, ILogger<QuestionHistoryRetention> logger)
+    : SaveChangesInterceptor
 {
-    // An undo of a member's question change reaches back this far. An operation older than this cannot be undone.
+    // An undo of a question change reaches back this far. An operation older than this cannot be undone.
     public static readonly TimeSpan Window = TimeSpan.FromDays(180);
 
     // At most one sweep an hour. A sweep is one indexed delete, so a smaller interval would only repeat it.
@@ -65,7 +60,7 @@ public sealed class QuestionHistoryRetention(
         }
         try
         {
-            await Expire(db, now, owner, ct);
+            await Expire(db, now, ct);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -75,22 +70,16 @@ public sealed class QuestionHistoryRetention(
         }
     }
 
-    // Deletes whole operations of members. A batch or an undo writes several steps, so a step is kept while any step
+    // Deletes whole operations. A batch or an undo writes several steps, so a step is kept while any step
     // of its operation is still inside the window, which keeps the operation undoable as a whole. The context's
-    // own user filter is lifted on both sides of the comparison, because a sweep covers every member.
-    internal static Task<int> Expire(
-        KnowledgeDbContext db,
-        DateTimeOffset now,
-        Guid owner,
-        CancellationToken ct
-    )
+    // own user filter is lifted on both sides of the comparison, because a sweep covers every user.
+    internal static Task<int> Expire(KnowledgeDbContext db, DateTimeOffset now, CancellationToken ct)
     {
         var cutoff = now - Window;
         return db
             .QuestionVersions.IgnoreQueryFilters()
             .Where(row =>
-                row.UserId != owner
-                && row.CreatedUtc < cutoff
+                row.CreatedUtc < cutoff
                 && !db
                     .QuestionVersions.IgnoreQueryFilters()
                     .Any(other => other.OperationId == row.OperationId && other.CreatedUtc >= cutoff)

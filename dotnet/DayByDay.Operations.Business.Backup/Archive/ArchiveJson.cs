@@ -21,57 +21,12 @@ internal static class ArchiveJson
         TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { SelectColumns } },
     };
 
-    // Freeze the archive columns. EF navigation graphs and future entity properties stay outside the file.
+    // Freeze the archive columns of the database rows. User IDs, navigation graphs and future entity properties stay
+    // outside the file. The archive's own records are written as they are.
     private static void SelectColumns(JsonTypeInfo type)
     {
         string[]? columns = type.Type switch
         {
-            var t when t == typeof(BackupSnapshot) =>
-            [
-                "createdUtc",
-                "activity",
-                "questions",
-                "tags",
-                "questionTags",
-                "settings",
-                "questionVersions",
-                "planning",
-            ],
-            var t when t == typeof(SnapshotV3) =>
-            [
-                "createdUtc",
-                "activity",
-                "questions",
-                "tags",
-                "questionTags",
-                "settings",
-            ],
-            var t when t == typeof(SnapshotV2) =>
-            [
-                "createdUtc",
-                "activity",
-                "questions",
-                "tags",
-                "questionTags",
-            ],
-            var t when t == typeof(BackupSettings) => ["mail", "openAi"],
-            var t when t == typeof(BackupMailSettings) =>
-            [
-                "topic",
-                "subscription",
-                "serviceAccount",
-                "triageEnabled",
-                "taskListId",
-                "zone",
-            ],
-            var t when t == typeof(BackupLegacyOpenAiSettings) =>
-            [
-                "provider",
-                "chatGptModel",
-                "chatGptEffort",
-                "platformModel",
-                "platformEffort",
-            ],
             var t when t == typeof(ActivityEntry) =>
             [
                 "id",
@@ -109,35 +64,24 @@ internal static class ArchiveJson
                 "createdUtc",
                 "undoneUtc",
             ],
-            var t when t == typeof(PlanningBackup) =>
-            [
-                "taskLists",
-                "calendars",
-                "tasks",
-                "taskItems",
-                "events",
-                "attachments",
-                "versions",
-            ],
             var t when t == typeof(TaskListEntry) =>
             [
                 "id",
-                "userId",
                 "title",
                 "position",
                 "version",
                 "createdUtc",
                 "updatedUtc",
                 "deletedUtc",
-                "googleId",
-                "googleEtag",
+                "provider",
+                "externalId",
+                "externalEtag",
                 "syncState",
                 "lastSyncedUtc",
             ],
             var t when t == typeof(CalendarEntry) =>
             [
                 "id",
-                "userId",
                 "title",
                 "zone",
                 "primary",
@@ -145,15 +89,15 @@ internal static class ArchiveJson
                 "createdUtc",
                 "updatedUtc",
                 "deletedUtc",
-                "googleId",
-                "googleEtag",
+                "provider",
+                "externalId",
+                "externalEtag",
                 "syncState",
                 "lastSyncedUtc",
             ],
             var t when t == typeof(TaskEntry) =>
             [
                 "id",
-                "userId",
                 "listId",
                 "parentId",
                 "title",
@@ -175,15 +119,16 @@ internal static class ArchiveJson
                 "createdUtc",
                 "updatedUtc",
                 "deletedUtc",
-                "googleId",
-                "googleEtag",
+                "provider",
+                "externalId",
+                "externalEtag",
                 "syncState",
                 "lastSyncedUtc",
+                "pushTruncated",
             ],
             var t when t == typeof(TaskItemEntry) =>
             [
                 "id",
-                "userId",
                 "taskId",
                 "naturalKey",
                 "text",
@@ -197,7 +142,6 @@ internal static class ArchiveJson
             var t when t == typeof(EventEntry) =>
             [
                 "id",
-                "userId",
                 "calendarId",
                 "title",
                 "description",
@@ -227,28 +171,16 @@ internal static class ArchiveJson
                 "createdUtc",
                 "updatedUtc",
                 "deletedUtc",
-                "googleId",
-                "googleEtag",
+                "provider",
+                "externalId",
+                "externalEtag",
                 "syncState",
                 "lastSyncedUtc",
-            ],
-            var t when t == typeof(AttachmentEntry) =>
-            [
-                "id",
-                "userId",
-                "ownerKind",
-                "ownerId",
-                "fileName",
-                "contentType",
-                "sizeBytes",
-                "sha256",
-                "content",
-                "createdUtc",
+                "pushTruncated",
             ],
             var t when t == typeof(RecordVersionEntry) =>
             [
                 "id",
-                "userId",
                 "kind",
                 "recordId",
                 "recordVersion",
@@ -274,18 +206,7 @@ internal static class ArchiveJson
             if (order >= 0)
             {
                 property.Order = order;
-                // Older archives can omit changesJson. A new archive leaves the retired OpenAI settings out.
-                if (
-                    type.Type == typeof(ActivityEntry) && property.Name == "changesJson"
-                    || type.Type == typeof(BackupSettings) && property.Name == "openAi"
-                )
-                {
-                    property.ShouldSerialize = (_, value) => value != null;
-                }
-                else
-                {
-                    property.IsRequired = true;
-                }
+                property.IsRequired = true;
             }
             else
             {

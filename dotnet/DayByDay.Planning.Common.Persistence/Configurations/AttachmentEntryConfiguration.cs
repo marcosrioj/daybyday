@@ -9,13 +9,8 @@ internal sealed class AttachmentEntryConfiguration : IEntityTypeConfiguration<At
     public void Configure(EntityTypeBuilder<AttachmentEntry> builder)
     {
         builder.ToTable("attachments", "planning", table =>
-        {
-            table.HasCheckConstraint("attachments_kind", "owner_kind IN ('task', 'event', 'question')");
-            table.HasCheckConstraint(
-                "attachments_bytes_in_one_place",
-                "(content IS NULL) <> (storage_key IS NULL)"
-            );
-        });
+            table.HasCheckConstraint("attachments_kind", "owner_kind IN ('task', 'event', 'question')")
+        );
         builder.HasKey(row => row.Id).HasName("attachments_pkey");
         builder.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(row => row.UserId).HasColumnName("user_id");
@@ -26,7 +21,6 @@ internal sealed class AttachmentEntryConfiguration : IEntityTypeConfiguration<At
         builder.Property(row => row.SizeBytes).HasColumnName("size_bytes");
         builder.Property(row => row.Sha256).HasColumnName("sha256").HasMaxLength(64);
         builder.Property(row => row.StorageKey).HasColumnName("storage_key").HasMaxLength(300);
-        builder.Property(row => row.Content).HasColumnName("content");
         builder.Property(row => row.CreatedUtc).HasColumnName("created_utc");
         builder
             .HasIndex(row => new

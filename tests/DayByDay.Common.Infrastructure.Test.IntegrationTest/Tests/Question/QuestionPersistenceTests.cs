@@ -17,7 +17,6 @@ public sealed class QuestionPersistenceTests
 {
     [Theory]
     [InlineData("web")]
-    [InlineData("api")]
     [InlineData("mcp")]
     public async Task CreationUsesTheCallersChannelAndStartsAtVersionOne(string source)
     {
@@ -43,7 +42,7 @@ public sealed class QuestionPersistenceTests
     {
         var tag = new Tag { Id = Guid.NewGuid(), Name = "work" };
         var row = CreateQuestionCommandHandler.NewEntry(
-            new(new("Where?", null, []), "api"),
+            new(new("Where?", null, []), "mcp"),
             DateTimeOffset.UtcNow,
             Guid.NewGuid()
         );

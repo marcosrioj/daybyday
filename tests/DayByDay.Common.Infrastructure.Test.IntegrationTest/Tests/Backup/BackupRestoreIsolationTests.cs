@@ -79,33 +79,30 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
 
     private static readonly BackupConfiguration Configuration = new(
         FixedAnswers<IMailService>.Create(_ => new MailStatusDto(
-            false,
-            null,
-            false,
-            null,
-            null,
-            null,
-            null,
-            false,
-            null,
-            false,
-            null,
-            "UTC",
-            null,
-            0,
-            0,
-            0,
-            0,
-            0,
-            null,
-            []
+            Connected: false,
+            Provider: null,
+            Email: null,
+            PushConfigured: false,
+            Watching: false,
+            WatchExpiresUtc: null,
+            TriageEnabled: false,
+            TaskListId: null,
+            Zone: "UTC",
+            LastSyncUtc: null,
+            LastChecked: 0,
+            LastSkipped: 0,
+            LastIgnored: 0,
+            LastCreated: 0,
+            LastFailed: 0,
+            LastError: null,
+            Failures: []
         ))
     );
 
     private async Task<T> Backup<T>(
         Guid who,
         Func<BackupDatabase, BackupFiles, Task<T>> action,
-        MemberLimits? limits = null
+        UserLimits? limits = null
     )
     {
         await using var knowledge = PlanningDatabase.KnowledgeContext(database.Source!);
@@ -211,12 +208,16 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
 
         var id = await Backup(restored, (db, _) => db.Create(default));
         var snapshot = await Backup(restored, (_, files) => files.Load(id, default));
-        // The archive names only the user's own rows, and the other user's never entered it.
-        Assert.NotNull(snapshot.Planning);
-        Assert.All(snapshot.Planning!.Tasks, row => Assert.Equal(restored, row.UserId));
-        Assert.All(snapshot.Planning.Events, row => Assert.Equal(restored, row.UserId));
-        Assert.All(snapshot.Planning.TaskLists, row => Assert.Equal(restored, row.UserId));
-        // The archive format carries no user ID for questions, so the rows that it holds are checked by identity.
+        // An archive carries no user ID, so the rows that it holds are checked by identity.
+        await using (var planning = PlanningDatabase.Context(database.Source!))
+        {
+            var own = await planning
+                .Tasks.Where(row => row.UserId == restored)
+                .Select(row => row.Id)
+                .ToListAsync();
+            Assert.NotEmpty(own);
+            Assert.Equal(own.Order(), snapshot.Planning.Tasks.Select(row => row.Id).Order());
+        }
         await using (var reader = PlanningDatabase.KnowledgeContext(database.Source!))
         {
             reader.UserScope = kept;
@@ -248,27 +249,24 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
     [PlanningFact]
     public async Task AttachmentsTravelThroughAnArchiveAndComeBackIntoTheStore()
     {
-        var member = Guid.NewGuid();
+        var user = Guid.NewGuid();
         var other = Guid.NewGuid();
-        await Plan(member, "with a file");
+        await Plan(user, "with a file");
         var content = "Receipt for the archive"u8.ToArray();
         Guid owner;
         await using (var planning = PlanningDatabase.Context(database.Source!))
         {
-            owner = await planning
-                .Tasks.Where(row => row.UserId == member)
-                .Select(row => row.Id)
-                .FirstAsync();
+            owner = await planning.Tasks.Where(row => row.UserId == user).Select(row => row.Id).FirstAsync();
         }
         var attachment = Guid.NewGuid();
-        var key = AttachmentKeys.For(member, attachment);
+        var key = AttachmentKeys.For(user, attachment);
         await using (var planning = PlanningDatabase.Context(database.Source!))
         {
             planning.Attachments.Add(
                 new AttachmentEntry
                 {
                     Id = attachment,
-                    UserId = member,
+                    UserId = user,
                     OwnerKind = "task",
                     OwnerId = owner,
                     FileName = "receipt.txt",
@@ -285,17 +283,16 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         var neighbour = AttachmentKeys.For(other, Guid.NewGuid());
         await store.Put(neighbour, new byte[] { 7 }, null, default);
 
-        var id = await Backup(member, (db, _) => db.Create(default));
-        var snapshot = await Backup(member, (_, files) => files.Load(id, default));
-        var carried = Assert.Single(snapshot.Planning!.Attachments);
+        var id = await Backup(user, (db, _) => db.Create(default));
+        var snapshot = await Backup(user, (_, files) => files.Load(id, default));
+        var carried = Assert.Single(snapshot.Planning.Attachments);
         Assert.Equal(content, carried.Content);
-        Assert.Null(carried.StorageKey);
 
-        // The file is lost from the store and an unrelated file appears under the member's prefix.
+        // The file is lost from the store and an unrelated file appears under the user's prefix.
         await store.Delete(key, default);
-        var stray = AttachmentKeys.For(member, Guid.NewGuid());
+        var stray = AttachmentKeys.For(user, Guid.NewGuid());
         await store.Put(stray, new byte[] { 1 }, null, default);
-        await Backup(member, (db, _) => db.Restore(snapshot, id, default));
+        await Backup(user, (db, _) => db.Restore(snapshot, id, default));
 
         Assert.Equal(content, await store.Get(key, default));
         Assert.Null(await store.Get(stray, default));
@@ -305,36 +302,24 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         {
             var row = await planning.Attachments.AsNoTracking().SingleAsync(item => item.Id == attachment);
             Assert.Equal(key, row.StorageKey);
-            Assert.Null(row.Content);
+            Assert.Equal(content.Length, row.SizeBytes);
         }
 
         // A stored file that went missing stops the backup instead of producing an archive that cannot restore it.
         await store.Delete(key, default);
         var missing = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            Backup(member, (db, _) => db.Create(default))
+            Backup(user, (db, _) => db.Create(default))
         );
         Assert.Equal(("attachment_unavailable", 503), (missing.Message, missing.Status));
     }
 
     [PlanningFact]
-    public async Task ARestoreOfOneMemberNeverChangesAnotherMember()
+    public async Task ARestoreOfOneUserNeverChangesAnotherUser()
     {
         var first = Guid.NewGuid();
         var second = Guid.NewGuid();
         await RestoreLeavesTheOtherUserAlone(first, second);
         await RestoreLeavesTheOtherUserAlone(second, first);
-    }
-
-    [PlanningFact]
-    public async Task ARestoreOfTheOwnerNeverChangesAMemberAndTheOtherWayAround()
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-        var member = Guid.NewGuid();
-        await RestoreLeavesTheOtherUserAlone(OwnerUser.OwnerId, member);
-        await RestoreLeavesTheOtherUserAlone(member, OwnerUser.OwnerId);
     }
 
     // Passes a command straight to its handler, as the mediator does.
@@ -359,19 +344,19 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
             throw new NotSupportedException();
     }
 
-    // Through the service, as the API calls it: a member whose folder is full restores anyway, the oldest other archive
-    // goes, the response names it and the other user's data and archives are untouched.
+    // Through the service, as the API calls it: a user whose folder is full restores anyway, the oldest other archive
+    // goes and the other user's data and archives are untouched.
     [PlanningFact]
-    public async Task AMemberRestoreWithAFullFolderDeletesTheOldestSavesTheCopyAndSaysSo()
+    public async Task ARestoreWithAFullFolderDeletesTheOldestAndSavesTheCopy()
     {
-        var member = Guid.NewGuid();
+        var user = Guid.NewGuid();
         var other = Guid.NewGuid();
-        await Seed(member, "M", 2);
+        await Seed(user, "M", 2);
         await Seed(other, "O", 2);
         var clock = new TestClock(new DateTimeOffset(2026, 12, 21, 15, 0, 0, TimeSpan.Zero));
         await using var knowledge = PlanningDatabase.KnowledgeContext(database.Source!);
-        knowledge.UserScope = member;
-        var files = new BackupFiles(store, member, clock, 3, true);
+        knowledge.UserScope = user;
+        var files = new BackupFiles(store, user, clock, 3);
         var db = new BackupDatabase(knowledge, files, Configuration, store, clock);
 
         var ids = new List<Guid>();
@@ -381,15 +366,15 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
             ids.Add(await db.Create(default));
         }
         var otherBefore = await Fingerprint(other);
-        var atBackup = await Fingerprint(member);
-        await Question(member, "later");
+        var atBackup = await Fingerprint(user);
+        await Question(user, "later");
         Assert.Equal(3, (await files.List(0, 20, default)).Total);
 
         var handler = new RestoreBackupCommandHandler(
             new BackupGate(TimeSpan.FromSeconds(5)),
             files,
             db,
-            new TestUser(member)
+            new TestUser(user)
         );
         clock.Advance(TimeSpan.FromMinutes(1));
         var safety = await new BackupService(new Direct(handler)).Restore(ids[1], "RESTORE", default);
@@ -397,11 +382,11 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         // The answer is the safety copy's ID alone. The deleted archive shows in the folder: the oldest other one is gone.
         var page = await files.List(0, 20, default);
         Assert.Equal(3, page.Total);
-        Assert.Equal((3, true), (page.Limit, page.ReplacesOldest));
+        Assert.Equal(3, page.Limit);
         Assert.DoesNotContain(page.Items, row => row.Id == ids[0]);
         Assert.Contains(page.Items, row => row.Id == safety && row.Source == "safety");
         Assert.Contains(page.Items, row => row.Id == ids[1]);
-        Assert.Equal(atBackup, await Fingerprint(member));
+        Assert.Equal(atBackup, await Fingerprint(user));
         Assert.Equal(otherBefore, await Fingerprint(other));
 
         // A wrong confirmation changes nothing.
@@ -412,72 +397,72 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         Assert.Equal(3, (await files.List(0, 20, default)).Total);
     }
 
-    // A restore counts against a member's limits: what the archive holds becomes what they keep. An archive that would
+    // A restore counts against the user's limits: what the archive holds becomes what they keep. An archive that would
     // pass one is refused before a safety copy is saved, before an old archive is deleted and before any row changes.
     [PlanningFact]
-    public async Task ARestoreThatWouldPassAMemberLimitIsRefusedBeforeAnythingChanges()
+    public async Task ARestoreThatWouldPassALimitIsRefusedBeforeAnythingChanges()
     {
-        var member = Guid.NewGuid();
-        await Seed(member, "L", 3);
-        var id = await Backup(member, (db, _) => db.Create(default));
-        var snapshot = await Backup(member, (_, files) => files.Load(id, default));
-        var atBackup = await Fingerprint(member);
-        await Question(member, "later");
-        await Plan(member, "later");
-        var changed = await Fingerprint(member);
+        var user = Guid.NewGuid();
+        await Seed(user, "L", 3);
+        var id = await Backup(user, (db, _) => db.Create(default));
+        var snapshot = await Backup(user, (_, files) => files.Load(id, default));
+        var atBackup = await Fingerprint(user);
+        await Question(user, "later");
+        await Plan(user, "later");
+        var changed = await Fingerprint(user);
 
         foreach (
             var (limits, code) in new[]
             {
-                (new MemberLimits { Questions = 2 }, "question_limit"),
-                (new MemberLimits { Tasks = 2 }, "task_limit"),
-                (new MemberLimits { Events = 2 }, "event_limit"),
+                (new UserLimits { Questions = 2 }, "question_limit"),
+                (new UserLimits { Tasks = 2 }, "task_limit"),
+                (new UserLimits { Events = 2 }, "event_limit"),
             }
         )
         {
             var refused = await Assert.ThrowsAsync<ApiErrorException>(() =>
-                Backup(member, (db, _) => db.Restore(snapshot, id, default), limits)
+                Backup(user, (db, _) => db.Restore(snapshot, id, default), limits)
             );
             Assert.Equal((code, 409), (refused.Message, refused.Status));
             // Nothing was replaced and no safety copy was saved.
-            Assert.Equal(changed, await Fingerprint(member));
+            Assert.Equal(changed, await Fingerprint(user));
             Assert.Equal(
                 1,
-                await Backup(member, (_, files) =>
+                await Backup(user, (_, files) =>
                     files.List(0, 20, default).ContinueWith(page => page.Result.Total)
                 )
             );
         }
 
         // Another stored archive changes nothing: the refusal still comes before any safety copy is saved.
-        var second = await Backup(member, (db, _) => db.Create(default));
+        var second = await Backup(user, (db, _) => db.Create(default));
         var tight = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            Backup(member, (db, _) => db.Restore(snapshot, second, default), new MemberLimits { Tasks = 2 })
+            Backup(user, (db, _) => db.Restore(snapshot, second, default), new UserLimits { Tasks = 2 })
         );
         Assert.Equal("task_limit", tight.Message);
         Assert.Equal(
             2,
-            await Backup(member, (_, files) =>
+            await Backup(user, (_, files) =>
                 files.List(0, 20, default).ContinueWith(page => page.Result.Total)
             )
         );
 
         // Exactly at the limit is allowed, and so is a limit of 0.
         await Backup(
-            member,
+            user,
             (db, _) => db.Restore(snapshot, id, default),
-            new MemberLimits
+            new UserLimits
             {
                 Questions = 3,
                 Tasks = 3,
                 Events = 3,
             }
         );
-        Assert.Equal(atBackup, await Fingerprint(member));
+        Assert.Equal(atBackup, await Fingerprint(user));
         await Backup(
-            member,
+            user,
             (db, _) => db.Restore(snapshot, id, default),
-            new MemberLimits
+            new UserLimits
             {
                 Questions = 0,
                 Tasks = 0,
@@ -486,46 +471,52 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         );
     }
 
+    // The same person has another user ID on a fresh installation. Their archive opens there, and every row and file in it
+    // becomes theirs under the new ID.
     [PlanningFact]
-    public async Task AnArchiveWithoutPlanningDataCountsOnlyQuestionsAndTheOwnerIsNeverLimited()
+    public async Task AnArchiveRestoresUnderAnotherUserIdOnceItsRowsAreGone()
     {
-        if (OperatingSystem.IsWindows())
+        var before = Guid.NewGuid();
+        var after = Guid.NewGuid();
+        await Seed(before, "Moved", 2);
+        await using (var planning = PlanningDatabase.Context(database.Source!))
         {
-            return;
+            planning.SyncCursors.Add(
+                new SyncCursorEntry
+                {
+                    UserId = before,
+                    Provider = "google",
+                    Name = SyncCursorEntry.Account,
+                    Value = "account-1",
+                    UpdatedUtc = DateTimeOffset.UnixEpoch,
+                }
+            );
+            await planning.SaveChangesAsync();
         }
-        var member = Guid.NewGuid();
-        await Seed(member, "P", 3);
-        var id = await Backup(member, (db, _) => db.Create(default));
-        var snapshot = await Backup(member, (_, files) => files.Load(id, default));
-        // An older archive leaves tasks and events alone, so the task and event limits do not apply to it.
-        var older = snapshot with { Planning = null };
-        await Backup(
-            member,
-            (db, _) => db.Restore(older, id, default),
-            new MemberLimits { Tasks = 1, Events = 1 }
-        );
-        var refused = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            Backup(member, (db, _) => db.Restore(older, id, default), new MemberLimits { Questions = 1 })
-        );
-        Assert.Equal("question_limit", refused.Message);
+        var id = await Backup(before, (db, _) => db.Create(default));
+        var snapshot = await Backup(before, (_, files) => files.Load(id, default));
+        var expected = await Fingerprint(before);
+        // The other installation has none of these rows.
+        await Backup(before, (db, _) => db.Restore(Backups.Empty(DateTimeOffset.UnixEpoch), id, default));
 
-        // The owner restores whatever they hold, whatever the limits say.
-        var ownerId = await Backup(OwnerUser.OwnerId, (db, _) => db.Create(default));
-        var ownerSnapshot = await Backup(OwnerUser.OwnerId, (_, files) => files.Load(ownerId, default));
-        await Backup(
-            OwnerUser.OwnerId,
-            (db, _) => db.Restore(ownerSnapshot, ownerId, default),
-            new MemberLimits
-            {
-                Questions = 1,
-                Tasks = 1,
-                Events = 1,
-            }
-        );
+        await Backup(after, (db, _) => db.Restore(snapshot, Guid.NewGuid(), default));
+
+        Assert.Equal(expected, await Fingerprint(after));
+        await using (var planning = PlanningDatabase.Context(database.Source!))
+        {
+            var account = await planning.SyncCursors.SingleAsync(row => row.UserId == after);
+            Assert.Equal(
+                ("google", SyncCursorEntry.Account, "account-1"),
+                (account.Provider, account.Name, account.Value)
+            );
+        }
+        // The restored questions can be used like any other.
+        await Question(after, "Written after the move");
     }
 
-    // An archive made for one user holds that user's row identities. Restored for another user it would collide with
-    // rows it must not replace, so it is refused as a whole and neither user loses or gains anything.
+    // An archive made for one user holds that user's row identities. While those rows still exist, restoring it for
+    // another user would collide with rows it must not replace, so it is refused as a whole and neither user loses or
+    // gains anything.
     [PlanningFact]
     public async Task AnArchiveOfOneUserCannotBeRestoredForAnotherAndChangesNothing()
     {

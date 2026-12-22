@@ -57,15 +57,15 @@ class InfrastructureTests(unittest.TestCase):
         self.assertNotIn("DOCKER_CONTEXT", os.environ)
 
     def test_connector_has_only_its_token_and_isolated_networks(self):
-        os.environ["DAY_WEB_HOSTNAME"] = "untrusted.example.com"
+        os.environ["ENV_WEB_HOSTNAME"] = "untrusted.example.com"
         cli.settings(self.base, "daybyday-" + "1" * 16)
-        os.environ["DAY_MCP_HOSTNAME"] = "mcp.example.com"
+        os.environ["ENV_MCP_HOSTNAME"] = "mcp.example.com"
         graph = json.loads(
             cli.compose("config", "--format", "json", include_tunnel=True, capture=True)
         )
         app, connector = graph["services"]["app"], graph["services"]["tunnel"]
-        self.assertEqual(app["environment"]["DAY_MCP_HOSTNAME"], "mcp.example.com")
-        self.assertEqual(app["environment"]["DAY_WEB_HOSTNAME"], "")
+        self.assertEqual(app["environment"]["ENV_MCP_HOSTNAME"], "mcp.example.com")
+        self.assertEqual(app["environment"]["ENV_WEB_HOSTNAME"], "")
         self.assertEqual(app["environment"]["ASPNETCORE_URLS"], "https://+:8443")
         self.assertEqual(
             {(port["target"], port["host_ip"], port["published"]) for port in app["ports"]},
@@ -124,9 +124,9 @@ class InfrastructureTests(unittest.TestCase):
                     cli.compose("config", "--format", "json", include_tunnel=True, capture=True)
                 )
                 app = graph["services"]["app"]
-                self.assertEqual(app["environment"]["DAY_WEB_HOSTNAME"], target)
-                self.assertEqual(app["environment"]["DAY_MCP_HOSTNAME"], "mcp.example.com")
-                self.assertEqual(app["environment"]["DAY_MCP_PORT"], "8082")
+                self.assertEqual(app["environment"]["ENV_WEB_HOSTNAME"], target)
+                self.assertEqual(app["environment"]["ENV_MCP_HOSTNAME"], "mcp.example.com")
+                self.assertEqual(app["environment"]["ENV_MCP_PORT"], "8082")
                 self.assertEqual({port["target"] for port in app["ports"]}, {8443})
                 self.assertEqual(cli.read(self.base / "tunnel-token").decode(), token)
                 self.assertNotIn(token, str(output.call_args_list))
@@ -159,26 +159,42 @@ class InfrastructureTests(unittest.TestCase):
             patch.object(cli, "read_tunnel_token", return_value=synthetic_tunnel_token()),
             patch.object(sys.stdin, "isatty", return_value=True),
             patch.object(sys.stdout, "isatty", return_value=True),
-            patch("builtins.input", return_value="mcp.example.com"),
+            patch(
+                "builtins.input",
+                side_effect=lambda prompt: (
+                    self.browser if "browser hostname" in prompt else "mcp.example.com"
+                ),
+            ),
             patch("builtins.print"),
         ):
             yield build
 
-    def install(self, *options):
-        args = cli.command_parser().parse_args(["start", "--owner", "owner@gmail.com", *options])
-        cli.guided_start(args)
-        return os.environ["DAY_WEB_HOSTNAME"]
+    browser = "day.example.com"
 
-    def test_setup_defaults_to_browser_access_with_a_new_connector(self):
+    def install(self, *options):
+        args = cli.command_parser().parse_args(["start", *options])
+        cli.guided_start(args)
+        return os.environ["ENV_WEB_HOSTNAME"]
+
+    def test_setup_asks_for_the_browser_hostname_of_a_new_connector(self):
         with self.guided_setup():
-            self.assertEqual(self.install("--cloudflare"), "daybyday.marcoslima.ca")
-            self.assertEqual(os.environ["DAY_MCP_HOSTNAME"], "mcp.example.com")
-            self.assertEqual(cli.read(cli.HOME / "tunnel-web-hostname"), b"daybyday.marcoslima.ca")
+            self.assertEqual(self.install("--cloudflare"), "day.example.com")
+            self.assertEqual(os.environ["ENV_MCP_HOSTNAME"], "mcp.example.com")
+            self.assertEqual(cli.read(cli.HOME / "tunnel-web-hostname"), b"day.example.com")
             cli.tunnel(cli.command_parser().parse_args(["tunnel", "web", "--disable"]))
             self.assertEqual(self.install(), "")
-            self.assertEqual(os.environ["DAY_MCP_HOSTNAME"], "mcp.example.com")
+            self.assertEqual(os.environ["ENV_MCP_HOSTNAME"], "mcp.example.com")
             with patch("builtins.input", return_value="RECREATE"):
                 self.assertEqual(self.install("--recreate"), "")
+
+    def test_setup_keeps_browser_access_local_when_no_hostname_is_given(self):
+        self.browser = ""
+        with self.guided_setup():
+            self.assertEqual(self.install("--cloudflare"), "")
+            self.assertEqual(cli.read(cli.HOME / "tunnel-web-hostname"), b"disabled")
+            # The choice is saved, so an update never asks again.
+            self.browser = "day.example.com"
+            self.assertEqual(self.install(), "")
 
     def test_setup_respects_explicit_opt_out_and_custom_hostname(self):
         with self.guided_setup():
@@ -193,7 +209,7 @@ class InfrastructureTests(unittest.TestCase):
             self.assertEqual(self.install("--no-web"), "")
             self.assertEqual(self.install(), "")
 
-    def test_only_setup_applies_the_default_for_an_existing_connector(self):
+    def test_only_setup_asks_for_the_browser_hostname_of_an_existing_connector(self):
         render = cli.compose
         with self.guided_setup() as build:
             self.assertEqual(self.install(), "")
@@ -202,23 +218,23 @@ class InfrastructureTests(unittest.TestCase):
             cli.save_tunnel("mcp.example.com", token)
             cli.write(cli.HOME / "tunnel-port", "8082")
             cli.up()
-            self.assertEqual(os.environ["DAY_WEB_HOSTNAME"], "")
+            self.assertEqual(os.environ["ENV_WEB_HOSTNAME"], "")
             build.side_effect = OSError()
             with self.assertRaises(OSError):
                 self.install()
             self.assertFalse((cli.HOME / "tunnel-web-hostname").exists())
             build.side_effect = None
-            self.assertEqual(self.install(), "daybyday.marcoslima.ca")
-            self.assertEqual(os.environ["DAY_MCP_HOSTNAME"], "mcp.example.com")
-            self.assertEqual(os.environ["DAY_MCP_PORT"], "8082")
+            self.assertEqual(self.install(), "day.example.com")
+            self.assertEqual(os.environ["ENV_MCP_HOSTNAME"], "mcp.example.com")
+            self.assertEqual(os.environ["ENV_MCP_PORT"], "8082")
             self.assertEqual(cli.read(cli.HOME / "tunnel-token").decode(), token)
             graph = json.loads(
                 render("config", "--format", "json", include_tunnel=True, capture=True)
             )
             app = graph["services"]["app"]
-            self.assertEqual(app["environment"]["DAY_WEB_HOSTNAME"], "daybyday.marcoslima.ca")
-            self.assertEqual(app["environment"]["DAY_MCP_HOSTNAME"], "mcp.example.com")
-            self.assertEqual(app["environment"]["DAY_MCP_PORT"], "8082")
+            self.assertEqual(app["environment"]["ENV_WEB_HOSTNAME"], "day.example.com")
+            self.assertEqual(app["environment"]["ENV_MCP_HOSTNAME"], "mcp.example.com")
+            self.assertEqual(app["environment"]["ENV_MCP_PORT"], "8082")
             self.assertEqual({port["target"] for port in app["ports"]}, {8443})
 
     def test_setup_respects_cancellation_and_an_opt_out_during_build(self):
@@ -236,7 +252,7 @@ class InfrastructureTests(unittest.TestCase):
             build.side_effect = None
             self.assertEqual(self.install(), "")
 
-    def test_doctor_checks_anonymous_status_without_owner_information(self):
+    def test_doctor_checks_anonymous_status_without_private_information(self):
         with (
             patch.object(cli.ssl, "create_default_context"),
             patch.object(cli.http.client, "HTTPSConnection") as connect,
@@ -244,13 +260,17 @@ class InfrastructureTests(unittest.TestCase):
         ):
             response = connect.return_value.getresponse.return_value
             response.status = 200
-            for configured in (False, True):
+            for providers in ([], [{"id": "google", "name": "Google"}]):
                 response.read.return_value = json.dumps(
-                    {"authenticated": False, "configured": configured, "csrf": "a" * 64}
+                    {"authenticated": False, "providers": providers, "csrf": "a" * 64}
                 )
                 cli.wait_for_tls(self.base)
                 connect.return_value.request.assert_called_with("GET", "/api/session")
                 self.assertNotIn("a" * 64, str(output.call_args_list))
+                self.assertEqual(
+                    "Nobody can sign in yet" in str(output.call_args_list), not providers
+                )
+                output.reset_mock()
 
     def test_tunnel_rejects_non_public_hostnames_and_invalid_credentials(self):
         for name in (
@@ -308,10 +328,9 @@ class InfrastructureTests(unittest.TestCase):
             cli.tunnel(argparse.Namespace(action="status"))
             output.assert_any_call("External MCP uses https://mcp.example.com via http://app:8081")
             output.assert_any_call(
-                "Gmail notifications use POST /api/mail/push with a Google-signed token."
+                "Mail notifications arrive at https://mcp.example.com/api/mail/push."
             )
             self.assertIn("https://mcp.example.com/<user ID>", str(output.call_args_list))
-            self.assertIn("POST / and POST /api/mcp", str(output.call_args_list))
             self.assertIn("leave Path empty", str(output.call_args_list))
             configure.hostname = "new.example.com"
             with self.assertRaises(SystemExit):
@@ -342,10 +361,12 @@ class InfrastructureTests(unittest.TestCase):
         with patch.object(cli.http.client, "HTTPSConnection") as connect, patch("builtins.print"):
             response = connect.return_value.getresponse.return_value
             response.status = 401
-            response.getheader.return_value = 'Bearer realm="DayByDay"'
+            response.getheader.return_value = (
+                'Bearer realm="DayByDay", resource_metadata="https://mcp.example.com/.well-known/x"'
+            )
             cli.check_tunnel("mcp.example.com")
             connect.return_value.request.assert_called_once_with(
-                "POST", "/", body=b"{}", headers={"Content-Type": "application/json"}
+                "POST", cli.PROBE_PATH, body=b"{}", headers={"Content-Type": "application/json"}
             )
             self.assertEqual(connect.call_args.args, ("mcp.example.com",))
             self.assertTrue(connect.call_args.kwargs["context"].check_hostname)
@@ -357,13 +378,13 @@ class InfrastructureTests(unittest.TestCase):
             self.assertEqual(connect.return_value.request.call_count, 5)
             self.assertEqual(connect.return_value.close.call_count, 5)
             response.status = 404
-            with self.assertRaisesRegex(SystemExit, "POST / returned 404.*leave Path empty"):
+            with self.assertRaisesRegex(SystemExit, "address returned 404.*leave Path empty"):
                 cli.check_tunnel("mcp.example.com")
             connect.return_value.request.side_effect = cli.socket.gaierror()
             with self.assertRaisesRegex(SystemExit, "Local DNS.*--public-dns"):
                 cli.check_tunnel("mcp.example.com")
 
-    def test_public_dns_requires_an_explicit_flag_and_checks_the_same_root(self):
+    def test_public_dns_requires_an_explicit_flag_and_checks_the_same_address(self):
         parser = cli.command_parser()
         self.assertFalse(parser.parse_args(["tunnel", "check"]).public_dns)
         args = parser.parse_args(["tunnel", "check", "--public-dns"])
@@ -375,7 +396,7 @@ class InfrastructureTests(unittest.TestCase):
             cli.tunnel(args)
             command = run.call_args.args
             self.assertEqual(command[:2], ("curl", "--disable"))
-            self.assertEqual(command[-1], "https://mcp.example.com/")
+            self.assertEqual(command[-1], "https://mcp.example.com" + cli.PROBE_PATH)
             self.assertEqual(command[command.index("--data") + 1], "{}")
             self.assertEqual(
                 command[command.index("--doh-url") + 1], "https://cloudflare-dns.com/dns-query"
@@ -425,14 +446,13 @@ class InfrastructureTests(unittest.TestCase):
     def test_the_application_has_no_volume_and_every_setting_is_an_environment_variable(self):
         cli.settings(self.base, "daybyday-" + "1" * 16)
         secrets = {
-            "DAY_DB_APP_PASSWORD": "app-password",
-            "DAY_DB_MIGRATOR_PASSWORD": "migrator-password",
-            "DAY_VAULT_KEY": "vault",
-            "DAY_TLS_CERT": "-----BEGIN CERTIFICATE-----\nsynthetic\n-----END CERTIFICATE-----",
-            "DAY_OWNER_EMAIL": "owner@gmail.com",
-            "DAY_OPENAI_API_KEY": "synthetic-openai",
-            "DAY_STORAGE_ACCESS_KEY": "access",
-            "DAY_STORAGE_SECRET_KEY": "secret",
+            "ENV_DB_APP_PASSWORD": "app-password",
+            "ENV_DB_MIGRATOR_PASSWORD": "migrator-password",
+            "ENV_VAULT_KEY": "vault",
+            "ENV_TLS_CERT": "-----BEGIN CERTIFICATE-----\nsynthetic\n-----END CERTIFICATE-----",
+            "ENV_OPENAI_API_KEY": "synthetic-openai",
+            "ENV_STORAGE_ACCESS_KEY": "access",
+            "ENV_STORAGE_SECRET_KEY": "secret",
         }
         with patch.object(cli, "runtime_environment", return_value=secrets):
             graph = json.loads(
@@ -444,6 +464,7 @@ class InfrastructureTests(unittest.TestCase):
         )
         for name, service in services.items():
             mounts = {volume["target"]: volume for volume in service.get("volumes", [])}
+            self.assertTrue(service["image"].endswith(f":v{cli.FORMAT}"))
             if name != "app":
                 self.assertFalse(service.get("ports"))
             if name not in ("postgres", "storage"):
@@ -460,44 +481,39 @@ class InfrastructureTests(unittest.TestCase):
                 self.assertEqual(service["environment"]["POSTGRES_APP_PASSWORD"], "app-password")
             if name == "app":
                 environment = service["environment"]
-                self.assertEqual(environment["DAY_MCP_HOSTNAME"], "")
-                self.assertEqual(environment["DAY_WEB_HOSTNAME"], "")
+                self.assertEqual(environment["ENV_MCP_HOSTNAME"], "")
+                self.assertEqual(environment["ENV_WEB_HOSTNAME"], "")
                 self.assertEqual(environment["PGHOST"], "postgres")
                 self.assertEqual(environment["PGUSER"], "dayapp")
                 self.assertEqual(environment["PGPASSWORD"], "app-password")
-                self.assertEqual(environment["DAY_VAULT_KEY"], "vault")
-                self.assertEqual(environment["DAY_OWNER_EMAIL"], "owner@gmail.com")
-                self.assertEqual(environment["DAY_TLS_CERT"], secrets["DAY_TLS_CERT"])
-                self.assertEqual(environment["DAY_OPENAI_API_KEY"], "synthetic-openai")
-                self.assertEqual(environment["DAY_STORAGE_ENDPOINT"], "http://storage:9000")
-                self.assertEqual(environment["DAY_STORAGE_ACCESS_KEY"], "access")
-                self.assertEqual(environment["DAY_STORAGE_SECRET_KEY"], "secret")
-                # Nothing names a folder or a file, and the settings the owner changes in Admin are not host environment.
-                for retired in (
-                    "DAY_CONFIG",
-                    "DAY_GOOGLE_DIR",
-                    "DAY_MCP_DIR",
-                    "DAY_OPENAI_DIR",
-                    "DAY_BACKUP_DIR",
-                    "DAY_IMPORT_BACKUP_DIR",
-                    "DAY_CHATGPT_CALLBACK_ADDRESS",
-                    "DAY_STORAGE_ACCESS_KEY_FILE",
-                    "DAY_STORAGE_SECRET_KEY_FILE",
-                    "DAY_SIGNUP",
-                    "DAY_MAX_MEMBERS",
-                    "DAY_SIGNUPS_PER_HOUR",
-                    "DAY_MEMBER_QUESTIONS",
-                    "DAY_MEMBER_TASKS",
-                    "DAY_MEMBER_EVENTS",
-                    "DAY_MEMBER_BACKUPS",
-                    "DAY_OAUTH",
-                    "DAY_MCP_STATIC_KEY",
-                    "DAY_SYNC",
-                    "DAY_SYNC_WEBHOOK",
-                    "DAY_SYNC_POLL_MINUTES",
-                    "DAY_SYNC_PARALLEL",
+                self.assertEqual(environment["ENV_VAULT_KEY"], "vault")
+                self.assertEqual(environment["ENV_TLS_CERT"], secrets["ENV_TLS_CERT"])
+                self.assertEqual(environment["ENV_OPENAI_API_KEY"], "synthetic-openai")
+                self.assertEqual(environment["ENV_STORAGE_ENDPOINT"], "http://storage:9000")
+                self.assertEqual(environment["ENV_STORAGE_ACCESS_KEY"], "access")
+                self.assertEqual(environment["ENV_STORAGE_SECRET_KEY"], "secret")
+                # Nothing names a person, a folder or a file, and what an admin changes in Admin is not host environment.
+                for name in (
+                    "ENV_OWNER_EMAIL",
+                    "ENV_CONFIG",
+                    "ENV_BACKUP_DIR",
+                    "ENV_SIGNUP",
+                    "ENV_MAX_USERS",
+                    "ENV_SIGNUPS_PER_HOUR",
+                    "ENV_USER_QUESTIONS",
+                    "ENV_USER_TASKS",
+                    "ENV_USER_EVENTS",
+                    "ENV_USER_BACKUPS",
+                    "ENV_GMAIL_TOPIC",
+                    "ENV_GMAIL_SUBSCRIPTION",
+                    "ENV_GMAIL_SERVICE_ACCOUNT",
+                    "ENV_OAUTH",
+                    "ENV_SYNC",
+                    "ENV_SYNC_WEBHOOK",
+                    "ENV_SYNC_POLL_MINUTES",
+                    "ENV_SYNC_PARALLEL",
                 ):
-                    self.assertNotIn(retired, environment)
+                    self.assertNotIn(name, environment)
                 self.assertEqual(set(service["networks"]), {"web", "storage", "database"})
                 self.assertIn("storage", service["depends_on"])
                 self.assertEqual({port["target"] for port in service["ports"]}, {8443})
@@ -536,11 +552,8 @@ class InfrastructureTests(unittest.TestCase):
         self.assertEqual(len(base64.b64decode(first["vault-key"], validate=True)), 32)
         for name, value in first.items():
             self.assertEqual(cli.read(self.base / "app" / name), value)
-        # None of the folders an earlier release mounted into the application is created again.
-        for folder in ("google", "mcp", "openai", "backups", "chatgpt"):
-            self.assertFalse((self.base / folder).exists())
 
-    def test_up_provisions_the_object_store_for_existing_installations(self):
+    def test_up_provisions_the_object_store_once(self):
         self.app()
         folder = self.base / "storage"
         with (
@@ -566,33 +579,31 @@ class InfrastructureTests(unittest.TestCase):
             self.assertFalse(any("--import-files" in c.args for c in compose.call_args_list))
             self.assertFalse((self.base / "exports").exists())
 
-    def test_runtime_environment_reads_private_files_and_the_owners_day_env(self):
+    def test_runtime_environment_reads_private_files_and_day_env(self):
         self.app()
         with patch.object(cli, "HOME", self.base):
-            cli.write(self.base / "app/owner-email", "owner@gmail.com")
             cli.write(self.base / "app/tls.crt", "-----BEGIN CERTIFICATE-----\nsynthetic\n")
             cli.write(self.base / "app/vault-key", "vault\n")
             self.assertEqual(
                 cli.runtime_environment(self.base),
                 {
-                    "DAY_OWNER_EMAIL": "owner@gmail.com",
-                    "DAY_TLS_CERT": "-----BEGIN CERTIFICATE-----\nsynthetic",
-                    "DAY_VAULT_KEY": "vault",
+                    "ENV_TLS_CERT": "-----BEGIN CERTIFICATE-----\nsynthetic",
+                    "ENV_VAULT_KEY": "vault",
                 },
             )
             cli.write(
                 self.base / "day.env",
-                "# A comment\nDAY_OPENAI_API_KEY='synthetic-key'\n\nDAY_OPENAI_MODEL=synthetic-model\n",
+                "# A comment\nENV_OPENAI_API_KEY='synthetic-key'\n\nENV_OPENAI_MODEL=synthetic-model\n",
             )
             environment = cli.runtime_environment(self.base)
-            self.assertEqual(environment["DAY_OPENAI_API_KEY"], "synthetic-key")
-            self.assertEqual(environment["DAY_OPENAI_MODEL"], "synthetic-model")
+            self.assertEqual(environment["ENV_OPENAI_API_KEY"], "synthetic-key")
+            self.assertEqual(environment["ENV_OPENAI_MODEL"], "synthetic-model")
             # A name that is not a documented setting, a repeat and a loose line stop the start.
             for invalid in (
-                "DAY_UNKNOWN=1\n",
-                "DAY_OPENAI_MODEL=a\nDAY_OPENAI_MODEL=b\n",
+                "ENV_UNKNOWN=1\n",
+                "ENV_OPENAI_MODEL=a\nENV_OPENAI_MODEL=b\n",
                 "not a setting\n",
-                "DAY_OPENAI_MODEL=a\x07b\n",
+                "ENV_OPENAI_MODEL=a\x07b\n",
             ):
                 cli.replace_private(self.base / "day.env", invalid)
                 with self.assertRaises(SystemExit):
@@ -601,7 +612,6 @@ class InfrastructureTests(unittest.TestCase):
             (self.base / "day.env").chmod(0o644)
             with self.assertRaises(SystemExit):
                 cli.read_operator_settings(self.base)
-            self.assertFalse((self.base / "google").exists())
 
     def test_unsafe_storage_mount_stops_startup_before_migration(self):
         self.app()
@@ -644,12 +654,12 @@ class InfrastructureTests(unittest.TestCase):
             cli.configure_google(client_path)
             self.assertNotIn("synthetic", str(output.call_args_list))
             settings = cli.read_operator_settings(self.base)
-            self.assertEqual(settings["DAY_GOOGLE_CLIENT_ID"], client["client_id"])
-            self.assertEqual(settings["DAY_GOOGLE_CLIENT_SECRET"], "synthetic")
+            self.assertEqual(settings["ENV_GOOGLE_CLIENT_ID"], client["client_id"])
+            self.assertEqual(settings["ENV_GOOGLE_CLIENT_SECRET"], "synthetic")
             self.assertEqual((self.base / "day.env").stat().st_mode & 0o777, 0o600)
             # The browser route must be registered too, and the other settings stay.
             cli.write_operator_settings(
-                self.base, {**settings, "DAY_OPENAI_MODEL": "synthetic-model"}
+                self.base, {**settings, "ENV_OPENAI_MODEL": "synthetic-model"}
             )
             cli.write(self.base / "tunnel-web-hostname", "web.example.com")
             with self.assertRaisesRegex(SystemExit, "https://web.example.com"):
@@ -658,7 +668,7 @@ class InfrastructureTests(unittest.TestCase):
             client_path.write_text(json.dumps({"web": client}))
             cli.configure_google(client_path)
             self.assertEqual(
-                cli.read_operator_settings(self.base)["DAY_OPENAI_MODEL"], "synthetic-model"
+                cli.read_operator_settings(self.base)["ENV_OPENAI_MODEL"], "synthetic-model"
             )
 
     def test_openai_settings_ask_for_the_key_at_a_hidden_prompt(self):
@@ -671,14 +681,14 @@ class InfrastructureTests(unittest.TestCase):
         ):
             cli.configure_openai("synthetic-model", "low")
             settings = cli.read_operator_settings(self.base)
-            self.assertEqual(settings["DAY_OPENAI_API_KEY"], "sk-" + "a" * 40)
-            self.assertEqual(settings["DAY_OPENAI_MODEL"], "synthetic-model")
-            self.assertEqual(settings["DAY_OPENAI_REASONING"], "low")
+            self.assertEqual(settings["ENV_OPENAI_API_KEY"], "sk-" + "a" * 40)
+            self.assertEqual(settings["ENV_OPENAI_MODEL"], "synthetic-model")
+            self.assertEqual(settings["ENV_OPENAI_REASONING"], "low")
             self.assertNotIn("sk-", str(output.call_args_list))
             cli.configure_openai("other-model", None)
             settings = cli.read_operator_settings(self.base)
-            self.assertEqual(settings["DAY_OPENAI_MODEL"], "other-model")
-            self.assertNotIn("DAY_OPENAI_REASONING", settings)
+            self.assertEqual(settings["ENV_OPENAI_MODEL"], "other-model")
+            self.assertNotIn("ENV_OPENAI_REASONING", settings)
             with self.assertRaises(SystemExit):
                 cli.configure_openai("bad model!", None)
             with patch.object(cli, "read_hidden", return_value="not a key"):
@@ -696,21 +706,21 @@ class InfrastructureTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 cli.tunnel_port(self.base)
 
-    def test_owner_constraint(self):
-        self.assertEqual(cli.owner_address(" Owner@Gmail.com "), "owner@gmail.com")
-        for address in (
-            "",
-            "*@gmail.com",
-            "owner@gmail.com,other@gmail.com",
-            "owner@example.org",
-            "owner+alias@gmail.com",
-        ):
-            with self.assertRaises(SystemExit):
-                cli.owner_address(address)
-
     def test_older_installations_are_never_upgraded_in_place(self):
-        with self.assertRaisesRegex(SystemExit, "--recreate"):
-            cli.require_current({"project": "daybyday-" + "0" * 16})
+        for conf in ({}, {"format": cli.FORMAT - 1}):
+            with self.assertRaisesRegex(SystemExit, "--recreate"):
+                cli.require_current({**conf, "project": "daybyday-" + "0" * 16})
+        cli.require_current({"format": cli.FORMAT, "project": "daybyday-" + "0" * 16})
+
+    def test_settings_of_another_release_are_never_copied(self):
+        with patch.object(cli, "issue"):
+            for number, kept in ((cli.FORMAT, True), (cli.FORMAT - 1, False)):
+                previous = self.base / f"previous-{number}"
+                cli.create_installation(previous)
+                cli.replace_private(previous / "config.json", json.dumps({"format": number}))
+                cli.write(previous / "day.env", "ENV_OPENAI_MODEL=synthetic-model\n")
+                cli.create_installation(self.base / f"next-{number}", previous)
+                self.assertEqual((self.base / f"next-{number}" / "day.env").exists(), kept)
 
     def test_recreate_preserves_offline_data_and_only_reuses_tls_and_connector(self):
         home = self.base / "install"
@@ -728,15 +738,14 @@ class InfrastructureTests(unittest.TestCase):
             patch("builtins.print"),
             patch("builtins.input", side_effect=["cancel", "RECREATE", "RECREATE"]),
         ):
-            cli.create_installation(home, "first@gmail.com")
+            cli.create_installation(home)
             conf = cli.load()
             cli.save_tunnel("mcp.example.com", synthetic_tunnel_token())
+            cli.write(home / "tunnel-web-hostname", "day.example.com")
             cli.write(home / "app/obsolete", "synthetic")
-            cli.write(home / "day.env", "DAY_OPENAI_MODEL=synthetic-model\n")
+            cli.write(home / "day.env", "ENV_OPENAI_MODEL=synthetic-model\n")
             cli.write(home / "storage/saved", "synthetic")
-            args = cli.command_parser().parse_args(
-                ["start", "--recreate", "--owner", "second@gmail.com"]
-            )
+            args = cli.command_parser().parse_args(["start", "--recreate"])
             with self.assertRaises(SystemExit):
                 cli.guided_start(args)
             build.assert_not_called()
@@ -753,13 +762,10 @@ class InfrastructureTests(unittest.TestCase):
             old = self.base / ("install.previous-" + conf["project"])
             self.assertTrue((old / "app/obsolete").is_file())
             self.assertFalse((home / "app/obsolete").exists())
-            self.assertEqual(cli.read(home / "app/owner-email"), b"second@gmail.com")
-            for retired in ("google", "mcp", "openai", "backups"):
-                self.assertFalse((home / retired).exists())
             self.assertEqual(list((home / "storage").iterdir()), [])
             self.assertEqual(cli.read(old / "storage/saved"), b"synthetic")
             # The new installation has an object store, a database and a vault of its own, with secrets the old one
-            # never had. The owner's settings stay.
+            # never had. The settings in day.env stay.
             for secret in (
                 "storage-secret-key",
                 "database-app-password",
@@ -855,9 +861,9 @@ class InfrastructureTests(unittest.TestCase):
         ):
             store.chmod(0o644)
             with self.assertRaises(SystemExit):
-                cli.restore(dump, "owner@gmail.com", store)
+                cli.restore(dump, store)
             store.chmod(0o600)
-            cli.restore(dump, "owner@gmail.com", store)
+            cli.restore(dump, store)
             imports = [c for c in calls if "--import-store" in c[0]]
             self.assertEqual(len(imports), 1)
             self.assertEqual(imports[0][1]["stdin"].name, str(store))
@@ -877,7 +883,7 @@ class InfrastructureTests(unittest.TestCase):
             patch.object(cli, "compose") as compose,
             patch("builtins.print") as output,
         ):
-            cli.restore(dump, "owner@gmail.com")
+            cli.restore(dump)
             self.assertFalse(any("--import-store" in c.args for c in compose.call_args_list))
             self.assertIn("attachments and backups were not restored", str(output.call_args_list))
 

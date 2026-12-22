@@ -16,7 +16,7 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222033058_PrivateState";
+    public override string LastMigrationId => "20261222055833_Initial";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -148,15 +148,26 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("activity", "security");
             });
 
-        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.GoogleGrantEntry", b =>
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.IntegrationEntry", b =>
             {
                 b.Property<Guid>("UserId")
                     .HasColumnType("uuid")
                     .HasColumnName("user_id");
 
+                b.Property<string>("Provider")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("provider");
+
                 b.Property<DateTimeOffset>("CreatedUtc")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_utc");
+
+                b.Property<string>("Email")
+                    .IsRequired()
+                    .HasMaxLength(320)
+                    .HasColumnType("character varying(320)")
+                    .HasColumnName("email");
 
                 b.Property<byte[]>("Payload")
                     .IsRequired()
@@ -164,14 +175,27 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bytea")
                     .HasColumnName("payload");
 
+                b.Property<string>("Subject")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("subject");
+
                 b.Property<DateTimeOffset>("UpdatedUtc")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("updated_utc");
 
-                b.HasKey("UserId")
-                    .HasName("google_grants_pkey");
+                b.HasKey("UserId", "Provider")
+                    .HasName("integrations_pkey");
 
-                b.ToTable("google_grants", "security");
+                b.HasIndex("Provider", "Email")
+                    .HasDatabaseName("integrations_email");
+
+                b.HasIndex("Provider", "Subject")
+                    .IsUnique()
+                    .HasDatabaseName("integrations_subject");
+
+                b.ToTable("integrations", "security");
             });
 
         modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.McpIdempotencyEntry", b =>
@@ -248,11 +272,18 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("time_utc");
 
+                b.Property<Guid?>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
                 b.HasKey("Id")
                     .HasName("oauth_audit_pkey");
 
                 b.HasIndex("TimeUtc", "Id")
                     .HasDatabaseName("oauth_audit_time");
+
+                b.HasIndex("UserId", "TimeUtc", "Id")
+                    .HasDatabaseName("oauth_audit_user");
 
                 b.ToTable("oauth_audit", "security");
             });
@@ -423,7 +454,6 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("redirect_uri");
 
                 b.Property<string>("Resource")
-                    .IsRequired()
                     .HasMaxLength(256)
                     .HasColumnType("character varying(256)")
                     .HasColumnName("resource");
@@ -491,6 +521,49 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("oauth_tokens", "security");
             });
 
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.User", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_utc");
+
+                b.Property<DateTimeOffset?>("DisabledUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("disabled_utc");
+
+                b.Property<string>("Email")
+                    .IsRequired()
+                    .HasMaxLength(320)
+                    .HasColumnType("character varying(320)")
+                    .HasColumnName("email");
+
+                b.Property<DateTimeOffset?>("LastSeenUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_seen_utc");
+
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)")
+                    .HasColumnName("role");
+
+                b.HasKey("Id")
+                    .HasName("users_pkey");
+
+                b.HasIndex("Email")
+                    .IsUnique()
+                    .HasDatabaseName("users_email");
+
+                b.ToTable("users", "security", t =>
+                    {
+                        t.HasCheckConstraint("users_role", "role IN ('admin', 'user')");
+                    });
+            });
+
         modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.UserDocumentEntry", b =>
             {
                 b.Property<Guid>("UserId")
@@ -520,54 +593,33 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
-        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.UserEntry", b =>
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.UserIdentityEntry", b =>
             {
-                b.Property<Guid>("Id")
-                    .HasColumnType("uuid")
-                    .HasColumnName("id");
+                b.Property<string>("Provider")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("provider");
+
+                b.Property<string>("Subject")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("subject");
 
                 b.Property<DateTimeOffset>("CreatedUtc")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_utc");
 
-                b.Property<DateTimeOffset?>("DisabledUtc")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("disabled_utc");
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
 
-                b.Property<string>("Email")
-                    .IsRequired()
-                    .HasMaxLength(320)
-                    .HasColumnType("character varying(320)")
-                    .HasColumnName("email");
+                b.HasKey("Provider", "Subject")
+                    .HasName("user_identities_pkey");
 
-                b.Property<string>("GoogleSubject")
-                    .IsRequired()
-                    .HasMaxLength(255)
-                    .HasColumnType("character varying(255)")
-                    .HasColumnName("google_subject");
+                b.HasIndex("UserId")
+                    .HasDatabaseName("user_identities_user");
 
-                b.Property<DateTimeOffset?>("LastSeenUtc")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("last_seen_utc");
-
-                b.Property<string>("Role")
-                    .IsRequired()
-                    .HasMaxLength(8)
-                    .HasColumnType("character varying(8)")
-                    .HasColumnName("role");
-
-                b.HasKey("Id")
-                    .HasName("users_pkey");
-
-                b.HasIndex("Email")
-                    .IsUnique()
-                    .HasDatabaseName("users_email");
-
-                b.HasIndex("GoogleSubject")
-                    .IsUnique()
-                    .HasDatabaseName("users_subject");
-
-                b.ToTable("users", "security");
+                b.ToTable("user_identities", "security");
             });
 
         modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.VariableEntry", b =>
@@ -624,6 +676,16 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("oauth_tokens_grant_fk");
+            });
+
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.UserIdentityEntry", b =>
+            {
+                b.HasOne("DayByDay.Security.Common.Persistence.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("user_identities_user_fkey");
             });
 #pragma warning restore 612, 618
     }

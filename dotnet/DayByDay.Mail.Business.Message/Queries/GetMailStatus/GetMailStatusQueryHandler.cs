@@ -1,40 +1,28 @@
-using DayByDay.Mail.Business.Message.Abstractions;
+using DayByDay.Mail.Business.Message.Mailbox;
 using DayByDay.Mail.Business.Message.Sync;
 using DayByDay.Models.Mail.Dtos.Mail;
-using DayByDay.Security.Common.Domain;
 using MediatR;
 
 namespace DayByDay.Mail.Business.Message.Queries.GetMailStatus;
 
-internal sealed class GetMailStatusQueryHandler(
-    IGoogleMailCredentials credentials,
-    MailStore store,
-    MailInstallation installation,
-    ICurrentUser user,
-    MailEndpoint endpoint,
-    TimeProvider clock
-) : IRequestHandler<GetMailStatusQuery, MailStatusDto>
+internal sealed class GetMailStatusQueryHandler(Mailboxes mailboxes, MailStore store, TimeProvider clock)
+    : IRequestHandler<GetMailStatusQuery, MailStatusDto>
 {
     public Task<MailStatusDto> Handle(GetMailStatusQuery query, CancellationToken ct)
     {
-        var account = credentials.Account();
+        var mailbox = mailboxes.Account();
         var state = store.Read();
-        var owner = UserRoles.IsOwner(user.UserId);
         var watching =
-            state.WatchEmail != null
-            && state.HistoryId != null
+            mailbox is var (provider, account)
+            && state.Position != null
             && state.WatchExpiresUtc > clock.GetUtcNow()
-            && string.Equals(state.WatchEmail, account, StringComparison.OrdinalIgnoreCase);
+            && state.Watches(provider.Id, account.Email);
         return Task.FromResult(
             new MailStatusDto(
-                account != null,
-                account,
-                installation.PushReady(endpoint),
-                // The push address names the owner's public hostname, so a member never receives it.
-                owner ? endpoint.Push : null,
-                owner ? state.Topic : null,
-                owner ? state.Subscription : null,
-                owner ? state.ServiceAccount : null,
+                mailbox != null,
+                mailbox?.Provider.Id,
+                mailbox?.Account.Email,
+                mailboxes.CanWatch,
                 watching,
                 state.WatchExpiresUtc,
                 state.TriageEnabled,
@@ -54,7 +42,7 @@ internal sealed class GetMailStatusQueryHandler(
                         failure.Code
                     ))
                     .ToArray(),
-                account != null && credentials.CanModify()
+                mailbox?.Account.CanManage == true
             )
         );
     }

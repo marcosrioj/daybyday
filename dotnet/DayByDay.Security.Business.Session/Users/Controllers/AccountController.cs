@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace DayByDay.Security.Business.Session.Users.Controllers;
 
-// A signed-in member removes their own account. The owner's account is the installation and answers 409.
+// The signed-in user removes their own account. The last admin gets 409 last_admin.
 [ApiController]
 [Route("api/account")]
 public sealed class AccountController(IUserService service) : ControllerBase

@@ -16,6 +16,7 @@ internal sealed class SyncQueueEntryConfiguration : IEntityTypeConfiguration<Syn
         builder.HasKey(row => row.Id).HasName("sync_queue_pkey");
         builder.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(row => row.UserId).HasColumnName("user_id");
+        builder.Property(row => row.Provider).HasColumnName("provider").HasMaxLength(16);
         builder.Property(row => row.Kind).HasColumnName("kind").HasMaxLength(16);
         builder.Property(row => row.RecordId).HasColumnName("record_id");
         builder.Property(row => row.State).HasColumnName("state").HasMaxLength(16);

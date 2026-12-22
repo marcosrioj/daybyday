@@ -1,12 +1,11 @@
-import type { Item, Schema, TaskList } from "../../shared/types/contracts";
+import type { Item, Schema } from "../../shared/types/contracts";
 import { createItem } from "./items";
 import { isDay } from "./planning-route";
 
-type Occurrence = Schema["GoogleTaskOccurrenceDto"];
+type Occurrence = Schema["TaskOccurrenceDto"];
 export type ScheduledItem = Item & {
   readOnly: true;
   dueDate: string;
-  webLink: string;
   occurrence: Occurrence;
 };
 
@@ -14,45 +13,37 @@ export function isScheduledItem(item: Item): item is ScheduledItem {
   return "occurrence" in item;
 }
 
-// Both Google adapters return canonical links for recognized task URLs.
-export function isTaskLink(value: string | null): value is string {
-  return !!value && /^https:\/\/tasks\.google\.com\/task\/[A-Za-z0-9_-]+$/.test(value);
-}
-
-const unknownList = { id: "", title: "Google Tasks" };
-
+// A repeating task is one record on its next open date. The later dates its rule gives appear as previews that lead back
+// to that task. Completing the task opens it on the next date.
 export function mergeScheduledItems(
   items: Item[],
   occurrences: Occurrence[],
   today: string,
 ): Item[] {
   if (!occurrences.length) return items;
-
-  // Match the scheduled date even when an earlier deadline moves the task to another group.
+  const tasks = new Map(items.map((item) => [item.id, item]));
   const seen = new Set<string>();
-  const lists = new Map<string, TaskList>();
-  for (const { webLink, dueDate, listId, listName } of items) {
-    if (!isTaskLink(webLink)) continue;
-    if (dueDate) seen.add(dueDate + webLink);
-    const list = lists.get(webLink);
-    if (!list) lists.set(webLink, { id: listId, title: listName });
-    else if (list.id !== listId) lists.set(webLink, unknownList);
-  }
-
   const previews: ScheduledItem[] = [];
   for (const occurrence of occurrences) {
-    const { webLink, scheduledDate, completed } = occurrence;
-    if (completed || !isTaskLink(webLink) || scheduledDate < today) continue;
-    const key = scheduledDate + webLink;
-    if (seen.has(key) || !isDay(scheduledDate)) continue;
+    const { id, scheduledDate, title } = occurrence;
+    const task = tasks.get(id);
+    const key = id + "/" + scheduledDate;
+    if (
+      !task ||
+      seen.has(key) ||
+      !isDay(scheduledDate) ||
+      scheduledDate < today ||
+      scheduledDate === task.dueDate
+    )
+      continue;
     seen.add(key);
     previews.push({
-      ...createItem(lists.get(webLink) ?? unknownList, scheduledDate, occurrence.title),
-      id: occurrence.id + "/" + scheduledDate,
+      ...createItem({ id: task.listId, title: task.listName }, scheduledDate, title),
+      id: key,
       dueDate: scheduledDate,
-      webLink,
       readOnly: true,
-      updatedUtc: occurrence.updatedUtc,
+      priority: task.priority,
+      updatedUtc: task.updatedUtc,
       occurrence,
     });
   }

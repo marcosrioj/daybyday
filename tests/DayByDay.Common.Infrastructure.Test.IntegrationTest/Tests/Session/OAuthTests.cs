@@ -33,6 +33,7 @@ public sealed class OAuthTests(PlanningDatabase database)
         public Server(NpgsqlDataSource source, OAuthOptions? options = null, Guid? user = null)
         {
             User = user ?? Guid.NewGuid();
+            PlanningDatabase.AddUser(source, User);
             Clock = new TestClock(new DateTimeOffset(2026, 12, 21, 15, 0, 0, TimeSpan.Zero));
             services = new ServiceCollection()
                 .AddSingleton(source)
@@ -124,10 +125,10 @@ public sealed class OAuthTests(PlanningDatabase database)
     public async Task MetadataNamesTheEndpointsTheMethodAndTheResource()
     {
         using var server = new Server(database.Source!);
-        var resource = Parse(await server.Service.Metadata("resource", null, default));
-        Assert.Equal(Issuer, resource.GetProperty("resource").GetString());
+        var resource = Parse(await server.Service.Metadata(server.User, default));
+        Assert.Equal(server.Resource, resource.GetProperty("resource").GetString());
         Assert.Equal(Issuer, resource.GetProperty("authorization_servers")[0].GetString());
-        var meta = Parse(await server.Service.Metadata("server", null, default));
+        var meta = Parse(await server.Service.Metadata(null, default));
         Assert.Equal(Issuer, meta.GetProperty("issuer").GetString());
         Assert.Equal(Issuer + "/api/oauth/token", meta.GetProperty("token_endpoint").GetString());
         Assert.Equal(Issuer + "/api/oauth/register", meta.GetProperty("registration_endpoint").GetString());
@@ -250,7 +251,7 @@ public sealed class OAuthTests(PlanningDatabase database)
     }
 
     [PlanningFact]
-    public async Task TheOwnerApprovesAndTheClientTradesTheCodeForTokens()
+    public async Task TheUserApprovesAndTheClientTradesTheCodeForTokens()
     {
         using var server = new Server(database.Source!);
         var client = await Register(server);
@@ -267,7 +268,7 @@ public sealed class OAuthTests(PlanningDatabase database)
         Assert.Equal(["planning:read", "mail:read"], pending.Requested);
         Assert.Equal(9, pending.Available.Length);
 
-        // The owner narrows the request to one scope.
+        // The user narrows the request to one scope.
         var redirect = await server.Service.Decide(
             id,
             new OAuthDecisionDto(true, [McpScopes.PlanningRead]),
@@ -503,7 +504,7 @@ public sealed class OAuthTests(PlanningDatabase database)
     [PlanningFact]
     public async Task AMemberCanHandTheirOwnMailToAnAssistant()
     {
-        // The test user is a member, not the owner. Their grant, not the owner's, is what the assistant then reaches.
+        // The assistant reaches this user's own mailbox and nobody else's.
         using var server = new Server(database.Source!);
         var client = await Register(server);
         var location = await server.Service.Authorize(
@@ -595,10 +596,7 @@ public sealed class OAuthTests(PlanningDatabase database)
         var access = tokens.GetProperty("access_token").GetString()!;
 
         Assert.NotNull(await server.Service.Authenticate(access, server.User, default));
-        // Another user's address, the owner's address and the owner's legacy address all refuse a member's token.
         Assert.Null(await server.Service.Authenticate(access, Guid.NewGuid(), default));
-        Assert.Null(await server.Service.Authenticate(access, OwnerUser.OwnerId, default));
-        Assert.Null(await server.Service.Authenticate(access, null, default));
     }
 
     [PlanningFact]
@@ -642,45 +640,50 @@ public sealed class OAuthTests(PlanningDatabase database)
     }
 
     [PlanningFact]
-    public async Task AnotherUsersRequestOrTheOwnersLegacyAddressCannotBeApprovedFromThisAccount()
+    public async Task ARequestMadeAtAnotherUsersAddressCannotBeApprovedFromThisAccount()
     {
         using var server = new Server(database.Source!);
         var client = await Register(server);
+        var location = await server.Service.Authorize(
+            Authorize(client, resource: Issuer + McpAddress.Path(Guid.NewGuid())),
+            default
+        );
+        var id = location[(location.LastIndexOf('/') + 1)..];
         foreach (
-            var resource in new string?[]
+            var answer in new Func<Task>[]
             {
-                null,
-                Issuer,
-                Issuer + McpAddress.Path(OwnerUser.OwnerId),
-                Issuer + McpAddress.Path(Guid.NewGuid()),
+                () => server.Service.Request(id, default),
+                () =>
+                    server.Service.Decide(id, new OAuthDecisionDto(true, [McpScopes.PlanningRead]), default),
             }
         )
         {
-            var location = await server.Service.Authorize(Authorize(client, resource: resource), default);
-            var id = location[(location.LastIndexOf('/') + 1)..];
-            Assert.Equal(
-                "oauth_address_mismatch",
-                (
-                    await Assert.ThrowsAsync<ApiErrorException>(() => server.Service.Request(id, default))
-                ).Message
-            );
-            Assert.Equal(
-                "oauth_address_mismatch",
-                (
-                    await Assert.ThrowsAsync<ApiErrorException>(() =>
-                        server.Service.Decide(
-                            id,
-                            new OAuthDecisionDto(true, [McpScopes.PlanningRead]),
-                            default
-                        )
-                    )
-                ).Message
-            );
-            // The refusal leaves the request pending for the user it belongs to.
-            await using var db = server.Db();
-            Assert.True(await db.OAuthRequests.AnyAsync(row => row.Id == id));
+            var error = await Assert.ThrowsAsync<ApiErrorException>(answer);
+            Assert.Equal("oauth_address_mismatch", error.Message);
         }
+        // The refusal leaves the request pending for the user it belongs to.
+        await using var db = server.Db();
+        Assert.True(await db.OAuthRequests.AnyAsync(row => row.Id == id));
         Assert.Empty((await server.Service.Connections(default)).Items);
+    }
+
+    // A client that names no address gets the address of whoever approves it, and nobody else's.
+    [PlanningFact]
+    public async Task ARequestThatNamesNoAddressConnectsTheUserWhoApprovesIt()
+    {
+        using var server = new Server(database.Source!);
+        var client = await Register(server);
+        var location = await server.Service.Authorize(Authorize(client), default);
+        var redirect = await server.Service.Decide(
+            location[(location.LastIndexOf('/') + 1)..],
+            new OAuthDecisionDto(true, [McpScopes.PlanningRead]),
+            default
+        );
+        var code = QueryHelpers.ParseQuery(new Uri(redirect).Query)["code"].ToString();
+        var tokens = Parse(await server.Service.Token(Exchange(client, code), default));
+        var access = tokens.GetProperty("access_token").GetString()!;
+        Assert.Equal(server.User, (await server.Service.Authenticate(access, server.User, default))!.UserId);
+        Assert.Null(await server.Service.Authenticate(access, Guid.NewGuid(), default));
     }
 
     [PlanningFact]
@@ -696,6 +699,8 @@ public sealed class OAuthTests(PlanningDatabase database)
                 Issuer + McpAddress.Path(user) + "/",
                 Issuer + "/" + user.ToString("N"),
                 Issuer + "/" + user.ToString("D").ToUpperInvariant(),
+                Issuer,
+                Issuer + "/",
                 Issuer + "/api/mcp",
                 Issuer + McpAddress.Path(user) + "?x=1",
             }
@@ -711,15 +716,9 @@ public sealed class OAuthTests(PlanningDatabase database)
     {
         using var server = new Server(database.Source!);
         var user = Guid.NewGuid();
-        var named = Parse(await server.Service.Metadata("resource", user, default));
+        var named = Parse(await server.Service.Metadata(user, default));
         Assert.Equal(Issuer + McpAddress.Path(user), named.GetProperty("resource").GetString());
         Assert.Equal(Issuer, named.GetProperty("authorization_servers")[0].GetString());
-        Assert.Equal(
-            Issuer,
-            Parse(await server.Service.Metadata("resource", null, default))
-                .GetProperty("resource")
-                .GetString()
-        );
     }
 
     [PlanningFact]
@@ -776,7 +775,7 @@ public sealed class OAuthTests(PlanningDatabase database)
         foreach (
             var call in new Func<Task>[]
             {
-                () => off.Service.Metadata("server", null, default),
+                () => off.Service.Metadata(null, default),
                 () =>
                     off.Service.Register(
                         new OAuthRegistrationDto("x", [Redirect], null, null, null),

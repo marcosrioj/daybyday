@@ -23,6 +23,7 @@ public sealed class MailboxTests : IDisposable
 {
     private const string Original = "Could we review the quarterly plan?\nThe file is attached.";
     private const string Csv = "name,total\nSample,2\n";
+    private static readonly Guid Someone = Guid.NewGuid();
     private readonly MemoryDocuments documents = new();
     private readonly GmailFake gmail = new();
     private readonly ChangeLogFake log = new();
@@ -38,13 +39,12 @@ public sealed class MailboxTests : IDisposable
         services = new ServiceCollection()
             .AddMessageBusiness()
             .AddSingleton<IUserDocuments>(documents)
-            .AddSingleton(new MailStore(documents, OwnerUser.OwnerId))
-            .AddSingleton(new MailEndpoint(null))
+            .AddSingleton(new MailStore(documents, Someone))
             .AddSingleton(TimeProvider.System)
             .AddSingleton<IHttpClientFactory>(gmail)
-            .AddSingleton<IGoogleMailCredentials>(credentials)
+            .AddSingleton<IMailCredentials>(credentials)
             .AddSingleton<IOpenAiService>(new OpenAiFake())
-            .AddSingleton<IGoogleTasksService>(planner)
+            .AddSingleton<ITasksService>(planner)
             .AddSingleton<ICalendarService>(planner)
             .AddSingleton<IActivityService>(new ActivityFake())
             .AddSingleton<IChangeLog>(log)
@@ -137,7 +137,7 @@ public sealed class MailboxTests : IDisposable
         Assert.Null(content.Base64);
         Assert.Contains("GET /messages/m1/attachments/att-1", gmail.Calls);
 
-        await Rejected("gmail_missing", () => service.GetAttachment("m1", "9", default));
+        await Rejected("mail_missing", () => service.GetAttachment("m1", "9", default));
         await Rejected("invalid_mail", () => service.GetAttachment("m1", "../1", default));
         await Rejected("invalid_mail", () => service.GetMessage("m1/attachments", default));
         Assert.Empty(log.Records);
@@ -168,7 +168,7 @@ public sealed class MailboxTests : IDisposable
         Assert.Contains("{\"threadId\":\"threadm1\"}", raw);
         Assert.Contains("To: sender@example.test, colleague@example.test\r\n", raw);
         Assert.Contains("Cc: cc@example.test\r\n", raw);
-        Assert.DoesNotContain("owner@example.test,", raw);
+        Assert.DoesNotContain("user@example.test,", raw);
         Assert.Contains("Subject: Re: Quarterly plan\r\n", raw);
         Assert.Contains("In-Reply-To: <original-1@example.test>\r\n", raw);
         Assert.Contains("References: <earlier@example.test> <original-1@example.test>\r\n", raw);
@@ -220,20 +220,20 @@ public sealed class MailboxTests : IDisposable
     public async Task ManagingMailNeedsTheSeparateGmailPermission()
     {
         credentials.Modify = false;
-        await Rejected("gmail_modify_denied", () =>
+        await Rejected("mail_modify_denied", () =>
             service.CreateDraft(new("Draft text.", "Plan", ["a@example.test"]), default)
         );
-        await Rejected("gmail_modify_denied", () => service.Modify(new(["m1"], Read: true), default));
-        await Rejected("gmail_modify_denied", () => service.Trash(new(true, MessageId: "m1"), default));
-        await Rejected("gmail_modify_denied", () => service.CreateLabel(new("Projects"), default));
-        await Rejected("gmail_modify_denied", () => service.DeleteLabel("Label_8", default));
+        await Rejected("mail_modify_denied", () => service.Modify(new(["m1"], Read: true), default));
+        await Rejected("mail_modify_denied", () => service.Trash(new(true, MessageId: "m1"), default));
+        await Rejected("mail_modify_denied", () => service.CreateLabel(new("Projects"), default));
+        await Rejected("mail_modify_denied", () => service.DeleteLabel("Label_8", default));
         Assert.Empty(gmail.Calls);
         Assert.Empty(log.Records);
 
         // Reading and replying use the read and send permissions only.
         Assert.Equal("Quarterly plan", (await service.GetMessage("m1", default)).Subject);
         credentials.Email = null;
-        await Rejected("gmail_disconnected", () => service.GetMessage("m1", default));
+        await Rejected("mail_disconnected", () => service.GetMessage("m1", default));
     }
 
     [Fact]
@@ -247,7 +247,7 @@ public sealed class MailboxTests : IDisposable
         Assert.Contains("Subject: Plan\r\n", Encoding.UTF8.GetString(created.Body));
         Assert.DoesNotContain("threadId", Encoding.UTF8.GetString(created.Body));
         var (action, target, changes) = log.Records[^1];
-        Assert.Equal(("mail_draft_create", "gmail draft=r-7"), (action, target));
+        Assert.Equal(("mail_draft_create", "mail draft=r-7"), (action, target));
         Assert.Equal("Draft text.", changes.Single(change => change.Field == "Body").After);
 
         routes["GET /drafts/r-7"] = () =>
@@ -263,7 +263,7 @@ public sealed class MailboxTests : IDisposable
             await service.UpdateDraft("r-7", new("Edited text.", To: ["first@example.test"]), default)
         );
         (action, target, changes) = log.Records[^1];
-        Assert.Equal(("mail_draft_update", "gmail draft=r-7"), (action, target));
+        Assert.Equal(("mail_draft_update", "mail draft=r-7"), (action, target));
         var body = changes.Single(change => change.Field == "Body");
         Assert.Equal(("Draft text.", "Edited text."), (body.Before, body.After));
         Assert.Contains("Subject: Plan\r\n", Encoding.UTF8.GetString(requests[^1].Body));
@@ -329,7 +329,7 @@ public sealed class MailboxTests : IDisposable
         Assert.Equal(["Label_8", "STARRED"], Labels(change, "addLabelIds"));
         Assert.Equal(["INBOX", "UNREAD"], Labels(change, "removeLabelIds"));
         var (action, target, changes) = Assert.Single(log.Records);
-        Assert.Equal(("mail_modify", "gmail message=m1"), (action, target));
+        Assert.Equal(("mail_modify", "mail message=m1"), (action, target));
         var fields = changes.ToDictionary(field => field.Field, field => field.After);
         Assert.Equal(
             ("Quarterly plan", "Yes", "Yes", "Yes"),
@@ -343,13 +343,13 @@ public sealed class MailboxTests : IDisposable
         change = JsonElement.Parse(requests[^1].Body);
         Assert.Equal(["m1", "m2"], Labels(change, "ids"));
         Assert.Equal(["UNREAD"], Labels(change, "addLabelIds"));
-        Assert.Equal("gmail", log.Records[^1].Target);
+        Assert.Equal("mail", log.Records[^1].Target);
 
         routes["GET /threads/threadm1"] = () =>
             GmailFake.Reply(new { id = "threadm1", messages = new[] { Full("m1") } });
         routes["POST /threads/threadm1/modify"] = () => GmailFake.Reply(new { id = "threadm1" });
         await service.Modify(new(ThreadId: "threadm1", Archived: false, Important: true), default);
-        Assert.Equal("gmail thread=threadm1", log.Records[^1].Target);
+        Assert.Equal("mail thread=threadm1", log.Records[^1].Target);
 
         var calls = gmail.Calls.Count;
         await Rejected("invalid_mail", () => service.Modify(new(["m1"]), default));
@@ -373,7 +373,7 @@ public sealed class MailboxTests : IDisposable
             (requests[^1].Method, requests[^1].Url)
         );
         var (_, target, changes) = log.Records[^1];
-        Assert.Equal("gmail message=m1", target);
+        Assert.Equal("mail message=m1", target);
         Assert.Equal("Moved to Trash", changes.Single(change => change.Field == "Trash").After);
 
         routes["GET /threads/threadm1"] = () =>
@@ -446,7 +446,7 @@ public sealed class MailboxTests : IDisposable
         Assert.Equal("#16a766", body.GetProperty("color").GetProperty("backgroundColor").GetString());
         Assert.False(body.TryGetProperty("labelListVisibility", out _));
         var (action, target, changes) = log.Records[^1];
-        Assert.Equal(("mail_label_create", "gmail label=Label_9"), (action, target));
+        Assert.Equal(("mail_label_create", "mail label=Label_9"), (action, target));
         Assert.Equal("#ffffff on #16a766", changes.Single(change => change.Field == "Colour").After);
 
         routes["POST /labels"] = () => new HttpResponseMessage(HttpStatusCode.Conflict);
@@ -542,7 +542,7 @@ public sealed class MailboxTests : IDisposable
         var headers = new[]
         {
             new { name = "From", value = "Sender <sender@example.test>" },
-            new { name = "To", value = "owner@example.test, colleague@example.test" },
+            new { name = "To", value = "user@example.test, colleague@example.test" },
             new { name = "Cc", value = "cc@example.test" },
             new { name = "Subject", value = subject },
             new { name = "Date", value = "Tue, 14 Dec 2026 09:00:00 -0800" },

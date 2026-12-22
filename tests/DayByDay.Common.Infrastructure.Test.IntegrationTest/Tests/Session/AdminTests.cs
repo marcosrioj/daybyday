@@ -19,7 +19,7 @@ using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Session;
 
-// The owner's Admin settings over a disposable database: what a saved value does to the options that read it, what is
+// The Admin settings over a disposable database: what a saved value does to the options that read it, what is
 // refused, what is recorded and what the storage panel reports. Every value is synthetic.
 [Collection("planning")]
 public sealed class AdminTests(PlanningDatabase database)
@@ -38,18 +38,10 @@ public sealed class AdminTests(PlanningDatabase database)
     private sealed class Area(string name) : IStorageArea
     {
         public string Name => name;
-        public int Pending { get; set; } = 3;
         public int Strays { get; set; } = 2;
 
         public Task<StorageAreaReport> Report(CancellationToken ct) =>
-            Task.FromResult(new StorageAreaReport(name, 5, 1_000, Pending, 300, Strays));
-
-        public Task<int> Move(CancellationToken ct)
-        {
-            var moved = Pending;
-            Pending = 0;
-            return Task.FromResult(moved);
-        }
+            Task.FromResult(new StorageAreaReport(name, 5, 1_000, Strays));
 
         public Task<int> Sweep(CancellationToken ct)
         {
@@ -72,7 +64,7 @@ public sealed class AdminTests(PlanningDatabase database)
             services = new ServiceCollection()
                 .AddSingleton(database.Source!)
                 .AddSingleton<TimeProvider>(Clock)
-                .AddSingleton<ICurrentUser>(new TestUser(OwnerUser.OwnerId))
+                .AddSingleton<ICurrentUser>(new TestUser(Guid.NewGuid()))
                 .AddSingleton<IChangeLog>(Log)
                 .AddSingleton<IObjectStore>(Store)
                 .AddSingleton<IStorageArea>(Attachments)
@@ -131,31 +123,32 @@ public sealed class AdminTests(PlanningDatabase database)
             Assert.Equal(item.Default, item.Value);
             Assert.Null(item.UpdatedUtc);
         });
-        Assert.Equal("1", Find(page, "DAY_SIGNUP").Value);
-        Assert.Equal("flag", Find(page, "DAY_SIGNUP").Kind);
-        Assert.Equal("count", Find(page, "DAY_MAX_MEMBERS").Kind);
-        Assert.Equal("address", Find(page, "DAY_SYNC_WEBHOOK").Kind);
+        Assert.Equal("1", Find(page, "ENV_SIGNUP").Value);
+        Assert.Equal("flag", Find(page, "ENV_SIGNUP").Kind);
+        Assert.Equal("count", Find(page, "ENV_MAX_USERS").Kind);
+        Assert.Equal("address", Find(page, "ENV_SYNC_WEBHOOK").Kind);
+        Assert.Equal("name", Find(page, "ENV_GMAIL_TOPIC").Kind);
     }
 
     [PlanningFact]
     public async Task ASavedValueBeatsTheEnvironmentAndResettingBringsTheEnvironmentBack()
     {
-        using var server = new Server(database, name => name == "DAY_MAX_MEMBERS" ? "7" : null);
-        Assert.Equal("7", server.Variables.Get("DAY_MAX_MEMBERS"));
-        Assert.Equal("environment", server.Variables.Source("DAY_MAX_MEMBERS"));
+        using var server = new Server(database, name => name == "ENV_MAX_USERS" ? "7" : null);
+        Assert.Equal("7", server.Variables.Get("ENV_MAX_USERS"));
+        Assert.Equal("environment", server.Variables.Source("ENV_MAX_USERS"));
 
-        Assert.True(await server.Admin.SetVariable("DAY_MAX_MEMBERS", "12", default));
-        Assert.Equal("12", server.Variables.Get("DAY_MAX_MEMBERS"));
-        Assert.Equal("database", server.Variables.Source("DAY_MAX_MEMBERS"));
-        var saved = Find(await server.Admin.Variables(default), "DAY_MAX_MEMBERS");
+        Assert.True(await server.Admin.SetVariable("ENV_MAX_USERS", "12", default));
+        Assert.Equal("12", server.Variables.Get("ENV_MAX_USERS"));
+        Assert.Equal("database", server.Variables.Source("ENV_MAX_USERS"));
+        var saved = Find(await server.Admin.Variables(default), "ENV_MAX_USERS");
         Assert.Equal("database", saved.Source);
         Assert.Equal(server.Clock.Now, saved.UpdatedUtc);
 
-        Assert.True(await server.Admin.ResetVariable("DAY_MAX_MEMBERS", default));
-        Assert.Equal("7", server.Variables.Get("DAY_MAX_MEMBERS"));
-        Assert.Equal("environment", server.Variables.Source("DAY_MAX_MEMBERS"));
+        Assert.True(await server.Admin.ResetVariable("ENV_MAX_USERS", default));
+        Assert.Equal("7", server.Variables.Get("ENV_MAX_USERS"));
+        Assert.Equal("environment", server.Variables.Source("ENV_MAX_USERS"));
         // Resetting a value that was never saved is not an error.
-        Assert.True(await server.Admin.ResetVariable("DAY_MAX_MEMBERS", default));
+        Assert.True(await server.Admin.ResetVariable("ENV_MAX_USERS", default));
     }
 
     [PlanningFact]
@@ -163,45 +156,42 @@ public sealed class AdminTests(PlanningDatabase database)
     {
         using var server = new Server(database);
         var users = new UserOptions(server.Variables);
-        var limits = new MemberLimits(server.Variables);
+        var limits = new UserLimits(server.Variables);
         var oauth = new OAuthOptions(server.Variables);
         var sync = new SyncOptions(server.Variables);
         Assert.True(users.SignupOpen);
-        Assert.Equal(25, users.MaxMembers);
+        Assert.Equal(0, users.MaxUsers);
         Assert.Equal(10, limits.Backups);
         Assert.True(oauth.Enabled);
-        Assert.True(oauth.StaticKeyEnabled);
         Assert.True(sync.Enabled);
         Assert.Null(sync.WebhookUrl);
         Assert.Equal(TimeSpan.FromMinutes(15), sync.PollInterval);
         Assert.Equal(4, sync.Parallel);
 
-        await server.Admin.SetVariable("DAY_SIGNUP", "0", default);
-        await server.Admin.SetVariable("DAY_MAX_MEMBERS", "3", default);
-        await server.Admin.SetVariable("DAY_MEMBER_BACKUPS", "2", default);
-        await server.Admin.SetVariable("DAY_OAUTH", "0", default);
-        await server.Admin.SetVariable("DAY_MCP_STATIC_KEY", "false", default);
-        await server.Admin.SetVariable("DAY_SYNC", "0", default);
+        await server.Admin.SetVariable("ENV_SIGNUP", "0", default);
+        await server.Admin.SetVariable("ENV_MAX_USERS", "3", default);
+        await server.Admin.SetVariable("ENV_USER_BACKUPS", "2", default);
+        await server.Admin.SetVariable("ENV_OAUTH", "0", default);
+        await server.Admin.SetVariable("ENV_SYNC", "0", default);
         await server.Admin.SetVariable(
-            "DAY_SYNC_WEBHOOK",
+            "ENV_SYNC_WEBHOOK",
             "https://sync.example.test/api/planning/sync/notify",
             default
         );
-        await server.Admin.SetVariable("DAY_SYNC_POLL_MINUTES", "60", default);
-        await server.Admin.SetVariable("DAY_SYNC_PARALLEL", "9", default);
+        await server.Admin.SetVariable("ENV_SYNC_POLL_MINUTES", "60", default);
+        await server.Admin.SetVariable("ENV_SYNC_PARALLEL", "9", default);
 
         Assert.False(users.SignupOpen);
-        Assert.Equal(3, users.MaxMembers);
+        Assert.Equal(3, users.MaxUsers);
         Assert.Equal(2, limits.Backups);
         Assert.False(oauth.Enabled);
-        Assert.False(oauth.StaticKeyEnabled);
         Assert.False(sync.Enabled);
         Assert.Equal("https://sync.example.test/api/planning/sync/notify", sync.WebhookUrl);
         Assert.Equal(TimeSpan.FromMinutes(60), sync.PollInterval);
         Assert.Equal(9, sync.Parallel);
 
         // A value the test sets directly still wins over the variables.
-        Assert.Equal(1, new MemberLimits(server.Variables) { Backups = 1 }.Backups);
+        Assert.Equal(1, new UserLimits(server.Variables) { Backups = 1 }.Backups);
     }
 
     [PlanningFact]
@@ -211,19 +201,22 @@ public sealed class AdminTests(PlanningDatabase database)
         foreach (
             var (name, value) in new[]
             {
-                ("DAY_SIGNUP", "maybe"),
-                ("DAY_SIGNUP", ""),
-                ("DAY_MAX_MEMBERS", "-1"),
-                ("DAY_MAX_MEMBERS", "lots"),
-                ("DAY_MAX_MEMBERS", "100001"),
-                ("DAY_SYNC_PARALLEL", "0"),
-                ("DAY_SYNC_PARALLEL", "33"),
-                ("DAY_SYNC_POLL_MINUTES", "1441"),
-                ("DAY_SYNC_WEBHOOK", "http://sync.example.test/api/planning/sync/notify"),
-                ("DAY_SYNC_WEBHOOK", "https://sync.example.test/elsewhere"),
-                ("DAY_SYNC_WEBHOOK", "https://user:secret@sync.example.test/api/planning/sync/notify"),
-                ("DAY_SYNC_WEBHOOK", "https://sync.example.test/api/planning/sync/notify?token=1"),
-                ("DAY_SYNC_WEBHOOK", "not a url"),
+                ("ENV_SIGNUP", "maybe"),
+                ("ENV_SIGNUP", ""),
+                ("ENV_MAX_USERS", "-1"),
+                ("ENV_MAX_USERS", "lots"),
+                ("ENV_MAX_USERS", "100001"),
+                ("ENV_SYNC_PARALLEL", "0"),
+                ("ENV_SYNC_PARALLEL", "33"),
+                ("ENV_SYNC_POLL_MINUTES", "1441"),
+                ("ENV_SYNC_WEBHOOK", "http://sync.example.test/api/planning/sync/notify"),
+                ("ENV_SYNC_WEBHOOK", "https://sync.example.test/elsewhere"),
+                ("ENV_SYNC_WEBHOOK", "https://user:secret@sync.example.test/api/planning/sync/notify"),
+                ("ENV_SYNC_WEBHOOK", "https://sync.example.test/api/planning/sync/notify?token=1"),
+                ("ENV_SYNC_WEBHOOK", "not a url"),
+                ("ENV_GMAIL_TOPIC", "daybyday-mail"),
+                ("ENV_GMAIL_TOPIC", "projects/fixture-project/subscriptions/mail"),
+                ("ENV_GMAIL_SERVICE_ACCOUNT", "person@example.test"),
             }
         )
         {
@@ -234,7 +227,7 @@ public sealed class AdminTests(PlanningDatabase database)
             Assert.Equal("variable_invalid", error.Message);
         }
         var unknown = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            server.Admin.SetVariable("DAY_STORAGE_SECRET_KEY", "x", default)
+            server.Admin.SetVariable("ENV_STORAGE_SECRET_KEY", "x", default)
         );
         Assert.Equal(404, unknown.Status);
         await Assert.ThrowsAsync<ApiErrorException>(() => server.Admin.ResetVariable("PATH", default));
@@ -248,44 +241,46 @@ public sealed class AdminTests(PlanningDatabase database)
     public async Task ZeroRemovesALimitAndTheFlagsAcceptWordsAndDigits()
     {
         using var server = new Server(database);
-        await server.Admin.SetVariable("DAY_MAX_MEMBERS", "0", default);
-        await server.Admin.SetVariable("DAY_SIGNUP", "TRUE", default);
-        await server.Admin.SetVariable("DAY_SYNC_WEBHOOK", "", default);
+        await server.Admin.SetVariable("ENV_MAX_USERS", "0", default);
+        await server.Admin.SetVariable("ENV_SIGNUP", "TRUE", default);
+        await server.Admin.SetVariable("ENV_SYNC_WEBHOOK", "", default);
+        await server.Admin.SetVariable("ENV_GMAIL_TOPIC", "projects/fixture-project/topics/mail", default);
         var page = await server.Admin.Variables(default);
-        Assert.Equal("0", Find(page, "DAY_MAX_MEMBERS").Value);
-        Assert.Equal("1", Find(page, "DAY_SIGNUP").Value);
-        Assert.Equal("", Find(page, "DAY_SYNC_WEBHOOK").Value);
+        Assert.Equal("0", Find(page, "ENV_MAX_USERS").Value);
+        Assert.Equal("1", Find(page, "ENV_SIGNUP").Value);
+        Assert.Equal("", Find(page, "ENV_SYNC_WEBHOOK").Value);
+        Assert.Equal("projects/fixture-project/topics/mail", Find(page, "ENV_GMAIL_TOPIC").Value);
     }
 
     [PlanningFact]
     public async Task ASavedValueThatLaterBecomesInvalidIsIgnoredNotTrusted()
     {
         using var server = new Server(database);
-        await server.Admin.SetVariable("DAY_MAX_MEMBERS", "9", default);
+        await server.Admin.SetVariable("ENV_MAX_USERS", "9", default);
         await using (var db = await server.Get<IDbContextFactory<SecurityDbContext>>().CreateDbContextAsync())
         {
             await db.Variables.ExecuteUpdateAsync(set => set.SetProperty(row => row.Value, "oops"));
         }
         server.Get<DatabaseVariables>().Invalidate();
-        Assert.Equal("25", server.Variables.Get("DAY_MAX_MEMBERS"));
-        Assert.Equal("default", server.Variables.Source("DAY_MAX_MEMBERS"));
+        Assert.Equal("0", server.Variables.Get("ENV_MAX_USERS"));
+        Assert.Equal("default", server.Variables.Source("ENV_MAX_USERS"));
     }
 
     [PlanningFact]
-    public async Task ChangesAreRecordedForTheOwnerWithoutAnythingSecret()
+    public async Task ChangesAreRecordedWithoutAnythingSecret()
     {
         using var server = new Server(database);
-        await server.Admin.SetVariable("DAY_MEMBER_TASKS", "500", default);
-        await server.Admin.SetVariable("DAY_MEMBER_TASKS", "800", default);
-        await server.Admin.ResetVariable("DAY_MEMBER_TASKS", default);
+        await server.Admin.SetVariable("ENV_USER_TASKS", "500", default);
+        await server.Admin.SetVariable("ENV_USER_TASKS", "800", default);
+        await server.Admin.ResetVariable("ENV_USER_TASKS", default);
         // Nothing changes when nothing was saved.
-        await server.Admin.ResetVariable("DAY_MEMBER_TASKS", default);
+        await server.Admin.ResetVariable("ENV_USER_TASKS", default);
 
         Assert.Equal(
             ["variable_set", "variable_set", "variable_reset"],
             server.Log.Entries.Select(entry => entry.Action)
         );
-        Assert.All(server.Log.Entries, entry => Assert.Equal("variable=DAY_MEMBER_TASKS", entry.Target));
+        Assert.All(server.Log.Entries, entry => Assert.Equal("variable=ENV_USER_TASKS", entry.Target));
         var changes = server.Log.Entries.Select(entry => entry.Changes.Single()).ToArray();
         Assert.Equal(("20000", "500"), (changes[0].Before, changes[0].After));
         Assert.Equal(("500", "800"), (changes[1].Before, changes[1].After));
@@ -301,23 +296,22 @@ public sealed class AdminTests(PlanningDatabase database)
             server.Clock,
             _ => null
         );
-        Assert.Equal("25", other.Get("DAY_MAX_MEMBERS"));
-        await server.Admin.SetVariable("DAY_MAX_MEMBERS", "4", default);
+        Assert.Equal("0", other.Get("ENV_MAX_USERS"));
+        await server.Admin.SetVariable("ENV_MAX_USERS", "4", default);
         // The other reader has not looked again yet.
-        Assert.Equal("25", other.Get("DAY_MAX_MEMBERS"));
+        Assert.Equal("0", other.Get("ENV_MAX_USERS"));
         server.Clock.Advance(DatabaseVariables.Fresh + TimeSpan.FromSeconds(1));
-        Assert.Equal("4", other.Get("DAY_MAX_MEMBERS"));
+        Assert.Equal("4", other.Get("ENV_MAX_USERS"));
     }
 
     [PlanningFact]
-    public async Task TheOverviewCountsMembersAndShowsWhatTheHostIsSetTo()
+    public async Task TheOverviewCountsUsersAndShowsWhatTheHostIsSetTo()
     {
         using var server = new Server(database);
-        await server.Admin.SetVariable("DAY_SIGNUP", "0", default);
+        await server.Admin.SetVariable("ENV_SIGNUP", "0", default);
         var overview = await server.Admin.Overview(default);
         Assert.False(overview.SignupOpen);
         Assert.True(overview.OAuthEnabled);
-        Assert.True(overview.StaticKeyEnabled);
         Assert.True(overview.SyncEnabled);
         Assert.Equal(1, overview.SavedVariables);
         Assert.Equal("https://day.example.test", overview.Deployment.WebOrigin);
@@ -328,35 +322,24 @@ public sealed class AdminTests(PlanningDatabase database)
     }
 
     [PlanningFact]
-    public async Task TheStoragePanelReportsEachAreaAndMoveAndSweepAreExplicitOwnerActions()
+    public async Task TheStoragePanelReportsEachAreaAndSweepsOnlyWhenAsked()
     {
         using var server = new Server(database);
-        var storage = await server.Admin.Storage(default);
-        var attachments = storage.Areas.Single(area => area.Name == "attachments");
-        Assert.Equal(
-            (5, 1_000L, 3, 300L, 2),
-            (
-                attachments.Objects,
-                attachments.Bytes,
-                attachments.Pending,
-                attachments.PendingBytes,
-                attachments.Unreferenced
-            )
+        var attachments = (await server.Admin.Storage(default)).Areas.Single(area =>
+            area.Name == "attachments"
         );
+        Assert.Equal((5, 1_000L, 2), (attachments.Objects, attachments.Bytes, attachments.Unreferenced));
 
-        Assert.True(await server.Admin.MoveStorage("attachments", default));
         Assert.True(await server.Admin.SweepStorage("attachments", default));
         attachments = (await server.Admin.Storage(default)).Areas.Single(area => area.Name == "attachments");
-        Assert.Equal((0, 0), (attachments.Pending, attachments.Unreferenced));
-        Assert.Equal(["storage_move", "storage_sweep"], server.Log.Entries.Select(entry => entry.Action));
-        Assert.Equal("3", server.Log.Entries[0].Changes.Single().After);
-        Assert.Equal("2", server.Log.Entries[1].Changes.Single().After);
+        Assert.Equal(0, attachments.Unreferenced);
+        Assert.Equal(["storage_sweep"], server.Log.Entries.Select(entry => entry.Action));
+        Assert.Equal("2", server.Log.Entries[0].Changes.Single().After);
 
         var missing = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            server.Admin.MoveStorage("mail", default)
+            server.Admin.SweepStorage("mail", default)
         );
         Assert.Equal(404, missing.Status);
-        await Assert.ThrowsAsync<ApiErrorException>(() => server.Admin.SweepStorage("mail", default));
     }
 
     [PlanningFact]

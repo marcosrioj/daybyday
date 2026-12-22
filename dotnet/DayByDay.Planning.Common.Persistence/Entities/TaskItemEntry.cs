@@ -4,7 +4,7 @@ namespace DayByDay.Planning.Common.Persistence.Entities;
 public sealed class TaskItemEntry
 {
     public Guid Id { get; init; }
-    public Guid UserId { get; init; }
+    public Guid UserId { get; set; }
     public Guid TaskId { get; init; }
     public string? NaturalKey { get; set; }
     public required string Text { get; set; }

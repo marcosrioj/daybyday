@@ -16,6 +16,7 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
 
 public sealed class MailSendTests : IDisposable
 {
+    private static readonly Guid Someone = Guid.NewGuid();
     private readonly MemoryDocuments documents = new();
     private readonly GmailFake gmail = new();
     private readonly ChangeLogFake log = new();
@@ -30,13 +31,12 @@ public sealed class MailSendTests : IDisposable
         services = new ServiceCollection()
             .AddMessageBusiness()
             .AddSingleton<IUserDocuments>(documents)
-            .AddSingleton(new MailStore(documents, OwnerUser.OwnerId))
-            .AddSingleton(new MailEndpoint(null))
+            .AddSingleton(new MailStore(documents, Someone))
             .AddSingleton(TimeProvider.System)
             .AddSingleton<IHttpClientFactory>(gmail)
-            .AddSingleton<IGoogleMailCredentials>(new MailCredentials())
+            .AddSingleton<IMailCredentials>(new MailCredentials())
             .AddSingleton<IOpenAiService>(new OpenAiFake())
-            .AddSingleton<IGoogleTasksService>(planner)
+            .AddSingleton<ITasksService>(planner)
             .AddSingleton<ICalendarService>(planner)
             .AddSingleton<IActivityService>(new ActivityFake())
             .AddSingleton<IChangeLog>(log)
@@ -80,7 +80,7 @@ public sealed class MailSendTests : IDisposable
         Assert.Equal("message/rfc822", upload.Content!.Headers.ContentType!.MediaType);
         var raw = Encoding.ASCII.GetString(uploaded);
         Assert.StartsWith(
-            "From: owner@example.test\r\nTo: recipient@example.test\r\n",
+            "From: user@example.test\r\nTo: recipient@example.test\r\n",
             raw,
             StringComparison.Ordinal
         );
@@ -89,13 +89,13 @@ public sealed class MailSendTests : IDisposable
         Assert.Contains(Convert.ToBase64String(pdf), raw);
 
         var (action, target, changes) = Assert.Single(log.Records);
-        Assert.Equal(("mail_send", "gmail"), (action, target));
+        Assert.Equal(("mail_send", "mail"), (action, target));
         var fields = changes.ToDictionary(change => change.Field, change => change.After);
         Assert.Equal(
             "report.csv (text/csv, 20 bytes); Résumé.pdf (application/pdf, 8 bytes)",
             fields["Attachments"]
         );
-        Assert.Equal("msg1", fields["Gmail message"]);
+        Assert.Equal("msg1", fields["Email message"]);
         Assert.DoesNotContain(changes, change =>
             change.After?.Contains("name,total", StringComparison.Ordinal) == true
         );

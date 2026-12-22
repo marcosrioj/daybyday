@@ -5,8 +5,8 @@ import { Editor } from "./editor";
 import { newEvent } from "./calendar";
 import { createItem } from "./items";
 import { type planningRoute, isDay } from "./planning-route";
-import { useCalendar } from "./google-calendar";
-import { useTasks } from "./google-tasks";
+import { useCalendar } from "./calendar-data";
+import { useTasks } from "./tasks";
 import type { PlanningProps } from "./rows";
 
 type Props = Omit<PlanningProps, "open"> & {
@@ -24,13 +24,10 @@ function Snapshot({ entry, ...props }: Props & { entry?: Entry }) {
   return <Editor item={original} {...props} />;
 }
 
-function Missing({ open, connect }: Props) {
+function Missing({ open }: Props) {
   return (
     <Dialog title="Item unavailable" close={() => open(null)}>
-      <p>Check your Google connection or search for the item in DayByDay.</p>
-      <button className="inline-link" onClick={connect}>
-        Google settings
-      </button>
+      <p>It may have been moved or deleted. Search for it in DayByDay.</p>
     </Dialog>
   );
 }
@@ -39,7 +36,7 @@ function ExistingEvent(props: Props) {
   const calendar = useCalendar(props.route.group, 1);
   const event = calendar.data?.events.find((item) => item.id === props.route.id);
   if (calendar.isPending) return <p role="status">Loading event…</p>;
-  if (!calendar.isSuccess || !calendar.data.connected || !event) return <Missing {...props} />;
+  if (!calendar.isSuccess || !event) return <Missing {...props} />;
   return <Snapshot entry={{ ...event, kind: "event" }} {...props} />;
 }
 

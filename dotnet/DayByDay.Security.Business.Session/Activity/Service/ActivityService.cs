@@ -44,15 +44,10 @@ internal sealed class ActivityService(ISender sender, IHttpContextAccessor http)
         );
     }
 
-    public async Task<Guid> Append(
-        ActivityAppendRequestDto request,
-        Guid? mcpEntryId,
-        bool viaApi,
-        CancellationToken ct
-    )
+    public async Task<Guid> Append(ActivityAppendRequestDto request, Guid? mcpEntryId, CancellationToken ct)
     {
         using var activity = FeatureTelemetry.Start("Activity.Append");
-        return await sender.Send(new AppendActivityCommand(request, mcpEntryId, viaApi), ct);
+        return await sender.Send(new AppendActivityCommand(request, mcpEntryId), ct);
     }
 
     public async Task<Guid> Start(

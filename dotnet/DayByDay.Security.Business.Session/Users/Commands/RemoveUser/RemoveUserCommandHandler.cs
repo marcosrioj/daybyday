@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Security.Business.Session.Users.Commands.RemoveUser;
 
-// Removes a member and everything they own. Each module erases its own data, so a module that stores user
+// Removes a user and everything they own. Each module erases its own data, so a module that stores user
 // data without an eraser is caught by a test. The user row goes last, so a failed erase can be retried.
 internal sealed class RemoveUserCommandHandler(
     IDbContextFactory<SecurityDbContext> factory,
@@ -19,22 +19,23 @@ internal sealed class RemoveUserCommandHandler(
 {
     public async Task<bool> Handle(RemoveUserCommand command, CancellationToken ct)
     {
-        if (UserRoles.IsOwner(command.Id))
-        {
-            throw new ApiErrorException("owner_cannot_be_changed", 409);
-        }
         await using var db = await factory.CreateDbContextAsync(ct);
         if (!await db.Users.AnyAsync(row => row.Id == command.Id, ct))
         {
             throw new ApiErrorException("user_missing", 404);
         }
-        // Block access first: sessions end and the Google grant goes, so the sync worker no longer lists this member
+        // Block access first: sessions end and the connected accounts go, so the sync worker no longer lists this user
         // and cannot write planning rows back while the erasers run. A run already in flight is not interrupted.
-        await db
-            .Users.Where(row => row.Id == command.Id)
-            .ExecuteUpdateAsync(set => set.SetProperty(row => row.DisabledUtc, clock.GetUtcNow()), ct);
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            await AdminSeats.Release(db, command.Id, ct);
+            await db
+                .Users.Where(row => row.Id == command.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.DisabledUtc, clock.GetUtcNow()), ct);
+            await db.Integrations.Where(row => row.UserId == command.Id).ExecuteDeleteAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
         sessions.RevokeUser(command.Id);
-        await db.GoogleGrants.Where(row => row.UserId == command.Id).ExecuteDeleteAsync(ct);
         // Stop what that user's work is doing and wait for it, so a sync run in flight cannot write rows after they
         // are erased. The hold lasts until the user row is gone. Without a gate (a test host) there is nothing to pause.
         using var paused = work == null ? null : await work.Pause(command.Id, ct);

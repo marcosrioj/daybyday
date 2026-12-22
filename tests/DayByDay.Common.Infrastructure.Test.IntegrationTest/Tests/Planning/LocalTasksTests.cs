@@ -1,6 +1,6 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Models.Planning.Dtos.GoogleTask;
 using DayByDay.Models.Planning.Dtos.Planner;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
@@ -10,13 +10,10 @@ public sealed class LocalTasksTests(PlanningDatabase database)
 {
     private static readonly DateOnly Day = new(2026, 12, 21);
 
-    private static GoogleTaskCreateRequestDto Draft(string title = "Pack a bag", DateOnly? due = null) =>
+    private static TaskCreateRequestDto Draft(string title = "Pack a bag", DateOnly? due = null) =>
         new("@default", title, "Water bottle", due ?? Day, false);
 
-    private static async Task<GoogleTaskDto> Make(
-        PlanningHarness h,
-        GoogleTaskCreateRequestDto? draft = null
-    ) =>
+    private static async Task<TaskDto> Make(PlanningHarness h, TaskCreateRequestDto? draft = null) =>
         await h.Tasks.Find(
             await h.Tasks.Create(draft ?? Draft(), CancellationToken.None),
             CancellationToken.None
@@ -35,7 +32,6 @@ public sealed class LocalTasksTests(PlanningDatabase database)
         Assert.Equal("v1", task.Etag);
         Assert.Equal("local_only", task.SyncState);
         var page = await h.Tasks.List(CancellationToken.None);
-        Assert.True(page.Connected);
         Assert.Single(page.Lists);
         Assert.Equal(task.ListId, page.Lists[0].Id);
         Assert.Contains("task_create", h.Log.Entries.Select(entry => entry.Action));
@@ -61,7 +57,7 @@ public sealed class LocalTasksTests(PlanningDatabase database)
     {
         using var h = new PlanningHarness(database.Source!);
         var task = await Make(h);
-        var update = new GoogleTaskUpdateRequestDto(task.Etag, task.ListId, "Pack two bags", "", null, false);
+        var update = new TaskUpdateRequestDto(task.Etag, task.ListId, "Pack two bags", "", null, false);
         await h.Tasks.Update(task.Id, update, CancellationToken.None);
 
         var saved = await h.Tasks.Find(task.Id, CancellationToken.None);
@@ -131,8 +127,104 @@ public sealed class LocalTasksTests(PlanningDatabase database)
         var accents = await h.Tasks.Search(new(Search: "reuniao"), CancellationToken.None);
         Assert.Single(accents.Tasks);
         var summary = await h.Tasks.Search(new(Fields: "summary", Limit: 100), CancellationToken.None);
-        Assert.All(summary.Tasks, item => Assert.IsType<GoogleTaskSummaryDto>(item));
+        Assert.All(summary.Tasks, item => Assert.IsType<TaskSummaryDto>(item));
         Assert.Equal(8, summary.Total);
+    }
+
+    [PlanningFact]
+    public async Task FiltersCombineSummariesAreShortAndBadFiltersNameTheirField()
+    {
+        using var h = new PlanningHarness(database.Source!);
+        var late = await Make(h, Draft("Late", Day.AddDays(4)) with { Deadline = Day.AddDays(9) });
+        var done = await Make(h, Draft("Done", Day) with { Completed = true });
+        var plain = await Make(h, Draft("Plain", null) with { Description = new string('x', 500) });
+
+        async Task<string[]> Ids(TaskQueryDto filter) =>
+            (await h.Tasks.Search(filter, default))
+                .Tasks.Cast<TaskDto>()
+                .Select(task => task.Id)
+                .Order()
+                .ToArray();
+
+        Assert.Equal(new[] { late.Id, plain.Id }.Order(), await Ids(new(Status: "open")));
+        Assert.Equal([done.Id], await Ids(new(Status: "completed", DueTo: Day)));
+        Assert.Equal([late.Id], await Ids(new(DeadlineFrom: Day)));
+        // Tasks without the date never satisfy a bound on it.
+        Assert.Empty(await Ids(new(Status: "completed", DeadlineFrom: new(2026, 1, 1))));
+
+        var summary = await h.Tasks.Search(new(Search: "plain", Fields: "summary"), default);
+        Assert.Equal(
+            200,
+            Assert.IsType<TaskSummaryDto>(Assert.Single(summary.Tasks)).DescriptionExcerpt.Length
+        );
+
+        foreach (
+            var (filter, field) in new (TaskQueryDto, string)[]
+            {
+                (new(Status: "done"), "status"),
+                (new(Fields: "tiny"), "fields"),
+                (new(Search: new string('a', 101)), "search"),
+            }
+        )
+        {
+            var error = await Assert.ThrowsAsync<ApiErrorException>(() => h.Tasks.Search(filter, default));
+            Assert.Equal(("invalid_filter", field), (error.Message, (string?)error.Details!["field"]));
+        }
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
+            h.Tasks.Search(new(DueFrom: Day.AddDays(1), DueTo: Day), default)
+        );
+        var page = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            h.Tasks.Search(new(Limit: 101), default)
+        );
+        Assert.Equal("invalid_page", page.Message);
+    }
+
+    [PlanningFact]
+    public async Task ABatchReportsEachItemAndAStaleEtagFailsAlone()
+    {
+        using var h = new PlanningHarness(database.Source!);
+        var tasks = new List<TaskDto>();
+        for (var index = 0; index < 5; index++)
+        {
+            tasks.Add(await Make(h, Draft($"Item {index}", Day)));
+        }
+        var results = await h.Patches.PatchBatch(
+            tasks
+                .Select(
+                    (task, index) =>
+                        new TaskPatchItemDto(
+                            task.Id,
+                            new TaskPatchDto { Etag = index == 2 ? "stale" : task.Etag, Title = "New" }
+                        )
+                )
+                .ToArray(),
+            default
+        );
+        Assert.Equal([true, true, false, true, true], results.Select(result => result.Ok));
+        Assert.Equal("ETAG_CONFLICT", results[2].Error!.Code);
+        Assert.Equal((await h.Tasks.Find(tasks[0].Id, default)).Etag, results[0].Etag);
+        Assert.Equal("Item 2", (await h.Tasks.Find(tasks[2].Id, default)).Title);
+
+        var created = await h.Tasks.CreateBatch(
+            [new(Draft("One", Day)), new(Draft("", Day)), new(Draft("Two", Day))],
+            default
+        );
+        Assert.Equal([true, false, true], created.Select(result => result.Ok));
+        Assert.Equal("One", (await h.Tasks.Find(created[0].Id!, default)).Title);
+
+        foreach (var count in new[] { 0, 101 })
+        {
+            var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
+                h.Tasks.CreateBatch(
+                    Enumerable.Repeat(new TaskBatchCreateItemDto(Draft("Many", Day)), count).ToArray(),
+                    default
+                )
+            );
+            Assert.Equal("invalid_batch", error.Message);
+        }
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            h.Tasks.CreateBatch([new(Draft("Never", Day))], new CancellationToken(canceled: true))
+        );
     }
 
     [PlanningFact]
@@ -196,14 +288,10 @@ public sealed class LocalTasksTests(PlanningDatabase database)
     {
         using var h = new PlanningHarness(database.Source!);
         var task = await Make(h, Draft("Water plants") with { Recurrence = "RRULE:FREQ=WEEKLY;COUNT=2" });
-        await h.Tasks.CompleteDay(
-            task.Id,
-            new(task.Etag, task.ListId, Day, Day.AddDays(7)),
-            CancellationToken.None
-        );
+        await h.Tasks.SetCompletion(task.Id, new(task.Etag, task.ListId, Day, true), CancellationToken.None);
 
         var open = await h.Tasks.Search(new(Status: "open"), CancellationToken.None);
-        var next = Assert.IsType<GoogleTaskDto>(Assert.Single(open.Tasks));
+        var next = Assert.IsType<TaskDto>(Assert.Single(open.Tasks));
         Assert.Equal(Day.AddDays(7), next.DueDate);
         Assert.Equal("RRULE:FREQ=WEEKLY;COUNT=1", next.Recurrence);
         await h.Tasks.SetCompletion(
@@ -220,7 +308,7 @@ public sealed class LocalTasksTests(PlanningDatabase database)
         using var h = new PlanningHarness(database.Source!);
         var task = await Make(h);
         var remind = new DateTimeOffset(2026, 12, 21, 14, 30, 0, TimeSpan.Zero);
-        GoogleTaskUpdateRequestDto Edit(GoogleTaskDto current, string? rule, TaskReminderDto[]? reminders) =>
+        TaskUpdateRequestDto Edit(TaskDto current, string? rule, TaskReminderDto[]? reminders) =>
             new(
                 current.Etag,
                 current.ListId,
@@ -258,7 +346,7 @@ public sealed class LocalTasksTests(PlanningDatabase database)
         var bad = await Assert.ThrowsAsync<ApiErrorException>(() =>
             h.Tasks.Update(task.Id, Edit(kept, "RRULE:FREQ=HOURLY", null), CancellationToken.None)
         );
-        Assert.Equal("invalid_google_task", bad.Message);
+        Assert.Equal("invalid_task", bad.Message);
 
         // "none" stops the repeat and an empty list clears the reminders.
         await h.Tasks.Update(task.Id, Edit(kept, "none", []), CancellationToken.None);
@@ -277,7 +365,7 @@ public sealed class LocalTasksTests(PlanningDatabase database)
                 CancellationToken.None
             )
         );
-        Assert.Equal("invalid_google_task", undated.Message);
+        Assert.Equal("invalid_task", undated.Message);
     }
 
     [PlanningFact]

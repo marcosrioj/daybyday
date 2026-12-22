@@ -1,0 +1,60 @@
+# Integrations
+
+DayByDay saves tasks, events and questions in its own database. An integration copies between that database and one external account, or reaches a mailbox that stays at its provider. Google is the only provider today. The structure is the same for any other.
+
+## Connect an account
+
+Open **Settings → Integrations**. Each provider has one card that shows what it offers and what the person allowed.
+
+| Capability        | ID            | What it allows                                         |
+| ----------------- | ------------- | ------------------------------------------------------ |
+| Tasks             | `tasks`       | Two-way sync of task lists and tasks                   |
+| Calendar          | `calendar`    | Two-way sync of the main calendar                      |
+| Mail              | `mail`        | Read and send mail, and turn new messages into records |
+| Mail organization | `mail_manage` | Drafts, labels, stars, archive, read status and Trash  |
+
+- Connecting is separate from signing in. A sign-in asks only who the person is. An integration may use a different account from the sign-in.
+- A person connects one account for each provider. An account that somebody else already connected is refused with `in-use`.
+- Tasks and Calendar are required to connect Google. The mail permissions are optional and can be added later by connecting again.
+- The refresh token is encrypted with `ENV_VAULT_KEY` in `security.integrations`. It is never logged or sent to the browser.
+- **Disconnect** deletes the saved access and stops sync and mail. Records stay in DayByDay and at the provider. The permission itself is revoked in the person's account at the provider.
+- Connecting a different account later is a fresh start with that account. Records keep their content here.
+
+## Two-way sync
+
+Each run reads the provider, applies what changed there, then sends what changed here. A run starts every 15 minutes, soon after a calendar notification, or when someone chooses **Sync now**. Up to `ENV_SYNC_PARALLEL` people sync at once and nobody has two runs at the same time (`sync_busy`). Admins turn sync off for everyone with `ENV_SYNC`.
+
+- **First run.** **Preview import** shows the counts without saving anything. Records that match one already at the provider are linked instead of copied twice.
+- **New records.** Lists are created before tasks and series before their exceptions. A create that got no answer never makes a second copy.
+- **What stays here.** Priority, estimates, reminders, checklists, attachments and guests are not sent. Google Tasks has no repeat API, so a repeating task is sent as a plain task and keeps its rule only here. Repeating tasks at Google arrive as plain tasks. Descriptions are cut at 8,192 characters for Google, and the full text stays here.
+- **Failures.** A temporary failure retries after 30 seconds, doubling up to six hours. The page shows how many records wait and the last error.
+- **Limits.** Records from the provider that exceed the person's [limits](../operations/admin.md#variables) are skipped and counted, and copied when there is room again.
+
+### Conflicts
+
+A record that changed on both sides, or that the provider refuses for good, becomes a conflict. Nothing is overwritten. **Settings → Integrations** shows both versions:
+
+- **Keep mine** sends the version from DayByDay.
+- **Keep** the provider's version replaces the record here. **Undo last change** brings the earlier text back.
+- For a record that no longer exists at the provider, choose whether to send it again or delete it here too.
+- A task list deleted here that still has tasks at the provider is not deleted there until the person confirms it.
+
+Sync is not part of [MCP](mcp.md). Assistants work on the database, and the next run sends their changes like any other edit.
+
+## Add a provider
+
+A provider is one ID, such as `google`, and up to three classes. The features, the database, the routes and the sync engine stay as they are.
+
+| Interface                                                                                                         | Responsibility                                                 | Google's implementation                                                                                     |
+| ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| [IAccountProvider](../../dotnet/DayByDay.Security.Business.Session/Integrations/Abstractions/IAccountProvider.cs) | Sign-in, consent, token refresh and the capabilities it offers | [GoogleAccount](../../dotnet/DayByDay.Api.Host/Google/GoogleAccount.cs)                                     |
+| [IPlanningProvider](../../dotnet/DayByDay.Planning.Business.TaskItem/Sync/IPlanningProvider.cs)                   | Read and write task lists, tasks and events                    | [GooglePlanningProvider](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GooglePlanningProvider.cs) |
+| [IMailProvider](../../dotnet/DayByDay.Mail.Business.Message/Mailbox/IMailProvider.cs)                             | Read, send and organize mail, and hear about new messages      | [GoogleMail](../../dotnet/DayByDay.Mail.Business.Message/Google/GoogleMail.cs)                              |
+
+1. Implement the interfaces the provider needs, with the same lower-case ID. The ID is stored with identities, integrations and linked records, so it never changes. Map the provider's permissions to the four capabilities and its failures to the shared codes named in each interface.
+2. Register each class beside Google's in the `ServiceCollectionExtensions` of its project. `SignIn` decides whether people may also sign in with it.
+3. Add its client as `ENV_<PROVIDER>_CLIENT_ID` and `ENV_<PROVIDER>_CLIENT_SECRET` to the host, the [command line tool](../../devops/local/docker/cli.py) and [setup](../setup.md). The callback is always `/api/session/<provider>/callback`.
+4. In the web app, add the consent page and web links to [providers.ts](../../apps/web/src/platform/providers.ts) and the branded button to [sign-in.tsx](../../apps/web/src/domains/settings/sign-in.tsx). The Integrations page lists the provider by itself.
+5. Test it with a synthetic HTTP handler, as the Google tests do. The [sync engine tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Planning/SyncEngineTests.cs) show a provider kept in memory.
+
+An identity belongs to one provider. When someone signs in through a second provider with an address that already has an account, DayByDay refuses the sign-in instead of joining the accounts, because an address alone does not prove that it is the same person. Joining accounts needs its own confirmed step when the second provider arrives.

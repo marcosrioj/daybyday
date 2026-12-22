@@ -1,31 +1,28 @@
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.BusinessRules;
 using DayByDay.Mail.Business.Message.Compose;
-using DayByDay.Mail.Business.Message.Google;
+using DayByDay.Mail.Business.Message.Mailbox;
 using DayByDay.Mail.Business.Message.Recording;
 using MediatR;
 
 namespace DayByDay.Mail.Business.Message.Commands.CreateMailDraft;
 
 // Save a draft without sending it. A reply draft joins the original conversation.
-internal sealed class CreateMailDraftCommandHandler(
-    GoogleMail gmail,
-    IGoogleMailCredentials credentials,
-    MailHistory history
-) : IRequestHandler<CreateMailDraftCommand, string>
+internal sealed class CreateMailDraftCommandHandler(Mailboxes mailboxes, MailHistory history)
+    : IRequestHandler<CreateMailDraftCommand, string>
 {
     public async Task<string> Handle(CreateMailDraftCommand command, CancellationToken ct)
     {
         var request = command.Request;
         var (draft, subject) = MailboxRules.Validate(request);
-        var access = await credentials.RequireModify(ct);
-        var link = await history.Open(request.ListId, request.TaskId, request.EventId, "gmail", ct);
+        var access = await mailboxes.RequireManage(ct);
+        var link = await history.Open(request.ListId, request.TaskId, request.EventId, "mail", ct);
         var to = draft.To;
         KeyValuePair<string, string>[] headers = [];
         string? thread = null;
         if (request.ReplyToMessageId is { } replyTo)
         {
-            var original = await gmail.Get(access.Token, replyTo, ct);
+            var original = await access.Provider.Get(access.Token, replyTo, ct);
             var reply = MailCompose.ForReply(original, access.Email, all: false);
             subject = reply.Subject;
             headers = reply.Headers;
@@ -51,7 +48,7 @@ internal sealed class CreateMailDraftCommandHandler(
             draft.Attachments,
             headers
         );
-        var id = await gmail.CreateDraft(access.Token, raw, thread, ct);
+        var id = await access.Provider.CreateDraft(access.Token, raw, thread, ct);
         var fields = MailHistory.Outgoing(
             access.Email,
             to,
@@ -69,10 +66,10 @@ internal sealed class CreateMailDraftCommandHandler(
         {
             fields.Add(link.Linked);
         }
-        fields.Add(new("Gmail draft", null, id));
+        fields.Add(new("Email draft", null, id));
         await history.Record(
             "mail_draft_create",
-            link.Linked == null ? link with { Target = $"gmail draft={id}" } : link,
+            link.Linked == null ? link with { Target = $"mail draft={id}" } : link,
             fields
         );
         return id;

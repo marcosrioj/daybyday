@@ -1,7 +1,7 @@
 namespace DayByDay.Security.Common.Domain;
 
-// One setting the owner can change without touching the host. Name is also the name of the environment variable that
-// seeded it before the Admin page existed, so an installation that still sets it keeps working until a value is saved.
+// One setting an admin can change without touching the host. Name is also the name of the environment variable that
+// supplies the value until one is saved.
 public sealed record VariableDefinition(
     string Name,
     string Group,
@@ -11,11 +11,12 @@ public sealed record VariableDefinition(
     int Min = 0,
     int Max = 0,
     string? RequiredPath = null,
-    bool Clamp = false
+    bool Clamp = false,
+    string? Pattern = null
 )
 {
-    // The value an environment variable supplies. It is as strict as Normalize, except that a count the owner marked
-    // Clamp is pulled into its range, which is how DAY_SYNC_PARALLEL=999 has always behaved. Anything else that is not
+    // The value an environment variable supplies. It is as strict as Normalize, except that a count marked
+    // Clamp is pulled into its range. Anything else that is not
     // valid is ignored, so a typo never removes a limit.
     public string? Seed(string? raw) =>
         Clamp && Kind == VariableKind.Count && int.TryParse(raw?.Trim(), out var number)
@@ -41,6 +42,17 @@ public sealed record VariableDefinition(
                     && number >= Min
                     && number <= Max
                     ? number.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    : null;
+            case VariableKind.Name:
+                return
+                    text.Length == 0
+                    || text.Length <= 320
+                        && System.Text.RegularExpressions.Regex.IsMatch(
+                            text,
+                            $@"\A(?:{Pattern})\z",
+                            System.Text.RegularExpressions.RegexOptions.CultureInvariant
+                        )
+                    ? text
                     : null;
             default:
                 if (text.Length == 0)

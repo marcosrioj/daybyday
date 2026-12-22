@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
-using DayByDay.Models.Planning.Dtos.GoogleTask;
+using DayByDay.Models.Planning.Dtos.TaskItem;
 using ModelContextProtocol.Protocol;
 
 namespace DayByDay.Api.Mcp;
@@ -64,8 +64,8 @@ internal static class McpSchemas
         {
             items.Clear();
             items["anyOf"] = new JsonArray(
-                JsonSchemaExporter.GetJsonSchemaAsNode(Web, typeof(GoogleTaskDto)),
-                JsonSchemaExporter.GetJsonSchemaAsNode(Web, typeof(GoogleTaskSummaryDto))
+                JsonSchemaExporter.GetJsonSchemaAsNode(Web, typeof(TaskDto)),
+                JsonSchemaExporter.GetJsonSchemaAsNode(Web, typeof(TaskSummaryDto))
             );
         }
         return JsonSerializer.SerializeToElement(node);
@@ -188,9 +188,6 @@ internal static class McpSchemas
         Text("task_list_rename", "title", 1, 200);
         Text("task_list_delete", "id", 1, 512);
         Text("task_list_delete", "moveToListId", 1, 512);
-        Text("sync_resolve", "kind", 1, 16);
-        Text("sync_resolve", "id", 1, 64);
-        Text("sync_resolve", "keep", 1, 8);
         foreach (var tool in new[] { "tasks_batch_create", "tasks_batch_update" })
         {
             Items(tool, "items", 1, 100);

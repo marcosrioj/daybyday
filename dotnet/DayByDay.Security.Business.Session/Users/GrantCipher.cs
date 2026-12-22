@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 namespace DayByDay.Security.Business.Session.Users;
 
 // AES-256-GCM with a caller-chosen associated value, so a payload cannot be moved to another user or purpose.
-// The key comes from the host as DAY_VAULT_KEY: 32 random bytes in base64. Nothing is written to disk, the key is
+// The key comes from the host as ENV_VAULT_KEY: 32 random bytes in base64. Nothing is written to disk, the key is
 // never logged and it is not in the database, so a copied dump alone cannot open a payload.
 internal sealed class GrantCipher
 {
@@ -14,7 +14,7 @@ internal sealed class GrantCipher
     private GrantCipher(Func<string?> source) => key = new Lazy<byte[]>(() => Decode(source()));
 
     public static GrantCipher FromEnvironment() =>
-        new(() => Environment.GetEnvironmentVariable("DAY_VAULT_KEY"));
+        new(() => Environment.GetEnvironmentVariable("ENV_VAULT_KEY"));
 
     // For a host or a test that holds the key itself.
     public static GrantCipher For(string? base64Key) => new(() => base64Key);

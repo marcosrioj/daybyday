@@ -41,7 +41,7 @@ internal sealed class Clock(DateTimeOffset now) : TimeProvider
 // The real overview service on top of doubles for the five services it reads.
 internal sealed class Overview
 {
-    public Stub<IGoogleTasksService> Tasks { get; }
+    public Stub<ITasksService> Tasks { get; }
     public Stub<ICalendarService> Calendar { get; }
     public Stub<IQuestionService> Questions { get; }
     public Stub<IMailService> Mail { get; }
@@ -51,7 +51,7 @@ internal sealed class Overview
 
     public Overview(DateTimeOffset? now = null)
     {
-        var tasks = Stub<IGoogleTasksService>.Create();
+        var tasks = Stub<ITasksService>.Create();
         var calendar = Stub<ICalendarService>.Create();
         var questions = Stub<IQuestionService>.Create();
         var mail = Stub<IMailService>.Create();

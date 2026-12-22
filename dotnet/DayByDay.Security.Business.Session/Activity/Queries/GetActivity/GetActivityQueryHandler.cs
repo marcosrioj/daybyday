@@ -16,7 +16,7 @@ internal sealed class GetActivityQueryHandler(SecurityDbContext db)
         if (
             query.Offset < 0
             || query.Limit is < 1 or > 100
-            || query.Source is not (null or "mcp" or "web" or "api" or "gmail")
+            || query.Source is not (null or "mcp" or "web" or "mail")
             || query.Status is not (null or "started" or "succeeded" or "failed" or "cancelled")
             || query.Action is { Length: 0 or > 64 }
             || query.Action?.Contains('\0') == true

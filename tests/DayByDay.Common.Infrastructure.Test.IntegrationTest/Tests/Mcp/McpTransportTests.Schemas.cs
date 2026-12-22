@@ -40,7 +40,7 @@ public sealed partial class McpTransportTests
     public async Task EveryToolDeclaresAnOutputSchemaAndReturnsMatchingStructuredContent()
     {
         var tools = await AllTools();
-        Assert.Equal(64, tools.Length);
+        Assert.Equal(60, tools.Length);
         foreach (var tool in tools)
         {
             var name = tool.GetProperty("name").GetString();
@@ -73,7 +73,7 @@ public sealed partial class McpTransportTests
         Assert.Equal("created", created.GetProperty("content")[0].GetProperty("text").GetString());
         Assert.Equal("created", created.GetProperty("structuredContent").GetProperty("result").GetString());
         var list = await Call("tools/call", new { name = "tasks_list", arguments = new { } });
-        Assert.True(list.GetProperty("structuredContent").GetProperty("connected").GetBoolean());
+        Assert.False(list.GetProperty("structuredContent").GetProperty("hasMore").GetBoolean());
     }
 
     [Fact]

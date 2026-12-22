@@ -45,7 +45,7 @@ export function deferEvent(item: CalendarEvent, displayZone: string): CalendarWr
     const draft = eventDraft(item, fields, displayZone);
     return { ...draft, title: item.title };
   } catch (error) {
-    // Ask the owner to pick a time in the editor if the new clock time is missing or repeated.
+    // Ask the person to pick a time in the editor if the new clock time is missing or repeated.
     if (error instanceof RangeError) return null;
     throw error;
   }

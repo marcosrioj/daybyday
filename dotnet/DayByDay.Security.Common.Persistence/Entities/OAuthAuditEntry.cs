@@ -8,5 +8,8 @@ public sealed class OAuthAuditEntry
     public required string Event { get; set; }
     public string? ClientId { get; set; }
     public Guid? GrantId { get; set; }
+
+    // Whose connection it is, when known. A client registers before anyone approves it.
+    public Guid? UserId { get; set; }
     public required string Detail { get; set; }
 }

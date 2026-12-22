@@ -40,13 +40,13 @@ public sealed class OpenApiTests
         var provider = scope.ServiceProvider.GetRequiredKeyedService<IOpenApiDocumentProvider>("v1");
         var document = await provider.GetOpenApiDocumentAsync(default);
         Assert.Contains("/api/session", document.Paths.Keys);
-        Assert.Contains("/api/session/google", document.Paths.Keys);
-        Assert.Contains(SessionCookies.Callback, document.Paths.Keys);
+        Assert.Contains("/api/session/{provider}/callback", document.Paths.Keys);
+        Assert.Contains("/api/integrations", document.Paths.Keys);
+        Assert.Contains("/api/integrations/{provider}", document.Paths.Keys);
+        Assert.Contains("/api/integrations/{provider}/connect", document.Paths.Keys);
+        Assert.Contains("/api/users/{id}/role", document.Paths.Keys);
         Assert.Contains("/api/session/login", document.Paths.Keys);
         Assert.Contains("/api/session/logout", document.Paths.Keys);
-        Assert.DoesNotContain(document.Paths.Keys, path =>
-            path.StartsWith("/api/automation", StringComparison.Ordinal)
-        );
         Assert.Contains("/api/activity", document.Paths.Keys);
         Assert.Contains("/api/backups", document.Paths.Keys);
         Assert.Contains("/api/backups/upload", document.Paths.Keys);
@@ -56,27 +56,20 @@ public sealed class OpenApiTests
         Assert.Contains("/api/questions/{id}", document.Paths.Keys);
         Assert.Contains("/api/questions/tags", document.Paths.Keys);
         Assert.Contains("/api/questions/tags/{id}", document.Paths.Keys);
-        Assert.Contains("/api/planning/google-tasks", document.Paths.Keys);
-        Assert.Contains("/api/planning/google-tasks/{id}/complete-day", document.Paths.Keys);
+        Assert.Contains("/api/planning/tasks", document.Paths.Keys);
         Assert.Contains("/api/planning/calendar", document.Paths.Keys);
-        Assert.DoesNotContain("/api/session/unlock", document.Paths.Keys);
-        // The host's Google client comes from its environment, so there is no setup route. The owner signs in like anyone.
-        Assert.DoesNotContain("/api/session/setup", document.Paths.Keys);
-        Assert.Contains("/api/session/login", document.Paths.Keys);
-        Assert.DoesNotContain("/api/openai/chatgpt", document.Paths.Keys);
         Assert.Contains("/api/openai", document.Paths.Keys);
-        Assert.DoesNotContain("/api/planning/google/connect", document.Paths.Keys);
         document.Servers = [new OpenApiServer { Url = "https://localhost:7443" }];
         var json = await document.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_2);
         var schema = JsonNode.Parse(json)!;
         var paths = schema["paths"]!;
-        foreach (var resource in new[] { "google-tasks", "calendar" })
+        foreach (var resource in new[] { "tasks", "calendar" })
         {
             var parameters = paths["/api/planning/" + resource + "/{id}"]!["delete"]![
                 "parameters"
             ]!.AsArray();
             Assert.Contains(parameters, p => p!["name"]!.GetValue<string>() == "If-Match");
-            if (resource == "google-tasks")
+            if (resource == "tasks")
             {
                 Assert.Contains(parameters, p => p!["name"]!.GetValue<string>() == "listId");
             }
@@ -92,17 +85,15 @@ public sealed class OpenApiTests
         Assert.NotNull(paths["/api/mail/push"]!["post"]!["responses"]!["503"]);
         var notifications = paths["/api/mail/notifications"]!["get"]!;
         Assert.NotNull(notifications["responses"]!["503"]);
-        Assert.NotNull(Assert.Single(notifications["security"]!.AsArray())!["Owner"]);
+        Assert.NotNull(Assert.Single(notifications["security"]!.AsArray())!["Session"]);
         var markRead = paths["/api/mail/notifications/read"]!["put"]!;
         Assert.NotNull(markRead["responses"]!["422"]);
-        var ownerWrite = Assert.Single(markRead["security"]!.AsArray())!;
-        Assert.NotNull(ownerWrite["Owner"]);
-        Assert.NotNull(ownerWrite["Csrf"]);
-        var completion = paths["/api/planning/google-tasks/{id}/complete-day"]!["post"]!["responses"]!;
-        Assert.NotNull(completion["409"]);
-        Assert.NotNull(completion["502"]);
+        var write = Assert.Single(markRead["security"]!.AsArray())!;
+        Assert.NotNull(write["Session"]);
+        Assert.NotNull(write["Csrf"]);
+        Assert.NotNull(paths["/api/planning/tasks/{id}/completion"]!["put"]!["responses"]!["409"]);
 
-        if (Environment.GetEnvironmentVariable("DAY_EXPORT_SCHEMA") is { Length: > 0 } output)
+        if (Environment.GetEnvironmentVariable("ENV_EXPORT_SCHEMA") is { Length: > 0 } output)
         {
             await File.WriteAllTextAsync(output, json + Environment.NewLine);
             return;

@@ -17,13 +17,13 @@ it("opens a bookmarked editor when the task query resolves before the workspace 
   const path = ["task", "view", "demo", "weekend", "edit"];
   history.replaceState(null, "", "/#/calendar/" + path.join("/"));
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-  client.setQueryData(["session"], { authenticated: true, connected: true, csrf: "demo" });
+  client.setQueryData(["session"], { authenticated: true, providers: [], csrf: "demo" });
   const list = { id: "demo", title: "Demo" };
   const task = { ...createItem(list, null, "Plan the weekend"), id: "weekend", etag: "v2" };
-  client.setQueryData(["google-tasks"], { connected: true, lists: [list], tasks: [task] });
+  client.setQueryData(["tasks"], { lists: [list], tasks: [task] });
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => Response.json({ connected: true, events: [] })),
+    vi.fn(async () => Response.json({ events: [] })),
   );
   const workspace = { today: "2026-12-21", items: [], lists: [], connect: vi.fn(), open: vi.fn() };
   render(

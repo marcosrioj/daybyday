@@ -32,35 +32,21 @@ public sealed class ApiErrorHandlingMiddleware(RequestDelegate next)
                 Console.Error.WriteLine($"diagnostic {correlation.Id} {exception.GetType().Name}");
             }
 
-            if (
-                error.Status == StatusCodes.Status401Unauthorized
-                && (
-                    context.Request.Path == McpAccess.Path
-                    || context.Request.Path == "/api/activity"
-                        && context.Request.Headers.ContainsKey("Authorization")
-                )
-            )
-            {
-                context.Response.Headers.WWWAuthenticate = "Bearer realm=\"DayByDay\"";
-            }
-
             // RFC 9728 and RFC 6750: tell an OAuth client where the resource metadata is and why it was refused.
             if (
-                context.Request.Path == McpAccess.Path
-                && error.Status is StatusCodes.Status401Unauthorized or StatusCodes.Status403Forbidden
+                error.Status is StatusCodes.Status401Unauthorized or StatusCodes.Status403Forbidden
+                && McpAccess.AddressUser(context) is { } user
                 && context.RequestServices?.GetService<OAuthOptions>() is { Enabled: true } oauth
             )
             {
                 // The metadata of the address the client used names that address's resource.
-                var address = McpAccess.AddressUser(context);
-                var metadata =
-                    $"resource_metadata=\"{oauth.Issuer}{(address is { } user ? McpAddress.MetadataPath(user) : OAuthRoutes.ResourceMetadata)}\"";
+                var metadata = $"resource_metadata=\"{oauth.Issuer}{McpAddress.MetadataPath(user)}\"";
                 context.Response.Headers.WWWAuthenticate =
-                    error.Status == StatusCodes.Status401Unauthorized
-                        ? context.Request.Headers.ContainsKey("Authorization")
-                            ? $"Bearer realm=\"DayByDay\", error=\"invalid_token\", {metadata}"
-                            : $"Bearer realm=\"DayByDay\", {metadata}"
-                        : $"Bearer error=\"insufficient_scope\", {metadata}";
+                    error.Status == StatusCodes.Status403Forbidden
+                        ? $"Bearer error=\"insufficient_scope\", {metadata}"
+                    : context.Request.Headers.ContainsKey("Authorization")
+                        ? $"Bearer realm=\"DayByDay\", error=\"invalid_token\", {metadata}"
+                    : $"Bearer realm=\"DayByDay\", {metadata}";
             }
 
             context.Response.StatusCode = error.Status;

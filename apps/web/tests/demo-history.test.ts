@@ -153,7 +153,7 @@ it("records confirmed event changes and keeps history available after deletion",
 it("matches task list and ID, revealing only changed fields in an interaction", async () => {
   const { request, history } = planner();
   const target = "list=demo task=supplies";
-  const path = "planning/google-tasks";
+  const path = "planning/tasks";
   const task = await (await request(path + "/supplies?listId=demo")).json();
   expect(task).toMatchObject({ id: "supplies", listId: "demo" });
   expect((await request(path + "/supplies?listId=reading")).status).toBe(404);

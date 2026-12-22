@@ -3,7 +3,7 @@ namespace DayByDay.Common.Infrastructure.Storage.Abstractions;
 // One stored file as the store reports it. The key never carries a bucket or a host.
 public sealed record StoredObject(string Key, long Size, DateTimeOffset ModifiedUtc);
 
-// What an owner can check without a secret: where the files live and whether the store answers.
+// What an admin can check without a secret: where the files live and whether the store answers.
 public sealed record StorageStatus(
     string Provider,
     string Location,

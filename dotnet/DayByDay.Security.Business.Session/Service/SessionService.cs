@@ -1,38 +1,40 @@
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Security.Dtos.Session;
 using DayByDay.Security.Business.Session.Abstractions;
-using DayByDay.Security.Business.Session.Commands.AuthorizeGoogle;
-using DayByDay.Security.Business.Session.Commands.ConnectGoogle;
-using DayByDay.Security.Business.Session.Commands.DisconnectGoogle;
+using DayByDay.Security.Business.Session.Integrations;
+using DayByDay.Security.Business.Session.Integrations.Abstractions;
+using DayByDay.Security.Business.Session.Integrations.Commands.BeginConsent;
+using DayByDay.Security.Business.Session.Integrations.Commands.CompleteConsent;
 using DayByDay.Security.Business.Session.Queries.GetSession;
+using DayByDay.Security.Business.Session.Users;
 using MediatR;
 
 namespace DayByDay.Security.Business.Session.Service;
 
-public sealed class SessionService(ISender sender, SignedInUser signedIn) : ISessionService
+public sealed class SessionService(ISender sender, ActingUser acting) : ISessionService
 {
-    public Guid? SignedInUserId => signedIn.UserId;
-
     public async Task<SessionDto> Get(string csrf, DateTimeOffset? expiresUtc, CancellationToken ct)
     {
         using var activity = FeatureTelemetry.Start("Session.Get");
         return await sender.Send(new SessionsGetSessionQuery(csrf, expiresUtc), ct);
     }
 
-    public async Task<string> Begin(
-        GoogleConnectRequestDto request,
+    public async Task<string> SignIn(
+        LoginRequestDto login,
         string browser,
         string origin,
-        GooglePurpose purpose,
-        string? returnTo,
         CancellationToken ct
     )
     {
-        using var activity = FeatureTelemetry.Start("Google.Authorize");
-        return await sender.Send(new AuthorizeGoogleCommand(request, browser, origin, purpose, returnTo), ct);
+        using var activity = FeatureTelemetry.Start("Session.SignIn");
+        return await sender.Send(
+            new BeginConsentCommand(login.Provider, ConsentPurpose.SignIn, browser, origin, login.ReturnTo),
+            ct
+        );
     }
 
-    public async Task<string> Complete(
+    public async Task<ConsentResult> Complete(
+        string provider,
         string browser,
         string origin,
         string state,
@@ -40,13 +42,11 @@ public sealed class SessionService(ISender sender, SignedInUser signedIn) : ISes
         CancellationToken ct
     )
     {
-        using var activity = FeatureTelemetry.Start("Google.Connect");
-        return await sender.Send(new ConnectGoogleCommand(browser, origin, state, code), ct);
-    }
-
-    public async Task<bool> Disconnect(CancellationToken ct)
-    {
-        using var activity = FeatureTelemetry.Start("Google.Disconnect");
-        return await sender.Send(new DisconnectGoogleCommand(), ct);
+        using var activity = FeatureTelemetry.Start("Session.Complete");
+        var destination = await sender.Send(
+            new CompleteConsentCommand(provider, browser, origin, state, code),
+            ct
+        );
+        return new(destination, acting.Id);
     }
 }

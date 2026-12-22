@@ -147,7 +147,7 @@ export function SessionProvider({ children, entry }: PropsWithChildren<{ entry: 
   }
   return (
     <Account.Provider
-      key={authenticated ? "owner" : "login"}
+      key={authenticated ? "user" : "login"}
       value={{ api, session: session.data, signOut }}
     >
       {authenticated ? children : entry}

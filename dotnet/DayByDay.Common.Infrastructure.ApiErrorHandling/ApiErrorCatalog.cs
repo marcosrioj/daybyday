@@ -23,7 +23,7 @@ public static class ApiErrorCatalog
 
     public const string DefaultMessage = "Tool failed. Check the current state before retrying.";
 
-    // conflict names the code for a stale record: ETAG_CONFLICT for Google records, VERSION_CONFLICT for questions.
+    // conflict names the code for a stale record: ETAG_CONFLICT for tasks and events, VERSION_CONFLICT for questions.
     public static ApiErrorBody Describe(System.Exception error, string conflict = EtagConflict)
     {
         if (error is not ApiErrorException api)
@@ -32,14 +32,14 @@ public static class ApiErrorCatalog
         }
 
         ApiErrorBody Provider(string message, string reason) =>
-            new(ProviderError, message, With(api, ("provider", ProviderOf(api.Message)), ("reason", reason)));
+            new(ProviderError, message, With(api, ("reason", reason)));
 
         return api.Message switch
         {
-            "access_denied" => new(Unauthorized, "Access was denied. Check the MCP key."),
+            "access_denied" => new(Unauthorized, "Access was denied. Connect to DayByDay again."),
             "insufficient_scope" => new(
                 Forbidden,
-                "This key does not allow the tool. Ask the owner to change its permissions.",
+                "This connection does not allow the tool. Ask the user to connect again with that permission.",
                 api.Details
             ),
             "rate_limit" => new(
@@ -47,13 +47,17 @@ public static class ApiErrorCatalog
                 "The request limit was reached. Wait for retryAfterSeconds before retrying.",
                 api.Details
             ),
-            "google_tasks_disconnected" => Provider("Google Tasks disconnected.", "disconnected"),
-            "gmail_disconnected" => Provider(
-                "Gmail is not connected. The owner must allow Gmail in Settings.",
+            "provider_disconnected" => Provider("The account is not connected.", "disconnected"),
+            "provider_reconnect" => Provider(
+                "The provider asks the user to connect the account again under Settings → Integrations.",
+                "reconnect"
+            ),
+            "mail_disconnected" => Provider(
+                "No mailbox is connected. The user must allow mail under Settings → Integrations.",
                 "disconnected"
             ),
-            "gmail_send_unconfirmed" => Provider(
-                "Gmail did not confirm the message. Check Sent mail before trying again.",
+            "mail_send_unconfirmed" => Provider(
+                "The provider did not confirm the message. Check the sent mail before trying again.",
                 "unconfirmed"
             ),
             "invalid_mail_attachment" => Invalid(
@@ -62,14 +66,14 @@ public static class ApiErrorCatalog
             ),
             "blocked_mail_attachment" => Invalid(
                 api,
-                "Gmail blocks this file type. Send the content in another format."
+                "The mail provider blocks this file type. Send the content in another format."
             ),
             "mail_attachments_too_large" => Invalid(
                 api,
                 "The attachments exceed 10 files or 10 MiB in total. Send fewer or smaller files, or forward without the original attachments."
             ),
-            "gmail_modify_denied" => Provider(
-                "Gmail management is not allowed. The owner must sign in again under Settings → Google and allow DayByDay to manage drafts, labels and mail.",
+            "mail_modify_denied" => Provider(
+                "Managing mail is not allowed. The user must connect again under Settings → Integrations and allow DayByDay to manage drafts, labels and mail.",
                 "denied"
             ),
             "invalid_mail" => Invalid(
@@ -78,15 +82,15 @@ public static class ApiErrorCatalog
             ),
             "invalid_mail_label" => Invalid(
                 api,
-                "The label was rejected. Use a user label ID such as Label_1, a name without leading or trailing spaces or slashes, Gmail's visibility values and #rrggbb colours from its palette."
+                "The label was rejected. Use a user label ID such as Label_1, a name without leading or trailing spaces or slashes, the listed visibility values and #rrggbb colours from the provider's palette."
             ),
             "mail_label_exists" => Invalid(
                 api,
-                "A Gmail label with this name already exists. Use mail_labels_list to find it."
+                "A label with this name already exists. Use mail_labels_list to find it."
             ),
             "invalid_page" => Invalid(
                 api,
-                "Use an offset of 0 or more and a limit from 1 to 100 (1 to 50 for Gmail), and a pageToken from Gmail."
+                "Use an offset of 0 or more and a limit from 1 to 100 (1 to 50 for mail), and a pageToken from the previous page."
             ),
             "invalid_mcp" or "invalid_input" => Invalid(
                 api,
@@ -137,7 +141,7 @@ public static class ApiErrorCatalog
                 "The cursor expired. Call changes_since again without a cursor to restart.",
                 api.Details
             ),
-            "google_task_missing" => new(TaskNotFound, "Task not found.", api.Details),
+            "task_missing" => new(TaskNotFound, "Task not found.", api.Details),
             "task_list_not_empty" => new(
                 TaskListNotEmpty,
                 "The list still holds tasks. Send moveToListId to move them or deleteTasks true to delete them. details.taskCount says how many.",
@@ -147,27 +151,18 @@ public static class ApiErrorCatalog
                 api,
                 "The list request was rejected. Check details.field and details.reason."
             ),
-            "invalid_sync_resolution" => Invalid(
-                api,
-                "Use kind task or event, the record ID from sync_conflicts and keep mine or google."
-            ),
-            "sync_conflict_missing" => new(
+            "mail_missing" => new(
                 NotFound,
-                "This record has no open conflict. Call sync_conflicts to list the current ones.",
+                "The mailbox has no such message, conversation, draft, label or attachment.",
                 api.Details
             ),
-            "gmail_missing" => new(
-                NotFound,
-                "Gmail could not find this message, conversation, draft, label or attachment.",
-                With(api, ("provider", "gmail"))
-            ),
-            "gmail_denied" => Provider(
-                "Gmail refused the request. Check that the action is allowed for this item.",
+            "mail_denied" => Provider(
+                "The mail provider refused the request. Check that the action is allowed for this item.",
                 "denied"
             ),
-            "gmail_busy" => Provider("Gmail is busy. Wait before trying again.", "busy"),
-            "gmail_unavailable" => Provider(
-                "Gmail did not answer. Check the current state in Gmail before trying again.",
+            "mail_busy" => Provider("The mail provider is busy. Wait before trying again.", "busy"),
+            "mail_unavailable" => Provider(
+                "The mail provider did not answer. Check the current state before trying again.",
                 "unavailable"
             ),
             "interaction_not_found" => new(NotFound, "Interaction not found.", api.Details),
@@ -189,18 +184,9 @@ public static class ApiErrorCatalog
         new(ValidationError, message, api.Details);
 
     private static bool IsProvider(string code) =>
-        code.StartsWith("google_", StringComparison.Ordinal)
-        || code.StartsWith("gmail_", StringComparison.Ordinal)
+        code.StartsWith("provider_", StringComparison.Ordinal)
+        || code.StartsWith("mail_", StringComparison.Ordinal)
         || code.StartsWith("openai_", StringComparison.Ordinal);
-
-    private static string ProviderOf(string code) =>
-        code.StartsWith("gmail_", StringComparison.Ordinal) ? "gmail"
-        : code.StartsWith("google_tasks", StringComparison.Ordinal)
-        || code.StartsWith("google_task_", StringComparison.Ordinal)
-            ? "google_tasks"
-        : code.StartsWith("google_calendar", StringComparison.Ordinal) ? "google_calendar"
-        : code.StartsWith("google_", StringComparison.Ordinal) ? "google"
-        : "openai";
 
     private static string Reason(ApiErrorException api) =>
         api.Message switch
