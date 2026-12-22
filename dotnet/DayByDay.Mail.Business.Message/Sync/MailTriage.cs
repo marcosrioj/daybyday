@@ -37,6 +37,8 @@ internal sealed partial class MailTriage(
     TimeProvider clock
 )
 {
+    private readonly MailDuplicates duplicates = new(tasks, calendar);
+
     internal const string Version = "mail_triage_v6";
     private const int MaxBody = 12_000;
     private const int MaxPreparation = 1_200;
@@ -319,23 +321,27 @@ internal sealed partial class MailTriage(
         {
             return TriageResult.Ignored;
         }
-        await Create(
+        return await Create(
             decision,
             source,
             settings,
             zone,
+            today,
             access.Provider.WebLink(access.Email, source.ThreadId),
             model,
             ct
-        );
-        return TriageResult.Created;
+        )
+            ? TriageResult.Created
+            : TriageResult.Ignored;
     }
 
-    private async Task Create(
+    // False when the planner already holds what the email is about. The activity log says so.
+    private async Task<bool> Create(
         Decision decision,
         Source source,
         MailState settings,
         TimeZoneInfo zone,
+        DateOnly today,
         string link,
         string model,
         CancellationToken ct
@@ -345,11 +351,21 @@ internal sealed partial class MailTriage(
         string action;
         string target;
         string? eventId = null;
+        string? existing;
         Func<Task<string>> create;
         if (decision.Kind == "task")
         {
             action = "task_create";
             target = $"list={settings.TaskListId}";
+            existing = await duplicates.Task(
+                decision.Title,
+                decision.Date,
+                today,
+                source.From,
+                source.ThreadId,
+                link,
+                ct
+            );
             create = () =>
                 tasks.Create(
                     new TaskCreateRequestDto(
@@ -397,10 +413,24 @@ internal sealed partial class MailTriage(
                     Location: decision.Location
                 );
             }
+            existing = await duplicates.Event(draft, decision.Date!.Value, link, ct);
             create = () => calendar.Create(draft, ct);
         }
 
         var entry = await activity.Start(action, target, Detail(decision, source, model), ct, source: "mail");
+        if (existing != null)
+        {
+            var kind = decision.Kind;
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await activity.Finish(
+                entry,
+                "succeeded",
+                kind == "task" ? $"{target} task={existing}" : $"primary event={existing}",
+                $"Nothing was created. The planner already has this {kind}.",
+                limit.Token
+            );
+            return false;
+        }
         var status = "failed";
         var outcome = "Creation failed. Check the planner before creating it manually.";
         try
@@ -450,6 +480,7 @@ internal sealed partial class MailTriage(
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             await activity.Finish(entry, status, target, outcome, deadline.Token);
         }
+        return true;
     }
 
     internal static Decision Parse(string json, DateOnly today)

@@ -2,6 +2,7 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Models.Mail.Constants;
 using DayByDay.Models.Mail.Dtos.Mail;
+using DayByDay.Planning.Business.TaskItem.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -56,6 +57,10 @@ public sealed class MailController(IMailService service) : ControllerBase
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status403Forbidden, "application/json")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status503ServiceUnavailable, "application/json")]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]
-    public Task<bool> Receive([FromBody] MailPushRequestDto request, CancellationToken ct) =>
-        service.Receive(request, Request.Headers.Authorization.ToString(), ct);
+    public Task<bool> Receive([FromBody] MailPushRequestDto request, CancellationToken ct)
+    {
+        // Records that sorting creates keep mail as their source. The token alone would read as an assistant.
+        HttpContext.Items[WriteSource.ItemKey] = WriteSource.Mail;
+        return service.Receive(request, Request.Headers.Authorization.ToString(), ct);
+    }
 }

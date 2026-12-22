@@ -24,7 +24,7 @@ Open **Settings → Integrations**. Each provider has one card that shows what i
 
 Each run reads the provider, applies what changed there, then sends what changed here. A run starts every 15 minutes, soon after a calendar notification, or when someone chooses **Sync now**. Up to `ENV_SYNC_PARALLEL` people sync at once and nobody has two runs at the same time (`sync_busy`). Admins turn sync off for everyone with `ENV_SYNC`.
 
-- **First run.** **Preview import** shows the counts without saving anything. Records that match one already at the provider are linked instead of copied twice.
+- **First run.** **Preview import** shows the counts without saving anything. Records that match one already at the provider are linked instead of copied twice. An event made from an email is also linked to an invitation or booking with a similar title and the same start, and takes the provider's version.
 - **New records.** Lists are created before tasks and series before their exceptions. A create that got no answer never makes a second copy.
 - **What stays here.** Priority, estimates, reminders, checklists, attachments and guests are not sent. Google Tasks has no repeat API, so a repeating task is sent as a plain task and keeps its rule only here. Repeating tasks at Google arrive as plain tasks. Descriptions are cut at 8,192 characters for Google, and the full text stays here.
 - **Failures.** A temporary failure retries after 30 seconds, doubling up to six hours. The page shows how many records wait and the last error.

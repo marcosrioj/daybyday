@@ -4,9 +4,10 @@ namespace DayByDay.Planning.Business.TaskItem.Persistence;
 
 // The channel of a write, taken from the request and never from the payload. A machine client carries an
 // Authorization header. A browser session does not. Work outside a request (an import) is system.
-internal static class WriteSource
+public static class WriteSource
 {
     public const string ItemKey = "dayByDay.source";
+    public const string Mail = "mail";
 
     public static string Of(IHttpContextAccessor http)
     {

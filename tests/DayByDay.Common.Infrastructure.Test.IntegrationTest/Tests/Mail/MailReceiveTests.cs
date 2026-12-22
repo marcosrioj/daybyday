@@ -8,16 +8,19 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Host;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Mail.Business.Message.Abstractions;
+using DayByDay.Mail.Business.Message.Controllers;
 using DayByDay.Mail.Business.Message.Extensions;
 using DayByDay.Mail.Business.Message.Google;
 using DayByDay.Mail.Business.Message.Sync;
 using DayByDay.Models.Mail.Dtos.Mail;
 using DayByDay.Operations.Business.Backup.Persistence;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
+using DayByDay.Planning.Business.TaskItem.Persistence;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
 using DayByDay.Security.Business.Session.Integrations.Abstractions;
 using DayByDay.Security.Business.Session.Users;
 using DayByDay.Security.Common.Domain;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -269,6 +272,18 @@ public sealed class MailReceiveTests : IDisposable
         Assert.True(await service.Receive(Push(90), Token(), default));
         Assert.DoesNotContain(gmail.Calls, call => call.Contains("/history", StringComparison.Ordinal));
         Assert.Empty(await service.Notifications(default));
+    }
+
+    [Fact]
+    public async Task ANotificationMarksItsRecordsAsMailAndNotAsAnAssistant()
+    {
+        var http = new DefaultHttpContext();
+        http.Request.Headers.Authorization = "Bearer synthetic";
+        var accessor = new HttpContextAccessor { HttpContext = http };
+        Assert.Equal("mcp", WriteSource.Of(accessor));
+        var controller = new MailController(service) { ControllerContext = new() { HttpContext = http } };
+        await Assert.ThrowsAsync<ApiErrorException>(() => controller.Receive(Push(110), default));
+        Assert.Equal("mail", WriteSource.Of(accessor));
     }
 
     // Two people in one installation, each with their own mailbox.

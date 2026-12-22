@@ -95,11 +95,20 @@ internal sealed class GmailFake : HttpMessageHandler, IHttpClientFactory
         string subject,
         string body,
         params string[] labels
+    ) => InThread("thread" + id, id, from, subject, body, labels);
+
+    public static object InThread(
+        string threadId,
+        string id,
+        string from,
+        string subject,
+        string body,
+        params string[] labels
     ) =>
         new
         {
             id,
-            threadId = "thread" + id,
+            threadId,
             labelIds = labels.Length == 0 ? ["INBOX", "UNREAD"] : labels,
             internalDate = "1797613200000",
             payload = new
@@ -208,8 +217,9 @@ internal sealed class PlannerFake : ITasksService, ICalendarService
         return EventFailure is { } failure ? throw failure : Task.FromResult(CreationId ?? request.Id);
     }
 
+    // Sorting looks for a record it would repeat. This planner holds none. MailDuplicateTests use the real one.
     public Task<TaskQueryPageDto> Search(TaskQueryDto filter, CancellationToken ct) =>
-        throw new NotSupportedException();
+        Task.FromResult(new TaskQueryPageDto([], [], false));
 
     public Task<TaskDto> Find(string id, CancellationToken ct) => throw new NotSupportedException();
 
@@ -223,7 +233,7 @@ internal sealed class PlannerFake : ITasksService, ICalendarService
         throw new NotSupportedException();
 
     public Task<CalendarQueryPageDto> Search(CalendarQueryDto filter, CancellationToken ct) =>
-        throw new NotSupportedException();
+        Task.FromResult(new CalendarQueryPageDto([], false));
 
     Task<CalendarChangePageDto> ICalendarService.Changes(DateTimeOffset sinceUtc, CancellationToken ct) =>
         throw new NotSupportedException();

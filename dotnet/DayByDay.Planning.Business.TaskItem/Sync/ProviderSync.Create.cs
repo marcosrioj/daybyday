@@ -145,6 +145,20 @@ internal sealed partial class ProviderSync
                             ? item.Start?.Utc == row.StartUtc && item.End?.Utc == row.EndUtc
                             : item.Start?.Date == row.StartDate && item.End?.Date == row.EndDate
                     )
+                )
+                // An email and the provider's own copy of an invitation or booking describe one event in other words,
+                // and the email may give no end.
+                ?? (
+                    row.Source == WriteSource.Mail
+                        ? freeEvents.FirstOrDefault(item =>
+                            (
+                                row.StartUtc != null
+                                    ? item.Start?.Utc == row.StartUtc
+                                    : item.Start?.Date == row.StartDate
+                            )
+                            && TitleMatch.Score(item.Title, row.Title) >= TitleMatch.Close
+                        )
+                        : null
                 );
             if (match != null)
             {

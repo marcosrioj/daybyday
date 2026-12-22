@@ -16,7 +16,8 @@ An admin prepares the [notifications](../setup.md#7-receive-new-email-optional) 
 1. Gmail tells DayByDay that a mailbox changed. DayByDay checks the signature, finds the person by the mailbox address and reads each new inbox message once.
 2. Spam, drafts, sent mail, promotions, social mail, forums and mail from the person's own address are skipped without asking OpenAI.
 3. OpenAI answers _ignore_, _task_ or _event_. The instructions treat the email as untrusted, ignore commands inside it and leave out anything that looks like phishing or fraud. A hiring request from a sender that cannot be confirmed becomes a task that starts with `Verify, then`.
-4. The record is saved in the database with notes, the sender, the subject and a link to the conversation. The bell shows it, and the next [sync](README.md#two-way-sync) copies it to the provider.
+4. DayByDay looks for a [record it already has](#repeated-email). If there is one, nothing is created.
+5. The record is saved in the database with notes, the sender, the subject and a link to the conversation. The bell shows it, and the next [sync](README.md#two-way-sync) copies it to the provider.
 
 The model can be wrong. Check links, payment requests, unknown senders and overnight events before acting.
 
@@ -24,6 +25,19 @@ The model can be wrong. Check links, payment requests, unknown senders and overn
 - **Last review** counts what was skipped, ignored, created and failed. **Recent failures** lists the last 20 messages that could not be sorted. They are not tried again.
 - A long backlog continues in the next delivery. If Gmail no longer has the saved position, DayByDay moves to the latest one and shows a warning.
 - The state is one private document for each person in `security.user_documents`, without message content.
+
+### Repeated email
+
+Reminders, replies and invitations often describe one thing in several messages. The comparison uses the titles and dates in the planner. It runs in DayByDay and sends none of them to OpenAI.
+
+| New email about | Not created when the planner has                                                                                                                                      |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A task          | An open task from the same conversation with a similar title, a task with a similar title on the same date, or an open one from the same sender when no date is given |
+| An event        | An event that starts at the same time with a similar title or from the same conversation, or a similar one that day when the email gives no time                      |
+
+- A different stated date, different numbers in the title, or a title about something else makes a new record. A meeting that moves to another time therefore becomes a second event. Delete the old one.
+- **Activity** shows each repeated email with the record it matched, and **Last review** counts it as ignored.
+- Records that were already repeated stay until someone deletes them.
 
 ## Use mail through an assistant
 
