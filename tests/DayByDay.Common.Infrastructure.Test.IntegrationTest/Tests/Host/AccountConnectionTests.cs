@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using DayByDay.Api.Host.Google;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Security.Business.Session.Integrations;
@@ -338,6 +339,23 @@ public sealed class AccountConnectionTests : IDisposable
         );
         Assert.Equal("provider_reconnect", expired.Message);
         Assert.Equal(Today, (await Complete(Login())).Destination);
+    }
+
+    // Signing in goes back to the page the person was on, so the server has to know every page of the web app.
+    [Fact]
+    public async Task SignInReturnsToEveryPageOfTheWebApp()
+    {
+        var source = await File.ReadAllTextAsync(
+            Path.Combine(ArchitectureTests.Root, "apps/web/src/shared/constants/app.ts")
+        );
+        var list = Regex.Match(source, @"export const pages = \[([^\]]+)\]").Groups[1].Value;
+        var pages = Regex.Matches(list, "\"([a-z]+)\"").Select(match => match.Groups[1].Value).ToArray();
+        Assert.Contains("admin", pages);
+        foreach (var page in pages)
+        {
+            var destination = $"/#/{page}/sample";
+            Assert.Equal(destination, (await Complete(Login(Local, destination))).Destination);
+        }
     }
 
     [Theory]

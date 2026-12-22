@@ -179,7 +179,7 @@ public sealed class ConsentFlow(
         bool Mine(Pending item) => item.UserId == userId && item.Provider.Id == providerId;
     }
 
-    // The page to open after signing in: one of the app's own, or Today.
+    // The page to open after signing in: one of the app's own (pages in apps/web/src/shared/constants/app.ts), or Today.
     private static string SignInDestination(string? value)
     {
         if (value == null)
@@ -192,16 +192,7 @@ public sealed class ConsentFlow(
             || value.Any(c => c is < '!' or > '~')
             || Uri.UnescapeDataString(value).Any(c => c == '\\' || char.IsControl(c))
             || value[3..].Split(['/', '?'], 2)[0]
-                is not (
-                    "today"
-                    or "inbox"
-                    or "tasks"
-                    or "calendar"
-                    or "questions"
-                    or "tags"
-                    or "activity"
-                    or "settings"
-                )
+                is not ("today" or "calendar" or "questions" or "activity" or "admin" or "settings")
         )
         {
             throw new ApiErrorException("invalid_input", 400);

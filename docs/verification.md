@@ -8,7 +8,7 @@ Checked on December 21 and 22, 2026 on Linux x86-64 with synthetic data and disp
 
 | Check                                                       | Result                                                                                          |
 | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| .NET suite (Release)                                        | 802 passed, 12 skipped (they need an S3 service, the native fixture or a measurement switch)    |
+| .NET suite (Release)                                        | 803 passed, 12 skipped (they need an S3 service, the native fixture or a measurement switch)    |
 | Model drift for Security, Knowledge and Planning            | No pending change                                                                               |
 | [Native drill](quality/local-verification.md#drills)        | Passed                                                                                          |
 | Compose drill, ports 8081 (two hostnames) and 8082 (shared) | Passed, including the first admin command of the [setup guide](setup.md#4-make-the-first-admin) |
