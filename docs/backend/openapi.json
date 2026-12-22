@@ -7095,6 +7095,12 @@
           },
           "meetingLink": {
             "type": ["null", "string"]
+          },
+          "provider": {
+            "type": ["null", "string"]
+          },
+          "externalId": {
+            "type": ["null", "string"]
           }
         }
       },
@@ -8752,6 +8758,12 @@
             }
           },
           "recurrence": {
+            "type": ["null", "string"]
+          },
+          "provider": {
+            "type": ["null", "string"]
+          },
+          "externalId": {
             "type": ["null", "string"]
           }
         }

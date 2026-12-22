@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.Planner;
+using DayByDay.Planning.Business.TaskItem.BusinessRules;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.Entities;
 using DayByDay.Security.Common.Domain;
@@ -20,21 +21,10 @@ internal sealed class HistoryStore(
     IChangeLog? log = null
 )
 {
-    private const int MaxPage = 100;
-
     private Guid UserId => user.UserId;
 
     private static string Kind(string? kind) =>
-        kind is "task" or "event"
-            ? kind
-            : throw new ApiErrorException("invalid_filter")
-            {
-                Details = new Dictionary<string, object?>
-                {
-                    ["field"] = "kind",
-                    ["reason"] = "Use task, event or question.",
-                },
-            };
+        kind is "task" or "event" ? kind : throw TaskFilter.Invalid("kind", "Use task, event or question.");
 
     private static Guid RecordId(string id)
     {
@@ -42,11 +32,13 @@ internal sealed class HistoryStore(
         {
             return series;
         }
-        return Guid.TryParse(id, out var guid) ? guid : throw new ApiErrorException("invalid_filter");
+        return Guid.TryParse(id, out var guid)
+            ? guid
+            : throw TaskFilter.Invalid("recordId", "Use the ID of a task, an event or an occurrence.");
     }
 
     private static bool EventRulesKey(string id, out Guid series) =>
-        BusinessRules.EventRules.TryOccurrence(id, out series, out _, out _);
+        EventRules.TryOccurrence(id, out series, out _, out _);
 
     public async Task<RecordVersionPageDto> List(
         string kind,
@@ -56,10 +48,7 @@ internal sealed class HistoryStore(
         CancellationToken ct
     )
     {
-        if (offset < 0 || limit is < 1 or > MaxPage)
-        {
-            throw new ApiErrorException("invalid_page");
-        }
+        TaskFilter.Page(offset, limit);
         kind = Kind(kind);
         await using var db = await factory.CreateDbContextAsync(ct);
         var rows = db.RecordVersions.AsNoTracking().Where(row => row.UserId == UserId && row.Kind == kind);
@@ -153,7 +142,8 @@ internal sealed class HistoryStore(
         var next = Guid.NewGuid();
         var source = WriteSource.Of(http);
         var stale = new List<string>();
-        foreach (var step in steps)
+        // A batch can change one record more than once. Its last step there, which comes first, is what it left behind.
+        foreach (var step in steps.DistinctBy(step => (step.Kind, step.RecordId)))
         {
             var current =
                 step.Kind == "task"
@@ -283,7 +273,7 @@ internal sealed class HistoryStore(
         }
         task.Version = version;
         task.UpdatedUtc = now;
-        task.SyncState = SyncStates.AfterLocalEdit(task.ExternalId, task.SyncState);
+        task.SyncState = SyncStates.AfterLocalEdit(task.ExternalEtag, task.SyncState);
         var after = TaskStore.Snapshot(
             task,
             step.BeforeJson == null
@@ -336,7 +326,7 @@ internal sealed class HistoryStore(
         }
         row.Version = version;
         row.UpdatedUtc = now;
-        row.SyncState = SyncStates.AfterLocalEdit(row.ExternalId, row.SyncState);
+        row.SyncState = SyncStates.AfterLocalEdit(row.ExternalEtag, row.SyncState);
         PlanningHistory.Add(
             db,
             UserId,

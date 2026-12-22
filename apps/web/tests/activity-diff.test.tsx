@@ -13,9 +13,9 @@ it("filters changes before pagination and keeps field values out of the list res
     (await demo(new Request("https://localhost/api/activity?" + params, { headers }))).json();
   const read = async (params: string): Promise<Activity[]> => (await response(params)).items;
   const everything = await response("changesOnly=true");
-  const first = await response("changesOnly=true&offset=2&limit=1");
+  const first = await response("changesOnly=true&offset=3&limit=1");
   // The total counts every matching row, however small the page.
-  expect(first).toMatchObject({ total: everything.total, hasMore: everything.total > 3 });
+  expect(first).toMatchObject({ total: everything.total, hasMore: everything.total > 4 });
   const page = first.items as Activity[];
   expect(page).toHaveLength(1);
   expect(page[0]).toMatchObject({ action: "task_delete", hasChanges: true, changes: null });

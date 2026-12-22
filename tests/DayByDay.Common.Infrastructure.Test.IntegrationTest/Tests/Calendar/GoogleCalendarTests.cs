@@ -99,6 +99,72 @@ public sealed class GoogleCalendarTests
         Assert.Equal(1, http.Calls);
     }
 
+    private static object Meeting(
+        string id,
+        string? hangoutLink,
+        params (string Type, string Uri)[] points
+    ) =>
+        new
+        {
+            id,
+            etag = Etag,
+            summary = "Meeting",
+            organizer = new { self = true },
+            start = new { dateTime = "2026-03-08T09:00:00-07:00", timeZone = Zone },
+            end = new { dateTime = "2026-03-08T10:00:00-07:00" },
+            hangoutLink,
+            conferenceData = points.Length == 0
+                ? null
+                : new
+                {
+                    entryPoints = points.Select(point => new
+                    {
+                        entryPointType = point.Type,
+                        uri = point.Uri,
+                    }),
+                },
+        };
+
+    // Zoom, Teams and Webex add themselves to an event as conference data. Only Meet also fills hangoutLink.
+    [Fact]
+    public async Task TheMeetingLinkIsTheVideoEntryOfTheConference()
+    {
+        const string zoom = "https://us02web.zoom.us/j/5551234567?pwd=sample";
+        const string meet = "https://meet.google.com/abc-defg-hij";
+        using var http = new Transport(request =>
+        {
+            Assert.Contains(
+                "conferenceData/entryPoints(entryPointType,uri)",
+                QueryHelpers.ParseQuery(request.RequestUri!.Query)["fields"].ToString()
+            );
+            return Reply(
+                new
+                {
+                    items = new[]
+                    {
+                        Meeting("zoom", null, ("phone", "tel:+1-555-0100"), ("video", zoom)),
+                        Meeting("meet", meet, ("video", meet)),
+                        Meeting("older", meet),
+                        Meeting(
+                            "unsafe",
+                            null,
+                            ("video", "http://meeting.example.test/1"),
+                            ("video", "https://user@meeting.example.test/1")
+                        ),
+                        Meeting("none", null),
+                    },
+                }
+            );
+        });
+        var links = (await Adapter(http).ReadAll(default))!.ToDictionary(
+            item => item.Id,
+            item => item.ToRemote().MeetingLink
+        );
+        Assert.Equal((zoom, meet, meet), (links["zoom"], links["meet"], links["older"]));
+        Assert.Null(links["unsafe"]);
+        Assert.Null(links["none"]);
+    }
+
     [Theory]
     [InlineData("cancelled", Id, 404, "calendar_event_missing")]
     [InlineData("confirmed", Instance, 502, "provider_unavailable")]

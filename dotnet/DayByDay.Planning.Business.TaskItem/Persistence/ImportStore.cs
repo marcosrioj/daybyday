@@ -2,6 +2,7 @@ using System.Globalization;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Models.Planning.Dtos.TaskItem;
+using DayByDay.Planning.Business.TaskItem.BusinessRules;
 using DayByDay.Planning.Business.TaskItem.Sync;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.Entities;
@@ -434,7 +435,16 @@ internal sealed class ImportStore(
             else if (row.ExternalEtag == task.Etag)
             {
                 row.SyncState = SyncStates.Synced;
-                tally.Unchanged++;
+                // The links are the provider's. A copy made before one of them was read takes it now.
+                if (PlanningJson.Links(row.LinksJson).SequenceEqual(task.Links))
+                {
+                    tally.Unchanged++;
+                    continue;
+                }
+                row.LinksJson = PlanningJson.Write(task.Links);
+                row.Version++;
+                row.UpdatedUtc = now;
+                tally.Updated++;
             }
             else
             {
@@ -617,6 +627,16 @@ internal sealed class ImportStore(
         {
             ids.TryAdd(item.Id, Guid.NewGuid());
         }
+        // The user can remove a meeting link here, so the older copies take theirs in one pull and never again.
+        var linked = await db.SyncCursors.AnyAsync(
+            row =>
+                row.UserId == UserId && row.Provider == provider.Id && row.Name == SyncCursors.MeetingLinks,
+            ct
+        );
+        if (!linked)
+        {
+            await SyncCursors.Put(db, UserId, provider.Id, SyncCursors.MeetingLinks, "1", now, ct);
+        }
         var masters = data.Events.ToDictionary(item => item.Id, StringComparer.Ordinal);
         // New series and events that did not fit the limit. Their exceptions are left out with them.
         var left = new HashSet<string>(StringComparer.Ordinal);
@@ -684,7 +704,15 @@ internal sealed class ImportStore(
             if (row != null && row.ExternalEtag == item.Etag)
             {
                 row.SyncState = SyncStates.Synced;
-                tally.Unchanged++;
+                if (linked || row.MeetingLink != null || JoinLink(item) is not { } link)
+                {
+                    tally.Unchanged++;
+                    continue;
+                }
+                row.MeetingLink = link;
+                row.Version++;
+                row.UpdatedUtc = now;
+                tally.Updated++;
                 continue;
             }
             var isNew = row == null;
@@ -773,6 +801,10 @@ internal sealed class ImportStore(
         }
     }
 
+    // Many meetings have their link only in the place or the text.
+    private static string? JoinLink(RemoteEvent item) =>
+        item.MeetingLink ?? MeetingLinks.Find(item.Location, item.Description);
+
     private static bool Fill(
         EventEntry row,
         RemoteEvent item,
@@ -811,7 +843,8 @@ internal sealed class ImportStore(
         row.ReminderMode = item.ReminderMode;
         row.RemindersJson = PlanningJson.Write(item.Reminders);
         row.AttendeesJson = PlanningJson.Write(item.Attendees);
-        row.MeetingLink = item.MeetingLink;
+        // A link set here is never sent, so a provider without one says nothing about it.
+        row.MeetingLink = JoinLink(item) ?? row.MeetingLink;
         row.WebLink = item.WebLink;
         row.Completed = item.Completed;
         row.ReadOnly = item.ReadOnly;

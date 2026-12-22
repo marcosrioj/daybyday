@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { eventDraft, eventFields, newEvent } from "../src/domains/planning/calendar";
 import { createItem } from "../src/domains/planning/items";
 import { ApiFailure, client, getSession, message } from "../src/platform/api";
 
@@ -67,6 +68,26 @@ describe("API contracts", () => {
     await expect(client(session, () => {}, warn).setTaskCompletion(task, true)).resolves.toBe("ok");
     expect(warn).toHaveBeenCalledOnce();
     expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("tells a record that was already there from a new one", async () => {
+    const fetch = vi.fn(async () =>
+      Response.json("held", { headers: { "DayByDay-Existing": "true" } }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const api = client(session, () => {});
+    const blank = newEvent("2026-12-22", "Dentist");
+    const event = eventDraft(blank, eventFields(blank, "UTC"), "UTC");
+    // What was typed is not in the record that is there, so the editor must stay open.
+    for (const create of [api.saveItem({ ...task, id: "" }), api.saveEvent(event)]) {
+      const error = await create.then(
+        () => null,
+        (reason: unknown) => reason,
+      );
+      expect(message(error)).toContain("Nothing was added");
+    }
+    await expect(api.saveItem(task)).resolves.toBe("held");
+    await expect(api.saveEvent({ ...event, etag: "v1" })).resolves.toBe("held");
   });
 
   it("sends a write once when the connection is lost", async () => {

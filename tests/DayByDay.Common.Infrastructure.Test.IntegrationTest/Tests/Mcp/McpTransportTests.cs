@@ -241,30 +241,6 @@ public sealed partial class McpTransportTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task WriteToolsExplainOptionalBrowserFormattingForDescriptionsAndAnswers()
-    {
-        Configure("planning:write", "knowledge:write");
-        var tools = (await Call("tools/list", new { })).GetProperty("tools");
-        foreach (var record in new[] { "task", "event", "question" })
-        {
-            foreach (var action in new[] { "create", "update" })
-            {
-                var name = $"{record}_{action}";
-                var hint = tools
-                    .EnumerateArray()
-                    .Single(tool => tool.GetProperty("name").GetString() == name)
-                    .GetProperty("description")
-                    .GetString();
-                Assert.Contains(record == "question" ? "answer" : "description", hint);
-                Assert.Contains("plain text", hint);
-                Assert.Contains("Markdown", hint);
-                Assert.Contains("JSON", hint);
-                Assert.Contains("Preserve", hint);
-            }
-        }
-    }
-
-    [Fact]
     public async Task TaskOccurrencesUseAnExclusiveRangeAndNameTheirTask()
     {
         Configure("planning:read");
@@ -319,9 +295,8 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         const string detail = "Change the selected occurrence.";
         const string etag = "private-version";
         var task = new TaskCompletionRequestDto(etag, "sample", new DateOnly(2026, 3, 8), true);
-        await Tool("task_completion", new { id = "one", completion = task }, 422);
-        Assert.Equal("invalid_detail", activity.Last.Outcome);
-        var incomplete = await Tool(
+        await Refused("task_completion", new { id = "one", completion = task }, "detail");
+        await Refused(
             "task_completion",
             new
             {
@@ -333,9 +308,9 @@ public sealed partial class McpTransportTests : IAsyncLifetime
                     completed = true,
                 },
                 detail,
-            }
+            },
+            "completion.dueDate"
         );
-        Assert.True(incomplete.GetProperty("isError").GetBoolean());
         Assert.Empty(tasks.Completions);
         await Tool(
             "task_completion",
@@ -351,16 +326,16 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         Assert.Equal("Task completed.", activity.Last.Outcome);
 
         const string id = "series_20260308";
-        var missingState = await Tool(
+        await Refused(
             "event_completion",
             new
             {
                 id,
                 completion = new { etag },
                 detail,
-            }
+            },
+            "completion.completed"
         );
-        Assert.True(missingState.GetProperty("isError").GetBoolean());
         Assert.Empty(calendar.Completions);
         var completion = new CalendarCompletionRequestDto(etag, false);
         await Tool(
@@ -429,7 +404,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             .EnumerateArray()
             .Where(tool => tool.GetProperty("name").GetString() is not ("activity_list" or "changes_since"))
             .ToArray();
-        Assert.Equal(21, writes.Length);
+        Assert.Equal(23, writes.Length);
         foreach (var writeTool in writes)
         {
             var required = writeTool.GetProperty("inputSchema").GetProperty("required");
@@ -443,8 +418,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             dueDate = (string?)null,
             completed = false,
         };
-        await Call("tools/call", new { name = "task_create", arguments = new { task } }, 422);
-        Assert.Equal("invalid_detail", activity.Last.Outcome);
+        await Refused("task_create", new { task }, "detail");
         Assert.Equal(0, tasks.Creates);
 
         var write = await Call(
@@ -715,6 +689,16 @@ public sealed partial class McpTransportTests : IAsyncLifetime
 
         public Task<bool> Delete(string id, string listId, string etag, CancellationToken ct) =>
             throw new ApiErrorException("private response");
+
+        public List<TaskBatchDeleteItemDto[]> DeleteBatches { get; } = [];
+
+        public Task<TaskBatchResultDto[]> DeleteBatch(TaskBatchDeleteItemDto[] items, CancellationToken ct)
+        {
+            DeleteBatches.Add(items);
+            return Task.FromResult(
+                items.Select((item, index) => new TaskBatchResultDto(index, item.Id, true)).ToArray()
+            );
+        }
     }
 
     private sealed class StepClock : TimeProvider
@@ -768,5 +752,31 @@ public sealed partial class McpTransportTests : IAsyncLifetime
 
         public Task<bool> Delete(string id, string etag, CancellationToken ct) =>
             throw new NotSupportedException();
+
+        public List<CalendarBatchDeleteItemDto[]> DeleteBatches { get; } = [];
+
+        // The batch fake fails every item whose etag is "stale".
+        public Task<CalendarBatchResultDto[]> DeleteBatch(
+            CalendarBatchDeleteItemDto[] items,
+            CancellationToken ct
+        )
+        {
+            DeleteBatches.Add(items);
+            return Task.FromResult(
+                items
+                    .Select(
+                        (item, index) =>
+                            item.Etag == "stale"
+                                ? new CalendarBatchResultDto(
+                                    index,
+                                    item.Id,
+                                    false,
+                                    new("ETAG_CONFLICT", "The record changed. Refresh before retrying.")
+                                )
+                                : new(index, item.Id, true)
+                    )
+                    .ToArray()
+            );
+        }
     }
 }

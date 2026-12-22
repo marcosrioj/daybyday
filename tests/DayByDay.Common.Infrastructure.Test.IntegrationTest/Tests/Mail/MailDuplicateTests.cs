@@ -25,6 +25,9 @@ public sealed class MailDuplicateTests(PlanningDatabase database)
         private readonly MemoryDocuments documents = new();
         private int count;
 
+        // The inbox message the next Sort reads again, as a second delivery of it would.
+        public string? Again { get; set; }
+
         public Sorter(PlanningDatabase database, FakeGoogle? google = null)
         {
             Harness = new(
@@ -52,7 +55,7 @@ public sealed class MailDuplicateTests(PlanningDatabase database)
             string from = Billing
         )
         {
-            var id = "m" + ++count;
+            var id = Again ?? "m" + ++count;
             gmail.Messages[id] = GmailFake.InThread(
                 thread.Length == 0 ? "thread" + id : thread,
                 id,
@@ -92,10 +95,11 @@ public sealed class MailDuplicateTests(PlanningDatabase database)
                 openai,
                 Harness.Tasks,
                 Harness.Calendar,
+                Harness.Get<OperationContext>(),
                 Activity,
                 store,
                 Harness.Clock
-            ).Handle(access, id, settings, "sample-model", default);
+            ).Handle(access, id, settings, default);
         }
 
         public async Task<string[]> Titles(bool events = false)
@@ -253,6 +257,39 @@ public sealed class MailDuplicateTests(PlanningDatabase database)
         Assert.Equal(["Interview: Dana Lee"], await sorter.Titles(events: true));
         Assert.Equal("invite", Assert.Single(google.Events).Key);
         Assert.DoesNotContain(google.Created, item => item.StartsWith("event:", StringComparison.Ordinal));
+    }
+
+    // A second delivery of one message can reach the model again, which may choose other words, another language or
+    // another time. The Message-ID stays the same.
+    [PlanningFact]
+    public async Task TheSameEmailNeverMakesASecondRecord()
+    {
+        var google = new FakeGoogle();
+        using var sorter = new Sorter(database, google);
+        await sorter.Sort("event", "Interview with Dana Lee", "2026-12-22", "15:00");
+        await sorter.Sort("task", "Send Ana the lease", "2026-12-28");
+        sorter.Again = "m1";
+        Assert.Equal(
+            TriageResult.Ignored,
+            await sorter.Sort("event", "Conversa sobre a vaga", "2026-12-23", "09:00")
+        );
+        var last = sorter.Activity.Entries[^1];
+        Assert.Equal(
+            ("succeeded", "Nothing was created. The planner already has this event."),
+            (last.Status, last.Outcome)
+        );
+        Assert.Matches("^primary event=[0-9a-f]{32}$", last.Target);
+
+        // The copy that the sync makes at the provider changes nothing about it.
+        await sorter.Harness.Get<SyncEngine>().Run(default);
+        Assert.Equal(
+            TriageResult.Ignored,
+            await sorter.Sort("event", "Conversa sobre a vaga", "2026-12-23", "09:00")
+        );
+        sorter.Again = "m2";
+        Assert.Equal(TriageResult.Ignored, await sorter.Sort("task", "Enviar o contrato", "2027-01-04"));
+        Assert.Equal(["Interview with Dana Lee"], await sorter.Titles(events: true));
+        Assert.Equal(["Send Ana the lease"], await sorter.Titles());
     }
 
     [Theory]

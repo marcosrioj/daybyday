@@ -12,9 +12,13 @@ internal sealed class GetQuestionVersionsQueryHandler(KnowledgeDbContext db)
 {
     public async Task<QuestionVersionPageDto> Handle(GetQuestionVersionsQuery query, CancellationToken ct)
     {
-        if (query.Offset < 0 || query.Limit is < 1 or > 100)
+        if (query.Offset < 0)
         {
-            throw new ApiErrorException("invalid_page");
+            throw ApiErrorException.Rejected("invalid_page", "offset", "Use 0 or more.");
+        }
+        if (query.Limit is < 1 or > 100)
+        {
+            throw ApiErrorException.Rejected("invalid_page", "limit", "Use 1 to 100.");
         }
         var rows = db.QuestionVersions.AsNoTracking();
         if (query.QuestionId is { } id)

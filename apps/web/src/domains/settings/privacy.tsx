@@ -56,8 +56,8 @@ export function PrivacyStatement() {
           account and recognize you.
         </li>
         <li>
-          <strong>Google Tasks.</strong> Your task lists and tasks: titles, notes, due dates and
-          status. They are copied to DayByDay, and your changes in DayByDay are copied back.
+          <strong>Google Tasks.</strong> Your task lists and tasks: titles, notes, links, due dates
+          and status. They are copied to DayByDay, and your changes in DayByDay are copied back.
         </li>
         <li>
           <strong>Google Calendar.</strong> The events you own in your main calendar: titles, times,
@@ -81,9 +81,9 @@ export function PrivacyStatement() {
       </ul>
       <p>
         Your mailbox stays at Google and DayByDay does not keep a copy of it. A task or event made
-        from an email keeps the sender, the subject, a short summary and a link to the message. The
-        activity log can keep message IDs, subjects and the text of mail you send or change through
-        an assistant.
+        from an email keeps the sender, the subject, a short summary, the link of a meeting, the ID
+        of the message and a link to it. The activity log keeps only the ID of a message that was
+        sorted. It can keep the subject and text of mail you send or change through an assistant.
       </p>
       <h3>Limits on the use of Google user data</h3>
       <p>
@@ -120,8 +120,9 @@ export function PrivacyStatement() {
           <strong>OpenAI,</strong> only if you turn on email sorting. DayByDay sends the sender,
           recipients, date, subject and up to 12,000 characters of text of each new inbox message
           that it sorts, using the one OpenAI key of this installation, to decide whether it becomes
-          a task or an event. It asks OpenAI not to store the answer and does not allow the text to
-          be used to train models. Turn sorting off at any time under Settings, Mail.
+          a task or an event. Automatic mail, such as calendar notices and newsletters, is never
+          sent. It asks OpenAI not to store the answer and does not allow the text to be used to
+          train models. Turn sorting off at any time under Settings, Mail.
         </li>
         <li>
           <strong>Assistants you connect</strong> receive what they read through the permissions you

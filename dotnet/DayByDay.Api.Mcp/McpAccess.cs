@@ -12,6 +12,8 @@ using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using ModelContextProtocol.Server;
 
 namespace DayByDay.Api.Mcp;
 
@@ -38,7 +40,7 @@ public static class McpAccess
         "mail_draft_update",
     ];
 
-    private sealed record Tool(string Scope, params string[] Arguments)
+    private sealed record Tool(string Scope)
     {
         // A tool that reads across areas needs any one of these scopes. It then returns only what the assistant may read.
         public string[]? Any { get; init; }
@@ -55,105 +57,69 @@ public static class McpAccess
 
     private static readonly Dictionary<string, Tool> Tools = new(StringComparer.Ordinal)
     {
-        ["question_tags"] = new(McpScopes.KnowledgeRead, "search", "offset", "limit"),
-        ["questions_list"] = new(McpScopes.KnowledgeRead, "search", "tag", "unanswered", "offset", "limit"),
-        ["question_get"] = new(McpScopes.KnowledgeRead, "id"),
-        ["question_create"] = new(McpScopes.KnowledgeWrite, "entry", "idempotencyKey"),
-        ["question_update"] = new(McpScopes.KnowledgeWrite, "id", "entry"),
-        ["questions_batch_create"] = new(McpScopes.KnowledgeWrite, "items", "idempotencyKey"),
-        ["questions_batch_update"] = new(McpScopes.KnowledgeWrite, "items"),
-        ["question_delete"] = new(McpScopes.KnowledgeWrite, "id", "version"),
-        ["tasks_list"] = new(
-            McpScopes.PlanningRead,
-            "listId",
-            "status",
-            "dueFrom",
-            "dueTo",
-            "deadlineFrom",
-            "deadlineTo",
-            "search",
-            "fields",
-            "offset",
-            "limit"
-        ),
-        ["task_get"] = new(McpScopes.PlanningRead, "id"),
-        ["task_occurrences"] = new(McpScopes.PlanningRead, "from", "to", "offset", "limit"),
-        ["task_create"] = new(McpScopes.PlanningWrite, "task", "idempotencyKey"),
-        ["tasks_batch_create"] = new(McpScopes.PlanningWrite, "items", "idempotencyKey"),
-        ["tasks_batch_update"] = new(McpScopes.PlanningWrite, "items"),
-        ["task_update"] = new(McpScopes.PlanningWrite, "id", "task"),
-        ["task_completion"] = new(McpScopes.PlanningWrite, "id", "completion"),
-        ["task_delete"] = new(McpScopes.PlanningWrite, "id", "listId", "etag"),
-        ["task_list_create"] = new(McpScopes.PlanningWrite, "title"),
-        ["task_list_rename"] = new(McpScopes.PlanningWrite, "id", "title"),
-        ["task_list_delete"] = new(McpScopes.PlanningWrite, "id", "moveToListId", "deleteTasks"),
-        ["events_list"] = new(McpScopes.PlanningRead, "from", "to", "zone", "search", "offset", "limit"),
-        ["event_create"] = new(McpScopes.PlanningWrite, "event", "idempotencyKey"),
-        ["event_update"] = new(McpScopes.PlanningWrite, "event"),
-        ["event_completion"] = new(McpScopes.PlanningWrite, "id", "completion"),
-        ["event_delete"] = new(McpScopes.PlanningWrite, "id", "etag"),
-        ["task_items_list"] = new(McpScopes.PlanningRead, "taskId"),
-        ["task_item_create"] = new(McpScopes.PlanningWrite, "taskId", "item", "etag", "idempotencyKey"),
-        ["task_item_update"] = new(McpScopes.PlanningWrite, "taskId", "itemId", "item"),
-        ["task_item_delete"] = new(McpScopes.PlanningWrite, "taskId", "itemId"),
-        ["task_items_batch_upsert"] = new(
-            McpScopes.PlanningWrite,
-            "taskId",
-            "items",
-            "etag",
-            "idempotencyKey"
-        ),
-        ["record_history"] = new(McpScopes.PlanningRead, "kind", "recordId", "offset", "limit"),
-        ["undo_last"] = new(McpScopes.PlanningWrite, "kind", "recordId", "operation"),
-        ["attachments_list"] = new(McpScopes.PlanningRead, "kind", "ownerId"),
-        ["attachment_get"] = new(McpScopes.PlanningRead, "id"),
-        ["attachment_add"] = new(McpScopes.PlanningWrite, "kind", "ownerId", "file", "idempotencyKey"),
-        ["attachment_delete"] = new(McpScopes.PlanningWrite, "id"),
-        ["mail_send"] = new(McpScopes.MailSend, "email", "idempotencyKey"),
-        ["mail_reply"] = new(McpScopes.MailSend, "reply", "idempotencyKey"),
-        ["mail_forward"] = new(McpScopes.MailSend, "forward", "idempotencyKey"),
-        ["mail_draft_send"] = new(McpScopes.MailSend, "draftId", "listId", "taskId", "eventId"),
-        ["mail_search"] = new(
-            McpScopes.MailRead,
-            "query",
-            "labelIds",
-            "includeSpamTrash",
-            "pageToken",
-            "limit"
-        ),
-        ["mail_get"] = new(McpScopes.MailRead, "messageId"),
-        ["mail_thread_get"] = new(McpScopes.MailRead, "threadId"),
-        ["mail_attachment_get"] = new(McpScopes.MailRead, "messageId", "partId"),
+        ["question_tags"] = new(McpScopes.KnowledgeRead),
+        ["questions_list"] = new(McpScopes.KnowledgeRead),
+        ["question_get"] = new(McpScopes.KnowledgeRead),
+        ["question_create"] = new(McpScopes.KnowledgeWrite),
+        ["question_update"] = new(McpScopes.KnowledgeWrite),
+        ["questions_batch_create"] = new(McpScopes.KnowledgeWrite),
+        ["questions_batch_update"] = new(McpScopes.KnowledgeWrite),
+        ["question_delete"] = new(McpScopes.KnowledgeWrite),
+        ["tasks_list"] = new(McpScopes.PlanningRead),
+        ["task_get"] = new(McpScopes.PlanningRead),
+        ["task_occurrences"] = new(McpScopes.PlanningRead),
+        ["task_create"] = new(McpScopes.PlanningWrite),
+        ["tasks_batch_create"] = new(McpScopes.PlanningWrite),
+        ["tasks_batch_update"] = new(McpScopes.PlanningWrite),
+        ["tasks_batch_delete"] = new(McpScopes.PlanningWrite),
+        ["task_update"] = new(McpScopes.PlanningWrite),
+        ["task_completion"] = new(McpScopes.PlanningWrite),
+        ["task_delete"] = new(McpScopes.PlanningWrite),
+        ["task_list_create"] = new(McpScopes.PlanningWrite),
+        ["task_list_rename"] = new(McpScopes.PlanningWrite),
+        ["task_list_delete"] = new(McpScopes.PlanningWrite),
+        ["events_list"] = new(McpScopes.PlanningRead),
+        ["event_create"] = new(McpScopes.PlanningWrite),
+        ["event_update"] = new(McpScopes.PlanningWrite),
+        ["event_completion"] = new(McpScopes.PlanningWrite),
+        ["event_delete"] = new(McpScopes.PlanningWrite),
+        ["events_batch_delete"] = new(McpScopes.PlanningWrite),
+        ["task_items_list"] = new(McpScopes.PlanningRead),
+        ["task_item_create"] = new(McpScopes.PlanningWrite),
+        ["task_item_update"] = new(McpScopes.PlanningWrite),
+        ["task_item_delete"] = new(McpScopes.PlanningWrite),
+        ["task_items_batch_upsert"] = new(McpScopes.PlanningWrite),
+        ["record_history"] = new(McpScopes.PlanningRead),
+        ["undo_last"] = new(McpScopes.PlanningWrite),
+        ["attachments_list"] = new(McpScopes.PlanningRead),
+        ["attachment_get"] = new(McpScopes.PlanningRead),
+        ["attachment_add"] = new(McpScopes.PlanningWrite),
+        ["attachment_delete"] = new(McpScopes.PlanningWrite),
+        // Sending and deleting email is one permission of its own. Reading or organizing mail never includes it.
+        ["mail_send"] = new(McpScopes.MailSend),
+        ["mail_reply"] = new(McpScopes.MailSend),
+        ["mail_forward"] = new(McpScopes.MailSend),
+        ["mail_draft_send"] = new(McpScopes.MailSend),
+        ["mail_draft_delete"] = new(McpScopes.MailSend),
+        ["mail_trash"] = new(McpScopes.MailSend),
+        ["mail_search"] = new(McpScopes.MailRead),
+        ["mail_get"] = new(McpScopes.MailRead),
+        ["mail_thread_get"] = new(McpScopes.MailRead),
+        ["mail_attachment_get"] = new(McpScopes.MailRead),
         ["mail_labels_list"] = new(McpScopes.MailRead),
-        ["mail_drafts_list"] = new(McpScopes.MailRead, "query", "pageToken", "limit"),
-        ["mail_draft_get"] = new(McpScopes.MailRead, "draftId"),
-        ["mail_draft_create"] = new(McpScopes.MailWrite, "draft"),
-        ["mail_draft_update"] = new(McpScopes.MailWrite, "draftId", "draft"),
-        ["mail_draft_delete"] = new(McpScopes.MailWrite, "draftId", "listId", "taskId", "eventId"),
-        ["mail_label_create"] = new(McpScopes.MailWrite, "label"),
-        ["mail_label_update"] = new(McpScopes.MailWrite, "labelId", "label"),
-        ["mail_label_delete"] = new(McpScopes.MailWrite, "labelId"),
-        ["mail_modify"] = new(McpScopes.MailWrite, "change"),
-        ["mail_trash"] = new(McpScopes.MailWrite, "trash"),
-        ["today_context"] = new(McpScopes.PlanningRead, "zone", "date") { Any = OverviewScopes },
-        ["search_all"] = new(McpScopes.PlanningRead, "query", "types", "limit", "zone", "from")
-        {
-            Any = OverviewScopes,
-        },
-        ["changes_since"] = new(McpScopes.PlanningRead, "cursor")
-        {
-            Any = [.. OverviewScopes, McpScopes.ActivityRead],
-        },
-        ["activity_list"] = new(
-            McpScopes.ActivityRead,
-            "offset",
-            "limit",
-            "status",
-            "action",
-            "source",
-            "interactionId"
-        ),
-        ["activity_append"] = new(McpScopes.ActivityWrite, "interactionId"),
+        ["mail_drafts_list"] = new(McpScopes.MailRead),
+        ["mail_draft_get"] = new(McpScopes.MailRead),
+        ["mail_draft_create"] = new(McpScopes.MailWrite),
+        ["mail_draft_update"] = new(McpScopes.MailWrite),
+        ["mail_label_create"] = new(McpScopes.MailWrite),
+        ["mail_label_update"] = new(McpScopes.MailWrite),
+        ["mail_label_delete"] = new(McpScopes.MailWrite),
+        ["mail_modify"] = new(McpScopes.MailWrite),
+        ["today_context"] = new(McpScopes.PlanningRead) { Any = OverviewScopes },
+        ["search_all"] = new(McpScopes.PlanningRead) { Any = OverviewScopes },
+        ["changes_since"] = new(McpScopes.PlanningRead) { Any = [.. OverviewScopes, McpScopes.ActivityRead] },
+        ["activity_list"] = new(McpScopes.ActivityRead),
+        ["activity_append"] = new(McpScopes.ActivityWrite),
     };
 
     internal static bool Allows(string[] scopes, string? name) =>
@@ -257,6 +223,8 @@ public static class McpAccess
                     or "attachment_add" => scopes.Contains(McpScopes.PlanningWrite) ? MaxBatchBody : MaxBody,
                     "tasks_batch_create"
                     or "tasks_batch_update"
+                    or "tasks_batch_delete"
+                    or "events_batch_delete"
                     or "questions_batch_create"
                     or "questions_batch_update" => MaxBatchBody,
                     _ when MailUploads.Contains(action) => scopes.Contains(McpScopes.MailSend)
@@ -290,58 +258,72 @@ public static class McpAccess
         var service = request.HttpContext.RequestServices.GetRequiredService<IActivityService>();
         if (!tool.Permits(scopes))
         {
-            await Reject(service, action, "insufficient_scope", 403, ct);
+            await Reject(
+                service,
+                action,
+                new("insufficient_scope", 403)
+                {
+                    Details = new Dictionary<string, object?> { ["requiredScope"] = tool.Scope },
+                },
+                ct
+            );
         }
 
-        var hasArguments = parameters.TryGetProperty("arguments", out var args);
-        if (
-            hasArguments
-            && (
-                args.ValueKind != JsonValueKind.Object
-                || args.EnumerateObject()
-                    .Any(arg =>
-                        arg.Name != "detail"
-                        && (!tool.Arguments.Contains(arg.Name) || arg.Value.ValueKind == JsonValueKind.Null)
-                    )
-            )
-        )
+        var args = parameters.TryGetProperty("arguments", out var sent) ? sent : Nothing;
+        if (args.ValueKind != JsonValueKind.Object)
         {
-            await Reject(service, action, "invalid_arguments", 422, ct);
+            await Reject(
+                service,
+                action,
+                ApiErrorException.Rejected("invalid_arguments", "arguments", "Send an object."),
+                ct
+            );
         }
 
-        string? key = null;
-        if (hasArguments && args.TryGetProperty("idempotencyKey", out var keyValue))
-        {
-            key = keyValue.ValueKind == JsonValueKind.String ? keyValue.GetString() : null;
-            if (!McpIdempotencyStore.ValidKey(key))
-            {
-                await Reject(service, action, "invalid_idempotency_key", 422, ct);
-            }
-        }
-
+        var key = Text(args, "idempotencyKey");
         var detail = Text(args, "detail");
-        // mail:send sends as the user and mail:write changes the mailbox, so both need a reason.
+        // mail:send sends and deletes as the user and mail:write changes the mailbox, so both need a reason.
         var required =
             tool.Scope.EndsWith(":write", StringComparison.Ordinal) || tool.Scope == McpScopes.MailSend;
-        if (
-            (required || hasArguments && args.TryGetProperty("detail", out _))
-            && !ActivityDetail.Valid(detail)
-        )
-        {
-            await Reject(service, action, "invalid_detail", 422, ct);
-        }
+        // The tool answers with what is wrong instead of failing the request, so the assistant can correct it and retry.
+        var rejected =
+            (required || Sent(args, "detail")) && !ActivityDetail.Valid(detail)
+                ? ApiErrorException.Rejected("invalid_detail", "detail", ActivityDetail.Rule)
+            : Sent(args, "idempotencyKey") && !McpIdempotencyStore.ValidKey(key)
+                ? ApiErrorException.Rejected(
+                    "invalid_idempotency_key",
+                    "idempotencyKey",
+                    McpIdempotencyStore.KeyRule
+                )
+            : McpArguments.Check(Schema(request, action), args);
 
         request.HttpContext.Items[typeof(McpInvocation)] = new McpInvocation(
             action,
             McpTarget.Describe(action, args),
-            detail?.Trim() ?? ""
+            // A rejected detail can hold a credential, so the log never keeps it.
+            ActivityDetail.Valid(detail)
+                ? detail!.Trim()
+                : ""
         )
         {
-            Key = key,
-            Hash = key == null ? null : Digest(args),
+            Rejected = rejected,
+            Key = rejected == null ? key : null,
+            Hash = rejected == null && key != null ? Digest(args) : null,
             Principal = principal,
         };
     }
+
+    private static readonly JsonElement Nothing = JsonSerializer.SerializeToElement(new { });
+
+    // Null stands for an absent value wherever the schema allows it.
+    private static bool Sent(JsonElement args, string name) =>
+        args.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null;
+
+    private static JsonElement Schema(HttpRequest request, string name) =>
+        request
+            .HttpContext.RequestServices.GetRequiredService<IOptions<McpServerOptions>>()
+            .Value.ToolCollection![name]
+            .ProtocolTool.InputSchema;
 
     // The same request in any property order gives the same digest. Detail and the key itself are not part of it.
     internal static string Digest(JsonElement args)
@@ -441,16 +423,16 @@ public static class McpAccess
         }
     }
 
+    // A call that never reaches a tool: a missing permission, or arguments that no tool could read.
     private static async Task Reject(
         IActivityService service,
         string action,
-        string reason,
-        int code,
+        ApiErrorException error,
         CancellationToken ct
     )
     {
         var id = await service.Start(action, "", "", ct);
-        await McpInvocation.Finish(service, id, "failed", "", reason);
-        throw new ApiErrorException(reason, code);
+        await McpInvocation.Finish(service, id, "failed", "", error.Message);
+        throw error;
     }
 }

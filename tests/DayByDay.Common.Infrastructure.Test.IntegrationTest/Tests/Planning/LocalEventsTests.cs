@@ -1,6 +1,7 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.Planner;
+using DayByDay.Planning.Business.TaskItem.Abstractions;
 using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
@@ -151,6 +152,62 @@ public sealed class LocalEventsTests(PlanningDatabase database)
         await Assert.ThrowsAsync<ApiErrorException>(() =>
             h.Calendar.Get(events[1].Id, CancellationToken.None)
         );
+    }
+
+    [PlanningFact]
+    public async Task ABatchDeleteIsOneOperationAndOneUndoBringsEveryEventBack()
+    {
+        using var h = new PlanningHarness(database.Source!);
+        var history = h.Get<IRecordHistoryService>();
+        var series = await h.Calendar.Create(Weekly(count: 4), CancellationToken.None);
+        var single = await h.Calendar.Create(
+            new(NewId(), "Dentist", "", Zone, DueDate: Monday),
+            CancellationToken.None
+        );
+        var kept = await h.Calendar.Create(
+            new(NewId(), "Holiday", "", Zone, DueDate: Monday.AddDays(2)),
+            CancellationToken.None
+        );
+        var before = await Week(h, Monday);
+        var standups = before.Where(item => item.SeriesId == series).ToArray();
+        Assert.Equal(4, standups.Length);
+        h.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        // Two occurrences go on their own first, and then the rest of the series with them.
+        var occurrences = await h.Calendar.DeleteBatch(
+            [
+                new(standups[0].Id, standups[0].Etag),
+                new(standups[1].Id, standups[1].Etag),
+                new(standups[1].Id, standups[1].Etag),
+                new(kept, "v9"),
+            ],
+            CancellationToken.None
+        );
+        Assert.Equal([true, true, true, false], occurrences.Select(result => result.Ok));
+        Assert.Equal("ETAG_CONFLICT", occurrences[3].Error!.Code);
+        Assert.Equal(2, (await Week(h, Monday)).Count(item => item.SeriesId == series));
+
+        h.Clock.Advance(TimeSpan.FromMinutes(1));
+        await history.Undo(null, null, null, CancellationToken.None);
+        Assert.Equal(before.Select(item => item.Id), (await Week(h, Monday)).Select(item => item.Id));
+
+        h.Clock.Advance(TimeSpan.FromMinutes(1));
+        var whole = await h.Calendar.Get(series, CancellationToken.None);
+        var all = await h.Calendar.DeleteBatch(
+            [
+                new(standups[2].Id, standups[2].Etag),
+                new(series, whole.Etag),
+                new(standups[3].Id, standups[3].Etag),
+                new(single, "v1"),
+            ],
+            CancellationToken.None
+        );
+        Assert.All(all, result => Assert.True(result.Ok, result.Error?.Message));
+        Assert.Equal([kept], (await Week(h, Monday)).Select(item => item.Id));
+
+        h.Clock.Advance(TimeSpan.FromMinutes(1));
+        await history.Undo(null, null, null, CancellationToken.None);
+        Assert.Equal(before.Select(item => item.Id), (await Week(h, Monday)).Select(item => item.Id));
     }
 
     [PlanningFact]

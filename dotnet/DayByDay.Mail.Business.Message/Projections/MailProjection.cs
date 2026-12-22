@@ -36,7 +36,12 @@ internal static class MailProjection
             Has(message, "STARRED")
         );
 
-    public static MailMessageDto Message(MailItem message, int limit) =>
+    // Where a record made from this message came from. The sorting of new mail and an assistant answer the same pair, so
+    // they never make two records of one message. A message without a Message-ID is known by its ID in the mailbox.
+    public static (string Provider, string ExternalId) Source(IMailProvider provider, MailItem message) =>
+        (provider.Source, MailCompose.MessageId(message.Payload) ?? message.Id);
+
+    public static MailMessageDto Message(IMailProvider provider, MailItem message, int limit) =>
         new(
             message.Id,
             message.ThreadId,
@@ -59,7 +64,9 @@ internal static class MailProjection
                     ContentType(part),
                     part.Body!.Size
                 ))
-                .ToArray()
+                .ToArray(),
+            Source(provider, message).Provider,
+            Source(provider, message).ExternalId
         );
 
     public static MailLabelDto Label(MailLabel label) =>

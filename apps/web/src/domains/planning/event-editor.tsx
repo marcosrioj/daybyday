@@ -197,7 +197,9 @@ export function EventEditor({ item, close }: { item: CalendarEvent; close: () =>
                 {item.attendeeCount} {attendeeCount === 1 ? "attendee" : "attendees"}
               </ContextHint>
             )}
-            <ProviderLink href={item.meetingLink}>Join meeting</ProviderLink>
+            <ProviderLink href={item.meetingLink} resource>
+              Join meeting
+            </ProviderLink>
           </div>
         )}
         {readOnly ? (

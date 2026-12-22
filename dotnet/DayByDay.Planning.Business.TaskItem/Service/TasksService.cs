@@ -1,5 +1,4 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
-using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Models.Planning.Dtos.TaskItem;
@@ -69,6 +68,8 @@ public sealed class TasksService(ISender sender, OperationContext ops) : ITasksS
         return await sender.Send(new CreateTaskCommand(request), ct);
     }
 
+    private const string ItemHint = "An item is incomplete. Send every field that the tool names.";
+
     // A batch dispatches the single-record action once per item, in order. One failure never stops the others.
     public async Task<TaskBatchResultDto[]> CreateBatch(TaskBatchCreateItemDto[] items, CancellationToken ct)
     {
@@ -80,8 +81,9 @@ public sealed class TasksService(ISender sender, OperationContext ops) : ITasksS
         {
             try
             {
-                var task = rows[index]?.Task ?? throw new ApiErrorException("invalid_task");
-                results[index] = new(index, await sender.Send(new CreateTaskCommand(task), ct), true);
+                var task = rows[index]?.Task ?? throw TaskRules.Invalid("items", ItemHint);
+                var id = await sender.Send(new CreateTaskCommand(task), ct);
+                results[index] = new(index, id, true, Existing: ops.Existing ? true : null);
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
@@ -105,7 +107,7 @@ public sealed class TasksService(ISender sender, OperationContext ops) : ITasksS
                 var item = rows[index];
                 if (item?.Task == null || id == null)
                 {
-                    throw new ApiErrorException("invalid_task");
+                    throw TaskRules.Invalid("items", ItemHint);
                 }
                 results[index] = new(
                     index,
@@ -136,7 +138,7 @@ public sealed class TasksService(ISender sender, OperationContext ops) : ITasksS
                 var item = rows[index];
                 if (item?.Task == null || id == null)
                 {
-                    throw new ApiErrorException("invalid_task");
+                    throw TaskRules.Invalid("items", ItemHint);
                 }
                 results[index] = new(
                     index,
@@ -144,6 +146,29 @@ public sealed class TasksService(ISender sender, OperationContext ops) : ITasksS
                     true,
                     await sender.Send(new PatchTaskCommand(id, item.Task), ct)
                 );
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                results[index] = Failed(index, id, error);
+            }
+        }
+        return results;
+    }
+
+    public async Task<TaskBatchResultDto[]> DeleteBatch(TaskBatchDeleteItemDto[] items, CancellationToken ct)
+    {
+        using var activity = FeatureTelemetry.Start("Tasks.DeleteBatch");
+        using var batch = ops.Begin();
+        var rows = BatchRules.Items(items);
+        var results = new TaskBatchResultDto[rows.Length];
+        for (var index = 0; index < rows.Length; index++)
+        {
+            var id = rows[index]?.Id;
+            try
+            {
+                var item = rows[index] ?? throw TaskRules.Invalid("items", ItemHint);
+                await sender.Send(new DeleteTaskCommand(item.Id, item.ListId, item.Etag), ct);
+                results[index] = new(index, id, true);
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {

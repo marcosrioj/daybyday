@@ -115,6 +115,8 @@ internal sealed class QuestionService(ISender sender, QuestionOperation? operati
         return await sender.Send(new UpdateQuestionCommand(id, request, source), ct);
     }
 
+    private const string ItemHint = "An item is incomplete. Send every field that the tool names.";
+
     // A batch dispatches the single-record action once per item, in order. One failure never stops the others.
     public async Task<QuestionBatchResultDto[]> CreateBatch(
         QuestionBatchCreateItemDto[] items,
@@ -130,7 +132,8 @@ internal sealed class QuestionService(ISender sender, QuestionOperation? operati
         {
             try
             {
-                var entry = rows[index]?.Entry ?? throw new ApiErrorException("invalid_question");
+                var entry = rows[index]?.Entry
+                    ?? throw ApiErrorException.Rejected("invalid_question", "items", ItemHint);
                 var id = await sender.Send(new CreateQuestionCommand(entry, source), ct);
                 results[index] = new(index, id, true, 1);
             }
@@ -160,7 +163,7 @@ internal sealed class QuestionService(ISender sender, QuestionOperation? operati
                 var item = rows[index];
                 if (item?.Entry == null)
                 {
-                    throw new ApiErrorException("invalid_question");
+                    throw ApiErrorException.Rejected("invalid_question", "items", ItemHint);
                 }
                 await sender.Send(new UpdateQuestionCommand(item.Id, item.Entry, source), ct);
                 results[index] = new(index, item.Id, true, item.Entry.Version + 1);
@@ -194,7 +197,11 @@ internal sealed class QuestionService(ISender sender, QuestionOperation? operati
         var current = await sender.Send(new GetQuestionQuery(id), ct);
         if (patch.Version is not { } version)
         {
-            throw ApiErrorException.Conflict;
+            throw ApiErrorException.Rejected(
+                "invalid_question",
+                "version",
+                "Send the version of the question you read."
+            );
         }
         var answer = patch.Has(nameof(QuestionPatchDto.Answer)) ? patch.Answer : current.Answer;
         if (patch.Has(nameof(QuestionPatchDto.AnswerAppend)) && !string.IsNullOrEmpty(patch.AnswerAppend))

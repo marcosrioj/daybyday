@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.Planner;
+using DayByDay.Planning.Business.TaskItem.BusinessRules;
 using DayByDay.Planning.Business.TaskItem.Sync;
 
 namespace DayByDay.Planning.Business.TaskItem.Google;
@@ -29,7 +30,8 @@ internal sealed record GoogleEvent(
     JsonElement[]? Attendees,
     GoogleEvent.Properties? ExtendedProperties,
     DateTimeOffset? Created = null,
-    DateTimeOffset? Updated = null
+    DateTimeOffset? Updated = null,
+    GoogleEvent.Conference? ConferenceData = null
 )
 {
     internal const string CompletionKey = "dayByDayCompleted";
@@ -47,6 +49,10 @@ internal sealed record GoogleEvent(
     }
 
     internal sealed record OrganizerInfo(bool Self);
+
+    internal sealed record Conference(EntryPoint[]? EntryPoints);
+
+    internal sealed record EntryPoint(string? EntryPointType, string? Uri);
 
     internal sealed record Page(string? AccessRole, GoogleEvent[]? Items, string? NextPageToken);
 
@@ -79,7 +85,8 @@ internal sealed record GoogleEvent(
     internal RemoteEvent ToRemote() =>
         new(
             Id,
-            Etag,
+            // An event always has an etag. A cancelled occurrence can come without one and is still a Google event.
+            Etag ?? "",
             Summary ?? "",
             Description ?? "",
             Location ?? "",
@@ -97,12 +104,20 @@ internal sealed record GoogleEvent(
             Reminders?.Mode ?? "default",
             Reminders?.Overrides ?? [],
             People(),
-            GoogleLink.ToGoogle(HangoutLink),
+            JoinLink(),
             GoogleLink.ToGoogle(HtmlLink),
             ExtendedProperties?.Private?.GetValueOrDefault(CompletionKey) == Id,
             Locked || Organizer is not { Self: true } || EventType is not (null or "default"),
             Created
         );
+
+    // Every meeting service adds its video entry point to the conference. Only Meet also fills hangoutLink.
+    private string? JoinLink() =>
+        (ConferenceData?.EntryPoints ?? [])
+            .Where(point => point.EntryPointType == "video")
+            .Select(point => MeetingLinks.Secure(point.Uri))
+            .FirstOrDefault(link => link != null)
+        ?? GoogleLink.ToGoogle(HangoutLink);
 
     private static RemoteMoment? Moment(When? when) =>
         when == null ? null : new(when.Date, when.DateTime?.ToUniversalTime(), when.TimeZone);

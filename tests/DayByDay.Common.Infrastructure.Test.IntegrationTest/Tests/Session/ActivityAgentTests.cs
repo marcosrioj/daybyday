@@ -1,4 +1,6 @@
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
+using DayByDay.Models.Security.Dtos.Activity;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
 using DayByDay.Security.Business.Session.Extensions;
@@ -11,12 +13,11 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Session;
 [Collection("planning")]
 public sealed class ActivityAgentTests(PlanningDatabase database)
 {
-    [PlanningFact]
-    public async Task ActivityNamesTheAssistantOnlyForItsOwnCallsAndSearchFindsIt()
+    private ServiceProvider Services()
     {
         var user = Guid.NewGuid();
         PlanningDatabase.AddUser(database.Source!, user);
-        await using var services = new ServiceCollection()
+        return new ServiceCollection()
             .AddLogging()
             .AddSingleton(database.Source!)
             .AddSingleton(TimeProvider.System)
@@ -24,6 +25,12 @@ public sealed class ActivityAgentTests(PlanningDatabase database)
             .AddSessionBusiness()
             .AddSingleton<ICurrentUser>(new TestUser(user) { Agent = "Muse" })
             .BuildServiceProvider();
+    }
+
+    [PlanningFact]
+    public async Task ActivityNamesTheAssistantOnlyForItsOwnCallsAndSearchFindsIt()
+    {
+        await using var services = Services();
         using var scope = services.CreateScope();
         var activity = scope.ServiceProvider.GetRequiredService<IActivityService>();
         var called = await activity.Start("task_create", "", "Synthetic call.", default);
@@ -35,5 +42,32 @@ public sealed class ActivityAgentTests(PlanningDatabase database)
 
         var found = await activity.List(0, 25, null, null, null, null, default, search: "muse");
         Assert.Equal(called, Assert.Single(found.Items).Id);
+    }
+
+    [PlanningFact]
+    public async Task AFilterThatIsRefusedIsNamedWithWhatItAllows()
+    {
+        await using var services = Services();
+        using var scope = services.CreateScope();
+        var activity = scope.ServiceProvider.GetRequiredService<IActivityService>();
+        async Task Refused(string field, string rule, Task<ActivityPageDto> list)
+        {
+            var error = await Assert.ThrowsAsync<ApiErrorException>(() => list);
+            Assert.Equal(("invalid_activity_filter", field), (error.Message, error.Details!["field"]));
+            Assert.Contains(rule, (string)error.Details["reason"]!);
+        }
+
+        await Refused("offset", "0 or more", activity.List(-1, 25, null, null, null, null, default));
+        await Refused("limit", "1 to 100", activity.List(0, 101, null, null, null, null, default));
+        await Refused("status", "cancelled", activity.List(0, 25, "done", null, null, null, default));
+        await Refused("action", "tool name", activity.List(0, 25, null, "", null, null, default));
+        await Refused("source", "mcp, web", activity.List(0, 25, null, null, "api", null, default));
+        await Refused("interactionId", "ID", activity.List(0, 25, null, null, null, Guid.Empty, default));
+        await Refused("target", "2048", activity.List(0, 25, null, null, null, null, default, target: ""));
+        await Refused(
+            "search",
+            "at most 100",
+            activity.List(0, 25, null, null, null, null, default, search: new string('a', 101))
+        );
     }
 }

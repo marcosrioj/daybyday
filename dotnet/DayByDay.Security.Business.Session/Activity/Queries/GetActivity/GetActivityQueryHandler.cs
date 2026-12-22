@@ -13,22 +13,7 @@ internal sealed class GetActivityQueryHandler(SecurityDbContext db)
     public async Task<ActivityPageDto> Handle(GetActivityQuery query, CancellationToken ct)
     {
         var search = string.IsNullOrWhiteSpace(query.Search) ? null : query.Search.Trim();
-        if (
-            query.Offset < 0
-            || query.Limit is < 1 or > 100
-            || query.Source is not (null or "mcp" or "web" or "mail")
-            || query.Status is not (null or "started" or "succeeded" or "failed" or "cancelled")
-            || query.Action is { Length: 0 or > 64 }
-            || query.Action?.Contains('\0') == true
-            || query.InteractionId == Guid.Empty
-            || query.Target is { Length: 0 or > 2048 }
-            || query.Target?.Any(char.IsControl) == true
-            || search?.Length > 100
-            || search?.Any(char.IsControl) == true
-        )
-        {
-            throw new ApiErrorException("invalid_activity_filter");
-        }
+        Validate(query, search);
         var rows = db.Activity.AsNoTracking();
         if (query.Target is { } target)
         {
@@ -107,6 +92,42 @@ internal sealed class GetActivityQueryHandler(SecurityDbContext db)
                     ))
                     .ToArrayAsync(ct);
         return new(items, query.Offset + items.Length < total, total);
+    }
+
+    private static void Validate(GetActivityQuery query, string? search)
+    {
+        void Require(bool valid, string field, string reason)
+        {
+            if (!valid)
+            {
+                throw ApiErrorException.Rejected("invalid_activity_filter", field, reason);
+            }
+        }
+        Require(query.Offset >= 0, "offset", "Use 0 or more.");
+        Require(query.Limit is >= 1 and <= 100, "limit", "Use 1 to 100.");
+        Require(query.Source is null or "mcp" or "web" or "mail", "source", "Use mcp, web or mail.");
+        Require(
+            query.Status is null or "started" or "succeeded" or "failed" or "cancelled",
+            "status",
+            "Use started, succeeded, failed or cancelled."
+        );
+        Require(
+            query.Action == null || query.Action is { Length: > 0 and <= 64 } && !query.Action.Contains('\0'),
+            "action",
+            "Use an exact tool name."
+        );
+        Require(query.InteractionId != Guid.Empty, "interactionId", "Use the ID of a logged call.");
+        Require(
+            query.Target == null
+                || query.Target is { Length: > 0 and <= 2048 } && !query.Target.Any(char.IsControl),
+            "target",
+            "Use 1 to 2048 characters on one line."
+        );
+        Require(
+            search == null || search.Length <= 100 && !search.Any(char.IsControl),
+            "search",
+            "Use at most 100 characters on one line."
+        );
     }
 
     private static string LiteralPattern(string search) =>

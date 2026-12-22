@@ -37,10 +37,7 @@ internal static class OverviewTypes
     }
 
     public static ApiErrorException Invalid(string field, string reason) =>
-        new("invalid_filter")
-        {
-            Details = new Dictionary<string, object?> { ["field"] = field, ["reason"] = reason },
-        };
+        ApiErrorException.Rejected("invalid_filter", field, reason);
 
     // A provider that is disconnected or refuses the request leaves its section out. Anything else is a failure.
     public static bool Unavailable(ApiErrorException error) =>

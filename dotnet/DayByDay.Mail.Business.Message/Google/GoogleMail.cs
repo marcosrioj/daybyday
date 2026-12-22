@@ -59,6 +59,8 @@ internal sealed partial class GoogleMail(HttpClient client, GooglePush push) : I
 
     public string Id => ProviderId;
 
+    public string Source => "gmail";
+
     public bool CanWatch => push.Ready;
 
     public string WebLink(string email, string threadId) =>
@@ -281,7 +283,11 @@ internal sealed partial class GoogleMail(HttpClient client, GooglePush push) : I
     {
         if (!ValidId(id))
         {
-            throw new ApiErrorException("invalid_mail");
+            throw ApiErrorException.Rejected(
+                "invalid_mail",
+                "messageId",
+                "Use a message ID from mail_search."
+            );
         }
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{Root}/messages/{id}?format=full");
         using var response = await Call(request, token, ct);
@@ -318,7 +324,14 @@ internal sealed partial class GoogleMail(HttpClient client, GooglePush push) : I
                 HttpStatusCode.TooManyRequests => new ApiErrorException("mail_busy", 503),
                 HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity => new ApiErrorException(
                     "invalid_mail"
-                ),
+                )
+                {
+                    Details = new Dictionary<string, object?>
+                    {
+                        ["reason"] =
+                            "The mail provider did not accept it. Check the IDs, addresses and labels.",
+                    },
+                },
                 HttpStatusCode.NotFound or HttpStatusCode.Gone => new ApiErrorException("mail_missing", 404),
                 HttpStatusCode.Conflict when conflict != null => new ApiErrorException(conflict, 409),
                 _ => Unavailable(),

@@ -1,7 +1,7 @@
-using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
+using DayByDay.Planning.Business.TaskItem.BusinessRules;
 using DayByDay.Planning.Business.TaskItem.Commands.UndoRecordChange;
 using DayByDay.Planning.Business.TaskItem.Queries.GetOperationRecords;
 using DayByDay.Planning.Business.TaskItem.Queries.GetRecordVersions;
@@ -23,7 +23,7 @@ public sealed class RecordHistoryService(ISender sender, IQuestionHistorySource?
         using var activity = FeatureTelemetry.Start("History.List");
         if (kind == "question")
         {
-            return await (questions ?? throw new ApiErrorException("invalid_filter")).List(
+            return await (questions ?? throw TaskFilter.Invalid("kind", "Use task or event.")).List(
                 recordId,
                 offset,
                 limit,
@@ -43,7 +43,7 @@ public sealed class RecordHistoryService(ISender sender, IQuestionHistorySource?
         using var activity = FeatureTelemetry.Start("History.Undo");
         if (kind == "question")
         {
-            return await (questions ?? throw new ApiErrorException("invalid_filter")).Undo(
+            return await (questions ?? throw TaskFilter.Invalid("kind", "Use task or event.")).Undo(
                 recordId,
                 operation,
                 ct
@@ -54,7 +54,7 @@ public sealed class RecordHistoryService(ISender sender, IQuestionHistorySource?
         {
             named = Guid.TryParse(operation, out var parsed)
                 ? parsed
-                : throw new ApiErrorException("invalid_filter");
+                : throw TaskFilter.Invalid("operation", "Use an operation ID from the history.");
         }
         var undo = await sender.Send(new UndoRecordChangeCommand(kind, recordId, named), ct);
         return new(undo.ToString("D"), await sender.Send(new GetOperationRecordsQuery(undo), ct));

@@ -5,6 +5,7 @@ using DayByDay.Common.Infrastructure.Storage.Abstractions;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
+using DayByDay.Planning.Business.TaskItem.BusinessRules;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.Entities;
 using DayByDay.Planning.Common.Persistence.Storage;
@@ -36,14 +37,7 @@ internal sealed class AttachmentStore(
     private static string Kind(string kind) =>
         kind is "task" or "event" or "question"
             ? kind
-            : throw new ApiErrorException("invalid_filter")
-            {
-                Details = new Dictionary<string, object?>
-                {
-                    ["field"] = "kind",
-                    ["reason"] = "Use task, event or question.",
-                },
-            };
+            : throw TaskFilter.Invalid("kind", "Use task, event or question.");
 
     // An occurrence of a series shares the series' attachments.
     private async Task<Guid> Owner(PlanningDbContext db, string kind, string id, CancellationToken ct)
@@ -77,14 +71,7 @@ internal sealed class AttachmentStore(
             || value is "." or ".."
         )
         {
-            throw new ApiErrorException("invalid_attachment")
-            {
-                Details = new Dictionary<string, object?>
-                {
-                    ["field"] = "fileName",
-                    ["reason"] = "Use a name of 1 to 255 characters without slashes or quotes.",
-                },
-            };
+            throw Invalid("fileName", "Use a name of 1 to 255 characters without slashes or quotes.");
         }
         return value;
     }
@@ -93,7 +80,7 @@ internal sealed class AttachmentStore(
     {
         if ((request.Text == null) == (request.ContentBase64 == null))
         {
-            throw Invalid("Send exactly one of text or contentBase64.");
+            throw Invalid("contentBase64", "Send either text or contentBase64.");
         }
         byte[] content;
         try
@@ -105,15 +92,15 @@ internal sealed class AttachmentStore(
         }
         catch (FormatException)
         {
-            throw Invalid("contentBase64 is not standard base64.");
+            throw Invalid("contentBase64", "Use standard base64.");
         }
         return content.Length is >= 1 and <= MaxBytes
             ? content
-            : throw Invalid($"A file holds 1 byte to {MaxBytes} bytes.");
+            : throw Invalid("contentBase64", $"A file holds 1 to {MaxBytes} bytes.");
     }
 
-    private static ApiErrorException Invalid(string reason) =>
-        new("invalid_attachment") { Details = new Dictionary<string, object?> { ["reason"] = reason } };
+    private static ApiErrorException Invalid(string field, string reason) =>
+        ApiErrorException.Rejected("invalid_attachment", field, reason);
 
     private static AttachmentDto ToDto(AttachmentEntry row) =>
         new(
@@ -142,7 +129,7 @@ internal sealed class AttachmentStore(
             : request.ContentType.Trim();
         if (type.Length > 255 || type.Any(char.IsControl))
         {
-            throw Invalid("contentType is not valid.");
+            throw Invalid("contentType", "Use a media type, such as text/plain.");
         }
         var content = Bytes(request);
         await using var db = await factory.CreateDbContextAsync(ct);
@@ -154,7 +141,7 @@ internal sealed class AttachmentStore(
             ) >= MaxPerRecord
         )
         {
-            throw Invalid($"A record holds at most {MaxPerRecord} attachments.");
+            throw Invalid("ownerId", $"A record holds at most {MaxPerRecord} files.");
         }
         var attachmentId = Guid.NewGuid();
         var key = AttachmentKeys.For(UserId, attachmentId);

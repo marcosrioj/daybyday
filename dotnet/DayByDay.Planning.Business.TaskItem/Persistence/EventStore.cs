@@ -222,14 +222,6 @@ internal sealed partial class EventStore(
 
     // ---- reads ----
 
-    private static void CheckRange(DateOnly from, DateOnly to)
-    {
-        if (from == default || to.DayNumber - from.DayNumber is < 1 or > 62)
-        {
-            throw new ApiErrorException("invalid_calendar_range");
-        }
-    }
-
     private async Task<List<EventInstance>> Window(
         PlanningDbContext db,
         DateOnly from,
@@ -238,7 +230,7 @@ internal sealed partial class EventStore(
         CancellationToken ct
     )
     {
-        CheckRange(from, to);
+        EventRules.Range(from, to);
         var zone = EventRules.Zone(zoneId);
         var start = EventRules.ToUtc(from, TimeOnly.MinValue, zone);
         var end = EventRules.ToUtc(to, TimeOnly.MinValue, zone);
@@ -276,7 +268,10 @@ internal sealed partial class EventStore(
             .ToArrayAsync(ct);
         if (masters.Length > EventRules.MaxSeries)
         {
-            throw new ApiErrorException("invalid_calendar_range");
+            throw EventRules.InvalidRange(
+                "to",
+                $"More than {EventRules.MaxSeries} repeating events start before it, which is more than one read covers."
+            );
         }
         var ids = masters.Select(row => row.Id).ToArray();
         var exceptions =
@@ -317,7 +312,10 @@ internal sealed partial class EventStore(
         }
         if (result.Count > EventRules.MaxEvents)
         {
-            throw new ApiErrorException("invalid_calendar_range");
+            throw EventRules.InvalidRange(
+                "to",
+                $"These days hold more than {EventRules.MaxEvents} events. Use fewer days."
+            );
         }
         return result
             .OrderBy(item =>
@@ -362,10 +360,7 @@ internal sealed partial class EventStore(
 
     public async Task<CalendarQueryPageDto> Search(CalendarQueryDto filter, CancellationToken ct)
     {
-        if (filter.Offset < 0 || filter.Limit is < 1 or > 100)
-        {
-            throw new ApiErrorException("invalid_page");
-        }
+        TaskFilter.Page(filter.Offset, filter.Limit);
         if (filter.Search is { Length: > PlanningText.MaxSearch })
         {
             throw TaskFilter.Invalid("search", $"Use at most {PlanningText.MaxSearch} characters.");
@@ -448,7 +443,10 @@ internal sealed partial class EventStore(
             .ToArrayAsync(ct);
         if (rows.Length > EventRules.MaxEvents)
         {
-            throw new ApiErrorException("invalid_calendar_range");
+            throw EventRules.InvalidRange(
+                "since",
+                $"More than {EventRules.MaxEvents} events changed since then. Start again from now."
+            );
         }
         return new(
             rows.Select(row => new CalendarChangeDto(

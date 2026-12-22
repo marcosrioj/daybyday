@@ -32,10 +32,7 @@ internal sealed class CreateMailDraftCommandHandler(Mailboxes mailboxes, MailHis
                 to = reply.To.Except(draft.Cc.Concat(draft.Bcc), StringComparer.OrdinalIgnoreCase).ToArray();
             }
         }
-        if (!MailRules.Distinct(to, draft.Cc, draft.Bcc))
-        {
-            throw MailRules.Invalid();
-        }
+        MailRules.Recipients(to, draft.Cc, draft.Bcc);
 
         ct.ThrowIfCancellationRequested();
         var raw = MailMime.Build(

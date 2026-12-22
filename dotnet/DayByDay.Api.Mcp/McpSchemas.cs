@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
 using DayByDay.Models.Planning.Dtos.TaskItem;
+using DayByDay.Security.Business.Session.Activity;
 using ModelContextProtocol.Protocol;
 
 namespace DayByDay.Api.Mcp;
@@ -45,6 +46,7 @@ internal static class McpSchemas
         var schema = JsonNode.Parse(tool.InputSchema.GetRawText())!;
         // Every tool accepts a detail. Writes require it.
         Apply(schema, new(tool.Name, "detail", Kind.Text, 1, 2000));
+        Apply(schema, new(tool.Name, "idempotencyKey", Kind.Text, 1, McpIdempotencyStore.MaxKeyLength));
         foreach (var limit in Table.Value[tool.Name])
         {
             Apply(schema, limit);
@@ -120,6 +122,12 @@ internal static class McpSchemas
             Number(tool, "limit", 1, max);
         }
 
+        void Source(string tool, string prefix)
+        {
+            Text(tool, prefix + "provider", 1, 16);
+            Text(tool, prefix + "externalId", 1, 256);
+        }
+
         void Task(string tool, string prefix, bool create)
         {
             Text(tool, prefix + "title", 1, 1024);
@@ -128,6 +136,7 @@ internal static class McpSchemas
             if (create)
             {
                 Text(tool, prefix + "parentId", 1, 512);
+                Source(tool, prefix);
             }
             else
             {
@@ -194,9 +203,17 @@ internal static class McpSchemas
             Task(tool, "items[].task.", tool.EndsWith("create", StringComparison.Ordinal));
         }
         Text("tasks_batch_update", "items[].id", 1, 512);
+        foreach (var tool in new[] { "tasks_batch_delete", "events_batch_delete" })
+        {
+            Items(tool, "items", 1, 100);
+            Text(tool, "items[].id", 1, 512);
+            Text(tool, "items[].listId", 1, 512);
+            Text(tool, "items[].etag", 1, 512);
+        }
         Event("event_create");
         Event("event_update");
         Text("event_create", "event.id", 32, 32);
+        Source("event_create", "event.");
         Text("event_update", "event.id", 1, 512);
         Text("event_completion", "id", 1, 512);
         Text("event_completion", "completion.etag", 1, 512);

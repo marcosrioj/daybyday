@@ -25,7 +25,9 @@ internal sealed class GetMailThreadQueryHandler(Mailboxes mailboxes)
             messages.Length,
             messages
                 .Skip(Math.Max(0, earlier))
-                .Select(message => MailProjection.Message(message, MailLimits.MaxThreadMessageText))
+                .Select(message =>
+                    MailProjection.Message(access.Provider, message, MailLimits.MaxThreadMessageText)
+                )
                 .ToArray(),
             messages.Take(Math.Max(0, earlier)).Select(message => message.Id).ToArray()
         );

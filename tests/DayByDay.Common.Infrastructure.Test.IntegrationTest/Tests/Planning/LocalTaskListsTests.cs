@@ -1,5 +1,6 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
+using DayByDay.Planning.Common.Persistence.Entities;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -177,6 +178,38 @@ public sealed class LocalTaskListsTests(PlanningDatabase database)
         var page = await other.Tasks.List(CancellationToken.None);
         Assert.Equal(["My Tasks"], page.Lists.Select(item => item.Title).ToArray());
         Assert.Equal(id, page.Tasks.Single().Id);
+    }
+
+    // A sync brings the first list of the provider to the position that the first list here already has. A request that is
+    // sent again must reach the same list, or it makes a second task there.
+    [PlanningFact]
+    public async Task TheDefaultListStaysTheSameWhenAnotherOneTakesItsPosition()
+    {
+        using var h = new PlanningHarness(database.Source!);
+        // The newer list has the lower ID, so the order cannot come from the IDs.
+        foreach (var (title, id, days) in new[] { ("Here", "ff", 0), ("Brought", "00", 1) })
+        {
+            var created = new DateTimeOffset(2026, 12, 21, 12, 0, 0, TimeSpan.Zero).AddDays(days);
+            await using var db = h.Db();
+            db.TaskLists.Add(
+                new TaskListEntry
+                {
+                    Id = Guid.Parse(id + Guid.NewGuid().ToString("N")[2..]),
+                    UserId = h.User.UserId,
+                    Title = title,
+                    Position = 0,
+                    Version = 1,
+                    CreatedUtc = created,
+                    UpdatedUtc = created,
+                    SyncState = "local_only",
+                }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(["Here", "Brought"], await Titles(h));
+        var task = await h.Tasks.Find(await Task(h, "Call the bank", "@default"), CancellationToken.None);
+        Assert.Equal((await h.Tasks.List(CancellationToken.None)).Lists[0].Id, task.ListId);
     }
 
     [PlanningFact]

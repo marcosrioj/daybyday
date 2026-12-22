@@ -33,6 +33,7 @@ internal static class TaskRules
             {
                 Details = new Dictionary<string, object?>
                 {
+                    ["field"] = "description",
                     ["limit"] = MaxDescription,
                     ["length"] = text.Length,
                 },
@@ -92,8 +93,5 @@ internal static class TaskRules
     }
 
     public static ApiErrorException Invalid(string field, string reason) =>
-        new("invalid_task")
-        {
-            Details = new Dictionary<string, object?> { ["field"] = field, ["reason"] = reason },
-        };
+        ApiErrorException.Rejected("invalid_task", field, reason);
 }

@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using DayByDay.Mail.Business.Message.BusinessRules;
 using DayByDay.Mail.Business.Message.Mailbox;
+using DayByDay.Planning.Business.TaskItem.BusinessRules;
 using Microsoft.IdentityModel.Tokens;
 
 namespace DayByDay.Mail.Business.Message.Compose;
@@ -200,6 +201,10 @@ internal static partial class MailMime
         visible = WebUtility.HtmlDecode(Tags().Replace(visible, " "));
         return Bound(visible, limit);
     }
+
+    // Where people join the meeting that an email is about. A link in HTML is in its markup and not in the visible text.
+    public static string? MeetingLink(MailPart? payload) =>
+        MeetingLinks.Find(First(payload, "text/plain", 0), First(payload, "text/html", 0));
 
     private static string? First(MailPart? part, string type, int depth)
     {

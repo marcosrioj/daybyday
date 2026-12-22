@@ -1,5 +1,4 @@
 using System.Globalization;
-using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Planning.Dtos.Calendar;
 
 namespace DayByDay.Planning.Business.TaskItem.BusinessRules;
@@ -22,19 +21,29 @@ internal static class RecurrenceOptions
                 || draft.RecurrenceUntil != null
             )
             {
-                throw Invalid();
+                throw EventRules.Invalid(
+                    "recurrence",
+                    "Use daily, weekly, monthly or yearly with the other recurrence fields."
+                );
             }
             return null;
         }
 
-        if (
-            draft.Recurrence is not ("daily" or "weekly" or "monthly" or "yearly")
-            || interval is < 1 or > 99
-            || draft.RecurrenceCount is < 2 or > 999
-            || (draft.RecurrenceCount != null && draft.RecurrenceUntil != null)
-        )
+        if (draft.Recurrence is not ("daily" or "weekly" or "monthly" or "yearly"))
         {
-            throw Invalid();
+            throw EventRules.Invalid("recurrence", "Use none, daily, weekly, monthly or yearly.");
+        }
+        if (interval is < 1 or > 99)
+        {
+            throw EventRules.Invalid("recurrenceInterval", "Use 1 to 99.");
+        }
+        if (draft.RecurrenceCount is < 2 or > 999)
+        {
+            throw EventRules.Invalid("recurrenceCount", "Use 2 to 999.");
+        }
+        if (draft.RecurrenceCount != null && draft.RecurrenceUntil != null)
+        {
+            throw EventRules.Invalid("recurrenceUntil", "Use recurrenceCount or recurrenceUntil, not both.");
         }
 
         // The schedule has already been checked for exactly one of dueDate and startUtc.
@@ -55,7 +64,10 @@ internal static class RecurrenceOptions
                 || !days.Contains(Weekdays[(int)first.DayOfWeek])
             )
             {
-                throw Invalid();
+                throw EventRules.Invalid(
+                    "recurrenceDays",
+                    "Use MO to SU once each with weekly, and include the weekday of the first date."
+                );
             }
             rule += ";BYDAY=" + string.Join(",", days);
         }
@@ -67,7 +79,7 @@ internal static class RecurrenceOptions
         {
             if (until < first || (draft.DueDate == null && until == DateOnly.MaxValue))
             {
-                throw Invalid();
+                throw EventRules.Invalid("recurrenceUntil", "Use a date on or after the first one.");
             }
             rule +=
                 ";UNTIL="
@@ -94,6 +106,4 @@ internal static class RecurrenceOptions
         var utc = end.Subtract(offset);
         return utc.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
     }
-
-    private static ApiErrorException Invalid() => new("invalid_calendar_event");
 }

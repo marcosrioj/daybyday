@@ -8,10 +8,10 @@ namespace DayByDay.Api.Host.Configuration;
 // Shows question history in the shared history API with the same shape as tasks and events.
 internal sealed class QuestionHistorySource(IQuestionHistoryService history) : IQuestionHistorySource
 {
-    private static Guid? Id(string? value) =>
+    private static Guid? Id(string field, string? value) =>
         string.IsNullOrEmpty(value) ? null
         : Guid.TryParse(value, out var id) ? id
-        : throw new ApiErrorException("invalid_filter");
+        : throw ApiErrorException.Rejected("invalid_filter", field, "Use an ID from the question's history.");
 
     public async Task<RecordVersionPageDto> List(
         string? recordId,
@@ -20,7 +20,7 @@ internal sealed class QuestionHistorySource(IQuestionHistoryService history) : I
         CancellationToken ct
     )
     {
-        var page = await history.Versions(Id(recordId), offset, limit, ct);
+        var page = await history.Versions(Id("recordId", recordId), offset, limit, ct);
         return new(
             page.Versions.Select(row => new RecordVersionDto(
                     row.Id.ToString("D"),
@@ -42,7 +42,7 @@ internal sealed class QuestionHistorySource(IQuestionHistoryService history) : I
 
     public async Task<UndoResultDto> Undo(string? recordId, string? operation, CancellationToken ct)
     {
-        var result = await history.Undo(Id(recordId), Id(operation), ct);
+        var result = await history.Undo(Id("recordId", recordId), Id("operation", operation), ct);
         return new(result.Operation.ToString("D"), result.Restored.Select(id => id.ToString("D")).ToArray());
     }
 }

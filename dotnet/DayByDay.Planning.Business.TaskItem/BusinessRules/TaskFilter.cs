@@ -11,12 +11,22 @@ internal static class TaskFilter
     public static string? Search(TaskQueryDto query) =>
         string.IsNullOrWhiteSpace(query.Search) ? null : PlanningText.Fold(query.Search.Trim());
 
+    // The bounds of every list that is read in pages.
+    public static void Page(int offset, int limit)
+    {
+        if (offset < 0)
+        {
+            throw ApiErrorException.Rejected("invalid_page", "offset", "Use 0 or more.");
+        }
+        if (limit is < 1 or > 100)
+        {
+            throw ApiErrorException.Rejected("invalid_page", "limit", "Use 1 to 100.");
+        }
+    }
+
     public static void Validate(TaskQueryDto query)
     {
-        if (query.Offset < 0 || query.Limit is < 1 or > 100)
-        {
-            throw new ApiErrorException("invalid_page") { Details = Field("limit") };
-        }
+        Page(query.Offset, query.Limit);
         if (query.Status is not (null or "open" or "completed" or "all"))
         {
             throw Invalid("status", "Use open, completed or all.");
@@ -73,10 +83,5 @@ internal static class TaskFilter
         || (value != null && value >= (from ?? DateOnly.MinValue) && value <= (to ?? DateOnly.MaxValue));
 
     internal static ApiErrorException Invalid(string field, string reason) =>
-        new("invalid_filter")
-        {
-            Details = new Dictionary<string, object?> { ["field"] = field, ["reason"] = reason },
-        };
-
-    private static Dictionary<string, object?> Field(string name) => new() { ["field"] = name };
+        ApiErrorException.Rejected("invalid_filter", field, reason);
 }

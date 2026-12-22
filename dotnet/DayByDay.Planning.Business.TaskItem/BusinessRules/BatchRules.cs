@@ -14,6 +14,7 @@ internal static class BatchRules
                 Details = new Dictionary<string, object?>
                 {
                     ["field"] = "items",
+                    ["reason"] = $"Send 1 to {MaxItems} items.",
                     ["min"] = 1,
                     ["max"] = MaxItems,
                 },

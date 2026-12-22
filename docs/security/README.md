@@ -38,7 +38,7 @@ One installation holds many private workspaces. This guide says who can do what,
 ## Known risks
 
 - **The operator can read everything.** Whoever controls the computer, Docker or the database can read records, exports and backups, and can use the vault key. Encrypting access tokens protects a copied database, not a hostile administrator.
-- **An assistant can misuse what it is allowed to do.** It can leak what it reads or follow a command hidden in an email. Give each one the fewest permissions, and be careful with `mail:send` and `mail:read` together.
+- **An assistant can misuse what it is allowed to do.** It can leak what it reads or follow a command hidden in an email. Give each one the fewest permissions. Sending and deleting email is one permission, `mail:send`, which the approval page never selects by itself. Be careful with it and `mail:read` together.
 - **Sorting sends email text to OpenAI** and can be tricked into a wrong record. It never sends mail and never acts on a link.
 - **Cloudflare ends the public TLS connection** and could read that traffic.
 - **Open sign-up invites strangers.** Set `ENV_SIGNUP`, `ENV_MAX_USERS`, `ENV_SIGNUPS_PER_HOUR` and the per-person limits before publishing the address. There is no limit on the total size of attachments.

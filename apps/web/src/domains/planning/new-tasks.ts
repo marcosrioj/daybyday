@@ -8,10 +8,17 @@ import { activityRecord } from "./record-route";
 import { isScheduledItem } from "./scheduled-items";
 
 export const newTaskHours = 2;
-const lookup = { action: "task_create", status: "succeeded", offset: 0, limit: 100 };
+const lookup = {
+  action: "task_create",
+  status: "succeeded",
+  changesOnly: true,
+  offset: 0,
+  limit: 100,
+};
 
 // Every task made from the web app, an assistant or email sorting leaves a successful create entry in Activity. A task is
-// new for two hours after that entry. One that a connected account brought in is not.
+// new for two hours after that entry. One that a connected account brought in is not. A create that found the task already
+// there changed nothing.
 export function useNewTasks(enabled = true) {
   const { api } = useSession();
   const query = useQuery({

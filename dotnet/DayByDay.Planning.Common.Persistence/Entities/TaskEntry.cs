@@ -26,7 +26,8 @@ public sealed class TaskEntry
     public DateTimeOffset UpdatedUtc { get; set; }
     public DateTimeOffset? DeletedUtc { get; set; }
 
-    // The provider this record is linked to, with the ID and etag it has there. All null for a local record.
+    // Where the record came from, such as an email by its Message-ID. Once a provider holds a copy, both name that copy and
+    // the etag is set. A record without an etag has no copy.
     public string? Provider { get; set; }
     public string? ExternalId { get; set; }
     public string? ExternalEtag { get; set; }

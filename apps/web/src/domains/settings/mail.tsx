@@ -291,10 +291,10 @@ export function MailSettings() {
             </div>
             <p>
               Your assistants use this mailbox with the permissions you give them:{" "}
-              <code>mail:read</code> to search and read, <code>mail:send</code> to send, reply and
-              forward, and <code>mail:write</code> to manage drafts, labels, stars, archive, Trash
-              and read status. Activity records each change with the email it concerns and any
-              linked task or event.
+              <code>mail:read</code> to search and read, <code>mail:write</code> to write drafts and
+              manage labels, stars, archive and read status, and <code>mail:send</code> to send,
+              reply, forward, move email to Trash and delete drafts. Activity records each change
+              with the email it concerns and any linked task or event.
             </p>
             {current.connected && (
               <p role="status">

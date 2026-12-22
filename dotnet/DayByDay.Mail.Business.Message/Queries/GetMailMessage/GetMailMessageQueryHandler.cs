@@ -17,6 +17,6 @@ internal sealed class GetMailMessageQueryHandler(Mailboxes mailboxes)
         var id = MailboxRules.MessageId(query.Id);
         var access = await mailboxes.Require(ct);
         var message = await access.Provider.Get(access.Token, id, ct);
-        return MailProjection.Message(message, MailLimits.MaxMessageText);
+        return MailProjection.Message(access.Provider, message, MailLimits.MaxMessageText);
     }
 }

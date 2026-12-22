@@ -40,6 +40,9 @@ internal sealed class GoogleTasks(HttpClient client, IPlanningCredentials creden
 
     private sealed record RelatedLink(string? Type, string? Description, string? Link);
 
+    // Set on a task that someone assigned in Docs or Chat.
+    private sealed record Assignment(string? LinkToTask);
+
     private sealed record Entry(
         string Id,
         string Etag,
@@ -48,7 +51,7 @@ internal sealed class GoogleTasks(HttpClient client, IPlanningCredentials creden
         DateTimeOffset? Due,
         string? Status,
         bool Deleted,
-        JsonElement? AssignmentInfo,
+        Assignment? AssignmentInfo,
         string? Parent,
         DeadlineInfo? Deadline,
         string? WebViewLink,
@@ -77,6 +80,10 @@ internal sealed class GoogleTasks(HttpClient client, IPlanningCredentials creden
                 {
                     links.Add(new(item.Type ?? "generic", item.Description ?? "", url.AbsoluteUri));
                 }
+            }
+            if (GoogleLink.Https(AssignmentInfo?.LinkToTask) is { } original)
+            {
+                links.Add(new("assignment", "Original task", original.AbsoluteUri));
             }
             return new(
                 Id,

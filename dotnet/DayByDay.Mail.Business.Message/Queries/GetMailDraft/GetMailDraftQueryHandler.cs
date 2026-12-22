@@ -17,6 +17,9 @@ internal sealed class GetMailDraftQueryHandler(Mailboxes mailboxes)
         var id = MailboxRules.DraftId(query.Id);
         var access = await mailboxes.Require(ct);
         var draft = await access.Provider.GetDraft(access.Token, id, full: true, ct);
-        return new MailDraftDto(draft.Id, MailProjection.Message(draft.Message!, MailLimits.MaxMessageText));
+        return new MailDraftDto(
+            draft.Id,
+            MailProjection.Message(access.Provider, draft.Message!, MailLimits.MaxMessageText)
+        );
     }
 }

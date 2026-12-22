@@ -73,6 +73,8 @@ public sealed class MailReceiveTests : IDisposable
             .AddSingleton<IOpenAiService>(openai)
             .AddSingleton<ITasksService>(planner)
             .AddSingleton<ICalendarService>(planner)
+            .AddHttpContextAccessor()
+            .AddScoped<OperationContext>()
             .AddSingleton<IActivityService>(activity)
             .BuildServiceProvider();
         service = services.CreateScope().ServiceProvider.GetRequiredService<IMailService>();
@@ -334,6 +336,8 @@ public sealed class MailReceiveTests : IDisposable
             .AddSingleton<IOpenAiService>(openai)
             .AddSingleton<ITasksService>(planner)
             .AddSingleton<ICalendarService>(planner)
+            .AddHttpContextAccessor()
+            .AddScoped<OperationContext>()
             .AddSingleton<IActivityService>(activity)
             .AddSingleton(Work)
             .AddSingleton<IUserWork>(Work)
@@ -521,10 +525,7 @@ public sealed class MailReceiveTests : IDisposable
 
         Assert.Single(planner.CreatedTasks);
         Assert.Equal(2, openai.Prompts.Count);
-        Assert.Contains(
-            "after OpenAI triage with sample-model (low) through the OpenAI Platform.",
-            Assert.Single(activity.Entries).Detail
-        );
+        Assert.Equal("Source: gmail: m1", Assert.Single(activity.Entries).Detail);
         var status = await service.Status(default);
         Assert.True(status.Watching);
         Assert.True(status.PushConfigured);
@@ -584,7 +585,7 @@ public sealed class MailReceiveTests : IDisposable
         var receipts = await service.Notifications(default);
         Assert.Equal(["Reply to Sam", "Studio visit"], receipts.Select(item => item.Title));
         var visit = receipts[1];
-        Assert.Equal(("event", MailTriage.EventId("visit")), (visit.Kind, visit.RecordId));
+        Assert.Equal(("event", Assert.Single(planner.CreatedEvents).Id), (visit.Kind, visit.RecordId));
         Assert.Null(visit.ListId);
         Assert.NotEqual(Guid.Empty, visit.Id);
         Assert.NotEqual(receipts[0].Id, visit.Id);
@@ -604,10 +605,11 @@ public sealed class MailReceiveTests : IDisposable
         Assert.DoesNotContain("Appointment", stored);
     }
 
+    // A refusal such as the limit on events also answers 409, and it created nothing.
     [Theory]
     [InlineData(409)]
     [InlineData(503)]
-    public async Task ExistingOrFailedCalendarEventsNeverGenerateANewCreationNotification(int status)
+    public async Task FailedCalendarEventsNeverGenerateACreationNotification(int status)
     {
         await Configure();
         gmail.Messages["visit"] = GmailFake.Message("visit", "desk@example.test", "Appointment", "Details");
@@ -619,7 +621,7 @@ public sealed class MailReceiveTests : IDisposable
         Assert.True(await service.Receive(Push(120), Token(), default));
         Assert.Single(planner.CreatedEvents);
         Assert.Empty(await service.Notifications(default));
-        Assert.Equal(status == 409 ? "succeeded" : "failed", Assert.Single(activity.Entries).Status);
+        Assert.Equal("failed", Assert.Single(activity.Entries).Status);
     }
 
     [Fact]

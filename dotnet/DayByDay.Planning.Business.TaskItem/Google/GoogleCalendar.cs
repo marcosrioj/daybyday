@@ -21,7 +21,8 @@ internal sealed class GoogleCalendar(HttpClient client, IPlanningCredentials cre
         + ",summary,description,location,transparency,colorId,reminders,extendedProperties/private";
     private const string Fields =
         TargetFields
-        + ",htmlLink,hangoutLink,created,updated,attendees(email,displayName,responseStatus,optional)";
+        + ",htmlLink,hangoutLink,conferenceData/entryPoints(entryPointType,uri),created,updated"
+        + ",attendees(email,displayName,responseStatus,optional)";
     private const int MaxPages = 20;
     private const int MaxEvents = 2500;
 

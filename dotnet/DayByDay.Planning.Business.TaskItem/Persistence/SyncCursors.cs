@@ -17,6 +17,9 @@ internal static class SyncCursors
     public const string OverLimitTasks = "over_limit_tasks";
     public const string OverLimitEvents = "over_limit_events";
 
+    // Set once the events that were copied before DayByDay read every kind of meeting link have theirs.
+    public const string MeetingLinks = "meeting_links";
+
     public static async Task Set(
         IDbContextFactory<PlanningDbContext> factory,
         Guid userId,

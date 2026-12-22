@@ -22,6 +22,19 @@ public sealed partial class McpTransportTests
         return (body.GetProperty("code").GetString()!, message, body);
     }
 
+    // A value that breaks a rule: the answer names its field and its rule, and the rule is in the message as well.
+    private async Task<string> Refused(string tool, object arguments, string field)
+    {
+        var (code, message, body) = await Failed(tool, arguments);
+        Assert.Equal("VALIDATION_ERROR", code);
+        var details = body.GetProperty("details");
+        Assert.Equal(field, details.GetProperty("field").GetString());
+        var reason = details.GetProperty("reason").GetString()!;
+        Assert.EndsWith(reason, message);
+        Assert.Equal("failed", activity.Last.Status);
+        return reason;
+    }
+
     [Fact]
     public async Task ToolFailuresCarryAStableCodeAMessageAndOptionalDetails()
     {
@@ -121,16 +134,18 @@ public sealed partial class McpTransportTests
         var scope = await Call("tools/call", new { name = "task_create", arguments = new { } }, 403);
         Assert.Equal("FORBIDDEN", scope.GetProperty("code").GetString());
         Assert.Equal("insufficient_scope", scope.GetProperty("errorCode").GetString());
+        Assert.Equal(
+            McpScopes.PlanningWrite,
+            scope.GetProperty("details").GetProperty("requiredScope").GetString()
+        );
         Assert.True(scope.GetProperty("data").TryGetProperty("correlation", out _));
 
+        // Arguments that are not an object cannot reach a tool, so the request itself fails.
         Configure(McpScopes.PlanningWrite);
-        var detail = await Call(
-            "tools/call",
-            new { name = "task_create", arguments = new { task = NewTask() } },
-            422
-        );
-        Assert.Equal("VALIDATION_ERROR", detail.GetProperty("code").GetString());
-        Assert.False(string.IsNullOrWhiteSpace(detail.GetProperty("message").GetString()));
+        var list = await Call("tools/call", new { name = "task_create", arguments = new[] { 1 } }, 422);
+        Assert.Equal("VALIDATION_ERROR", list.GetProperty("code").GetString());
+        Assert.Equal("arguments", list.GetProperty("details").GetProperty("field").GetString());
+        Assert.Equal("invalid_arguments", activity.Last.Outcome);
 
         http.DefaultRequestHeaders.Authorization = null;
         using var response = await http.PostAsJsonAsync(
@@ -174,6 +189,14 @@ public sealed partial class McpTransportTests
         Assert.Equal("UNAUTHORIZED", Code("access_denied", 401));
         Assert.Equal("FORBIDDEN", Code("insufficient_scope", 403));
         Assert.Equal("CURSOR_EXPIRED", Code("cursor_expired"));
+        // A record that cannot change here is no mistake in the request, and a full planner is no stale etag.
+        Assert.Equal("FORBIDDEN", Code("task_read_only"));
+        Assert.Equal("FORBIDDEN", Code("event_read_only"));
+        Assert.Equal("PROVIDER_ERROR", Code("provider_denied"));
+        Assert.Equal("NOT_FOUND", Code("nothing_to_undo", 404));
+        Assert.All(["task_limit", "event_limit", "question_limit"], code =>
+            Assert.Equal("LIMIT_REACHED", Code(code, 409))
+        );
         Assert.Equal("INTERNAL_ERROR", Code("unexpected", 500));
         Assert.Equal(
             "INTERNAL_ERROR",
@@ -182,6 +205,14 @@ public sealed partial class McpTransportTests
         Assert.DoesNotContain(
             "private",
             ApiErrorCatalog.Describe(new InvalidOperationException("private")).Message
+        );
+        // The message says the rule too, because a client may show nothing else.
+        var range = ApiErrorCatalog.Describe(
+            ApiErrorException.Rejected("invalid_calendar_range", "to", "Use 1 to 62 days.")
+        );
+        Assert.Equal(
+            ("VALIDATION_ERROR", "The request was rejected. Use 1 to 62 days.", "to"),
+            (range.Code, range.Message, range.Details!["field"])
         );
     }
 }

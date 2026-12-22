@@ -38,8 +38,8 @@ public sealed partial class McpTransportTests
                 .Select(item => item.GetString())
                 .Order()
         );
-        await Tool("mail_send", new { email }, 422);
-        Assert.Equal("failed", activity.Last.Status);
+        await Refused("mail_send", new { email }, "detail");
+        Assert.Null(mail.Sent);
 
         var result = await Tool("mail_send", new { email, detail = "The user asked to send the follow-up." });
         Assert.Equal("succeeded", activity.Last.Status);
@@ -134,11 +134,20 @@ public sealed partial class McpTransportTests
     [
         "mail_draft_create",
         "mail_draft_update",
-        "mail_draft_delete",
         "mail_label_create",
         "mail_label_update",
         "mail_label_delete",
         "mail_modify",
+    ];
+
+    // Sending and deleting email is a permission of its own.
+    private static readonly string[] MailSendTools =
+    [
+        "mail_send",
+        "mail_reply",
+        "mail_forward",
+        "mail_draft_send",
+        "mail_draft_delete",
         "mail_trash",
     ];
 
@@ -159,7 +168,7 @@ public sealed partial class McpTransportTests
         Configure(McpScopes.MailWrite);
         Assert.Equal(MailWriteTools.Order(StringComparer.Ordinal), await ToolNames());
         Configure(McpScopes.MailSend);
-        Assert.Equal(["mail_draft_send", "mail_forward", "mail_reply", "mail_send"], await ToolNames());
+        Assert.Equal(MailSendTools.Order(StringComparer.Ordinal), await ToolNames());
         Configure(McpScopes.PlanningWrite, McpScopes.KnowledgeRead);
         Assert.Empty(await ToolNames());
     }
@@ -208,8 +217,7 @@ public sealed partial class McpTransportTests
         // Message IDs can come from email content. One that is not a plain ID never reaches the target.
         await Tool("mail_get", new { messageId = "msg1 extra=1" });
         Assert.Equal("mail", activity.Last.Target);
-        await Tool("mail_get", new { messageId = "msg1", other = true }, 422);
-        Assert.Equal("invalid_arguments", activity.Last.Outcome);
+        await Refused("mail_get", new { messageId = "msg1", other = true }, "other");
     }
 
     [Fact]
@@ -226,8 +234,7 @@ public sealed partial class McpTransportTests
         await Tool("mail_modify", new { change, detail }, 403);
 
         Configure(McpScopes.MailWrite);
-        await Tool("mail_modify", new { change }, 422);
-        Assert.Equal("invalid_detail", activity.Last.Outcome);
+        await Refused("mail_modify", new { change }, "detail");
         await Tool("mail_modify", new { change, detail });
         Assert.Equal(
             ("mail_modify", "mail message=msg1", "succeeded"),
@@ -250,8 +257,6 @@ public sealed partial class McpTransportTests
             }
         );
         Assert.Equal("list=sample task=task-1", activity.Last.Target);
-        await Tool("mail_trash", new { trash = new { trashed = true, threadId = "thread1" }, detail });
-        Assert.Equal("mail thread=thread1", activity.Last.Target);
 
         await Tool(
             "mail_draft_create",
@@ -282,8 +287,6 @@ public sealed partial class McpTransportTests
             }
         );
         Assert.Equal("mail draft=r-7", activity.Last.Target);
-        await Tool("mail_draft_delete", new { draftId = "r-7", detail });
-        Assert.Equal("mail draft=r-7", activity.Last.Target);
 
         await Tool("mail_label_create", new { label = new { name = "Projects" }, detail });
         Assert.Equal(("mail label=Label_8", "Label created."), (activity.Last.Target, activity.Last.Outcome));
@@ -300,16 +303,47 @@ public sealed partial class McpTransportTests
         await Tool("mail_label_delete", new { labelId = "Label_8", detail });
         Assert.Equal("mail label=Label_8", activity.Last.Target);
 
-        // Sending a draft is sending mail. It needs mail:send, not mail:write.
-        await Tool("mail_draft_send", new { draftId = "r-7", detail }, 403);
         mail.Failure = new ApiErrorException("mail_modify_denied");
-        var denied = await Tool(
-            "mail_trash",
-            new { trash = new { trashed = true, messageId = "msg1" }, detail }
-        );
+        var denied = await Tool("mail_modify", new { change, detail });
         Assert.True(denied.GetProperty("isError").GetBoolean());
         Assert.Contains("Settings → Integrations", activity.Last.Outcome);
         Assert.Equal("failed", activity.Last.Status);
+    }
+
+    [Fact]
+    public async Task SendingAndDeletingMailIsOnePermissionThatReadingAndOrganizingNeverInclude()
+    {
+        const string detail = "The user asked to remove the message.";
+        var trash = new { trashed = true, threadId = "thread1" };
+        Configure(McpScopes.MailRead, McpScopes.MailWrite, McpScopes.PlanningWrite);
+        foreach (
+            var (tool, arguments) in new (string, object)[]
+            {
+                ("mail_trash", new { trash, detail }),
+                ("mail_draft_delete", new { draftId = "r-7", detail }),
+                ("mail_draft_send", new { draftId = "r-7", detail }),
+            }
+        )
+        {
+            var refused = await Tool(tool, arguments, 403);
+            Assert.Equal("FORBIDDEN", refused.GetProperty("code").GetString());
+            Assert.Equal(
+                McpScopes.MailSend,
+                refused.GetProperty("details").GetProperty("requiredScope").GetString()
+            );
+        }
+        Assert.Empty(mail.Calls);
+
+        Configure(McpScopes.MailSend);
+        await Refused("mail_trash", new { trash }, "detail");
+        await Tool("mail_trash", new { trash, detail });
+        Assert.Equal(
+            ("mail thread=thread1", "Moved to Trash."),
+            (activity.Last.Target, activity.Last.Outcome)
+        );
+        await Tool("mail_draft_delete", new { draftId = "r-7", detail });
+        Assert.Equal(("mail draft=r-7", "Draft deleted."), (activity.Last.Target, activity.Last.Outcome));
+        Assert.Equal(2, mail.Calls.Count);
     }
 
     [Fact]
@@ -366,7 +400,7 @@ public sealed partial class McpTransportTests
             ("mail_draft_send", "mail draft=r-7", "succeeded"),
             (activity.Last.Action, activity.Last.Target, activity.Last.Status)
         );
-        await Tool("mail_reply", new { reply = new { messageId = "msg1", body = "Thanks." } }, 422);
+        await Refused("mail_reply", new { reply = new { messageId = "msg1", body = "Thanks." } }, "detail");
 
         // The upload bound covers the tools that carry files, and only with a scope that allows them.
         Configure(McpScopes.MailWrite);
@@ -467,7 +501,9 @@ public sealed partial class McpTransportTests
                 false,
                 false,
                 "Synthetic body.",
-                []
+                [],
+                "gmail",
+                $"{id}@example.test"
             );
 
         public Task<MailSearchPageDto> Search(MailSearchRequestDto request, CancellationToken ct) =>

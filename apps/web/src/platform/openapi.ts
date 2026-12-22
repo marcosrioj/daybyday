@@ -6338,6 +6338,8 @@ export interface components {
       recurrenceDays?: null | string[];
       attendees?: null | components["schemas"]["CalendarAttendeeDto"][];
       meetingLink?: null | string;
+      provider?: null | string;
+      externalId?: null | string;
     };
     CalendarEventDto: {
       id: string;
@@ -6881,6 +6883,8 @@ export interface components {
       estimateMinutes?: null | number | string;
       reminders?: null | components["schemas"]["TaskReminderDto"][];
       recurrence?: null | string;
+      provider?: null | string;
+      externalId?: null | string;
     };
     TaskDto: {
       id: string;

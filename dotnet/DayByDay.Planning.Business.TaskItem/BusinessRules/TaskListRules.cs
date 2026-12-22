@@ -19,8 +19,5 @@ internal static class TaskListRules
     }
 
     public static ApiErrorException Invalid(string field, string reason) =>
-        new("invalid_task_list")
-        {
-            Details = new Dictionary<string, object?> { ["field"] = field, ["reason"] = reason },
-        };
+        ApiErrorException.Rejected("invalid_task_list", field, reason);
 }

@@ -124,6 +124,54 @@ internal sealed class GmailFake : HttpMessageHandler, IHttpClientFactory
             },
         };
 
+    // An inbox message whose only body has the given type.
+    public static object Body(string id, string from, string subject, string mimeType, string body) =>
+        new
+        {
+            id,
+            threadId = "thread" + id,
+            labelIds = new[] { "INBOX", "UNREAD" },
+            internalDate = "1797613200000",
+            payload = new
+            {
+                mimeType,
+                headers = new[]
+                {
+                    new { name = "From", value = from },
+                    new { name = "To", value = "user@example.test" },
+                    new { name = "Subject", value = subject },
+                },
+                body = new { data = Base64UrlEncoder.Encode(Encoding.UTF8.GetBytes(body)) },
+            },
+        };
+
+    // An inbox message with headers of its own, such as the ones that a system adds to mail it sends by itself.
+    public static object WithHeaders(
+        string id,
+        string from,
+        string subject,
+        string body,
+        params (string Name, string Value)[] headers
+    ) =>
+        new
+        {
+            id,
+            threadId = "thread" + id,
+            labelIds = new[] { "INBOX", "UNREAD" },
+            internalDate = "1797613200000",
+            payload = new
+            {
+                mimeType = "text/plain",
+                headers = headers
+                    .Prepend(("Subject", subject))
+                    .Prepend(("To", "user@example.test"))
+                    .Prepend(("From", from))
+                    .Select(header => new { name = header.Item1, value = header.Item2 })
+                    .ToArray(),
+                body = new { data = Base64UrlEncoder.Encode(Encoding.UTF8.GetBytes(body)) },
+            },
+        };
+
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         Assert.Equal("gmail.googleapis.com", request.RequestUri!.Host);
@@ -306,6 +354,14 @@ internal sealed class PlannerFake : ITasksService, ICalendarService
     public Task<string> SetCompletion(
         string id,
         CalendarCompletionRequestDto request,
+        CancellationToken ct
+    ) => throw new NotSupportedException();
+
+    public Task<TaskBatchResultDto[]> DeleteBatch(TaskBatchDeleteItemDto[] items, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    public Task<CalendarBatchResultDto[]> DeleteBatch(
+        CalendarBatchDeleteItemDto[] items,
         CancellationToken ct
     ) => throw new NotSupportedException();
 

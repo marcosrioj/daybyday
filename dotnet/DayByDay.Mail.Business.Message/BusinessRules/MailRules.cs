@@ -95,33 +95,50 @@ internal static partial class MailRules
 
     public static Message Validate(MailSendRequestDto request)
     {
-        var to = Addresses(request.To);
-        var cc = Addresses(request.Cc ?? []);
-        var bcc = Addresses(request.Bcc ?? []);
-        var subject = request.Subject?.Trim() ?? "";
-        if (
-            to.Length == 0
-            || !Distinct(to, cc, bcc)
-            || subject.Length is 0 or > MaxSubject
-            || subject.Any(char.IsControl)
-            || !ValidBody(request.Body)
-        )
-        {
-            throw Invalid();
-        }
+        var to = Addresses("to", request.To);
+        var cc = Addresses("cc", request.Cc);
+        var bcc = Addresses("bcc", request.Bcc);
+        RequireRecipient(to);
+        Recipients(to, cc, bcc);
+        var subject = Subject(request.Subject);
+        var body = Body(request.Body);
         Link(request.ListId, request.TaskId, request.EventId);
-        return new Message(to, cc, bcc, subject, request.Body, Attachments(request.Attachments));
+        return new Message(to, cc, bcc, subject, body, Attachments(request.Attachments));
+    }
+
+    internal static void RequireRecipient(string[] to)
+    {
+        if (to.Length == 0)
+        {
+            throw Invalid("to", "Name at least one recipient.");
+        }
     }
 
     // At most 50 recipients in total and none repeated across To, Cc and Bcc.
-    internal static bool Distinct(params string[][] groups)
+    internal static void Recipients(params string[][] groups)
     {
         var all = groups.SelectMany(group => group).ToArray();
-        return all.Length <= MaxRecipients
-            && all.Distinct(StringComparer.OrdinalIgnoreCase).Count() == all.Length;
+        if (
+            all.Length > MaxRecipients
+            || all.Distinct(StringComparer.OrdinalIgnoreCase).Count() != all.Length
+        )
+        {
+            throw Invalid("to", $"Use at most {MaxRecipients} addresses in to, cc and bcc, each one once.");
+        }
     }
 
-    internal static bool ValidBody(string? body) => body is { Length: <= MaxBody } && !body.Contains('\0');
+    internal static string Subject(string? value)
+    {
+        var subject = value?.Trim() ?? "";
+        return subject.Length is 0 or > MaxSubject || subject.Any(char.IsControl)
+            ? throw Invalid("subject", $"Use 1 to {MaxSubject} characters on one line.")
+            : subject;
+    }
+
+    internal static string Body(string? body) =>
+        body is { Length: <= MaxBody } && !body.Contains('\0')
+            ? body
+            : throw Invalid("body", $"Send plain text of at most {MaxBody} characters.");
 
     // Either listId with taskId, or eventId, or neither.
     internal static void Link(string? listId, string? taskId, string? eventId)
@@ -133,7 +150,7 @@ internal static partial class MailRules
             || eventId is { Length: 0 }
         )
         {
-            throw Invalid();
+            throw Invalid("taskId", "Send taskId with its listId, or eventId alone.");
         }
     }
 
@@ -145,7 +162,7 @@ internal static partial class MailRules
         }
         if (values.Length > MailLimits.MaxAttachments)
         {
-            throw InvalidAttachment();
+            throw InvalidAttachment($"Use at most {MailLimits.MaxAttachments} files.");
         }
         var result = new List<Attachment>();
         long total = 0;
@@ -162,15 +179,20 @@ internal static partial class MailRules
                 || value.Text != null == (value.Base64 != null)
             )
             {
-                throw InvalidAttachment();
+                throw InvalidAttachment(
+                    $"Each file needs a name of 1 to {MaxFileName} characters without quotes or slashes, and either text or base64."
+                );
             }
             if (Blocked.Contains(Path.GetExtension(name)))
             {
-                throw new ApiErrorException("blocked_mail_attachment");
+                throw new ApiErrorException("blocked_mail_attachment")
+                {
+                    Details = new Dictionary<string, object?> { ["field"] = "attachments" },
+                };
             }
             if (value.Text?.Contains('\0') == true)
             {
-                throw InvalidAttachment();
+                throw InvalidAttachment("Send a file that is not text as base64.");
             }
             // Estimate first so that an oversized file is never decoded. Padding makes base64 at most two bytes shorter.
             var estimate =
@@ -195,7 +217,7 @@ internal static partial class MailRules
                 );
             if (!MediaType().IsMatch(type))
             {
-                throw InvalidAttachment();
+                throw InvalidAttachment("contentType must be a media type, such as text/csv.");
             }
             result.Add(new Attachment(name, type, data, value.Text != null));
         }
@@ -210,24 +232,20 @@ internal static partial class MailRules
         }
         catch (FormatException)
         {
-            throw InvalidAttachment();
+            throw InvalidAttachment("base64 must be standard base64.");
         }
     }
 
     // Accept bare addresses only so that header text can never carry additional fields.
-    internal static string[] Addresses(string[]? values)
+    internal static string[] Addresses(string field, string[]? values)
     {
-        if (values == null)
-        {
-            throw Invalid();
-        }
         var result = new List<string>();
-        foreach (var raw in values)
+        foreach (var raw in values ?? [])
         {
             var value = raw?.Trim() ?? "";
             if (!IsAddress(value))
             {
-                throw Invalid();
+                throw Invalid(field, "Use bare email addresses, such as name@example.com.");
             }
             result.Add(value);
         }
@@ -264,6 +282,9 @@ internal static partial class MailRules
         id is { Length: > 0 and <= 512 }
         && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or ':' or '=');
 
+    internal static bool ValidEventId(string? id) =>
+        id is { Length: 32 } && id.All(char.IsAsciiHexDigitLower);
+
     internal static bool ValidNotification(MailNotificationDto? item) =>
         item != null
         && item.Id != Guid.Empty
@@ -276,16 +297,20 @@ internal static partial class MailRules
             item.Kind switch
             {
                 "task" => ValidTaskId(item.ListId) && ValidTaskId(item.RecordId),
-                "event" => item.ListId == null
-                    && item.RecordId is { Length: 32 }
-                    && item.RecordId.All(char.IsAsciiHexDigitLower),
+                "event" => item.ListId == null && ValidEventId(item.RecordId),
                 _ => false,
             }
         );
 
-    internal static ApiErrorException Invalid() => new("invalid_mail");
+    internal static ApiErrorException Invalid(string field, string reason) =>
+        ApiErrorException.Rejected("invalid_mail", field, reason);
 
-    private static ApiErrorException InvalidAttachment() => new("invalid_mail_attachment");
+    private static ApiErrorException InvalidAttachment(string reason) =>
+        ApiErrorException.Rejected("invalid_mail_attachment", "attachments", reason);
 
-    internal static ApiErrorException TooLarge() => new("mail_attachments_too_large", 413);
+    internal static ApiErrorException TooLarge() =>
+        new("mail_attachments_too_large", 413)
+        {
+            Details = new Dictionary<string, object?> { ["field"] = "attachments" },
+        };
 }

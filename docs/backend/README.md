@@ -11,6 +11,21 @@ The [OpenAPI document](openapi.json) is the exact contract. This guide explains 
 - **Lists** page in the database and return `total`. Instants are UTC and end in `Utc`. Dates without a time are plain dates.
 - **Results of a write** are an ID or `true`. Read the record again for its new state.
 
+### One source, one record
+
+A create of a task or an event that is already there returns the ID of that record and changes nothing. The response then has the header `DayByDay-Existing: true`. The rule is in the feature and in the database, so it is the same for the web app, mail sorting and MCP.
+
+| What the request comes from  | Its source                                                                                                              |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| An email                     | `provider` and `externalId`, such as `gmail` and the `Message-ID` without its angle brackets                            |
+| An event of another calendar | `provider` and `externalId`, such as `outlook-calendar` and the ID of the event there                                   |
+| Anything else                | The title, without case, accents or repeated spaces, with the start of an event or the dates, list and parent of a task |
+
+- A named source finds its record also after it was completed, renamed or moved. A request without one compares the current title and dates, and a completed task never blocks a new one.
+- A deleted record never blocks a new one.
+- Two requests at the same moment make one record. The unique index on the user, provider and external ID refuses the second, which then returns the first.
+- A source is saved in the `provider` and `external_id` columns until a connected provider holds a copy. They then name that copy, and `external_etag` is set. The record keeps an ID made from its source, so it is still found.
+
 ## Routes
 
 | Route                                                                                      | Purpose                                                                                              |

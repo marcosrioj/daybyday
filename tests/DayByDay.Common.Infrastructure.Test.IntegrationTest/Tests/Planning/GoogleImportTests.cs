@@ -1,8 +1,11 @@
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Models.Planning.Dtos.TaskItem;
+using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Persistence;
 using DayByDay.Planning.Business.TaskItem.Sync;
+using DayByDay.Planning.Common.Persistence.Entities;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
@@ -186,6 +189,138 @@ public sealed class GoogleImportTests(PlanningDatabase database)
 
         var changed = await Store(h).Apply(Google, Data("e2", "g2"), false, default);
         Assert.Equal((0, 2, 8), (changed.Created, changed.Updated, changed.Unchanged));
+    }
+
+    private const string Zoom = "https://us02web.zoom.us/j/5551234567?pwd=sample";
+
+    private static RemoteEvent Meeting(string id) => Event(id, id, At(22, 10), At(22, 11));
+
+    private static async Task<EventEntry> Saved(PlanningHarness h, string title)
+    {
+        await using var db = h.Db();
+        return await db
+            .Events.AsNoTracking()
+            .SingleAsync(row => row.UserId == h.User.UserId && row.Title == title);
+    }
+
+    // A person looks for the way into a meeting in one place, wherever the provider keeps it.
+    [PlanningFact]
+    public async Task AMeetingLinkGoesToItsOwnField()
+    {
+        using var h = new PlanningHarness(database.Source!);
+        const string teams =
+            "https://teams.microsoft.com/l/meetup-join/19%3ameeting_sample%40thread.v2/0?context=%7b%7d";
+        RemoteEvent[] events =
+        [
+            Meeting("field") with
+            {
+                MeetingLink = "https://meeting.example.test/1",
+                Location = Zoom,
+            },
+            Meeting("location") with
+            {
+                Location = $"Online, {Zoom}.",
+            },
+            Meeting("html") with
+            {
+                Description = "<p>Agenda</p><a href=\"https://us02web.zoom.us/j/1?a=1&amp;b=2\">Join</a>",
+            },
+            Meeting("text") with
+            {
+                Description = $"Join the meeting now <{teams}>\nMeeting ID: 1",
+            },
+            Meeting("other") with
+            {
+                Location = "https://maps.example.test/office",
+                Description = "Notes: https://docs.example.test/zoom.us/j/1 https://zoom.us.example.test/j/1",
+            },
+        ];
+        await Store(h).Apply(Google, Data() with { Events = events }, false, default);
+
+        Assert.Equal("https://meeting.example.test/1", (await Saved(h, "field")).MeetingLink);
+        Assert.Equal(Zoom, (await Saved(h, "location")).MeetingLink);
+        Assert.Equal("https://us02web.zoom.us/j/1?a=1&b=2", (await Saved(h, "html")).MeetingLink);
+        Assert.Equal(teams, (await Saved(h, "text")).MeetingLink);
+        Assert.Null((await Saved(h, "other")).MeetingLink);
+        // Nothing moves. The place and the text stay as they were written, and the event keeps its own page.
+        Assert.Equal($"Online, {Zoom}.", (await Saved(h, "location")).Location);
+        Assert.Contains(teams, (await Saved(h, "text")).Description);
+        Assert.Equal("https://calendar.example/event?eid=text", (await Saved(h, "text")).WebLink);
+    }
+
+    // The etag of an event says nothing about what DayByDay reads from it, so copies made before it read these links
+    // take them without waiting for a change at the provider.
+    [PlanningFact]
+    public async Task ACopyMadeEarlierGetsItsLinksOnce()
+    {
+        using var h = new PlanningHarness(database.Source!);
+        var link = new TaskLinkDto("assignment", "Original task", "https://docs.example.test/d/1");
+        var assigned = Task("t1", "list-a", "Review the plan") with { ReadOnly = true };
+        await Store(h)
+            .Apply(Google, Data() with { Tasks = [assigned], Events = [Meeting("call")] }, false, default);
+        await using (var db = h.Db())
+        {
+            await db.SyncCursors.Where(row => row.UserId == h.User.UserId).ExecuteDeleteAsync();
+        }
+
+        var data = Data() with
+        {
+            Tasks = [assigned with { Links = [link] }],
+            Events = [Meeting("call") with { MeetingLink = Zoom }],
+        };
+        Assert.Equal(2, (await Store(h).Apply(Google, data, false, default)).Updated);
+        var call = await Saved(h, "call");
+        Assert.Equal((Zoom, 2), (call.MeetingLink, call.Version));
+        var task = Assert.Single((await h.Tasks.List(default)).Tasks);
+        Assert.Equal(link, Assert.Single(task.Links));
+
+        // A link removed here stays removed, and nothing is written again.
+        await using (var db = h.Db())
+        {
+            await db
+                .Events.Where(row => row.UserId == h.User.UserId)
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.MeetingLink, (string?)null));
+        }
+        Assert.Equal(0, (await Store(h).Apply(Google, data, false, default)).Updated);
+        Assert.Null((await Saved(h, "call")).MeetingLink);
+    }
+
+    // The link is never sent to the provider, so a change made there says nothing about it.
+    [PlanningFact]
+    public async Task AMeetingLinkSetHereSurvivesAChangeAtTheProvider()
+    {
+        var google = new FakeGoogle();
+        google.AddEvent("call", "Call");
+        using var h = new PlanningHarness(database.Source!, configure: services => services.AddOnly(google));
+        await h.Get<SyncEngine>().Run(default);
+        var saved = await Saved(h, "Call");
+        await h.Get<IEventPatchService>()
+            .Patch(
+                saved.Id.ToString("N"),
+                new() { Etag = Etags.Of(saved.Version), MeetingLink = Zoom },
+                default
+            );
+        await h.Get<SyncEngine>().Run(default);
+
+        google.Events["call"] = google.Events["call"] with
+        {
+            Summary = "Call moved",
+            Etag = google.NextEtag(),
+        };
+        h.Clock.Advance(TimeSpan.FromHours(1));
+        await h.Get<SyncEngine>().Run(default);
+        Assert.Equal(Zoom, (await Saved(h, "Call moved")).MeetingLink);
+
+        // A meeting that the provider adds is the one that people join.
+        google.Events["call"] = google.Events["call"] with
+        {
+            Summary = "Call on Meet",
+            HangoutLink = "https://meet.google.com/abc-defg-hij",
+            Etag = google.NextEtag(),
+        };
+        h.Clock.Advance(TimeSpan.FromHours(1));
+        await h.Get<SyncEngine>().Run(default);
+        Assert.Equal("https://meet.google.com/abc-defg-hij", (await Saved(h, "Call on Meet")).MeetingLink);
     }
 
     [PlanningFact]

@@ -61,14 +61,7 @@ public sealed class TaskChecklistService(ISender sender) : ITaskChecklistService
         var rows = BatchRules.Items(items);
         if (rows.GroupBy(row => row.Key?.Trim(), StringComparer.Ordinal).Any(group => group.Count() > 1))
         {
-            throw new ApiErrorException("invalid_batch")
-            {
-                Details = new Dictionary<string, object?>
-                {
-                    ["field"] = "items",
-                    ["reason"] = "Each key appears once.",
-                },
-            };
+            throw ApiErrorException.Rejected("invalid_batch", "items", "Use each key once.");
         }
         var outcomes = (await sender.Send(new UpsertChecklistItemsCommand(taskId, etag, rows), ct)).Split(
             '|'

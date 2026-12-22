@@ -335,11 +335,16 @@ internal sealed class BackupDatabase(
     // loses its stored remote copy, so it goes back to waiting to be pushed and is detected again.
     internal static void Rebuild(PlanningBackup data)
     {
-        static string State(string? externalId, string state) =>
-            externalId == null ? state
-            : state == "synced" ? "pending_pull"
-            : state == "conflict" ? "pending_push"
-            : state;
+        // A task or an event is linked when it has an etag. Its external ID alone may only say where it came from. A
+        // conflict without a copy at the provider was a refused creation, which is tried again.
+        static string State(string? link, string state) =>
+            (state, link) switch
+            {
+                ("conflict", null) => "local_only",
+                ("conflict", _) => "pending_push",
+                ("synced", not null) => "pending_pull",
+                _ => state,
+            };
         foreach (var row in data.TaskLists)
         {
             row.SyncState = State(row.ExternalId, row.SyncState);
@@ -350,11 +355,11 @@ internal sealed class BackupDatabase(
         }
         foreach (var row in data.Tasks)
         {
-            row.SyncState = State(row.ExternalId, row.SyncState);
+            row.SyncState = State(row.ExternalEtag, row.SyncState);
         }
         foreach (var row in data.Events)
         {
-            row.SyncState = State(row.ExternalId, row.SyncState);
+            row.SyncState = State(row.ExternalEtag, row.SyncState);
         }
     }
 

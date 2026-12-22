@@ -20,23 +20,27 @@ internal sealed class ChangeLog(ISender sender, IHttpContextAccessor http) : ICh
             .Where(change => change.Before != change.After)
             .Select(change => new ActivityField(change.Field, Protect(change.Before), Protect(change.After)))
             .ToArray();
-        // A confirmed creation links the new ID without copying its contents into local history.
-        var created = action is "task_create" or "event_create" or "question_create" or "task_list_create";
-        if (fields.Length == 0 && !created)
+        // A creation has no earlier text to compare. The entry says that the record is new and links it, without copying
+        // its contents into local history.
+        if (
+            fields.Length == 0
+            && action is "task_create" or "event_create" or "question_create" or "task_list_create"
+        )
+        {
+            fields = [new("Record", null, "Created")];
+        }
+        if (fields.Length == 0)
         {
             return;
         }
 
-        var json = created ? null : ActivityChanges.Encode(fields);
+        var json = ActivityChanges.Encode(fields);
         var all = targets as string[] ?? targets.ToArray();
         var context = http.HttpContext;
         if (context?.Items[typeof(PendingChanges)] is PendingChanges pending)
         {
             // Finish the MCP interaction and save its diff in the same database update.
-            if (pending.Action == action)
-            {
-                pending.Json = json;
-            }
+            pending.Add(action, all.Length, json);
             return;
         }
 

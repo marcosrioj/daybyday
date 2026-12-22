@@ -641,6 +641,494 @@ public sealed class McpPlannerTests : IAsyncLifetime
         );
     }
 
+    private static object NewEvent(string? id = null, object? more = null)
+    {
+        var fields = new Dictionary<string, object?>
+        {
+            ["id"] = id ?? Guid.NewGuid().ToString("N"),
+            ["title"] = "Interview",
+            ["description"] = "",
+            ["zone"] = "America/Toronto",
+            ["startUtc"] = "2026-12-22T15:00:00Z",
+            ["endUtc"] = "2026-12-22T16:00:00Z",
+        };
+        foreach (var property in more?.GetType().GetProperties() ?? [])
+        {
+            fields[property.Name] = property.GetValue(more);
+        }
+        return fields;
+    }
+
+    private static object NewTaskWith(object more)
+    {
+        var fields = new Dictionary<string, object?>
+        {
+            ["listId"] = "@default",
+            ["title"] = "Plan the trip",
+            ["description"] = "",
+            ["dueDate"] = null,
+            ["completed"] = false,
+        };
+        foreach (var property in more.GetType().GetProperties())
+        {
+            fields[property.Name] = property.GetValue(more);
+        }
+        return fields;
+    }
+
+    [PlanningFact]
+    public async Task EachRuleThatFailsIsNamedWithItsField()
+    {
+        Configure(
+            McpScopes.PlanningRead,
+            McpScopes.PlanningWrite,
+            McpScopes.KnowledgeRead,
+            McpScopes.KnowledgeWrite
+        );
+        async Task Refused(string tool, object arguments, string field, string rule)
+        {
+            var result = await Tool(tool, arguments);
+            Assert.True(result.GetProperty("isError").GetBoolean(), $"{tool} {field}");
+            var body = JsonSerializer.Deserialize<JsonElement>(
+                result.GetProperty("content")[1].GetProperty("text").GetString()!
+            );
+            Assert.Equal("VALIDATION_ERROR", body.GetProperty("code").GetString());
+            var details = body.GetProperty("details");
+            Assert.Equal((tool, field), (tool, details.GetProperty("field").GetString()));
+            var reason = details.GetProperty("reason").GetString()!;
+            Assert.Contains(rule, reason);
+            Assert.EndsWith(reason, body.GetProperty("message").GetString());
+        }
+
+        const string zone = "America/Toronto";
+        var from = new DateOnly(2026, 12, 1);
+        await Refused(
+            "events_list",
+            new
+            {
+                from,
+                to = from.AddDays(90),
+                zone,
+            },
+            "to",
+            "1 to 62 days"
+        );
+        await Refused(
+            "events_list",
+            new
+            {
+                from,
+                to = from,
+                zone,
+            },
+            "to",
+            "1 to 62 days"
+        );
+        await Refused(
+            "events_list",
+            new
+            {
+                from,
+                to = from.AddDays(1),
+                zone = "Mars/Base",
+            },
+            "zone",
+            "IANA"
+        );
+        await Refused(
+            "events_list",
+            new
+            {
+                from,
+                to = from.AddDays(1),
+                zone,
+                limit = 101,
+            },
+            "limit",
+            "1 to 100"
+        );
+        await Refused("task_occurrences", new { from, to = from.AddDays(63) }, "to", "1 to 62 days");
+        await Refused("tasks_list", new { limit = 0 }, "limit", "1 to 100");
+        await Refused("tasks_list", new { offset = -1 }, "offset", "0 or more");
+        await Refused("tasks_list", new { status = "late" }, "status", "open");
+        await Refused(
+            "tasks_list",
+            new { dueFrom = from, dueTo = from.AddDays(-1) },
+            "dueFrom",
+            "must not be after"
+        );
+
+        async Task TaskRefused(object fields, string field, string rule) =>
+            await Refused("task_create", new { task = NewTaskWith(fields), detail = Detail }, field, rule);
+        await TaskRefused(new { title = " " }, "title", "1 to 1024");
+        await TaskRefused(new { priority = 9 }, "priority", "3 (high)");
+        await TaskRefused(new { recurrence = "hourly" }, "recurrence", "RRULE");
+        await TaskRefused(new { provider = "gmail" }, "externalId", "with provider");
+        await TaskRefused(new { externalId = "a@example.test" }, "provider", "with externalId");
+
+        async Task EventRefused(object fields, string field, string rule) =>
+            await Refused(
+                "event_create",
+                new { @event = NewEvent(more: fields), detail = Detail },
+                field,
+                rule
+            );
+        await EventRefused(new { id = "not-a-uuid" }, "id", "UUID");
+        await EventRefused(new { endUtc = "2026-12-22T14:00:00Z" }, "endUtc", "after the start");
+        await EventRefused(new { dueDate = "2026-12-22" }, "startUtc", "or dueDate");
+        await EventRefused(new { meetingLink = "http://meet.example.test" }, "meetingLink", "https");
+        await EventRefused(new { recurrence = "hourly" }, "recurrence", "daily");
+        await EventRefused(new { recurrenceCount = 3 }, "recurrence", "daily");
+        await EventRefused(
+            new { recurrence = "daily", recurrenceInterval = 100 },
+            "recurrenceInterval",
+            "1 to 99"
+        );
+        await EventRefused(new { recurrence = "daily", recurrenceCount = 1 }, "recurrenceCount", "2 to 999");
+        await EventRefused(
+            new
+            {
+                recurrence = "daily",
+                recurrenceCount = 3,
+                recurrenceUntil = "2026-12-31",
+            },
+            "recurrenceUntil",
+            "not both"
+        );
+        await EventRefused(
+            new { recurrence = "daily", recurrenceUntil = "2026-12-01" },
+            "recurrenceUntil",
+            "on or after"
+        );
+        await EventRefused(
+            new { recurrence = "weekly", recurrenceDays = new[] { "MO" } },
+            "recurrenceDays",
+            "first date"
+        );
+
+        await Refused(
+            "task_update",
+            new
+            {
+                id = "t",
+                task = new { title = "T" },
+                detail = Detail,
+            },
+            "etag",
+            "etag"
+        );
+        await Refused(
+            "event_update",
+            new { @event = new { etag = "v1" }, detail = Detail },
+            "event.id",
+            "id"
+        );
+        await Refused(
+            "event_update",
+            new { @event = new { id = Guid.NewGuid().ToString("N") }, detail = Detail },
+            "etag",
+            "etag"
+        );
+        foreach (var tool in new[] { "tasks_batch_delete", "events_batch_delete", "tasks_batch_create" })
+        {
+            await Refused(tool, new { items = Array.Empty<object>(), detail = Detail }, "items", "1 to 100");
+        }
+        await Refused("record_history", new { kind = "note" }, "kind", "task, event or question");
+        await Refused("record_history", new { kind = "task", recordId = "one" }, "recordId", "ID");
+        await Refused("record_history", new { kind = "task", limit = 0 }, "limit", "1 to 100");
+        await Refused("record_history", new { kind = "question", recordId = "one" }, "recordId", "ID");
+        await Refused("undo_last", new { operation = "one", detail = Detail }, "operation", "operation ID");
+        await Refused("attachments_list", new { kind = "note", ownerId = "one" }, "kind", "task, event");
+        var id = await NewTask();
+        async Task FileRefused(object file, string field, string rule) =>
+            await Refused(
+                "attachment_add",
+                new
+                {
+                    kind = "task",
+                    ownerId = id,
+                    file,
+                    detail = Detail,
+                },
+                field,
+                rule
+            );
+        await FileRefused(new { fileName = "a/b.txt", text = "x" }, "fileName", "slashes");
+        await FileRefused(new { fileName = "a.txt" }, "contentBase64", "either");
+        await FileRefused(new { fileName = "a.bin", contentBase64 = "%%%" }, "contentBase64", "base64");
+        await FileRefused(
+            new { fileName = "a.bin", contentBase64 = new string('A', 1_500_000) },
+            "file",
+            "1 MiB"
+        );
+
+        async Task QuestionRefused(
+            object? question,
+            object? answer,
+            string[] tags,
+            string field,
+            string rule
+        ) =>
+            await Refused(
+                "question_create",
+                new
+                {
+                    entry = new
+                    {
+                        question,
+                        answer,
+                        tags,
+                    },
+                    detail = Detail,
+                },
+                field,
+                rule
+            );
+        await QuestionRefused(" ", null, [], "question", "1 to 500");
+        await QuestionRefused("Q?", new string('a', 8001), [], "answer", "8000");
+        await QuestionRefused("Q?", null, [.. Enumerable.Range(0, 13).Select(n => "t" + n)], "tags", "12");
+        await QuestionRefused("Q?", null, ["a/b"], "tags", "48 letters");
+        await Refused("questions_list", new { limit = 0 }, "limit", "1 to 100");
+        await Refused("questions_list", new { tag = "a/b" }, "tag", "48 letters");
+        var saved = await Tool(
+            "question_create",
+            new
+            {
+                entry = new
+                {
+                    question = "Q?",
+                    answer = (string?)null,
+                    tags = Array.Empty<string>(),
+                },
+                detail = Detail,
+            }
+        );
+        await Refused(
+            "question_update",
+            new
+            {
+                id = Data(saved).GetProperty("result").GetString(),
+                entry = new { answer = "A" },
+                detail = Detail,
+            },
+            "version",
+            "version"
+        );
+    }
+
+    [PlanningFact]
+    public async Task ACreateForSomethingThatIsThereReturnsItAndSaysThatNothingWasCreated()
+    {
+        Configure(McpScopes.PlanningRead, McpScopes.PlanningWrite);
+        const string task = "Nothing was created. The planner already has this task.";
+        const string appointment = "Nothing was created. The planner already has this event.";
+        static string[] Texts(JsonElement result) =>
+            [
+                .. result
+                    .GetProperty("content")
+                    .EnumerateArray()
+                    .Select(block => block.GetProperty("text").GetString()!),
+            ];
+
+        var source = new { provider = "gmail", externalId = "<Invite-1@mail.example.test>" };
+        var first = await Tool("task_create", new { task = NewTaskWith(source), detail = Detail });
+        Assert.DoesNotContain(task, Texts(first));
+        Assert.Equal("Task created.", activity.Last.Outcome);
+
+        // The same email in another language is the same source.
+        var again = await Tool(
+            "task_create",
+            new
+            {
+                task = NewTaskWith(
+                    new
+                    {
+                        title = "Planejar a viagem",
+                        provider = "Gmail",
+                        externalId = "Invite-1@mail.example.test",
+                    }
+                ),
+                detail = Detail,
+                idempotencyKey = "again-1",
+            }
+        );
+        var id = Data(first).GetProperty("result").GetString();
+        Assert.Equal(id, Data(again).GetProperty("result").GetString());
+        Assert.Contains(task, Texts(again));
+        Assert.Equal((task, "succeeded"), (activity.Last.Outcome, activity.Last.Status));
+        Assert.EndsWith("task=" + id, activity.Last.Target);
+        // A repeated key returns the whole first answer, with the note.
+        var replay = await Tool(
+            "task_create",
+            new
+            {
+                task = NewTaskWith(
+                    new
+                    {
+                        title = "Planejar a viagem",
+                        provider = "Gmail",
+                        externalId = "Invite-1@mail.example.test",
+                    }
+                ),
+                detail = Detail,
+                idempotencyKey = "again-1",
+            }
+        );
+        Assert.Contains(task, Texts(replay));
+
+        // A second item of one source is the first one again, inside a batch as well.
+        var batch = await Tool(
+            "tasks_batch_create",
+            new
+            {
+                items = new[]
+                {
+                    new { task = NewTaskWith(source) },
+                    new { task = NewTaskWith(new { title = "Pack the bags" }) },
+                    new { task = NewTaskWith(new { title = "  pack THE bags " }) },
+                },
+                detail = Detail,
+            }
+        );
+        var results = Data(batch).GetProperty("results").EnumerateArray().ToArray();
+        Assert.Equal(id, results[0].GetProperty("id").GetString());
+        Assert.True(results[0].GetProperty("existing").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, results[1].GetProperty("existing").ValueKind);
+        Assert.Equal(results[1].GetProperty("id").GetString(), results[2].GetProperty("id").GetString());
+        Assert.Equal("Batch of 3: 3 succeeded, 0 failed. 2 already in the planner.", activity.Last.Outcome);
+        Assert.Contains(activity.Last.Outcome, Texts(batch));
+        Assert.Equal(
+            2,
+            Data(await Tool("tasks_list", new { })).GetProperty("tasks").EnumerateArray().Count()
+        );
+
+        // Twenty-one copies of one invitation are one event, whatever ID each request proposes.
+        var ids = new HashSet<string>();
+        for (var copy = 0; copy < 21; copy++)
+        {
+            var result = await Tool(
+                "event_create",
+                new
+                {
+                    @event = NewEvent(
+                        more: new
+                        {
+                            title = "Interview, notice " + copy,
+                            provider = "outlook-calendar",
+                            externalId = "AAMkAGI2",
+                        }
+                    ),
+                    detail = Detail,
+                }
+            );
+            ids.Add(Data(result).GetProperty("result").GetString()!);
+            Assert.Equal(copy > 0, Texts(result).Contains(appointment));
+        }
+        var only = Assert.Single(ids);
+        Assert.Equal((appointment, "primary event=" + only), (activity.Last.Outcome, activity.Last.Target));
+        var events = Data(
+            await Tool(
+                "events_list",
+                new
+                {
+                    from = "2026-12-22",
+                    to = "2026-12-23",
+                    zone = "America/Toronto",
+                }
+            )
+        );
+        Assert.Single(events.GetProperty("events").EnumerateArray());
+    }
+
+    [PlanningFact]
+    public async Task OneUndoBringsBackEverythingThatABatchDeleted()
+    {
+        Configure(McpScopes.PlanningRead, McpScopes.PlanningWrite);
+        var list = Data(await Tool("tasks_list", new { }));
+        Assert.Empty(list.GetProperty("tasks").EnumerateArray());
+        foreach (var title in new[] { "Alpha", "Beta", "Gamma" })
+        {
+            await NewTask(title);
+        }
+        async Task<JsonElement[]> Tasks() =>
+            [.. Data(await Tool("tasks_list", new { })).GetProperty("tasks").EnumerateArray()];
+        var removed = Data(
+            await Tool(
+                "tasks_batch_delete",
+                new
+                {
+                    items = (await Tasks()).Select(task => new
+                    {
+                        id = task.GetProperty("id").GetString(),
+                        listId = task.GetProperty("listId").GetString(),
+                        etag = task.GetProperty("etag").GetString(),
+                    }),
+                    detail = Detail,
+                }
+            )
+        );
+        Assert.Equal(3, removed.GetProperty("succeeded").GetInt32());
+        Assert.Empty(await Tasks());
+        var undone = Data(await Tool("undo_last", new { detail = Detail }));
+        Assert.Equal(3, undone.GetProperty("restored").GetArrayLength());
+        Assert.Equal(3, (await Tasks()).Length);
+
+        for (var hour = 10; hour < 13; hour++)
+        {
+            Data(
+                await Tool(
+                    "event_create",
+                    new
+                    {
+                        @event = NewEvent(
+                            more: new
+                            {
+                                startUtc = $"2026-12-22T{hour}:00:00Z",
+                                endUtc = $"2026-12-22T{hour}:30:00Z",
+                            }
+                        ),
+                        detail = Detail,
+                    }
+                )
+            );
+        }
+        async Task<JsonElement[]> Events() =>
+            [
+                .. Data(
+                        await Tool(
+                            "events_list",
+                            new
+                            {
+                                from = "2026-12-22",
+                                to = "2026-12-23",
+                                zone = "UTC",
+                            }
+                        )
+                    )
+                    .GetProperty("events")
+                    .EnumerateArray(),
+            ];
+        removed = Data(
+            await Tool(
+                "events_batch_delete",
+                new
+                {
+                    items = (await Events()).Select(item => new
+                    {
+                        id = item.GetProperty("id").GetString(),
+                        etag = item.GetProperty("etag").GetString(),
+                    }),
+                    detail = Detail,
+                }
+            )
+        );
+        Assert.Equal(3, removed.GetProperty("succeeded").GetInt32());
+        Assert.Empty(await Events());
+        undone = Data(await Tool("undo_last", new { kind = "event", detail = Detail }));
+        Assert.Equal(3, undone.GetProperty("restored").GetArrayLength());
+        Assert.Equal(3, (await Events()).Length);
+    }
+
     private sealed class QuietLog : DayByDay.Common.Infrastructure.Telemetry.IChangeLog
     {
         public Task Record(
@@ -724,6 +1212,9 @@ public sealed class McpPlannerTests : IAsyncLifetime
 
     private sealed class Recorder : IActivityService
     {
+        // How the last call ended, as the log keeps it.
+        public (string Status, string Target, string Outcome) Last { get; private set; }
+
         public Task<Guid> Start(
             string action,
             string target,
@@ -732,13 +1223,11 @@ public sealed class McpPlannerTests : IAsyncLifetime
             string source = "mcp"
         ) => Task.FromResult(Guid.NewGuid());
 
-        public Task<bool> Finish(
-            Guid id,
-            string status,
-            string target,
-            string outcome,
-            CancellationToken ct
-        ) => Task.FromResult(true);
+        public Task<bool> Finish(Guid id, string status, string target, string outcome, CancellationToken ct)
+        {
+            Last = (status, target, outcome);
+            return Task.FromResult(true);
+        }
 
         public Task<Guid> Append(ActivityAppendRequestDto request, Guid? mcpEntryId, CancellationToken ct) =>
             Task.FromResult(mcpEntryId ?? Guid.NewGuid());

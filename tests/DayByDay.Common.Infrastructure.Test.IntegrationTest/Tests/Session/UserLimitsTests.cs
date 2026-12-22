@@ -20,10 +20,15 @@ public sealed class UserLimitsTests(PlanningDatabase database)
 {
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private static TaskCreateRequestDto Task() => new("@default", "A task", "", null, false);
+    private static int made;
+
+    // Each request asks for something else, because the same request twice makes one record.
+    private static string Title(string kind) => $"{kind} {Interlocked.Increment(ref made)}";
+
+    private static TaskCreateRequestDto Task() => new("@default", Title("Task"), "", null, false);
 
     private static CalendarCreateRequestDto Event() =>
-        new(Guid.NewGuid().ToString("N"), "An event", "", "UTC", DueDate: new DateOnly(2026, 12, 22));
+        new(Guid.NewGuid().ToString("N"), Title("Event"), "", "UTC", DueDate: new DateOnly(2026, 12, 22));
 
     private ServiceProvider Questions(Guid user, UserLimits limits) =>
         new ServiceCollection()

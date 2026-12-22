@@ -15,7 +15,7 @@ function created(task: string, startedUtc: string) {
     detail: "",
     status: "succeeded",
     outcome: "Task created.",
-    hasChanges: false,
+    hasChanges: true,
     changes: null,
     startedUtc,
     finishedUtc: startedUtc,

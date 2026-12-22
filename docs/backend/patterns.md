@@ -24,7 +24,7 @@ The [architecture tests](../../tests/DayByDay.Common.Infrastructure.Test.Integra
 2. Define distinct contracts for create, update and read. Use UTC instants with a `Utc` suffix and `DateOnly` for plain dates.
 3. Keep the controller thin. The service starts an activity and sends one MediatR request. Keep content and personal data out of traces.
 4. Put the request and its handler in `Commands/<Action>` or `Queries/<Action>`. Supporting code goes to `Persistence`, `Projections` or `BusinessRules`, outside those two folders.
-5. Throw `ApiErrorException` with a stable code for an error the caller can fix, and map the code to text in the [web client](../../apps/web/src/platform/api.ts).
+5. Throw `ApiErrorException` with a stable code for an error the caller can fix, and map the code to text in the [web client](../../apps/web/src/platform/api.ts). For a value that breaks a rule use `ApiErrorException.Rejected`, which names the field and says what the rule allows, without repeating what the caller sent. Assistants [receive both](../integrations/mcp.md#limits-and-errors).
 6. For MCP, call the same service, add the tool to its [scope](../integrations/mcp.md#permissions) and test an allowed and a refused call.
 7. Test the rule, the HTTP result and that a second user sees nothing. Then [update the contract](../frontend/README.md#update-the-api-contract).
 

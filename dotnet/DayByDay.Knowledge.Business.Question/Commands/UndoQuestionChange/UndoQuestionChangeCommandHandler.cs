@@ -46,9 +46,10 @@ internal sealed class UndoQuestionChangeCommandHandler(
             throw new ApiErrorException("nothing_to_undo", 404);
         }
 
-        // Every record must still be in the state the operation left it, or nothing is changed.
+        // Every record must still be in the state the operation left it, or nothing is changed. A batch can change one
+        // question more than once, and its last step there, which comes first, is that state.
         var stale = new List<string>();
-        foreach (var step in steps)
+        foreach (var step in steps.DistinctBy(step => step.QuestionId))
         {
             var row = await db
                 .Questions.AsNoTracking()

@@ -1,3 +1,4 @@
+using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message.BusinessRules;
 using DayByDay.Models.Mail.Constants;
@@ -102,6 +103,93 @@ public sealed class MailRulesTests
         {
             Assert.Throws<ApiErrorException>(() => MailRules.Validate(request));
         }
+    }
+
+    // An assistant can correct a request only when the answer says which field broke which rule.
+    [Fact]
+    public void EachRuleNamesItsFieldAndWhatItAllows()
+    {
+        var mail = Draft("first@example.test");
+        var over = Convert.ToBase64String(new byte[MailLimits.MaxAttachmentBytes + 1]);
+        (Action Check, string Field, string Rule)[] cases =
+        [
+            (() => MailRules.Validate(Draft()), "to", "at least one recipient"),
+            (() => MailRules.Validate(Draft("Ana <ana@example.test>")), "to", "bare email addresses"),
+            (() => MailRules.Validate(mail with { Cc = ["no address"] }), "cc", "bare email addresses"),
+            (() => MailRules.Validate(mail with { Bcc = ["no address"] }), "bcc", "bare email addresses"),
+            (() => MailRules.Validate(mail with { Cc = ["first@example.test"] }), "to", "each one once"),
+            (() => MailRules.Validate(mail with { Subject = "" }), "subject", "1 to 250"),
+            (() => MailRules.Validate(mail with { Body = "nul\0" }), "body", "at most 16000"),
+            (() => MailRules.Validate(mail with { TaskId = "task-1" }), "taskId", "with its listId"),
+            (() => Attach(new MailAttachmentDto("neither.txt")), "attachments", "either text or base64"),
+            (() => Attach(new MailAttachmentDto("a.bin", Base64: "@@@")), "attachments", "standard base64"),
+            (() => Attach(new MailAttachmentDto("a.exe", Base64: "YQ==")), "attachments", "blocks this file"),
+            (() => Attach(new MailAttachmentDto("a.bin", Base64: over)), "attachments", "10 MiB"),
+            (() => MailboxRules.Validate(new MailSearchRequestDto("a\nb")), "query", "at most 500"),
+            (
+                () => MailboxRules.Validate(new MailSearchRequestDto(LabelIds: ["a b"])),
+                "labelIds",
+                "at most 20"
+            ),
+            (
+                () => MailboxRules.Validate(new MailSearchRequestDto(PageToken: "a b")),
+                "pageToken",
+                "previous"
+            ),
+            (() => MailboxRules.Validate(new MailDraftSearchRequestDto(Limit: 0)), "limit", "Use 1 to 50"),
+            (() => MailboxRules.MessageId("../m1"), "messageId", "from mail_search"),
+            (() => MailboxRules.ThreadId(""), "threadId", "from mail_search"),
+            (() => MailboxRules.DraftId("../r-7"), "draftId", "from mail_drafts_list"),
+            (() => MailboxRules.Part("../1"), "partId", "from mail_get"),
+            (
+                () => MailboxRules.Validate(new MailDraftCreateRequestDto("A", "B", ReplyToMessageId: "m1")),
+                "subject",
+                "Leave it out"
+            ),
+            (
+                () => MailboxRules.Validate(new MailDraftCreateRequestDto("A", ReplyToMessageId: "../m1")),
+                "replyToMessageId",
+                "from mail_search"
+            ),
+            (() => MailboxRules.Validate(new MailModifyRequestDto(Read: true)), "messageIds", "one threadId"),
+            (
+                () => MailboxRules.Validate(new MailModifyRequestDto(["m1", "m1"], Read: true)),
+                "messageIds",
+                "each message once"
+            ),
+            (
+                () => MailboxRules.Validate(new MailModifyRequestDto(["m1"], AddLabelIds: ["TRASH"])),
+                "addLabelIds",
+                "none of DRAFT, SENT, TRASH, CHAT"
+            ),
+            (() => MailboxRules.Validate(new MailTrashRequestDto(true)), "messageId", "either messageId or"),
+            (() => MailboxRules.Validate(new MailLabelCreateRequestDto(" A")), "name", "1 to 225"),
+            (
+                () => MailboxRules.Validate(new MailLabelCreateRequestDto("A", LabelListVisibility: "on")),
+                "labelListVisibility",
+                "labelHide"
+            ),
+            (
+                () => MailboxRules.Validate(new MailLabelCreateRequestDto("A", MessageListVisibility: "on")),
+                "messageListVisibility",
+                "show or hide"
+            ),
+            (
+                () => MailboxRules.Validate(new MailLabelCreateRequestDto("A", TextColor: "#000000")),
+                "backgroundColor",
+                "textColor together"
+            ),
+            (() => MailboxRules.Validate(new MailLabelUpdateRequestDto()), "label", "at least one field"),
+        ];
+        Assert.All(cases, item =>
+        {
+            var error = ApiErrorCatalog.Describe(Assert.Throws<ApiErrorException>(item.Check));
+            Assert.Equal(
+                (ApiErrorCatalog.ValidationError, item.Field),
+                (error.Code, error.Details!["field"])
+            );
+            Assert.Contains(item.Rule, error.Message);
+        });
     }
 
     [Fact]

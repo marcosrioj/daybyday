@@ -131,12 +131,7 @@ public sealed partial class McpTransportTests
         Assert.Equal("VALIDATION_ERROR", unknown.Code);
         Assert.Equal("types", unknown.Body.GetProperty("details").GetProperty("field").GetString());
 
-        var rejected = await Call(
-            "tools/call",
-            new { name = "search_all", arguments = new { query = "x", extra = 1 } },
-            422
-        );
-        Assert.Equal("invalid_arguments", rejected.GetProperty("errorCode").GetString());
+        await Refused("search_all", new { query = "x", extra = 1 }, "extra");
         var scoped = await Call(
             "tools/call",
             new { name = "today_context", arguments = new { zone = "UTC" } },

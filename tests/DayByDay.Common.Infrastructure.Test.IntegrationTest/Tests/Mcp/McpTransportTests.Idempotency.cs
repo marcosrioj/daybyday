@@ -341,7 +341,7 @@ public sealed partial class McpTransportTests
     public async Task AnInvalidKeyIsRejectedBeforeAnythingRuns(string key)
     {
         Configure(McpScopes.PlanningWrite);
-        var body = await Tool(
+        await Refused(
             "task_create",
             new
             {
@@ -349,10 +349,8 @@ public sealed partial class McpTransportTests
                 detail = "Create.",
                 idempotencyKey = key,
             },
-            422
+            "idempotencyKey"
         );
-        Assert.Equal("invalid_idempotency_key", activity.Last.Outcome);
-        Assert.Equal("VALIDATION_ERROR", body.GetProperty("code").GetString());
         Assert.Equal(0, tasks.Creates);
     }
 
@@ -369,7 +367,7 @@ public sealed partial class McpTransportTests
                 idempotencyKey = new string('k', 128),
             }
         );
-        await Tool(
+        await Refused(
             "task_create",
             new
             {
@@ -377,10 +375,10 @@ public sealed partial class McpTransportTests
                 detail = "Create.",
                 idempotencyKey = new string('k', 129),
             },
-            422
+            "idempotencyKey"
         );
         Assert.Equal(1, tasks.Creates);
-        await Tool(
+        await Refused(
             "task_delete",
             new
             {
@@ -390,7 +388,7 @@ public sealed partial class McpTransportTests
                 detail = "Delete.",
                 idempotencyKey = Key,
             },
-            422
+            "idempotencyKey"
         );
 
         var tools = (await Call("tools/list", new { })).GetProperty("tools").EnumerateArray().ToArray();

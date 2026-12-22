@@ -4,7 +4,9 @@ using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.Google;
 using DayByDay.Mail.Business.Message.Mailbox;
 using DayByDay.Mail.Business.Message.Sync;
+using DayByDay.Planning.Business.TaskItem.Persistence;
 using DayByDay.Security.Common.Domain;
+using Microsoft.AspNetCore.Http;
 using Microsoft.IdentityModel.Tokens;
 using Xunit;
 
@@ -38,7 +40,15 @@ public sealed class MailTriageTests : IDisposable
         );
 
     private MailTriage Triage() =>
-        new(openai, planner, planner, activity, new MailStore(documents, Someone), clock);
+        new(
+            openai,
+            planner,
+            planner,
+            new OperationContext(new HttpContextAccessor()),
+            activity,
+            new MailStore(documents, Someone),
+            clock
+        );
 
     private static string Output(
         string decision,
@@ -228,10 +238,18 @@ public sealed class MailTriageTests : IDisposable
         ("date and time formats", "Use YYYY-MM-DD for date and 24-hour HH:MM for times in that time zone"),
         ("null when not stated", "Use null when a value is not stated"),
         (
-            "length and language",
-            "Write a specific title of at most 80 characters, notes of at most 600 characters and any preparation in the email's language"
+            "length",
+            "Write a specific title of at most 80 characters, notes of at most 600 characters and any preparation."
         ),
-        ("reason", "Keep reason to one short sentence in English"),
+        (
+            "language of the email",
+            "Write all three in the language of the newest message and never translate it."
+        ),
+        (
+            "no default language",
+            "No language is the default: the phrases and examples here are English only to show the form."
+        ),
+        ("reason", "Keep reason to one short sentence."),
         (
             "ignore output",
             "For \"ignore\", use empty title and notes and null preparation, date, times and location"
@@ -259,7 +277,7 @@ public sealed class MailTriageTests : IDisposable
 
     // Source wraps and indentation would cost tokens in every request. Version 4 sent 71 line breaks, 42 of them
     // followed by two spaces, and 6,236 characters. A longer prompt costs every message, so raise the budget
-    // only on purpose.
+    // only on purpose. Version 7 raised it by 100 for the language rule, because the titles came out in English.
     [Fact]
     public void TheInstructionsCarryNoWrapBreaksAndStayWithinTheirBudget()
     {
@@ -268,7 +286,7 @@ public sealed class MailTriageTests : IDisposable
         Assert.DoesNotContain("\n ", instructions);
         Assert.DoesNotContain(" \n", instructions);
         Assert.Equal(23, instructions.Split('\n').Length);
-        Assert.InRange(instructions.Length, 1, 6_700);
+        Assert.InRange(instructions.Length, 1, 6_800);
     }
 
     [Fact]
@@ -371,23 +389,24 @@ public sealed class MailTriageTests : IDisposable
         openai.Outputs.Enqueue(Output("task", "Pay the sample invoice", "2026-12-24"));
         openai.Outputs.Enqueue(Output("ignore", preparation: "- [ ] Nothing at all"));
 
-        await Triage().Handle(Access, "p1", Settings, "sample-model", default);
-        await Triage().Handle(Access, "p2", Settings, "sample-model", default);
-        Assert.Equal(
-            TriageResult.Ignored,
-            await Triage().Handle(Access, "p3", Settings, "sample-model", default)
-        );
+        await Triage().Handle(Access, "p1", Settings, default);
+        await Triage().Handle(Access, "p2", Settings, default);
+        Assert.Equal(TriageResult.Ignored, await Triage().Handle(Access, "p3", Settings, default));
 
         var visit = Assert.Single(planner.CreatedEvents);
         Assert.StartsWith(
-            "Check-up at the clinic.\n\n**Prepare**\n- [ ] Arrive 10 minutes early\n- [ ] Bring the insurance card"
-                + "\n\nFrom email\nFrom: Clinic <desk@clinic.example.test>\n",
+            "Check-up at the clinic.\n\n- [ ] Arrive 10 minutes early\n- [ ] Bring the insurance card"
+                + "\n\nFrom: Clinic <desk@clinic.example.test>\nSubject: Appointment confirmed\nhttps://",
             visit.Description
         );
-        // Without a checklist the record is what it was before: notes, if any, then the sender.
+        // Without notes and a checklist the record has the sender, the subject and the link. No other text is added,
+        // because it would be in one language for every email.
         var bill = Assert.Single(planner.CreatedTasks);
-        Assert.StartsWith("From email\nFrom: billing@example.test\n", bill.Description);
-        Assert.DoesNotContain("Prepare", bill.Description);
+        Assert.Equal(
+            "From: billing@example.test\nSubject: Invoice\n"
+                + "https://mail.google.com/mail/?authuser=user%40example.test#all/threadp2",
+            bill.Description
+        );
         Assert.Equal(2, activity.Entries.Count);
     }
 
@@ -453,7 +472,7 @@ public sealed class MailTriageTests : IDisposable
         );
         openai.Outputs.Enqueue(Output("ignore"));
 
-        await Triage().Handle(Access, "l1", Settings, "sample-model", default);
+        await Triage().Handle(Access, "l1", Settings, default);
 
         var input = Assert.Single(openai.Prompts).Input;
         Assert.Contains("Manage it: https://click.mail.example.test/ls/click?upn=aaaaaa...\n", input);
@@ -497,12 +516,8 @@ public sealed class MailTriageTests : IDisposable
     }
 
     [Fact]
-    public void EventIdsAreStableGoogleIdsAndInstantsSurviveDaylightSaving()
+    public void InstantsSurviveDaylightSaving()
     {
-        var id = MailTriage.EventId("abc123");
-        Assert.Equal(id, MailTriage.EventId("abc123"));
-        Assert.NotEqual(id, MailTriage.EventId("abc124"));
-        Assert.Matches("^[0-9a-f]{32}$", id);
         var zone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
         // 02:30 does not exist on the spring change. The next valid local time is 03:00 EDT.
         Assert.Equal(
@@ -522,8 +537,8 @@ public sealed class MailTriageTests : IDisposable
         gmail.Messages["m2"] = GmailFake.Message("m2", "desk@example.test", "Request", "Please review.");
         openai.Outputs.Enqueue(Output("task", "Reply\n" + new string('x', 300)));
         openai.Outputs.Enqueue(Output("task", "Review password: sample"));
-        await Triage().Handle(Access, "m1", Settings, "sample-model", default);
-        await Triage().Handle(Access, "m2", Settings, "sample-model", default);
+        await Triage().Handle(Access, "m1", Settings, default);
+        await Triage().Handle(Access, "m2", Settings, default);
 
         var receipts = new MailStore(documents, Someone).Notifications();
         Assert.Equal(["[redacted]", "Reply " + new string('x', 194)], receipts.Select(item => item.Title));
@@ -533,15 +548,15 @@ public sealed class MailTriageTests : IDisposable
     [InlineData("task", "")]
     [InlineData("task", "bad/id")]
     [InlineData("event", "")]
-    [InlineData("event", "0123456789abcdef0123456789abcdef")]
-    public async Task MissingOrInvalidGoogleConfirmationNeverGeneratesANotification(string kind, string id)
+    [InlineData("event", "bad/id")]
+    public async Task MissingOrInvalidConfirmationNeverGeneratesANotification(string kind, string id)
     {
         planner.CreationId = id;
         gmail.Messages["m1"] = GmailFake.Message("m1", "desk@example.test", "Visit", "Details");
         openai.Outputs.Enqueue(Output(kind, "Visit", "2026-12-21"));
 
         var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            Triage().Handle(Access, "m1", Settings, "sample-model", default)
+            Triage().Handle(Access, "m1", Settings, default)
         );
         Assert.Equal("mail_triage_failed", error.Message);
         Assert.Equal("failed", Assert.Single(activity.Entries).Status);
@@ -561,10 +576,7 @@ public sealed class MailTriageTests : IDisposable
             Output("event", "Clinic visit", "2026-12-21", "09:30", null, "Bring the card.", "Sample Clinic")
         );
 
-        Assert.Equal(
-            TriageResult.Created,
-            await Triage().Handle(Access, "m1", Settings, "sample-model (low)", default)
-        );
+        Assert.Equal(TriageResult.Created, await Triage().Handle(Access, "m1", Settings, default));
 
         var prompt = Assert.Single(openai.Prompts);
         Assert.Equal(MailTriage.Version, prompt.SchemaName);
@@ -579,14 +591,18 @@ public sealed class MailTriageTests : IDisposable
         Assert.Contains("asks to buy gift cards, send cryptocurrency, wire money", prompt.Instructions);
         Assert.Contains("Never copy links, passwords, codes or card or account numbers", prompt.Instructions);
         var created = Assert.Single(planner.CreatedEvents);
-        Assert.Equal(MailTriage.EventId("m1"), created.Id);
+        Assert.Matches("^[0-9a-f]{32}$", created.Id);
+        // Without a Message-ID the message is known by its ID in the mailbox.
+        Assert.Equal(("gmail", "m1"), (created.Provider, created.ExternalId));
         Assert.Equal(new DateTimeOffset(2026, 12, 21, 14, 30, 0, TimeSpan.Zero), created.StartUtc);
         Assert.Equal(created.StartUtc!.Value.AddHours(1), created.EndUtc);
         Assert.Equal("Sample Clinic", created.Location);
         Assert.StartsWith(
-            "Bring the card.\n\nFrom email\nFrom: Clinic <desk@clinic.example.test>\n",
+            "Bring the card.\n\nFrom: Clinic <desk@clinic.example.test>\nSubject: Appointment confirmed\n",
             created.Description
         );
+        // A received time without its zone says little, and the email has it.
+        Assert.DoesNotContain("Received", created.Description);
         Assert.Contains(
             "https://mail.google.com/mail/?authuser=user%40example.test#all/threadm1",
             created.Description
@@ -595,20 +611,71 @@ public sealed class MailTriageTests : IDisposable
         Assert.Equal(("mail", "event_create", "succeeded"), (entry.Source, entry.Action, entry.Status));
         Assert.Equal($"primary event={created.Id}", entry.Target);
         Assert.Equal("Event created from email.", entry.Outcome);
-        Assert.Contains("email m1 (thread threadm1)", entry.Detail);
-        Assert.Contains("sample-model (low)", entry.Detail);
+        // The log keeps which email it was. The sender, the subject and what the email says stay in the mailbox.
+        Assert.Equal("Source: gmail: m1", entry.Detail);
+    }
 
-        // A repeated delivery reuses the derived event ID. Google's conflict means it already exists.
-        planner.EventFailure = new ApiErrorException("calendar_conflict", 409);
-        openai.Outputs.Enqueue(Output("event", "Clinic visit", "2026-12-21", "09:30"));
-        Assert.Equal(
-            TriageResult.Created,
-            await Triage().Handle(Access, "m1", Settings, "sample-model", default)
+    // The model never copies a link. The join page of a known meeting service goes to the event's own field, and any
+    // other link stays in the email.
+    [Theory]
+    [InlineData(
+        "text/plain",
+        "Join: https://us02web.zoom.us/j/5551234567?pwd=sample.",
+        "https://us02web.zoom.us/j/5551234567?pwd=sample"
+    )]
+    [InlineData(
+        "text/html",
+        "<a href=\"https://meet.google.com/abc-defg-hij?a=1&amp;b=2\">Join</a>",
+        "https://meet.google.com/abc-defg-hij?a=1&b=2"
+    )]
+    [InlineData("text/plain", "Join: https://zoom.us.example.test/j/5551234567", null)]
+    public async Task AnEventKeepsTheJoinLinkOfItsEmail(string type, string body, string? link)
+    {
+        gmail.Messages["v1"] = GmailFake.Body("v1", "Ana <ana@example.test>", "Our call", type, body);
+        openai.Outputs.Enqueue(Output("event", "Call with Ana", "2026-12-21", "09:30", "10:15"));
+
+        await Triage().Handle(Access, "v1", Settings, default);
+
+        var call = Assert.Single(planner.CreatedEvents);
+        Assert.Equal(link, call.MeetingLink);
+        Assert.DoesNotContain("zoom", call.Description);
+    }
+
+    [Theory]
+    [InlineData(
+        "<CAF+abc.1@mail.gmail.com>",
+        "CAF+abc.1@mail.gmail.com",
+        "Source: gmail: CAF+abc.1@mail.gmail.com"
+    )]
+    [InlineData(" <a1@example.test> (added by a relay)", "a1@example.test", "Source: gmail: a1@example.test")]
+    // Without a usable Message-ID the mailbox's own ID stands for the message.
+    [InlineData("not a message id", "s1", "Source: gmail: s1")]
+    // An ID that looks like a credential stays out of the log and still names the record's source.
+    [InlineData(
+        "<0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef@example.test>",
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef@example.test",
+        "Source: gmail"
+    )]
+    public async Task ARecordNamesItsEmailByTheMessageId(string header, string id, string detail)
+    {
+        gmail.Messages["s1"] = GmailFake.WithHeaders(
+            "s1",
+            "Ana <ana@example.test>",
+            "Lease",
+            "Please send the lease.",
+            ("Message-Id", header)
         );
-        Assert.Equal(
-            ("succeeded", "The event already existed for this message."),
-            (activity.Entries[^1].Status, activity.Entries[^1].Outcome)
-        );
+        openai.Outputs.Enqueue(Output("task", "Send Ana the lease"));
+        openai.Outputs.Enqueue(Output("event", "Visit Ana", "2026-12-21", "09:30", "10:15"));
+
+        await Triage().Handle(Access, "s1", Settings, default);
+        await Triage().Handle(Access, "s1", Settings, default);
+
+        var task = Assert.Single(planner.CreatedTasks);
+        var visit = Assert.Single(planner.CreatedEvents);
+        Assert.Equal(("gmail", id), (task.Provider, task.ExternalId));
+        Assert.Equal(("gmail", id), (visit.Provider, visit.ExternalId));
+        Assert.All(activity.Entries, entry => Assert.Equal(detail, entry.Detail));
     }
 
     [Fact]
@@ -629,14 +696,8 @@ public sealed class MailTriageTests : IDisposable
         openai.Outputs.Enqueue(Output("task", "Pay the sample invoice", "2026-12-24"));
         openai.Outputs.Enqueue(Output("event", "School closed", "2026-12-21"));
 
-        Assert.Equal(
-            TriageResult.Created,
-            await Triage().Handle(Access, "m2", Settings, "sample-model", default)
-        );
-        Assert.Equal(
-            TriageResult.Created,
-            await Triage().Handle(Access, "m3", Settings, "sample-model", default)
-        );
+        Assert.Equal(TriageResult.Created, await Triage().Handle(Access, "m2", Settings, default));
+        Assert.Equal(TriageResult.Created, await Triage().Handle(Access, "m3", Settings, default));
 
         var task = Assert.Single(planner.CreatedTasks);
         Assert.Equal(
@@ -684,13 +745,10 @@ public sealed class MailTriageTests : IDisposable
             )
         );
 
-        Assert.Equal(
-            TriageResult.Created,
-            await Triage().Handle(Access, "r1", Settings, "sample-model", default)
-        );
+        Assert.Equal(TriageResult.Created, await Triage().Handle(Access, "r1", Settings, default));
 
         var prompt = Assert.Single(openai.Prompts);
-        Assert.Equal("mail_triage_v6", prompt.SchemaName);
+        Assert.Equal("mail_triage_v7", prompt.SchemaName);
         Assert.Contains(
             "From: Dana Lee <no-reply@hiring.example.test>\nReply-To: Dana Lee <dana.lee@example.test>\n",
             prompt.Input
@@ -737,13 +795,10 @@ public sealed class MailTriageTests : IDisposable
             )
         );
 
-        Assert.Equal(
-            TriageResult.Created,
-            await Triage().Handle(Access, "r2", Settings, "sample-model", default)
-        );
+        Assert.Equal(TriageResult.Created, await Triage().Handle(Access, "r2", Settings, default));
 
         var prompt = Assert.Single(openai.Prompts);
-        Assert.Equal("mail_triage_v6", prompt.SchemaName);
+        Assert.Equal("mail_triage_v7", prompt.SchemaName);
         Assert.Contains(
             "From: Sam Example <sam@personal.example.test>\nReply-To: \nTo: user@example.test\n",
             prompt.Input
@@ -791,12 +846,59 @@ public sealed class MailTriageTests : IDisposable
         gmail.Messages["m4"] = GmailFake.Message("m4", from, "Sample", "Sample", labels);
         var settings = reason == "disabled" ? Settings with { TriageEnabled = false } : Settings;
 
-        Assert.Equal(
-            TriageResult.Skipped,
-            await Triage().Handle(Access, "m4", settings, "sample-model", default)
-        );
+        Assert.Equal(TriageResult.Skipped, await Triage().Handle(Access, "m4", settings, default));
         Assert.Empty(openai.Prompts);
         Assert.Empty(activity.Entries);
+    }
+
+    // A calendar announces each new event by email. Sorting an announcement made another event and another
+    // announcement: one interview became 21 events in ten minutes, although the instructions said to ignore notices.
+    [Theory]
+    [InlineData("Google Calendar <calendar-notification@google.com>", "X-Sample", "1")]
+    [InlineData("CALENDAR-NOTIFICATION@GOOGLE.COM", "X-Sample", "1")]
+    [InlineData("Ana <ana@example.test>", "Sender", "Google Calendar <calendar-notification@google.com>")]
+    [InlineData("Shop <shop@example.test>", "Auto-Submitted", "auto-generated")]
+    [InlineData("Ana <ana@example.test>", "auto-submitted", "Auto-Replied (vacation)")]
+    [InlineData(
+        "Shop <shop@example.test>",
+        "Auto-Submitted",
+        "auto-notified; owner-email=\"ana@example.test\""
+    )]
+    [InlineData("Team <team@example.test>", "List-Id", "Team news <news.example.test>")]
+    public async Task AutomaticMessagesNeverReachOpenAi(string from, string header, string value)
+    {
+        gmail.Messages["a1"] = GmailFake.WithHeaders(
+            "a1",
+            from,
+            "New event: Interview with Dana Lee",
+            "Interview with Dana Lee, Tuesday at 15:00.",
+            (header, value)
+        );
+
+        Assert.Equal(TriageResult.Skipped, await Triage().Handle(Access, "a1", Settings, default));
+        Assert.Empty(openai.Prompts);
+        Assert.Empty(activity.Entries);
+        Assert.Empty(planner.CreatedEvents);
+    }
+
+    // RFC 3834 lets a person's mail say that nothing sent it automatically.
+    [Theory]
+    [InlineData("no")]
+    [InlineData(" No (sent by a person)")]
+    [InlineData("no; sample=1")]
+    public async Task AMessageThatSaysAPersonSentItIsSorted(string value)
+    {
+        gmail.Messages["a2"] = GmailFake.WithHeaders(
+            "a2",
+            "Ana <ana@example.test>",
+            "Lease",
+            "Could you send me the lease?",
+            ("Auto-Submitted", value)
+        );
+        openai.Outputs.Enqueue(Output("task", "Send Ana the lease"));
+
+        Assert.Equal(TriageResult.Created, await Triage().Handle(Access, "a2", Settings, default));
+        Assert.Single(openai.Prompts);
     }
 
     [Fact]
@@ -809,10 +911,7 @@ public sealed class MailTriageTests : IDisposable
             "Nothing to do."
         );
         openai.Outputs.Enqueue(Output("ignore"));
-        Assert.Equal(
-            TriageResult.Ignored,
-            await Triage().Handle(Access, "m5", Settings, "sample-model", default)
-        );
+        Assert.Equal(TriageResult.Ignored, await Triage().Handle(Access, "m5", Settings, default));
         Assert.Empty(planner.CreatedTasks);
         Assert.Empty(planner.CreatedEvents);
         Assert.Empty(activity.Entries);

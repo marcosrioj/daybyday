@@ -69,7 +69,9 @@ internal sealed partial class ProviderSync
             )
             .ToDictionaryAsync(row => row.Id, row => row.ExternalId!, ct);
         var linkedTasks = await db
-            .Tasks.Where(row => row.UserId == userId && row.Provider == provider.Id && row.ExternalId != null)
+            .Tasks.Where(row =>
+                row.UserId == userId && row.Provider == provider.Id && row.ExternalEtag != null
+            )
             .Select(row => new { row.Id, ExternalId = row.ExternalId! })
             .ToArrayAsync(ct);
         var taken = linkedTasks.Select(row => row.ExternalId).ToHashSet(StringComparer.Ordinal);
@@ -78,7 +80,7 @@ internal sealed partial class ProviderSync
         var tasks = await db
             .Tasks.Where(row =>
                 row.UserId == userId
-                && row.ExternalId == null
+                && row.ExternalEtag == null
                 && row.DeletedUtc == null
                 && !row.ReadOnly
                 && (row.SyncState == SyncStates.LocalOnly || row.SyncState == SyncStates.PendingPush)
@@ -88,20 +90,28 @@ internal sealed partial class ProviderSync
             .ToArrayAsync(ct);
         foreach (var row in tasks)
         {
-            string? parent = null;
-            if (
-                !linkedLists.TryGetValue(row.ListId, out var list)
-                || (row.ParentId != null && !externalOf.TryGetValue(row.ParentId.Value, out parent))
-            )
+            // A task made from the provider's own copy already names it.
+            var match =
+                row.Provider == provider.Id
+                    ? freeTasks.FirstOrDefault(item => item.Id == row.ExternalId)
+                    : null;
+            if (match == null)
             {
-                continue;
+                string? parent = null;
+                if (
+                    !linkedLists.TryGetValue(row.ListId, out var list)
+                    || (row.ParentId != null && !externalOf.TryGetValue(row.ParentId.Value, out parent))
+                )
+                {
+                    continue;
+                }
+                match = freeTasks.FirstOrDefault(item =>
+                    item.ListId == list
+                    && item.ParentId == parent
+                    && item.Title == row.Title
+                    && item.DueDate == row.DueDate
+                );
             }
-            var match = freeTasks.FirstOrDefault(item =>
-                item.ListId == list
-                && item.ParentId == parent
-                && item.Title == row.Title
-                && item.DueDate == row.DueDate
-            );
             if (match != null)
             {
                 freeTasks.Remove(match);
@@ -116,7 +126,7 @@ internal sealed partial class ProviderSync
         var heldEvents = (
             await db
                 .Events.Where(row =>
-                    row.UserId == userId && row.Provider == provider.Id && row.ExternalId != null
+                    row.UserId == userId && row.Provider == provider.Id && row.ExternalEtag != null
                 )
                 .Select(row => row.ExternalId!)
                 .ToArrayAsync(ct)
@@ -127,7 +137,7 @@ internal sealed partial class ProviderSync
         var events = await db
             .Events.Where(row =>
                 row.UserId == userId
-                && row.ExternalId == null
+                && row.ExternalEtag == null
                 && row.SeriesId == null
                 && row.DeletedUtc == null
                 && !row.ReadOnly
@@ -136,8 +146,11 @@ internal sealed partial class ProviderSync
             .ToArrayAsync(ct);
         foreach (var row in events)
         {
-            // A provider may keep the ID this app sent, so a lost answer is found by that ID first.
-            var match = freeEvents.FirstOrDefault(item => item.Id == row.Id.ToString("N"))
+            // An event made from the provider's own copy already names it. A provider may also keep the ID this app sent,
+            // so a lost answer is found by that ID.
+            var match = freeEvents.FirstOrDefault(item =>
+                item.Id == row.Id.ToString("N") || (row.Provider == provider.Id && item.Id == row.ExternalId)
+            )
                 ?? freeEvents.FirstOrDefault(item =>
                     item.Title == row.Title
                     && (
@@ -323,7 +336,7 @@ internal sealed partial class ProviderSync
             .Tasks.AsNoTracking()
             .Where(row =>
                 row.UserId == userId
-                && row.ExternalId == null
+                && row.ExternalEtag == null
                 && row.DeletedUtc == null
                 && !row.ReadOnly
                 && (row.SyncState == SyncStates.LocalOnly || row.SyncState == SyncStates.PendingPush)
@@ -339,7 +352,7 @@ internal sealed partial class ProviderSync
             var row = await db
                 .Tasks.AsNoTracking()
                 .FirstOrDefaultAsync(item => item.UserId == userId && item.Id == id, ct);
-            if (row is not { ExternalId: null, DeletedUtc: null } || !Creatable(row.SyncState))
+            if (row is not { ExternalEtag: null, DeletedUtc: null } || !Creatable(row.SyncState))
             {
                 continue;
             }
@@ -357,7 +370,9 @@ internal sealed partial class ProviderSync
             if (row.ParentId != null)
             {
                 parentExternal = await db
-                    .Tasks.Where(item => item.Id == row.ParentId && item.Provider == provider.Id)
+                    .Tasks.Where(item =>
+                        item.Id == row.ParentId && item.Provider == provider.Id && item.ExternalEtag != null
+                    )
                     .Select(item => item.ExternalId)
                     .FirstOrDefaultAsync(ct);
             }
@@ -411,7 +426,7 @@ internal sealed partial class ProviderSync
             .Events.AsNoTracking()
             .Where(row =>
                 row.UserId == userId
-                && row.ExternalId == null
+                && row.ExternalEtag == null
                 && row.DeletedUtc == null
                 && !row.ReadOnly
                 && (row.SyncState == SyncStates.LocalOnly || row.SyncState == SyncStates.PendingPush)
@@ -427,7 +442,7 @@ internal sealed partial class ProviderSync
             var row = await db
                 .Events.AsNoTracking()
                 .FirstOrDefaultAsync(item => item.UserId == userId && item.Id == id, ct);
-            if (row is not { ExternalId: null, DeletedUtc: null } || !Creatable(row.SyncState))
+            if (row is not { ExternalEtag: null, DeletedUtc: null } || !Creatable(row.SyncState))
             {
                 continue;
             }
@@ -442,7 +457,9 @@ internal sealed partial class ProviderSync
                 continue;
             }
             var series = await db
-                .Events.Where(item => item.Id == row.SeriesId && item.Provider == provider.Id)
+                .Events.Where(item =>
+                    item.Id == row.SeriesId && item.Provider == provider.Id && item.ExternalEtag != null
+                )
                 .Select(item => item.ExternalId)
                 .FirstOrDefaultAsync(ct);
             if (series != null)
@@ -610,7 +627,7 @@ internal sealed partial class ProviderSync
                     item =>
                         item.UserId == userId
                         && item.ListId == id
-                        && item.ExternalId != null
+                        && item.ExternalEtag != null
                         && (
                             item.SyncState == SyncStates.PendingPush || item.SyncState == SyncStates.Conflict
                         ),

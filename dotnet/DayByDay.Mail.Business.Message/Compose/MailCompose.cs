@@ -173,6 +173,12 @@ internal static partial class MailCompose
         return files.ToArray();
     }
 
+    // The Message-ID without its angle brackets. Every provider has one, and every copy of a message keeps it.
+    public static string? MessageId(MailPart? payload) =>
+        MessageReference().Match(MailMime.Find(payload, "Message-ID") ?? "") is { Success: true } id
+            ? id.Value[1..^1]
+            : null;
+
     // Keep In-Reply-To and References on a reply so that Gmail and other clients join the conversation.
     public static KeyValuePair<string, string>[] Threading(MailPart? payload)
     {

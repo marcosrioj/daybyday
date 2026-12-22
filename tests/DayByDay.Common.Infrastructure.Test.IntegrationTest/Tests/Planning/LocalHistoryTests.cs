@@ -149,6 +149,91 @@ public sealed class LocalHistoryTests(PlanningDatabase database)
     }
 
     [PlanningFact]
+    public async Task ABatchThatChangesOneRecordTwiceIsUndoneAsAWhole()
+    {
+        using var h = new PlanningHarness(database.Source!);
+        var task = await Make(h);
+        h.Clock.Advance(TimeSpan.FromMinutes(1));
+        var results = await h.Patches.PatchBatch(
+            [
+                new(task.Id, new TaskPatchDto { Etag = task.Etag, Title = "Second title" }),
+                new(task.Id, new TaskPatchDto { Etag = "v2", Priority = 3 }),
+            ],
+            default
+        );
+        Assert.All(results, result => Assert.True(result.Ok));
+
+        h.Clock.Advance(TimeSpan.FromMinutes(1));
+        await History(h).Undo(null, null, null, default);
+
+        var current = await h.Tasks.Find(task.Id, default);
+        Assert.Equal(("Draft report", 0), (current.Title, current.Priority));
+    }
+
+    [PlanningFact]
+    public async Task ABatchDeleteIsOneOperationAndOneUndoBringsEveryTaskBack()
+    {
+        using var h = new PlanningHarness(database.Source!);
+        var plain = await Make(h, "Plain");
+        var changed = await Make(h, "Changed");
+        var parent = await Make(h, "Parent");
+        async Task<TaskDto> Child(string title) =>
+            await h.Tasks.Find(
+                await h.Tasks.Create(
+                    new(parent.ListId, title, "", null, false, ParentId: parent.Id),
+                    default
+                ),
+                default
+            );
+        var first = await Child("First step");
+        var second = await Child("Second step");
+        h.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        // The second step comes after its parent, which already took it along.
+        var results = await h.Tasks.DeleteBatch(
+            [
+                new(plain.Id, plain.ListId, plain.Etag),
+                new(changed.Id, changed.ListId, "v9"),
+                new(first.Id, first.ListId, first.Etag),
+                new(parent.Id, parent.ListId, parent.Etag),
+                new(second.Id, second.ListId, second.Etag),
+                new(plain.Id, plain.ListId, plain.Etag),
+            ],
+            default
+        );
+        Assert.Equal([true, false, true, true, true, true], results.Select(result => result.Ok));
+        Assert.Equal(Enumerable.Range(0, 6), results.Select(result => result.Index));
+        Assert.Equal("ETAG_CONFLICT", results[1].Error!.Code);
+        Assert.Equal([changed.Id], (await h.Tasks.List(default)).Tasks.Select(task => task.Id));
+
+        var steps = (await History(h).List("task", null, 0, 50, default))
+            .Versions.Where(step => step.Operation == "delete")
+            .ToArray();
+        Assert.Equal(4, steps.Length);
+        Assert.Single(steps.Select(step => step.OperationId).Distinct());
+
+        h.Clock.Advance(TimeSpan.FromMinutes(1));
+        var undone = await History(h).Undo(null, null, null, default);
+        Assert.Equal(4, undone.Restored.Length);
+        var tasks = (await h.Tasks.List(default)).Tasks;
+        Assert.Equal(5, tasks.Length);
+        Assert.Equal(2, tasks.Count(task => task.ParentId == parent.Id));
+    }
+
+    [PlanningFact]
+    public async Task ATaskThatWasDeletedEarlierIsStillMissingForALaterBatch()
+    {
+        using var h = new PlanningHarness(database.Source!);
+        var task = await Make(h);
+        await h.Tasks.Delete(task.Id, task.ListId, task.Etag, default);
+        var result = Assert.Single(
+            await h.Tasks.DeleteBatch([new(task.Id, task.ListId, task.Etag)], default)
+        );
+        Assert.Equal("TASK_NOT_FOUND", result.Error!.Code);
+        await Assert.ThrowsAsync<ApiErrorException>(() => h.Tasks.DeleteBatch([], default));
+    }
+
+    [PlanningFact]
     public async Task UndoFailsUntouchedWhenARecordChangedAfterTheOperation()
     {
         using var h = new PlanningHarness(database.Source!);

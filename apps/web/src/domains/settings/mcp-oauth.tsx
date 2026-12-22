@@ -5,7 +5,7 @@ import { ApiFailure, message } from "../../platform/api";
 import { useSession, useWrite } from "../../providers/session";
 import { useRoute } from "../../shared/lib/route";
 import { ContextHint, Dialog, State } from "../../shared/ui/controls";
-import { permissions } from "./permissions";
+import { manual, permissions } from "./permissions";
 
 const titles = permissions;
 
@@ -37,7 +37,7 @@ export function OAuthConsent({ id }: { id: string }) {
   });
   const [chosen, setChosen] = useState<string[] | null>(null);
   const data = request.data;
-  const selected = chosen ?? data?.requested ?? [];
+  const selected = chosen ?? data?.requested.filter((scope) => !manual.has(scope)) ?? [];
   function answer(approve: boolean) {
     void write(
       () => api.decideOAuth(id, { approve, scopes: approve ? selected : [] }),
@@ -111,6 +111,12 @@ export function OAuthConsent({ id }: { id: string }) {
               ))}
             </div>
           </fieldset>
+          {data.requested.some((scope) => manual.has(scope) && !selected.includes(scope)) && (
+            <p role="status">
+              {data.clientName} also asked to send and delete email. Select it only if you want
+              that.
+            </p>
+          )}
           {!selected.length && <p role="status">Select at least one permission, or decline.</p>}
           <ContextHint>
             You can disconnect it at any time in Settings → MCP access. This request expires at{" "}

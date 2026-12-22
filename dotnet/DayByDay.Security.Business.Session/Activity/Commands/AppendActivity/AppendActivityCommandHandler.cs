@@ -14,7 +14,7 @@ internal sealed class AppendActivityCommandHandler(SecurityDbContext db, TimePro
         var request = command.Request;
         if (!ActivityDetail.Valid(request.Detail))
         {
-            throw new ApiErrorException("invalid_detail");
+            throw ApiErrorException.Rejected("invalid_detail", "detail", ActivityDetail.Rule);
         }
         var id = request.InteractionId;
         if (

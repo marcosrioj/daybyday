@@ -11,7 +11,8 @@ public sealed class BackupSyncRebuildTests
         string? externalId,
         string state,
         bool truncated = false,
-        Guid? user = null
+        Guid? user = null,
+        string provider = "google"
     ) =>
         new()
         {
@@ -27,10 +28,12 @@ public sealed class BackupSyncRebuildTests
             LinksJson = "[]",
             Source = "web",
             SyncState = state,
+            Provider = externalId == null ? null : provider,
             ExternalId = externalId,
+            ExternalEtag = externalId != null && provider == "google" ? "e1" : null,
         };
 
-    private static EventEntry Event(string? externalId, string state) =>
+    private static EventEntry Event(string? externalId, string state, string provider = "google") =>
         new()
         {
             Id = Guid.NewGuid(),
@@ -44,7 +47,9 @@ public sealed class BackupSyncRebuildTests
             AttendeesJson = "[]",
             Source = "web",
             SyncState = state,
+            Provider = externalId == null ? null : provider,
             ExternalId = externalId,
+            ExternalEtag = externalId != null && provider == "google" ? "e1" : null,
         };
 
     [Fact]
@@ -78,9 +83,20 @@ public sealed class BackupSyncRebuildTests
                 Task("t4", "pending_pull"),
                 Task(null, "local_only"),
                 Task("t5", "synced", truncated: true),
+                // An email is where it came from. No provider holds a copy.
+                Task("a1@example.test", "local_only", provider: "gmail"),
+                // The provider refused these for good, and the archive does not carry the refusal.
+                Task(null, "conflict"),
+                Task("a2@example.test", "conflict", provider: "gmail"),
             ],
             [],
-            [Event("e1", "synced"), Event("e2", "conflict"), Event(null, "local_only")],
+            [
+                Event("e1", "synced"),
+                Event("e2", "conflict"),
+                Event(null, "local_only"),
+                Event("a1@example.test", "local_only", "gmail"),
+                Event(null, "conflict"),
+            ],
             [],
             []
         );
@@ -90,16 +106,27 @@ public sealed class BackupSyncRebuildTests
         Assert.Equal("pending_pull", data.TaskLists[0].SyncState);
         Assert.Equal("pending_pull", data.Calendars[0].SyncState);
         Assert.Equal(
-            ["pending_pull", "pending_push", "pending_push", "pending_pull", "local_only", "pending_pull"],
+            [
+                "pending_pull",
+                "pending_push",
+                "pending_push",
+                "pending_pull",
+                "local_only",
+                "pending_pull",
+                "local_only",
+                "local_only",
+                "local_only",
+            ],
             data.Tasks.Select(row => row.SyncState)
         );
-        // A conflict loses its stored remote copy, so it waits to be pushed and is detected again by its etag.
+        // A conflict loses its stored remote copy, so it waits to be pushed and is detected again by its etag. Without a
+        // copy at the provider it waits to be created, or it would stay in conflict with nothing left to settle.
         Assert.Equal(
-            ["pending_pull", "pending_push", "local_only"],
+            ["pending_pull", "pending_push", "local_only", "local_only", "local_only"],
             data.Events.Select(row => row.SyncState)
         );
         // The provider still holds the shortened text, so the full one here is kept.
-        Assert.Equal([false, false, false, false, false, true], data.Tasks.Select(row => row.PushTruncated));
+        Assert.Equal("t5", Assert.Single(data.Tasks, row => row.PushTruncated).ExternalId);
     }
 
     [Fact]

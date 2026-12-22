@@ -90,7 +90,7 @@ internal sealed partial class TaskStore
         {
             task.Version++;
             task.UpdatedUtc = now;
-            task.SyncState = SyncStates.AfterLocalEdit(task.ExternalId, task.SyncState);
+            task.SyncState = SyncStates.AfterLocalEdit(task.ExternalEtag, task.SyncState);
             Record(
                 db,
                 task,

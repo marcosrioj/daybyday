@@ -122,10 +122,7 @@ test("a repeating task needs a date, no deadline and stays saveable only when va
 test("a repeat rule the form cannot show is kept until another schedule is chosen", async ({
   page,
 }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "New task", exact: true }).click();
-  await page.getByRole("dialog").getByLabel("Title").fill("Team meeting");
-  await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  // The page reads the list again after a save, so the answer is in place before it opens.
   await page.route("**/api/planning/tasks", async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const tasks = [
@@ -144,6 +141,10 @@ test("a repeat rule the form cannot show is kept until another schedule is chose
     ];
     return route.fulfill({ json: { lists, tasks } });
   });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New task", exact: true }).click();
+  await page.getByRole("dialog").getByLabel("Title").fill("Team meeting");
+  await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
   await page.goto("/#/calendar/tasks");
   await page
     .getByRole("link", { name: /Team meeting/ })

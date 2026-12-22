@@ -64,7 +64,7 @@ internal sealed class MailPushSync(
         }
 
         var started = clock.GetUtcNow();
-        var (model, problem) = await Model(state, ct);
+        var problem = await Problem(state, ct);
         int checkedCount = 0,
             skipped = 0,
             ignored = 0,
@@ -89,14 +89,11 @@ internal sealed class MailPushSync(
             checkedCount++;
             try
             {
-                var result = await triage.Handle(
-                    access,
-                    id,
-                    state,
-                    model ?? throw new ApiErrorException(problem ?? "openai_model_required"),
-                    ct
-                );
-                switch (result)
+                if (problem != null)
+                {
+                    throw new ApiErrorException(problem);
+                }
+                switch (await triage.Handle(access, id, state, ct))
                 {
                     case TriageResult.Created:
                         created++;
@@ -149,22 +146,15 @@ internal sealed class MailPushSync(
         return progress == null ? true : throw new ApiErrorException("mail_sync_pending", 503);
     }
 
-    // Describe the model for activity details, or name what keeps OpenAI from answering.
-    private async Task<(string? Model, string? Problem)> Model(MailState state, CancellationToken ct)
+    // What keeps OpenAI from answering, or null when it is ready or not needed.
+    private async Task<string?> Problem(MailState state, CancellationToken ct)
     {
         if (!state.TriageEnabled)
         {
-            return (null, null);
+            return null;
         }
         var status = await openai.Status(ct);
-        return status.Ready && status.Model != null
-            ? (
-                status.Effort == null
-                    ? $"{status.Model} through the OpenAI Platform"
-                    : $"{status.Model} ({status.Effort}) through the OpenAI Platform",
-                null
-            )
-            : (null, status.Problem);
+        return status.Ready && status.Model != null ? null : status.Problem ?? "openai_model_required";
     }
 
     private async Task Renew(MailState state, MailSession access, CancellationToken ct)

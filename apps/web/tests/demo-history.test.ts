@@ -82,7 +82,7 @@ it("keeps notes after question deletion and gives a reused tag a fresh ID", asyn
   const tagPath = "questions/tags/" + first.id;
   const { revision } = await (await request(tagPath)).json();
   const [creation] = await history(target);
-  expect(creation).toMatchObject({ action: "question_create", hasChanges: false });
+  expect(creation).toMatchObject({ action: "question_create", hasChanges: true });
   await request("activity", {
     method: "POST",
     body: JSON.stringify({ interactionId: creation.id, detail: "Confirm venue." }),
@@ -121,7 +121,8 @@ it("looks up the exact event, including its notes, before paging activity", asyn
     { action: "activity_append", interactionId: update.id, detail: "Confirmed the room." },
   ]);
   expect(await history(target, "offset=1&limit=1")).toEqual([update]);
-  expect(await history(target, "changesOnly=true")).toEqual([update]);
+  // A creation is a change too.
+  expect(await history(target, "changesOnly=true")).toEqual([update, creation]);
   expect(await history("primary event=brief-next")).toEqual([]);
   expect(await planner().history(target)).toEqual([update, creation]);
 });

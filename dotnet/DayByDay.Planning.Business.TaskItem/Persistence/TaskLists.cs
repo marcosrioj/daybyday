@@ -103,7 +103,7 @@ internal sealed partial class TaskStore
         if (moveToListId != null && deleteTasks)
         {
             throw TaskListRules.Invalid(
-                "moveTo",
+                "moveToListId",
                 "Choose a destination for the tasks or delete them, not both."
             );
         }
@@ -113,7 +113,7 @@ internal sealed partial class TaskStore
             target = await FindList(db, moveToListId, false, ct) ?? throw Missing();
             if (target.Id == row.Id)
             {
-                throw TaskListRules.Invalid("moveTo", "Choose another list.");
+                throw TaskListRules.Invalid("moveToListId", "Choose another list.");
             }
         }
         if (tasks.Length > 0 && target == null && !deleteTasks)
@@ -146,7 +146,7 @@ internal sealed partial class TaskStore
             }
             task.Version++;
             task.UpdatedUtc = now;
-            task.SyncState = SyncStates.AfterLocalEdit(task.ExternalId, task.SyncState);
+            task.SyncState = SyncStates.AfterLocalEdit(task.ExternalEtag, task.SyncState);
             Record(
                 db,
                 task,

@@ -140,8 +140,7 @@ public sealed partial class McpTransportTests
         {
             var required = tool.GetProperty("inputSchema").GetProperty("required");
             Assert.Contains("detail", required.EnumerateArray().Select(item => item.GetString()));
-            await Tool(tool.GetProperty("name").GetString()!, new { }, 422);
-            Assert.Equal("invalid_detail", activity.Last.Outcome);
+            await Refused(tool.GetProperty("name").GetString()!, new { }, "detail");
         }
         foreach (var name in new[] { "question_get", "questions_list", "question_tags", "task_create" })
         {
@@ -160,7 +159,7 @@ public sealed partial class McpTransportTests
         const string answer = "Private answer";
         var id = questions.Id;
         var entry = new QuestionCreateRequestDto(text, null, [tag]);
-        await Tool(
+        await Refused(
             "question_create",
             new
             {
@@ -168,7 +167,7 @@ public sealed partial class McpTransportTests
                 detail,
                 source = "web",
             },
-            422
+            "source"
         );
         Assert.Empty(questions.Calls);
         var created = await Tool("question_create", new { entry, detail });

@@ -52,12 +52,16 @@ internal sealed partial class TaskStore(
         var query = lists.Where(row => row.UserId == UserId && row.DeletedUtc == null);
         if (id == "@default")
         {
-            return await query.OrderBy(row => row.Position).ThenBy(row => row.Id).FirstOrDefaultAsync(ct);
+            return await InOrder(query).FirstOrDefaultAsync(ct);
         }
         return Guid.TryParse(id, out var guid)
             ? await query.FirstOrDefaultAsync(row => row.Id == guid, ct)
             : await query.FirstOrDefaultAsync(row => row.ExternalId == id, ct);
     }
+
+    // A sync can bring a list to the position of one that is here. The older one stays before it.
+    private static IQueryable<TaskListEntry> InOrder(IQueryable<TaskListEntry> lists) =>
+        lists.OrderBy(row => row.Position).ThenBy(row => row.CreatedUtc).ThenBy(row => row.Id);
 
     public async Task<TaskEntry?> FindTask(
         PlanningDbContext db,
@@ -161,18 +165,20 @@ internal sealed partial class TaskStore(
             .ToArrayAsync(ct);
         if (rows.Length > MaxTasks)
         {
-            throw new ApiErrorException("invalid_page");
+            throw ApiErrorException.Rejected(
+                "invalid_page",
+                "limit",
+                $"There are more than {MaxTasks} tasks. Read them in pages with the task search."
+            );
         }
         return new(lists, await Dtos(db, rows, ct));
     }
 
     private async Task<TaskListDto[]> ReadLists(PlanningDbContext db, CancellationToken ct) =>
         (
-            await db
-                .TaskLists.AsNoTracking()
-                .Where(row => row.UserId == UserId && row.DeletedUtc == null)
-                .OrderBy(row => row.Position)
-                .ThenBy(row => row.Id)
+            await InOrder(
+                    db.TaskLists.AsNoTracking().Where(row => row.UserId == UserId && row.DeletedUtc == null)
+                )
                 .ToArrayAsync(ct)
         )
             .Select(ToDto)
@@ -289,7 +295,11 @@ internal sealed partial class TaskStore(
             .ToArrayAsync(ct);
         if (rows.Length > MaxTasks)
         {
-            throw new ApiErrorException("invalid_page");
+            throw ApiErrorException.Rejected(
+                "invalid_page",
+                "since",
+                $"More than {MaxTasks} tasks changed since then. Start again from now."
+            );
         }
         return new(
             rows.Select(row => new TaskChangeDto(
@@ -309,10 +319,7 @@ internal sealed partial class TaskStore(
     // A repeating task shows the dates its rule gives from the open task's scheduled date.
     public async Task<TaskOccurrencePageDto> Occurrences(DateOnly from, DateOnly to, CancellationToken ct)
     {
-        if (to <= from || to.DayNumber - from.DayNumber > 62)
-        {
-            throw new ApiErrorException("invalid_page");
-        }
+        EventRules.Range(from, to);
         await using var db = await Open(ct);
         var rows = await db
             .Tasks.AsNoTracking()

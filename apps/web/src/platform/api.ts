@@ -66,6 +66,8 @@ export function message(error: unknown) {
         return "Type RESTORE to confirm the change.";
       case "question_limit":
         return "You have reached your limit of saved questions. Delete some to add more.";
+      case "already_exists":
+        return "You already have one with this title and date. Nothing was added. Change either to add another one.";
       case "task_limit":
         return "You have reached your limit of tasks. Delete some to add more.";
       case "event_limit":
@@ -290,6 +292,19 @@ export function client(
       readJson<T>,
     );
   }
+  // The same title on the same date is one record. The server answers with the one that is there, which does not hold what
+  // was typed now.
+  function create(path: string, draft: unknown) {
+    return transfer(
+      path,
+      { method: "POST", body: JSON.stringify(draft), headers },
+      async (response) => {
+        if (response.headers.get("DayByDay-Existing") === "true")
+          throw new ApiFailure(409, "already_exists");
+        return readJson<string>(response);
+      },
+    );
+  }
   function filtered<T>(
     path: string,
     filters: Record<string, unknown>,
@@ -503,7 +518,7 @@ export function client(
         ...(priority !== undefined && { priority: Number(priority) }),
       };
       if (!id) {
-        return send<string>("planning/tasks", {
+        return create("planning/tasks", {
           ...draft,
           ...(item.deadline && { deadline: item.deadline }),
           ...(parentId && { parentId }),
@@ -567,7 +582,7 @@ export function client(
     saveEvent: (draft: CalendarWrite) =>
       draft.etag
         ? send<string>("planning/calendar/" + encodeURIComponent(draft.id), draft, "PUT")
-        : send<string>("planning/calendar", draft),
+        : create("planning/calendar", draft),
     mailNotifications: (signal: AbortSignal) =>
       send<MailNotification[]>(
         "mail/notifications",

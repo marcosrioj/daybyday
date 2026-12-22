@@ -40,7 +40,7 @@ public sealed partial class McpTransportTests
     public async Task EveryToolDeclaresAnOutputSchemaAndReturnsMatchingStructuredContent()
     {
         var tools = await AllTools();
-        Assert.Equal(60, tools.Length);
+        Assert.Equal(62, tools.Length);
         foreach (var tool in tools)
         {
             var name = tool.GetProperty("name").GetString();
@@ -120,6 +120,24 @@ public sealed partial class McpTransportTests
         Assert.Equal(16_000, Input("mail_reply", "reply.body").GetProperty("maxLength").GetInt32());
         Assert.Equal(50, Input("mail_send", "email.to").GetProperty("maxItems").GetInt32());
         Assert.Equal(500, Input("mail_search", "query").GetProperty("maxLength").GetInt32());
+        foreach (
+            var (tool, path) in new[]
+            {
+                ("task_create", "task."),
+                ("tasks_batch_create", "items[].task."),
+                ("event_create", "event."),
+            }
+        )
+        {
+            Assert.Equal(16, Input(tool, path + "provider").GetProperty("maxLength").GetInt32());
+            Assert.Equal(256, Input(tool, path + "externalId").GetProperty("maxLength").GetInt32());
+            Assert.Equal(128, Input(tool, "idempotencyKey").GetProperty("maxLength").GetInt32());
+        }
+        foreach (var tool in new[] { "tasks_batch_delete", "events_batch_delete" })
+        {
+            Assert.Equal(100, Input(tool, "items").GetProperty("maxItems").GetInt32());
+            Assert.Equal(1, Input(tool, "items[].id").GetProperty("minLength").GetInt32());
+        }
     }
 
     [Fact]

@@ -45,6 +45,45 @@ test("a user reviews an assistant's request, narrows its permissions and allows 
   await expect.poll(() => decision).toEqual({ approve: true, scopes: ["planning:read"] });
 });
 
+test("sending and deleting email is never selected for the user, even when it is requested", async ({
+  page,
+  context,
+}) => {
+  await fixtures(context);
+  const scopes = ["planning:read", "mail:read", "mail:send", "mail:write"];
+  let decision: { approve: boolean; scopes: string[] } | undefined;
+  await page.route("**/api/mcp-access", (route) => route.fulfill({ json: access() }));
+  await page.route("**/api/oauth/requests/abc123", async (route) => {
+    if (route.request().method() === "POST") {
+      decision = route.request().postDataJSON();
+      return route.fulfill({ json: "com.example.assistant:/done?code=issued" });
+    }
+    await route.fulfill({
+      json: {
+        id: "abc123",
+        clientName: "Planner assistant",
+        redirectHost: "assistant.example.invalid",
+        requested: scopes,
+        available: scopes,
+        expiresUtc: "2026-12-17T20:10:00Z",
+      },
+    });
+  });
+  await page.goto("/#/settings/mcp/connect/abc123");
+  const send = page.getByRole("checkbox", { name: /Send email .* move email to Trash/ });
+  await expect(send).not.toBeChecked();
+  for (const name of [/Read tasks and events/, /Search and read messages/, /Write drafts/])
+    await expect(page.getByRole("checkbox", { name })).toBeChecked();
+  const notice = page.getByText("Planner assistant also asked to send and delete email.");
+  await expect(notice).toBeVisible();
+  // The user can still give it, and the notice has nothing left to say.
+  await send.check();
+  await expect(notice).toHaveCount(0);
+  await page.getByRole("button", { name: "Allow" }).click();
+  await expect.poll(() => decision?.approve).toBe(true);
+  expect(decision?.scopes.toSorted()).toEqual(scopes.toSorted());
+});
+
 test("declining sends the user's answer and grants nothing", async ({ page, context }) => {
   await fixtures(context);
   let decision: { approve: boolean; scopes: string[] } | undefined;

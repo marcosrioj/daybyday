@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Planning.Business.TaskItem.Persistence;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
 using Microsoft.AspNetCore.Http;
@@ -12,19 +13,16 @@ namespace DayByDay.Api.Mcp;
 
 internal sealed class McpInvocation(string action, string target, string detail)
 {
-    public const string DetailHint =
-        "In 1–2,000 characters explain the request and changes. If using a saved answer, cite the question ID and version and why it applies. Omit private text, credentials and raw responses.";
-
-    public const string KeyHint =
-        "Optional idempotencyKey of 1–128 visible characters, such as a UUID. Repeat the same key with the same request "
-        + "within 24 hours to receive the original result and no second record. The same key with a different request "
-        + "fails with IDEMPOTENCY_KEY_REUSED. Reuse the key after a timeout or a lost reply. Use a new key for a new request.";
+    private HttpContext? context;
 
     public string Action { get; } = action;
 
     // Set for a create that carries an idempotencyKey. Hash is the digest of the request without detail and key.
     public string? Key { get; init; }
     public string? Hash { get; init; }
+
+    // What is wrong with the arguments, when they were refused before the tool could run.
+    public ApiErrorException? Rejected { get; init; }
 
     // The user this call acts for, the assistant and its scopes.
     public required McpPrincipal Principal { get; init; }
@@ -36,19 +34,34 @@ internal sealed class McpInvocation(string action, string target, string detail)
     public static McpInvocation Current(HttpContext http) =>
         http.Items[typeof(McpInvocation)] as McpInvocation ?? throw ApiErrorException.Denied;
 
-    public BatchOutcome<T> Batched<T>(T[] results, Func<T, bool> ok)
+    public BatchOutcome<T> Batched<T>(T[] results, Func<T, bool> ok, Func<T, bool>? existing = null)
     {
         var succeeded = results.Count(ok);
         Outcome = $"Batch of {results.Length}: {succeeded} succeeded, {results.Length - succeeded} failed.";
+        if (existing != null && results.Count(existing) is > 0 and var found)
+        {
+            Outcome += $" {found} already in the planner.";
+        }
         return new(succeeded, results.Length - succeeded, results);
     }
 
     public string CreatedTask(string id)
     {
         Target += $" task={McpTarget.Identifier(id)}";
-        Outcome = "Task created.";
+        Outcome = Existing ? "Nothing was created. The planner already has this task." : "Task created.";
         return id;
     }
+
+    // An event from another place takes an ID of its own, so the log names the ID in the answer.
+    public string CreatedEvent(string id)
+    {
+        Target = $"primary event={McpTarget.Identifier(id)}";
+        Outcome = Existing ? "Nothing was created. The planner already has this event." : "Event created.";
+        return id;
+    }
+
+    // The planner answers a create for something it already has with the ID of that record.
+    private bool Existing => context?.Items.ContainsKey(OperationContext.ExistingKey) == true;
 
     public string SentMail(string id, string what = "Email sent")
     {
@@ -88,6 +101,7 @@ internal sealed class McpInvocation(string action, string target, string detail)
         CancellationToken ct
     )
     {
+        context = request.HttpContext;
         if (Target.Length > 2048)
         {
             Target = "";
@@ -102,6 +116,10 @@ internal sealed class McpInvocation(string action, string target, string detail)
         try
         {
             ct.ThrowIfCancellationRequested();
+            if (Rejected != null)
+            {
+                throw Rejected;
+            }
             var decision =
                 Key == null
                     ? null
@@ -122,9 +140,13 @@ internal sealed class McpInvocation(string action, string target, string detail)
             else
             {
                 response = await dispatch();
+                if (Existing)
+                {
+                    response.Content = [.. response.Content, new TextContentBlock { Text = Outcome }];
+                }
                 if (response.IsError == true)
                 {
-                    // A tool error produced by the SDK, such as a malformed argument, wrote nothing.
+                    // A tool error produced by the SDK wrote nothing.
                     response = AsStructured(response);
                     if (reserved)
                     {

@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Net.Mail;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -11,10 +9,12 @@ using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.BusinessRules;
 using DayByDay.Mail.Business.Message.Compose;
 using DayByDay.Mail.Business.Message.Mailbox;
+using DayByDay.Mail.Business.Message.Projections;
 using DayByDay.Models.Mail.Dtos.Mail;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
+using DayByDay.Planning.Business.TaskItem.Persistence;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
 
@@ -32,6 +32,7 @@ internal sealed partial class MailTriage(
     IOpenAiService openai,
     ITasksService tasks,
     ICalendarService calendar,
+    OperationContext operations,
     IActivityService activity,
     MailStore store,
     TimeProvider clock
@@ -39,7 +40,7 @@ internal sealed partial class MailTriage(
 {
     private readonly MailDuplicates duplicates = new(tasks, calendar);
 
-    internal const string Version = "mail_triage_v6";
+    internal const string Version = "mail_triage_v7";
     private const int MaxBody = 12_000;
     private const int MaxPreparation = 1_200;
 
@@ -164,8 +165,10 @@ internal sealed partial class MailTriage(
         Resolve relative dates with the supplied current date and time zone. Use YYYY-MM-DD for date and
         24-hour HH:MM for times in that time zone. Use null when a value is not stated.
 
-        Write a specific title of at most 80 characters, notes of at most 600 characters and any preparation
-        in the email's language. Keep reason to one short sentence in English.
+        Write a specific title of at most 80 characters, notes of at most 600 characters and any preparation.
+        Write all three in the language of the newest message and never translate it. No language is the
+        default: the phrases and examples here are English only to show the form. Keep reason to one short
+        sentence.
 
         For "ignore", use empty title and notes and null preparation, date, times and location.
         """;
@@ -237,7 +240,6 @@ internal sealed partial class MailTriage(
 
     internal sealed record Decision(
         string Kind,
-        string Reason,
         string Title,
         string Notes,
         string Preparation,
@@ -248,18 +250,18 @@ internal sealed partial class MailTriage(
     );
 
     internal sealed record Source(
-        string Id,
+        string Provider,
+        string ExternalId,
         string ThreadId,
         string From,
         string Subject,
-        DateTimeOffset ReceivedUtc
+        string? MeetingLink
     );
 
     public async Task<TriageResult> Handle(
         MailSession access,
         string id,
         MailState settings,
-        string model,
         CancellationToken ct
     )
     {
@@ -271,7 +273,8 @@ internal sealed partial class MailTriage(
             || settings.TaskListId == null
             || labels.Any(Excluded.Contains)
             || !labels.Contains("INBOX")
-            || FromSelf(from, access.Email)
+            || AutomaticMail.Address(from) == access.Email.ToLowerInvariant()
+            || AutomaticMail.Is(message.Payload)
         )
         {
             return TriageResult.Skipped;
@@ -281,12 +284,14 @@ internal sealed partial class MailTriage(
         var received = long.TryParse(message.InternalDate, out var milliseconds)
             ? DateTimeOffset.FromUnixTimeMilliseconds(milliseconds)
             : clock.GetUtcNow();
+        var (provider, externalId) = MailProjection.Source(access.Provider, message);
         var source = new Source(
-            message.Id,
+            provider,
+            externalId,
             message.ThreadId,
             Clean(from, 320),
             Clean(MailMime.Find(message.Payload, "Subject") ?? "", 250),
-            received
+            MailMime.MeetingLink(message.Payload)
         );
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone).DateTime);
         var local = TimeZoneInfo.ConvertTime(received, zone);
@@ -328,7 +333,6 @@ internal sealed partial class MailTriage(
             zone,
             today,
             access.Provider.WebLink(access.Email, source.ThreadId),
-            model,
             ct
         )
             ? TriageResult.Created
@@ -343,20 +347,21 @@ internal sealed partial class MailTriage(
         TimeZoneInfo zone,
         DateOnly today,
         string link,
-        string model,
         CancellationToken ct
     )
     {
-        var notes = Description(decision, source, zone, link);
+        var kind = decision.Kind;
+        var notes = Description(decision, source, link);
         string action;
         string target;
-        string? eventId = null;
         string? existing;
         Func<Task<string>> create;
-        if (decision.Kind == "task")
+        Func<string?, bool> valid;
+        if (kind == "task")
         {
             action = "task_create";
             target = $"list={settings.TaskListId}";
+            valid = MailRules.ValidTaskId;
             existing = await duplicates.Task(
                 decision.Title,
                 decision.Date,
@@ -373,90 +378,49 @@ internal sealed partial class MailTriage(
                         decision.Title,
                         notes,
                         decision.Date,
-                        Completed: false
+                        Completed: false,
+                        Provider: source.Provider,
+                        ExternalId: source.ExternalId
                     ),
                     ct
                 );
         }
         else
         {
-            eventId = EventId(source.Id);
             action = "event_create";
-            target = $"primary event={eventId}";
-            CalendarCreateRequestDto draft;
-            if (decision.Start is { } start)
-            {
-                var begin = Instant(decision.Date!.Value, start, zone);
-                var finish =
-                    decision.End is { } end && end > start
-                        ? Instant(decision.Date.Value, end, zone)
-                        : begin.AddHours(1);
-                draft = new CalendarCreateRequestDto(
-                    eventId,
-                    decision.Title,
-                    notes,
-                    settings.Zone,
-                    StartUtc: begin,
-                    EndUtc: finish,
-                    Location: decision.Location
-                );
-            }
-            else
-            {
-                draft = new CalendarCreateRequestDto(
-                    eventId,
-                    decision.Title,
-                    notes,
-                    settings.Zone,
-                    DueDate: decision.Date,
-                    EndDate: decision.Date!.Value.AddDays(1),
-                    Location: decision.Location
-                );
-            }
+            target = "primary";
+            valid = MailRules.ValidEventId;
+            var draft = Draft(decision, source, settings.Zone, zone, notes);
             existing = await duplicates.Event(draft, decision.Date!.Value, link, ct);
             create = () => calendar.Create(draft, ct);
         }
 
-        var entry = await activity.Start(action, target, Detail(decision, source, model), ct, source: "mail");
-        if (existing != null)
-        {
-            var kind = decision.Kind;
-            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            await activity.Finish(
-                entry,
-                "succeeded",
-                kind == "task" ? $"{target} task={existing}" : $"primary event={existing}",
-                $"Nothing was created. The planner already has this {kind}.",
-                limit.Token
-            );
-            return false;
-        }
+        var entry = await activity.Start(action, target, Detail(source), ct, source: "mail");
         var status = "failed";
         var outcome = "Creation failed. Check the planner before creating it manually.";
         try
         {
-            var created = await create();
-            if (eventId == null ? !MailRules.ValidTaskId(created) : created != eventId)
+            var id = existing ?? await create();
+            if (!valid(id))
             {
                 throw new ApiErrorException("mail_triage_failed", 502);
             }
             status = "succeeded";
-            if (decision.Kind == "task")
+            target += $" {kind}={id}";
+            // The same email can arrive twice, or an assistant may have saved it first.
+            if (existing != null || operations.Existing)
             {
-                target += $" task={created}";
-                outcome = "Task created from email.";
+                outcome = $"Nothing was created. The planner already has this {kind}.";
+                return false;
             }
-            else
-            {
-                outcome = "Event created from email.";
-            }
+            outcome = kind == "task" ? "Task created from email." : "Event created from email.";
             // A confirmed write must never be repeated because the local notification failed.
             var receipt = new MailNotificationDto(
                 entry,
-                decision.Kind,
+                kind,
                 ActivityDetail.Valid(decision.Title) ? decision.Title : "[redacted]",
-                created,
-                decision.Kind == "task" ? settings.TaskListId : null,
+                id,
+                kind == "task" ? settings.TaskListId : null,
                 clock.GetUtcNow(),
                 Read: false
             );
@@ -468,19 +432,46 @@ internal sealed partial class MailTriage(
             {
                 outcome += " The notification could not be saved.";
             }
-        }
-        catch (ApiErrorException error) when (decision.Kind == "event" && error.Status == 409)
-        {
-            // The event ID derives from the message. A conflict means an earlier attempt created it.
-            status = "succeeded";
-            outcome = "The event already existed for this message.";
+            return true;
         }
         finally
         {
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             await activity.Finish(entry, status, target, outcome, deadline.Token);
         }
-        return true;
+    }
+
+    // A timed event without a stated end lasts an hour. One without a time takes the whole day.
+    private static CalendarCreateRequestDto Draft(
+        Decision decision,
+        Source source,
+        string name,
+        TimeZoneInfo zone,
+        string notes
+    )
+    {
+        var day = decision.Date!.Value;
+        var draft = new CalendarCreateRequestDto(
+            Guid.NewGuid().ToString("N"),
+            decision.Title,
+            notes,
+            name,
+            Location: decision.Location,
+            // The model never copies a link. This one leads only to the join page of a known meeting service.
+            MeetingLink: source.MeetingLink,
+            Provider: source.Provider,
+            ExternalId: source.ExternalId
+        );
+        if (decision.Start is not { } start)
+        {
+            return draft with { DueDate = day, EndDate = day.AddDays(1) };
+        }
+        var begin = Instant(day, start, zone);
+        return draft with
+        {
+            StartUtc = begin,
+            EndUtc = decision.End is { } end && end > start ? Instant(day, end, zone) : begin.AddHours(1),
+        };
     }
 
     internal static Decision Parse(string json, DateOnly today)
@@ -490,14 +481,13 @@ internal sealed partial class MailTriage(
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
             var kind = root.GetProperty("decision").GetString();
-            var reason = Clean(root.GetProperty("reason").GetString() ?? "", 300);
             if (kind is not ("ignore" or "task" or "event"))
             {
                 throw Invalid();
             }
             if (kind == "ignore")
             {
-                return new Decision(kind, reason, "", "", "", null, null, null, null);
+                return new Decision(kind, "", "", "", null, null, null, null);
             }
             var title = Clean(root.GetProperty("title").GetString() ?? "", 200);
             var notes = Clean(root.GetProperty("notes").GetString() ?? "", 2000, keepLines: true);
@@ -521,7 +511,7 @@ internal sealed partial class MailTriage(
                 {
                     date = null;
                 }
-                return new Decision(kind, reason, title, notes, preparation, date, null, null, location);
+                return new Decision(kind, title, notes, preparation, date, null, null, location);
             }
             if (date is not { } day || day < today.AddDays(-1) || day > today.AddYears(2))
             {
@@ -529,7 +519,6 @@ internal sealed partial class MailTriage(
             }
             return new Decision(
                 kind,
-                reason,
                 title,
                 notes,
                 preparation,
@@ -583,15 +572,10 @@ internal sealed partial class MailTriage(
         return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, zone), TimeSpan.Zero);
     }
 
-    internal static string EventId(string messageId)
+    // The text of the model, then the sender, the subject and the conversation. This code adds no words of its own, so
+    // the record reads in the language of the email.
+    private static string Description(Decision decision, Source source, string link)
     {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes("daybyday-mail:" + messageId));
-        return new Guid(hash.AsSpan(0, 16)).ToString("N");
-    }
-
-    private static string Description(Decision decision, Source source, TimeZoneInfo zone, string link)
-    {
-        var received = TimeZoneInfo.ConvertTime(source.ReceivedUtc, zone);
         var text = new StringBuilder();
         if (decision.Notes.Length > 0)
         {
@@ -599,46 +583,24 @@ internal sealed partial class MailTriage(
         }
         if (decision.Preparation.Length > 0)
         {
-            text.Append("**Prepare**\n").Append(decision.Preparation).Append("\n\n");
+            text.Append(decision.Preparation).Append("\n\n");
         }
-        text.Append("From email\n")
-            .Append("From: ")
+        return text.Append("From: ")
             .Append(source.From)
             .Append('\n')
             .Append("Subject: ")
             .Append(source.Subject)
             .Append('\n')
-            .Append(CultureInfo.InvariantCulture, $"Received: {received:yyyy-MM-dd HH:mm}\n")
-            .Append(link);
-        return text.ToString();
+            .Append(link)
+            .ToString();
     }
 
-    private static string Detail(Decision decision, Source source, string model)
+    // Which email it was and nothing of what the email says.
+    private static string Detail(Source source)
     {
-        var detail =
-            $"Created automatically from email {source.Id} (thread {source.ThreadId}) after OpenAI triage "
-            + $"with {model}. From: {source.From}. Subject: {source.Subject}. Reason: {decision.Reason}";
-        if (detail.Length > 2000)
-        {
-            detail = detail[..2000];
-        }
-        // Mail text can resemble a credential. Keep only identifiers in that case.
-        return ActivityDetail.Valid(detail)
-            ? detail
-            : $"Created automatically from email {source.Id} after OpenAI triage with {model}.";
-    }
-
-    private static bool FromSelf(string from, string address)
-    {
-        try
-        {
-            return from.Length > 0
-                && new MailAddress(from).Address.Equals(address, StringComparison.OrdinalIgnoreCase);
-        }
-        catch (FormatException)
-        {
-            return false;
-        }
+        var detail = $"Source: {source.Provider}: {source.ExternalId}";
+        // A Message-ID can look like a credential, which the log refuses.
+        return ActivityDetail.Valid(detail) ? detail : $"Source: {source.Provider}";
     }
 
     internal static string Clean(string value, int limit, bool keepLines = false)

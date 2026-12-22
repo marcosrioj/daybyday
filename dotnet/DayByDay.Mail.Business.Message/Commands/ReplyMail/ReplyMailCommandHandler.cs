@@ -30,10 +30,11 @@ internal sealed class ReplyMailCommandHandler(Mailboxes mailboxes, MailHistory h
         var cc = reply.Cc.Concat(composed.Cc).Except(to, StringComparer.OrdinalIgnoreCase).ToArray();
         var bcc = composed.Bcc.Except(to.Concat(cc), StringComparer.OrdinalIgnoreCase).ToArray();
         cc = cc.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (to.Length == 0 || !MailRules.Distinct(to, cc, bcc))
+        if (to.Length == 0)
         {
-            throw MailRules.Invalid();
+            throw MailRules.Invalid("messageId", "The message has no address to reply to.");
         }
+        MailRules.Recipients(to, cc, bcc);
         var body = request.Quote ? MailCompose.Quote(composed.Body, original) : composed.Body;
 
         ct.ThrowIfCancellationRequested();

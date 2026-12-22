@@ -27,6 +27,9 @@ public sealed class McpIdempotencyStore(IMcpIdempotencyRecords records, TimeProv
     // Replay is true when the key already completed with the same request. Result is the stored reply.
     public sealed record Decision(bool Replay, string? Result);
 
+    // What the caller of a rejected key is told.
+    public const string KeyRule = "Use 1 to 128 visible characters without spaces, such as a UUID.";
+
     public static bool ValidKey(string? key) =>
         key is { Length: >= 1 and <= MaxKeyLength } && key.All(c => c is > ' ' and < '\u007f');
 

@@ -316,7 +316,7 @@ public sealed class SyncCreateTests(PlanningDatabase database)
         await Engine(h).Run(default);
         Assert.Equal(["list:My Tasks", "task:Kept"], google.Created);
         Assert.DoesNotContain("Never sent", google.Lists.Values);
-        Assert.Null((await TaskRow(h, "Dropped")).ExternalId);
+        Assert.Null((await TaskRow(h, "Dropped")).ExternalEtag);
     }
 
     [PlanningFact]

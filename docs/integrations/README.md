@@ -30,6 +30,21 @@ Each run reads the provider, applies what changed there, then sends what changed
 - **Failures.** A temporary failure retries after 30 seconds, doubling up to six hours. The page shows how many records wait and the last error.
 - **Limits.** Records from the provider that exceed the person's [limits](../operations/admin.md#variables) are skipped and counted, and copied when there is room again.
 
+### Links and meetings
+
+What comes from the provider goes to the field made for it. The place and the text of the record stay as they are.
+
+| At the provider                                                                         | In DayByDay                                                   |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| The video conference of an event                                                        | **Join the meeting**, the meeting link of the event           |
+| A join page of Meet, Zoom, Teams, Webex, GoTo or Jitsi in the place or text of an event | The meeting link, when the event has no conference of its own |
+| The page of a task or an event                                                          | **Open in** the provider                                      |
+| The email, document or chat that a task comes from                                      | The links of the task                                         |
+
+- A meeting link that someone adds in DayByDay is not sent to the provider and stays when the event changes there. DayByDay never asks a provider to create a meeting.
+- Events that were already copied without their link take it once, in the next run. A link that someone then removes stays removed until the event changes at the provider.
+- Files attached to an event at Google and dial-in numbers are not copied.
+
 ### Conflicts
 
 A record that changed on both sides, or that the provider refuses for good, becomes a conflict. Nothing is overwritten. **Settings → Integrations** shows both versions:

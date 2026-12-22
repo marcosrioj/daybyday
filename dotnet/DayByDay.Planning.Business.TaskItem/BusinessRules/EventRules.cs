@@ -15,6 +15,7 @@ internal static partial class EventRules
     public const int MaxAttendees = 200;
     public const int MaxEvents = 1000;
     public const int MaxSeries = 500;
+    public const int MaxDays = 62;
 
     private static readonly string[] Colours =
     [
@@ -133,6 +134,7 @@ internal static partial class EventRules
             {
                 Details = new Dictionary<string, object?>
                 {
+                    ["field"] = "description",
                     ["limit"] = MaxDescription,
                     ["length"] = text.Length,
                 },
@@ -237,24 +239,31 @@ internal static partial class EventRules
         return result.DistinctBy(item => item.Email, StringComparer.Ordinal).ToArray();
     }
 
-    public static string? MeetingLink(string? link)
-    {
-        if (string.IsNullOrWhiteSpace(link))
-        {
-            return null;
-        }
-        return
-            link.Length <= 2048
-            && Uri.TryCreate(link.Trim(), UriKind.Absolute, out var uri)
-            && uri.Scheme == Uri.UriSchemeHttps
-            && string.IsNullOrEmpty(uri.UserInfo)
-            ? uri.AbsoluteUri
-            : throw Invalid("meetingLink", "Use an https link without a user name or password.");
-    }
+    public static string? MeetingLink(string? link) =>
+        string.IsNullOrWhiteSpace(link)
+            ? null
+            : MeetingLinks.Secure(link)
+                ?? throw Invalid(
+                    "meetingLink",
+                    $"Use an https link of at most {MeetingLinks.MaxLength} characters without a user name or password."
+                );
 
     public static ApiErrorException Invalid(string field, string reason) =>
-        new("invalid_calendar_event")
+        ApiErrorException.Rejected("invalid_calendar_event", field, reason);
+
+    public static ApiErrorException InvalidRange(string field, string reason) =>
+        ApiErrorException.Rejected("invalid_calendar_range", field, reason);
+
+    // The dates that one read of the calendar or of repeating tasks covers.
+    public static void Range(DateOnly from, DateOnly to)
+    {
+        if (from == default)
         {
-            Details = new Dictionary<string, object?> { ["field"] = field, ["reason"] = reason },
-        };
+            throw InvalidRange("from", "Use a date as YYYY-MM-DD.");
+        }
+        if (to.DayNumber - from.DayNumber is < 1 or > MaxDays)
+        {
+            throw InvalidRange("to", $"Use 1 to {MaxDays} days. It is the day after the last one you want.");
+        }
+    }
 }

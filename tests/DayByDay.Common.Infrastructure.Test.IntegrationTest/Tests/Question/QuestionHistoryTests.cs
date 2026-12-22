@@ -133,6 +133,32 @@ public sealed class QuestionHistoryTests(PlanningDatabase database)
     }
 
     [PlanningFact]
+    public async Task ABatchThatChangesOneQuestionTwiceIsUndoneAsAWhole()
+    {
+        await using var services = Services();
+        using var first = services.CreateScope();
+        var title = "Twice " + Guid.NewGuid().ToString("N");
+        var id = await first
+            .ServiceProvider.GetRequiredService<IQuestionService>()
+            .Create(new(title, "First", ["a"]), "mcp", default);
+
+        using var second = services.CreateScope();
+        var questions = second.ServiceProvider.GetRequiredService<IQuestionService>();
+        var results = await questions.UpdateBatch(
+            [new(id, new(title, "Second", ["b"], 1)), new(id, new(title, "Third", ["c"], 2))],
+            "mcp",
+            default
+        );
+        Assert.All(results, result => Assert.True(result.Ok));
+
+        using var third = services.CreateScope();
+        await third.ServiceProvider.GetRequiredService<IQuestionHistoryService>().Undo(id, null, default);
+        var restored = await third.ServiceProvider.GetRequiredService<IQuestionService>().Get(id, default);
+        Assert.Equal("First", restored.Answer);
+        Assert.Equal(["a"], restored.Tags);
+    }
+
+    [PlanningFact]
     public async Task ABatchIsOneOperationAndAChangeAfterwardMakesTheUndoFailUntouched()
     {
         await using var services = Services();

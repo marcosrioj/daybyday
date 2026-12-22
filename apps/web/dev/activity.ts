@@ -8,6 +8,7 @@ import type {
 type RecordItem = TaskRecord | CalendarRecord;
 type Fields = Record<string, string | null>;
 
+const createdRecord = { field: "Record", before: null, after: "Created" };
 const creationOutcomes: Record<string, string> = {
   task_create: "Google task created.",
   event_create: "Google event created.",
@@ -100,7 +101,7 @@ export function demoActivity(today: string, withPlanner = false) {
       "Prepare the workshop materials.",
       "Task created.",
       "succeeded",
-      null,
+      [createdRecord],
       "list=demo task=supplies",
     ),
     sample(
@@ -152,7 +153,7 @@ export function demoActivity(today: string, withPlanner = false) {
         "Schedule the weekly studio review.",
         "Event created.",
         "succeeded",
-        null,
+        [createdRecord],
         "primary event=brief",
       ),
     );
@@ -170,7 +171,9 @@ export function demoActivity(today: string, withPlanner = false) {
     const changes = Object.keys(old)
       .map((field) => ({ field, before: old[field] ?? null, after: current[field] ?? null }))
       .filter(({ before, after }) => before !== after);
-    if (!changes.length && !creationOutcomes[action]) return;
+    // A creation says only that the record is new.
+    if (!changes.length && creationOutcomes[action]) changes.push(createdRecord);
+    if (!changes.length) return;
     const stamp = new Date().toISOString();
     entries.unshift({
       id: crypto.randomUUID(),
@@ -183,8 +186,8 @@ export function demoActivity(today: string, withPlanner = false) {
       outcome:
         creationOutcomes[action] ??
         (changes.length === 1 ? "1 field changed." : changes.length + " fields changed."),
-      hasChanges: changes.length > 0,
-      changes: changes.length ? changes : null,
+      hasChanges: true,
+      changes,
       startedUtc: stamp,
       finishedUtc: stamp,
     });

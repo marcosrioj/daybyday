@@ -254,7 +254,9 @@ function EventFacts({ item, description }: { item: CalendarEvent; description: R
       </dl>
       {description}
       <div className="actions">
-        <ProviderLink href={item.meetingLink}>Join the meeting</ProviderLink>
+        <ProviderLink href={item.meetingLink} resource>
+          Join the meeting
+        </ProviderLink>
         {day && (
           <RouteLink className="record-link" page="calendar" path={["day", day]}>
             <CalendarDays aria-hidden />

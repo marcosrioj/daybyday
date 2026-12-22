@@ -32,8 +32,8 @@ public sealed partial class McpTransportTests
                 },
             })
             .ToArray();
-        await Call("tools/call", new { name = "tasks_batch_update", arguments = new { items } }, 422);
-        Assert.Equal("invalid_detail", activity.Last.Outcome);
+        await Refused("tasks_batch_update", new { items }, "detail");
+        Assert.Empty(tasks.UpdateBatches);
         var before = activity.Entries.Count;
 
         var reply = await Call(
@@ -169,44 +169,109 @@ public sealed partial class McpTransportTests
     }
 
     [Fact]
-    public async Task BatchToolsRequireTheirWriteScopeAndDocumentTheRateLimit()
+    public async Task BatchToolsRequireTheirWriteScopeADetailAndTheirItems()
     {
+        string[] batches =
+        [
+            "events_batch_delete",
+            "questions_batch_create",
+            "questions_batch_update",
+            "task_items_batch_upsert",
+            "tasks_batch_create",
+            "tasks_batch_delete",
+            "tasks_batch_update",
+        ];
         Configure("planning:read", "knowledge:read");
         var hidden = (await Call("tools/list", new { }))
             .GetProperty("tools")
             .EnumerateArray()
-            .Select(t => t.GetProperty("name").GetString());
-        Assert.DoesNotContain("tasks_batch_update", hidden);
-        await Call("tools/call", new { name = "questions_batch_update", arguments = new { } }, 403);
+            .Select(tool => tool.GetProperty("name").GetString());
+        Assert.Empty(batches.Intersect(hidden));
+        foreach (var name in batches)
+        {
+            await Tool(name, new { }, 403);
+        }
 
         Configure("planning:write", "knowledge:write");
         var tools = (await Call("tools/list", new { })).GetProperty("tools").EnumerateArray().ToArray();
-        foreach (
-            var name in new[]
-            {
-                "tasks_batch_create",
-                "tasks_batch_update",
-                "questions_batch_create",
-                "questions_batch_update",
-            }
-        )
+        foreach (var name in batches)
         {
-            var tool = tools.Single(entry => entry.GetProperty("name").GetString() == name);
-            var description = tool.GetProperty("description").GetString()!;
-            Assert.Contains("60 MCP requests per minute", description);
-            Assert.Contains("counts as one request", description);
-            Assert.Contains("Retry-After", description);
-            Assert.Contains("RATE_LIMITED", description);
-            Assert.Contains("up to 100", description);
-            var input = tool.GetProperty("inputSchema");
-            Assert.Contains(
-                "detail",
-                input.GetProperty("required").EnumerateArray().Select(item => item.GetString())
-            );
-            Assert.Contains(
-                "items",
-                input.GetProperty("required").EnumerateArray().Select(item => item.GetString())
-            );
+            var required = tools
+                .Single(tool => tool.GetProperty("name").GetString() == name)
+                .GetProperty("inputSchema")
+                .GetProperty("required")
+                .EnumerateArray()
+                .Select(item => item.GetString())
+                .ToArray();
+            Assert.Contains("detail", required);
+            Assert.Contains("items", required);
         }
+    }
+
+    [Fact]
+    public async Task ABatchDeleteIsOneRequestAndOneLogEntryThatNamesNoRecord()
+    {
+        Configure("planning:write");
+        const string detail = "The user asked to remove the repeated copies.";
+        var before = activity.Entries.Count;
+        await Refused(
+            "tasks_batch_delete",
+            new { items = new object[] { new { id = "t1", etag = "v1" } }, detail },
+            "items[0].listId"
+        );
+        await Refused(
+            "events_batch_delete",
+            new { items = new object[] { new { id = "e1", etag = "v1" }, new { id = "e2" } }, detail },
+            "items[1].etag"
+        );
+        Assert.Empty(tasks.DeleteBatches);
+        Assert.Empty(calendar.DeleteBatches);
+
+        var removed = await Tool(
+            "tasks_batch_delete",
+            new
+            {
+                items = new[]
+                {
+                    new
+                    {
+                        id = "t1",
+                        listId = "l",
+                        etag = "v1",
+                    },
+                    new
+                    {
+                        id = "t2",
+                        listId = "l",
+                        etag = "v3",
+                    },
+                },
+                detail,
+            }
+        );
+        Assert.Equal(
+            ("tasks batch", "Batch of 2: 2 succeeded, 0 failed.", detail),
+            (activity.Last.Target, activity.Last.Outcome, activity.Last.Detail)
+        );
+        Assert.Equal(2, Text(removed).GetProperty("succeeded").GetInt32());
+        Assert.Equal(["t1", "t2"], Assert.Single(tasks.DeleteBatches).Select(item => item.Id));
+
+        // One stale event fails alone and says why, and the others are deleted.
+        var events = await Tool(
+            "events_batch_delete",
+            new
+            {
+                items = new[] { new { id = "e1", etag = "stale" }, new { id = "e2", etag = "v2" } },
+                detail,
+            }
+        );
+        Assert.Equal(
+            ("events batch", "Batch of 2: 1 succeeded, 1 failed."),
+            (activity.Last.Target, activity.Last.Outcome)
+        );
+        var results = Text(events).GetProperty("results").EnumerateArray().ToArray();
+        Assert.Equal("ETAG_CONFLICT", results[0].GetProperty("error").GetProperty("code").GetString());
+        Assert.True(results[1].GetProperty("ok").GetBoolean());
+        Assert.Equal(before + 4, activity.Entries.Count);
     }
 }

@@ -14,11 +14,11 @@ test("Activity filters changes and shows only changed or removed lines in the in
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto("/#/activity");
   const log = page.getByRole("list", { name: "Interaction log" });
-  await expect(log.getByText("Changes", { exact: true })).toHaveCount(3);
+  await expect(log.getByText("Changes", { exact: true })).toHaveCount(4);
   await expect(page.getByText("Sketch in pencil")).toHaveCount(0);
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("button", { name: "Changes only" }).click();
-  await expect(log.getByRole("listitem")).toHaveCount(3);
+  await expect(log.getByRole("listitem")).toHaveCount(4);
   expect(requests.some((url) => url.searchParams.get("changesOnly") === "true")).toBe(true);
   const update = log.getByRole("button", { name: /Update event/ });
   await update.press("Enter");

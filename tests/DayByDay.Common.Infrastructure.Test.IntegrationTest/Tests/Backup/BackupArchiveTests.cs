@@ -258,8 +258,25 @@ public sealed class BackupArchiveTests
     }
 
     [Theory]
+    // Entries from before a creation said what it recorded.
     [InlineData("mail", "task_create", false)]
     [InlineData("mail", "event_create", false)]
+    [InlineData("mail", "task_create", true)]
+    [InlineData("mail", "event_create", true)]
+    [InlineData("web", "question_create", true)]
+    [InlineData("web", "task_list_create", true)]
+    // Actions that a backup once refused, so a person who had renamed a list or added a file could not make one.
+    [InlineData("web", "task_list_rename", true)]
+    [InlineData("web", "task_list_delete", true)]
+    [InlineData("web", "task_items_update", true)]
+    [InlineData("web", "attachment_add", true)]
+    [InlineData("web", "attachment_delete", true)]
+    [InlineData("web", "undo_last", true)]
+    [InlineData("web", "variable_set", true)]
+    [InlineData("web", "variable_reset", true)]
+    [InlineData("web", "storage_sweep", true)]
+    [InlineData("web", "user_role", true)]
+    [InlineData("mcp", "events_batch_delete", true)]
     [InlineData("web", "task_create", false)]
     [InlineData("web", "event_create", false)]
     [InlineData("web", "question_create", false)]
@@ -328,8 +345,7 @@ public sealed class BackupArchiveTests
         row.FinishedUtc = NowUtc;
         Reject(WithDigest(data));
         row.Action = "task_create";
-        row.ChangesJson = ActivityChanges.Encode([new("Title", null, "Example")]);
-        Reject(WithDigest(data));
+        Assert.Null(BackupArchive.Decode(BackupArchive.Encode(data)).Activity[1].ChangesJson);
     }
 
     [Theory]
@@ -374,9 +390,6 @@ public sealed class BackupArchiveTests
         data.Activity[0].ChangesJson = null;
         row.Source = "mcp";
         row.Status = "failed";
-        Reject(WithDigest(data));
-        row.Status = "succeeded";
-        row.Action = "questions_list";
         Reject(WithDigest(data));
     }
 

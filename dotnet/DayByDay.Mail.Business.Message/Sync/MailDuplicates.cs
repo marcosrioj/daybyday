@@ -58,7 +58,7 @@ internal sealed class MailDuplicates(ITasksService tasks, ICalendarService calen
             ct
         );
         return open.FirstOrDefault(task =>
-            task.Description.Contains($"\nFrom: {from}\n", StringComparison.Ordinal)
+            $"\n{task.Description}".Contains($"\nFrom: {from}\n", StringComparison.Ordinal)
             && TitleMatch.Score(task.Title, title) >= Reminder
         )?.Id;
     }

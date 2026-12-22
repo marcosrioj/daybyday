@@ -210,7 +210,7 @@ internal sealed partial class ProviderSync(
                 row.UserId == userId
                 && row.Provider == provider.Id
                 && row.SyncState == SyncStates.PendingPush
-                && row.ExternalId != null
+                && row.ExternalEtag != null
                 && !row.ReadOnly
             )
             .OrderBy(row => row.UpdatedUtc)
@@ -299,7 +299,7 @@ internal sealed partial class ProviderSync(
                 row.UserId == userId
                 && row.Provider == provider.Id
                 && row.SyncState == SyncStates.PendingPush
-                && row.ExternalId != null
+                && row.ExternalEtag != null
                 && !row.ReadOnly
             )
             .OrderBy(row => row.UpdatedUtc)

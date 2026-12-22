@@ -10,6 +10,7 @@ Everything here is the same for every person. Records are saved in DayByDay and 
 - A **repeating task** is one record on its next open date. Completing it marks it done and creates the task for the following date.
 - An **event** can last all day or have times, repeat, and carry guests, a meeting link, reminders and attachments. Editing one date of a series changes only that date. Guests are never invited by DayByDay.
 - **Block time** on a task drafts an event with its title. The two records stay separate.
+- The same request makes one record. A task with the title, dates and list of an open one, or an event with the title and start of another, is not added again, and DayByDay says so.
 - Select several records to change, move or complete them together, up to 25 in one review.
 - **Undo last change** on a record reverses the latest change, a whole batch at once. History is kept for 180 days.
 
@@ -29,7 +30,7 @@ A question has 1–500 characters, an answer up to 8,000 and at most 12 tags. A 
 
 ## Check what changed
 
-- **Activity** lists what you, your assistants and mail sorting did. A change by an assistant shows its name after the source, such as **MCP - Claude**. Filter it by source, action or status, or search for an assistant's name. **Changes only** shows edits and deletions with their old and new text. You can add a note to an entry.
+- **Activity** lists what you, your assistants and mail sorting did. A change by an assistant shows its name after the source, such as **MCP - Claude**. Filter it by source, action or status, or search for an assistant's name. **Changes only** shows what was created, edited or deleted, and an edit with its old and new text. You can add a note to an entry.
 - The **bell** lists the records created from email. Browser alerts are optional and never show the title.
 - **Settings → Backups** saves and restores [your own records](../operations/recovery.md#backups-in-settings).
 

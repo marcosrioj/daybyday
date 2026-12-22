@@ -26,33 +26,6 @@ internal static class SnapshotRules
         }
     }
 
-    // Actions whose successful entries can carry a comparison of changed fields.
-    private static readonly string[] Changed =
-    [
-        "task_update",
-        "task_delete",
-        "task_completion",
-        "event_update",
-        "event_delete",
-        "event_completion",
-        "question_update",
-        "question_delete",
-        "tag_update",
-        "tag_delete",
-        "mail_send",
-        "mail_reply",
-        "mail_forward",
-        "mail_draft_send",
-        "mail_draft_create",
-        "mail_draft_update",
-        "mail_draft_delete",
-        "mail_label_create",
-        "mail_label_update",
-        "mail_label_delete",
-        "mail_modify",
-        "mail_trash",
-    ];
-
     private static void Activity(BackupSnapshot snapshot)
     {
         var ids = new HashSet<Guid>();
@@ -75,14 +48,14 @@ internal static class SnapshotRules
             Require(Text(entry.Target, 2048) && Text(entry.Detail, 2000) && Text(entry.Outcome, 256));
             if (entry.ChangesJson != null)
             {
-                Require(entry.Status == "succeeded");
-                Require(Changed.Contains(entry.Action));
+                // Any action can carry changes. A list of the known ones refused the whole backup when it missed one.
+                Require(entry.Status == "succeeded" && entry.Action != "activity_append");
                 ActivityChanges.Decode(entry.ChangesJson);
             }
             if (entry.Action != "activity_append")
             {
-                // A browser change is logged after it succeeds, with its comparison. A creation links
-                // the new record without one. MCP calls and mail sorting open an entry before the work.
+                // A browser change is logged after it succeeds, with its comparison. An older creation has none.
+                // MCP calls and mail sorting open an entry before the work.
                 Require(entry.InteractionId == null);
                 Require(
                     entry.Source is "mcp" or "mail"

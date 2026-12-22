@@ -12,4 +12,5 @@ public interface ICalendarService
     Task<string> Update(string id, CalendarUpdateRequestDto request, CancellationToken ct);
     Task<string> SetCompletion(string id, CalendarCompletionRequestDto request, CancellationToken ct);
     Task<bool> Delete(string id, string etag, CancellationToken ct);
+    Task<CalendarBatchResultDto[]> DeleteBatch(CalendarBatchDeleteItemDto[] items, CancellationToken ct);
 }

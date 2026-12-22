@@ -51,6 +51,7 @@ internal sealed record WatchChannel(string ResourceId, DateTimeOffset Expires);
 internal sealed record RemoteMoment(DateOnly? Date, DateTimeOffset? Utc, string? Zone);
 
 // An event as a provider holds it: a single event, a series, or one changed or cancelled occurrence of a series.
+// MeetingLink is where people join its video meeting, and WebLink is its own page at the provider.
 internal sealed record RemoteEvent(
     string Id,
     string Etag,

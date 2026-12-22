@@ -272,7 +272,11 @@ public sealed class GoogleTasksTests
                                 etag = "v2",
                                 title = "Assigned",
                                 status = "needsAction",
-                                assignmentInfo = new { },
+                                assignmentInfo = new
+                                {
+                                    linkToTask = "https://docs.google.com/document/d/sample/edit?disco=1",
+                                    surfaceType = "DOCUMENT",
+                                },
                                 deadline = new
                                 {
                                     date = new
@@ -309,7 +313,15 @@ public sealed class GoogleTasksTests
         Assert.Equal("b", result.Tasks[1].ListId);
         Assert.Null(result.Tasks[1].Deadline);
         Assert.Null(result.Tasks[1].WebLink);
-        Assert.Empty(result.Tasks[1].Links);
+        // A task assigned in Docs or Chat leads back to where it was assigned.
+        Assert.Equal(
+            new TaskLinkDto(
+                "assignment",
+                "Original task",
+                "https://docs.google.com/document/d/sample/edit?disco=1"
+            ),
+            Assert.Single(result.Tasks[1].Links)
+        );
         Assert.Equal(5, http.Calls);
     }
 

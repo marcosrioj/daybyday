@@ -11,6 +11,9 @@ internal interface IMailProvider
     // The same ID as the account provider that connects the mailbox.
     string Id { get; }
 
+    // How a task or an event names this mailbox as the place it came from. The account above also holds the calendar.
+    string Source { get; }
+
     // Whether the installation is set up to be told about new mail.
     bool CanWatch { get; }
 

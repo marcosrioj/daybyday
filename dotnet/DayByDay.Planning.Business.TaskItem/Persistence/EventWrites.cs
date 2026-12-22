@@ -68,13 +68,15 @@ internal sealed partial class EventStore
                 ? new(null, null, first, last)
                 : throw EventRules.Invalid("endDate", "The end must be after the start.");
         }
-        if (start is { } begin && end is { } finish && begin < finish && day == null && endDate == null)
+        if (start is { } begin && end is { } finish && day == null && endDate == null)
         {
-            return new(begin.ToUniversalTime(), finish.ToUniversalTime(), null, null);
+            return begin < finish
+                ? new(begin.ToUniversalTime(), finish.ToUniversalTime(), null, null)
+                : throw EventRules.Invalid("endUtc", "The end must be after the start.");
         }
         throw EventRules.Invalid(
-            "schedule",
-            "Use dueDate with an optional endDate, or startUtc before endUtc."
+            "startUtc",
+            "Use startUtc with endUtc, or dueDate with an optional endDate."
         );
     }
 
@@ -82,6 +84,90 @@ internal sealed partial class EventStore
 
     public async Task<string> Create(CalendarCreateRequestDto draft, CancellationToken ct)
     {
+        try
+        {
+            return await Insert(draft, ct);
+        }
+        catch (DbUpdateException error) when (SourceRows.Refused(error))
+        {
+            // The same request arrived twice at once and the other one was saved first. Its event is there now.
+            return await Insert(draft, ct);
+        }
+    }
+
+    // The event that a request already made, or the ID and source that a new one takes. See TaskStore.Claim.
+    private async Task<(Guid? Existing, Guid Id, RecordSource? Source)> Claim(
+        PlanningDbContext db,
+        Guid id,
+        RecordSource? named,
+        string title,
+        Slot slot,
+        CancellationToken ct
+    )
+    {
+        var source = named ?? RecordSource.Typed(title, (object?)slot.StartUtc ?? slot.StartDate);
+        var ids = named?.Ids(UserId, PlanningHistory.Event) ?? [];
+        var rows = await db
+            .Events.AsNoTracking()
+            .Where(row =>
+                row.UserId == UserId
+                && (
+                    (row.Provider == source.Provider && row.ExternalId == source.ExternalId)
+                    || ids.Contains(row.Id)
+                )
+            )
+            .ToArrayAsync(ct);
+        var existing =
+            named != null
+                ? rows.FirstOrDefault(row => row.DeletedUtc == null)?.Id
+                : await Same(db, title, slot, ct);
+        if (existing != null)
+        {
+            return (existing, default, null);
+        }
+        var holder = rows.FirstOrDefault(row =>
+            row.Provider == source.Provider && row.ExternalId == source.ExternalId
+        );
+        if (holder is { ExternalEtag: null })
+        {
+            await db
+                .Events.Where(row => row.Id == holder.Id)
+                .ExecuteUpdateAsync(
+                    set =>
+                        set.SetProperty(row => row.Provider, (string?)null)
+                            .SetProperty(row => row.ExternalId, (string?)null),
+                    ct
+                );
+        }
+        return (
+            null,
+            named == null ? id : ids.Except(rows.Select(row => row.Id)).FirstOrDefault(id),
+            holder?.ExternalEtag == null ? source : null
+        );
+    }
+
+    // An event with the title and start of a typed request answers it, wherever that event came from.
+    private async Task<Guid?> Same(PlanningDbContext db, string title, Slot slot, CancellationToken ct)
+    {
+        var rows = await db
+            .Events.AsNoTracking()
+            .Where(row =>
+                row.UserId == UserId
+                && row.DeletedUtc == null
+                && !row.Cancelled
+                && row.SeriesId == null
+                && row.StartUtc == slot.StartUtc
+                && row.StartDate == slot.StartDate
+            )
+            .Select(row => new { row.Id, row.Title })
+            .ToArrayAsync(ct);
+        var name = RecordSource.Name(title);
+        return rows.FirstOrDefault(row => RecordSource.Name(row.Title) == name)?.Id;
+    }
+
+    private async Task<string> Insert(CalendarCreateRequestDto draft, CancellationToken ct)
+    {
+        ops.Creating();
         if (
             !Guid.TryParseExact(draft.Id, "N", out var id)
             || id == Guid.Empty
@@ -94,6 +180,8 @@ internal sealed partial class EventStore
         var slot = Schedule(draft.DueDate, draft.EndDate, draft.StartUtc, draft.EndUtc);
         var rule = RecurrenceOptions.Rule(draft, zone);
         var (mode, reminders) = EventRules.Reminders(draft.ReminderMode, draft.Reminders);
+        var title = EventRules.Title(draft.Title);
+        var named = RecordSource.Named(draft.Provider, draft.ExternalId, EventRules.Invalid);
         await using var db = await Open(ct);
         await using var guard = await PlanningQuota.Begin(db, UserId, limits is { Events: > 0 }, ct);
         var existing = await db
@@ -105,6 +193,11 @@ internal sealed partial class EventStore
         {
             // The same ID again is a retry of an earlier create. Another user's ID is never reused.
             return existing[0] == UserId ? id.ToString("N") : throw ApiErrorException.Conflict;
+        }
+        var (same, own, source) = await Claim(db, id, named, title, slot, ct);
+        if (same != null)
+        {
+            return ops.Found(same.Value.ToString("N"));
         }
         // A user keeps a bounded number of events, counted under the user's quota lock. A retry above never counts.
         if (
@@ -121,10 +214,10 @@ internal sealed partial class EventStore
         var now = clock.GetUtcNow();
         var row = new EventEntry
         {
-            Id = id,
+            Id = own,
             UserId = UserId,
             CalendarId = calendar.Id,
-            Title = EventRules.Title(draft.Title),
+            Title = title,
             Description = EventRules.Description(draft.Description),
             Location = EventRules.Location(draft.Location),
             StartUtc = slot.StartUtc,
@@ -139,8 +232,12 @@ internal sealed partial class EventStore
             ReminderMode = mode,
             RemindersJson = PlanningJson.Write(reminders),
             AttendeesJson = PlanningJson.Write(EventRules.Attendees(draft.Attendees)),
-            MeetingLink = EventRules.MeetingLink(draft.MeetingLink),
+            // A copy of an event from another calendar often has its link only in the text.
+            MeetingLink = EventRules.MeetingLink(draft.MeetingLink)
+                ?? (named == null ? null : MeetingLinks.Find(draft.Location, draft.Description)),
             Source = WriteSource.Of(http),
+            Provider = source?.Provider,
+            ExternalId = source?.ExternalId,
             Version = 1,
             CreatedUtc = now,
             UpdatedUtc = now,
@@ -155,7 +252,7 @@ internal sealed partial class EventStore
         }
         if (log != null)
         {
-            await log.Record("event_create", $"primary event={row.Id:N}");
+            await log.Record("event_create", $"primary event={row.Id:N}", SourceRows.Log(named));
         }
         return row.Id.ToString("N");
     }
@@ -232,7 +329,7 @@ internal sealed partial class EventStore
         {
             row.Version++;
             row.UpdatedUtc = now;
-            row.SyncState = SyncStates.AfterLocalEdit(row.ExternalId, row.SyncState);
+            row.SyncState = SyncStates.AfterLocalEdit(row.ExternalEtag, row.SyncState);
             Record(db, row, operation, operationId, before, now);
         }
         if (seriesRow && edit.ChangesSchedule)
@@ -294,7 +391,7 @@ internal sealed partial class EventStore
             Version = 1,
             CreatedUtc = now,
             UpdatedUtc = now,
-            SyncState = master.ExternalId == null ? SyncStates.LocalOnly : SyncStates.PendingPush,
+            SyncState = master.ExternalEtag == null ? SyncStates.LocalOnly : SyncStates.PendingPush,
         };
         db.Events.Add(row);
         return row;
@@ -528,7 +625,14 @@ internal sealed partial class EventStore
     }
 
     public Task<(string Id, string Etag)> Patch(string id, EventPatchDto patch, CancellationToken ct) =>
-        Edit(id, patch.Etag, EventEdit.From(patch), "event_update", "update", ct);
+        Edit(
+            id,
+            patch.Etag ?? throw EventRules.Invalid("etag", "Send the etag of the event you read."),
+            EventEdit.From(patch),
+            "event_update",
+            "update",
+            ct
+        );
 
     public async Task<string> UpdateId(string id, CalendarUpdateRequestDto request, CancellationToken ct) =>
         (await Update(id, request, ct)).Id;
@@ -581,7 +685,7 @@ internal sealed partial class EventStore
         else
         {
             row.Version++;
-            row.SyncState = SyncStates.AfterLocalEdit(row.ExternalId, row.SyncState);
+            row.SyncState = SyncStates.AfterLocalEdit(row.ExternalEtag, row.SyncState);
             Record(db, row, request.Completed ? "complete" : "reopen", operationId, before, now);
         }
         await Save(db, ct);
@@ -602,9 +706,37 @@ internal sealed partial class EventStore
 
     // ---- delete ----
 
+    // Whether an earlier item of the same batch deleted this event, as an occurrence goes with its series.
+    private async Task<bool> Gone(PlanningDbContext db, string id, CancellationToken ct)
+    {
+        var occurrence = EventRules.TryOccurrence(id, out var key, out var startUtc, out var startDate);
+        return ops.Current is { } batch
+            && (occurrence || Guid.TryParse(id, out key))
+            && await db.RecordVersions.AnyAsync(
+                step =>
+                    step.UserId == UserId
+                    && step.OperationId == batch
+                    && step.Operation == "delete"
+                    && (
+                        step.RecordId == key
+                        || db.Events.Any(row =>
+                            row.Id == step.RecordId
+                            && row.SeriesId == key
+                            && row.OriginalStartUtc == startUtc
+                            && row.OriginalStartDate == startDate
+                        )
+                    ),
+                ct
+            );
+    }
+
     public async Task<bool> Delete(string id, string etag, CancellationToken ct)
     {
         await using var db = await Open(ct);
+        if (await Gone(db, id, ct))
+        {
+            return true;
+        }
         var target = await Resolve(db, id, true, ct);
         if (EtagOf(target.Stored, target.Series) != etag)
         {
@@ -665,7 +797,7 @@ internal sealed partial class EventStore
             cancelled.Cancelled = true;
             cancelled.Version++;
             cancelled.UpdatedUtc = now;
-            cancelled.SyncState = SyncStates.AfterLocalEdit(cancelled.ExternalId, cancelled.SyncState);
+            cancelled.SyncState = SyncStates.AfterLocalEdit(cancelled.ExternalEtag, cancelled.SyncState);
             Record(db, cancelled, "delete", operationId, before, now);
         }
         await Save(db, ct);
@@ -679,7 +811,7 @@ internal sealed partial class EventStore
         row.DeletedUtc = now;
         row.Version++;
         row.UpdatedUtc = now;
-        row.SyncState = SyncStates.AfterLocalEdit(row.ExternalId, row.SyncState);
+        row.SyncState = SyncStates.AfterLocalEdit(row.ExternalEtag, row.SyncState);
         Record(db, row, "delete", operationId, before, now);
     }
 

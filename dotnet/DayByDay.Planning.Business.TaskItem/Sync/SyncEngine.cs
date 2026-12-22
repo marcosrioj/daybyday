@@ -146,7 +146,7 @@ internal sealed class SyncEngine(
                 row =>
                     row.UserId == UserId
                     && row.SyncState == SyncStates.PendingPush
-                    && row.ExternalId != null
+                    && row.ExternalEtag != null
                     && ids.Contains(row.Provider!)
                     && !db.SyncQueue.Any(q => q.RecordId == row.Id),
                 ct
@@ -155,7 +155,7 @@ internal sealed class SyncEngine(
                 row =>
                     row.UserId == UserId
                     && row.SyncState == SyncStates.PendingPush
-                    && row.ExternalId != null
+                    && row.ExternalEtag != null
                     && ids.Contains(row.Provider!)
                     && !db.SyncQueue.Any(q => q.RecordId == row.Id),
                 ct
@@ -189,14 +189,14 @@ internal sealed class SyncEngine(
         || await db.Tasks.AnyAsync(
             row =>
                 row.UserId == UserId
-                && row.ExternalId == null
+                && row.ExternalEtag == null
                 && row.DeletedUtc == null
                 && !row.ReadOnly
                 && (row.SyncState == SyncStates.LocalOnly || row.SyncState == SyncStates.PendingPush)
                 && db.TaskLists.Any(list => list.Id == row.ListId && list.ExternalId != null)
                 && (
                     row.ParentId == null
-                    || db.Tasks.Any(parent => parent.Id == row.ParentId && parent.ExternalId != null)
+                    || db.Tasks.Any(parent => parent.Id == row.ParentId && parent.ExternalEtag != null)
                 )
                 && !db.SyncQueue.Any(q => q.RecordId == row.Id),
             ct
@@ -204,13 +204,13 @@ internal sealed class SyncEngine(
         || await db.Events.AnyAsync(
             row =>
                 row.UserId == UserId
-                && row.ExternalId == null
+                && row.ExternalEtag == null
                 && row.DeletedUtc == null
                 && !row.ReadOnly
                 && (row.SyncState == SyncStates.LocalOnly || row.SyncState == SyncStates.PendingPush)
                 && (
                     row.SeriesId == null
-                    || db.Events.Any(series => series.Id == row.SeriesId && series.ExternalId != null)
+                    || db.Events.Any(series => series.Id == row.SeriesId && series.ExternalEtag != null)
                 )
                 && !db.SyncQueue.Any(q => q.RecordId == row.Id),
             ct
@@ -329,12 +329,16 @@ internal sealed class SyncEngine(
                 .Where(item => item.TaskId == record)
                 .ToArrayAsync(ct);
             var before = TaskStore.Snapshot(row, items);
-            Choose(keep, remoteGone, etag, now, row.ExternalId, (state, newTag, link, deleted) =>
+            Choose(keep, remoteGone, etag, (state, newTag, link, deleted) =>
             {
                 row.SyncState = state;
-                row.ExternalEtag = newTag ?? row.ExternalEtag;
-                row.ExternalId = link ? row.ExternalId : null;
-                row.Provider = link ? row.Provider : null;
+                // Without its copy the record has no link. One that never had a copy keeps where it came from.
+                if (!link && row.ExternalEtag != null)
+                {
+                    row.ExternalId = null;
+                    row.Provider = null;
+                }
+                row.ExternalEtag = link ? newTag ?? row.ExternalEtag : null;
                 if (deleted)
                 {
                     row.DeletedUtc = now;
@@ -366,12 +370,16 @@ internal sealed class SyncEngine(
                 ct
             ) ?? throw new ApiErrorException("sync_conflict_missing", 404);
             var before = EventStore.Snapshot(row);
-            Choose(keep, remoteGone, etag, now, row.ExternalId, (state, newTag, link, deleted) =>
+            Choose(keep, remoteGone, etag, (state, newTag, link, deleted) =>
             {
                 row.SyncState = state;
-                row.ExternalEtag = newTag ?? row.ExternalEtag;
-                row.ExternalId = link ? row.ExternalId : null;
-                row.Provider = link ? row.Provider : null;
+                // Without its copy the record has no link. One that never had a copy keeps where it came from.
+                if (!link && row.ExternalEtag != null)
+                {
+                    row.ExternalId = null;
+                    row.Provider = null;
+                }
+                row.ExternalEtag = link ? newTag ?? row.ExternalEtag : null;
                 if (deleted)
                 {
                     row.DeletedUtc = now;
@@ -443,8 +451,6 @@ internal sealed class SyncEngine(
         string keep,
         bool remoteGone,
         string? etag,
-        DateTimeOffset now,
-        string? externalId,
         Action<string, string?, bool, bool> set
     )
     {

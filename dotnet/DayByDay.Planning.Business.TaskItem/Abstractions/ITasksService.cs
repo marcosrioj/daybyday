@@ -16,4 +16,5 @@ public interface ITasksService
     Task<string> Update(string id, TaskUpdateRequestDto request, CancellationToken ct);
     Task<string> SetCompletion(string id, TaskCompletionRequestDto request, CancellationToken ct);
     Task<bool> Delete(string id, string listId, string etag, CancellationToken ct);
+    Task<TaskBatchResultDto[]> DeleteBatch(TaskBatchDeleteItemDto[] items, CancellationToken ct);
 }

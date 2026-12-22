@@ -85,15 +85,111 @@ internal sealed partial class TaskStore
 
     public async Task<string> Create(TaskCreateRequestDto request, CancellationToken ct)
     {
+        try
+        {
+            return await Insert(request, ct);
+        }
+        catch (DbUpdateException error) when (SourceRows.Refused(error))
+        {
+            // The same request arrived twice at once and the other one was saved first. Its task is there now.
+            return await Insert(request, ct);
+        }
+    }
+
+    // The task that a request already made, or the ID and source that a new one takes.
+    private async Task<(Guid? Existing, Guid Id, RecordSource? Source)> Claim(
+        PlanningDbContext db,
+        TaskCreateRequestDto request,
+        RecordSource? named,
+        string title,
+        Guid list,
+        Guid? parent,
+        CancellationToken ct
+    )
+    {
+        var source = named ?? RecordSource.Typed(title, request.DueDate, request.Deadline, list, parent);
+        var ids = named?.Ids(UserId, PlanningHistory.Task) ?? [];
+        var rows = await db
+            .Tasks.AsNoTracking()
+            .Where(row =>
+                row.UserId == UserId
+                && (
+                    (row.Provider == source.Provider && row.ExternalId == source.ExternalId)
+                    || ids.Contains(row.Id)
+                )
+            )
+            .ToArrayAsync(ct);
+        var existing =
+            named != null
+                ? rows.FirstOrDefault(row => row.DeletedUtc == null)?.Id
+                : await Same(db, request, title, list, parent, ct);
+        if (existing != null)
+        {
+            return (existing, default, null);
+        }
+        // The task that held the source was deleted, completed or changed, so the new one takes the source over. Only a
+        // deleted copy of the provider's own task keeps it.
+        var holder = rows.FirstOrDefault(row =>
+            row.Provider == source.Provider && row.ExternalId == source.ExternalId
+        );
+        if (holder is { ExternalEtag: null })
+        {
+            await db
+                .Tasks.Where(row => row.Id == holder.Id)
+                .ExecuteUpdateAsync(
+                    set =>
+                        set.SetProperty(row => row.Provider, (string?)null)
+                            .SetProperty(row => row.ExternalId, (string?)null),
+                    ct
+                );
+        }
+        return (
+            null,
+            ids.Except(rows.Select(row => row.Id)).FirstOrDefault(Guid.NewGuid()),
+            holder?.ExternalEtag == null ? source : null
+        );
+    }
+
+    // A typed request has no ID of its own. A task with its title and dates in the same place answers it, wherever that
+    // task came from. Once the task is completed or changed, the same words ask for something new.
+    private async Task<Guid?> Same(
+        PlanningDbContext db,
+        TaskCreateRequestDto request,
+        string title,
+        Guid list,
+        Guid? parent,
+        CancellationToken ct
+    )
+    {
+        var rows = await db
+            .Tasks.AsNoTracking()
+            .Where(row =>
+                row.UserId == UserId
+                && row.DeletedUtc == null
+                && row.Completed == request.Completed
+                && row.ListId == list
+                && row.ParentId == parent
+                && row.DueDate == request.DueDate
+                && row.Deadline == request.Deadline
+            )
+            .Select(row => new { row.Id, row.Title })
+            .ToArrayAsync(ct);
+        var name = RecordSource.Name(title);
+        return rows.FirstOrDefault(row => RecordSource.Name(row.Title) == name)?.Id;
+    }
+
+    private async Task<string> Insert(TaskCreateRequestDto request, CancellationToken ct)
+    {
+        ops.Creating();
         var title = TaskRules.Title(request.Title);
         var description = TaskRules.Description(request.Description);
         var priority = TaskRules.Priority(request.Priority);
         var estimate = TaskRules.Estimate(request.EstimateMinutes);
         var reminders = TaskRules.Reminders(request.Reminders);
         var rule = TaskRules.Recurrence(request.Recurrence);
+        var named = RecordSource.Named(request.Provider, request.ExternalId, TaskRules.Invalid);
         await using var db = await Open(ct);
         await using var guard = await PlanningQuota.Begin(db, UserId, limits is { Tasks: > 0 }, ct);
-        await CheckQuota(db, ct);
         var list = await FindList(db, request.ListId, false, ct)
             ?? (request.ListId == "@default" ? await EnsureDefaultList(db, ct) : throw Missing());
         TaskEntry? parent = null;
@@ -103,10 +199,16 @@ internal sealed partial class TaskStore
             RequireParent(parent, list.Id, null);
         }
         RequireRule(rule, request.DueDate, request.Deadline, parent != null);
+        var (existing, id, source) = await Claim(db, request, named, title, list.Id, parent?.Id, ct);
+        if (existing != null)
+        {
+            return ops.Found(existing.Value.ToString("D"));
+        }
+        await CheckQuota(db, ct);
         var now = clock.GetUtcNow();
         var row = new TaskEntry
         {
-            Id = Guid.NewGuid(),
+            Id = id,
             UserId = UserId,
             ListId = list.Id,
             ParentId = parent?.Id,
@@ -123,6 +225,8 @@ internal sealed partial class TaskStore
             RecurrenceRule = rule,
             LinksJson = "[]",
             Source = WriteSource.Of(http),
+            Provider = source?.Provider,
+            ExternalId = source?.ExternalId,
             Version = 1,
             CreatedUtc = now,
             UpdatedUtc = now,
@@ -137,7 +241,7 @@ internal sealed partial class TaskStore
         }
         if (log != null)
         {
-            await log.Record("task_create", $"list={list.Id:D} task={row.Id:D}");
+            await log.Record("task_create", $"list={list.Id:D} task={row.Id:D}", SourceRows.Log(named));
         }
         return row.Id.ToString("D");
     }
@@ -222,7 +326,7 @@ internal sealed partial class TaskStore
         }
         row.Version++;
         row.UpdatedUtc = now;
-        row.SyncState = SyncStates.AfterLocalEdit(row.ExternalId, row.SyncState);
+        row.SyncState = SyncStates.AfterLocalEdit(row.ExternalEtag, row.SyncState);
         Record(db, row, operation, operationId, before, Snapshot(row, items), now);
         await Save(db, ct);
         if (log != null)
@@ -346,7 +450,7 @@ internal sealed partial class TaskStore
             child.ListId = listId;
             child.Version++;
             child.UpdatedUtc = now;
-            child.SyncState = SyncStates.AfterLocalEdit(child.ExternalId, child.SyncState);
+            child.SyncState = SyncStates.AfterLocalEdit(child.ExternalEtag, child.SyncState);
             Record(db, child, "update", operationId, before, Snapshot(child, items), now);
         }
     }
@@ -402,7 +506,7 @@ internal sealed partial class TaskStore
             Version = 1,
             CreatedUtc = now,
             UpdatedUtc = now,
-            SyncState = done.ExternalId == null ? SyncStates.LocalOnly : SyncStates.PendingPush,
+            SyncState = done.ExternalEtag == null ? SyncStates.LocalOnly : SyncStates.PendingPush,
         };
         db.Tasks.Add(copy);
         var fresh = items
@@ -434,7 +538,15 @@ internal sealed partial class TaskStore
         string id,
         Models.Planning.Dtos.Planner.TaskPatchDto patch,
         CancellationToken ct
-    ) => Edit(id, patch.Etag, TaskEdit.From(patch), "task_update", "update", ct);
+    ) =>
+        Edit(
+            id,
+            patch.Etag ?? throw TaskRules.Invalid("etag", "Send the etag of the task you read."),
+            TaskEdit.From(patch),
+            "task_update",
+            "update",
+            ct
+        );
 
     public async Task<string> UpdateId(string id, TaskUpdateRequestDto request, CancellationToken ct) =>
         (await Update(id, request, ct)).Id;
@@ -493,6 +605,22 @@ internal sealed partial class TaskStore
     public async Task<bool> Delete(string id, string? listId, string etag, CancellationToken ct)
     {
         await using var db = await Open(ct);
+        if (
+            ops.Current is { } batch
+            && Guid.TryParse(id, out var key)
+            && await db.RecordVersions.AnyAsync(
+                step =>
+                    step.UserId == UserId
+                    && step.OperationId == batch
+                    && step.RecordId == key
+                    && step.Operation == "delete",
+                ct
+            )
+        )
+        {
+            // An earlier item of this batch deleted the task, as a subtask goes with its parent.
+            return true;
+        }
         var row = await FindTask(db, id, true, ct) ?? throw Missing();
         if (!string.IsNullOrEmpty(listId))
         {
@@ -525,7 +653,7 @@ internal sealed partial class TaskStore
             task.DeletedUtc = now;
             task.Version++;
             task.UpdatedUtc = now;
-            task.SyncState = SyncStates.AfterLocalEdit(task.ExternalId, task.SyncState);
+            task.SyncState = SyncStates.AfterLocalEdit(task.ExternalEtag, task.SyncState);
             Record(db, task, "delete", operationId, before, Snapshot(task, items), now);
         }
         await Save(db, ct);

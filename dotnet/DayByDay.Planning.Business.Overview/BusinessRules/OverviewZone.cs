@@ -1,3 +1,5 @@
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+
 namespace DayByDay.Planning.Business.Overview.BusinessRules;
 
 internal static class OverviewZone
@@ -17,8 +19,10 @@ internal static class OverviewZone
             || !TimeZoneInfo.TryFindSystemTimeZoneById(zone, out var found)
         )
         {
-            throw new DayByDay.Common.Infrastructure.ApiErrorHandling.Exception.ApiErrorException(
-                "invalid_zone"
+            throw ApiErrorException.Rejected(
+                "invalid_zone",
+                "zone",
+                "Use an IANA time zone, such as America/Toronto."
             );
         }
         return found;

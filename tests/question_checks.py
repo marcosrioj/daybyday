@@ -24,7 +24,7 @@ def check_tag_actions(request, browser):
     assert tag == {**work, "revision": tag["revision"]}
     question_scope = {"DayByDay-Target": "question=" + first}
     (creation,) = request("activity", **question_scope)["items"]
-    assert creation["action"] == "question_create" and not creation["hasChanges"]
+    assert creation["action"] == "question_create" and creation["hasChanges"]
     assert "At home." not in json.dumps(creation)
 
     second = request("questions", 201, {**draft, "tags": ["work"]}, **browser)

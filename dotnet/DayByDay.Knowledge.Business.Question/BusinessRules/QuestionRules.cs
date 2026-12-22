@@ -10,7 +10,7 @@ internal static class QuestionRules
         var text = value?.Trim();
         if (text is not { Length: > 0 and <= 500 } || text.Contains('\0'))
         {
-            throw new ApiErrorException("invalid_question");
+            throw ApiErrorException.Rejected("invalid_question", "question", "Use 1 to 500 characters.");
         }
         return text;
     }
@@ -20,7 +20,7 @@ internal static class QuestionRules
         var text = value?.Trim();
         if (text is { Length: > 8000 } || text?.Contains('\0') == true)
         {
-            throw new ApiErrorException("invalid_answer");
+            throw ApiErrorException.Rejected("invalid_answer", "answer", "Use at most 8000 characters.");
         }
         return string.IsNullOrEmpty(text) ? null : text;
     }
@@ -29,41 +29,51 @@ internal static class QuestionRules
     {
         if (values is null or { Length: > 12 })
         {
-            throw new ApiErrorException("invalid_tags");
+            throw ApiErrorException.Rejected("invalid_tags", "tags", "Send a list of at most 12 tags.");
         }
 
         // Deduplicate before storage so counting tags counts distinct questions.
-        return values.Select(value => Tag(value, "invalid_tags")).Distinct(StringComparer.Ordinal).ToArray();
+        return values
+            .Select(value => Tag(value, "invalid_tags", "tags"))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
     }
 
-    public static string Tag(string? value, string error)
+    public static string Tag(string? value, string error, string field = "tag")
     {
         var tag = value?.Trim().Normalize().ToLowerInvariant();
-        if (tag is not { Length: > 0 and <= 48 })
+        if (
+            tag is not { Length: > 0 and <= 48 }
+            || tag.EnumerateRunes()
+                .Any(rune => !Rune.IsLetterOrDigit(rune) && rune.Value is not (' ' or '.' or '-' or '_'))
+        )
         {
-            throw new ApiErrorException(error);
-        }
-        foreach (var rune in tag.EnumerateRunes())
-        {
-            if (!Rune.IsLetterOrDigit(rune) && rune.Value is not (' ' or '.' or '-' or '_'))
-            {
-                throw new ApiErrorException(error);
-            }
+            throw ApiErrorException.Rejected(
+                error,
+                field,
+                "A tag holds 1 to 48 letters, digits, spaces, dots, hyphens or underscores."
+            );
         }
         return tag;
     }
 
+    private static ApiErrorException InvalidFilter(string field, string reason) =>
+        ApiErrorException.Rejected("invalid_question_filter", field, reason);
+
     public static string? Search(string? value, int maximumLength, int offset, int limit)
     {
         var text = value?.Trim();
-        if (
-            offset < 0
-            || limit is < 1 or > 100
-            || text?.Length > maximumLength
-            || text?.Contains('\0') == true
-        )
+        if (offset < 0)
         {
-            throw new ApiErrorException("invalid_question_filter");
+            throw InvalidFilter("offset", "Use 0 or more.");
+        }
+        if (limit is < 1 or > 100)
+        {
+            throw InvalidFilter("limit", "Use 1 to 100.");
+        }
+        if (text?.Length > maximumLength || text?.Contains('\0') == true)
+        {
+            throw InvalidFilter("search", $"Use at most {maximumLength} characters.");
         }
         return string.IsNullOrEmpty(text) ? null : text;
     }
@@ -77,19 +87,19 @@ internal static class QuestionRules
     public static string? QuestionSort(string? value) =>
         value is null or SortUpdated or SortName or SortUnanswered
             ? value
-            : throw new ApiErrorException("invalid_question_filter");
+            : throw InvalidFilter("sort", $"Use {SortUpdated}, {SortName} or {SortUnanswered}.");
 
     public static string? TagSort(string? value) =>
         value is null or SortName or SortCount
             ? value
-            : throw new ApiErrorException("invalid_question_filter");
+            : throw InvalidFilter("sort", $"Use {SortName} or {SortCount}.");
 
     // The range is half open: updatedFrom is included and updatedBefore is not.
     public static void UpdatedRange(DateTimeOffset? from, DateTimeOffset? before)
     {
         if (from >= before)
         {
-            throw new ApiErrorException("invalid_question_filter");
+            throw InvalidFilter("updatedFrom", "Use an instant before updatedBefore.");
         }
     }
 

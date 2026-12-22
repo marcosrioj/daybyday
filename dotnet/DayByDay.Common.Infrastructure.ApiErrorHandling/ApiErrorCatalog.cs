@@ -19,6 +19,7 @@ public static class ApiErrorCatalog
     public const string IdempotencyKeyInProgress = "IDEMPOTENCY_KEY_IN_PROGRESS";
     public const string CursorExpired = "CURSOR_EXPIRED";
     public const string TaskListNotEmpty = "TASK_LIST_NOT_EMPTY";
+    public const string LimitReached = "LIMIT_REACHED";
     public const string InternalError = "INTERNAL_ERROR";
 
     public const string DefaultMessage = "Tool failed. Check the current state before retrying.";
@@ -60,10 +61,7 @@ public static class ApiErrorCatalog
                 "The provider did not confirm the message. Check the sent mail before trying again.",
                 "unconfirmed"
             ),
-            "invalid_mail_attachment" => Invalid(
-                api,
-                "An attachment was rejected. Give each file a name without quotes or slashes and exactly one of text or standard base64 content, with at most 10 files."
-            ),
+            "invalid_mail_attachment" => Invalid(api, "An attachment was rejected."),
             "blocked_mail_attachment" => Invalid(
                 api,
                 "The mail provider blocks this file type. Send the content in another format."
@@ -76,46 +74,27 @@ public static class ApiErrorCatalog
                 "Managing mail is not allowed. The user must connect again under Settings → Integrations and allow DayByDay to manage drafts, labels and mail.",
                 "denied"
             ),
-            "invalid_mail" => Invalid(
-                api,
-                "The email request was rejected. Check the IDs, addresses, subject, text and changes requested."
-            ),
-            "invalid_mail_label" => Invalid(
-                api,
-                "The label was rejected. Use a user label ID such as Label_1, a name without leading or trailing spaces or slashes, the listed visibility values and #rrggbb colours from the provider's palette."
-            ),
+            "invalid_mail" => Invalid(api, "The email request was rejected."),
+            "invalid_mail_label" => Invalid(api, "The label was rejected."),
             "mail_label_exists" => Invalid(
                 api,
                 "A label with this name already exists. Use mail_labels_list to find it."
             ),
-            "invalid_page" => Invalid(
-                api,
-                "Use an offset of 0 or more and a limit from 1 to 100 (1 to 50 for mail), and a pageToken from the previous page."
-            ),
+            "invalid_page" => Invalid(api, "The page was rejected."),
             "invalid_mcp" or "invalid_input" => Invalid(
                 api,
                 "The request was malformed or too large. Send one JSON-RPC message of at most the documented size."
             ),
-            "invalid_arguments" => Invalid(
-                api,
-                "An argument is unknown, null or misspelled. Check the input schema from tools/list."
-            ),
-            "invalid_detail" => Invalid(
-                api,
-                "Supply a detail of 1–2,000 characters that explains the request and holds no credentials."
-            ),
-            "invalid_idempotency_key" => Invalid(
-                api,
-                "Use an idempotencyKey of 1–128 visible ASCII characters."
-            ),
-            "invalid_batch" => Invalid(api, "A batch needs between 1 and 100 items."),
-            "invalid_zone" => Invalid(api, "Use an IANA time zone such as America/Toronto."),
+            "invalid_arguments" => Invalid(api, "An argument was rejected."),
+            "invalid_detail" => Invalid(api, "The detail was rejected."),
+            "invalid_idempotency_key" => Invalid(api, "The idempotencyKey was rejected."),
+            "invalid_batch" => Invalid(api, "The batch was rejected."),
             "invalid_cursor" => new(
                 CursorExpired,
                 "The cursor was not issued by changes_since or is not usable. Call it again without a cursor to restart.",
                 api.Details
             ),
-            "invalid_filter" => Invalid(api, "A filter was rejected. Check the field named in details."),
+            "invalid_filter" => Invalid(api, "A filter was rejected."),
             "description_too_long" => new(
                 DescriptionTooLong,
                 "The description is longer than the limit. Shorten it.",
@@ -147,10 +126,19 @@ public static class ApiErrorCatalog
                 "The list still holds tasks. Send moveToListId to move them or deleteTasks true to delete them. details.taskCount says how many.",
                 api.Details
             ),
-            "invalid_task_list" => Invalid(
-                api,
-                "The list request was rejected. Check details.field and details.reason."
+            "invalid_task_list" => Invalid(api, "The list request was rejected."),
+            "task_limit" or "event_limit" or "question_limit" => new(
+                LimitReached,
+                "The user holds as many records of this kind as the limit allows. The user can delete some, or an admin can raise the limit.",
+                api.Details
             ),
+            "task_read_only" or "event_read_only" => new(
+                Forbidden,
+                "This record is read-only here. It can change only where it was made.",
+                With(api, ("reason", "read_only"))
+            ),
+            "nothing_to_undo" => new(NotFound, "There is no change to undo for this request.", api.Details),
+            "provider_denied" => Provider("The provider refused the request for this record.", "denied"),
             "mail_missing" => new(
                 NotFound,
                 "The mailbox has no such message, conversation, draft, label or attachment.",
@@ -170,18 +158,22 @@ public static class ApiErrorCatalog
             {
                 409 => new(conflict, "The record changed. Refresh before retrying.", api.Details),
                 404 => new(NotFound, "Record not found.", api.Details),
-                400 or 422 => Invalid(
-                    api,
-                    "The request was rejected. Check the tool arguments and permissions."
-                ),
+                403 => new(Forbidden, "This action is not allowed.", api.Details),
+                400 or 422 => Invalid(api, "The request was rejected."),
                 _ when IsProvider(api.Message) => Provider(DefaultMessage, Reason(api)),
                 _ => new(InternalError, DefaultMessage, api.Details),
             },
         };
     }
 
+    // The rule belongs in the message as well, because a client may show nothing else. The activity log keeps the
+    // message, so the field, which can be a name the caller made up, stays in the details.
     private static ApiErrorBody Invalid(ApiErrorException api, string message) =>
-        new(ValidationError, message, api.Details);
+        new(
+            ValidationError,
+            api.Details?.GetValueOrDefault("reason") is string reason ? $"{message} {reason}" : message,
+            api.Details
+        );
 
     private static bool IsProvider(string code) =>
         code.StartsWith("provider_", StringComparison.Ordinal)
