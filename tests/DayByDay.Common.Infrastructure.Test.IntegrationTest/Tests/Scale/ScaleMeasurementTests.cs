@@ -401,7 +401,7 @@ public sealed class ScaleMeasurementTests(PlanningDatabase database, ITestOutput
         var random = new Random(11);
         var now = DateTimeOffset.UtcNow;
         string[] actions = ["task_update", "event_create", "question_update", "task_complete", "mail_send"];
-        string[] sources = ["web", "mcp", "api", "gmail"];
+        string[] sources = ["web", "mcp", "mail"];
         await using var db = Security(source);
         db.ChangeTracker.AutoDetectChangesEnabled = false;
         for (var start = 0; start < count; start += 5_000)

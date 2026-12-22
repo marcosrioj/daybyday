@@ -519,7 +519,7 @@ public sealed class OverviewTests
                     Entry("changes_since", "overview changes", 7),
                     Entry("question_delete", $"question={deletedQuestion:D}", 8),
                     Entry("question_delete", "question=not-a-guid", 9),
-                    Entry("mail_search", "gmail", 10),
+                    Entry("mail_search", "mail", 10),
                     Entry("task_create", "list=x", 600),
                 ];
                 var items = all.Where(entry => action == null || entry.Action == action).ToArray();

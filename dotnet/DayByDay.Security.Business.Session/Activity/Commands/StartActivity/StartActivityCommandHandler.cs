@@ -15,8 +15,8 @@ internal sealed class StartActivityCommandHandler(
 {
     public async Task<Guid> Handle(StartActivityCommand command, CancellationToken ct)
     {
-        // Only MCP calls and automatic Gmail triage open an interaction before dispatch.
-        if (command.Source is not ("mcp" or "gmail"))
+        // Only MCP calls and automatic mail sorting open an interaction before dispatch.
+        if (command.Source is not ("mcp" or "mail"))
         {
             throw new ApiErrorException("invalid_activity_source");
         }
