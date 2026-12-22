@@ -1,11 +1,12 @@
 # Cloudflare Tunnel for MCP, Gmail and optional browser access
 
-Use one route per hostname with **Path left empty** in Cloudflare. Browsers and MCP clients can share the same hostname. In the external MCP client, enter the HTTPS hostname from **Settings → MCP access** without a path. Replace `mcp.example.com` below with your own hostname.
+Use one route per hostname with **Path left empty** in Cloudflare. Browsers and MCP clients can share the same hostname. In the external MCP client, enter the address from **Settings → MCP access**: the HTTPS hostname and your user ID. Each user has their own. Replace `mcp.example.com` below with your own hostname.
 
 | Where               | Address                                                                                                         | Request                                                          |
 | ------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| External MCP client | `https://mcp.example.com`                                                                                       | `POST /`                                                         |
-| Local MCP client    | `https://localhost:7443/api/mcp`                                                                                | `POST /api/mcp`                                                  |
+| External MCP client | `https://mcp.example.com/<user ID>`                                                                             | `POST /<user ID>`                                                |
+| Owner's older route | `https://mcp.example.com`                                                                                       | `POST /` and `POST /api/mcp`, owner only                         |
+| Local MCP client    | `https://localhost:7443/api/mcp`                                                                                | `POST /api/mcp`, or `POST /<user ID>` for any user               |
 | Gmail Pub/Sub push  | `https://mcp.example.com/api/mail/push`                                                                         | `POST /api/mail/push` with a Google-signed token                 |
 | Calendar changes    | `https://mcp.example.com/api/planning/sync/notify`                                                              | `POST /api/planning/sync/notify` with a channel token (optional) |
 | OAuth for MCP       | `https://mcp.example.com/.well-known/oauth-authorization-server` and `/api/oauth/register`, `/token`, `/revoke` | Public, no cookie or key. See [OAuth routes](#oauth-routes)      |
@@ -20,7 +21,7 @@ Two-way [Google sync](google-calendar.md#two-way-sync) polls Google every 15 min
 
 ## OAuth routes
 
-An assistant that signs in with [OAuth](oauth.md) uses the MCP hostname for `GET /.well-known/oauth-protected-resource`, `GET /.well-known/oauth-authorization-server`, `POST /api/oauth/register`, `POST /api/oauth/token` and `POST /api/oauth/revoke`. With **Path** empty in Cloudflare they need no new route. The host accepts these five exact paths on the connector, refuses a cookie or a key on them and limits them by caller address (60 a minute), by client (30) and together (120). The address is the one in `CF-Connecting-IP`, trusted only from the connector ([details](oauth.md#protocol-details)). The owner's approval page is not on this hostname: the metadata points the assistant's browser at the browser hostname, or at `https://localhost:7443` when none is enabled, and `GET /api/oauth/authorize` sends it on to **Settings → MCP access**. Without the browser hostname, a remote assistant can only be approved from a browser on the computer that runs DayByDay.
+An assistant that signs in with [OAuth](oauth.md) uses the MCP hostname for `GET /.well-known/oauth-protected-resource`, `GET /.well-known/oauth-protected-resource/<user ID>`, `GET /.well-known/oauth-authorization-server`, `POST /api/oauth/register`, `POST /api/oauth/token` and `POST /api/oauth/revoke`. With **Path** empty in Cloudflare they need no new route. The host accepts these exact paths on the connector (the per-user metadata path only with a canonical user ID), refuses a cookie or a key on them and limits them by caller address (60 a minute), by client (30) and together (120). The address is the one in `CF-Connecting-IP`, trusted only from the connector ([details](oauth.md#protocol-details)). The owner's approval page is not on this hostname: the metadata points the assistant's browser at the browser hostname, or at `https://localhost:7443` when none is enabled, and `GET /api/oauth/authorize` sends it on to **Settings → MCP access**. Without the browser hostname, a remote assistant can only be approved from a browser on the computer that runs DayByDay.
 
 ## Enable browser access
 
@@ -109,9 +110,9 @@ The `web --disable` command saves the same opt-out as `./setup.sh --no-web`. It 
 2. In the [Cloudflare dashboard](https://dash.cloudflare.com/), open **Networking → Tunnels**, select your tunnel and edit the published application route for that hostname.
 3. Clear **Path** completely. Keep **HTTP** and the Docker service shown by the command, such as `app:8082`. Keep the original Host header. Save the route.
 4. Run `./daybyday tunnel check`. Expect HTTP 401 with the DayByDay Bearer challenge. If local name resolution fails, [check DNS separately](#check-dns-separately).
-5. In each remote client, replace `https://mcp.example.com/api/mcp` with `https://mcp.example.com`. Keep the existing key and scopes. Local clients keep `https://localhost:7443/api/mcp`.
+5. In each remote client, replace `https://mcp.example.com/api/mcp` with your address from **Settings → MCP access**, `https://mcp.example.com/<user ID>`. The bare `https://mcp.example.com` keeps working for the owner. Keep the existing key and scopes. Local clients keep `https://localhost:7443/api/mcp`.
 
-A [tunnel path filter](https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/configuration-file/) restricted to `/api/mcp` would exclude `POST /`. The [private Docker listener](../../dotnet/DayByDay.Api.Host/Configuration/McpIngress.cs) handles the root directly and still accepts `POST /api/mcp` for older clients. The same listener accepts the exact Gmail push path. Machine targets reject query strings. No URL rewrite, redirect, Docker restart or key rotation is required when only the route filter changes.
+A [tunnel path filter](https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/configuration-file/) restricted to `/api/mcp` would exclude `POST /` and `POST /<user ID>`. The [private Docker listener](../../dotnet/DayByDay.Api.Host/Configuration/McpIngress.cs) handles the root and each user's address directly and still accepts `POST /api/mcp` for older clients. It serves an address only when the request line is exactly `/` followed by a canonical lower-case user ID, with no query or trailing slash. The same listener accepts the exact Gmail push path. Machine targets reject query strings. No URL rewrite, redirect, Docker restart or key rotation is required when only the route filter changes.
 
 To undo the change, restore the previous path filter and the matching URL in each remote client. A client configured for the root will then miss that route.
 
@@ -145,8 +146,8 @@ For a new route use the default `http://app:8081`. To switch back, use `./daybyd
 
 ## Give a client access
 
-1. Open [local Settings](https://localhost:7443/) and select **MCP access**. Copy the remote endpoint. For a new client, grant only the permissions needed and save the key in the client's private credential store. Avoid putting secrets in URLs, shell history or logs.
-2. Use Streamable HTTP at `https://mcp.example.com` with `Authorization: Bearer <key>`. See [MCP permissions and activity](mcp.md). The connector can be healthy with no key issued. All tool calls then fail authentication.
+1. Open [local Settings](https://localhost:7443/) and select **MCP access**. Copy the remote endpoint, which carries your user ID. For a new client, grant only the permissions needed and save the key in the client's private credential store. Avoid putting secrets in URLs, shell history or logs.
+2. Use Streamable HTTP at `https://mcp.example.com/<user ID>` with `Authorization: Bearer <key>`. See [MCP permissions and activity](mcp.md). The connector can be healthy with no key issued. All tool calls then fail authentication.
 3. Verify the connector and challenge without sending any credentials.
 
 ```sh
@@ -173,9 +174,9 @@ If only the public check succeeds, review DNS caching and filtering on the clien
 ## Troubleshooting
 
 - **502 or intermittent failures.** Check the [Cloudflare origin diagnostics](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/troubleshoot-tunnels/common-errors/). Ensure the app is running, the route matches the private port in `./daybyday tunnel status` and only the intended Docker connector is active. Within that container, `localhost` points to the connector itself. A second connector on Linux cannot resolve Docker's `app` service name. On a dedicated host, inspect `systemctl is-active cloudflared` and `systemctl is-enabled cloudflared`. Only if that service is an unwanted duplicate for this tunnel and serves nothing else, use `sudo systemctl disable --now cloudflared`.
-- **404 on a root POST.** Verify the dedicated hostname and [clear the Path field](#deliver-the-root-to-mcp). A healthy connector can still have a filter that excludes the root.
+- **404 on a root or address POST.** Verify the dedicated hostname and [clear the Path field](#deliver-the-root-to-mcp). A healthy connector can still have a filter that excludes the root.
 - **Gmail notifications fail with 401 or 403.** Check that the push subscription uses the endpoint from **Settings → Mail** exactly, authentication with the saved service account and an empty audience. Pub/Sub retries rejected deliveries.
-- **403 or 404 on a GET.** Expected for a machine-only hostname. For `invalid_origin`, [check the saved browser hostname](#correct-a-saved-browser-hostname) and last restart. If the name is correct, verify that the Docker connector preserves the original Host header and supplies `X-Forwarded-Proto: https` and `CF-Connecting-IP`. For MCP, use the exact root POST without a query or cookies. An interactive Access redirect prevents the credential-free route check.
+- **403 or 404 on a GET.** Expected for a machine-only hostname. For `invalid_origin`, [check the saved browser hostname](#correct-a-saved-browser-hostname) and last restart. If the name is correct, verify that the Docker connector preserves the original Host header and supplies `X-Forwarded-Proto: https` and `CF-Connecting-IP`. For MCP, use the exact `POST /` or `POST /<user ID>` without a query or cookies. An interactive Access redirect prevents the credential-free route check.
 - **401 on a client.** Check whether a key is active or has been rotated. The Cloudflare token cannot call tools. If a tool is missing, review its scopes.
 - **No remote endpoint.** Check `./daybyday tunnel status`. The hostname is supplied to the app at startup. Use `./daybyday down` then `./daybyday up` after changing it.
 

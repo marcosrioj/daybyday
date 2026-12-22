@@ -63,12 +63,9 @@ public sealed class McpKeyStore(string directory, Func<bool> switchedOn)
         return null;
     }
 
-    public McpAccessDto Status(string? hostname, bool oauthEnabled = false)
+    // The owner's key and scopes with the address to hand to an assistant, or none while no tunnel is configured.
+    public McpAccessDto Status(string? endpoint, bool oauthEnabled = false)
     {
-        var endpoint =
-            Uri.CheckHostName(hostname) == UriHostNameType.Dns && hostname!.Contains('.')
-                ? $"https://{hostname}"
-                : null;
         lock (gate)
         {
             var file = Read();

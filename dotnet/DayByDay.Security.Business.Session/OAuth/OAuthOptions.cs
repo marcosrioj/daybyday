@@ -36,7 +36,33 @@ public sealed class OAuthOptions(IVariables? variables = null)
     // The origin whose browser session approves a request.
     public string AuthorizeBase { get; init; } = "https://localhost:7443";
 
+    // The owner's address from before every user had one: the bare hostname and the local path. A request that names
+    // no address is served only for the owner, and a token issued for it counts only at that address.
     public string Resource => Issuer;
+
+    // The resource, and so the token audience, of one user's address.
+    public string ResourceFor(Guid user) => Issuer + McpAddress.Path(user);
+
+    // The user an address names, or null for the legacy owner address. False when the resource is none of ours, such
+    // as another host, a path that is not a canonical user ID, or a query.
+    public bool TryAddress(string? resource, out Guid? user)
+    {
+        user = null;
+        if (resource == Resource)
+        {
+            return true;
+        }
+        if (
+            resource != null
+            && resource.StartsWith(Issuer, StringComparison.Ordinal)
+            && McpAddress.TryParse(resource[Issuer.Length..], out var named)
+        )
+        {
+            user = named;
+            return true;
+        }
+        return false;
+    }
 
     public static OAuthOptions FromEnvironment(IVariables? variables = null) =>
         new(variables)

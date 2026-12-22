@@ -23,6 +23,10 @@ AUTHORITY = "localhost:7443"
 MCP_PORT = 18081
 MCP_HOST = "mcp.example.com"
 WEB_HOST = "web.example.com"
+# The owner's fixed ID, and the address every user has: the MCP hostname and their own ID.
+OWNER_ID = "00000000-0000-4000-8000-0000000d4b01"
+OWNER_ADDRESS = "/" + OWNER_ID
+OTHER_ADDRESS = "/6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e22"
 SCOPES = tuple(
     f"{name}:{mode}" for name in ("planning", "activity", "knowledge") for mode in ("read", "write")
 )
@@ -163,9 +167,15 @@ class Client:
                 return response.getheader("Location")
             if response.getheader("Content-Type", "").startswith("text/html"):
                 return payload
-            if (path == "/api/mcp" or (connector and path == "/")) and response.status == 401:
+            address = path.startswith("/") and path in (OWNER_ADDRESS, OTHER_ADDRESS)
+            if (
+                path == "/api/mcp" or (connector and path == "/") or address
+            ) and response.status == 401:
+                # An address points to its own metadata. The legacy ones point to the owner's.
+                suffix = path if address else ""
                 metadata = (
-                    f'resource_metadata="https://{MCP_HOST}/.well-known/oauth-protected-resource"'
+                    "resource_metadata="
+                    f'"https://{MCP_HOST}/.well-known/oauth-protected-resource{suffix}"'
                 )
                 cli.check(
                     response.getheader("WWW-Authenticate")
@@ -226,6 +236,21 @@ class Client:
 def check_access(client):
     client.request("/api/session", status=403, headers={"Host": "untrusted.example"})
     client.request("/api/session", status=403, headers={"X-Forwarded-Proto": "https"})
+    # The metadata of each address is public on the MCP hostname and names that address as its resource.
+    for path, resource in (
+        ("/.well-known/oauth-protected-resource", f"https://{MCP_HOST}"),
+        (
+            "/.well-known/oauth-protected-resource" + OTHER_ADDRESS,
+            f"https://{MCP_HOST}{OTHER_ADDRESS}",
+        ),
+    ):
+        document = client.request(path, connector=True)
+        cli.check(document["resource"] == resource, f"Unexpected resource metadata for {path}.")
+    client.request(
+        "/.well-known/oauth-protected-resource/" + OWNER_ID.upper(),
+        connector=True,
+        status=(403, 404),
+    )
     initial = client.browser("/api/mcp-access")
     cli.check(
         initial
@@ -233,7 +258,7 @@ def check_access(client):
             "enabled": False,
             "scopes": [],
             "keyId": None,
-            "remoteEndpoint": f"https://{MCP_HOST}",
+            "remoteEndpoint": f"https://{MCP_HOST}{OWNER_ADDRESS}",
             "staticKeyEnabled": True,
             "oAuthEnabled": True,
         },
@@ -287,8 +312,15 @@ def check_access(client):
         },
     )
     cli.check("activity_append" in result["instructions"], "Missing interaction instructions.")
-    # Exercise local HTTPS, the public root and the compatible path used by older clients.
-    for connector, path in ((False, "/api/mcp"), (True, "/"), (True, "/api/mcp")):
+    # Exercise local HTTPS, the public root and the compatible path used by older clients, and the owner's own
+    # address on both listeners. The static key is the owner's, so another user's address refuses it.
+    for connector, path in (
+        (False, "/api/mcp"),
+        (True, "/"),
+        (True, "/api/mcp"),
+        (True, OWNER_ADDRESS),
+        (False, OWNER_ADDRESS),
+    ):
         tools = client.rpc("tools/list", {}, connector=connector, path=path)
         cli.check(
             {tool["name"] for tool in tools["tools"]}
@@ -311,6 +343,16 @@ def check_access(client):
             "Discovery exposed tools outside the selected scopes.",
         )
     client.tool("task_delete", expected=403, detail="Rejected write.")
+    client.rpc("tools/list", {}, status=401, connector=True, path=OTHER_ADDRESS)
+    client.rpc("tools/list", {}, status=401, path=OTHER_ADDRESS)
+    # Only the canonical lower-case ID is an address, and only without a query or a trailing slash.
+    for path in (
+        OWNER_ADDRESS + "?query=1",
+        OWNER_ADDRESS + "/",
+        OWNER_ADDRESS.upper(),
+        "/" + OWNER_ID.replace("-", ""),
+    ):
+        client.request(path, {}, bearer=True, connector=True, status=403)
     print("Checking scope changes after atomic key replacement.")
     old = client.key
     client.issue(SCOPES)

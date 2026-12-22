@@ -12,6 +12,7 @@ DayByDay has one owner and can have members. The owner installs and runs it, set
 | Tasks, events, lists and history (local Planning)          | Yes   | Their own                                               |
 | Activity log                                               | Yes   | Their own                                               |
 | Assistant connections (OAuth), approval and audit log      | Yes   | Their own, including Mail permissions for their mailbox |
+| MCP address (the hostname and the user ID)                 | Yes   | Their own, read only in **Settings → MCP access**       |
 | Google: connect, disconnect, import and two-way sync       | Yes   | Their own account, through the owner's Google client    |
 | Google client, setup and the task schedule (occurrences)   | Yes   | No (`403 owner_only`)                                   |
 | Gmail: read, send, manage, sorting settings, notifications | Yes   | Their own mailbox and settings                          |
@@ -38,7 +39,8 @@ The host decides this in one place, [LocalAccessMiddleware.MemberAllows](../../d
 - Every Knowledge row (`questions`, `tags`, `question_versions`) and every activity row has a `user_id` column. The migrations `UserScope` (Knowledge) and `ActivityScope` (Security) fill it with the owner's ID for existing rows. Tag names are unique for each user, not for the installation. Planning rows already had the column.
 - `KnowledgeDbContext` and `SecurityDbContext` carry a `UserScope` and a global query filter on it. A request's context is scoped to the signed-in user. A context nobody scoped has the empty scope and sees nothing, so a missed scope fails closed. Writes take the user ID from the same scope, never from a request field.
 - OAuth grants store the user. A member can approve Mail permissions, which reach only their own Gmail grant, and the access-token check refuses a disabled user.
-- Rate limits count each signed-in browser user separately. The 600-a-minute web quota is per user. Public OAuth routes keep one shared quota.
+- **Each user has one MCP address**: the MCP hostname and the user's ID, such as `https://mcp.example.com/<user ID>`. It is a [route to the same endpoint](../integrations/mcp.md#choose-an-endpoint), not a separate tenant, database or listener, and it names whose connection a request is for. The connector routing ([McpIngress.RouteConnector](../../dotnet/DayByDay.Api.Host/Configuration/McpIngress.cs)) accepts only a request line that is exactly `/` and the canonical lower-case ID, then stores that user on the request. [McpAccess.Authenticate](../../dotnet/DayByDay.Api.Mcp/McpAccess.cs) accepts a credential only for that user: the static key (the owner's) at the owner's addresses, and an OAuth token whose grant belongs to the user and was issued for the same address. A request for one user with another user's token answers `401`. The ID is not a secret and no user needs to exist for an address to answer. The owner's older addresses (the bare hostname and `/api/mcp`) name no user and serve only the owner, so an installation that predates this keeps working. Approving a connection needs the signed-in user to be the user the address names, so nobody approves a connection into another user's data.
+- Rate limits count each signed-in browser user separately. The 600-a-minute web quota is per user. Public OAuth routes keep one shared quota, and so does the MCP route: an address is not a rate-limit partition, because a caller could otherwise create a partition for every ID it invents.
 
 ## Manage people
 

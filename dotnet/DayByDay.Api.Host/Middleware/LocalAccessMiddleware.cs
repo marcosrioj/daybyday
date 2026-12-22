@@ -185,6 +185,11 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
             // A member brings their own OpenAI Platform key. Signing in with the owner's ChatGPT plan is the owner's.
             return !path.StartsWithSegments("/api/openai/chatgpt", StringComparison.OrdinalIgnoreCase);
         }
+        if (path.StartsWithSegments("/api/mcp-access", StringComparison.OrdinalIgnoreCase))
+        {
+            // A member reads their own MCP address. The static key and its scopes are the owner's.
+            return method is "GET" or "HEAD" && path.Value == "/api/mcp-access";
+        }
         return path.StartsWithSegments("/api/questions", StringComparison.OrdinalIgnoreCase)
             || path.StartsWithSegments("/api/planning", StringComparison.OrdinalIgnoreCase)
             || path.StartsWithSegments("/api/activity", StringComparison.OrdinalIgnoreCase)

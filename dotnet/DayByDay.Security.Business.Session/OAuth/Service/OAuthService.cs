@@ -18,10 +18,10 @@ namespace DayByDay.Security.Business.Session.OAuth.Service;
 
 internal sealed class OAuthService(ISender sender) : IOAuthService
 {
-    public async Task<string> Metadata(string kind, CancellationToken ct)
+    public async Task<string> Metadata(string kind, Guid? address, CancellationToken ct)
     {
         using var activity = FeatureTelemetry.Start("OAuth.Metadata");
-        return await sender.Send(new GetMetadataQuery(kind), ct);
+        return await sender.Send(new GetMetadataQuery(kind, address), ct);
     }
 
     public async Task<string> Register(OAuthRegistrationDto request, CancellationToken ct)
@@ -60,10 +60,10 @@ internal sealed class OAuthService(ISender sender) : IOAuthService
         return await sender.Send(new RevokeTokenCommand(token), ct);
     }
 
-    public async Task<OAuthPrincipalDto?> Authenticate(string token, CancellationToken ct)
+    public async Task<OAuthPrincipalDto?> Authenticate(string token, Guid? address, CancellationToken ct)
     {
         using var activity = FeatureTelemetry.Start("OAuth.Authenticate");
-        return await sender.Send(new AuthenticateAccessTokenQuery(token), ct);
+        return await sender.Send(new AuthenticateAccessTokenQuery(token, address), ct);
     }
 
     public async Task<OAuthConnectionPageDto> Connections(CancellationToken ct)

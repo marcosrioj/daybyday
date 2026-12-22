@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Unplug, X } from "lucide-react";
+import { ApiFailure, message } from "../../platform/api";
 import { useSession, useWrite } from "../../providers/session";
 import { useRoute } from "../../shared/lib/route";
 import { ContextHint, Dialog, State } from "../../shared/ui/controls";
@@ -48,6 +49,17 @@ export function OAuthConsent({ id }: { id: string }) {
       false,
     );
   }
+  // An address belongs to one user. Another account can neither read nor answer the request.
+  if (request.error instanceof ApiFailure && request.error.code === "oauth_address_mismatch")
+    return (
+      <section className="panel stack" aria-label="Connect an assistant">
+        <h2>This request is for another address</h2>
+        <p role="alert">{message(request.error)}</p>
+        <div className="actions">
+          <button onClick={() => navigate(["mcp"], true)}>Close</button>
+        </div>
+      </section>
+    );
   // A request lives for ten minutes and is answered once, so a missing one is the usual failure.
   if (request.isError)
     return (

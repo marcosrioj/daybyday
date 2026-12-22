@@ -415,6 +415,7 @@ public sealed class BrowserAccessTests : IAsyncLifetime
                         or "/api/oauth/token"
                         or "/api/oauth/revoke"
                         or "/.well-known/oauth-protected-resource"
+                        or "/.well-known/oauth-protected-resource/{user}"
                         or "/.well-known/oauth-authorization-server"
                 )
                 {
@@ -489,6 +490,16 @@ public sealed class BrowserAccessTests : IAsyncLifetime
             $"Bearer realm=\"DayByDay\", resource_metadata=\"https://{MachineHost}/.well-known/oauth-protected-resource\"",
             challenge.Headers.WwwAuthenticate.Single().ToString()
         );
+        // A user's address answers its own challenge and metadata. Nobody else's address does.
+        const string Address = "/6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e22";
+        using var addressed = await Send(MachineHost, Address, 401, method: "POST");
+        Assert.Equal(
+            $"Bearer realm=\"DayByDay\", resource_metadata=\"https://{MachineHost}/.well-known/oauth-protected-resource{Address}\"",
+            addressed.Headers.WwwAuthenticate.Single().ToString()
+        );
+        await Send(MachineHost, Address.ToUpperInvariant(), 403, method: "POST");
+        await Send(MachineHost, Address + "/", 403, method: "POST");
+        await Send(Public, Address, 403, method: "POST");
         await Send(MachineHost, "/api/mail/push", 400, body: new { }, method: "POST");
     }
 }

@@ -361,7 +361,9 @@ public sealed class UserTests(PlanningDatabase database)
     [InlineData("/api/backups", "POST", true)]
     [InlineData("/api/backups/upload", "POST", true)]
     [InlineData("/api/backups/00000000-0000-0000-0000-000000000001/restore", "POST", true)]
-    [InlineData("/api/mcp-access", "GET", false)]
+    [InlineData("/api/mcp-access", "GET", true)]
+    [InlineData("/api/mcp-access", "POST", false)]
+    [InlineData("/api/mcp-access", "DELETE", false)]
     [InlineData("/api/users", "GET", false)]
     [InlineData("/api/anything-new", "GET", false)]
     public void MembersReachOnlyTheirOwnAreasAndNewRoutesStartOwnerOnly(

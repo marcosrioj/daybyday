@@ -162,3 +162,55 @@ test("with the static key switched off only OAuth is offered", async ({ page, co
   await expect(page.getByRole("button", { name: "Generate key" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Connected assistants" })).toBeVisible();
 });
+
+const memberSession = {
+  authenticated: true,
+  expiresUtc: "2099-01-01T00:00:00Z",
+  connected: true,
+  configured: true,
+  occurrencesConfigured: false,
+  occurrencesConnected: false,
+  mailConnected: false,
+  email: "member@example.invalid",
+  csrf: "unit-test",
+  role: "member",
+};
+
+test("a member sees their own address and no key", async ({ page, context }) => {
+  await fixtures(context);
+  await page.route("**/api/session", (route) => route.fulfill({ json: memberSession }));
+  await page.route("**/api/mcp-access", (route) =>
+    route.fulfill({
+      json: access({
+        remoteEndpoint: "https://mcp.example.invalid/11111111-1111-4111-8111-111111111111",
+        staticKeyEnabled: false,
+      }),
+    }),
+  );
+  await page.goto("/#/settings/mcp");
+  await expect(page.getByRole("heading", { name: "Your MCP address" })).toBeVisible();
+  await expect(
+    page.getByText("https://mcp.example.invalid/11111111-1111-4111-8111-111111111111"),
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Connected assistants" })).toBeVisible();
+  // The static key and its permissions are the owner's.
+  await expect(page.getByRole("button", { name: "Generate key" })).toHaveCount(0);
+  await expect(page.getByText("Local endpoint")).toHaveCount(0);
+});
+
+test("a request made at another user's address is explained and cannot be answered", async ({
+  page,
+  context,
+}) => {
+  await fixtures(context);
+  await page.route("**/api/session", (route) => route.fulfill({ json: memberSession }));
+  await page.route("**/api/oauth/requests/abc123", (route) =>
+    route.fulfill({ status: 403, json: { errorCode: "oauth_address_mismatch" } }),
+  );
+  await page.goto("/#/settings/mcp/connect/abc123");
+  await expect(
+    page.getByRole("heading", { name: "This request is for another address" }),
+  ).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("another user's MCP address");
+  await expect(page.getByRole("button", { name: "Allow" })).toHaveCount(0);
+});

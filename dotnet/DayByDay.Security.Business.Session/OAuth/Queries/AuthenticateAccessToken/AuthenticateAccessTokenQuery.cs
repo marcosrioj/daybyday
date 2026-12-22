@@ -3,4 +3,5 @@ using MediatR;
 
 namespace DayByDay.Security.Business.Session.OAuth.Queries.AuthenticateAccessToken;
 
-internal sealed record AuthenticateAccessTokenQuery(string Token) : IRequest<OAuthPrincipalDto?>;
+internal sealed record AuthenticateAccessTokenQuery(string Token, Guid? Address)
+    : IRequest<OAuthPrincipalDto?>;

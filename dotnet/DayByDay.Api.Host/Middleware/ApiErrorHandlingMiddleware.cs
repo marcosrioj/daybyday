@@ -3,6 +3,7 @@ using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Security.Business.Session.OAuth;
+using DayByDay.Security.Common.Domain;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -50,7 +51,10 @@ public sealed class ApiErrorHandlingMiddleware(RequestDelegate next)
                 && context.RequestServices?.GetService<OAuthOptions>() is { Enabled: true } oauth
             )
             {
-                var metadata = $"resource_metadata=\"{oauth.Resource}{OAuthRoutes.ResourceMetadata}\"";
+                // The metadata of the address the client used names that address's resource.
+                var address = McpAccess.AddressUser(context);
+                var metadata =
+                    $"resource_metadata=\"{oauth.Issuer}{(address is { } user ? McpAddress.MetadataPath(user) : OAuthRoutes.ResourceMetadata)}\"";
                 context.Response.Headers.WWWAuthenticate =
                     error.Status == StatusCodes.Status401Unauthorized
                         ? context.Request.Headers.ContainsKey("Authorization")

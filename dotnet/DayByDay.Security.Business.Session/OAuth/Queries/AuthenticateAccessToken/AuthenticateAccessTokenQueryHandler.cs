@@ -1,4 +1,5 @@
 using DayByDay.Models.Security.Dtos.OAuth;
+using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,11 @@ internal sealed class AuthenticateAccessTokenQueryHandler(
         {
             return null;
         }
+        // A connection works only at its own user's address. The owner's legacy address and the owner's own address
+        // are the same endpoint, so a token issued for either counts at both.
+        var user = query.Address ?? OwnerUser.OwnerId;
+        var resource = options.ResourceFor(user);
+        var legacy = UserRoles.IsOwner(user) ? options.Resource : resource;
         var hash = OAuthSecrets.Hash(query.Token);
         var now = clock.GetUtcNow();
         await using var db = await factory.CreateDbContextAsync(ct);
@@ -32,7 +38,8 @@ internal sealed class AuthenticateAccessTokenQueryHandler(
             )
             .Where(pair =>
                 pair.grant.RevokedUtc == null
-                && pair.grant.Resource == options.Resource
+                && pair.grant.UserId == user
+                && (pair.grant.Resource == resource || pair.grant.Resource == legacy)
                 // A disabled user's tokens stop working even if a grant row was left behind.
                 && !db.Users.Any(person => person.Id == pair.grant.UserId && person.DisabledUtc != null)
             )

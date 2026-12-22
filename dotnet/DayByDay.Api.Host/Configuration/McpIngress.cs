@@ -5,6 +5,7 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message;
 using DayByDay.Planning.Business.TaskItem;
 using DayByDay.Security.Business.Session.OAuth;
+using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Http.Features;
 
 namespace DayByDay.Api.Host.Configuration;
@@ -75,17 +76,25 @@ public sealed class McpIngress(
 
     public static bool IsConnector(HttpContext context) => context.Connection.LocalPort is 8081 or 8082;
 
+    // The public MCP addresses all reach the one endpoint. POST /{userId} is the address of that user, on the connector
+    // and on the local listener alike. POST / is the owner's address from before every user had one, and only the
+    // connector carries it. The raw request line must match exactly, so an encoded, upper-case or otherwise spelled
+    // variant is no address. The user is stored on the request, and the credential must belong to that user.
     public static Task RouteConnector(HttpContext context, RequestDelegate next)
     {
         var request = context.Request;
-        if (
-            IsConnector(context)
-            && request.Method == "POST"
-            && request.Path == "/"
-            && context.Features.Get<IHttpRequestFeature>()?.RawTarget == "/"
-        )
+        if (request.Method == "POST")
         {
-            request.Path = McpAccess.Path;
+            var raw = context.Features.Get<IHttpRequestFeature>()?.RawTarget;
+            if (IsConnector(context) && raw == "/" && request.Path == "/")
+            {
+                request.Path = McpAccess.Path;
+            }
+            else if (raw == request.Path.Value && McpAddress.TryParse(raw, out var user))
+            {
+                context.Items[McpAddress.ItemKey] = user;
+                request.Path = McpAccess.Path;
+            }
         }
         return next(context);
     }
@@ -103,6 +112,7 @@ public sealed class McpIngress(
                 OAuthRoutes.IsMachine(request.Path.Value, request.Method)
                     && raw == request.Path.Value
                 || post && raw is "/"
+                || post && McpAddress.TryParse(raw, out _) && request.Path.Value == McpAccess.Path
                 || post && raw == McpAccess.Path && request.Path.Value == McpAccess.Path
                 || post && raw == MailPush.Path && request.Path.Value == MailPush.Path
                 || post && raw == SyncPush.Path && request.Path.Value == SyncPush.Path

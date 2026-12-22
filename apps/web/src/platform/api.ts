@@ -138,6 +138,8 @@ export function message(error: unknown) {
         return "Check the task fields and list. Repeating tasks cannot have a deadline.";
       case "oauth_request_missing":
         return "This request expired or was already answered. Start the connection again from the assistant.";
+      case "oauth_address_mismatch":
+        return "This request was made at another user's MCP address. Sign in as that user, or give the assistant your own address from Settings → MCP access.";
       case "oauth_connection_missing":
         return "This connection is already closed. Refresh to see the current ones.";
       case "static_key_disabled":

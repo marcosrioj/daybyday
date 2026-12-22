@@ -470,7 +470,11 @@ def tunnel_port(home):
 def show_tunnel_routes(hostname):
     print(f"Docker tunnel hostname: {hostname}")
     print(f"External MCP uses https://{hostname} via http://app:{tunnel_port(HOME)}")
-    print("In the Cloudflare route, leave Path empty. MCP accepts POST / and POST /api/mcp.")
+    print(
+        "In the Cloudflare route, leave Path empty. Each user has their own MCP address, "
+        f"https://{hostname}/<user ID>, shown in Settings → MCP access."
+    )
+    print("The owner's older addresses, POST / and POST /api/mcp, still work.")
     print("Manage the MCP Bearer key and permissions in local Settings.")
     print("Gmail notifications use POST /api/mail/push with a Google-signed token.")
     web = configured_web(HOME)

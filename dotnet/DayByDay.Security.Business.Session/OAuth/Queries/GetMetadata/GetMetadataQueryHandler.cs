@@ -17,7 +17,7 @@ internal sealed class GetMetadataQueryHandler(OAuthOptions options)
             query.Kind == "resource"
                 ? new Dictionary<string, object>
                 {
-                    ["resource"] = options.Resource,
+                    ["resource"] = query.Address is { } user ? options.ResourceFor(user) : options.Resource,
                     ["authorization_servers"] = new[] { options.Issuer },
                     ["scopes_supported"] = OAuthSecrets.AllScopes,
                     ["bearer_methods_supported"] = new[] { "header" },

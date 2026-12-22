@@ -1,5 +1,6 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Security.Dtos.OAuth;
+using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +9,9 @@ namespace DayByDay.Security.Business.Session.OAuth.Queries.GetAuthorizationReque
 
 internal sealed class GetAuthorizationRequestQueryHandler(
     IDbContextFactory<SecurityDbContext> factory,
-    TimeProvider clock
+    TimeProvider clock,
+    OAuthOptions options,
+    ICurrentUser user
 ) : IRequestHandler<GetAuthorizationRequestQuery, OAuthRequestDto>
 {
     public async Task<OAuthRequestDto> Handle(GetAuthorizationRequestQuery query, CancellationToken ct)
@@ -26,10 +29,15 @@ internal sealed class GetAuthorizationRequestQueryHandler(
                 row.RedirectUri,
                 row.Scopes,
                 row.ExpiresUtc,
+                row.Resource,
             })
             .Take(1)
             .ToListAsync(ct);
         var request = rows.SingleOrDefault() ?? throw new ApiErrorException("oauth_request_missing", 404);
+        if (!OAuthAddress.Belongs(options, request.Resource, user.UserId))
+        {
+            throw new ApiErrorException("oauth_address_mismatch", 403);
+        }
         var names = await db
             .OAuthClients.AsNoTracking()
             .Where(row => row.ClientId == request.ClientId)

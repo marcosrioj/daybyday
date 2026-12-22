@@ -309,7 +309,8 @@ class InfrastructureTests(unittest.TestCase):
             output.assert_any_call(
                 "Gmail notifications use POST /api/mail/push with a Google-signed token."
             )
-            self.assertIn("MCP accepts POST / and POST /api/mcp.", str(output.call_args_list))
+            self.assertIn("https://mcp.example.com/<user ID>", str(output.call_args_list))
+            self.assertIn("POST / and POST /api/mcp", str(output.call_args_list))
             self.assertIn("leave Path empty", str(output.call_args_list))
             configure.hostname = "new.example.com"
             with self.assertRaises(SystemExit):

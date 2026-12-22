@@ -51,6 +51,7 @@ The OAuth server for MCP clients and multi-user sign-in are built ([OAuth](../in
 
 - **Multi-user live checks and limits.** Everything about members that needs a second real account, a device or another network, and every known limit, is in the [review list](#review-list-limits-and-items-to-revisit).
 - Rehearse the OAuth flow with a real MCP client: discovery from a `401`, registration, the approval page through the browser hostname, a refresh after 15 minutes, revocation and turning off `DAY_MCP_STATIC_KEY`. Check which clients accept a `200` registration response, and whether they send `resource` and the exact redirect URI.
+- **Retire the owner's older MCP addresses** (the bare hostname and `/api/mcp`) once every connector uses `https://<hostname>/<user ID>`. They name no user and serve only the owner so that connectors set up earlier keep working. Removing them needs the owner to move each connector first, so the decision is the owner's. The per-user address has run only against the Compose drill and the tests (a fake connector, no real Cloudflare route, no real MCP client): check that a real assistant keeps the path when it discovers metadata, and that its OAuth `resource` carries the user ID.
 
 ## Review list: limits and items to revisit
 

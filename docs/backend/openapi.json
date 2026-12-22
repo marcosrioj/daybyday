@@ -6234,6 +6234,42 @@
         "security": [ ]
       }
     },
+    "/.well-known/oauth-protected-resource/{user}": {
+      "get": {
+        "tags": [
+          "OAuthMetadata"
+        ],
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [ ]
+      }
+    },
     "/.well-known/oauth-authorization-server": {
       "get": {
         "tags": [

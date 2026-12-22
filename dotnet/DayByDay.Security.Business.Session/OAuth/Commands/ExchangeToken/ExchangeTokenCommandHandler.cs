@@ -30,7 +30,7 @@ internal sealed class ExchangeTokenCommandHandler(
         {
             throw new OAuthException("invalid_client", "The client is not registered.", 401);
         }
-        if (request.Resource != null && request.Resource != options.Resource)
+        if (request.Resource != null && !options.TryAddress(request.Resource, out _))
         {
             throw new OAuthException("invalid_target", "The resource is not served here.");
         }
@@ -85,6 +85,11 @@ internal sealed class ExchangeTokenCommandHandler(
         {
             throw new OAuthException("invalid_grant", invalid);
         }
+        // A resource named here must be the address the user approved, never another user's.
+        if (request.Resource != null && request.Resource != grant.Resource)
+        {
+            throw new OAuthException("invalid_target", "The resource is not the one that was approved.");
+        }
         // Only one request can mark the code used. The other finds no row to update.
         var claimed = await db
             .OAuthCodes.Where(row => row.CodeHash == hash && row.UsedUtc == null)
@@ -130,6 +135,10 @@ internal sealed class ExchangeTokenCommandHandler(
         if (grant.RevokedUtc != null || token.ExpiresUtc < now)
         {
             throw new OAuthException("invalid_grant", invalid);
+        }
+        if (request.Resource != null && request.Resource != grant.Resource)
+        {
+            throw new OAuthException("invalid_target", "The resource is not the one that was approved.");
         }
         var scopes = OAuthSecrets.SplitScopes(grant.Scopes);
         var wanted = request.Scope == null ? scopes : OAuthSecrets.SplitScopes(request.Scope);

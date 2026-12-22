@@ -27,6 +27,12 @@ internal sealed class DecideAuthorizationCommandHandler(
         {
             throw new ApiErrorException("oauth_request_missing", 404);
         }
+        // Only the user an address belongs to can open it, so a request made at another user's address stays
+        // pending and cannot be approved from this account.
+        if (!OAuthAddress.Belongs(options, request.Resource, user.UserId))
+        {
+            throw new ApiErrorException("oauth_address_mismatch", 403);
+        }
         var decision = command.Decision;
         if (decision.Approve && !McpScopes.IsValid(decision.Scopes))
         {

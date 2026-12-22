@@ -1,3 +1,5 @@
+using DayByDay.Security.Common.Domain;
+
 namespace DayByDay.Security.Business.Session.OAuth;
 
 public static class OAuthRoutes
@@ -12,5 +14,6 @@ public static class OAuthRoutes
     // These routes carry no cookie and no owner session. A client reaches them through the connector.
     public static bool IsMachine(string? path, string method) =>
         method == "POST" && path is Register or Token or Revoke
-        || method == "GET" && path is ResourceMetadata or ServerMetadata;
+        || method == "GET" && path is ResourceMetadata or ServerMetadata
+        || method == "GET" && McpAddress.TryParseMetadata(path, out _);
 }

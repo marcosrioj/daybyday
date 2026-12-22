@@ -73,7 +73,7 @@ DAY_TEST_S3_ENDPOINT=http://127.0.0.1:19000 DAY_TEST_S3_ACCESS_KEY="$(cat output
 docker rm -f day-storage-test && rm -rf outputs/s3t
 ```
 
-The Compose drill (`python3 -B devops/local/docker/test-compose.py`, also with `--origin-port 8082`) starts the real images with a disposable store and checks that backups reach it, that a folder from the earlier release is imported once, that a stopped store answers 503 and loses nothing, that a hostile tar is refused and that Admin reads the store. Stop only containers you started.
+The Compose drill (`python3 -B devops/local/docker/test-compose.py`, also with `--origin-port 8082`) starts the real images with a disposable store and checks that backups reach it, that a folder from the earlier release is imported once, that a stopped store answers 503 and loses nothing, that a hostile tar is refused, that Admin reads the store and that the owner's address and another user's address answer their own challenge and metadata, with the static key refused at the other user's address. Stop only containers you started.
 
 ## Large collections
 

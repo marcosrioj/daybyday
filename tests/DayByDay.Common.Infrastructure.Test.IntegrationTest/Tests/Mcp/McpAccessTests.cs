@@ -4,6 +4,7 @@ using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Security.Business.Session.Activity;
+using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +15,8 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mcp;
 public sealed class McpAccessTests
 {
     private const string Host = "mcp.example.com";
+    private const string OwnerAddress = "/00000000-0000-4000-8000-0000000d4b01";
+    private const string MemberAddress = "/6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e22";
 
     [Fact]
     public void AllNineScopesCanBeGrantedTogetherButRemainDistinct()
@@ -123,8 +126,8 @@ public sealed class McpAccessTests
             var file = Path.Combine(folder.FullName, "mcp.json");
             Assert.False(keys.Status(null).Enabled);
             var token = keys.Issue(new([McpScopes.ActivityRead], null), default);
-            var current = keys.Status(Host);
-            Assert.Equal("https://mcp.example.com", current.RemoteEndpoint);
+            var current = keys.Status(McpAddress.Remote(Host, OwnerUser.OwnerId));
+            Assert.Equal($"https://mcp.example.com/{OwnerUser.OwnerId}", current.RemoteEndpoint);
             Assert.DoesNotContain(token, System.Text.Json.JsonSerializer.Serialize(current));
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
             Assert.Equal([McpScopes.ActivityRead], keys.Authenticate(token));
@@ -173,6 +176,8 @@ public sealed class McpAccessTests
     [InlineData(8082, "/")]
     [InlineData(8081, McpAccess.Path)]
     [InlineData(8082, McpAccess.Path)]
+    [InlineData(8081, OwnerAddress)]
+    [InlineData(8082, MemberAddress)]
     public async Task MissingOrChangedConfigurationRejectsPreviouslyValidRequests(int port, string target)
     {
         var context = new DefaultHttpContext();
@@ -207,6 +212,23 @@ public sealed class McpAccessTests
     [InlineData(8082, "POST", "/api/mcp", "/api/mcp?query=1")]
     [InlineData(8082, "POST", "/api/mcp/", "/api/mcp/")]
     [InlineData(8081, "POST", "/api/session", "/api/session")]
+    [InlineData(8081, "GET", MemberAddress, MemberAddress)]
+    [InlineData(
+        8081,
+        "POST",
+        "/6F1C0F5E-2B7A-4D49-9A43-0D9B8A6C1E22",
+        "/6F1C0F5E-2B7A-4D49-9A43-0D9B8A6C1E22"
+    )]
+    [InlineData(8082, "POST", MemberAddress + "/", MemberAddress + "/")]
+    [InlineData(8082, "POST", MemberAddress, MemberAddress + "?name=value")]
+    [InlineData(
+        8081,
+        "POST",
+        "/{6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e22}",
+        "/{6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e22}"
+    )]
+    [InlineData(8081, "POST", "/6f1c0f5e2b7a4d499a430d9b8a6c1e22", "/6f1c0f5e2b7a4d499a430d9b8a6c1e22")]
+    [InlineData(8081, "POST", MemberAddress, "/6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e2%32")]
     public async Task RejectsForwardedLocalRequestsAndUnexpectedConnectorTargets(
         int port,
         string method,
@@ -228,6 +250,41 @@ public sealed class McpAccessTests
 
         Assert.Equal(path, context.Request.Path.Value);
         await Assert.ThrowsAsync<ApiErrorException>(async () => await new McpIngress(Host).Validate(context));
+    }
+
+    [Theory]
+    [InlineData(8081, OwnerAddress)]
+    [InlineData(8082, MemberAddress)]
+    [InlineData(7443, MemberAddress)]
+    public async Task AUserAddressReachesTheEndpointAndNamesItsUser(int port, string address)
+    {
+        var context = new DefaultHttpContext();
+        context.Connection.LocalPort = port;
+        context.Request.Method = HttpMethods.Post;
+        context.Request.Path = address;
+        context.Features.Get<IHttpRequestFeature>()!.RawTarget = address;
+
+        await McpIngress.RouteConnector(context, _ => Task.CompletedTask);
+
+        Assert.Equal(McpAccess.Path, context.Request.Path.Value);
+        Assert.Equal(Guid.Parse(address[1..]), McpAccess.AddressUser(context));
+    }
+
+    [Theory]
+    [InlineData(8081, "/")]
+    [InlineData(8082, McpAccess.Path)]
+    [InlineData(7443, McpAccess.Path)]
+    public async Task TheLegacyAddressesNameNoUserAndSoBelongToTheOwner(int port, string address)
+    {
+        var context = new DefaultHttpContext();
+        context.Connection.LocalPort = port;
+        context.Request.Method = HttpMethods.Post;
+        context.Request.Path = address;
+        context.Features.Get<IHttpRequestFeature>()!.RawTarget = address;
+
+        await McpIngress.RouteConnector(context, _ => Task.CompletedTask);
+
+        Assert.Null(McpAccess.AddressUser(context));
     }
 
     [Theory]

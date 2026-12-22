@@ -178,13 +178,28 @@ function Grant({ access, generated }: { access: McpAccess; generated: (key: stri
   );
 }
 
+// The address of the signed-in user: the MCP hostname and their ID. The ID names whose connection it is. It is not a
+// secret, because a key or token must also belong to that user.
+function Address({ access, member }: { access: McpAccess; member?: boolean }) {
+  return access.remoteEndpoint ? (
+    <CopyRow label="remote endpoint" value={access.remoteEndpoint} />
+  ) : (
+    <p>
+      No tunnel configured.{" "}
+      {member
+        ? "Ask the owner to configure the MCP hostname on the host computer to allow remote access."
+        : "Configure the MCP hostname on the host computer to allow remote access."}
+    </p>
+  );
+}
+
 export function McpSettings() {
   const { api } = useSession();
   const { path, navigate } = useRoute();
   const { session } = useSession();
-  // The key and tunnel belong to the owner. A member sees only their own assistant connections.
+  // The key belongs to the owner. A member sees their own address and their own assistant connections.
   const member = session.role === "member";
-  const access = useQuery({ queryKey: ["mcp-access"], queryFn: api.mcpAccess, enabled: !member });
+  const access = useQuery({ queryKey: ["mcp-access"], queryFn: api.mcpAccess });
   const current = access.data;
   const previousKey = useRef(current?.keyId);
   const [secret, setSecret] = useState<string | null>(null);
@@ -204,7 +219,24 @@ export function McpSettings() {
   // An assistant that signs in with OAuth sends the owner here to approve it.
   if (path[1] === "connect" && path[2]) return <OAuthConsent id={path[2]} />;
   const staticKey = current?.staticKeyEnabled !== false;
-  if (member) return <OAuthConnections />;
+  if (member)
+    return (
+      <>
+        <State pending={access.isPending} error={access.isError} retry={access.refetch}>
+          {current && (
+            <section className="panel stack">
+              <h2>Your MCP address</h2>
+              <p>
+                Give an assistant this address. It is yours alone, and an assistant that signs in
+                with OAuth at it reaches only your data.
+              </p>
+              <Address access={current} member />
+            </section>
+          )}
+        </State>
+        {current?.oAuthEnabled !== false && <OAuthConnections />}
+      </>
+    );
   return (
     <>
       <State pending={access.isPending} error={access.isError} retry={access.refetch}>
@@ -230,18 +262,13 @@ export function McpSettings() {
               </div>
               <div>
                 <h3>Remote endpoint</h3>
-                {current.remoteEndpoint ? (
-                  <CopyRow label="remote endpoint" value={current.remoteEndpoint} />
-                ) : (
-                  <p>
-                    No tunnel configured. Configure the MCP hostname on the host computer to allow
-                    remote access.
-                  </p>
-                )}
+                <Address access={current} />
               </div>
               <ContextHint>
                 The tunnel accepts MCP requests and Gmail notifications. Gmail uses separate Google
-                authentication. Browser access through the tunnel is configured separately.
+                authentication. Browser access through the tunnel is configured separately. The
+                hostname without the ID in the path still reaches your account, so existing
+                connections keep working. Use the address with your ID in new ones.
               </ContextHint>
             </section>
             {staticKey && (

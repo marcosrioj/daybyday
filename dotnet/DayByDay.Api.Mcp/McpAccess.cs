@@ -180,18 +180,28 @@ public static class McpAccess
     public static string[] CheckBearer(HttpRequest request) =>
         request.HttpContext.RequestServices.GetRequiredService<McpKeyStore>().Authenticate(Token(request));
 
-    // Who is calling: the static key or an OAuth access token. Both reach the same scope check.
+    // The user whose address the request used, or null for the owner's legacy address (the bare hostname and the
+    // local /api/mcp path). The connector routing sets it from the request line and nothing else can.
+    public static Guid? AddressUser(HttpContext context) =>
+        context.Items.TryGetValue(McpAddress.ItemKey, out var value) && value is Guid user ? user : null;
+
+    // Who is calling: the static key or an OAuth access token. Both reach the same scope check. Either must belong to
+    // the user the address names. The static key is the owner's, so it works only at the owner's addresses.
     public static async Task<McpPrincipal> Authenticate(HttpRequest request, CancellationToken ct)
     {
         var token = Token(request);
         var services = request.HttpContext.RequestServices;
-        if (services.GetRequiredService<McpKeyStore>().TryAuthenticate(token) is { } scopes)
+        var address = AddressUser(request.HttpContext);
+        if (
+            UserRoles.IsOwner(address ?? OwnerUser.OwnerId)
+            && services.GetRequiredService<McpKeyStore>().TryAuthenticate(token) is { } scopes
+        )
         {
             return new McpPrincipal(OwnerUser.OwnerId, "static_key", null, scopes);
         }
         if (
             services.GetService<IOAuthService>() is { } server
-            && await server.Authenticate(token, ct) is { } oauth
+            && await server.Authenticate(token, address, ct) is { } oauth
         )
         {
             return new McpPrincipal(oauth.UserId, "oauth", oauth.ClientId, oauth.Scopes);
