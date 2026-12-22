@@ -117,7 +117,7 @@ The [formatted text checks](../../apps/web/tests/record-details.spec.ts) compare
 
 ![Activity rows with status buttons, a changes mark, outcome, source and time](activity.png)
 
-[Activity comparison tests](../../apps/web/tests/activity-diff.spec.ts) use a rescheduled workshop and a deleted task.
+[Activity comparison tests](../../apps/web/tests/activity-diff.spec.ts) use a rescheduled workshop and a deleted task. The [status button scenarios](../../apps/web/tests/activity-status-buttons.spec.ts) check from 320 to 1280 px that **Failed**, **Started**, **Succeeded**, **Cancelled** and **Changes only** each stay whole inside the bar, that nothing scrolls sideways, that a button without a count has the same room on both sides and that choosing a status shows its count.
 
 ![Changed fields on a workshop with original and new lines](activity-diff.png)
 

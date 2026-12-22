@@ -114,14 +114,21 @@
   margin-inline-start: auto;
 }
 button.kind-chip {
+  --chip-pad: 11px;
   min-height: 38px;
   gap: 7px;
-  padding: 3px 5px 3px 11px;
+  /* The right side is tighter because the count pill sits there. */
+  padding: 3px 5px 3px var(--chip-pad);
   border-radius: 999px;
   border: 1.5px solid color-mix(in oklab, var(--kind-ink) 40%, var(--line));
   background: var(--surface);
   color: var(--kind-ink);
   font-weight: 760;
+}
+/* A chip without a count, such as an unchosen Activity status, has no pill to balance: give both
+   sides the same room so its label does not touch the right border. */
+button.kind-chip:not(:has(> span)) {
+  padding-right: var(--chip-pad);
 }
 .kind-chip svg {
   flex: none;
@@ -172,8 +179,8 @@ button.kind-chip[aria-pressed="true"] {
 }
 @media (max-width: 640px) {
   button.kind-chip {
+    --chip-pad: 9px;
     min-height: 34px;
-    padding-left: 9px;
   }
 }
 @media (max-width: 480px) {

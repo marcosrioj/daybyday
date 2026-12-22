@@ -265,26 +265,17 @@
     justify-self: start;
   }
 }
-.kind-scroll {
+.kind-groups {
   display: contents;
 }
+/* On a phone the buttons wrap onto more lines. A sideways scroll hid up to three of the five. */
 @media (max-width: 640px) {
-  .kind-scroll {
+  .kind-groups {
     display: flex;
-    gap: 6px 10px;
+    flex-wrap: wrap;
+    gap: 6px;
     flex: 1 0 100%;
     min-width: 0;
-    overflow-x: auto;
-    padding-block: 2px;
-    scrollbar-width: thin;
-  }
-  .kind-scroll > .kind-filters {
-    flex-wrap: nowrap;
-    flex: none;
-  }
-  .kind-scroll > .kind-filters + .kind-filters {
-    padding-inline-start: 10px;
-    border-inline-start: 1px solid var(--line);
   }
 }
 @media (max-width: 480px) {

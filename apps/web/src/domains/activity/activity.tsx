@@ -274,7 +274,7 @@ export function ActivityPage() {
     >
       <section className="panel list-results activity-results" ref={results.target} tabIndex={-1}>
         <div className="overview-bar activity-overview">
-          <div className="kind-scroll">
+          <div className="kind-groups">
             <div className="kind-filters" role="group" aria-label="Status">
               {[...statuses].map(([status, [label, Icon]]) => {
                 const selected = filters.status === status;
