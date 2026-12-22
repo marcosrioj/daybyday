@@ -53,6 +53,10 @@ test("edit dates, JSON, table rows and checklist order in a local answer on a ph
   await filter.fill("Clay");
   await expect(record.getByRole("row")).toHaveCount(2);
   await record.getByRole("cell", { name: "2026-12-20" }).dblclick();
+  await expect(button("Save cell")).toHaveCount(0);
+  expect(await page.evaluate(() => getSelection()?.toString().trim())).not.toBe("");
+  await button("Edit table").click();
+  await button("Edit Delivery, row 2").click();
   await date.fill("2026-12-22");
   await button("Save cell").click();
   await expect(record.getByRole("cell", { name: "2026-12-22" })).toBeVisible();
@@ -62,7 +66,6 @@ test("edit dates, JSON, table rows and checklist order in a local answer on a ph
   await record.getByRole("textbox", { name: "Delivery", exact: true }).fill("2026-12-21");
   await button("Save row").click();
   await expect(record.getByRole("cell", { name: "Glue" })).toBeVisible();
-  await button("Edit table").click();
   await button("Remove row 3").click();
   await button("Confirm removal").click();
   await expect(record.getByText("Glue")).toHaveCount(0);

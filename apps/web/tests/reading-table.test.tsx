@@ -9,6 +9,10 @@ afterEach(cleanup);
 const table = "| Item | Count |\r\n| --- | ---: |\r\n| **Pens** | 10 |\r\n| Paper | 2 |\r\n";
 const button = (name: string) => screen.getByRole("button", { name });
 const box = (name: string) => screen.getByRole("textbox", { name });
+const editCell = (name: string) => {
+  fireEvent.click(button("Edit table"));
+  fireEvent.click(button("Edit " + name));
+};
 const visible = () =>
   within(screen.getByRole("table"))
     .getAllByRole("row")
@@ -74,9 +78,7 @@ it("locks table checks while read-only, saving or editing a cell", () => {
   expect(checkbox().disabled).toBe(true);
   rerender(<FormattedText text={text} onSave={onSave} />);
   expect(checkbox().disabled).toBe(false);
-  fireEvent.doubleClick(checkbox());
-  expect(screen.queryByRole("textbox", { name: "Ready, row 1" })).toBeNull();
-  fireEvent.doubleClick(screen.getByText("Paper"));
+  editCell("Item, row 1");
   expect(checkbox().disabled).toBe(true);
   expect(onSave).not.toHaveBeenCalled();
 });
@@ -118,7 +120,6 @@ it("sorts numerically and filters on screen, including on a read-only table", ()
   expect(sort.closest("th")?.hasAttribute("aria-sort")).toBe(false);
   fireEvent.change(box("Filter rows"), { target: { value: "peNs" } });
   expect(visible()).toEqual(["Pens"]);
-  fireEvent.doubleClick(screen.getByText("Pens"));
   expect(screen.queryByRole("button", { name: /Add row|Edit table|Save order/ })).toBeNull();
   expect(screen.getAllByRole("textbox")).toHaveLength(1);
 });
@@ -145,7 +146,7 @@ it("edits only the original cell behind a filtered sort and escapes a pipe", asy
   render(<FormattedText text={table} onSave={onSave} />);
   fireEvent.click(button("Sort by Count"));
   fireEvent.change(box("Filter rows"), { target: { value: "paper" } });
-  fireEvent.doubleClick(screen.getByText("Paper"));
+  editCell("Item, row 2");
   const editor = box("Item, row 2");
   fireEvent.change(editor, { target: { value: "**Blue** | green" } });
   expect(editor.closest("[data-unsaved]")).toBeTruthy();
@@ -193,14 +194,13 @@ it("retains a failed edit, allows escape and prevents a stale row save", async (
   const onSave = vi.fn(async () => false);
   const original = "Item\tCount\nPaper\t2\nCup\t3";
   const { rerender } = render(<FormattedText text={original} onSave={onSave} />);
-  fireEvent.doubleClick(screen.getByText("Paper"));
+  editCell("Item, row 1");
   const editor = box("Item, row 1");
   fireEvent.change(editor, { target: { value: "Roll\tred" } });
   await act(async () => fireEvent.click(button("Save cell")));
   expect(onSave).toHaveBeenCalledExactlyOnceWith(original.replace("Paper", '"Roll\tred"'), false);
   expect(box("Item, row 1")).toBe(editor);
   fireEvent.keyDown(editor, { key: "Escape" });
-  fireEvent.click(button("Edit table"));
   expect(button("Remove row 1").hasAttribute("disabled")).toBe(true);
   fireEvent.click(button("Edit Item, row 1"));
   fireEvent.change(box("Item, row 1"), { target: { value: "Draft" } });
@@ -231,7 +231,7 @@ it("edits a date within a cell without saving while moving between its controls"
   const original = "Item | Date\n--- | ---\nPaper | Ready by 2026-12-21";
   const onSave = vi.fn(async () => true);
   render(<FormattedText text={original} onSave={onSave} />);
-  fireEvent.doubleClick(screen.getByText("Ready by 2026-12-21"));
+  editCell("Date, row 1");
   const editor = box("Date, row 1");
   const date = screen.getByLabelText("Change date");
   expect(date.getAttribute("type")).toBe("date");
@@ -250,7 +250,7 @@ it("preserves local time and seconds in CSV without replaying a declined date ch
   const original = "~~~csv\nTask,Time\nReview,2026-12-21 14:05:03\n~~~";
   const onSave = vi.fn(async () => false);
   render(<FormattedText text={original} onSave={onSave} />);
-  fireEvent.doubleClick(screen.getByText("2026-12-21 14:05:03"));
+  editCell("Time, row 1");
   const date = screen.getByLabelText("Change date");
   expect(date.getAttribute("type")).toBe("datetime-local");
   fireEvent.change(date, { target: { value: "2026-12-22T13:02" } });

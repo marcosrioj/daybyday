@@ -198,15 +198,6 @@ export function ReadingTable(props: TableProps) {
           if (!row && !locked && !(event.target as Element).closest("a, button, input, textarea"))
             cycle();
         }}
-        onDoubleClick={(event) => {
-          if (
-            onChange &&
-            row &&
-            !locked &&
-            !(event.target as Element).closest("a, button, input, label, textarea")
-          )
-            start();
-        }}
       >
         {current ? (
           <CellEditor

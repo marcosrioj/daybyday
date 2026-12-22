@@ -27,7 +27,7 @@ it("updates only the selected local timestamp and keeps offset timestamps litera
   const text = "From 2026-12-20 to 2026-12-21 15:30:00. Reference 2026-12-21T15:30:00Z.";
   const onSave = vi.fn(async () => true);
   render(<FormattedText text={text} onSave={onSave} />);
-  fireEvent.doubleClick(screen.getByText(text));
+  fireEvent.click(button("Edit answer"));
   change(screen.getByLabelText("Select date to edit"), "1");
   const picker = screen.getByLabelText("Change date");
   expect(picker.getAttribute("type")).toBe("datetime-local");
@@ -95,7 +95,7 @@ it("edits the second repeated key without touching large numbers, other JSON or 
 it("keeps a failed or oversized edit available to correct and does not run links", async () => {
   const onSave = vi.fn(async () => false);
   render(<FormattedText text="**Paper**" maxLength={12} onSave={onSave} />);
-  fireEvent.doubleClick(screen.getByText("Paper"));
+  fireEvent.click(button("Edit paragraph"));
   const input = screen.getByRole("textbox");
   change(input, "A long replacement");
   fireEvent.click(button("Save changes"));
@@ -107,6 +107,21 @@ it("keeps a failed or oversized edit available to correct and does not run links
   expect(screen.queryByText("Undo text change")).toBeNull();
   fireEvent.keyDown(input, { key: "Escape" });
   expect(screen.getByText("Paper")).toBeTruthy();
+});
+
+it("opens an editor from its pencil only, so a double click still selects text", () => {
+  const text =
+    'Some prose\n\nRoom: Cedar\nSeat: B4\n\n- One\n- Two\n\n~~~\nlet a = 1;\n~~~\n\n{"count": 2}\n\n' +
+    "Item | Cost\n--- | ---\nTape | 5";
+  render(<FormattedText text={text} onSave={vi.fn(async () => true)} />);
+  for (const shown of ["Some prose", "Cedar", "One", "let a = 1;", '"count"', "Tape"]) {
+    fireEvent.doubleClick(screen.getByText(shown));
+    expect(screen.queryByRole("button", { name: /^(Save changes|Save cell)$/ })).toBeNull();
+  }
+  fireEvent.click(button("Edit Room"));
+  expect((screen.getByRole("textbox", { name: "Room" }) as HTMLTextAreaElement).value).toBe(
+    "Cedar",
+  );
 });
 
 it("only allows local interactions on read-only descriptions", () => {

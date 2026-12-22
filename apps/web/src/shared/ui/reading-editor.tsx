@@ -102,13 +102,7 @@ export function EditableBlock({ source, context, label, busy, kind = "text", chi
 
   if (!edit)
     return (
-      <div
-        className="reading-editable"
-        onDoubleClick={(event) => {
-          if (!(event.target as Element).closest("a, button, summary, input, textarea, select"))
-            start();
-        }}
-      >
+      <div className="reading-editable">
         <div>{children}</div>
         <button
           ref={button}

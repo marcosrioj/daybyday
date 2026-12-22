@@ -101,7 +101,7 @@ it("ignores external drops and reorders by dragging within the same list", async
 
 it("edits Markdown with explicit confirmation and keeps a rejected draft", async () => {
   const { onSave } = show("- [ ] **Paper**  \n- [x] Tape", false);
-  fireEvent.doubleClick(screen.getByText("Paper"));
+  fireEvent.click(button("Edit list item 1"));
   const field = screen.getByRole("textbox") as HTMLTextAreaElement;
   expect(field.value).toBe("**Paper**");
   fireEvent.change(field, { target: { value: "**Notebooks**" } });

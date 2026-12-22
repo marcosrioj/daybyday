@@ -14,7 +14,7 @@ Everything here is the same for every person. Records are saved in DayByDay and 
 - Select several records to change, move or complete them together, up to 25 in one review.
 - **Undo last change** on a record reverses the latest change, a whole batch at once. History is kept for 180 days.
 
-Descriptions and answers accept Markdown, including tables, code and `- [ ]` checklists. You can edit them in place.
+Descriptions and answers accept Markdown, including tables, code and `- [ ]` checklists. To edit one part in place, use the pencil beside it. In a table, choose **Edit table** first.
 
 ## Keep answers
 
