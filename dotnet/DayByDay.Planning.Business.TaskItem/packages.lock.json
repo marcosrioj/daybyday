@@ -11,6 +11,20 @@
           "MediatR.Contracts": "[2.0.1, 3.0.0)"
         }
       },
+      "AWSSDK.Core": {
+        "type": "Transitive",
+        "resolved": "4.1.100.2",
+        "contentHash": "RFr59X/zFZuhAVDdUOY3O/WKTobh0DYDGwm4XTQojYEMbXKkkdAfIWBXYC60TIRsFJp7GS1cLKErPpRwB/86SQ==",
+        "dependencies": {
+          "AWSSDK.Extensions.Numerics": "[4.1.100, 5.0.0)",
+          "System.IO.Hashing": "11.0.0"
+        }
+      },
+      "AWSSDK.Extensions.Numerics": {
+        "type": "Transitive",
+        "resolved": "4.1.100",
+        "contentHash": "NrBfkUSdDNYI3HmFqPiK0RDVbEnTaXiu29JIPUCqftLhLxaFAy1DaZCzSMQeMSYPI22u+C6mUW6GVOSp7L+lRA=="
+      },
       "Microsoft.EntityFrameworkCore.Abstractions": {
         "type": "Transitive",
         "resolved": "11.0.1",
@@ -20,6 +34,11 @@
         "type": "Transitive",
         "resolved": "11.0.1",
         "contentHash": "JffDZoavcwcIl5y4iCO48wCiko8ZHwSITVL5R5iWHgxB0ltO5udC73zDOur7Cz7f8sWg951FUqqC1lR6PrTOyA=="
+      },
+      "System.IO.Hashing": {
+        "type": "Transitive",
+        "resolved": "11.0.0",
+        "contentHash": "U+Bv2qCYt6eONi+arSP0QIp4uTO6os6uceBsqiAwruZ+Wo2HrRhO/0tj38M9URJtS+4DhAtT3ka2TGNFYsnhyQ=="
       },
       "daybyday.common.entityframework.core": {
         "type": "Project",
@@ -31,6 +50,13 @@
       },
       "daybyday.common.infrastructure.apierrorhandling": {
         "type": "Project"
+      },
+      "daybyday.common.infrastructure.storage": {
+        "type": "Project",
+        "dependencies": {
+          "AWSSDK.S3": "[4.1.100.2, )",
+          "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )"
+        }
       },
       "daybyday.common.infrastructure.telemetry": {
         "type": "Project"
@@ -51,6 +77,15 @@
         "type": "Project",
         "dependencies": {
           "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )"
+        }
+      },
+      "AWSSDK.S3": {
+        "type": "CentralTransitive",
+        "requested": "[4.1.100.2, )",
+        "resolved": "4.1.100.2",
+        "contentHash": "taRPmS9MAKsL7mbwaeWDq/VHVcSQOUEqC7G7FgztEJP0Ihfc9DTGFUXfRmlYZRo8e1Wo53U0y/KR8WoTR4RLpQ==",
+        "dependencies": {
+          "AWSSDK.Core": "[4.1.100.2, 5.0.0)"
         }
       },
       "MediatR.Contracts": {

@@ -6,14 +6,13 @@ import {
   Mail,
   Bot,
   ShieldCheck,
-  Users,
 } from "lucide-react";
 import { useLayoutEffect } from "react";
 import { useLocale } from "../../providers/preferences";
 import { useSession } from "../../providers/session";
 import type { GoogleResult } from "../../platform/google";
 import { SettingsLayout } from "../../shared/layout/page-layouts";
-import { useRoute } from "../../shared/lib/route";
+import { useRoute, visit } from "../../shared/lib/route";
 import { TimeZoneField } from "../../shared/ui/search-select";
 import { ThemePicker } from "../../shared/ui/theme-picker";
 import { BackupSettings } from "./backups";
@@ -23,7 +22,6 @@ import { McpSettings } from "./mcp";
 import { MemberGoogle } from "./member-google";
 import { OpenAiSettings } from "./openai";
 import { PrivacySettings } from "./privacy";
-import { UserSettings } from "./users";
 
 const tabs = [
   ["google", "Google", CalendarDays],
@@ -31,12 +29,11 @@ const tabs = [
   ["openai", "OpenAI", Bot],
   ["mcp", "MCP access", KeyRound],
   ["backups", "Backups", DatabaseBackup],
-  ["users", "People", Users],
   ["privacy", "Privacy", ShieldCheck],
   ["preferences", "Preferences", SlidersHorizontal],
 ] as const;
 // A member keeps their own Google account, Gmail, OpenAI key, assistant connections, backups and preferences.
-// Setting up the installation and managing people belong to the owner.
+// Running the installation (variables, people and storage) lives in Admin and belongs to the owner.
 const memberTabs = new Set<string>([
   "google",
   "mail",
@@ -58,9 +55,13 @@ export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismis
   // Links from before the OpenAI settings still open them.
   const wanted = tab === "chatgpt" ? "openai" : tab;
   const current = visible.find(([id]) => id === wanted)?.[0] ?? visible[0][0];
+  // People moved to Admin. An old link opens it there for the owner.
+  const moved = tab === "users" && !member;
   useLayoutEffect(() => {
-    if (page === "settings" && tab !== current && tab !== "overlay") navigate([current], true);
-  }, [current, navigate, page, tab]);
+    if (page !== "settings") return;
+    if (moved) visit("admin", ["people"], true);
+    else if (tab !== current && tab !== "overlay") navigate([current], true);
+  }, [current, moved, navigate, page, tab]);
   return (
     <SettingsLayout
       nav={visible.map(([id, name, Icon]) => (
@@ -83,7 +84,6 @@ export function Settings({ feedback, dismiss }: { feedback: GoogleResult; dismis
       {current === "openai" && <OpenAiSettings />}
       {current === "mcp" && <McpSettings />}
       {current === "backups" && <BackupSettings />}
-      {current === "users" && <UserSettings />}
       {current === "privacy" && <PrivacySettings />}
       {current === "preferences" && <Preferences />}
     </SettingsLayout>

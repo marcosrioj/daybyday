@@ -6,6 +6,8 @@ using System.Text;
 using System.Text.Json;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Extensions;
+using DayByDay.Common.Infrastructure.Storage.Abstractions;
+using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Security.Business.Session.Activity;
@@ -65,6 +67,7 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
             .AddSingleton(
                 new OAuthOptions { Issuer = $"https://{MachineHost}", AuthorizeBase = $"https://{Public}" }
             )
+            .AddSingleton<IObjectStore>(new MemoryObjectStore())
             .AddFeatures()
             .AddWebServices()
             .AddSingleton(keys);

@@ -12,13 +12,13 @@ One person, the owner, runs the installation on their own computer and decides w
 | ------------------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | Google email, Google subject ID, joined and last-seen times               | `security.users`                                                | The owner, on **People**                              | The account is removed                                                                     |
 | Questions, answers, tags and their history                                | `knowledge.*`                                                   | The member only                                       | Removed with the account. A member's question history older than 180 days is trimmed       |
-| Tasks, events, lists, checklists, attachments and their history           | `planning.*`                                                    | The member only                                       | Removed with the account. Record history older than 180 days is trimmed                    |
+| Tasks, events, lists, checklists and their history; attachment files      | `planning.*`; the attachment bytes in the object store          | The member only                                       | Removed with the account. Record history older than 180 days is trimmed                    |
 | Activity log                                                              | `security.activity`                                             | The member only                                       | Removed with the account                                                                   |
 | Assistant (OAuth) connections, approvals and audit events                 | `security.oauth_*`                                              | The member only                                       | Removed with the account. Tokens are stored as hashes                                      |
 | Google refresh token                                                      | `security.google_grants`, AES-256-GCM, key in `user-grants.key` | Nobody in the application                             | Disconnected or removed. A restored dump without the key cannot open it                    |
 | Gmail sorting settings, watch cursor, reviewed message IDs, notifications | Private folder `google/users/<id>` on the host                  | The member only                                       | Removed with the account                                                                   |
 | OpenAI API key and model choice                                           | `security.openai_keys`, AES-256-GCM, key in `user-grants.key`   | Nobody in the application, the key is shown as a hint | Removed with the account or **Remove key**. A restored dump without the key cannot open it |
-| Backups                                                                   | `backups/users/<id>` on the host                                | The member only                                       | The member deletes them or the account is removed                                          |
+| Backups                                                                   | The object store, `backups/<user>/`, in `DAY_HOME/storage`      | The member only                                       | The member deletes them or the account is removed                                          |
 | Sign-in cookie and anti-forgery cookie                                    | The browser                                                     | The member's browser                                  | Sign-out or expiry                                                                         |
 | Theme, locale and page-size choices, seen reminders                       | The browser's local storage                                     | The member's browser                                  | The member clears it                                                                       |
 
@@ -35,7 +35,7 @@ Message bodies are **not** stored. The activity log keeps what an assistant chan
 
 In the application, the owner sees each member's email, when they joined and when they were last seen on **People**. They cannot open a member's questions, planning data, activity, mail state, OpenAI key or backups. Another member cannot either. [Multi-user](multi-user.md#how-data-stays-apart) describes how this is enforced and tested.
 
-The owner also administers the computer and the database, so they **can** read files, database rows and backups on it. A member's Google token and OpenAI key are encrypted with a key kept on the same computer, which protects a copied database but not an administrator of that computer. The statement says this to every member before and after sign-in.
+The owner also administers the computer, the database and the object store, so they **can** read files, database rows, attachments and backups on it. A member's Google token and OpenAI key are encrypted with a key kept on the same computer, which protects a copied database but not an administrator of that computer. The statement says this to every member before and after sign-in.
 
 ## Keeping, copying and deleting
 
@@ -46,7 +46,7 @@ The owner also administers the computer and the database, so they **can** read f
 
 ## Limits and what is not promised
 
-- The owner decides who may join: `DAY_SIGNUP=0` closes sign-up, `DAY_MAX_MEMBERS` and `DAY_SIGNUPS_PER_HOUR` bound it, and per-member caps bound what each person stores (see [limits](multi-user.md#limits-for-open-sign-up)).
+- The owner decides who may join: turning `DAY_SIGNUP` off in Admin closes sign-up, `DAY_MAX_MEMBERS` and `DAY_SIGNUPS_PER_HOUR` bound it, and per-member caps bound what each person stores (see [limits](multi-user.md#limits-for-open-sign-up)).
 - No security review has been done by anyone outside the project. The owner can stop the installation at any time and members should keep their own backup.
 - A member's change history, for questions and for tasks and events, is deleted after 180 days by the first save of each hour. The questions, tasks and events themselves stay. The owner's own question history is not trimmed.
 - Nobody records that a member read this statement. Adding that needs a column and migration and has not been decided.

@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Extensions;
+using DayByDay.Common.Infrastructure.Storage.Abstractions;
+using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Models.Security.Dtos.Session;
 using DayByDay.Security.Business.Session.Abstractions;
 using DayByDay.Security.Common.Domain;
@@ -37,7 +39,6 @@ public sealed class NativeHttpsTests
         Assert.Equal(root, Environment.GetEnvironmentVariable("PGHOST"));
         Assert.Equal(root + "/google", Environment.GetEnvironmentVariable("DAY_GOOGLE_DIR"));
         Assert.Equal(root + "/mcp", Environment.GetEnvironmentVariable("DAY_MCP_DIR"));
-        Assert.Equal(root + "/backups", Environment.GetEnvironmentVariable("DAY_BACKUP_DIR"));
         Assert.Equal(root + "/openai", Environment.GetEnvironmentVariable("DAY_OPENAI_DIR"));
         var machine = new Machine(root + "/app");
         Assert.Equal(GoogleConnectionTests.Email, machine.Read("owner-email"));
@@ -56,6 +57,7 @@ public sealed class NativeHttpsTests
             .Services.AddSingleton(machine)
             .AddSingleton(db)
             .AddSingleton(new McpIngress(null))
+            .AddSingleton<IObjectStore>(new MemoryObjectStore())
             .AddFeatures()
             .AddWebServices()
             .AddSingleton<IGoogleConnection, FixtureConnection>();

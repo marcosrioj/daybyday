@@ -50,7 +50,7 @@ test("the owner sees who can sign in, disables a member and removes them", async
 }) => {
   await fixtures(context);
   const calls = await people(page);
-  await page.goto("/#/settings/users");
+  await page.goto("/#/admin/people");
   await expect(page.getByText("New accounts are closed")).toBeVisible();
   await expect(page.getByText("member@example.invalid")).toBeVisible();
   await expect(page.getByRole("region", { name: "People" }).getByText("Owner")).toBeVisible();
@@ -67,7 +67,7 @@ test("the owner sees who can sign in, disables a member and removes them", async
 test("open sign-up is stated plainly", async ({ page, context }) => {
   await fixtures(context);
   await people(page, true);
-  await page.goto("/#/settings/users");
+  await page.goto("/#/admin/people");
   await expect(page.getByText("Any Google account with a verified email")).toBeVisible();
 });
 
@@ -77,7 +77,7 @@ test("People states how many places are left and how fast accounts may be create
 }) => {
   await fixtures(context);
   await people(page, true, 25, 10);
-  await page.goto("/#/settings/users");
+  await page.goto("/#/admin/people");
   await expect(page.getByText("1 of 25 places for members are used.")).toBeVisible();
   await expect(page.getByText("At most 10 new accounts can be created in an hour.")).toBeVisible();
 });

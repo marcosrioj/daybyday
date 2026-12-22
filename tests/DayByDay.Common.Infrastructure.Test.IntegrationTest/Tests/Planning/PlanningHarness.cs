@@ -1,3 +1,5 @@
+using DayByDay.Common.Infrastructure.Storage.Abstractions;
+using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.GoogleTask;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
@@ -39,8 +41,10 @@ internal sealed class PlanningHarness : IDisposable
         User = new(user ?? Guid.NewGuid());
         Clock = new(now ?? new DateTimeOffset(2026, 12, 21, 15, 0, 0, TimeSpan.Zero));
         Log = new();
+        Store = new MemoryObjectStore(Clock);
         var collection = new ServiceCollection()
             .AddSingleton(source)
+            .AddSingleton<IObjectStore>(Store)
             .AddSingleton<ICurrentUser>(User)
             .AddSingleton<TimeProvider>(Clock)
             .AddSingleton<IChangeLog>(Log)
@@ -50,6 +54,7 @@ internal sealed class PlanningHarness : IDisposable
         Scope = services.CreateScope();
     }
 
+    public MemoryObjectStore Store { get; }
     public TestUser User { get; }
     public TestClock Clock { get; }
     public PlanningChangeLog Log { get; }

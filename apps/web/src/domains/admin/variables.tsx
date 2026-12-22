@@ -1,0 +1,139 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { RotateCcw, Save } from "lucide-react";
+import { useSession, useWrite } from "../../providers/session";
+import type { Schema } from "../../shared/types/contracts";
+import { ContextHint, State } from "../../shared/ui/controls";
+
+type Variable = Schema["VariableDto"];
+
+const sources = new Map([
+  ["database", "Saved here"],
+  ["environment", "From the host environment"],
+  ["default", "Built-in default"],
+]);
+
+function Row({ item }: { item: Variable }) {
+  const { api } = useSession();
+  const { write, busy } = useWrite();
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? item.value;
+  const changed = draft !== null && draft !== item.value;
+  const id = "variable-" + item.name;
+  const label = item.name.replace(/^DAY_/, "").toLowerCase().replaceAll("_", " ");
+  return (
+    <li className="between">
+      <div>
+        <h4>
+          <label htmlFor={id}>
+            <code>{item.name}</code>
+          </label>{" "}
+          <span className={item.source === "database" ? "badge green" : "badge"}>
+            {sources.get(item.source) ?? item.source}
+          </span>
+        </h4>
+        <small>{item.summary}</small>
+      </div>
+      <div className="actions">
+        {item.kind === "flag" ? (
+          <select
+            id={id}
+            aria-label={label}
+            value={value}
+            disabled={busy}
+            onChange={(event) => setDraft(event.target.value)}
+          >
+            <option value="1">On</option>
+            <option value="0">Off</option>
+          </select>
+        ) : item.kind === "count" ? (
+          <input
+            id={id}
+            aria-label={label}
+            type="number"
+            inputMode="numeric"
+            min={item.min}
+            max={item.max}
+            value={value}
+            disabled={busy}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+        ) : (
+          <input
+            id={id}
+            aria-label={label}
+            type="url"
+            maxLength={300}
+            placeholder="None"
+            value={value}
+            disabled={busy}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+        )}
+        <button
+          disabled={busy || !changed}
+          onClick={() =>
+            void write(
+              () => api.saveVariable(item.name, value),
+              () => setDraft(null),
+            )
+          }
+        >
+          <Save />
+          Save
+        </button>
+        <button
+          disabled={busy || item.source !== "database"}
+          aria-label={`Reset ${label}`}
+          onClick={() =>
+            void write(
+              () => api.resetVariable(item.name),
+              () => setDraft(null),
+            )
+          }
+        >
+          <RotateCcw />
+          Reset
+        </button>
+      </div>
+    </li>
+  );
+}
+
+// Every setting that used to be an environment variable. A saved value wins over the host environment and applies at
+// once, without a restart. Reset removes the saved value, so the environment or the built-in default applies again.
+export function Variables() {
+  const { api } = useSession();
+  const variables = useQuery({ queryKey: ["admin", "variables"], queryFn: api.adminVariables });
+  const items = Array.isArray(variables.data?.items) ? variables.data.items : [];
+  const groups = [...new Set(items.map((item) => item.group))];
+  return (
+    <section className="panel stack" aria-label="Variables">
+      <div>
+        <h2>Variables</h2>
+        <p>
+          Settings for sign-up, member limits, assistant access and Google sync. A change applies at
+          once and is recorded in Activity.
+        </p>
+      </div>
+      <State pending={variables.isPending} error={variables.isError} retry={variables.refetch}>
+        {groups.map((group) => (
+          <div key={group} className="stack" role="group" aria-label={group}>
+            <h3>{group}</h3>
+            <ul className="stack">
+              {items
+                .filter((item) => item.group === group)
+                .map((item) => (
+                  <Row key={item.name + ":" + item.value + ":" + item.source} item={item} />
+                ))}
+            </ul>
+          </div>
+        ))}
+      </State>
+      <ContextHint>
+        Limits count what a member keeps and never apply to you. 0 removes a limit. A value the host
+        environment still sets is the starting point until you save one here.
+      </ContextHint>
+    </section>
+  );
+}

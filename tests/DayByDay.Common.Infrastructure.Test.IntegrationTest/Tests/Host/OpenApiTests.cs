@@ -2,6 +2,8 @@ using System.Text.Json.Nodes;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Extensions;
 using DayByDay.Api.Host.Middleware;
+using DayByDay.Common.Infrastructure.Storage.Abstractions;
+using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Builder;
@@ -32,6 +34,7 @@ public sealed class OpenApiTests
                 new Machine(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")))
             )
             .AddSingleton(new McpIngress(null))
+            .AddSingleton<IObjectStore>(new MemoryObjectStore())
             .AddFeatures()
             .AddWebServices();
         await using var app = builder.Build();

@@ -6001,6 +6001,424 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/admin/overview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["AdminOverviewDto"];
+            "application/json": components["schemas"]["AdminOverviewDto"];
+            "text/json": components["schemas"]["AdminOverviewDto"];
+          };
+        };
+        /** @description Missing or invalid credentials, expired session or closed setup. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/variables": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["VariablePageDto"];
+            "application/json": components["schemas"]["VariablePageDto"];
+            "text/json": components["schemas"]["VariablePageDto"];
+          };
+        };
+        /** @description Missing or invalid credentials, expired session or closed setup. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/variables/{name}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          name: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["VariableValueDto"];
+          "text/json": components["schemas"]["VariableValueDto"];
+          "application/*+json": components["schemas"]["VariableValueDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials, expired session or closed setup. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          name: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials, expired session or closed setup. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/storage": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["StorageDto"];
+            "application/json": components["schemas"]["StorageDto"];
+            "text/json": components["schemas"]["StorageDto"];
+          };
+        };
+        /** @description Missing or invalid credentials, expired session or closed setup. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/storage/{area}/move": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          area: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials, expired session or closed setup. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/storage/{area}/sweep": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          area: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials, expired session or closed setup. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/activity": {
     parameters: {
       query?: never;
@@ -6318,6 +6736,22 @@ export interface components {
       /** Format: int32 */
       total: number | string;
     };
+    AdminOverviewDto: {
+      /** Format: int32 */
+      members: number | string;
+      /** Format: int32 */
+      disabledMembers: number | string;
+      /** Format: int32 */
+      assistantConnections: number | string;
+      signupOpen: boolean;
+      oAuthEnabled: boolean;
+      staticKeyEnabled: boolean;
+      syncEnabled: boolean;
+      /** Format: int32 */
+      savedVariables: number | string;
+      deployment: components["schemas"]["DeploymentDto"];
+      storage: components["schemas"]["StorageDto"];
+    };
     ApiErrorData: {
       /** Format: uuid */
       correlation: string;
@@ -6576,6 +7010,13 @@ export interface components {
       text: string;
       /** @default false */
       checked: boolean;
+    };
+    DeploymentDto: {
+      webOrigin: string;
+      mcpOrigin: string;
+      /** Format: int32 */
+      mcpPort: number | string;
+      openAiCallbackOpen: boolean;
     };
     EventPatchDto: {
       etag?: null | string;
@@ -7067,6 +7508,28 @@ export interface components {
       /** @default owner */
       role: string;
     };
+    StorageAreaDto: {
+      name: string;
+      /** Format: int32 */
+      objects: number | string;
+      /** Format: int64 */
+      bytes: number | string;
+      /** Format: int32 */
+      pending: number | string;
+      /** Format: int64 */
+      pendingBytes: number | string;
+      /** Format: int32 */
+      unreferenced: number | string;
+    };
+    StorageDto: {
+      provider: string;
+      location: string;
+      bucket: string;
+      configured: boolean;
+      reachable: boolean;
+      problem: null | string;
+      areas: components["schemas"]["StorageAreaDto"][];
+    };
     SyncConflictDto: {
       kind: string;
       id: string;
@@ -7168,6 +7631,27 @@ export interface components {
       maxMembers: number | string;
       /** Format: int32 */
       signupsPerHour: number | string;
+    };
+    VariableDto: {
+      name: string;
+      group: string;
+      kind: string;
+      value: string;
+      default: string;
+      source: string;
+      summary: string;
+      /** Format: int32 */
+      min: number | string;
+      /** Format: int32 */
+      max: number | string;
+      /** Format: date-time */
+      updatedUtc: null | string;
+    };
+    VariablePageDto: {
+      items: components["schemas"]["VariableDto"][];
+    };
+    VariableValueDto: {
+      value: string;
     };
   };
   responses: never;

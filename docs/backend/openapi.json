@@ -6607,6 +6607,418 @@
         ]
       }
     },
+    "/api/admin/overview": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverviewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverviewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverviewDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
+      }
+    },
+    "/api/admin/variables": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VariablePageDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VariablePageDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VariablePageDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
+      }
+    },
+    "/api/admin/variables/{name}": {
+      "put": {
+        "tags": [
+          "Admin"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VariableValueDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VariableValueDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/VariableValueDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Admin"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/admin/storage": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ]
+          }
+        ]
+      }
+    },
+    "/api/admin/storage/{area}/move": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/admin/storage/{area}/sweep": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials, expired session or closed setup."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Owner": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
     "/api/activity": {
       "get": {
         "tags": [
@@ -7131,6 +7543,73 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "AdminOverviewDto": {
+        "required": [
+          "members",
+          "disabledMembers",
+          "assistantConnections",
+          "signupOpen",
+          "oAuthEnabled",
+          "staticKeyEnabled",
+          "syncEnabled",
+          "savedVariables",
+          "deployment",
+          "storage"
+        ],
+        "type": "object",
+        "properties": {
+          "members": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "disabledMembers": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "assistantConnections": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "signupOpen": {
+            "type": "boolean"
+          },
+          "oAuthEnabled": {
+            "type": "boolean"
+          },
+          "staticKeyEnabled": {
+            "type": "boolean"
+          },
+          "syncEnabled": {
+            "type": "boolean"
+          },
+          "savedVariables": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "deployment": {
+            "$ref": "#/components/schemas/DeploymentDto"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/StorageDto"
           }
         }
       },
@@ -8175,6 +8654,34 @@
           "checked": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "DeploymentDto": {
+        "required": [
+          "webOrigin",
+          "mcpOrigin",
+          "mcpPort",
+          "openAiCallbackOpen"
+        ],
+        "type": "object",
+        "properties": {
+          "webOrigin": {
+            "type": "string"
+          },
+          "mcpOrigin": {
+            "type": "string"
+          },
+          "mcpPort": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "openAiCallbackOpen": {
+            "type": "boolean"
           }
         }
       },
@@ -10223,6 +10730,103 @@
           }
         }
       },
+      "StorageAreaDto": {
+        "required": [
+          "name",
+          "objects",
+          "bytes",
+          "pending",
+          "pendingBytes",
+          "unreferenced"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "objects": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "bytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "pending": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pendingBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "unreferenced": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "StorageDto": {
+        "required": [
+          "provider",
+          "location",
+          "bucket",
+          "configured",
+          "reachable",
+          "problem",
+          "areas"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "reachable": {
+            "type": "boolean"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageAreaDto"
+            }
+          }
+        }
+      },
       "SyncConflictDto": {
         "required": [
           "kind",
@@ -10610,6 +11214,92 @@
             "format": "int32"
           }
         }
+      },
+      "VariableDto": {
+        "required": [
+          "name",
+          "group",
+          "kind",
+          "value",
+          "default",
+          "source",
+          "summary",
+          "min",
+          "max",
+          "updatedUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "default": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "min": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "max": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "updatedUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "VariablePageDto": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VariableDto"
+            }
+          }
+        }
+      },
+      "VariableValueDto": {
+        "required": [
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -10649,6 +11339,9 @@
     },
     {
       "name": "Activity"
+    },
+    {
+      "name": "Admin"
     },
     {
       "name": "Attachments"

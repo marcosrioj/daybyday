@@ -16,7 +16,7 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221234421_OpenAiKeys";
+    public override string LastMigrationId => "20261222014921_Variables";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -522,6 +522,33 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("users_subject");
 
                 b.ToTable("users", "security");
+            });
+
+        modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.VariableEntry", b =>
+            {
+                b.Property<string>("Name")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("name");
+
+                b.Property<Guid>("UpdatedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("updated_by");
+
+                b.Property<DateTimeOffset>("UpdatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_utc");
+
+                b.Property<string>("Value")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)")
+                    .HasColumnName("value");
+
+                b.HasKey("Name")
+                    .HasName("variables_pkey");
+
+                b.ToTable("variables", "security");
             });
 
         modelBuilder.Entity("DayByDay.Security.Common.Persistence.Entities.ActivityEntry", b =>

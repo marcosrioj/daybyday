@@ -13,6 +13,7 @@ import { CalendarDays } from "lucide-react";
 import { Temporal } from "@js-temporal/polyfill";
 import { Toaster } from "sonner";
 import { useLocale, usePreferences } from "../providers/preferences";
+import { useSession } from "../providers/session";
 import type { Page } from "../shared/constants/app";
 import type { GoogleResult } from "../platform/google";
 import type { Entry } from "../shared/types/contracts";
@@ -81,6 +82,10 @@ const Activity = lazy(() =>
   import("../domains/activity/activity").then((mod) => ({ default: mod.ActivityPage })),
 );
 
+const Admin = lazy(() =>
+  import("../domains/admin/admin").then((mod) => ({ default: mod.AdminPage })),
+);
+
 function useWorkspaceData() {
   const query = useTasks();
   const tasks = query.isSuccess && query.data.connected ? query.data : null;
@@ -111,6 +116,12 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
   const { zone, date } = useLocale();
   const { theme } = usePreferences();
   const { page, path, navigate } = useRoute();
+  const { session } = useSession();
+  const member = session.role === "member";
+  // Admin is the owner's. A member who opens its link lands on Today.
+  useLayoutEffect(() => {
+    if (page === "admin" && member) visit("today", [], true);
+  }, [page, member]);
   const { base, editor } = planningRoute(page, path);
   const planningRecord = recordRoute(page, path);
   const knowledge = knowledgeRoute(page, path);
@@ -355,6 +366,8 @@ export function Workspace({ googleResult }: { googleResult: GoogleResult }) {
         );
       case "activity":
         return <Activity />;
+      case "admin":
+        return member ? null : <Admin />;
       case "settings":
         return <Settings feedback={feedback} dismiss={() => setFeedback(null)} />;
       default:

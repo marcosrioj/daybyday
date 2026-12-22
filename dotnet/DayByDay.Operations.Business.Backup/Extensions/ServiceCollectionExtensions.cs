@@ -1,3 +1,5 @@
+using DayByDay.Common.Infrastructure.Storage.Abstractions;
+using DayByDay.Common.Infrastructure.Storage.Extensions;
 using DayByDay.Operations.Business.Backup.Abstractions;
 using DayByDay.Operations.Business.Backup.Persistence;
 using DayByDay.Operations.Business.Backup.Service;
@@ -14,16 +16,18 @@ public static class ServiceCollectionExtensions
     {
         services.AddSingleton<BackupGate>();
         services.AddSingleton<IUserWork>(provider => provider.GetRequiredService<BackupGate>());
-        var root = Environment.GetEnvironmentVariable("DAY_BACKUP_DIR") ?? "/run/backups";
+        services.AddObjectStorage();
         services.TryAddSingleton<ICurrentUser, OwnerUser>();
         // Each request lists, saves and restores the archives of the user it acts for.
-        services.TryAddSingleton(MemberLimits.FromEnvironment());
+        services.TryAddSingleton<IVariables>(EnvironmentVariables.Default);
+        services.TryAddSingleton(provider => new MemberLimits(provider.GetRequiredService<IVariables>()));
         services.AddScoped(provider =>
         {
             var user = provider.GetRequiredService<ICurrentUser>().UserId;
             var limit = provider.GetRequiredService<MemberLimits>().Backups;
             return new BackupFiles(
-                BackupFolders.For(root, user),
+                provider.GetRequiredService<IObjectStore>(),
+                user,
                 provider.GetRequiredService<TimeProvider>(),
                 UserRoles.IsOwner(user) || limit is 0 or > BackupFiles.MaxStored
                     ? BackupFiles.MaxStored
@@ -32,7 +36,8 @@ public static class ServiceCollectionExtensions
                 !UserRoles.IsOwner(user) && limit is > 0 and <= BackupFiles.MaxStored
             );
         });
-        services.AddSingleton<IUserDataEraser>(new BackupEraser(root));
+        services.AddSingleton<IUserDataEraser, BackupEraser>();
+        services.AddSingleton<IStorageArea, BackupArea>();
         services.AddScoped<BackupConfiguration>();
         services.AddScoped<BackupDatabase>();
         services.AddScoped<IBackupService, BackupService>();

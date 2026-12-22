@@ -301,7 +301,7 @@ A successful append records the source as `api` for a Bearer request, `web` for 
 
 ## Sign in with OAuth instead of a key
 
-An assistant that supports MCP authorization needs no key: it reads `/.well-known/oauth-protected-resource`, registers, and asks you to approve it. A token passes the same scope checks as the key and every call is logged in the [activity history](#activity-history) like one made with the key. See [Sign in assistants with OAuth](oauth.md) for the approval page, the connections list, the lifetimes and `DAY_MCP_STATIC_KEY=0`, which switches the static key off.
+An assistant that supports MCP authorization needs no key: it reads `/.well-known/oauth-protected-resource`, registers, and asks you to approve it. A token passes the same scope checks as the key and every call is logged in the [activity history](#activity-history) like one made with the key. See [Sign in assistants with OAuth](oauth.md) for the approval page, the connections list, the lifetimes and the `DAY_MCP_STATIC_KEY` variable in [Admin](../operations/admin.md#variables), which switches the static key off.
 
 ## Replace or revoke a key
 

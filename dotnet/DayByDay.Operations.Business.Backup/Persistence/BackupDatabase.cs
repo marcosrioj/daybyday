@@ -1,12 +1,14 @@
 using System.Data;
 using DayByDay.Common.EntityFramework.Core.DbContext;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Storage.Abstractions;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Operations.Business.Backup.Archive;
 using DayByDay.Operations.Business.Backup.Settings;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.Entities;
 using DayByDay.Planning.Common.Persistence.Erasure;
+using DayByDay.Planning.Common.Persistence.Storage;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +21,7 @@ internal sealed class BackupDatabase(
     KnowledgeDbContext knowledge,
     BackupFiles files,
     BackupConfiguration configuration,
+    IObjectStore store,
     TimeProvider clock,
     MemberLimits? limits = null
 )
@@ -30,7 +33,7 @@ internal sealed class BackupDatabase(
             IsolationLevel.RepeatableRead,
             ct
         );
-        var snapshot = await Capture(tx, settings, ct);
+        var snapshot = await Capture(tx, settings, strict: true, ct);
         await tx.CommitAsync(ct);
         return await files.Save(snapshot, BackupArchive.Encode(snapshot), "manual", ct);
     }
@@ -46,7 +49,9 @@ internal sealed class BackupDatabase(
         // safety snapshot and replacement so tag associations stay consistent. Other users' writes do not wait.
         await using var tx = await knowledge.Database.BeginTransactionAsync(ct);
         await knowledge.AcquireLock(7443003, knowledge.UserScope, ct);
-        var before = await Capture(tx, current, ct);
+        // The safety copy keeps what can still be read. A file that is already lost from the store must not stop the
+        // restore that would bring it back from an older archive.
+        var before = await Capture(tx, current, strict: false, ct);
         var (safetyId, _) = await files.SaveSafety(before, BackupArchive.Encode(before), restoring, ct);
 
         // Never replace settings that could not be saved. Record-only archives remain usable.
@@ -75,6 +80,8 @@ internal sealed class BackupDatabase(
         }
         await using var security = await Join<SecurityDbContext>(tx, ct);
         await using var planning = await Join<PlanningDbContext>(tx, ct);
+        // The stored files this user keeps once the restore is committed. Null leaves the user's files alone.
+        HashSet<string>? kept = null;
 
         await security.Activity.Where(row => row.InteractionId != null).ExecuteDeleteAsync(ct);
         await security.Activity.ExecuteDeleteAsync(ct);
@@ -120,8 +127,12 @@ internal sealed class BackupDatabase(
             await Insert(planning, Parents(data.Tasks), ct);
             await Insert(planning, data.TaskItems, ct);
             await Insert(planning, Series(data.Events), ct);
-            await Insert(planning, data.Attachments, ct);
+            // The archive carries each file's bytes. They go to the object store first, and the rows then point at them.
+            await Insert(planning, await Store(data.Attachments, ct), ct);
             await Insert(planning, data.Versions, ct);
+            kept = data
+                .Attachments.Select(row => AttachmentKeys.For(knowledge.UserScope, row.Id))
+                .ToHashSet();
         }
 
         // Files are outside the transaction. Minimize the time between applying settings and committing.
@@ -132,6 +143,7 @@ internal sealed class BackupDatabase(
                 await configuration.Apply(target, current, ct);
             }
             await tx.CommitAsync(ct);
+            await Forget(kept, ct);
         }
         catch when (target != null && current != null)
         {
@@ -177,6 +189,7 @@ internal sealed class BackupDatabase(
     private async Task<BackupSnapshot> Capture(
         IDbContextTransaction tx,
         BackupSettings? settings,
+        bool strict,
         CancellationToken ct
     )
     {
@@ -199,10 +212,95 @@ internal sealed class BackupDatabase(
                 await reader.Read(planning.Tasks.Where(row => row.UserId == user), ct),
                 await reader.Read(planning.TaskItems.Where(row => row.UserId == user), ct),
                 await reader.Read(planning.Events.Where(row => row.UserId == user), ct),
-                await reader.Read(planning.Attachments.Where(row => row.UserId == user), ct),
+                await Hydrate(
+                    await reader.Read(planning.Attachments.Where(row => row.UserId == user), ct),
+                    strict,
+                    ct
+                ),
                 await reader.Read(planning.RecordVersions.Where(row => row.UserId == user), ct)
             )
         );
+    }
+
+    // An archive carries the bytes of every attachment, so each stored file is read back into its row. A file that is missing
+    // stops a backup, because an archive without it could not restore the record whole. The safety copy of a restore is not
+    // strict: it leaves out a file that is already gone, so the restore can still replace the data.
+    private async Task<AttachmentEntry[]> Hydrate(AttachmentEntry[] rows, bool strict, CancellationToken ct)
+    {
+        var whole = new List<AttachmentEntry>(rows.Length);
+        foreach (var row in rows)
+        {
+            if (row.StorageKey == null)
+            {
+                whole.Add(row);
+                continue;
+            }
+            var bytes = await store.Get(row.StorageKey, ct);
+            if (bytes == null)
+            {
+                if (strict)
+                {
+                    throw new ApiErrorException("attachment_unavailable", 503);
+                }
+                continue;
+            }
+            whole.Add(Copy(row, null, bytes));
+        }
+        return [.. whole];
+    }
+
+    // The reverse: the bytes of each archived attachment are stored, and the row that is inserted keeps only their key.
+    private async Task<AttachmentEntry[]> Store(AttachmentEntry[] rows, CancellationToken ct)
+    {
+        var stored = new AttachmentEntry[rows.Length];
+        for (var index = 0; index < rows.Length; index++)
+        {
+            var row = rows[index];
+            var key = AttachmentKeys.For(knowledge.UserScope, row.Id);
+            await store.Put(key, row.Content!, row.ContentType, ct);
+            stored[index] = Copy(row, key, null);
+        }
+        return stored;
+    }
+
+    private static AttachmentEntry Copy(AttachmentEntry row, string? key, byte[]? content) =>
+        new()
+        {
+            Id = row.Id,
+            UserId = row.UserId,
+            OwnerKind = row.OwnerKind,
+            OwnerId = row.OwnerId,
+            FileName = row.FileName,
+            ContentType = row.ContentType,
+            SizeBytes = row.SizeBytes,
+            Sha256 = row.Sha256,
+            StorageKey = key,
+            Content = content,
+            CreatedUtc = row.CreatedUtc,
+        };
+
+    // After a committed restore, the user's stored files that no restored row names are removed. A failure leaves them for
+    // the storage check in Admin and never undoes the restore.
+    private async Task Forget(HashSet<string>? kept, CancellationToken ct)
+    {
+        if (kept == null)
+        {
+            return;
+        }
+        try
+        {
+            foreach (var item in await store.List(AttachmentKeys.Prefix(knowledge.UserScope), ct))
+            {
+                if (!kept.Contains(item.Key))
+                {
+                    await store.Delete(item.Key, ct);
+                }
+            }
+        }
+        catch (ApiErrorException)
+        {
+            // Provider unavailable. The restore stands.
+        }
     }
 
     // Google keeps this many characters of a description. A longer local text was pushed shortened.

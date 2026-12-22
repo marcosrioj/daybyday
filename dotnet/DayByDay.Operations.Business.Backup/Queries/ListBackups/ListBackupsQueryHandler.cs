@@ -9,6 +9,6 @@ internal sealed class ListBackupsQueryHandler(BackupFiles files)
 {
     public Task<BackupPageDto> Handle(ListBackupsQuery request, CancellationToken ct)
     {
-        return Task.FromResult(files.List(request.Offset, request.Limit));
+        return files.List(request.Offset, request.Limit, ct);
     }
 }

@@ -16,6 +16,9 @@
   <Folder Name="/Common/Infrastructure/ApiErrorHandling/">
     <Project Path="dotnet/DayByDay.Common.Infrastructure.ApiErrorHandling/DayByDay.Common.Infrastructure.ApiErrorHandling.csproj" />
   </Folder>
+  <Folder Name="/Common/Infrastructure/Storage/">
+    <Project Path="dotnet/DayByDay.Common.Infrastructure.Storage/DayByDay.Common.Infrastructure.Storage.csproj" />
+  </Folder>
   <Folder Name="/Common/Infrastructure/Telemetry/">
     <Project Path="dotnet/DayByDay.Common.Infrastructure.Telemetry/DayByDay.Common.Infrastructure.Telemetry.csproj" />
   </Folder>

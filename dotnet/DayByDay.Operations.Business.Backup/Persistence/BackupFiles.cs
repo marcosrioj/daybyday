@@ -2,37 +2,38 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Storage.Abstractions;
 using DayByDay.Models.Operations.Dtos.Backup;
 using DayByDay.Operations.Business.Backup.Abstractions;
 using DayByDay.Operations.Business.Backup.Archive;
 
 namespace DayByDay.Operations.Business.Backup.Persistence;
 
-// A user keeps up to MaxStored archives. The default is the page limit, and a member may be held lower. A member who is
-// at the limit loses their oldest other archive when a restore needs room for its safety copy (rotates).
+// A user keeps up to MaxStored archives in the object store, each under its own prefix: the data first, then a small index
+// whose arrival commits the archive. An archive without its index is a partial write and is never listed. The default
+// limit is the page limit, and a member may be held lower. A member who is at the limit loses their oldest other
+// archive when a restore needs room for its safety copy (rotates).
 internal sealed class BackupFiles(
-    string root,
+    IObjectStore store,
+    Guid userId,
     TimeProvider clock,
     int stored = BackupFiles.MaxStored,
     bool rotates = false
 )
 {
     internal const int MaxStored = 100;
-    private const UnixFileMode PrivateFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-    private const UnixFileMode PrivateDirectory = PrivateFile | UnixFileMode.UserExecute;
-    private const string DataName = "backup.daybyday.json";
-    private const string IndexName = "summary.json";
+    internal const string DataName = "backup.daybyday.json";
+    internal const string IndexName = "summary.json";
 
     private sealed record Entry(BackupDto Summary, string Digest);
 
-    public BackupPageDto List(int offset, int limit)
+    public async Task<BackupPageDto> List(int offset, int limit, CancellationToken ct)
     {
         if (offset < 0 || limit is < 1 or > MaxStored)
         {
             throw new ApiErrorException("invalid_input");
         }
-        var rows = Ids()
-            .Select(id => ReadIndex(id).Summary)
+        var rows = (await Summaries(await Ids(ct), ct))
             .OrderByDescending(row => row.SavedUtc)
             .ThenByDescending(row => row.Id)
             .ToArray();
@@ -45,13 +46,20 @@ internal sealed class BackupFiles(
     // allows one save at a time for a user, so this is the second guard.
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Writers = new();
 
+    private string Prefix => BackupKeys.Prefix(userId);
+
+    private string Folder(Guid id) => BackupKeys.Folder(userId, id);
+
+    private async Task<BackupDto[]> Summaries(IEnumerable<Guid> ids, CancellationToken ct) =>
+        (await Task.WhenAll(ids.Select(async id => (await ReadIndex(id, ct)).Summary))).ToArray();
+
     private async Task<IDisposable?> Writing(CancellationToken ct)
     {
         if (!rotates)
         {
             return null;
         }
-        var writer = Writers.GetOrAdd(root, _ => new SemaphoreSlim(1, 1));
+        var writer = Writers.GetOrAdd(Prefix, _ => new SemaphoreSlim(1, 1));
         await writer.WaitAsync(ct);
         return new Release(writer);
     }
@@ -66,7 +74,7 @@ internal sealed class BackupFiles(
     public async Task<Guid> Save(BackupSnapshot snapshot, byte[] data, string source, CancellationToken ct)
     {
         using var writing = await Writing(ct);
-        if (Ids().Count() >= stored)
+        if ((await Ids(ct)).Length >= stored)
         {
             throw new ApiErrorException("backup_limit", 409);
         }
@@ -84,14 +92,13 @@ internal sealed class BackupFiles(
     )
     {
         using var writing = await Writing(ct);
-        var ids = Ids().ToArray();
+        var ids = await Ids(ct);
         if (ids.Length < stored)
         {
             return (await Publish(snapshot, data, "safety", ct), null);
         }
         var oldest = rotates
-            ? ids.Where(id => id != restoring)
-                .Select(id => ReadIndex(id).Summary)
+            ? (await Summaries(ids.Where(id => id != restoring), ct))
                 .OrderBy(row => row.SavedUtc)
                 .ThenBy(row => row.Id)
                 .Select(row => (Guid?)row.Id)
@@ -101,20 +108,9 @@ internal sealed class BackupFiles(
         {
             throw new ApiErrorException("backup_limit", 409);
         }
-        var aside = Path.Combine(root, ".removing-" + victim.ToString("N"));
-        CheckDirectory(Folder(victim));
-        Directory.Move(Folder(victim), aside);
-        Guid id;
-        try
-        {
-            id = await Publish(snapshot, data, "safety", ct);
-        }
-        catch
-        {
-            Directory.Move(aside, Folder(victim));
-            throw;
-        }
-        Directory.Delete(aside, recursive: true);
+        // The new copy is saved first and the oldest is deleted only after it, so a failed save loses nothing.
+        var id = await Publish(snapshot, data, "safety", ct);
+        await store.DeletePrefix(Folder(victim), ct);
         return (id, victim);
     }
 
@@ -138,77 +134,64 @@ internal sealed class BackupFiles(
             snapshot.Settings != null
         );
         var entry = new Entry(summary, Convert.ToHexString(SHA256.HashData(data)));
-        var staging = Path.Combine(root, "." + id.ToString("N"));
-        if (OperatingSystem.IsWindows())
-        {
-            throw Unavailable();
-        }
-        Directory.CreateDirectory(staging, PrivateDirectory);
         try
         {
-            await Write(Path.Combine(staging, DataName), data, ct);
-            await Write(Path.Combine(staging, IndexName), JsonSerializer.SerializeToUtf8Bytes(entry), ct);
+            await store.Put(Folder(id) + DataName, data, "application/octet-stream", ct);
             ct.ThrowIfCancellationRequested();
-            // Publish the data and its index together. The upload never supplies a file name.
-            Directory.Move(staging, Folder(id));
+            // The index is the commit point. The upload never supplies a file name.
+            await store.Put(
+                Folder(id) + IndexName,
+                JsonSerializer.SerializeToUtf8Bytes(entry),
+                "application/json",
+                ct
+            );
             return id;
         }
-        finally
+        catch
         {
-            if (Directory.Exists(staging))
+            try
             {
-                File.Delete(Path.Combine(staging, DataName));
-                File.Delete(Path.Combine(staging, IndexName));
-                Directory.Delete(staging);
+                await store.DeletePrefix(Folder(id), CancellationToken.None);
             }
+            catch (ApiErrorException)
+            {
+                // The provider is unavailable. The partial archive is never listed and the storage check removes it.
+            }
+            throw;
         }
     }
 
     public async Task<BackupDownload> Download(Guid id, CancellationToken ct)
     {
-        var entry = ReadIndex(id);
-        var content = await OpenVerified(entry, ct);
+        var entry = await ReadIndex(id, ct);
+        var content = await Verified(entry, ct);
         var name =
             $"daybyday-{entry.Summary.CreatedUtc:yyyyMMdd-HHmmss}-{id.ToString("N")[..8]}.daybyday.json";
-        return new BackupDownload(content, name);
+        return new BackupDownload(new MemoryStream(content, writable: false), name);
     }
 
-    public async Task<BackupSnapshot> Load(Guid id, CancellationToken ct)
-    {
-        var entry = ReadIndex(id);
-        await using var stream = await OpenVerified(entry, ct);
-        var bytes = new byte[stream.Length];
-        await stream.ReadExactlyAsync(bytes, ct);
-        return BackupArchive.Decode(bytes);
-    }
+    public async Task<BackupSnapshot> Load(Guid id, CancellationToken ct) =>
+        BackupArchive.Decode(await Verified(await ReadIndex(id, ct), ct));
 
-    private string Folder(Guid id) => Path.Combine(root, id.ToString("N"));
+    // The archives that were committed: those whose index exists.
+    private async Task<Guid[]> Ids(CancellationToken ct) =>
+        (await store.List(Prefix, ct))
+            .Select(item => item.Key[Prefix.Length..].Split('/'))
+            .Where(parts => parts is [var folder, IndexName] && Guid.TryParseExact(folder, "N", out _))
+            .Select(parts => Guid.ParseExact(parts[0], "N"))
+            .ToArray();
 
-    private IEnumerable<Guid> Ids()
+    private async Task<Entry> ReadIndex(Guid id, CancellationToken ct)
     {
-        CheckDirectory(root);
-        foreach (var folder in Directory.EnumerateDirectories(root))
+        var bytes = await store.Get(Folder(id) + IndexName, ct)
+            ?? throw new ApiErrorException("backup_missing", 404);
+        if (bytes.Length > 4096)
         {
-            if (Guid.TryParseExact(Path.GetFileName(folder), "N", out var id))
-            {
-                yield return id;
-            }
+            throw Unavailable();
         }
-    }
-
-    private Entry ReadIndex(Guid id)
-    {
-        CheckDirectory(root);
-        var folder = Folder(id);
-        if (!Directory.Exists(folder))
-        {
-            throw new ApiErrorException("backup_missing", 404);
-        }
-        CheckDirectory(folder);
-        using var index = OpenPrivate(Path.Combine(folder, IndexName), 4096);
         try
         {
-            var entry = JsonSerializer.Deserialize<Entry>(index);
+            var entry = JsonSerializer.Deserialize<Entry>(bytes);
             if (
                 entry?.Summary is not { SizeBytes: > 0 and <= BackupArchive.MaxBytes } summary
                 || summary.Id != id
@@ -226,78 +209,17 @@ internal sealed class BackupFiles(
         }
     }
 
-    private async Task<FileStream> OpenVerified(Entry entry, CancellationToken ct)
+    private async Task<byte[]> Verified(Entry entry, CancellationToken ct)
     {
-        var path = Path.Combine(Folder(entry.Summary.Id), DataName);
-        var stream = OpenPrivate(path, BackupArchive.MaxBytes);
-        try
-        {
-            if (
-                stream.Length != entry.Summary.SizeBytes
-                || Convert.ToHexString(await SHA256.HashDataAsync(stream, ct)) != entry.Digest
-            )
-            {
-                throw BackupArchive.Invalid();
-            }
-            stream.Position = 0;
-            return stream;
-        }
-        catch
-        {
-            await stream.DisposeAsync();
-            throw;
-        }
-    }
-
-    private static void CheckDirectory(string path)
-    {
+        var data = await store.Get(Folder(entry.Summary.Id) + DataName, ct) ?? throw Unavailable();
         if (
-            OperatingSystem.IsWindows()
-            || !Directory.Exists(path)
-            || new DirectoryInfo(path).LinkTarget != null
-            || File.GetUnixFileMode(path) != PrivateDirectory
+            data.Length != entry.Summary.SizeBytes
+            || Convert.ToHexString(SHA256.HashData(data)) != entry.Digest
         )
         {
-            throw Unavailable();
+            throw BackupArchive.Invalid();
         }
-    }
-
-    private static FileStream OpenPrivate(string path, int maxLength)
-    {
-        var file = new FileInfo(path);
-        if (
-            OperatingSystem.IsWindows()
-            || !file.Exists
-            || file.LinkTarget != null
-            || file.UnixFileMode != PrivateFile
-            || file.Length < 1
-            || file.Length > maxLength
-        )
-        {
-            throw Unavailable();
-        }
-        return File.OpenRead(path);
-    }
-
-    private static async Task Write(string path, byte[] data, CancellationToken ct)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            throw Unavailable();
-        }
-        await using var output = new FileStream(
-            path,
-            new FileStreamOptions
-            {
-                Mode = FileMode.CreateNew,
-                Access = FileAccess.Write,
-                Share = FileShare.None,
-                UnixCreateMode = PrivateFile,
-                Options = FileOptions.Asynchronous,
-            }
-        );
-        await output.WriteAsync(data, ct);
-        output.Flush(flushToDisk: true);
+        return data;
     }
 
     internal static ApiErrorException Unavailable() => new("backup_unavailable", 503);

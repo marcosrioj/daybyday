@@ -15,6 +15,7 @@ import socket
 import ssl
 import subprocess as sp
 import sys
+import tarfile
 import tempfile
 import time
 import uuid
@@ -653,13 +654,41 @@ def owner_address(address):
     return normalized
 
 
-def prepare_backups(home):
-    # Existing format 2 installations predate the Settings backup directory.
-    folder = home / "backups"
+def prepare_storage(home):
+    # Attachments and backups live in the object store. Its data folder and its two keys are private to this installation.
+    # An installation from before the store gets them here, and the keys are never replaced once they exist.
+    folder = home / "storage"
     if not folder.exists():
         make_dir(folder)
     validate(folder)
-    check(os.access(folder, os.W_OK | os.X_OK), "Cannot write to the Settings backup folder.")
+    check(os.access(folder, os.W_OK | os.X_OK), "Cannot write to the storage folder.")
+    # The tools service mounts the folder an earlier release kept backups in, read-only, for the one-time copy. A new
+    # installation has an empty one, so the mount source always exists.
+    legacy = home / "backups"
+    if not legacy.exists():
+        make_dir(legacy)
+    validate(legacy)
+    for name, size in (("storage-access-key", 10), ("storage-secret-key", 20)):
+        key = home / "app" / name
+        if not key.exists():
+            write(key, secrets.token_hex(size))
+
+
+def import_files(home):
+    # A release that kept backups in a folder and attachments in the database copies both into the object store once.
+    # The old folder and the database bytes stay until the owner removes them, and the marker is written only after the
+    # copy was verified, so an interrupted upgrade runs the copy again.
+    marker = home / "imported"
+    if marker.exists():
+        return
+    legacy = home / "backups"
+    if not legacy.exists():
+        make_dir(legacy)
+    validate(legacy)
+    compose("up", "-d", "--no-build", "--wait", "storage")
+    compose("run", "--rm", "--no-deps", "-T", "files", "--import-files")
+    write(marker, "imported")
+    print("Attachments and backups are now in the object store.")
 
 
 def prepare_openai(home):
@@ -682,7 +711,6 @@ def create_installation(home, owner, previous=None):
     make_dir(home / "google")
     make_dir(home / "mcp")
     prepare_openai(home)
-    prepare_backups(home)
     write(home / "app/owner-email", owner_address(owner))
     if previous:
         for name in (
@@ -698,6 +726,9 @@ def create_installation(home, owner, previous=None):
         configured_tunnel(home)
     if not (home / "app/tls.key").exists():
         issue(home / "app")
+    prepare_storage(home)
+    # A new installation has nothing to copy from an older release.
+    write(home / "imported", "new")
     write(
         home / "config.json", json.dumps(dict(format=2, project="daybyday-" + secrets.token_hex(8)))
     )
@@ -806,7 +837,7 @@ def wait_for_tls(home):
 
 def build():
     settings(HOME, "daybyday-0000000000000000")
-    compose("build", "postgres", "app")
+    compose("build", "postgres", "storage", "app")
 
 
 def migrate():
@@ -820,7 +851,7 @@ def check_mounts(home):
     # A replaced directory may still point to its previous inode on Docker Desktop.
     # Resolve the new sources through the local Docker CLI before Compose uses them.
     mounts = []
-    for name in ("app", "google", "mcp", "openai", "backups"):
+    for name in ("app", "google", "mcp", "openai", "storage"):
         source = home / name
         validate(source)
         field = ("source=" + str(source)).replace('"', '""')
@@ -842,18 +873,20 @@ def check_mounts(home):
         "daybyday-host:google",
         "-ec",
         "test -s /run/app/owner-email && test -s /run/app/tls.key && "
-        "test -x /run/google && test -x /run/mcp && test -x /run/openai && test -x /run/backups",
+        "test -s /run/app/storage-access-key && test -s /run/app/storage-secret-key && "
+        "test -x /run/google && test -x /run/mcp && test -x /run/openai && test -x /run/storage",
     )
 
 
 def up():
     hostname = configured_tunnel(HOME)
     web = configured_web(HOME) if hostname else None
-    prepare_backups(HOME)
+    prepare_storage(HOME)
     prepare_openai(HOME)
     migrate()
     check_mounts(HOME)
     prepare_google(HOME)
+    import_files(HOME)
     os.environ["DAY_MCP_HOSTNAME"] = hostname
     os.environ["DAY_WEB_HOSTNAME"] = web or ""
     os.environ["DAY_MCP_PORT"] = tunnel_port(HOME)
@@ -941,7 +974,7 @@ def guided_start(args):
             if web is not None:
                 write(ready / "tunnel-web-hostname", web or "disabled")
         else:
-            prepare_backups(HOME)
+            prepare_storage(HOME)
         build()
         if existing:
             check(
@@ -1011,11 +1044,19 @@ def backup():
                 stdin=stream,
                 stdout=sp.DEVNULL,
             )
+        # Attachments and backups are in the object store, so the export carries them too. The tar is made through the
+        # S3 API, which is also how a move to another provider starts.
+        store = Path(tmp) / (name.removesuffix(".dump") + ".store.tar")
+        with store.open("xb") as stream:
+            compose("run", "--rm", "--no-deps", "-T", "files", "--export-store", stdout=stream)
+        with tarfile.open(store) as archive:
+            archive.getnames()
         (folder / name).hardlink_to(output)
-    print("Private database export created in DAY_HOME/exports.", name)
+        (folder / store.name).hardlink_to(store)
+    print("Private database and file export created in DAY_HOME/exports.", name, store.name)
 
 
-def restore(dump, owner):
+def restore(dump, owner, store=None):
     # Never connect to an existing project or expose the restored database during inspection.
     check(not HOME.exists(), "Set DAY_HOME to a new directory outside any installation.")
     check(
@@ -1027,6 +1068,17 @@ def restore(dump, owner):
         "Choose a trusted, owner-only export with an absolute path.",
     )
     validate(dump.parent)
+    check(
+        store is None
+        or (
+            store.is_absolute()
+            and store.is_file()
+            and not store.is_symlink()
+            and store.stat().st_uid == os.getuid()
+            and store.stat().st_mode & 0o777 == 0o600
+        ),
+        "Choose a trusted, owner-only file export with an absolute path.",
+    )
     owner = owner_address(owner)
     docker_ready()
     with tempfile.TemporaryDirectory(dir=HOME.parent) as staging:
@@ -1051,6 +1103,12 @@ def restore(dump, owner):
                     stdin=stream,
                 )
             migrate()
+            if store:
+                compose("up", "-d", "--no-build", "--wait", "storage")
+                with store.open("rb") as stream:
+                    compose(
+                        "run", "--rm", "--no-deps", "-T", "files", "--import-store", stdin=stream
+                    )
             compose("down")
             ready.rename(HOME)
         except BaseException:
@@ -1058,6 +1116,8 @@ def restore(dump, owner):
             compose("down", "--volumes")
             raise
     print("Restored a separate, stopped installation without credentials or a tunnel.")
+    if not store:
+        print("No file export was given, so attachments and backups were not restored.")
     show_certificate()
 
 
@@ -1090,12 +1150,15 @@ def command_parser():
         "up": "Migrate and start.",
         "down": "Stop without deleting data.",
         "migrate": "Apply EF migrations and runtime grants.",
-        "backup": "Export private PostgreSQL data.",
+        "backup": "Export private PostgreSQL data and stored files.",
         "renew": "Renew local HTTPS.",
     }.items():
         command(name, summary)
     restore_command = command("restore", "Restore a trusted export offline into a new DAY_HOME.")
     restore_command.add_argument("--dump", type=Path, required=True)
+    restore_command.add_argument(
+        "--store", type=Path, help="The matching .store.tar export of attachments and backups."
+    )
     restore_command.add_argument("--owner", required=True)
     add_tunnel_commands(command)
     google = command("google", "Manage the Google sign-in and integration client.").add_subparsers(
@@ -1121,7 +1184,7 @@ def main():
         with (HOME.parent / (HOME.name + ".setup.lock")).open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if cmd == "restore":
-                return restore(args.dump, args.owner)
+                return restore(args.dump, args.owner, args.store)
             return guided_start(args)
     if cmd == "build":
         docker_ready()

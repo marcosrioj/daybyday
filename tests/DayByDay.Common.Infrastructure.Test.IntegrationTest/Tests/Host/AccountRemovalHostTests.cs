@@ -2,10 +2,13 @@ using System.Net;
 using System.Net.Http.Json;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Extensions;
+using DayByDay.Common.Infrastructure.Storage.Abstractions;
+using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Operations.Business.Backup.Persistence;
 using DayByDay.Planning.Common.Persistence.Entities;
+using DayByDay.Planning.Common.Persistence.Storage;
 using DayByDay.Security.Business.Session.Abstractions;
 using DayByDay.Security.Business.Session.OAuth;
 using DayByDay.Security.Business.Session.Users.Abstractions;
@@ -29,6 +32,7 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
     private const string MachineHost = "mcp.example.test";
     private const string Public = "daybyday.marcoslima.ca";
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory();
+    private readonly MemoryObjectStore store = new();
     private readonly GoogleConnectionTests.Provider provider = new();
     private readonly HttpClient client = new(
         new SocketsHttpHandler
@@ -46,7 +50,6 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
     {
         // A database of its own, so the member cap and the hourly sign-up limit see only this test's people.
         own = await database.Isolated();
-        Directory.CreateDirectory(Path.Combine(root.FullName, "backups"));
         var builder = WebApplication.CreateBuilder(
             new WebApplicationOptions
             {
@@ -60,37 +63,25 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
         var machine = new Machine(root.FullName);
         File.WriteAllText(Path.Combine(root.FullName, "owner-email"), GoogleConnectionTests.Email);
         File.WriteAllText(Path.Combine(root.FullName, "wwwroot", "index.html"), "public shell");
-        var store = new GoogleGrantStore(machine, root.FullName);
-        var previous = Environment.GetEnvironmentVariable("DAY_BACKUP_DIR");
-        Environment.SetEnvironmentVariable("DAY_BACKUP_DIR", Path.Combine(root.FullName, "backups"));
-        try
-        {
-            builder
-                .Services.AddSingleton(machine)
-                .AddSingleton(own.Source)
-                .AddSingleton(new McpIngress(MachineHost, Public))
-                .AddSingleton(
-                    new OAuthOptions
-                    {
-                        Issuer = $"https://{MachineHost}",
-                        AuthorizeBase = $"https://{Public}",
-                    }
-                )
-                .AddFeatures()
-                .AddWebServices()
-                .AddSingleton<TimeProvider>(TimeProvider.System)
-                .AddSingleton<IGoogleConnection>(services => new GoogleConnection(
-                    store,
-                    TimeProvider.System,
-                    new HttpClient(provider),
-                    services.GetRequiredService<IUserDirectory>(),
-                    services.GetRequiredService<IGoogleGrantVault>()
-                ));
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("DAY_BACKUP_DIR", previous);
-        }
+        var grants = new GoogleGrantStore(machine, root.FullName);
+        builder
+            .Services.AddSingleton(machine)
+            .AddSingleton(own.Source)
+            .AddSingleton(new McpIngress(MachineHost, Public))
+            .AddSingleton(
+                new OAuthOptions { Issuer = $"https://{MachineHost}", AuthorizeBase = $"https://{Public}" }
+            )
+            .AddSingleton<IObjectStore>(store)
+            .AddFeatures()
+            .AddWebServices()
+            .AddSingleton<TimeProvider>(TimeProvider.System)
+            .AddSingleton<IGoogleConnection>(services => new GoogleConnection(
+                grants,
+                TimeProvider.System,
+                new HttpClient(provider),
+                services.GetRequiredService<IUserDirectory>(),
+                services.GetRequiredService<IGoogleGrantVault>()
+            ));
         app = builder.Build();
         app.Use(
             (context, next) =>
@@ -235,13 +226,48 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
         {
             Assert.Contains("owner_only", await closed.Content.ReadAsStringAsync());
         }
-        var id = await MemberId(email);
-        var folder = Path.Combine(root.FullName, "backups", "users", id.ToString("N"));
-        Directory.CreateDirectory(
-            folder,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+        // The owner's Admin area is closed to a member, whatever the method, and open to the owner.
+        foreach (var path in new[] { "/api/admin/overview", "/api/admin/variables", "/api/admin/storage" })
+        {
+            await Send(path, 200, owner.Cookies);
+            using var denied = await Send(path, 403, member.Cookies);
+            Assert.Contains("owner_only", await denied.Content.ReadAsStringAsync());
+        }
+        foreach (
+            var (path, method) in new[]
+            {
+                ("/api/admin/variables/DAY_SIGNUP", "PUT"),
+                ("/api/admin/variables/DAY_SIGNUP", "DELETE"),
+                ("/api/admin/storage/attachments/move", "POST"),
+                ("/api/admin/storage/attachments/sweep", "POST"),
+            }
+        )
+        {
+            using var denied = await Send(
+                path,
+                403,
+                member.Cookies,
+                member.Csrf,
+                new { value = "0" },
+                method
+            );
+            Assert.Contains("owner_only", await denied.Content.ReadAsStringAsync());
+        }
+        // The owner saves a variable with the CSRF header only, and the sign-up page's setting follows at once.
+        await Send("/api/admin/variables/DAY_SIGNUP", 403, owner.Cookies, null, new { value = "1" }, "PUT");
+        await Send(
+            "/api/admin/variables/DAY_SIGNUP",
+            200,
+            owner.Cookies,
+            owner.Csrf,
+            new { value = "1" },
+            "PUT"
         );
-        File.WriteAllText(Path.Combine(folder, "marker"), "private");
+        await Send("/api/admin/variables/DAY_SIGNUP", 200, owner.Cookies, owner.Csrf, null, "DELETE");
+        var id = await MemberId(email);
+        // The member's archive and an attachment file stand in for what the store holds for them.
+        await store.Put(BackupKeys.Prefix(id) + "marker", "private"u8.ToArray(), null, default);
+        await store.Put(AttachmentKeys.For(id, Guid.NewGuid()), "private"u8.ToArray(), null, default);
         Assert.Equal(1, await Rows(id));
         var ownerRows = await Rows(OwnerUser.OwnerId);
 
@@ -290,7 +316,8 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
         await Send("/api/questions", 401, member.Cookies);
         Assert.Equal(0, await Rows(id));
         Assert.Empty(await Leftovers(id));
-        Assert.False(Directory.Exists(folder));
+        Assert.Empty(await store.List(BackupKeys.Prefix(id), default));
+        Assert.Empty(await store.List(AttachmentKeys.Prefix(id), default));
         await using (var security = PlanningDatabase.SecurityContext(own.Source))
         {
             Assert.False(await security.Users.AnyAsync(user => user.Id == id));

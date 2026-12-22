@@ -21,47 +21,13 @@ public sealed class SyncWorker(
 {
     public static readonly TimeSpan Tick = TimeSpan.FromSeconds(30);
 
-    // The sync is on unless DAY_SYNC is 0 or false. DAY_SYNC_WEBHOOK is the public HTTPS address of the calendar notification route,
-    // DAY_SYNC_POLL_MINUTES (1 to 1,440, default 15) is how often Google is read when nothing arrives, and
-    // DAY_SYNC_PARALLEL (1 to 32, default 4) is how many users are synced at the same time.
-    public static IServiceCollection AddSync(IServiceCollection services, IConfiguration configuration)
-    {
-        var enabled = configuration["DAY_SYNC"] is not ("0" or "false" or "False");
-        var webhook = configuration["DAY_SYNC_WEBHOOK"];
-        if (
-            !string.IsNullOrEmpty(webhook)
-            && (
-                !Uri.TryCreate(webhook, UriKind.Absolute, out var address)
-                || address.Scheme != Uri.UriSchemeHttps
-                || address.AbsolutePath != SyncPush.Path
-                || address.Query != ""
-            )
-        )
-        {
-            throw new InvalidOperationException(
-                $"DAY_SYNC_WEBHOOK must be an https address ending in {SyncPush.Path}."
-            );
-        }
-        var poll = int.TryParse(configuration["DAY_SYNC_POLL_MINUTES"], out var minutes) ? minutes : 15;
-        var parallel = int.TryParse(configuration["DAY_SYNC_PARALLEL"], out var users) ? users : 4;
-        services.AddSingleton(
-            new SyncOptions
-            {
-                Enabled = enabled,
-                WebhookUrl = string.IsNullOrEmpty(webhook) ? null : webhook,
-                PollInterval = TimeSpan.FromMinutes(Math.Clamp(poll, 1, 24 * 60)),
-                Parallel = Math.Clamp(parallel, 1, 32),
-            }
-        );
-        return services.AddHostedService<SyncWorker>();
-    }
+    // The owner sets DAY_SYNC, DAY_SYNC_WEBHOOK, DAY_SYNC_POLL_MINUTES and DAY_SYNC_PARALLEL in Admin. The options read them
+    // every time, so the worker starts, stops and resizes at its next tick without a restart.
+    public static IServiceCollection AddSync(IServiceCollection services) =>
+        services.AddHostedService<SyncWorker>();
 
     protected override async Task ExecuteAsync(CancellationToken stopping)
     {
-        if (!options.Enabled)
-        {
-            return;
-        }
         using var timer = new PeriodicTimer(Tick);
         do
         {
@@ -71,6 +37,11 @@ public sealed class SyncWorker(
 
     internal async Task Once(CancellationToken ct)
     {
+        // The owner can turn the sync off and on in Admin, so each tick checks.
+        if (!options.Enabled)
+        {
+            return;
+        }
         try
         {
             // The owner first, then each member who connected Google, up to Parallel at the same time. Each user runs in

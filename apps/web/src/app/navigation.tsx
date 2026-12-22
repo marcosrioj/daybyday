@@ -6,6 +6,7 @@ import {
   MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
+  ServerCog,
   Settings2,
   Sun,
   X,
@@ -40,6 +41,12 @@ export const screens = {
     group: "Administration",
     detail: "Review changes, inspect interactions and add details to the log.",
   },
+  admin: {
+    title: "Admin",
+    icon: ServerCog,
+    group: "Administration",
+    detail: "Run this installation: variables, people and where files are stored.",
+  },
   settings: {
     title: "Settings",
     icon: Settings2,
@@ -47,7 +54,10 @@ export const screens = {
     detail: "Manage Google, Mail, OpenAI, MCP access, backups and display preferences.",
   },
 };
-const groups = [...new Set(pages.map((page) => screens[page].group))];
+// Admin belongs to the owner. A member never sees it, and the server refuses it anyway.
+export const ownerPages: readonly Page[] = ["admin"];
+export const visiblePages = (member: boolean) =>
+  pages.filter((page) => !member || !ownerPages.includes(page));
 
 type Props = Tools & {
   page: Page;
@@ -68,6 +78,8 @@ function Sidebar({ page, compact, go, toggle, settings, close }: Props & { close
   const { session } = useSession();
   const toggleLabel = compact ? "Expand sidebar" : "Collapse sidebar";
   const google = session.connected ? "Google connected" : "Google settings";
+  const shown = visiblePages(session.role === "member");
+  const groups = [...new Set(shown.map((page) => screens[page].group))];
   return (
     <aside className="sidebar" data-compact={compact}>
       <div className="brand-row">
@@ -86,7 +98,7 @@ function Sidebar({ page, compact, go, toggle, settings, close }: Props & { close
         {groups.map((group) => (
           <div key={group} role="group" aria-label={group}>
             {!compact && <div className="nav-label">{group}</div>}
-            {pages
+            {shown
               .filter((key) => screens[key].group === group)
               .map((key) => {
                 const { icon: Icon, title } = screens[key];

@@ -402,6 +402,21 @@ export function client(
     disconnectOAuth: (id: string) =>
       send<boolean>("oauth/connections/" + encodeURIComponent(id), undefined, "DELETE"),
     oauthAudit: () => send<Schema["OAuthAuditPageDto"]>("oauth/audit"),
+    adminOverview: () => send<Schema["AdminOverviewDto"]>("admin/overview"),
+    adminVariables: () => send<Schema["VariablePageDto"]>("admin/variables"),
+    saveVariable: (name: string, value: string) =>
+      send<boolean>(
+        "admin/variables/" + encodeURIComponent(name),
+        { value } satisfies Schema["VariableValueDto"],
+        "PUT",
+      ),
+    resetVariable: (name: string) =>
+      send<boolean>("admin/variables/" + encodeURIComponent(name), undefined, "DELETE"),
+    adminStorage: () => send<Schema["StorageDto"]>("admin/storage"),
+    moveStorage: (area: string) =>
+      send<boolean>("admin/storage/" + encodeURIComponent(area) + "/move", {}),
+    sweepStorage: (area: string) =>
+      send<boolean>("admin/storage/" + encodeURIComponent(area) + "/sweep", {}),
     users: () => send<Schema["UserPageDto"]>("users"),
     disableUser: (id: string, value: boolean) =>
       send<boolean>(

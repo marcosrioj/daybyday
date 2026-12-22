@@ -1,8 +1,10 @@
 using System.Security.Claims;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Operations.Business.Backup.Archive;
 using DayByDay.Operations.Business.Backup.Persistence;
+using DayByDay.Operations.Business.Backup.Settings;
 using DayByDay.Security.Business.Session.Users;
 using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Http;
@@ -14,163 +16,157 @@ public sealed class BackupStorageTests
 {
     private static BackupSnapshot Empty() => new(DateTimeOffset.UnixEpoch, [], [], [], []);
 
-    [Fact]
-    public async Task OnlyCompletedPrivateArchivesAreAvailable()
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-        var folder = Directory.CreateTempSubdirectory();
-        try
-        {
-            var files = new BackupFiles(folder.FullName, TimeProvider.System);
-            var snapshot = Empty();
-            var bytes = BackupArchive.Encode(snapshot);
-            var id = await files.Save(snapshot, bytes, "manual", default);
-            var saved = Assert.Single(files.List(0, 20).Items);
-            Assert.Equal(id, saved.Id);
-            var first = files.List(0, 20);
-            Assert.Equal(1, first.Total);
-            Assert.False(first.HasMore);
-            // An offset past the end keeps the real total so a client can step back.
-            var beyond = files.List(5, 20);
-            Assert.Empty(beyond.Items);
-            Assert.Equal(1, beyond.Total);
-            Assert.False(beyond.HasMore);
-            var path = Path.Combine(folder.FullName, id.ToString("N"), "backup.daybyday.json");
-            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+    private static BackupFiles Files(
+        MemoryObjectStore store,
+        Guid? user = null,
+        int stored = BackupFiles.MaxStored,
+        bool rotates = false
+    ) => new(store, user ?? OwnerUser.OwnerId, TimeProvider.System, stored, rotates);
 
-            using var cancelled = new CancellationTokenSource();
-            cancelled.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                files.Save(snapshot, bytes, "safety", cancelled.Token)
-            );
-            Assert.Single(folder.GetDirectories());
-            Assert.Single(files.List(0, 20).Items);
-            Assert.Equal(
-                404,
-                (
-                    await Assert.ThrowsAsync<ApiErrorException>(() => files.Download(Guid.NewGuid(), default))
-                ).Status
-            );
-            bytes[^2] ^= 1;
-            await File.WriteAllBytesAsync(path, bytes, default);
-            Assert.Equal(
-                422,
-                (await Assert.ThrowsAsync<ApiErrorException>(() => files.Load(id, default))).Status
-            );
-            File.Move(path, path + ".hidden");
-            File.CreateSymbolicLink(path, path + ".hidden");
-            Assert.Equal(
-                503,
-                (await Assert.ThrowsAsync<ApiErrorException>(() => files.Download(id, default))).Status
-            );
-        }
-        finally
-        {
-            folder.Delete(recursive: true);
-        }
+    [Fact]
+    public async Task OnlyCompletedArchivesAreAvailable()
+    {
+        var store = new MemoryObjectStore();
+        var files = Files(store);
+        var snapshot = Empty();
+        var bytes = BackupArchive.Encode(snapshot);
+        var id = await files.Save(snapshot, bytes, "manual", default);
+        var saved = Assert.Single((await files.List(0, 20, default)).Items);
+        Assert.Equal(id, saved.Id);
+        var first = await files.List(0, 20, default);
+        Assert.Equal(1, first.Total);
+        Assert.False(first.HasMore);
+        // An offset past the end keeps the real total so a client can step back.
+        var beyond = await files.List(5, 20, default);
+        Assert.Empty(beyond.Items);
+        Assert.Equal(1, beyond.Total);
+        Assert.False(beyond.HasMore);
+        var data = BackupKeys.Folder(OwnerUser.OwnerId, id) + BackupFiles.DataName;
+
+        // A save that is cancelled leaves nothing behind, not even a partial archive.
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            files.Save(snapshot, bytes, "safety", cancelled.Token)
+        );
+        Assert.Equal(2, (await store.List(BackupKeys.Root, default)).Length);
+        Assert.Single((await files.List(0, 20, default)).Items);
+        Assert.Equal(
+            404,
+            (
+                await Assert.ThrowsAsync<ApiErrorException>(() => files.Download(Guid.NewGuid(), default))
+            ).Status
+        );
+
+        // Data without its index is a partial write. It is never listed, and the storage check finds it.
+        var partial = Guid.NewGuid();
+        await store.Put(
+            BackupKeys.Folder(OwnerUser.OwnerId, partial) + BackupFiles.DataName,
+            bytes,
+            null,
+            default
+        );
+        Assert.Single((await files.List(0, 20, default)).Items);
+        var area = new BackupArea(store);
+        Assert.Equal(1, (await area.Report(default)).Unreferenced);
+        Assert.Equal(1, await area.Sweep(default));
+        Assert.Equal(0, (await area.Report(default)).Unreferenced);
+
+        // A changed byte is refused as a damaged archive, and a missing file as unavailable storage.
+        var damaged = bytes.ToArray();
+        damaged[^2] ^= 1;
+        await store.Put(data, damaged, null, default);
+        Assert.Equal(
+            422,
+            (await Assert.ThrowsAsync<ApiErrorException>(() => files.Load(id, default))).Status
+        );
+        await store.Delete(data, default);
+        Assert.Equal(
+            503,
+            (await Assert.ThrowsAsync<ApiErrorException>(() => files.Download(id, default))).Status
+        );
+    }
+
+    [Fact]
+    public async Task AnArchiveIsListedOnlyOnceItsIndexIsStored()
+    {
+        var store = new MemoryObjectStore();
+        var files = Files(store);
+        var snapshot = Empty();
+        var id = await files.Save(snapshot, BackupArchive.Encode(snapshot), "manual", default);
+        var index = BackupKeys.Folder(OwnerUser.OwnerId, id) + BackupFiles.IndexName;
+        var kept = await store.Get(index, default);
+        await store.Delete(index, default);
+        Assert.Empty((await files.List(0, 20, default)).Items);
+        await store.Put(index, kept!, null, default);
+        Assert.Single((await files.List(0, 20, default)).Items);
+
+        // The provider going down is reported as unavailable storage, never as an empty list.
+        store.Down = true;
+        Assert.Equal(
+            503,
+            (await Assert.ThrowsAsync<ApiErrorException>(() => files.List(0, 20, default))).Status
+        );
     }
 
     [Fact]
     public async Task AMemberStopsAtTheirArchiveLimitAndRemovingOneFreesAPlace()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-        var folder = Directory.CreateTempSubdirectory();
-        try
-        {
-            File.SetUnixFileMode(
-                folder.FullName,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-            );
-            var files = new BackupFiles(
-                BackupFolders.For(folder.FullName, Guid.NewGuid()),
-                TimeProvider.System,
-                stored: 2
-            );
-            var snapshot = Empty();
-            var bytes = BackupArchive.Encode(snapshot);
-            await files.Save(snapshot, bytes, "manual", default);
-            await files.Save(snapshot, bytes, "manual", default);
-            var full = await Assert.ThrowsAsync<ApiErrorException>(() =>
-                files.Save(snapshot, bytes, "manual", default)
-            );
-            Assert.Equal(("backup_limit", 409), (full.Message, full.Status));
-            // The page size is not the limit: a member may still list with the usual page sizes.
-            Assert.Equal(2, files.List(0, 100).Total);
-        }
-        finally
-        {
-            folder.Delete(recursive: true);
-        }
+        var files = Files(new MemoryObjectStore(), Guid.NewGuid(), stored: 2);
+        var snapshot = Empty();
+        var bytes = BackupArchive.Encode(snapshot);
+        await files.Save(snapshot, bytes, "manual", default);
+        await files.Save(snapshot, bytes, "manual", default);
+        var full = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            files.Save(snapshot, bytes, "manual", default)
+        );
+        Assert.Equal(("backup_limit", 409), (full.Message, full.Status));
+        // The page size is not the limit: a member may still list with the usual page sizes.
+        Assert.Equal(2, (await files.List(0, 100, default)).Total);
     }
 
     [Fact]
     public async Task EachMemberKeepsTheirOwnArchivesApartFromTheOwnersAndEachOther()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-        var folder = Directory.CreateTempSubdirectory();
-        try
-        {
-            File.SetUnixFileMode(
-                folder.FullName,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-            );
-            var member = Guid.NewGuid();
-            var other = Guid.NewGuid();
-            var snapshot = Empty();
-            var bytes = BackupArchive.Encode(snapshot);
-            var owners = new BackupFiles(
-                BackupFolders.For(folder.FullName, OwnerUser.OwnerId),
-                TimeProvider.System
-            );
-            var mine = new BackupFiles(BackupFolders.For(folder.FullName, member), TimeProvider.System);
-            var theirs = new BackupFiles(BackupFolders.For(folder.FullName, other), TimeProvider.System);
-            Assert.Equal(folder.FullName, BackupFolders.For(folder.FullName, OwnerUser.OwnerId));
+        var store = new MemoryObjectStore();
+        var member = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var snapshot = Empty();
+        var bytes = BackupArchive.Encode(snapshot);
+        var owners = Files(store);
+        var mine = Files(store, member);
+        var theirs = Files(store, other);
 
-            // A fresh member has an empty list, not an error, and the folder is private.
-            Assert.Empty(mine.List(0, 20).Items);
-            Assert.Equal(
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
-                File.GetUnixFileMode(Path.Combine(folder.FullName, "users", member.ToString("N")))
-            );
-            var id = await mine.Save(snapshot, bytes, "manual", default);
-            Assert.Equal(id, Assert.Single(mine.List(0, 20).Items).Id);
-            Assert.Empty(owners.List(0, 20).Items);
-            Assert.Empty(theirs.List(0, 20).Items);
+        // A fresh member has an empty list, not an error.
+        Assert.Empty((await mine.List(0, 20, default)).Items);
+        var id = await mine.Save(snapshot, bytes, "manual", default);
+        Assert.Equal(id, Assert.Single((await mine.List(0, 20, default)).Items).Id);
+        Assert.Empty((await owners.List(0, 20, default)).Items);
+        Assert.Empty((await theirs.List(0, 20, default)).Items);
 
-            // Another user cannot download or load an archive by its ID.
-            Assert.Equal(
-                404,
-                (await Assert.ThrowsAsync<ApiErrorException>(() => owners.Download(id, default))).Status
-            );
-            Assert.Equal(
-                404,
-                (await Assert.ThrowsAsync<ApiErrorException>(() => theirs.Load(id, default))).Status
-            );
-            var ownerId = await owners.Save(snapshot, bytes, "manual", default);
-            Assert.Equal(ownerId, Assert.Single(owners.List(0, 20).Items).Id);
-            Assert.Equal(
-                404,
-                (await Assert.ThrowsAsync<ApiErrorException>(() => mine.Download(ownerId, default))).Status
-            );
+        // Another user cannot download or load an archive by its ID.
+        Assert.Equal(
+            404,
+            (await Assert.ThrowsAsync<ApiErrorException>(() => owners.Download(id, default))).Status
+        );
+        Assert.Equal(
+            404,
+            (await Assert.ThrowsAsync<ApiErrorException>(() => theirs.Load(id, default))).Status
+        );
+        var ownerId = await owners.Save(snapshot, bytes, "manual", default);
+        Assert.Equal(ownerId, Assert.Single((await owners.List(0, 20, default)).Items).Id);
+        Assert.Equal(
+            404,
+            (await Assert.ThrowsAsync<ApiErrorException>(() => mine.Download(ownerId, default))).Status
+        );
 
-            // Removing a member removes their archives only.
-            await new BackupEraser(folder.FullName).Erase(member, default);
-            Assert.False(Directory.Exists(Path.Combine(folder.FullName, "users", member.ToString("N"))));
-            Assert.Single(owners.List(0, 20).Items);
-        }
-        finally
-        {
-            folder.Delete(recursive: true);
-        }
+        // Removing a member removes their archives only.
+        await new BackupEraser(store).Erase(member, default);
+        Assert.Empty(await store.List(BackupKeys.Prefix(member), default));
+        Assert.Single((await owners.List(0, 20, default)).Items);
+        // The owner's archives are never erased by an account removal.
+        await new BackupEraser(store).Erase(OwnerUser.OwnerId, default);
+        Assert.Single((await owners.List(0, 20, default)).Items);
     }
 
     [Fact]
@@ -334,41 +330,30 @@ public sealed class BackupStorageTests
     [Fact]
     public async Task ExistingBackupSummariesRemainReadableWithoutRetiredCounts()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-        var folder = Directory.CreateTempSubdirectory();
-        try
-        {
-            var files = new BackupFiles(folder.FullName, TimeProvider.System);
-            var snapshot = Empty();
-            var id = await files.Save(snapshot, BackupArchive.Encode(snapshot), "manual", default);
-            var index = Path.Combine(folder.FullName, id.ToString("N"), "summary.json");
-            var current = await File.ReadAllTextAsync(index);
-            Assert.Contains(",\"HasSettings\":false", current);
-            current = current.Replace(",\"HasSettings\":false", "");
-            Assert.DoesNotContain("Routines", current);
-            Assert.DoesNotContain("Runs", current);
-            var previous = current.Replace("\"Activity\":", "\"Routines\":2,\"Runs\":4,\"Activity\":");
-            Assert.NotEqual(current, previous);
-            await File.WriteAllTextAsync(index, previous);
-            var listed = Assert.Single(files.List(0, 20).Items);
-            Assert.Equal(id, listed.Id);
-            Assert.False(listed.HasSettings);
-            Assert.Equal(snapshot.CreatedUtc, (await files.Load(id, default)).CreatedUtc);
+        var store = new MemoryObjectStore();
+        var files = Files(store);
+        var snapshot = Empty();
+        var id = await files.Save(snapshot, BackupArchive.Encode(snapshot), "manual", default);
+        var index = BackupKeys.Folder(OwnerUser.OwnerId, id) + BackupFiles.IndexName;
+        var current = System.Text.Encoding.UTF8.GetString((await store.Get(index, default))!);
+        Assert.Contains(",\"HasSettings\":false", current);
+        current = current.Replace(",\"HasSettings\":false", "");
+        Assert.DoesNotContain("Routines", current);
+        Assert.DoesNotContain("Runs", current);
+        var previous = current.Replace("\"Activity\":", "\"Routines\":2,\"Runs\":4,\"Activity\":");
+        Assert.NotEqual(current, previous);
+        await store.Put(index, System.Text.Encoding.UTF8.GetBytes(previous), null, default);
+        var listed = Assert.Single((await files.List(0, 20, default)).Items);
+        Assert.Equal(id, listed.Id);
+        Assert.False(listed.HasSettings);
+        Assert.Equal(snapshot.CreatedUtc, (await files.Load(id, default)).CreatedUtc);
 
-            var settings = new BackupSettings(
-                new BackupMailSettings(null, null, null, false, null, "UTC"),
-                new BackupOpenAiSettings("chatgpt", null, null, null, null)
-            );
-            var withSettings = snapshot with { Settings = settings };
-            await files.Save(withSettings, BackupArchive.Encode(withSettings), "manual", default);
-            Assert.Contains(files.List(0, 20).Items, item => item.HasSettings);
-        }
-        finally
-        {
-            folder.Delete(recursive: true);
-        }
+        var settings = new BackupSettings(
+            new BackupMailSettings(null, null, null, false, null, "UTC"),
+            new BackupOpenAiSettings("chatgpt", null, null, null, null)
+        );
+        var withSettings = snapshot with { Settings = settings };
+        await files.Save(withSettings, BackupArchive.Encode(withSettings), "manual", default);
+        Assert.Contains((await files.List(0, 20, default)).Items, item => item.HasSettings);
     }
 }

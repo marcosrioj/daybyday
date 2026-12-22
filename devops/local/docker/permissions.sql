@@ -30,6 +30,8 @@ GRANT SELECT, INSERT, DELETE, UPDATE (google_subject, email, last_seen_utc, disa
 GRANT SELECT, INSERT, DELETE, UPDATE (payload, updated_utc) ON security.google_grants TO dayapp;
 -- A member's OpenAI key and model choice are one encrypted payload for each user. The user never changes.
 GRANT SELECT, INSERT, DELETE, UPDATE (payload, updated_utc) ON security.openai_keys TO dayapp;
+-- The owner's Admin settings: one row for each variable that replaces its environment variable. Only the value changes.
+GRANT SELECT, INSERT, DELETE, UPDATE (value, updated_utc, updated_by) ON security.variables TO dayapp;
 -- Tasks, events and their lists live in the planning schema. IDs, owners and creation times never change.
 GRANT SELECT, INSERT, DELETE, UPDATE (title, position, version, updated_utc, deleted_utc, google_id,
     google_etag, sync_state, last_synced_utc) ON planning.task_lists TO dayapp;
@@ -46,7 +48,9 @@ GRANT SELECT, INSERT, DELETE, UPDATE (calendar_id, title, description, location,
     transparency, color_id, reminder_mode, reminders_json, attendees_json, meeting_link, web_link, completed,
     read_only, source, version, updated_utc, deleted_utc, google_id, google_etag, sync_state, last_synced_utc, push_truncated)
     ON planning.events TO dayapp;
-GRANT SELECT, INSERT, DELETE ON planning.attachments TO dayapp;
+-- An attachment's bytes live in the object store. Only a row written before the store existed changes in place, when an
+-- owner moves its bytes there (storage_key set, content cleared).
+GRANT SELECT, INSERT, DELETE, UPDATE (storage_key, content) ON planning.attachments TO dayapp;
 -- History is append-only, except that an undo marks the step it reversed.
 GRANT SELECT, INSERT, UPDATE (undone_utc) ON planning.record_versions TO dayapp;
 GRANT DELETE ON planning.record_versions TO dayapp;

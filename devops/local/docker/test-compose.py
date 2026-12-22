@@ -2,10 +2,13 @@
 
 import argparse
 import base64
+import hashlib
 import http.client
+import io
 import json
 import os
 import ssl
+import tarfile
 import tempfile
 import time
 import uuid
@@ -161,8 +164,15 @@ class Client:
             if response.getheader("Content-Type", "").startswith("text/html"):
                 return payload
             if (path == "/api/mcp" or (connector and path == "/")) and response.status == 401:
+                metadata = (
+                    f'resource_metadata="https://{MCP_HOST}/.well-known/oauth-protected-resource"'
+                )
                 cli.check(
-                    response.getheader("WWW-Authenticate") == 'Bearer realm="DayByDay"',
+                    response.getheader("WWW-Authenticate")
+                    in (
+                        f'Bearer realm="DayByDay", {metadata}',
+                        f'Bearer realm="DayByDay", error="invalid_token", {metadata}',
+                    ),
                     "Missing MCP Bearer challenge.",
                 )
             if response.getheader("Content-Type", "").startswith("text/event-stream"):
@@ -224,8 +234,10 @@ def check_access(client):
             "scopes": [],
             "keyId": None,
             "remoteEndpoint": f"https://{MCP_HOST}",
+            "staticKeyEnabled": True,
+            "oAuthEnabled": True,
         },
-        "Expected no initial key and a configured test endpoint.",
+        f"Expected no initial key and a configured test endpoint. Got {initial!r}.",
     )
     client.request("/api/mcp-access", {}, status=401)
     client.request("/api/mcp-access", {}, cookies=client.cookies, status=403)
@@ -280,7 +292,22 @@ def check_access(client):
         tools = client.rpc("tools/list", {}, connector=connector, path=path)
         cli.check(
             {tool["name"] for tool in tools["tools"]}
-            == {"tasks_list", "task_occurrences", "events_list", "activity_list"},
+            == {
+                "tasks_list",
+                "task_get",
+                "task_occurrences",
+                "events_list",
+                "task_items_list",
+                "record_history",
+                "attachments_list",
+                "attachment_get",
+                "sync_status",
+                "sync_conflicts",
+                "today_context",
+                "search_all",
+                "changes_since",
+                "activity_list",
+            },
             "Discovery exposed tools outside the selected scopes.",
         )
     client.tool("task_delete", expected=403, detail="Rejected write.")
@@ -289,23 +316,23 @@ def check_access(client):
     client.issue(SCOPES)
     client.browser("/api/mcp-access?expectedKeyId=" + first_id, method="DELETE", status=409)
     remote = client.rpc("tools/list", {}, connector=True)
-    cli.check(len(remote["tools"]) == 19, "Missing remote tools.")
-    cli.check(len(client.rpc("tools/list", {})["tools"]) == 19, "Incomplete tool registry.")
+    cli.check(len(remote["tools"]) == 45, "Missing remote tools.")
+    cli.check(len(client.rpc("tools/list", {})["tools"]) == 45, "Incomplete tool registry.")
     client.rpc("tools/list", {}, status=401, headers={"Authorization": "Bearer " + old})
 
 
 def check_planning_and_activity(client):
     tasks, interaction = client.tool("tasks_list", detail="Check for open tasks.")
-    cli.check(not tasks["connected"] and not tasks["tasks"], "Unexpected task source.")
+    cli.check(tasks["connected"] and not tasks["tasks"], "Unexpected task source.")
     occurrences, _ = client.tool("task_occurrences", **{"from": "2026-12-18", "to": "2026-12-19"})
     cli.check(
-        not occurrences["connected"] and not occurrences["occurrences"],
+        occurrences["connected"] and not occurrences["occurrences"],
         "Unexpected task occurrence source.",
     )
     events, _ = client.tool(
         "events_list", **{"from": "2026-12-18", "to": "2026-12-19", "zone": "America/Vancouver"}
     )
-    cli.check(not events["connected"] and not events["events"], "Unexpected event source.")
+    cli.check(events["connected"] and not events["events"], "Unexpected event source.")
     draft = {
         "listId": "@default",
         "title": "Synthetic private title",
@@ -314,16 +341,20 @@ def check_planning_and_activity(client):
         "completed": False,
     }
     client.tool("task_create", task=draft, expected=422)
+    # Tasks are local records now, so a refusal needs a list that does not exist.
     _, failed = client.tool(
-        "task_create", task=draft, detail="Exercise disconnected Tasks.", failure=True
+        "task_create",
+        task={**draft, "listId": "missing-list"},
+        detail="Exercise a refused write.",
+        failure=True,
     )
-    rows, _ = client.tool("activity_list", interactionId=failed)
+    rows = client.tool("activity_list", interactionId=failed)[0]["items"]
     cli.check(
         len(rows) == 1
         and rows[0]["status"] == "failed"
         and rows[0]["finishedUtc"]
         and draft["title"] not in json.dumps(rows),
-        "Failed operation was not recorded safely.",
+        f"Failed operation was not recorded safely. Got {rows!r}.",
     )
     client.tool(
         "activity_append", interactionId=str(uuid.uuid4()), detail="Unknown parent.", failure=True
@@ -331,7 +362,7 @@ def check_planning_and_activity(client):
     _, appended = client.tool(
         "activity_append", interactionId=interaction, detail="Reviewed the connection."
     )
-    rows, _ = client.tool("activity_list", interactionId=interaction)
+    rows = client.tool("activity_list", interactionId=interaction)[0]["items"]
     cli.check(
         [row["id"] for row in rows] == [appended, interaction]
         and rows[0]["interactionId"] == interaction
@@ -341,7 +372,9 @@ def check_planning_and_activity(client):
         "Expected the original record and its new detail.",
     )
     client.tool("activity_list", unknown="failed", expected=422)
-    rows, _ = client.tool("activity_list", source="mcp", action="task_create", status="failed")
+    rows = client.tool("activity_list", source="mcp", action="task_create", status="failed")[0][
+        "items"
+    ]
     cli.check(
         len(rows) == 2
         and all(row["action"] == "task_create" and row["status"] == "failed" for row in rows),
@@ -355,7 +388,7 @@ def check_planning_and_activity(client):
             added = client.request("/api/activity", body, bearer=True)
         rows = client.request(
             f"/api/activity?source={source}&interactionId={interaction}", bearer=True
-        )
+        )["items"]
         cli.check(
             len(rows) == 1 and rows[0]["id"] == added and rows[0]["source"] == source,
             "Unexpected local append or source.",
@@ -401,6 +434,154 @@ def check_backup_restore(client, backup, question, tag_id):
         updated["tagIds"] == [tag_id] and updated["tags"] == ["weekly"] and updated["version"] == 2,
         "A shared tag could not be renamed after restore.",
     )
+
+
+def export_store(compose):
+    # The same tar the backup command writes, read back through the S3 API of the running store.
+    buffer = io.BytesIO()
+    with tempfile.TemporaryFile() as stream:
+        compose("run", "--rm", "--no-deps", "-T", "files", "--export-store", stdout=stream)
+        stream.seek(0)
+        buffer.write(stream.read())
+    buffer.seek(0)
+    with tarfile.open(fileobj=buffer) as archive:
+        return {
+            member.name: archive.extractfile(member).read()
+            for member in archive.getmembers()
+            if member.isfile()
+        }
+
+
+def check_object_store(home, compose, client, backup):
+    print("Checking the object store.")
+    files = export_store(compose)
+    archives = {name.split("/")[2] for name in files if name.startswith("backups/")}
+    cli.check(
+        len(archives) == 2
+        and all(name.startswith("backups/") and len(name.split("/")) == 4 for name in files)
+        and all(
+            f"backups/{folder}/{archive}/{part}" in files
+            for folder in {name.split("/")[1] for name in files}
+            for archive in archives
+            for part in ("summary.json", "backup.daybyday.json")
+        )
+        and backup.replace("-", "") in archives,
+        "The backups are not in the object store.",
+    )
+    # The files are private to the object store: not on the app's disk, and the app has no backup folder.
+    cli.check(
+        not any((home / "backups").iterdir()) if (home / "backups").exists() else True,
+        "A backup was written to the host folder.",
+    )
+
+    # An upgrade from a release that kept archives in a folder: build that folder from a stored archive, then run the
+    # same step that ./daybyday up runs once.
+    original = next(
+        name for name in files if name.endswith(f"{backup.replace('-', '')}/summary.json")
+    )
+    data = files[original.replace("summary.json", "backup.daybyday.json")]
+    index = json.loads(files[original])
+    legacy = uuid.uuid4()
+    index["Summary"]["Id"] = str(legacy)
+    index["Summary"]["Source"] = "upload"
+    index["Digest"] = hashlib.sha256(data).hexdigest().upper()
+    folder = home / "backups" / legacy.hex
+    cli.make_dir(home / "backups")
+    folder.mkdir(mode=0o700)
+    cli.write(folder / "backup.daybyday.json", data)
+    cli.write(folder / "summary.json", json.dumps(index))
+    (home / "imported").unlink()
+    cli.import_files(home)
+    cli.check((home / "imported").exists(), "The copy into the store was not recorded.")
+    listed = {item["id"]: item for item in client.browser("/api/backups")["items"]}
+    cli.check(
+        str(legacy) in listed and listed[str(legacy)]["questions"] == index["Summary"]["Questions"],
+        "The archive of the earlier release was not copied into the store.",
+    )
+    client.browser(f"/api/backups/{legacy}/download")
+    cli.import_files(home)
+    cli.check(len(client.browser("/api/backups")["items"]) == 3, "The copy ran twice.")
+
+    # While the store is stopped files answer 503 and nothing else breaks. When it returns, nothing was lost.
+    compose("stop", "storage")
+    try:
+        client.browser("/api/backups", status=503)
+        client.browser("/api/session")
+    finally:
+        compose("up", "-d", "--no-build", "--wait", "--wait-timeout", "90", "storage")
+    cli.check(
+        len(client.browser("/api/backups")["items"]) == 3,
+        "A backup was lost across a store restart.",
+    )
+
+    # The tar moves the store to a clean one: stop nothing, import into the same bucket and read it back.
+    again = export_store(compose)
+    cli.check(
+        set(files) <= set(again) and len(again) == len(files) + 2,
+        "The export changed unexpectedly.",
+    )
+    with tempfile.NamedTemporaryFile() as stream:
+        with tarfile.open(fileobj=stream, mode="w") as archive:
+            for name, content in again.items():
+                item = tarfile.TarInfo(name)
+                item.size = len(content)
+                archive.addfile(item, io.BytesIO(content))
+            evil = tarfile.TarInfo("../outside")
+            evil.size = 1
+            archive.addfile(evil, io.BytesIO(b"x"))
+        stream.flush()
+        stream.seek(0)
+        refused = False
+        try:
+            compose("run", "--rm", "--no-deps", "-T", "files", "--import-store", stdin=stream)
+        except Exception:
+            refused = True
+    cli.check(refused, "An unsafe tar entry was accepted.")
+    cli.check(export_store(compose) == again, "A refused import changed the store.")
+
+
+def check_admin(client):
+    print("Checking Admin.")
+    overview = client.browser("/api/admin/overview")
+    cli.check(
+        overview["signupOpen"] is True
+        and overview["storage"]["provider"] == "s3"
+        and overview["storage"]["reachable"] is True
+        and overview["storage"]["location"] == "storage:9000"
+        and overview["deployment"]["mcpOrigin"] == "https://" + MCP_HOST
+        and "storage-secret" not in json.dumps(overview),
+        "Unexpected Admin overview.",
+    )
+    storage = client.browser("/api/admin/storage")
+    areas = {area["name"]: area for area in storage["areas"]}
+    cli.check(
+        set(areas) == {"attachments", "backups"}
+        and areas["backups"]["objects"] >= 6
+        and areas["backups"]["unreferenced"] == 0
+        and areas["attachments"]["pending"] == 0,
+        "Unexpected Admin storage report.",
+    )
+    variables = {item["name"]: item for item in client.browser("/api/admin/variables")["items"]}
+    cli.check(
+        variables["DAY_SIGNUP"]["source"] == "default" and variables["DAY_SIGNUP"]["value"] == "1",
+        "Unexpected variable.",
+    )
+    client.browser("/api/admin/variables/DAY_SIGNUP", {"value": "0"}, method="PUT")
+    cli.check(
+        client.browser("/api/users")["signupOpen"] is False,
+        "A saved variable did not apply at once.",
+    )
+    client.browser("/api/admin/variables/DAY_SIGNUP", {"value": "maybe"}, method="PUT", status=422)
+    client.browser("/api/admin/variables/NOT_A_VARIABLE", {"value": "1"}, method="PUT", status=404)
+    client.browser("/api/admin/variables/DAY_SIGNUP", method="DELETE")
+    cli.check(client.browser("/api/users")["signupOpen"] is True, "Reset did not apply at once.")
+    # Admin changes are recorded for the owner and carry no secret.
+    rows = client.browser("/api/activity?action=variable_set")["items"]
+    cli.check(
+        len(rows) == 1 and "storage-secret" not in json.dumps(rows), "Missing Admin activity."
+    )
+    client.request("/api/admin/overview", bearer=True, status=401)
+    client.request("/api/admin/overview", bearer=True, connector=True, status=403)
 
 
 def check_web(home, client, web_host):
@@ -532,7 +713,7 @@ def run(home, *, database_only, origin_port):
       SSL_CERT_FILE: /run/fixture.crt
     volumes:
       - "{folder}/tls.crt:/run/fixture.crt:ro"
-    networks: !override [fixture]
+    networks: !override [fixture, storage]
     ports: !override []
   tunnel:
     image: node:24.15.0-bookworm-slim@sha256:4e6b70dd6cbfc88c8157ba19aa3d9f9cce6ba4703576d55459e45efcbc9c5f5d
@@ -567,8 +748,11 @@ networks:
     cli.check(
         config["name"] == project
         and not app.get("ports")
-        and set(app["networks"]) == {"fixture"}
+        and set(app["networks"]) == {"fixture", "storage"}
         and config["networks"]["fixture"]["internal"]
+        and config["networks"]["storage"]["internal"]
+        and not config["services"]["storage"].get("ports")
+        and set(config["services"]["storage"]["networks"]) == {"storage"}
         and len(ports) == 2
         and all(port["host_ip"] == "127.0.0.1" for port in ports)
         and {int(port["published"]) for port in ports} == {PORT, MCP_PORT}
@@ -584,6 +768,7 @@ networks:
             return
         for service in ("migrate", "permissions"):
             compose("run", "--rm", "--no-deps", "-T", service)
+        compose("up", "-d", "--no-build", "--wait", "--wait-timeout", "90", "storage")
         compose("up", "-d", "--no-build", "--no-deps", "app", "tunnel")
         client = Client(home)
         client.wait()
@@ -617,7 +802,9 @@ networks:
         check_web(home, client, web_host)
         token = compose("exec", "-T", "tunnel", "cat", "/tmp/push", capture=True).decode()
         check_push(client, web_host, token)
-        rows, _ = client.tool("activity_list", interactionId=interaction, limit=1, offset=3)
+        rows = client.tool("activity_list", interactionId=interaction, limit=1, offset=3)[0][
+            "items"
+        ]
         cli.check(
             len(rows) == 1 and rows[0]["id"] == interaction, "Activity did not survive restart."
         )
@@ -627,6 +814,8 @@ networks:
             "Question did not survive restart.",
         )
         check_backup_restore(client, backup, question, saved["tagIds"][0])
+        check_object_store(home, compose, client, backup)
+        check_admin(client)
         print("Checking key removal.")
         key_id = client.browser("/api/mcp-access")["keyId"]
         client.browser("/api/mcp-access?expectedKeyId=" + key_id, method="DELETE")
@@ -637,7 +826,7 @@ networks:
         compose("down", "--volumes", "--timeout", "15")
     print(
         "Disposable HTTPS, Google sign-in, peer authentication, migration, Settings backup, "
-        "activity, MCP and signed Gmail push checks passed."
+        "object store, Admin, activity, MCP and signed Gmail push checks passed."
     )
 
 

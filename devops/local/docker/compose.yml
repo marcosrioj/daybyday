@@ -24,6 +24,14 @@ x-pg: &pg
   PGDATABASE: daybyday
   PGUSER: migrator
 
+# Where attachments and backups live. The keys are files the setup command generated, never environment values.
+x-store: &store
+  DAY_STORAGE_ENDPOINT: http://storage:9000
+  DAY_STORAGE_BUCKET: daybyday
+  DAY_STORAGE_REGION: us-east-1
+  DAY_STORAGE_ACCESS_KEY_FILE: /run/day/storage-access-key
+  DAY_STORAGE_SECRET_KEY_FILE: /run/day/storage-secret-key
+
 services:
   postgres:
     image: daybyday-postgres:google
@@ -76,35 +84,85 @@ services:
     entrypoint: ["psql", "-X", "-w", "-f", "/opt/day/permissions.sql"]
     volumes: ["socket:/var/run/postgresql:ro"]
 
+  # Attachments and backups. It speaks the S3 API, has no published port and sits on a network with no way out, so only the
+  # app can reach it. Replace it with Amazon S3 or Azure by pointing DAY_STORAGE_* at another service. See
+  # docs/backend/object-storage.md.
+  storage:
+    <<: *private
+    image: daybyday-storage:minio
+    pull_policy: never
+    build:
+      context: ../../..
+      dockerfile: devops/local/docker/Storage.Dockerfile
+    user: "${DAY_UID}:${DAY_GID}"
+    networks: [storage]
+    restart: unless-stopped
+    environment:
+      HOME: /tmp
+    volumes:
+      - type: bind
+        source: "${DAY_HOME}/storage"
+        target: /data
+        bind: { create_host_path: false }
+      - type: bind
+        source: "${DAY_HOME}/app/storage-access-key"
+        target: /run/storage/access-key
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: "${DAY_HOME}/app/storage-secret-key"
+        target: /run/storage/secret-key
+        read_only: true
+        bind: { create_host_path: false }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # One-shot helper for the offline file commands: --import-files (upgrade from files and database bytes), --export-store
+  # and --import-store (tar of every stored file, for backups and moves to another provider).
+  files:
+    <<: *host
+    profiles: [tools]
+    user: "${DAY_UID}:${DAY_GID}"
+    networks: [storage]
+    environment:
+      <<: [*pg, *store]
+      PGUSER: dayapp
+      DAY_IMPORT_BACKUP_DIR: /run/legacy-backups
+    depends_on:
+      postgres: { condition: service_healthy }
+      storage: { condition: service_healthy }
+    volumes:
+      - socket:/var/run/postgresql:ro
+      - type: bind
+        source: "${DAY_HOME}/app"
+        target: /run/day
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: "${DAY_HOME}/backups"
+        target: /run/legacy-backups
+        read_only: true
+        bind: { create_host_path: false }
+
   app:
     <<: *host
     user: "${DAY_UID}:${DAY_GID}"
-    networks: [web]
+    networks: [web, storage]
     restart: unless-stopped
     depends_on:
       postgres: { condition: service_healthy }
+      storage: { condition: service_healthy }
     # 1456 receives the Sign in with ChatGPT browser callback. Both ports stay on loopback.
     ports: ["127.0.0.1:7443:8443", "127.0.0.1:1456:1456"]
     environment:
-      <<: *pg
+      <<: [*pg, *store]
       PGUSER: dayapp
       DAY_MCP_HOSTNAME: ""
       DAY_WEB_HOSTNAME: ""
-      DAY_SIGNUP: "${DAY_SIGNUP:-}"
-      DAY_MAX_MEMBERS: "${DAY_MAX_MEMBERS:-}"
-      DAY_SIGNUPS_PER_HOUR: "${DAY_SIGNUPS_PER_HOUR:-}"
-      DAY_MEMBER_QUESTIONS: "${DAY_MEMBER_QUESTIONS:-}"
-      DAY_MEMBER_TASKS: "${DAY_MEMBER_TASKS:-}"
-      DAY_MEMBER_EVENTS: "${DAY_MEMBER_EVENTS:-}"
-      DAY_MEMBER_BACKUPS: "${DAY_MEMBER_BACKUPS:-}"
-      DAY_OAUTH: "${DAY_OAUTH:-}"
-      DAY_MCP_STATIC_KEY: "${DAY_MCP_STATIC_KEY:-}"
-      DAY_SYNC: "${DAY_SYNC:-}"
-      DAY_SYNC_WEBHOOK: "${DAY_SYNC_WEBHOOK:-}"
-      DAY_SYNC_POLL_MINUTES: "${DAY_SYNC_POLL_MINUTES:-}"
-      DAY_SYNC_PARALLEL: "${DAY_SYNC_PARALLEL:-}"
       DAY_CONFIG: /run/day
-      DAY_BACKUP_DIR: /run/backups
       DAY_GOOGLE_DIR: /run/google
       DAY_MCP_DIR: /run/mcp
       DAY_OPENAI_DIR: /run/openai
@@ -119,10 +177,6 @@ services:
         source: "${DAY_HOME}/app"
         target: /run/day
         read_only: true
-        bind: { create_host_path: false }
-      - type: bind
-        source: "${DAY_HOME}/backups"
-        target: /run/backups
         bind: { create_host_path: false }
       - type: bind
         source: "${DAY_HOME}/mcp"
@@ -142,6 +196,10 @@ networks:
     driver: bridge
     driver_opts:
       com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"
+  # The object store and the app. Nothing on it reaches the internet or the host.
+  storage:
+    driver: bridge
+    internal: true
 volumes:
   pgdata:
   socket:

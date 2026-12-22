@@ -10,6 +10,7 @@ Run builds, tests and scans on your development machine. Work from the repositor
 - For deployment and recovery changes, run `python3 -B devops/local/docker/test_ops.py` and `python3 -B devops/local/docker/test_setup.py`. The launcher tests use simulated host tools. Run the [Compose drill](../execution-guide.md#disposable-compose-drill) for local production images, owner sign-in, the MCP listener, signed Gmail pushes and activity persistence. The drill uses a synthetic Google issuer and connector. The public tunnel stays disabled.
 - For Gmail and OpenAI, run the [mail](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Mail) and [OpenAI](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/OpenAi) tests, the push and scope cases in `SessionMiddlewareTests`, `tests/native.sh` and the browser tests for [settings](../../apps/web/tests/mail-settings.spec.ts) and [notifications](../../apps/web/tests/notifications.spec.ts). They use fake providers, synthetic addresses and simulated browser permissions. Check [alerts on a device](../frontend/README.md#browser-notifications) separately. A live mail check needs a disposable Google account, Pub/Sub and a ChatGPT plan or an OpenAI Platform key with a budget. Record it separately in the [verification record](../verification.md).
 - For Settings backups, run the [file and gate tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Backup), [disposable HTTP checks](../../tests/backup_checks.py) through `tests/native.sh`, both Compose configurations and the [browser tests](../frontend/visual.md). Use synthetic archives. Verify rejection before confirmation, transaction rollback on a failed insert with the settings unchanged, restoration of records and mail and OpenAI settings from a safety copy, preservation across restart and connector isolation. The [settings tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Backup/BackupSettingsTests.cs) check that restored settings never replace credentials.
+- For attachments, backups and Admin, run the [storage](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Storage) and [Admin](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Session/AdminTests.cs) tests, `LegacyBackupImportTests`, the web `admin.spec.ts` scenarios and the Compose drill. Run the [object store contract](#object-store) against a real S3 service when the store, its image or the S3 client changes. Check Admin on a real phone and on Firefox and WebKit separately.
 - For database networking changes, check that PostgreSQL has no Docker network, TCP listener or published ports. Verify separate socket peers for the running application and migrator.
 - To verify macOS support, run the applicable local checks on a Mac and record the hardware and software versions.
 
@@ -53,6 +54,38 @@ Run `./format` to apply fixes, inspect the diff and run `./format --check` again
 - [Ruff](../../ruff.toml) sorts imports and formats Python at 100 columns. Check mode also reports lint errors.
 - The SDK formatter applies [C# conventions](../../.editorconfig). CSharpier formats C# and project XML, including the solution and shared props. Both commands exclude EF Core migration directories to preserve released migrations and generated snapshots.
 
+## Object store
+
+The contract tests in `Tests/Storage` run on every build against the in-memory store. They run against a real S3-compatible service only when `DAY_TEST_S3_ENDPOINT`, `DAY_TEST_S3_ACCESS_KEY` and `DAY_TEST_S3_SECRET_KEY` are set, so a build never needs a network. To run them against the bundled store, build the image with `./daybyday build`, start a disposable container with synthetic keys and an empty data folder inside the checkout's git-ignored `outputs/` (Docker Desktop shares only some paths), run the tests and remove the container and folder:
+
+```sh
+mkdir -p outputs/s3t/data && chmod 700 outputs/s3t outputs/s3t/data
+(umask 077; openssl rand -hex 10 > outputs/s3t/access-key; openssl rand -hex 20 > outputs/s3t/secret-key)
+docker run -d --rm --name day-storage-test --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --tmpfs /tmp:size=64m --user "$(id -u):$(id -g)" -p 127.0.0.1:19000:9000 \
+  -v "$PWD/outputs/s3t/data:/data" \
+  -v "$PWD/outputs/s3t/access-key:/run/storage/access-key:ro" \
+  -v "$PWD/outputs/s3t/secret-key:/run/storage/secret-key:ro" daybyday-storage:minio
+DAY_TEST_S3_ENDPOINT=http://127.0.0.1:19000 DAY_TEST_S3_ACCESS_KEY="$(cat outputs/s3t/access-key)" \
+  DAY_TEST_S3_SECRET_KEY="$(cat outputs/s3t/secret-key)" \
+  dotnet test tests/DayByDay.Common.Infrastructure.Test.IntegrationTest -c Release --no-build \
+  --filter FullyQualifiedName~Tests.Storage
+docker rm -f day-storage-test && rm -rf outputs/s3t
+```
+
+The Compose drill (`python3 -B devops/local/docker/test-compose.py`, also with `--origin-port 8082`) starts the real images with a disposable store and checks that backups reach it, that a folder from the earlier release is imported once, that a stopped store answers 503 and loses nothing, that a hostile tar is refused and that Admin reads the store. Stop only containers you started.
+
+## Large collections
+
+[ScaleMeasurementTests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Scale/ScaleMeasurementTests.cs) stays skipped unless `DAY_MEASURE_SCALE=1`. It seeds 100,000 questions with two tags each (one tag on a third of them), 200,000 activity entries and 20,000 tasks, runs `ANALYZE` and times each query twice, reporting the second run. `DAY_SCALE_QUESTIONS`, `DAY_SCALE_ACTIVITY` and `DAY_SCALE_TASKS` change the sizes. Use a private disposable PostgreSQL such as `.tools/postgres`.
+
+```sh
+DAY_MEASURE_SCALE=1 dotnet test tests/DayByDay.Common.Infrastructure.Test.IntegrationTest -c Release --no-build \
+  --filter FullyQualifiedName~ScaleMeasurementTests --logger "console;verbosity=detailed"
+```
+
+The browser side is [scale.spec.ts](../../apps/web/tests/scale.spec.ts) with the same variable. Results belong in the [verification record](../verification.md).
+
 ## Local security checks
 
 Run `(cd apps/web && npm audit --audit-level=high)` to check frontend dependencies. The locked .NET restore also runs NuGet auditing. Package audits and initial tool or vulnerability database downloads require network access.
@@ -73,9 +106,9 @@ Build the local images before scanning them. A failed download or an unavailable
 (
   set -e
   ./daybyday build
-  for image in daybyday-host daybyday-postgres
+  for image in daybyday-host:google daybyday-postgres:google daybyday-storage:minio
   do
-    trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$image:google"
+    trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$image"
   done
 )
 ```

@@ -55,7 +55,11 @@ export function DetailLayout({ sidebar, children }: PropsWithChildren<{ sidebar:
 
 // Below the wide layout the sections form a strip that scrolls sideways. Keep the open section
 // in view and fade the edge that hides more sections.
-export function SettingsLayout({ nav, children }: PropsWithChildren<{ nav: ReactNode }>) {
+export function SettingsLayout({
+  nav,
+  label = "Settings",
+  children,
+}: PropsWithChildren<{ nav: ReactNode; label?: string }>) {
   const strip = useRef<HTMLElement>(null);
   const shown = useRef<string | null>(null);
   useEffect(() => {
@@ -82,7 +86,7 @@ export function SettingsLayout({ nav, children }: PropsWithChildren<{ nav: React
   });
   return (
     <div className="settings-layout">
-      <nav className="panel settings-nav" aria-label="Settings" ref={strip}>
+      <nav className="panel settings-nav" aria-label={label} ref={strip}>
         {nav}
       </nav>
       <div className="stack">{children}</div>

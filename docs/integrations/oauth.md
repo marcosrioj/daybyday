@@ -17,7 +17,7 @@ The approval page needs the owner session, so it works only on a browser address
 
 ## Switch the static key off
 
-Set `DAY_MCP_STATIC_KEY=0` before `./daybyday` starts the app (the Compose file passes it through). The static key then stops working on the MCP route and on the local script routes, and **Settings → MCP access** hides the key controls. Local scripts that use the key for `/api/activity`, `/api/questions` or `mail:send` need the key, so keep it on while you use them. Switch OAuth off with `DAY_OAUTH=0`: the endpoints answer `404` and every token stops working. Unset either variable to turn it back on.
+Turn off the `DAY_MCP_STATIC_KEY` variable in [Admin → Variables](../operations/admin.md#variables) (it applies at once, without a restart). The static key then stops working on the MCP route and on the local script routes, and **Settings → MCP access** hides the key controls. Local scripts that use the key for `/api/activity`, `/api/questions` or `mail:send` need the key, so keep it on while you use them. Switch OAuth off with `DAY_OAUTH=0`: the endpoints answer `404` and every token stops working. Unset either variable to turn it back on.
 
 ## Protocol details
 

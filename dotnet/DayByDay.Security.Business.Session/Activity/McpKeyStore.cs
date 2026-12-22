@@ -7,8 +7,11 @@ using DayByDay.Models.Security.Dtos.McpAccess;
 
 namespace DayByDay.Security.Business.Session.Activity;
 
-public sealed class McpKeyStore(string directory, bool enabled = true)
+public sealed class McpKeyStore(string directory, Func<bool> switchedOn)
 {
+    public McpKeyStore(string directory, bool enabled = true)
+        : this(directory, () => enabled) { }
+
     private const UnixFileMode Private = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private readonly string path = Path.Combine(directory, "mcp.json");
     private readonly Lock gate = new();
@@ -30,14 +33,15 @@ public sealed class McpKeyStore(string directory, bool enabled = true)
             ? null
             : Convert.ToHexStringLower(SHA256.HashData(Convert.FromHexString(file.Key)))[..16];
 
-    // DAY_MCP_STATIC_KEY=0 switches the static key off. OAuth tokens keep working.
-    public bool Enabled => enabled;
+    // The owner switches the static key off with DAY_MCP_STATIC_KEY in Admin. OAuth tokens keep working. The switch is
+    // read every time, so it takes effect at once.
+    public bool Enabled => switchedOn();
 
     public string[] Authenticate(string bearer) => TryAuthenticate(bearer) ?? throw ApiErrorException.Denied;
 
     public string[]? TryAuthenticate(string bearer)
     {
-        if (!enabled)
+        if (!Enabled)
         {
             return null;
         }
@@ -73,7 +77,7 @@ public sealed class McpKeyStore(string directory, bool enabled = true)
                 file?.Scopes ?? [],
                 endpoint,
                 KeyId(file),
-                enabled,
+                Enabled,
                 oauthEnabled
             );
         }
@@ -89,7 +93,7 @@ public sealed class McpKeyStore(string directory, bool enabled = true)
         {
             throw ApiErrorException.Denied;
         }
-        if (!enabled)
+        if (!Enabled)
         {
             throw new ApiErrorException("static_key_disabled", 409);
         }

@@ -1,4 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.GoogleTask;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
@@ -228,20 +229,13 @@ public sealed class MemberLimitConcurrencyTests(PlanningDatabase database) : IDi
     [PlanningFact]
     public async Task ManyArchiveSavesAtOnceNeverPassAMembersLimit()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-        var root = Path.Combine(folder, "member");
-        Directory.CreateDirectory(
-            root,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-        );
-        // Every request has its own scope, so each gets its own BackupFiles over the same folder.
+        var store = new MemoryObjectStore();
+        var member = Guid.NewGuid();
+        // Every request has its own scope, so each gets its own BackupFiles over the same store.
         var (created, refused) = await Race(Crowd, async _ =>
         {
             var snapshot = Empty();
-            await new BackupFiles(root, TimeProvider.System, 10, true).Save(
+            await new BackupFiles(store, member, TimeProvider.System, 10, true).Save(
                 snapshot,
                 BackupArchive.Encode(snapshot),
                 "manual",
@@ -250,29 +244,24 @@ public sealed class MemberLimitConcurrencyTests(PlanningDatabase database) : IDi
         });
         Assert.Equal(10, created);
         Assert.All(refused, code => Assert.Equal("backup_limit", code));
-        Assert.Equal(10, new BackupFiles(root, TimeProvider.System, 10, true).List(0, 100).Total);
+        Assert.Equal(
+            10,
+            (await new BackupFiles(store, member, TimeProvider.System, 10, true).List(0, 100, None)).Total
+        );
     }
 
     [PlanningFact]
     public async Task ManyBackupRequestsAtOnceThroughTheGateNeverPassAMembersLimit()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
         var member = Guid.NewGuid();
-        var root = Path.Combine(folder, "gated");
-        Directory.CreateDirectory(
-            root,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-        );
+        var store = new MemoryObjectStore();
         var gate = new BackupGate();
         var (created, refused) = await Race(Crowd, async _ =>
         {
             // The way the handler does it: one backup, upload or restore at a time for the user.
             using var lease = gate.BeginBackup(member);
             var snapshot = Empty();
-            await new BackupFiles(root, TimeProvider.System, 3, true).Save(
+            await new BackupFiles(store, member, TimeProvider.System, 3, true).Save(
                 snapshot,
                 BackupArchive.Encode(snapshot),
                 "manual",
@@ -281,6 +270,9 @@ public sealed class MemberLimitConcurrencyTests(PlanningDatabase database) : IDi
         });
         Assert.InRange(created, 1, 3);
         Assert.All(refused, code => Assert.Contains(code, new[] { "backup_busy", "backup_limit" }));
-        Assert.Equal(created, new BackupFiles(root, TimeProvider.System, 3, true).List(0, 100).Total);
+        Assert.Equal(
+            created,
+            (await new BackupFiles(store, member, TimeProvider.System, 3, true).List(0, 100, None)).Total
+        );
     }
 }

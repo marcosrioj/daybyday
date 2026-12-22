@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Extensions;
+using DayByDay.Common.Infrastructure.Storage.Abstractions;
+using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.Session;
 using DayByDay.Operations.Business.Backup.Persistence;
@@ -67,6 +69,7 @@ public sealed class BrowserAccessTests : IAsyncLifetime
             .AddSingleton(
                 new OAuthOptions { Issuer = $"https://{MachineHost}", AuthorizeBase = $"https://{Public}" }
             )
+            .AddSingleton<IObjectStore>(new MemoryObjectStore())
             .AddFeatures()
             .AddWebServices()
             .AddSingleton<TimeProvider>(clock)

@@ -4,8 +4,9 @@ import { PlanningSearchResults } from "../domains/planning/views";
 import { questionSearch } from "../domains/questions/filters";
 import { TagLookup } from "../domains/questions/tag-lookup";
 import { Dialog } from "../shared/ui/controls";
-import { pages, type Page } from "../shared/constants/app";
-import { screens } from "./navigation";
+import type { Page } from "../shared/constants/app";
+import { useSession } from "../providers/session";
+import { screens, visiblePages } from "./navigation";
 
 type Props = {
   planning: PlanningProps;
@@ -17,7 +18,8 @@ type Props = {
 export default function WorkspaceSearch({ planning, go, close, showQuestions }: Props) {
   const [query, setQuery] = useState("");
   const completion = questionSearch(query);
-  const destinations = pages.filter((page) =>
+  const { session } = useSession();
+  const destinations = visiblePages(session.role === "member").filter((page) =>
     screens[page].title.toLowerCase().includes(query.trim().toLowerCase()),
   );
   return (

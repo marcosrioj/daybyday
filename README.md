@@ -1,6 +1,6 @@
 # DayByDay
 
-A single-owner planner hosted on your computer. [Sign in with Google](docs/frontend/README.md#sign-in-and-sign-out) at [localhost](https://localhost:7443/) or through an [optional browser tunnel](docs/integrations/cloudflare-tunnel.md#enable-browser-access). Tasks and events live at Google. Questions, answers, tags and activity history live in local PostgreSQL.
+A single-owner planner hosted on your computer. [Sign in with Google](docs/frontend/README.md#sign-in-and-sign-out) at [localhost](https://localhost:7443/) or through an [optional browser tunnel](docs/integrations/cloudflare-tunnel.md#enable-browser-access). Tasks, events, questions, answers, tags and activity history live in local PostgreSQL, and attachments and backups in a local S3-compatible object store. Google Tasks and Calendar are an optional import and two-way sync. The owner runs the installation from [Admin](docs/operations/admin.md).
 
 ## Start here
 
@@ -9,6 +9,7 @@ A single-owner planner hosted on your computer. [Sign in with Google](docs/front
 3. Open [Questions](docs/business/questions.md) to record preferences, tag answers and flag unanswered questions. Grant an assistant `knowledge:read` if it should consult those answers before decisions.
 4. To use an automated client, set its permissions in **Settings** and copy its [MCP key](docs/integrations/mcp.md) once. The optional [Docker tunnel](docs/integrations/cloudflare-tunnel.md) serves MCP at the HTTPS hostname and accepts authenticated [Gmail notifications](docs/integrations/gmail.md#receive-new-email) at `/api/mail/push`. Leave **Path** empty in Cloudflare. Review interactions in **Activity** or through the [local API](docs/backend/README.md).
 5. In **Settings → Backups**, [save, download or restore local records and settings](docs/operations/recovery.md#restore-from-settings). Keep downloaded files private.
+6. Open [Admin](docs/operations/admin.md) (owner only) to change sign-up, member limits, assistant access and Google sync without a restart, to manage people and to check the [object store](docs/backend/object-storage.md) that holds attachments and backups.
 
 Use **Sign out** to end this browser session. Local data, credentials and exports are stored in plaintext. Keep the computer, Docker and the installation directory private. Read the [security model](docs/security/README.md).
 

@@ -18,12 +18,41 @@ internal static class Program
         {
             try
             {
-                if (args is not ["--migrate"])
+                switch (args)
                 {
-                    throw new ArgumentException("Unsupported command");
+                    case ["--migrate"]:
+                        await DatabaseMigrationRunner.Update(db);
+                        break;
+                    case ["--import-files"]:
+                        Environment.ExitCode = await FileImport.Run(machine, db);
+                        break;
+                    case ["--export-store"]:
+                        // The tar goes to standard output. Only a count goes to standard error.
+                        await using (var output = Console.OpenStandardOutput())
+                        {
+                            var exported = await StoreArchive.Export(
+                                StoreArchive.FromEnvironment(),
+                                output,
+                                default
+                            );
+                            Console.Error.WriteLine($"Exported {exported} files.");
+                        }
+                        break;
+                    case ["--import-store"]:
+                        await using (var input = Console.OpenStandardInput())
+                        {
+                            var (stored, refused) = await StoreArchive.Import(
+                                StoreArchive.FromEnvironment(),
+                                input,
+                                default
+                            );
+                            Console.Error.WriteLine($"Imported {stored} files, refused {refused}.");
+                            Environment.ExitCode = refused > 0 ? 1 : 0;
+                        }
+                        break;
+                    default:
+                        throw new ArgumentException("Unsupported command");
                 }
-
-                await DatabaseMigrationRunner.Update(db);
             }
             catch (Exception error)
             {
@@ -42,7 +71,7 @@ internal static class Program
             options.Limits.MaxRequestBodySize = 65536;
         });
         builder.Services.AddSingleton(machine).AddSingleton(db).AddFeatures().AddWebServices();
-        SyncWorker.AddSync(builder.Services, builder.Configuration);
+        SyncWorker.AddSync(builder.Services);
 
         var app = builder.Build();
 

@@ -1,6 +1,10 @@
+using DayByDay.Common.Infrastructure.Storage.Extensions;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
 using DayByDay.Security.Business.Session.Activity.Service;
+using DayByDay.Security.Business.Session.Admin;
+using DayByDay.Security.Business.Session.Admin.Abstractions;
+using DayByDay.Security.Business.Session.Admin.Service;
 using DayByDay.Security.Business.Session.OAuth;
 using DayByDay.Security.Business.Session.OAuth.Abstractions;
 using DayByDay.Security.Business.Session.OAuth.Service;
@@ -20,9 +24,22 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddActivityBusiness(this IServiceCollection services)
     {
-        // The sign-in settings are read once. A test or the host can register its own before this runs.
-        services.TryAddSingleton(OAuthOptions.FromEnvironment());
-        services.TryAddSingleton(UserOptions.FromEnvironment());
+        // The variables the owner saves in Admin replace the environment's. The options read them every time, so a change
+        // applies without a restart. A test can register its own options before this runs.
+        services.AddObjectStorage();
+        services.TryAddSingleton(provider => new DatabaseVariables(
+            provider.GetRequiredService<IDbContextFactory<SecurityDbContext>>(),
+            provider.GetRequiredService<TimeProvider>()
+        ));
+        services.Replace(
+            ServiceDescriptor.Singleton<IVariables>(provider =>
+                provider.GetRequiredService<DatabaseVariables>()
+            )
+        );
+        services.TryAddSingleton(provider =>
+            OAuthOptions.FromEnvironment(provider.GetRequiredService<IVariables>())
+        );
+        services.TryAddSingleton(provider => new UserOptions(provider.GetRequiredService<IVariables>()));
         services.AddSingleton<IUserDataEraser, UserEraser>();
         // A request sees only its own user's activity.
         services.AddScoped(provider =>
@@ -45,6 +62,8 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>()
         ));
         services.AddScoped<IUserService, UserService>();
+        services.AddScoped<IAdminService, AdminService>();
+        services.AddSingleton<AdminCounts>();
         // A request acts for the signed-in user. This replaces the owner-only default of the planning feature.
         services.AddScoped<ActingUser>();
         services.Replace(ServiceDescriptor.Scoped<ICurrentUser, RequestUser>());
@@ -53,12 +72,10 @@ public static class ServiceCollectionExtensions
             .AddSecurityPersistence()
             .AddHttpContextAccessor()
             .AddScoped<IChangeLog, ChangeLog>()
-            .AddSingleton(
-                new McpKeyStore(
-                    Environment.GetEnvironmentVariable("DAY_MCP_DIR") ?? "/run/mcp",
-                    OAuthOptions.FromEnvironment().StaticKeyEnabled
-                )
-            )
+            .AddSingleton(provider => new McpKeyStore(
+                Environment.GetEnvironmentVariable("DAY_MCP_DIR") ?? "/run/mcp",
+                () => provider.GetRequiredService<OAuthOptions>().StaticKeyEnabled
+            ))
             .AddSingleton(
                 new McpIdempotencyStore(Environment.GetEnvironmentVariable("DAY_MCP_DIR") ?? "/run/mcp")
             )

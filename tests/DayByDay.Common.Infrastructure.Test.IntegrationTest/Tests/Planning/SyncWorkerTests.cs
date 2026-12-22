@@ -2,6 +2,7 @@ using DayByDay.Api.Host.Sync;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Operations.Business.Backup.Persistence;
+using DayByDay.Planning.Business.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Sync;
 using DayByDay.Security.Business.Session.Users;
@@ -372,12 +373,72 @@ public sealed class SyncWorkerTests
     [InlineData("999", 32)]
     public void TheNumberOfUsersSyncedAtOnceComesFromTheEnvironmentAndIsBounded(string? value, int expected)
     {
-        var configuration = new Microsoft.Extensions.Configuration.ConfigurationManager();
-        configuration["DAY_SYNC_PARALLEL"] = value;
-        using var provider = SyncWorker
-            .AddSync(new ServiceCollection(), configuration)
+        var options = new SyncOptions(
+            new EnvironmentVariables(name => name == "DAY_SYNC_PARALLEL" ? value : null)
+        );
+        Assert.Equal(expected, options.Parallel);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("0", false)]
+    [InlineData("false", false)]
+    [InlineData("False", false)]
+    [InlineData("1", true)]
+    [InlineData("whatever", true)]
+    public void TheSyncIsOnUnlessTheEnvironmentTurnsItOff(string? value, bool enabled)
+    {
+        var options = new SyncOptions(new EnvironmentVariables(name => name == "DAY_SYNC" ? value : null));
+        Assert.Equal(enabled, options.Enabled);
+        Assert.Null(options.WebhookUrl);
+    }
+
+    [Theory]
+    [InlineData("https://sync.example.test/api/planning/sync/notify", true)]
+    [InlineData("http://sync.example.test/api/planning/sync/notify", false)]
+    [InlineData("https://sync.example.test/elsewhere", false)]
+    [InlineData("https://sync.example.test/api/planning/sync/notify?x=1", false)]
+    public void OnlyAnHttpsAddressOfTheNotificationRouteIsAcceptedFromTheEnvironment(
+        string value,
+        bool accepted
+    )
+    {
+        var options = new SyncOptions(
+            new EnvironmentVariables(name => name == "DAY_SYNC_WEBHOOK" ? value : null)
+        );
+        Assert.Equal(accepted ? value : null, options.WebhookUrl);
+        Assert.Equal(SyncPush.Path, Variables.Find("DAY_SYNC_WEBHOOK")!.RequiredPath);
+    }
+
+    [Fact]
+    public async Task TheOwnerCanTurnTheSyncOnAndOffWhileTheWorkerRuns()
+    {
+        var on = true;
+        var service = new Service();
+        var provider = new ServiceCollection()
+            .AddScoped<ActingUser>()
+            .AddSingleton<IGoogleGrantVault>(new Vault())
+            .AddScoped<IPlanningSyncService>(scope =>
+            {
+                var acting = scope.GetRequiredService<ActingUser>().Id;
+                service.Acted(acting);
+                return new ForUser(service, acting);
+            })
             .BuildServiceProvider();
-        Assert.Equal(expected, provider.GetRequiredService<SyncOptions>().Parallel);
+        var worker = new SyncWorker(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            new BackupGate(TimeSpan.FromMilliseconds(400)),
+            new SyncOptions(new EnvironmentVariables(name => name == "DAY_SYNC" ? (on ? "1" : "0") : null)),
+            NullLogger<SyncWorker>.Instance
+        );
+        await worker.Once(default);
+        Assert.Single(service.Runs);
+        on = false;
+        await worker.Once(default);
+        Assert.Single(service.Runs);
+        on = true;
+        await worker.Once(default);
+        Assert.Equal(2, service.Runs.Count);
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.Reflection;
 using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Knowledge.Business.Question.Abstractions;
@@ -13,6 +14,8 @@ using DayByDay.Operations.Business.Backup.Commands.RestoreBackup;
 using DayByDay.Operations.Business.Backup.Persistence;
 using DayByDay.Operations.Business.Backup.Service;
 using DayByDay.Operations.Business.Backup.Settings;
+using DayByDay.Planning.Common.Persistence.Entities;
+using DayByDay.Planning.Common.Persistence.Storage;
 using DayByDay.Security.Common.Domain;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -53,14 +56,13 @@ public class FixedAnswers<T> : DispatchProxy
 public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDisposable
 {
     private static readonly DateOnly Day = new(2026, 12, 21);
-    private readonly string folder = Directory.CreateTempSubdirectory().FullName;
+    private readonly MemoryObjectStore store = new();
     private readonly TestUser current = new(Guid.NewGuid());
     private ServiceProvider? services;
 
     public void Dispose()
     {
         services?.Dispose();
-        Directory.Delete(folder, true);
     }
 
     private ServiceProvider Services() =>
@@ -109,21 +111,11 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         MemberLimits? limits = null
     )
     {
-        if (OperatingSystem.IsWindows())
-        {
-            throw new PlatformNotSupportedException("Backups need Unix file modes.");
-        }
-        var root = Path.Combine(folder, who.ToString("N"));
-        // A backup folder must be private to its owner.
-        Directory.CreateDirectory(
-            root,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-        );
         await using var knowledge = PlanningDatabase.KnowledgeContext(database.Source!);
         knowledge.UserScope = who;
-        var files = new BackupFiles(root, TimeProvider.System);
+        var files = new BackupFiles(store, who, TimeProvider.System);
         return await action(
-            new BackupDatabase(knowledge, files, Configuration, TimeProvider.System, limits),
+            new BackupDatabase(knowledge, files, Configuration, store, TimeProvider.System, limits),
             files
         );
     }
@@ -254,6 +246,79 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         Assert.Equal(keptBefore, await Fingerprint(kept));
     }
 
+    // A file's bytes live in the object store, but an archive must still carry them, so that a backup can move to another
+    // installation. Capturing reads each file back, and restoring writes it into the store again.
+    [PlanningFact]
+    public async Task AttachmentsTravelThroughAnArchiveAndComeBackIntoTheStore()
+    {
+        var member = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        await Plan(member, "with a file");
+        var content = "Receipt for the archive"u8.ToArray();
+        Guid owner;
+        await using (var planning = PlanningDatabase.Context(database.Source!))
+        {
+            owner = await planning
+                .Tasks.Where(row => row.UserId == member)
+                .Select(row => row.Id)
+                .FirstAsync();
+        }
+        var attachment = Guid.NewGuid();
+        var key = AttachmentKeys.For(member, attachment);
+        await using (var planning = PlanningDatabase.Context(database.Source!))
+        {
+            planning.Attachments.Add(
+                new AttachmentEntry
+                {
+                    Id = attachment,
+                    UserId = member,
+                    OwnerKind = "task",
+                    OwnerId = owner,
+                    FileName = "receipt.txt",
+                    ContentType = "text/plain",
+                    SizeBytes = content.Length,
+                    Sha256 = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(content)),
+                    StorageKey = key,
+                    CreatedUtc = DateTimeOffset.UnixEpoch,
+                }
+            );
+            await planning.SaveChangesAsync();
+        }
+        await store.Put(key, content, null, default);
+        var neighbour = AttachmentKeys.For(other, Guid.NewGuid());
+        await store.Put(neighbour, new byte[] { 7 }, null, default);
+
+        var id = await Backup(member, (db, _) => db.Create(default));
+        var snapshot = await Backup(member, (_, files) => files.Load(id, default));
+        var carried = Assert.Single(snapshot.Planning!.Attachments);
+        Assert.Equal(content, carried.Content);
+        Assert.Null(carried.StorageKey);
+
+        // The file is lost from the store and an unrelated file appears under the member's prefix.
+        await store.Delete(key, default);
+        var stray = AttachmentKeys.For(member, Guid.NewGuid());
+        await store.Put(stray, new byte[] { 1 }, null, default);
+        await Backup(member, (db, _) => db.Restore(snapshot, id, default));
+
+        Assert.Equal(content, await store.Get(key, default));
+        Assert.Null(await store.Get(stray, default));
+        // Another user's files are never touched by a restore.
+        Assert.Equal(new byte[] { 7 }, await store.Get(neighbour, default));
+        await using (var planning = PlanningDatabase.Context(database.Source!))
+        {
+            var row = await planning.Attachments.AsNoTracking().SingleAsync(item => item.Id == attachment);
+            Assert.Equal(key, row.StorageKey);
+            Assert.Null(row.Content);
+        }
+
+        // A stored file that went missing stops the backup instead of producing an archive that cannot restore it.
+        await store.Delete(key, default);
+        var missing = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            Backup(member, (db, _) => db.Create(default))
+        );
+        Assert.Equal(("attachment_unavailable", 503), (missing.Message, missing.Status));
+    }
+
     [PlanningFact]
     public async Task ARestoreOfOneMemberNeverChangesAnotherMember()
     {
@@ -302,24 +367,15 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
     [PlanningFact]
     public async Task AMemberRestoreWithAFullFolderDeletesTheOldestSavesTheCopyAndSaysSo()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
         var member = Guid.NewGuid();
         var other = Guid.NewGuid();
         await Seed(member, "M", 2);
         await Seed(other, "O", 2);
         var clock = new TestClock(new DateTimeOffset(2026, 12, 21, 15, 0, 0, TimeSpan.Zero));
-        var root = Path.Combine(folder, "full-" + member.ToString("N"));
-        Directory.CreateDirectory(
-            root,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-        );
         await using var knowledge = PlanningDatabase.KnowledgeContext(database.Source!);
         knowledge.UserScope = member;
-        var files = new BackupFiles(root, clock, 3, true);
-        var db = new BackupDatabase(knowledge, files, Configuration, clock);
+        var files = new BackupFiles(store, member, clock, 3, true);
+        var db = new BackupDatabase(knowledge, files, Configuration, store, clock);
 
         var ids = new List<Guid>();
         for (var index = 0; index < 3; index++)
@@ -330,7 +386,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         var otherBefore = await Fingerprint(other);
         var atBackup = await Fingerprint(member);
         await Question(member, "later");
-        Assert.Equal(3, files.List(0, 20).Total);
+        Assert.Equal(3, (await files.List(0, 20, default)).Total);
 
         var handler = new RestoreBackupCommandHandler(
             new BackupGate(TimeSpan.FromSeconds(5)),
@@ -342,7 +398,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         var safety = await new BackupService(new Direct(handler)).Restore(ids[1], "RESTORE", default);
 
         // The answer is the safety copy's ID alone. The deleted archive shows in the folder: the oldest other one is gone.
-        var page = files.List(0, 20);
+        var page = await files.List(0, 20, default);
         Assert.Equal(3, page.Total);
         Assert.Equal((3, true), (page.Limit, page.ReplacesOldest));
         Assert.DoesNotContain(page.Items, row => row.Id == ids[0]);
@@ -356,7 +412,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
             new BackupService(new Direct(handler)).Restore(ids[1], "restore", default)
         );
         Assert.Equal("restore_confirmation", wrong.Message);
-        Assert.Equal(3, files.List(0, 20).Total);
+        Assert.Equal(3, (await files.List(0, 20, default)).Total);
     }
 
     // A restore counts against a member's limits: what the archive holds becomes what they keep. An archive that would
@@ -364,10 +420,6 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
     [PlanningFact]
     public async Task ARestoreThatWouldPassAMemberLimitIsRefusedBeforeAnythingChanges()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
         var member = Guid.NewGuid();
         await Seed(member, "L", 3);
         var id = await Backup(member, (db, _) => db.Create(default));
@@ -392,7 +444,12 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
             Assert.Equal((code, 409), (refused.Message, refused.Status));
             // Nothing was replaced and no safety copy was saved.
             Assert.Equal(changed, await Fingerprint(member));
-            Assert.Equal(1, await Backup(member, (_, files) => Task.FromResult(files.List(0, 20).Total)));
+            Assert.Equal(
+                1,
+                await Backup(member, (_, files) =>
+                    files.List(0, 20, default).ContinueWith(page => page.Result.Total)
+                )
+            );
         }
 
         // Another stored archive changes nothing: the refusal still comes before any safety copy is saved.
@@ -401,7 +458,12 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
             Backup(member, (db, _) => db.Restore(snapshot, second, default), new MemberLimits { Tasks = 2 })
         );
         Assert.Equal("task_limit", tight.Message);
-        Assert.Equal(2, await Backup(member, (_, files) => Task.FromResult(files.List(0, 20).Total)));
+        Assert.Equal(
+            2,
+            await Backup(member, (_, files) =>
+                files.List(0, 20, default).ContinueWith(page => page.Result.Total)
+            )
+        );
 
         // Exactly at the limit is allowed, and so is a limit of 0.
         await Backup(

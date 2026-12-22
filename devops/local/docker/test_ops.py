@@ -2,9 +2,11 @@
 
 import argparse
 import base64
+import io
 import json
 import os
 import sys
+import tarfile
 import tempfile
 import unittest
 import uuid
@@ -35,6 +37,11 @@ class InfrastructureTests(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
+    def app(self):
+        # The folder every installation has. The object store keys are generated inside it.
+        if not (self.base / "app").exists():
+            cli.make_dir(self.base / "app")
+
     def test_remote_docker_rejected_and_socket_pinned(self):
         os.environ.pop("DOCKER_CONTEXT", None)
         os.environ["DOCKER_HOST"] = "ssh://host.invalid"
@@ -64,7 +71,7 @@ class InfrastructureTests(unittest.TestCase):
             {(port["target"], port["host_ip"], port["published"]) for port in app["ports"]},
             {(8443, "127.0.0.1", "7443"), (1456, "127.0.0.1", "1456")},
         )
-        self.assertEqual(set(app["networks"]), {"web", "mcp"})
+        self.assertEqual(set(app["networks"]), {"web", "mcp", "storage"})
         self.assertTrue(graph["networks"]["mcp"]["internal"])
         self.assertEqual(set(connector["networks"]), {"mcp", "egress"})
         self.assertFalse(connector.get("ports"))
@@ -85,6 +92,7 @@ class InfrastructureTests(unittest.TestCase):
         self.assertEqual(graph["services"]["postgres"]["network_mode"], "none")
 
     def test_browser_tunnel_preserves_machine_host_port_and_token(self):
+        self.app()
         cli.settings(self.base, "daybyday-" + "1" * 16)
         parser = cli.command_parser()
         with (
@@ -418,15 +426,17 @@ class InfrastructureTests(unittest.TestCase):
             cli.compose("--profile", "tools", "config", "--format", "json", capture=True)
         )
         services = graph["services"]
-        self.assertEqual(set(services), {"app", "migrate", "permissions", "postgres"})
+        self.assertEqual(
+            set(services), {"app", "files", "migrate", "permissions", "postgres", "storage"}
+        )
         for name, service in services.items():
             self.assertFalse(any("PASS" in k for k in service.get("environment", {})))
             mounts = {volume["target"]: volume for volume in service["volumes"]}
-            if name != "app":
+            if name not in ("app", "storage", "files"):
                 self.assertFalse(service.get("ports"))
                 self.assertEqual(service["network_mode"], "none")
-                self.assertNotIn("/run/backups", mounts)
-            if name != "postgres":
+            self.assertNotIn("/run/backups", mounts)
+            if name not in ("postgres", "storage"):
                 self.assertTrue(mounts["/var/run/postgresql"]["read_only"])
             if name in ("migrate", "permissions"):
                 self.assertEqual(service["user"], "22017:22017")
@@ -435,18 +445,67 @@ class InfrastructureTests(unittest.TestCase):
                 self.assertEqual(service["environment"]["DAY_MCP_HOSTNAME"], "")
                 self.assertEqual(service["environment"]["DAY_WEB_HOSTNAME"], "")
                 self.assertTrue(mounts["/run/day"]["read_only"])
-                self.assertEqual(service["environment"]["DAY_BACKUP_DIR"], "/run/backups")
-                backups = mounts["/run/backups"]
-                self.assertEqual(backups["source"], str(self.base / "backups"))
-                self.assertFalse(backups["bind"]["create_host_path"])
                 self.assertEqual(mounts["/run/openai"]["source"], str(self.base / "openai"))
                 self.assertEqual(service["environment"]["DAY_OPENAI_DIR"], "/run/openai")
                 self.assertEqual(
                     {m for m in mounts if not mounts[m].get("read_only")},
-                    {"/run/google", "/run/mcp", "/run/openai", "/run/backups"},
+                    {"/run/google", "/run/mcp", "/run/openai"},
                 )
+                # The settings the owner changes in Admin are no longer host environment, and nothing is a file path for backups.
+                environment = service["environment"]
+                for moved in (
+                    "DAY_SIGNUP",
+                    "DAY_MAX_MEMBERS",
+                    "DAY_SIGNUPS_PER_HOUR",
+                    "DAY_MEMBER_QUESTIONS",
+                    "DAY_MEMBER_TASKS",
+                    "DAY_MEMBER_EVENTS",
+                    "DAY_MEMBER_BACKUPS",
+                    "DAY_OAUTH",
+                    "DAY_MCP_STATIC_KEY",
+                    "DAY_SYNC",
+                    "DAY_SYNC_WEBHOOK",
+                    "DAY_SYNC_POLL_MINUTES",
+                    "DAY_SYNC_PARALLEL",
+                    "DAY_BACKUP_DIR",
+                ):
+                    self.assertNotIn(moved, environment)
+                self.assertEqual(environment["DAY_STORAGE_ENDPOINT"], "http://storage:9000")
+                self.assertEqual(
+                    environment["DAY_STORAGE_ACCESS_KEY_FILE"], "/run/day/storage-access-key"
+                )
+                self.assertEqual(
+                    environment["DAY_STORAGE_SECRET_KEY_FILE"], "/run/day/storage-secret-key"
+                )
+                self.assertFalse(
+                    any("SECRET_KEY" in k and not k.endswith("_FILE") for k in environment)
+                )
+                self.assertEqual(set(service["networks"]), {"web", "storage"})
+                self.assertIn("storage", service["depends_on"])
+            if name == "storage":
+                # The store has no port, no way out, no capabilities and no key in its environment.
+                self.assertFalse(service.get("ports"))
+                self.assertEqual(set(service["networks"]), {"storage"})
+                self.assertTrue(service["read_only"])
+                self.assertEqual(service["cap_drop"], ["ALL"])
+                self.assertEqual(service["environment"], {"HOME": "/tmp"})
+                self.assertEqual(mounts["/data"]["source"], str(self.base / "storage"))
+                self.assertFalse(mounts["/data"].get("read_only"))
+                for key in ("access", "secret"):
+                    mount = mounts[f"/run/storage/{key}-key"]
+                    self.assertEqual(mount["source"], str(self.base / f"app/storage-{key}-key"))
+                    self.assertTrue(mount["read_only"])
+            if name == "files":
+                self.assertEqual(set(service["networks"]), {"storage"})
+                self.assertEqual(
+                    mounts["/run/legacy-backups"]["source"], str(self.base / "backups")
+                )
+                self.assertTrue(mounts["/run/legacy-backups"]["read_only"])
+                self.assertTrue(mounts["/run/day"]["read_only"])
+        self.assertTrue(graph["networks"]["storage"]["internal"])
 
     def test_up_moves_the_chatgpt_folder_of_earlier_installations(self):
+        self.app()
         previous = self.base / "chatgpt"
         cli.make_dir(previous)
         cli.write(previous / "chatgpt.json", "synthetic")
@@ -462,27 +521,75 @@ class InfrastructureTests(unittest.TestCase):
         self.assertEqual(cli.read(self.base / "openai/chatgpt.json"), b"synthetic")
         self.assertEqual((self.base / "openai").stat().st_mode & 0o777, 0o700)
 
-    def test_up_provisions_private_backups_for_existing_installations(self):
-        folder = self.base / "backups"
+    def test_up_provisions_the_object_store_for_existing_installations(self):
+        self.app()
+        folder = self.base / "storage"
         with (
             patch.object(cli, "HOME", self.base),
             patch.object(cli, "migrate"),
             patch.object(cli, "check_mounts"),
-            patch.object(cli, "compose"),
+            patch.object(cli, "compose") as compose,
             patch.object(cli, "wait_for_tls"),
+            patch("builtins.print"),
         ):
             cli.up()
             self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
             self.assertEqual((self.base / "openai").stat().st_mode & 0o777, 0o700)
+            access = cli.read(self.base / "app/storage-access-key")
+            secret = cli.read(self.base / "app/storage-secret-key")
+            self.assertRegex(access.decode(), "^[0-9a-f]{20}$")
+            self.assertRegex(secret.decode(), "^[0-9a-f]{40}$")
+            # The folder an earlier release used is only read, once, to copy it into the store.
+            copies = [c for c in compose.call_args_list if "--import-files" in c.args]
+            self.assertEqual(len(copies), 1)
+            self.assertEqual(copies[0].args[:5], ("run", "--rm", "--no-deps", "-T", "files"))
+            self.assertEqual(cli.read(self.base / "imported"), b"imported")
             cli.write(folder / "saved", "synthetic")
             cli.write(self.base / "openai/platform.json", "synthetic")
             cli.up()
+            # Keys and data survive a second start, and the copy is not repeated.
+            self.assertEqual(cli.read(self.base / "app/storage-access-key"), access)
+            self.assertEqual(cli.read(self.base / "app/storage-secret-key"), secret)
             self.assertEqual(cli.read(folder / "saved"), b"synthetic")
             self.assertEqual(cli.read(self.base / "openai/platform.json"), b"synthetic")
+            self.assertEqual(
+                len([c for c in compose.call_args_list if "--import-files" in c.args]), 1
+            )
             self.assertFalse((self.base / "exports").exists())
 
-    def test_unsafe_backup_mount_stops_startup_before_migration(self):
-        folder = self.base / "backups"
+    def test_a_failed_copy_into_the_store_stops_startup_and_is_tried_again(self):
+        self.app()
+        with (
+            patch.object(cli, "HOME", self.base),
+            patch.object(cli, "migrate"),
+            patch.object(cli, "check_mounts"),
+            patch.object(cli, "compose") as compose,
+            patch.object(cli, "wait_for_tls") as ready,
+            patch("builtins.print"),
+        ):
+
+            def run(*args, **kwargs):
+                if "--import-files" in args:
+                    raise OSError("synthetic failure")
+
+            compose.side_effect = run
+            with self.assertRaises(OSError):
+                cli.up()
+            ready.assert_not_called()
+            self.assertFalse((self.base / "imported").exists())
+            self.assertFalse(
+                any(
+                    call.args[:1] == ("up",) and "app" in call.args
+                    for call in compose.call_args_list
+                )
+            )
+            compose.side_effect = None
+            cli.up()
+            self.assertTrue((self.base / "imported").exists())
+
+    def test_unsafe_storage_mount_stops_startup_before_migration(self):
+        self.app()
+        folder = self.base / "storage"
         with (
             patch.object(cli, "HOME", self.base),
             patch.object(cli, "migrate") as migrate,
@@ -562,6 +669,7 @@ class InfrastructureTests(unittest.TestCase):
             self.assertEqual(cli.read(primary / "google-refresh.json"), b"grant")
 
     def test_up_remembers_damaged_legacy_configuration_after_removal(self):
+        self.app()
         google = self.base / "google"
         cli.make_dir(google)
         with (
@@ -630,7 +738,7 @@ class InfrastructureTests(unittest.TestCase):
             cli.write(home / "google/google-refresh.json", "synthetic")
             cli.write(home / "mcp/mcp.json", "synthetic")
             cli.write(home / "openai/chatgpt.json", "synthetic")
-            cli.write(home / "backups/saved", "synthetic")
+            cli.write(home / "storage/saved", "synthetic")
             args = cli.command_parser().parse_args(
                 ["start", "--recreate", "--owner", "second@gmail.com"]
             )
@@ -654,8 +762,15 @@ class InfrastructureTests(unittest.TestCase):
             self.assertEqual(list((home / "google").iterdir()), [])
             self.assertEqual(list((home / "mcp").iterdir()), [])
             self.assertEqual(list((home / "openai").iterdir()), [])
+            self.assertEqual(list((home / "storage").iterdir()), [])
+            # The tools service mounts the folder an earlier release kept backups in, so it must exist and stay empty.
             self.assertEqual(list((home / "backups").iterdir()), [])
-            self.assertEqual(cli.read(old / "backups/saved"), b"synthetic")
+            self.assertEqual((home / "backups").stat().st_mode & 0o777, 0o700)
+            self.assertEqual(cli.read(old / "storage/saved"), b"synthetic")
+            # The new installation has an object store of its own, with keys the old one never had.
+            self.assertNotEqual(
+                cli.read(home / "app/storage-secret-key"), cli.read(old / "app/storage-secret-key")
+            )
             for item in (
                 "app/tls.key",
                 "app/ca.crt",
@@ -666,6 +781,7 @@ class InfrastructureTests(unittest.TestCase):
                 self.assertEqual(cli.read(home / item), cli.read(old / item))
 
     def test_migrations_and_permissions_are_required_before_app(self):
+        self.app()
         with (
             patch.object(cli, "running_services", return_value=set()),
             patch.object(cli, "compose") as compose,
@@ -690,6 +806,12 @@ class InfrastructureTests(unittest.TestCase):
             def run(*args, **kwargs):
                 if "pg_dump" in args:
                     kwargs["stdout"].write(b"synthetic")
+                elif "--export-store" in args:
+                    with tarfile.open(fileobj=kwargs["stdout"], mode="w|") as archive:
+                        data = b"synthetic"
+                        item = tarfile.TarInfo("attachments/user/one")
+                        item.size = len(data)
+                        archive.addfile(item, io.BytesIO(data))
                 else:
                     self.assertIn("--list", args)
                     self.assertEqual(kwargs["stdin"].read(), b"synthetic")
@@ -699,10 +821,68 @@ class InfrastructureTests(unittest.TestCase):
                 cli.backup()
             folder = self.base / "exports"
             self.assertEqual(list(folder.iterdir()), [])
+            # A file export that cannot be made leaves no database export behind either.
+            compose.side_effect = lambda *args, **kwargs: (
+                run(*args, **kwargs)
+                if "--export-store" not in args
+                else (_ for _ in ()).throw(OSError())
+            )
+            with self.assertRaises(OSError):
+                cli.backup()
+            self.assertEqual(list(folder.iterdir()), [])
             compose.side_effect = run
             cli.backup()
-            (dump,) = folder.iterdir()
+            dump, store = sorted(folder.iterdir())
             self.assertEqual(cli.read(dump), b"synthetic")
+            self.assertTrue(dump.name.endswith(".dump") and store.name.endswith(".store.tar"))
+            self.assertEqual(dump.name.removesuffix(".dump"), store.name.removesuffix(".store.tar"))
+            self.assertEqual(store.stat().st_mode & 0o777, 0o600)
+            with tarfile.open(store) as archive:
+                self.assertEqual(archive.getnames(), ["attachments/user/one"])
+
+    def test_restore_brings_the_stored_files_back_only_from_a_trusted_export(self):
+        home = self.base / "restored"
+        dump = self.base / "export.dump"
+        store = self.base / "export.store.tar"
+        cli.write(dump, "synthetic")
+        cli.write(store, "synthetic")
+        calls = []
+        with (
+            patch.object(cli, "HOME", home),
+            patch.object(cli, "docker_ready"),
+            patch.object(cli, "migrate"),
+            patch.object(cli, "database_volume_exists", return_value=False),
+            patch.object(cli, "show_certificate"),
+            patch.object(cli, "compose", side_effect=lambda *a, **k: calls.append((a, k))),
+            patch("builtins.print") as output,
+        ):
+            store.chmod(0o644)
+            with self.assertRaises(SystemExit):
+                cli.restore(dump, "owner@gmail.com", store)
+            store.chmod(0o600)
+            cli.restore(dump, "owner@gmail.com", store)
+            imports = [c for c in calls if "--import-store" in c[0]]
+            self.assertEqual(len(imports), 1)
+            self.assertEqual(imports[0][1]["stdin"].name, str(store))
+            self.assertTrue((home / "storage").is_dir())
+            self.assertNotIn("not restored", str(output.call_args_list))
+
+    def test_restore_without_a_file_export_says_what_was_left_out(self):
+        home = self.base / "restored"
+        dump = self.base / "export.dump"
+        cli.write(dump, "synthetic")
+        with (
+            patch.object(cli, "HOME", home),
+            patch.object(cli, "docker_ready"),
+            patch.object(cli, "migrate"),
+            patch.object(cli, "database_volume_exists", return_value=False),
+            patch.object(cli, "show_certificate"),
+            patch.object(cli, "compose") as compose,
+            patch("builtins.print") as output,
+        ):
+            cli.restore(dump, "owner@gmail.com")
+            self.assertFalse(any("--import-store" in c.args for c in compose.call_args_list))
+            self.assertIn("attachments and backups were not restored", str(output.call_args_list))
 
 
 if __name__ == "__main__":

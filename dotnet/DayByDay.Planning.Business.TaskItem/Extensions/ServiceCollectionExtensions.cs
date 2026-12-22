@@ -1,3 +1,4 @@
+using DayByDay.Common.Infrastructure.Storage.Extensions;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Google;
 using DayByDay.Planning.Business.TaskItem.Persistence;
@@ -17,12 +18,15 @@ public static class ServiceCollectionExtensions
         // Planning reads and writes the local database. The Google services stay registered under their own
         // types for the import and the synchronization, never as the contract that web and MCP use.
         services.AddPlanningPersistence();
+        services.AddObjectStorage();
         services.TryAddSingleton<ICurrentUser, OwnerUser>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddHttpContextAccessor();
         services.AddScoped<OperationContext>();
-        services.TryAddSingleton(MemberLimits.FromEnvironment());
+        services.TryAddSingleton<IVariables>(EnvironmentVariables.Default);
+        services.TryAddSingleton(provider => new MemberLimits(provider.GetRequiredService<IVariables>()));
         services.AddSingleton<IUserDataEraser, PlanningEraser>();
+        services.AddSingleton<IStorageArea, AttachmentArea>();
         services.AddScoped<TaskStore>();
         services.AddScoped<TasksService>();
         services.AddScoped<IGoogleTasksService>(provider => provider.GetRequiredService<TasksService>());
@@ -39,7 +43,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRecordHistoryService, RecordHistoryService>();
         services.AddScoped<IAttachmentService, AttachmentService>();
         services.AddScoped<ImportStore>();
-        services.TryAddSingleton(new SyncOptions());
+        services.TryAddSingleton<IVariables>(EnvironmentVariables.Default);
+        services.TryAddSingleton(provider => new SyncOptions(provider.GetRequiredService<IVariables>()));
         services.TryAddSingleton<SyncRuns>();
         services.AddScoped<IGoogleSync, GoogleSyncGateway>();
         services.AddScoped(provider => new Lazy<IGoogleSync>(provider.GetRequiredService<IGoogleSync>));

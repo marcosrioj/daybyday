@@ -4,6 +4,8 @@ using System.Text.Json;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
+using DayByDay.Common.Infrastructure.Storage.Abstractions;
+using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Knowledge.Business.Question.Extensions;
 using DayByDay.Models.Security.Constants;
@@ -58,6 +60,7 @@ public sealed class McpPlannerTests : IAsyncLifetime
         builder.Services.AddSingleton<ICurrentUser>(new TestUser(Guid.NewGuid()));
         builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
         builder.Services.AddSingleton<DayByDay.Common.Infrastructure.Telemetry.IChangeLog, QuietLog>();
+        builder.Services.AddSingleton<IObjectStore>(new MemoryObjectStore());
         builder.Services.AddTaskItemBusiness();
         builder.Services.AddQuestionBusiness();
         builder.Services.AddScoped<

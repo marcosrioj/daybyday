@@ -16,7 +16,7 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221200904_SyncEngine";
+    public override string LastMigrationId => "20261222014017_AttachmentStorage";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -81,7 +81,6 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("id");
 
                 b.Property<byte[]>("Content")
-                    .IsRequired()
                     .HasColumnType("bytea")
                     .HasColumnName("content");
 
@@ -121,6 +120,11 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bigint")
                     .HasColumnName("size_bytes");
 
+                b.Property<string>("StorageKey")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("storage_key");
+
                 b.Property<Guid>("UserId")
                     .HasColumnType("uuid")
                     .HasColumnName("user_id");
@@ -133,6 +137,8 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("attachments", "planning", t =>
                     {
+                        t.HasCheckConstraint("attachments_bytes_in_one_place", "(content IS NULL) <> (storage_key IS NULL)");
+
                         t.HasCheckConstraint("attachments_kind", "owner_kind IN ('task', 'event', 'question')");
                     });
             });

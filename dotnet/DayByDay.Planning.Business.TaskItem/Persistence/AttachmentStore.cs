@@ -1,21 +1,27 @@
 using System.Security.Cryptography;
 using System.Text;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Storage.Abstractions;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.Entities;
+using DayByDay.Planning.Common.Persistence.Storage;
 using DayByDay.Security.Common.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Planning.Business.TaskItem.Persistence;
 
-// Files attached to a task, an event or a question. The bytes live in the database and in its backups.
+// Files attached to a task, an event or a question. The database keeps the name, type, size and hash. The bytes live in the
+// object store. A row written before the store existed still holds them, and AttachmentMover moves them. A file is
+// stored before its row is saved and deleted after its row is removed, so the table never names a missing file. A
+// failure between the two steps can leave an unreferenced file, which the storage check in Admin lists and removes.
 internal sealed class AttachmentStore(
     IDbContextFactory<PlanningDbContext> factory,
     ICurrentUser user,
     TimeProvider clock,
+    IObjectStore store,
     TaskStore tasks,
     EventStore events,
     IAttachmentOwners? owners = null,
@@ -150,9 +156,11 @@ internal sealed class AttachmentStore(
         {
             throw Invalid($"A record holds at most {MaxPerRecord} attachments.");
         }
+        var attachmentId = Guid.NewGuid();
+        var key = AttachmentKeys.For(UserId, attachmentId);
         var row = new AttachmentEntry
         {
-            Id = Guid.NewGuid(),
+            Id = attachmentId,
             UserId = UserId,
             OwnerKind = kind,
             OwnerId = owner,
@@ -160,11 +168,20 @@ internal sealed class AttachmentStore(
             ContentType = type,
             SizeBytes = content.Length,
             Sha256 = Convert.ToHexStringLower(SHA256.HashData(content)),
-            Content = content,
+            StorageKey = key,
             CreatedUtc = clock.GetUtcNow(),
         };
-        db.Attachments.Add(row);
-        await db.SaveChangesAsync(ct);
+        await store.Put(key, content, type, ct);
+        try
+        {
+            db.Attachments.Add(row);
+            await db.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            await Forget(key);
+            throw;
+        }
         if (log != null)
         {
             await log.Record(
@@ -220,9 +237,34 @@ internal sealed class AttachmentStore(
                 .Attachments.AsNoTracking()
                 .FirstOrDefaultAsync(item => item.UserId == UserId && item.Id == id, ct)
             : null;
-        return row == null
-            ? throw new ApiErrorException("attachment_missing", 404)
-            : new(ToDto(row), Convert.ToBase64String(row.Content));
+        if (row == null)
+        {
+            throw new ApiErrorException("attachment_missing", 404);
+        }
+        var content = row.StorageKey == null ? row.Content : await store.Get(row.StorageKey, ct);
+        // A file that is gone or no longer matches its hash is reported, never returned as if it were whole.
+        if (
+            content == null
+            || content.Length != row.SizeBytes
+            || Convert.ToHexStringLower(SHA256.HashData(content)) != row.Sha256
+        )
+        {
+            throw new ApiErrorException("attachment_unavailable", 503);
+        }
+        return new(ToDto(row), Convert.ToBase64String(content));
+    }
+
+    // Removes a stored file that no row names. A failure here only leaves a file for the storage check to find.
+    private async Task Forget(string key)
+    {
+        try
+        {
+            await store.Delete(key, CancellationToken.None);
+        }
+        catch (ApiErrorException)
+        {
+            // The provider is unavailable. The file stays until it is swept.
+        }
     }
 
     public async Task<bool> Delete(string attachmentId, CancellationToken ct)
@@ -237,6 +279,10 @@ internal sealed class AttachmentStore(
         }
         db.Attachments.Remove(row);
         await db.SaveChangesAsync(ct);
+        if (row.StorageKey != null)
+        {
+            await Forget(row.StorageKey);
+        }
         if (log != null)
         {
             await log.Record(

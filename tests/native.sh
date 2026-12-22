@@ -21,7 +21,7 @@ tmp=$(mktemp -d /tmp/day-test.XXXXXXXX)
 unset PGHOSTADDR PGPASSWORD PGSERVICE PGOPTIONS DAY_WEB_HOSTNAME DAY_MCP_HOSTNAME PGUSER PGPASSFILE
 export PGHOST="$tmp" PGPORT=55439 PGUSER=postgres PGDATABASE=daybyday
 export DAY_CONFIG="$tmp/app" DAY_GOOGLE_DIR="$tmp/google"
-export DAY_MCP_DIR="$tmp/mcp" DAY_BACKUP_DIR="$tmp/backups" DAY_OPENAI_DIR="$tmp/openai"
+export DAY_MCP_DIR="$tmp/mcp" DAY_OPENAI_DIR="$tmp/openai"
 export ASPNETCORE_URLS=https://127.0.0.1:17443
 export ASPNETCORE_Kestrel__Certificates__Default__Path="$tmp/app/tls.crt"
 export ASPNETCORE_Kestrel__Certificates__Default__KeyPath="$tmp/app/tls.key"
@@ -32,7 +32,7 @@ cleanup(){
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
-mkdir "$DAY_CONFIG" "$DAY_GOOGLE_DIR" "$DAY_MCP_DIR" "$DAY_BACKUP_DIR" "$DAY_OPENAI_DIR"
+mkdir "$DAY_CONFIG" "$DAY_GOOGLE_DIR" "$DAY_MCP_DIR" "$DAY_OPENAI_DIR"
 python3 -B - "$tmp" <<'PY'
 import socket,sys
 from pathlib import Path
@@ -63,6 +63,9 @@ check_tag_upgrade() (
  pg_restore --exit-on-error --dbname=array_tags "$tmp/before.dump"
  export PGDATABASE=array_tags
  PGUSER=migrator psql -XqwAt -v ON_ERROR_STOP=1 > "$tmp/activity-before" <<'SQL'
+-- Variables came after OpenAiKeys, so take it back first.
+DROP TABLE security.variables;
+DELETE FROM security.ef_migrations WHERE "MigrationId" LIKE '%_Variables';
 -- OpenAiKeys came after GoogleGrants, so take it back first.
 DROP TABLE security.openai_keys;
 DELETE FROM security.ef_migrations WHERE "MigrationId" LIKE '%_OpenAiKeys';
@@ -155,7 +158,12 @@ SELECT bool_and(
   AND has_column_privilege('planning.tasks', 'title', 'UPDATE')
   AND NOT has_column_privilege('planning.tasks', 'user_id', 'UPDATE')
   AND NOT has_column_privilege('planning.tasks', 'created_utc', 'UPDATE')
-  AND NOT has_table_privilege('planning.attachments', 'UPDATE')
+  AND has_column_privilege('planning.attachments', 'storage_key', 'UPDATE')
+  AND has_column_privilege('planning.attachments', 'content', 'UPDATE')
+  AND NOT has_column_privilege('planning.attachments', 'file_name', 'UPDATE')
+  AND NOT has_column_privilege('planning.attachments', 'user_id', 'UPDATE')
+  AND has_column_privilege('security.variables', 'value', 'UPDATE')
+  AND NOT has_column_privilege('security.variables', 'name', 'UPDATE')
   AND has_column_privilege('planning.record_versions', 'undone_utc', 'UPDATE')
   AND NOT has_column_privilege('planning.record_versions', 'after_json', 'UPDATE')
   AND has_column_privilege('planning.sync_queue', 'state', 'UPDATE')
@@ -184,6 +192,7 @@ FROM (VALUES
     ('planning.sync_channels', true), ('security.oauth_clients', true), ('security.oauth_requests', true),
     ('security.oauth_grants', true), ('security.oauth_codes', true), ('security.oauth_tokens', true),
     ('security.oauth_audit', true), ('security.users', true), ('security.google_grants', true), ('security.openai_keys', true),
+    ('security.variables', true),
     ('knowledge.ef_migrations', false), ('knowledge.migrations', false),
     ('planning.ef_migrations', false), ('planning.migrations', false),
     ('security.ef_migrations', false), ('security.migrations', false)
