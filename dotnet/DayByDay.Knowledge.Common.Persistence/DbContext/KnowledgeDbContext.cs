@@ -25,6 +25,9 @@ public sealed class KnowledgeDbContext(DbContextOptions<KnowledgeDbContext> opti
     // Maintenance code that must see every user's rows asks for it with IgnoreQueryFilters.
     public Guid UserScope { get; set; }
 
+    // The connected assistant this context writes for, or null when the user does.
+    public string? Agent { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

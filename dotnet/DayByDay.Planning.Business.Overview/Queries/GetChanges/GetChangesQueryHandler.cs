@@ -258,6 +258,7 @@ internal sealed class GetChangesQueryHandler(
                         {
                             ["status"] = entry.Status,
                             ["source"] = entry.Source,
+                            ["agent"] = entry.Agent,
                             ["target"] = entry.Target,
                         }
                     )

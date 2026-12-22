@@ -23,7 +23,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped(provider =>
         {
             var db = provider.GetRequiredService<IDbContextFactory<KnowledgeDbContext>>().CreateDbContext();
-            db.UserScope = provider.GetRequiredService<ICurrentUser>().UserId;
+            var user = provider.GetRequiredService<ICurrentUser>();
+            db.UserScope = user.UserId;
+            db.Agent = user.Agent;
             return db;
         });
         services.AddScoped<QuestionOperation>();

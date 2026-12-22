@@ -10,5 +10,6 @@ public sealed record QuestionVersionDto(
     string Source,
     DateTimeOffset CreatedUtc,
     bool Undone,
-    string[] Fields
+    string[] Fields,
+    string? Agent = null
 );

@@ -33,7 +33,8 @@ import { activityRecord, recordDestination } from "../planning/record-route";
 import { ActionIcon } from "../../shared/ui/action-icon";
 import { knowledgeActivity } from "../questions/knowledge-route";
 import { ActivityDiff } from "./activity-diff";
-import { actionIcon, actions, sourceLabel, sources } from "./activity-labels";
+import { actionIcon, actions } from "./activity-labels";
+import { sourceLabel, sources } from "../../shared/lib/source";
 import { ActivityRows } from "./activity-rows";
 
 function useActivity(filters: Omit<ActivityFilters, "offset" | "limit">) {
@@ -67,7 +68,7 @@ function Summary({ entry }: { entry: Activity }) {
         <strong>{actions.get(entry.action) ?? entry.action}</strong>
         <span className="meta">
           <span className="activity-source">
-            Source · <bdi>{sourceLabel(entry.source)}</bdi>
+            Source · <bdi>{sourceLabel(entry)}</bdi>
           </span>
           <time dateTime={entry.startedUtc}>{stamp(entry.startedUtc)}</time>
         </span>

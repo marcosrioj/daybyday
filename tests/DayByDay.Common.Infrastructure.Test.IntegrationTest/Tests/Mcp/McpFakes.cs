@@ -20,7 +20,7 @@ internal sealed class FakeOAuth : IOAuthService
     {
         tokens.Clear();
         var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
-        tokens[token] = new(User, Guid.NewGuid(), "fixture-client", scopes);
+        tokens[token] = new(User, Guid.NewGuid(), "fixture-client", "Muse", scopes);
         return token;
     }
 

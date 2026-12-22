@@ -272,7 +272,10 @@ request("activity", 403, {"interactionId": interaction, "detail": "No CSRF."})
 request("activity", 200, {"interactionId": interaction, "detail": "Validated from web."}, **local)
 page = request(endpoint)
 items = page["items"]
-assert {item["source"] for item in items} == {"mcp", "web"}
+assert {(item["source"], item["agent"]) for item in items} == {
+    ("mcp", "Synthetic assistant"),
+    ("web", None),
+}
 assert page["total"] == len(items) and not page["hasMore"]
 check_questions(request, invoke, local)
 check_backups(request, local, bearer, endpoint, root)

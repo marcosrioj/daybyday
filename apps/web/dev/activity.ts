@@ -65,6 +65,7 @@ export function demoActivity(today: string, withPlanner = false) {
       interactionId: null,
       action,
       source: "mcp",
+      agent: "Claude",
       target,
       detail,
       outcome,

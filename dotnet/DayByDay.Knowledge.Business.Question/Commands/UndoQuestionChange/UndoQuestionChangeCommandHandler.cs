@@ -148,6 +148,7 @@ internal sealed class UndoQuestionChangeCommandHandler(
                 CreatedUtc = before.CreatedUtc,
                 UpdatedUtc = now,
                 Source = source,
+                Agent = db.Agent,
             };
             await QuestionTags.Assign(db, restored, QuestionRules.Tags(before.Tags), ct);
             db.Questions.Add(restored);
@@ -169,6 +170,7 @@ internal sealed class UndoQuestionChangeCommandHandler(
         row.Question = before!.Question;
         row.Answer = before.Answer;
         row.Source = source;
+        row.Agent = db.Agent;
         row.Version++;
         row.UpdatedUtc = now;
         QuestionHistory.Record(

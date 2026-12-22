@@ -81,6 +81,8 @@ A failed call has `isError: true` and a JSON block with a stable `code`:
 
 After a timeout, read the record or the activity before repeating a write. Every call is logged as `started` and then `succeeded`, `failed` or `cancelled`.
 
+Activity, questions and history keep `source` (`mcp`) and `agent`, the name of the assistant that made the change. The name is the one the assistant registered with and the person saw when approving it, so it is a label and not a verified identity. It stays after the assistant is disconnected. Records from before the name was kept have no `agent`.
+
 ## OAuth reference
 
 DayByDay is an OAuth 2.1 authorization server for public clients with PKCE (`S256`).

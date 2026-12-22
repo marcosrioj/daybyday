@@ -225,6 +225,7 @@ def check_questions(request, invoke, browser):
     assert not request("questions?search=_")["items"]
     second = request("questions/" + second_id)
     assert second["source"] == "mcp" and second["version"] == 1
+    assert second["agent"] == "Synthetic assistant"
     assert tool(
         "question_update",
         id=second_id,

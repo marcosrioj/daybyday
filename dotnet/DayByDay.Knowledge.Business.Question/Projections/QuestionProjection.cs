@@ -20,6 +20,7 @@ internal static class QuestionProjection
             row.Source,
             includeTagIds
                 ? row.QuestionTags.OrderBy(link => link.Position).Select(link => link.TagId).ToArray()
-                : null
+                : null,
+            row.Agent
         ));
 }

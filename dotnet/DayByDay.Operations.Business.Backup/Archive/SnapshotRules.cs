@@ -62,6 +62,7 @@ internal static class SnapshotRules
             Require(entry != null && entry.Id != Guid.Empty && ids.Add(entry.Id));
             // Mail marks tasks and events that mail sorting created.
             Require(entry.Source is "mcp" or "web" or "mail");
+            Require(Agent(entry.Agent, entry.Source));
             Require(Text(entry.Action, 64) && entry.Action.Length > 0);
             Require(entry.Action.All(c => char.IsAsciiLetterLower(c) || c == '_'));
             Require(entry.Status is "started" or "succeeded" or "failed" or "cancelled");
@@ -114,6 +115,7 @@ internal static class SnapshotRules
         {
             Require(row != null && row.Id != Guid.Empty && questions.Add(row.Id));
             Require(row.Version > 0 && row.Source is "web" or "mcp");
+            Require(Agent(row.Agent, row.Source));
             Require(Utc(row.CreatedUtc) && Utc(row.UpdatedUtc));
             Require(Text(row.Question, 500) && !string.IsNullOrWhiteSpace(row.Question));
             Require(row.Answer == null || (Text(row.Answer, 8000) && !string.IsNullOrWhiteSpace(row.Answer)));
@@ -159,6 +161,7 @@ internal static class SnapshotRules
             Require(step.QuestionId != Guid.Empty && step.RecordVersion > 0);
             Require(Line(step.Operation, 32) && step.Operation.Length > 0);
             Require(step.Source is "web" or "mcp");
+            Require(Agent(step.Agent, step.Source));
             Require(Utc(step.CreatedUtc) && (step.UndoneUtc == null || Utc(step.UndoneUtc.Value)));
             Require(Json(step.BeforeJson, 2_000_000) && Json(step.AfterJson, 2_000_000));
         }
@@ -292,6 +295,7 @@ internal static class SnapshotRules
             Require(row != null && row.Id != Guid.Empty && steps.Add(row.Id) && row.RecordId != Guid.Empty);
             Require(row.Kind is "task" or "event" && row.RecordVersion > 0 && row.OperationId != Guid.Empty);
             Require(Text(row.Operation, 32) && Text(row.Source, 8));
+            Require(Agent(row.Agent, row.Source));
             Require(
                 Json(row.BeforeJson, 2_000_000) && row.AfterJson != null && Json(row.AfterJson, 2_000_000)
             );
@@ -334,6 +338,10 @@ internal static class SnapshotRules
         Require(Line(mail.TaskListId, 512) && (!mail.TriageEnabled || mail.TaskListId != null));
         Require(Line(mail.Zone, 100) && mail.Zone.Length > 0);
     }
+
+    // Only an assistant's change carries a name.
+    private static bool Agent(string? agent, string source) =>
+        agent == null || source == "mcp" && Line(agent, 80);
 
     private static bool Line(string? value, int limit) =>
         value == null || value.Length > 0 && value.Length <= limit && !value.Any(char.IsControl);

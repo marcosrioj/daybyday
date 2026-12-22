@@ -120,7 +120,7 @@ for (const origin of [local, remote]) {
     await signIn(page).click();
     await continueAsUser(page).click();
     await expect(page.getByRole("heading", { name: "Questions", exact: true })).toBeVisible();
-    await expect(page.getByText("Updated via MCP", { exact: true })).toBeVisible();
+    await expect(page.getByText("Updated via MCP - Claude", { exact: true })).toBeVisible();
     const other = await context.newPage();
     await other.goto(origin + "/#/activity");
     await expect(other.getByText("Move the workshop to Friday morning.")).toBeVisible();
@@ -130,7 +130,7 @@ for (const origin of [local, remote]) {
       await expect(signIn(tab)).toBeVisible();
       await expect(workspace(tab)).toHaveCount(0);
       await expect(tab.locator("body")).not.toContainText("Move the workshop");
-      await expect(tab.locator("body")).not.toContainText("Updated via MCP");
+      await expect(tab.locator("body")).not.toContainText("Updated via MCP - Claude");
       await expect(tab).toHaveURL(origin + "/");
     }
     expect(state.privateRequests).toEqual([]);
@@ -144,11 +144,11 @@ test("a protected 401 removes the private page and aborts its requests", async (
   const state = await installation(context, local);
   state.authenticated = true;
   await page.goto(local + "/#/questions");
-  await expect(page.getByText("Updated via MCP", { exact: true })).toBeVisible();
+  await expect(page.getByText("Updated via MCP - Claude", { exact: true })).toBeVisible();
   state.authenticated = false;
   await page.getByRole("button", { name: "Refresh questions" }).click();
   await expect(signIn(page)).toBeVisible();
-  await expect(page.getByText("Updated via MCP", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Updated via MCP - Claude", { exact: true })).toHaveCount(0);
   await expect(page).toHaveURL(local + "/");
 });
 
@@ -235,12 +235,12 @@ test("session expiry closes the workspace without waiting for the next API poll"
   await page.clock.install({ time: new Date("2026-12-18T15:00:00Z") });
   state.expiresUtc = "2026-12-18T15:00:12Z";
   await page.goto(local + "/#/questions");
-  await expect(page.getByText("Updated via MCP", { exact: true })).toBeVisible();
+  await expect(page.getByText("Updated via MCP - Claude", { exact: true })).toBeVisible();
   state.authenticated = false;
   await page.clock.fastForward(13_000);
   await expect(signIn(page)).toBeVisible();
   await expect(page).toHaveURL(local + "/");
-  await expect(page.getByText("Updated via MCP", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Updated via MCP - Claude", { exact: true })).toHaveCount(0);
 });
 
 test("a rejected sign-in returns to the sign-in page", async ({ context, page }) => {

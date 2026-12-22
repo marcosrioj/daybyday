@@ -1,8 +1,9 @@
 import { ChevronRight, Diff } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
+import { sourceLabel } from "../../shared/lib/source";
 import type { Activity } from "../../shared/types/contracts";
 import { Status } from "../../shared/ui/controls";
-import { actionIcon, actions, sourceLabel } from "./activity-labels";
+import { actionIcon, actions } from "./activity-labels";
 
 // A row reads left to right on a wide screen and stacks on a phone. Its edge, icon and status word
 // all follow the outcome, so a failed call stands out without relying on colour.
@@ -37,7 +38,7 @@ export function ActivityRows({
                 {entry.detail || entry.outcome || entry.target || "—"}
               </span>
               <span className="a-meta">
-                <span>{sourceLabel(entry.source)}</span>
+                <span>{sourceLabel(entry)}</span>
                 <time dateTime={entry.startedUtc}>{stamp(entry.startedUtc)}</time>
               </span>
               <span className="a-status">

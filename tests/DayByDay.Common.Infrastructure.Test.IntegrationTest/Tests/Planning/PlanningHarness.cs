@@ -15,6 +15,7 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 internal sealed class TestUser(Guid id) : ICurrentUser
 {
     public Guid UserId { get; set; } = id;
+    public string? Agent { get; init; }
 }
 
 // One user's access to a provider: connected while there is a token.

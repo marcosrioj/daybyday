@@ -58,7 +58,15 @@ export function demoQuestions(
 
   function add(draft: NormalizedDraft, source: string, at: string) {
     const id = newId();
-    rows.unshift({ ...draft, id, version: 1, source, createdUtc: at, updatedUtc: at });
+    rows.unshift({
+      ...draft,
+      id,
+      version: 1,
+      source,
+      agent: source === "mcp" ? "Claude" : null,
+      createdUtc: at,
+      updatedUtc: at,
+    });
     sync([], draft.tags);
     return id;
   }
@@ -69,6 +77,7 @@ export function demoQuestions(
         ...item,
         ...draft,
         source: "web",
+        agent: null,
         version: Number(item.version) + 1,
         updatedUtc,
       });

@@ -28,6 +28,7 @@ internal sealed class StartActivityCommandHandler(
             Id = Guid.NewGuid(),
             UserId = db.UserScope,
             Source = command.Source,
+            Agent = command.Source == "mcp" ? user.Agent : null,
             Action = command.Action,
             Status = "started",
             Target = command.Target,

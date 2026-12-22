@@ -77,7 +77,8 @@ internal sealed partial class TaskStore
             WriteSource.Of(http),
             before,
             after,
-            now
+            now,
+            user.Agent
         );
 
     // ---- create ----

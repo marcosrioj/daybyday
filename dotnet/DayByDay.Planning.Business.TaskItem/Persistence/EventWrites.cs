@@ -45,7 +45,8 @@ internal sealed partial class EventStore
             WriteSource.Of(http),
             before,
             Snapshot(row),
-            now
+            now,
+            user.Agent
         );
 
     // ---- schedule ----

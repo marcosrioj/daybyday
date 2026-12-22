@@ -22,7 +22,8 @@ internal static class PlanningHistory
         string source,
         string? before,
         string after,
-        DateTimeOffset now
+        DateTimeOffset now,
+        string? agent = null
     ) =>
         db.RecordVersions.Add(
             new()
@@ -35,6 +36,7 @@ internal static class PlanningHistory
                 Operation = operation,
                 OperationId = operationId,
                 Source = source,
+                Agent = agent,
                 BeforeJson = before,
                 AfterJson = after,
                 CreatedUtc = now,

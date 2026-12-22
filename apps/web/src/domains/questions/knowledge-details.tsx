@@ -16,7 +16,7 @@ import { QuestionEditor, TagEditor } from "./editor";
 import { KnowledgeActions, questionCount } from "./knowledge-actions";
 import { relatedDestination, type KnowledgeRoute } from "./knowledge-route";
 import { AnswerState } from "./question-rows";
-import { sourceLabel } from "./revision";
+import { sourceLabel } from "../../shared/lib/source";
 
 function QuestionFacts({ item, route }: { item: Question; route: KnowledgeRoute }) {
   const { page } = useRoute();
@@ -62,7 +62,7 @@ function QuestionFacts({ item, route }: { item: Question; route: KnowledgeRoute 
         </div>
         <div>
           <dt>Updated via</dt>
-          <dd>{sourceLabel(item.source)}</dd>
+          <dd>{sourceLabel(item)}</dd>
         </div>
         <div>
           <dt>Revision</dt>

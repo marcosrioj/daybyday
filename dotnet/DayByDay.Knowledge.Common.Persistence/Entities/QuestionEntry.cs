@@ -11,4 +11,7 @@ public sealed class QuestionEntry
     public DateTimeOffset CreatedUtc { get; init; }
     public DateTimeOffset UpdatedUtc { get; set; }
     public required string Source { get; set; }
+
+    // The assistant's name when it made the change. It is a copy, so it stays after the assistant is disconnected.
+    public string? Agent { get; set; }
 }

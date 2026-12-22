@@ -86,7 +86,8 @@ internal sealed class HistoryStore(
                     row.Source,
                     row.CreatedUtc,
                     row.UndoneUtc != null,
-                    PlanningHistory.ChangedFields(row.BeforeJson, row.AfterJson)
+                    PlanningHistory.ChangedFields(row.BeforeJson, row.AfterJson),
+                    row.Agent
                 ))
                 .ToArray(),
             page.Length > limit
@@ -305,7 +306,8 @@ internal sealed class HistoryStore(
             source,
             before,
             after,
-            now
+            now,
+            user.Agent
         );
     }
 
@@ -346,7 +348,8 @@ internal sealed class HistoryStore(
             source,
             before,
             EventStore.Snapshot(row),
-            now
+            now,
+            user.Agent
         );
     }
 }

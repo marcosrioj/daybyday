@@ -93,7 +93,7 @@ for (const width of [360, 768, 1440]) {
     await expect(page.getByText("Move the workshop to Friday morning.")).toBeVisible();
     await shot("activity");
     await go("Questions");
-    await expect(page.getByText("Updated via MCP", { exact: true })).toBeVisible();
+    await expect(page.getByText("Updated via MCP - Claude", { exact: true })).toBeVisible();
     await expect(page.getByText("Saved", { exact: true })).toHaveCount(0, { timeout: 7500 });
     await shot("questions");
     // Tags live beside the questions and open from one button on a narrow screen.
@@ -789,7 +789,7 @@ test("question editor keeps the draft while a concurrent MCP change is reviewed"
       version: sample.version,
     });
     if (sample.version === 1) {
-      Object.assign(sample, { source: "mcp", answer: current, version: 2 });
+      Object.assign(sample, { source: "mcp", agent: "Claude", answer: current, version: 2 });
       return route.fulfill({ status: 409, json: { errorCode: "revision_conflict" } });
     }
     Object.assign(sample, { source: "web", answer: draft, version: 3 });
@@ -804,7 +804,7 @@ test("question editor keeps the draft while a concurrent MCP change is reviewed"
   await editor.fill(draft);
   await button("Save changes").click();
   await expect(page.getByRole("article").getByText(current)).toBeVisible();
-  await expect(page.getByRole("article").getByText("Updated via MCP")).toBeVisible();
+  await expect(page.getByRole("article").getByText("Updated via MCP - Claude")).toBeVisible();
   await expect(editor).toHaveValue(draft);
   await expect(button("Save changes")).toBeDisabled();
   await button("Keep my draft for this version").click();

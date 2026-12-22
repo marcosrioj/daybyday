@@ -9,5 +9,6 @@ public sealed record QuestionDto(
     DateTimeOffset CreatedUtc,
     DateTimeOffset UpdatedUtc,
     string Source,
-    Guid[]? TagIds = null
+    Guid[]? TagIds = null,
+    string? Agent = null
 );

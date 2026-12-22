@@ -32,7 +32,8 @@ internal sealed class QuestionHistorySource(IQuestionHistoryService history) : I
                     row.Source,
                     row.CreatedUtc,
                     row.Undone,
-                    row.Fields
+                    row.Fields,
+                    row.Agent
                 ))
                 .ToArray(),
             page.HasMore

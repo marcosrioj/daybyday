@@ -24,6 +24,11 @@
 .activity-summary .meta {
   margin-top: 2px;
 }
+.activity-source,
+.a-meta span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .activity-source bdi {
   color: var(--ink);
   font-weight: 700;

@@ -20,6 +20,7 @@ internal sealed class RecordVersionEntryConfiguration : IEntityTypeConfiguration
         builder.Property(row => row.Operation).HasColumnName("operation").HasMaxLength(16);
         builder.Property(row => row.OperationId).HasColumnName("operation_id");
         builder.Property(row => row.Source).HasColumnName("source").HasMaxLength(8);
+        builder.Property(row => row.Agent).HasColumnName("agent").HasMaxLength(80);
         builder.Property(row => row.BeforeJson).HasColumnName("before_json").HasColumnType("jsonb");
         builder.Property(row => row.AfterJson).HasColumnName("after_json").HasColumnType("jsonb");
         builder.Property(row => row.CreatedUtc).HasColumnName("created_utc");

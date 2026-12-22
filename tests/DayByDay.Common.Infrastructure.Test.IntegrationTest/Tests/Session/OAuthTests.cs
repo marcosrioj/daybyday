@@ -539,6 +539,10 @@ public sealed class OAuthTests(PlanningDatabase database)
         Assert.Equal("Test assistant", connection.ClientName);
         Assert.Equal([McpScopes.PlanningRead, McpScopes.KnowledgeRead], connection.Scopes);
         Assert.NotNull(connection.LastUsedUtc);
+        Assert.Equal(
+            "Test assistant",
+            (await server.Service.Authenticate(access, server.User, default))!.ClientName
+        );
 
         Assert.True(await server.Service.Disconnect(connection.Id, default));
         Assert.Null(await server.Service.Authenticate(access, server.User, default));

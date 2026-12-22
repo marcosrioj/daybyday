@@ -15,6 +15,7 @@ using DayByDay.Planning.Business.TaskItem.Extensions;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
 using DayByDay.Security.Business.Session.OAuth.Abstractions;
+using DayByDay.Security.Business.Session.Users;
 using DayByDay.Security.Common.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -56,7 +57,9 @@ public sealed class McpPlannerTests : IAsyncLifetime
         builder.Services.AddSingleton<DayByDay.Planning.Business.TaskItem.Abstractions.IPlanningCredentials>(
             new FakePlanningCredentials(null)
         );
-        builder.Services.AddSingleton<ICurrentUser>(new TestUser(oauth.User));
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddScoped<ActingUser>();
+        builder.Services.AddScoped<ICurrentUser, RequestUser>();
         builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
         builder.Services.AddSingleton<DayByDay.Common.Infrastructure.Telemetry.IChangeLog, QuietLog>();
         builder.Services.AddSingleton<IObjectStore>(new MemoryObjectStore());
@@ -470,6 +473,35 @@ public sealed class McpPlannerTests : IAsyncLifetime
     }
 
     [PlanningFact]
+    public async Task AQuestionAndItsHistoryNameTheAssistantThatWroteThem()
+    {
+        Configure(McpScopes.KnowledgeWrite, McpScopes.KnowledgeRead, McpScopes.PlanningRead);
+        await Tool(
+            "question_create",
+            new
+            {
+                entry = new
+                {
+                    question = "Who wrote this?",
+                    answer = "An assistant.",
+                    tags = new[] { "sample" },
+                },
+                detail = Detail,
+            }
+        );
+        var question = Data(await Tool("questions_list", new { })).GetProperty("items")[0];
+        Assert.Equal("mcp", question.GetProperty("source").GetString());
+        Assert.Equal("Muse", question.GetProperty("agent").GetString());
+        var history = Data(
+            await Tool(
+                "record_history",
+                new { kind = "question", recordId = question.GetProperty("id").GetString() }
+            )
+        );
+        Assert.Equal("Muse", history.GetProperty("versions")[0].GetProperty("agent").GetString());
+    }
+
+    [PlanningFact]
     public async Task UndoLastReversesAWholeBatchAndHistoryListsItsSteps()
     {
         Configure(McpScopes.PlanningWrite, McpScopes.PlanningRead);
@@ -495,6 +527,7 @@ public sealed class McpPlannerTests : IAsyncLifetime
         var versions = history.GetProperty("versions").EnumerateArray().ToArray();
         Assert.Equal(2, versions.Length);
         Assert.Equal("mcp", versions[0].GetProperty("source").GetString());
+        Assert.All(versions, version => Assert.Equal("Muse", version.GetProperty("agent").GetString()));
 
         var undone = Data(await Tool("undo_last", new { detail = Detail }));
         Assert.Equal(2, undone.GetProperty("restored").GetArrayLength());

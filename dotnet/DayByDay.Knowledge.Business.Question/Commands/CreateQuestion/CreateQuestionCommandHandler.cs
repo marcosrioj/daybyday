@@ -21,6 +21,7 @@ internal sealed class CreateQuestionCommandHandler(
     public async Task<Guid> Handle(CreateQuestionCommand command, CancellationToken ct)
     {
         var entry = NewEntry(command, clock.GetUtcNow(), db.UserScope);
+        entry.Agent = db.Agent;
         var tags = QuestionRules.Tags(command.Request.Tags);
 
         await using var transaction = await QuestionWrites.Begin(db, ct);

@@ -29,6 +29,7 @@ internal sealed class UpdateQuestionCommandHandler(
         entry.Question = question;
         entry.Answer = answer;
         entry.Source = source;
+        entry.Agent = db.Agent;
         entry.Version++;
         entry.UpdatedUtc = clock.GetUtcNow();
         QuestionHistory.Record(

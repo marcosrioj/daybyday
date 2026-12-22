@@ -10,8 +10,11 @@ namespace DayByDay.Security.Business.Session.Users;
 public sealed class RequestUser(IHttpContextAccessor http, ActingUser acting) : ICurrentUser
 {
     public const string Claim = "uid";
+    public const string AgentClaim = "agent";
 
     public Guid UserId => acting.Id ?? Of(http.HttpContext?.User) ?? throw ApiErrorException.Denied;
+
+    public string? Agent => acting.Id == null ? http.HttpContext?.User.FindFirstValue(AgentClaim) : null;
 
     // The user a signed-in principal names, or null.
     public static Guid? Of(ClaimsPrincipal? principal) =>

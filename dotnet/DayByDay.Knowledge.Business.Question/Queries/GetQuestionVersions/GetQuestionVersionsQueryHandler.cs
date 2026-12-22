@@ -40,7 +40,8 @@ internal sealed class GetQuestionVersionsQueryHandler(KnowledgeDbContext db)
                     QuestionSnapshot.Changed(
                         QuestionSnapshot.Read(row.BeforeJson),
                         QuestionSnapshot.Read(row.AfterJson)
-                    )
+                    ),
+                    row.Agent
                 ))
                 .ToArray(),
             page.Length > query.Limit

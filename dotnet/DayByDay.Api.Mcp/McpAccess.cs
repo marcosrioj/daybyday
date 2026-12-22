@@ -183,18 +183,26 @@ public static class McpAccess
         var address = AddressUser(request.HttpContext) ?? throw ApiErrorException.Denied;
         var server = request.HttpContext.RequestServices.GetRequiredService<IOAuthService>();
         return await server.Authenticate(Token(request), address, ct) is { } oauth
-            ? new McpPrincipal(oauth.UserId, oauth.ClientId, oauth.Scopes)
+            ? new McpPrincipal(oauth.UserId, oauth.ClientId, oauth.ClientName, oauth.Scopes)
             : throw ApiErrorException.Denied;
     }
 
-    public static ClaimsPrincipal Acting(string type, Guid userId) =>
-        new(new ClaimsIdentity([new Claim(RequestUser.Claim, userId.ToString("D"))], type));
+    public static ClaimsPrincipal Acting(string type, Guid userId, string agent) =>
+        new(
+            new ClaimsIdentity(
+                [
+                    new Claim(RequestUser.Claim, userId.ToString("D")),
+                    new Claim(RequestUser.AgentClaim, agent),
+                ],
+                type
+            )
+        );
 
     public static async Task Validate(HttpRequest request, CancellationToken ct)
     {
         var principal = await Authenticate(request, ct);
         // Everything after this point, including the activity a rejection records, acts for the connection's user.
-        request.HttpContext.User = Acting("Mcp", principal.UserId);
+        request.HttpContext.User = Acting("Mcp", principal.UserId, principal.ClientName);
         request.HttpContext.Items[typeof(McpPrincipal)] = principal;
         var scopes = principal.Scopes;
         // Authenticate before raising the bound. The tool named in the body must then fit its own bound.

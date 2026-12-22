@@ -70,6 +70,10 @@ internal sealed class GetActivityQueryHandler(SecurityDbContext db)
                 || EF.Functions.ILike(EF.Functions.Collate(row.Detail, collation), pattern, "!")
                 || EF.Functions.ILike(EF.Functions.Collate(row.Outcome, collation), pattern, "!")
                 || EF.Functions.ILike(EF.Functions.Collate(row.Target, collation), pattern, "!")
+                || (
+                    row.Agent != null
+                    && EF.Functions.ILike(EF.Functions.Collate(row.Agent, collation), pattern, "!")
+                )
                 || EF.Functions.ILike(row.Id.ToString(), pattern, "!")
                 || (
                     row.InteractionId != null
@@ -98,7 +102,8 @@ internal sealed class GetActivityQueryHandler(SecurityDbContext db)
                         row.StartedUtc,
                         row.FinishedUtc,
                         row.ChangesJson != null,
-                        ReadChanges(expand && row.Id == query.InteractionId ? row.ChangesJson : null)
+                        ReadChanges(expand && row.Id == query.InteractionId ? row.ChangesJson : null),
+                        row.Agent
                     ))
                     .ToArrayAsync(ct);
         return new(items, query.Offset + items.Length < total, total);

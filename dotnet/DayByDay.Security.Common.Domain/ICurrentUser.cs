@@ -5,4 +5,7 @@ namespace DayByDay.Security.Common.Domain;
 public interface ICurrentUser
 {
     Guid UserId { get; }
+
+    // The name of the connected assistant that makes the request, or null when the user or background work does.
+    string? Agent => null;
 }

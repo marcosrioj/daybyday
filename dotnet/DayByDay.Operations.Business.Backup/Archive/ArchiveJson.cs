@@ -32,6 +32,7 @@ internal static class ArchiveJson
                 "id",
                 "interactionId",
                 "source",
+                "agent",
                 "action",
                 "status",
                 "target",
@@ -50,6 +51,7 @@ internal static class ArchiveJson
                 "createdUtc",
                 "updatedUtc",
                 "source",
+                "agent",
             ],
             var t when t == typeof(QuestionVersionEntry) =>
             [
@@ -59,6 +61,7 @@ internal static class ArchiveJson
                 "operation",
                 "operationId",
                 "source",
+                "agent",
                 "beforeJson",
                 "afterJson",
                 "createdUtc",
@@ -187,6 +190,7 @@ internal static class ArchiveJson
                 "operation",
                 "operationId",
                 "source",
+                "agent",
                 "beforeJson",
                 "afterJson",
                 "createdUtc",
@@ -206,7 +210,13 @@ internal static class ArchiveJson
             if (order >= 0)
             {
                 property.Order = order;
-                property.IsRequired = true;
+                // Files from before the assistant's name was kept do not have it. A row without one leaves it out, so
+                // the checksum of such a file still matches.
+                property.IsRequired = property.Name != "agent";
+                if (!property.IsRequired)
+                {
+                    property.ShouldSerialize = (_, value) => value != null;
+                }
             }
             else
             {

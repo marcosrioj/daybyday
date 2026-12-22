@@ -11,6 +11,9 @@ public sealed class QuestionVersionEntry
     public required string Operation { get; init; }
     public Guid OperationId { get; init; }
     public required string Source { get; init; }
+
+    // The assistant's name when it made the change. It is a copy, so it stays after the assistant is disconnected.
+    public string? Agent { get; init; }
     public string? BeforeJson { get; init; }
     public string? AfterJson { get; init; }
     public DateTimeOffset CreatedUtc { get; init; }

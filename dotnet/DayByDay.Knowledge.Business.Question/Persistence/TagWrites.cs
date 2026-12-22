@@ -44,6 +44,7 @@ internal sealed class TagWrites(KnowledgeDbContext db, TimeProvider clock, IChan
                     setters
                         .SetProperty(row => row.Version, row => row.Version + 1)
                         .SetProperty(row => row.Source, source)
+                        .SetProperty(row => row.Agent, db.Agent)
                         .SetProperty(row => row.UpdatedUtc, now),
                 ct
             );

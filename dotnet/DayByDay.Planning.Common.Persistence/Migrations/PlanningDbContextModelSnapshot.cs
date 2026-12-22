@@ -16,7 +16,7 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222055837_Initial";
+    public override string LastMigrationId => "20261222183610_Agent";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -444,6 +444,11 @@ partial class PlanningDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("jsonb")
                     .HasColumnName("after_json");
+
+                b.Property<string>("Agent")
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)")
+                    .HasColumnName("agent");
 
                 b.Property<string>("BeforeJson")
                     .HasColumnType("jsonb")

@@ -76,6 +76,7 @@ internal static class QuestionHistory
                 Operation = operation,
                 OperationId = operationId,
                 Source = source,
+                Agent = db.Agent,
                 BeforeJson = before?.ToJson(),
                 AfterJson = after?.ToJson(),
                 CreatedUtc = now,

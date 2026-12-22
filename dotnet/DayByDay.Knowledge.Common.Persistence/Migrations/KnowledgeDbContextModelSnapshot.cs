@@ -16,7 +16,7 @@ partial class KnowledgeDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222055835_Initial";
+    public override string LastMigrationId => "20261222183607_Agent";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -79,6 +79,11 @@ partial class KnowledgeDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid")
                     .HasColumnName("id");
+
+                b.Property<string>("Agent")
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)")
+                    .HasColumnName("agent");
 
                 b.Property<string>("Answer")
                     .HasMaxLength(8000)
@@ -171,6 +176,11 @@ partial class KnowledgeDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("AfterJson")
                     .HasColumnType("jsonb")
                     .HasColumnName("after_json");
+
+                b.Property<string>("Agent")
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)")
+                    .HasColumnName("agent");
 
                 b.Property<string>("BeforeJson")
                     .HasColumnType("jsonb")

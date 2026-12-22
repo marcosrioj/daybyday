@@ -49,16 +49,6 @@ export const actions = new Map([
   ["mail_modify", "Organize email"],
   ["mail_trash", "Move email to or from Trash"],
 ]);
-export const sources = new Map([
-  ["mcp", "MCP"],
-  ["web", "Web"],
-  ["mail", "Mail"],
-]);
-
-export function sourceLabel(value: string) {
-  const source = value?.trim();
-  return source ? (sources.get(source.toLowerCase()) ?? source) : "Unknown";
-}
 
 // One icon per kind of record or tool, so a row says what it touched before it is read.
 export function actionIcon(action: string) {

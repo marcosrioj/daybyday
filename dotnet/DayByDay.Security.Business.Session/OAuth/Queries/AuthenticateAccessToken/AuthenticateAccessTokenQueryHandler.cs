@@ -46,12 +46,22 @@ internal sealed class AuthenticateAccessTokenQueryHandler(
                 pair.grant.Id,
                 pair.grant.UserId,
                 pair.grant.ClientId,
+                ClientName = db
+                    .OAuthClients.Where(client => client.ClientId == pair.grant.ClientId)
+                    .Select(client => client.Name)
+                    .FirstOrDefault(),
                 pair.token.Scopes,
             })
             .Take(1)
             .ToListAsync(ct);
         return rows.SingleOrDefault() is { } row
-            ? new OAuthPrincipalDto(row.UserId, row.Id, row.ClientId, OAuthSecrets.SplitScopes(row.Scopes))
+            ? new OAuthPrincipalDto(
+                row.UserId,
+                row.Id,
+                row.ClientId,
+                row.ClientName ?? "Unnamed client",
+                OAuthSecrets.SplitScopes(row.Scopes)
+            )
             : null;
     }
 }

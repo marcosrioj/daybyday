@@ -298,6 +298,26 @@ public sealed class BackupArchiveTests
     }
 
     [Fact]
+    public void TheAssistantNameSurvivesTheArchiveAndIsLeftOutWhenUnknown()
+    {
+        var data = Sample();
+        // A file from before the name was kept has no such field, and its checksum must still match.
+        var older = BackupArchive.Encode(data);
+        Assert.DoesNotContain("\"agent\"", Encoding.UTF8.GetString(older));
+        Assert.Null(BackupArchive.Decode(older).Activity[1].Agent);
+
+        var row = data.Activity[1];
+        row.Source = "mcp";
+        row.Agent = "Muse";
+        Assert.Equal("Muse", BackupArchive.Decode(BackupArchive.Encode(data)).Activity[1].Agent);
+        row.Agent = new string('m', 81);
+        Reject(WithDigest(data));
+        row.Agent = "Muse";
+        row.Source = "mail";
+        Reject(WithDigest(data));
+    }
+
+    [Fact]
     public void BrowserEntriesNeedChangesUnlessTheyLinkACreation()
     {
         var data = Sample();

@@ -25,22 +25,22 @@ test("each interaction and its notes keep their own source across activity and e
   await log.getByRole("button", { name: /Update event/ }).click();
   const dialog = page.getByRole("dialog", { name: "Interaction details" });
   const history = dialog.getByRole("list", { name: "Interaction history" });
-  await checkSources(history, ["MCP"]);
+  await checkSources(history, ["MCP - Claude"]);
   await dialog.getByText("Add details", { exact: true }).click();
   await dialog.getByLabel("Details", { exact: true }).fill("Room confirmed.");
   await dialog.getByRole("button", { name: "Add to log" }).click();
-  await checkSources(history, ["Web", "MCP"]);
+  await checkSources(history, ["Web", "MCP - Claude"]);
   await page.setViewportSize({ width: 320, height: 720 });
-  await checkSources(history, ["Web", "MCP"]);
+  await checkSources(history, ["Web", "MCP - Claude"]);
   await dialog.getByRole("link", { name: "View event" }).click();
   await expect(page.getByRole("heading", { name: "Weekly studio review" })).toBeVisible();
   const panel = page.getByRole("region", { name: "Activity", exact: true });
   for (const width of [320, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    await checkSources(panel, ["Web", "MCP"]);
+    await checkSources(panel, ["Web", "MCP - Claude"]);
   }
   await panel.getByText("Room confirmed.", { exact: true }).click();
-  await checkSources(history, ["Web", "MCP"]);
+  await checkSources(history, ["Web", "MCP - Claude"]);
 });
 
 test("task activity names Mail, unknown and unrecognized sources without losing the entry", async ({
@@ -51,9 +51,15 @@ test("task activity names Mail, unknown and unrecognized sources without losing 
   await page.route("**/api/activity?*", (route) =>
     route.fulfill({
       json: pageOf(
-        ["mail", "", "Other import"].map((source, i) => ({
+        [
+          { source: "mail" },
+          { source: "" },
+          { source: "Other import" },
+          { source: "mcp" },
+          { source: "mcp", agent: "m".repeat(80) },
+        ].map((origin, i) => ({
           id: String(i),
-          source,
+          ...origin,
           action: "task_create",
           status: "succeeded",
           target: "list=demo task=supplies",
@@ -66,5 +72,5 @@ test("task activity names Mail, unknown and unrecognized sources without losing 
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/#/today/task/view/demo/supplies");
   const panel = page.getByRole("region", { name: "Activity", exact: true });
-  await checkSources(panel, ["Mail", "Unknown", "Other import"]);
+  await checkSources(panel, ["Mail", "Unknown", "Other import", "MCP", "MCP - " + "m".repeat(80)]);
 });

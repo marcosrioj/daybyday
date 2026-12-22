@@ -11,5 +11,6 @@ public sealed record RecordVersionDto(
     string Source,
     DateTimeOffset CreatedUtc,
     bool Undone,
-    string[] Fields
+    string[] Fields,
+    string? Agent = null
 );

@@ -6197,6 +6197,7 @@ export interface components {
       /** @default false */
       hasChanges: boolean;
       changes?: null | components["schemas"]["ActivityChangeDto"][];
+      agent?: null | string;
     };
     ActivityPageDto: {
       items: components["schemas"]["ActivityDto"][];
@@ -6695,6 +6696,7 @@ export interface components {
       updatedUtc: string;
       source: string;
       tagIds?: null | string[];
+      agent?: null | string;
     };
     QuestionPageDto: {
       items: components["schemas"]["QuestionDto"][];
@@ -6747,6 +6749,7 @@ export interface components {
       createdUtc: string;
       undone: boolean;
       fields: string[];
+      agent?: null | string;
     };
     RecordVersionPageDto: {
       versions: components["schemas"]["RecordVersionDto"][];

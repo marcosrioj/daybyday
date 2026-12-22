@@ -14,6 +14,7 @@ internal sealed class ActivityEntryConfiguration : IEntityTypeConfiguration<Acti
         builder.Property(row => row.UserId).HasColumnName("user_id");
         builder.Property(row => row.InteractionId).HasColumnName("interaction_id");
         builder.Property(row => row.Source).HasColumnName("source").HasMaxLength(16);
+        builder.Property(row => row.Agent).HasColumnName("agent").HasMaxLength(80);
         builder.Property(row => row.Action).HasColumnName("action").HasMaxLength(64);
         builder.Property(row => row.Status).HasColumnName("status").HasMaxLength(16);
         builder.Property(row => row.Target).HasColumnName("target").HasMaxLength(2048);

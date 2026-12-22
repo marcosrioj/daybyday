@@ -26,6 +26,7 @@ internal sealed class QuestionEntryConfiguration : IEntityTypeConfiguration<Ques
             .HasColumnName("answer_folded")
             .HasComputedColumnSql(AccentFold.ColumnSql("answer"), stored: true);
         builder.Property(row => row.Source).HasColumnName("source").HasMaxLength(8);
+        builder.Property(row => row.Agent).HasColumnName("agent").HasMaxLength(80);
         builder.Property(row => row.Version).HasColumnName("version").IsConcurrencyToken();
         builder.Property(row => row.CreatedUtc).HasColumnName("created_utc");
         builder.Property(row => row.UpdatedUtc).HasColumnName("updated_utc");

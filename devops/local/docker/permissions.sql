@@ -2,7 +2,7 @@
 BEGIN;
 SELECT pg_catalog.pg_advisory_xact_lock(7443001);
 GRANT USAGE ON SCHEMA security, knowledge, planning TO dayapp;
-GRANT SELECT, INSERT, DELETE, UPDATE (question, answer, version, updated_utc, source)
+GRANT SELECT, INSERT, DELETE, UPDATE (question, answer, version, updated_utc, source, agent)
     ON knowledge.questions TO dayapp;
 GRANT SELECT, INSERT, DELETE ON knowledge.tags, knowledge.question_tags TO dayapp;
 GRANT UPDATE (name) ON knowledge.tags TO dayapp;
