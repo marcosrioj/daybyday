@@ -36,6 +36,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
     private readonly Mail mail = new();
     private readonly Tasks tasks;
     private readonly FakeOAuth oauth = new();
+    private readonly FakeMcpAccess access = new();
     private readonly StepClock clock = new();
     private readonly MemoryIdempotency records;
     private readonly WebApplication app;
@@ -49,6 +50,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 64 * 1024);
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddSingleton<IOAuthService>(oauth);
+        builder.Services.AddSingleton<IMcpAccessService>(access);
         builder.Services.AddSingleton<IMcpIdempotencyService>(records);
         builder.Services.AddScoped<RequestCorrelation>();
         builder.Services.AddSingleton<IActivityService>(activity);
@@ -374,9 +376,9 @@ public sealed partial class McpTransportTests : IAsyncLifetime
                 clientInfo = new { name = "fixture", version = "1" },
             }
         );
-        Assert.Contains("activity_append", info.GetProperty("instructions").GetString());
-        Assert.Contains("Markdown", info.GetProperty("instructions").GetString());
-        Assert.Contains("JSON", info.GetProperty("instructions").GetString());
+        // The connection may not write, so it is not told how to.
+        Assert.DoesNotContain("activity_append", info.GetProperty("instructions").GetString());
+        Assert.DoesNotContain("Markdown", info.GetProperty("instructions").GetString());
         var tools = await Call("tools/list", new { });
         Assert.Equal(
             [

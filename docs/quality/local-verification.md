@@ -33,7 +33,7 @@ npm --prefix apps/web test -- tests/openapi.test.ts
 
 ## Drills
 
-**Native.** `tests/native.sh` starts a disposable PostgreSQL and the Release host with a synthetic Google, then checks migrations, grants, sign-in, integrations, OAuth, MCP, backups and refusals over HTTPS. It needs a regular Linux user, OpenSSL 3, Python 3, port 17443 and the PostgreSQL 19 tools on PATH or in `.tools/postgres`.
+**Native.** `tests/native.sh` starts a disposable PostgreSQL and the Release host with a synthetic Google, then checks migrations, grants, sign-in, integrations, OAuth, MCP, the central memory, backups and refusals over HTTPS. It needs a regular Linux user, OpenSSL 3, Python 3, port 17443 and the PostgreSQL 19 tools on PATH or in `.tools/postgres`.
 
 **Compose.** These run the real images in disposable projects with random names and remove only their own volumes. They need `./daybyday build` first and ports 17443 and 18081. A simulated connector stands in for Cloudflare.
 

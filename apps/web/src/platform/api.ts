@@ -9,6 +9,7 @@ import type {
   TagFilters,
   Integration,
   McpAccess,
+  McpSettings,
   BackupPage,
   Schema,
   Item,
@@ -86,6 +87,8 @@ export function message(error: unknown) {
         return "You have reached your limit of saved questions. Delete some to add more.";
       case "already_exists":
         return "You already have one with this title and date. Nothing was added. Change either to add another one.";
+      case "question_exists":
+        return "You already have this question. Nothing was added. Open the saved one to change its answer.";
       case "task_limit":
         return "You have reached your limit of tasks. Delete some to add more.";
       case "event_limit":
@@ -94,6 +97,12 @@ export function message(error: unknown) {
         return "You have reached your limit of backups. Restore replaces your oldest copy when it needs room. To create or upload another one, ask an admin for a higher limit.";
       case "invalid_scopes":
         return "Choose one or more permissions for this assistant.";
+      case "central_memory_required":
+        return "Answer if DayByDay is your central memory for this assistant, then allow it.";
+      case "invalid_rules":
+        return "Use up to 600 characters of plain text, without passwords, keys or codes.";
+      case "invalid_interval":
+        return "Choose from the list how long DayByDay waits before it asks again after a No.";
       case "invalid_question":
         return "Enter a question of up to 500 characters.";
       case "invalid_answer":
@@ -314,6 +323,7 @@ export function client(
       readJson<T>,
     );
   }
+  const existing = (response: Response) => response.headers.get("DayByDay-Existing") === "true";
   const operationOf = (response: Response) => response.headers.get("DayByDay-Operation");
   function save(kind: RecordKind, path: string, draft: object, method = "PUT") {
     return transfer(
@@ -322,8 +332,7 @@ export function client(
       async (response): Promise<Receipt> => {
         // The same title on the same date is one record. The server answers a new one with the one that is there, which
         // does not hold what was typed now.
-        if (method === "POST" && response.headers.get("DayByDay-Existing") === "true")
-          throw new ApiFailure(409, "already_exists");
+        if (method === "POST" && existing(response)) throw new ApiFailure(409, "already_exists");
         return { kind, id: await readJson<string>(response), operation: operationOf(response) };
       },
     );
@@ -411,6 +420,9 @@ export function client(
         AbortSignal.timeout(120000),
       ),
     mcpAccess: () => send<McpAccess>("mcp-access"),
+    mcpSettings: () => send<McpSettings>("mcp-access/settings"),
+    saveMcpSettings: (settings: McpSettings) =>
+      send<boolean>("mcp-access/settings", settings, "PUT"),
     oauthRequest: (id: string) =>
       send<Schema["OAuthRequestDto"]>("oauth/requests/" + encodeURIComponent(id)),
     // Returns the address of the client, with a code or an error, for the browser to open.
@@ -419,6 +431,12 @@ export function client(
     oauthConnections: () => send<Schema["OAuthConnectionPageDto"]>("oauth/connections"),
     disconnectOAuth: (id: string) =>
       send<boolean>("oauth/connections/" + encodeURIComponent(id), undefined, "DELETE"),
+    setCentralMemory: (id: string, confirmed: boolean) =>
+      send<boolean>(
+        "oauth/connections/" + encodeURIComponent(id) + "/central-memory",
+        { confirmed },
+        "PUT",
+      ),
     oauthAudit: () => send<Schema["OAuthAuditPageDto"]>("oauth/audit"),
     adminOverview: () => send<Schema["AdminOverviewDto"]>("admin/overview"),
     adminVariables: () => send<Schema["VariablePageDto"]>("admin/variables"),
@@ -482,7 +500,16 @@ export function client(
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(10000)]),
       ),
-    createQuestion: (draft: QuestionDraft) => send<string>("questions", draft),
+    // The server answers a question that is already saved with that one, which does not hold what was typed now.
+    createQuestion: (draft: QuestionDraft) =>
+      transfer(
+        "questions",
+        { method: "POST", body: JSON.stringify(draft), headers },
+        async (response) => {
+          if (existing(response)) throw new ApiFailure(409, "question_exists");
+          return readJson<string>(response);
+        },
+      ),
     updateQuestion: ({ id, version }: Question, draft: QuestionDraft) =>
       send<boolean>("questions/" + encodeURIComponent(id), { ...draft, version }, "PUT"),
     tagQuestions: (changes: { item: Question; tags: string[] }[]) =>

@@ -69,8 +69,9 @@ export function BackupSettings() {
       <div>
         <h2 id="backups-title">Database backups</h2>
         <p>
-          Save questions, answers, tags, activity, planning data and mail settings. Activity can
-          include edited or deleted task and event details. Credentials stay separate.
+          Save questions, answers, tags, activity, planning data, mail settings and your rules for
+          assistants. Activity can include edited or deleted task and event details. Credentials
+          stay separate.
         </p>
       </div>
       {import.meta.env.DEV ? (

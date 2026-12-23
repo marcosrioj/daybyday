@@ -8,11 +8,11 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 REDIRECT = "https://client.example.test/callback"
 
 
-def connect(browser, machine, address, scopes):
+def connect(browser, machine, address, scopes, central_memory=False):
     """Return the client ID and the token response.
 
     browser(path, body=None, status=200) sends a request of the signed-in browser. machine(path, body, form=False) sends
-    one of the client, which has no cookie.
+    one of the client, which has no cookie. central_memory is the user's answer about this assistant.
     """
     client = machine(
         "/api/oauth/register",
@@ -40,7 +40,10 @@ def connect(browser, machine, address, scopes):
     assert "/#/settings/mcp/connect/" in page
     request = "/api/oauth/requests/" + page.rsplit("/", 1)[1]
     assert sorted(browser(request)["requested"]) == sorted(scopes)
-    answer = browser(request, {"approve": True, "scopes": list(scopes)})
+    # An approval without an answer about the central memory is refused, and the request stays open.
+    decision = {"approve": True, "scopes": list(scopes)}
+    browser(request, decision, status=422)
+    answer = browser(request, decision | {"centralMemory": central_memory})
     query = parse_qs(urlsplit(answer).query)
     assert answer.startswith(REDIRECT + "?") and query["state"] == [state]
     token = machine(

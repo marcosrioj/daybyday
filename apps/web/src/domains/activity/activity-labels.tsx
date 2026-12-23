@@ -74,6 +74,7 @@ export const actions = new Map([
   ["mail_label_delete", "Delete mail label"],
   ["mail_modify", "Organize email"],
   ["mail_trash", "Move email to or from Trash"],
+  ["mcp_settings_update", "Change assistant rules"],
 ]);
 
 // One icon per kind of record or tool, so a row says what it touched before it is read.

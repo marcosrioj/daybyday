@@ -52,6 +52,7 @@ public sealed class McpActivityTests(PlanningDatabase database) : IAsyncLifetime
         builder.Services.AddActivityBusiness();
         builder.Services.AddSessionBusiness();
         builder.Services.AddSingleton<IOAuthService>(oauth);
+        builder.Services.AddSingleton<IMcpAccessService>(new FakeMcpAccess());
         builder.Services.AddSingleton<IPlanningCredentials>(new FakePlanningCredentials(null));
         builder.Services.AddTaskItemBusiness();
         builder.Services.AddQuestionBusiness();

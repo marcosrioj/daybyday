@@ -21,6 +21,7 @@ namespace DayByDay.Api.Mcp;
 public static class McpAccess
 {
     public const string Path = "/api/mcp";
+    private const string OpeningKey = "dayByDay.mcp.opening";
     private const int MaxBody = 64 * 1024;
 
     // A full question, answer, tags and detail can take six bytes per UTF-16 unit in escaped JSON.
@@ -123,6 +124,18 @@ public static class McpAccess
         ["activity_append"] = new(McpScopes.ActivityWrite),
     };
 
+    // Whether the request is one that returns the instructions: initialize for clients of the revision 2025-11-25 and
+    // earlier, server/discover for those of 2026-07-28 and later.
+    internal static bool ReturnsInstructions(HttpContext context) => context.Items[OpeningKey] is true;
+
+    // Whether a call needs a recent read of the memory first: a change to the planner or to the memory by an assistant whose
+    // user confirmed DayByDay as their central memory. An assistant that may not read the questions and answers would never
+    // get past the refusal, so it is left alone.
+    private static bool NeedsMemory(Tool tool, McpPrincipal principal) =>
+        principal.CentralMemory == true
+        && tool.Scope is McpScopes.PlanningWrite or McpScopes.KnowledgeWrite
+        && Allows(principal.Scopes, McpInvocation.MemoryTool);
+
     internal static bool Allows(string[] scopes, string? name) =>
         name != null && Tools.TryGetValue(name, out var tool) && tool.Permits(scopes);
 
@@ -150,7 +163,14 @@ public static class McpAccess
         var address = AddressUser(request.HttpContext) ?? throw ApiErrorException.Denied;
         var server = request.HttpContext.RequestServices.GetRequiredService<IOAuthService>();
         return await server.Authenticate(Token(request), address, ct) is { } oauth
-            ? new McpPrincipal(oauth.UserId, oauth.ClientId, oauth.ClientName, oauth.Scopes)
+            ? new McpPrincipal(
+                oauth.UserId,
+                oauth.GrantId,
+                oauth.ClientId,
+                oauth.ClientName,
+                oauth.Scopes,
+                oauth.CentralMemory
+            )
             : throw ApiErrorException.Denied;
     }
 
@@ -244,6 +264,7 @@ public static class McpAccess
         }
         if (method != "tools/call")
         {
+            request.HttpContext.Items[OpeningKey] = method is "initialize" or "server/discover";
             return;
         }
 
@@ -303,6 +324,7 @@ public static class McpAccess
             Key = rejected == null ? key : null,
             Hash = rejected == null && key != null ? Digest(args) : null,
             Principal = principal,
+            NeedsMemory = NeedsMemory(tool, principal),
         };
     }
 

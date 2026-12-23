@@ -918,12 +918,12 @@ test("restore explains whether a copy includes settings regardless of its source
     const dialog = page.getByRole("dialog", { name: "Restore database?" });
     const included = source === "Manual";
     await expect(
-      dialog.getByText(included ? "Mail" : "Not included", { exact: true }),
+      dialog.getByText(included ? "Included" : "Not included", { exact: true }),
     ).toBeVisible();
     await expect(dialog).toContainText(
       included
-        ? "replaces your questions, tags, tasks, events, activity and mail settings"
-        : "Your current mail settings stay unchanged.",
+        ? "activity and mail settings, and your rules for assistants if this backup has them."
+        : "Your current mail settings and rules for assistants stay unchanged.",
     );
     await expect(dialog.getByRole("button", { name: "Restore database" })).toBeDisabled();
     await page.evaluate(() => document.fonts.ready);

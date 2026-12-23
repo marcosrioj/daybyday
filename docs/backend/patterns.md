@@ -31,7 +31,7 @@ Every behaviour is one command or one query, and its handler holds the whole flo
 | `BusinessRules`                         | Functions that check or decide only from the values they receive                                                                         | The database, the clock or a call to another service              |
 | `Persistence` and provider adapters     | Lookups, mappings and steps that several handlers share                                                                                  | A whole behaviour, or a write that only one command makes         |
 
-**Every command and query has an HTTP route**, also when the web app does not use it. Only three kinds have none: a step of another command, the work around a request, such as its activity and its idempotency key, and reading and organizing the mailbox, which a browser session cannot do.
+**Every command and query has an HTTP route**, also when the web app does not use it. Only three kinds have none: a step of another command, the work around a request, such as its activity, its idempotency key and the question about the [central memory](../integrations/mcp.md#central-memory), and reading and organizing the mailbox, which a browser session cannot do.
 
 The [handler tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/HandlerArchitectureTests.cs) enforce this. They fail when a service decides something or sends two requests, a controller or tool makes two calls, a request has no route, code outside a command saves, or a rule reads something by itself. The two lists of exceptions there give a reason for each entry. When a test fails, move the code. Add to a list only when its reason already holds.
 

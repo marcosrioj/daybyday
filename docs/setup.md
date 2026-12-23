@@ -178,7 +178,7 @@ Nothing here needs an admin.
 
 1. [Sign in](https://localhost:7443/) with a provider. Today that is Google.
 2. Under [**Settings → Integrations**](https://localhost:7443/#/settings/integrations), connect the account and tick the permissions to allow. Tasks and calendar sync both ways. Mail is optional.
-3. Under [**Settings → MCP access**](https://localhost:7443/#/settings/mcp), copy the personal MCP address, `https://mcp.example.com/<user ID>`, and add it to an assistant that supports MCP with OAuth. The assistant opens DayByDay in the browser, where the person chooses its permissions. See [MCP](integrations/mcp.md).
+3. Under [**Settings → MCP access**](https://localhost:7443/#/settings/mcp), copy the personal MCP address, `https://mcp.example.com/<user ID>`, and add it to an assistant that supports MCP with OAuth. The assistant opens DayByDay in the browser, where the person chooses its permissions and says whether DayByDay is their central memory. See [MCP](integrations/mcp.md).
 
 ## Settings reference
 

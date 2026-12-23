@@ -38,6 +38,11 @@ internal sealed class DecideAuthorizationCommandHandler(
         {
             throw new ApiErrorException("invalid_scopes");
         }
+        // Every new connection starts with the user's own answer. The request stays open, so they can still give it.
+        if (decision is { Approve: true, CentralMemory: null })
+        {
+            throw new ApiErrorException("central_memory_required");
+        }
         // A request is decided once. A second answer finds nothing.
         db.OAuthRequests.Remove(request);
         if (!decision.Approve)
@@ -64,6 +69,8 @@ internal sealed class DecideAuthorizationCommandHandler(
             Scopes = string.Join(' ', decision.Scopes),
             Resource = options.ResourceFor(user.UserId),
             CreatedUtc = now,
+            CentralMemory = decision.CentralMemory,
+            CentralMemoryAskedUtc = now,
         };
         db.OAuthGrants.Add(grant);
         var code = OAuthSecrets.Random();
@@ -79,6 +86,15 @@ internal sealed class DecideAuthorizationCommandHandler(
             }
         );
         OAuthAudit.Add(db, now, "approved", request.ClientId, grant.Id, user.UserId);
+        OAuthAudit.Add(
+            db,
+            now,
+            CentralMemory.Answered(decision.CentralMemory == true),
+            request.ClientId,
+            grant.Id,
+            user.UserId,
+            CentralMemory.ByApproval
+        );
         await db.SaveChangesAsync(ct);
         return QueryHelpers.AddQueryString(
             request.RedirectUri,

@@ -20,6 +20,7 @@ public static class ApiErrorCatalog
     public const string CursorExpired = "CURSOR_EXPIRED";
     public const string TaskListNotEmpty = "TASK_LIST_NOT_EMPTY";
     public const string LimitReached = "LIMIT_REACHED";
+    public const string ContextRequired = "CONTEXT_REQUIRED";
     public const string InternalError = "INTERNAL_ERROR";
 
     public const string DefaultMessage = "Tool failed. Check the current state before retrying.";
@@ -41,6 +42,11 @@ public static class ApiErrorCatalog
             "insufficient_scope" => new(
                 Forbidden,
                 "This connection does not allow the tool. Ask the user to connect again with that permission.",
+                api.Details
+            ),
+            "context_required" => new(
+                ContextRequired,
+                $"Nothing was saved. Read the user's memory before you write: look for the subject in their questions and answers with {api.Details?.GetValueOrDefault("tool")}, then repeat this call.",
                 api.Details
             ),
             "rate_limit" => new(

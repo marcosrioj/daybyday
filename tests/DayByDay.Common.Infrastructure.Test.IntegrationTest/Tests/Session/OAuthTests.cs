@@ -102,7 +102,7 @@ public sealed class OAuthTests(PlanningDatabase database)
             default
         );
         var id = location[(location.LastIndexOf('/') + 1)..];
-        var redirect = await server.Service.Decide(id, new OAuthDecisionDto(true, scopes), default);
+        var redirect = await server.Service.Decide(id, new OAuthDecisionDto(true, scopes, false), default);
         var query = QueryHelpers.ParseQuery(new Uri(redirect).Query);
         Assert.Equal("state-1", query["state"]);
         Assert.Equal(Issuer, query["iss"]);
@@ -271,7 +271,7 @@ public sealed class OAuthTests(PlanningDatabase database)
         // The user narrows the request to one scope.
         var redirect = await server.Service.Decide(
             id,
-            new OAuthDecisionDto(true, [McpScopes.PlanningRead]),
+            new OAuthDecisionDto(true, [McpScopes.PlanningRead], false),
             default
         );
         var code = QueryHelpers.ParseQuery(new Uri(redirect).Query)["code"].ToString();
@@ -290,7 +290,7 @@ public sealed class OAuthTests(PlanningDatabase database)
 
         // A request is decided once.
         var again = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            server.Service.Decide(id, new OAuthDecisionDto(true, [McpScopes.PlanningRead]), default)
+            server.Service.Decide(id, new OAuthDecisionDto(true, [McpScopes.PlanningRead], false), default)
         );
         Assert.Equal("oauth_request_missing", again.Message);
     }
@@ -319,11 +319,73 @@ public sealed class OAuthTests(PlanningDatabase database)
         var invalid = await Assert.ThrowsAsync<ApiErrorException>(() =>
             server.Service.Decide(
                 second[(second.LastIndexOf('/') + 1)..],
-                new OAuthDecisionDto(true, ["root"]),
+                new OAuthDecisionDto(true, ["root"], false),
                 default
             )
         );
         Assert.Equal("invalid_scopes", invalid.Message);
+    }
+
+    [PlanningTheory]
+    [InlineData(true, "memory_confirmed")]
+    [InlineData(false, "memory_declined")]
+    public async Task AnApprovalNeedsAnAnswerAboutTheCentralMemoryAndKeepsIt(bool answer, string logged)
+    {
+        using var server = new Server(database.Source!);
+        var client = await Register(server);
+        var location = await server.Service.Authorize(
+            Authorize(client, "planning:read", server.Resource),
+            default
+        );
+        var id = location[(location.LastIndexOf('/') + 1)..];
+        var missing = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            server.Service.Decide(id, new OAuthDecisionDto(true, [McpScopes.PlanningRead]), default)
+        );
+        Assert.Equal(("central_memory_required", 422), (missing.Message, missing.Status));
+        Assert.Empty((await server.Service.Connections(default)).Items);
+
+        // The request is still open, so the same page can send the answer.
+        var redirect = await server.Service.Decide(
+            id,
+            new OAuthDecisionDto(true, [McpScopes.PlanningRead], answer),
+            default
+        );
+        var connection = Assert.Single((await server.Service.Connections(default)).Items);
+        Assert.Equal(answer, connection.CentralMemory);
+        Assert.Equal(server.Clock.Now, connection.CentralMemoryAskedUtc);
+        // The answer adds no permission.
+        Assert.Equal([McpScopes.PlanningRead], connection.Scopes);
+        var entry = Assert.Single((await server.Service.Audit(default)).Items, item =>
+            item.Event.StartsWith("memory_", StringComparison.Ordinal)
+        );
+        Assert.Equal((logged, "approval"), (entry.Event, entry.Detail));
+
+        var code = QueryHelpers.ParseQuery(new Uri(redirect).Query)["code"].ToString();
+        var tokens = Parse(await server.Service.Token(Exchange(client, code), default));
+        var principal = await server.Service.Authenticate(
+            tokens.GetProperty("access_token").GetString()!,
+            server.User,
+            default
+        );
+        Assert.Equal((connection.Id, answer), (principal!.GrantId, principal.CentralMemory));
+    }
+
+    [PlanningFact]
+    public async Task ARefusalNeedsNoAnswerAboutTheCentralMemory()
+    {
+        using var server = new Server(database.Source!);
+        var client = await Register(server);
+        var location = await server.Service.Authorize(
+            Authorize(client, "planning:read", server.Resource),
+            default
+        );
+        var redirect = await server.Service.Decide(
+            location[(location.LastIndexOf('/') + 1)..],
+            new OAuthDecisionDto(false, []),
+            default
+        );
+        Assert.Contains("error=access_denied", redirect);
+        Assert.Empty((await server.Service.Connections(default)).Items);
     }
 
     [PlanningFact]
@@ -514,7 +576,7 @@ public sealed class OAuthTests(PlanningDatabase database)
         var id = location[(location.LastIndexOf('/') + 1)..];
         var redirect = await server.Service.Decide(
             id,
-            new OAuthDecisionDto(true, [McpScopes.MailRead]),
+            new OAuthDecisionDto(true, [McpScopes.MailRead], false),
             default
         );
         Assert.Contains("code=", redirect);
@@ -658,7 +720,11 @@ public sealed class OAuthTests(PlanningDatabase database)
             {
                 () => server.Service.Request(id, default),
                 () =>
-                    server.Service.Decide(id, new OAuthDecisionDto(true, [McpScopes.PlanningRead]), default),
+                    server.Service.Decide(
+                        id,
+                        new OAuthDecisionDto(true, [McpScopes.PlanningRead], false),
+                        default
+                    ),
             }
         )
         {
@@ -680,7 +746,7 @@ public sealed class OAuthTests(PlanningDatabase database)
         var location = await server.Service.Authorize(Authorize(client), default);
         var redirect = await server.Service.Decide(
             location[(location.LastIndexOf('/') + 1)..],
-            new OAuthDecisionDto(true, [McpScopes.PlanningRead]),
+            new OAuthDecisionDto(true, [McpScopes.PlanningRead], false),
             default
         );
         var code = QueryHelpers.ParseQuery(new Uri(redirect).Query)["code"].ToString();

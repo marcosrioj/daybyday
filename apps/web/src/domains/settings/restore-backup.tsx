@@ -68,13 +68,13 @@ export function RestoreBackup({
           </div>
           <div>
             <dt>Settings</dt>
-            <dd>{backup.hasSettings ? "Mail" : "Not included"}</dd>
+            <dd>{backup.hasSettings ? "Included" : "Not included"}</dd>
           </div>
         </dl>
         <p className="notice">
           {backup.hasSettings
-            ? "Restoring replaces your questions, tags, tasks, events, activity and mail settings."
-            : "Restoring replaces your questions, tags, tasks, events and activity. Your current mail settings stay unchanged."}{" "}
+            ? "Restoring replaces your questions, tags, tasks, events, activity and mail settings, and your rules for assistants if this backup has them."
+            : "Restoring replaces your questions, tags, tasks, events and activity. Your current mail settings and rules for assistants stay unchanged."}{" "}
           Your connected accounts and assistants stay as they are.
         </p>
         {replacesOldest && (

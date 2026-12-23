@@ -3,6 +3,7 @@ import { demoActivity } from "./activity";
 import { demoBatch, demoOperations } from "./operations";
 import { demoSearch } from "./search";
 import { shift } from "../src/shared/lib/time";
+import { demoAssistants } from "./assistants";
 import { demoCalendar } from "./calendar";
 import type {
   Schema,
@@ -243,6 +244,7 @@ export function createDemo(today: string) {
   const activity = demoActivity(today, true);
   const calendar = demoCalendar(today, activity.record);
   const questions = demoQuestions(today, activity.recordChange);
+  const assistants = demoAssistants(today, activity.recordChange);
   const session: Session = {
     authenticated: true,
     expiresUtc: new Date(Date.now() + 86_400_000).toISOString(),
@@ -300,8 +302,8 @@ export function createDemo(today: string) {
           })),
         },
       ] satisfies Integration[]);
-    if (path === "/api/oauth/connections") return Response.json({ items: [] });
-    if (path === "/api/oauth/audit") return Response.json({ items: [] });
+    if (path === "/api/mcp-access/settings" || path.startsWith("/api/oauth/"))
+      return assistants(request);
     if (path === "/api/mail" && request.method === "GET")
       return Response.json({
         connected: true,

@@ -1,3 +1,4 @@
+using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.Calendar;
@@ -440,14 +441,14 @@ public sealed class RecordSourceTests(PlanningDatabase database)
         var http = new DefaultHttpContext();
         h.Get<IHttpContextAccessor>().HttpContext = http;
         var id = await h.Tasks.Create(Task(provider: "gmail", id: "e1@example.test"), default);
-        Assert.False(http.Response.Headers.ContainsKey(OperationContext.ExistingHeader));
+        Assert.False(http.Response.Headers.ContainsKey(ExistingRecord.Header));
         var entry = Assert.Single(h.Log.Entries);
         Assert.Equal("task_create", entry.Action);
         Assert.Equal(new FieldChange("Source", null, "gmail: e1@example.test"), Assert.Single(entry.Changes));
 
         await h.Tasks.Create(Task(provider: "gmail", id: "e1@example.test"), default);
-        Assert.Equal("true", http.Response.Headers[OperationContext.ExistingHeader]);
-        Assert.Equal(id, http.Items[OperationContext.ExistingKey]);
+        Assert.Equal("true", http.Response.Headers[ExistingRecord.Header]);
+        Assert.Equal(id, http.Items[ExistingRecord.Key]);
         Assert.Single(h.Log.Entries);
 
         var batch = await h.Tasks.CreateBatch(

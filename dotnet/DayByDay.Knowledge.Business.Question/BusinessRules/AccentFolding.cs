@@ -23,4 +23,12 @@ internal static class AccentFolding
         }
         return builder.ToString();
     }
+
+    // The words of a text without accents.
+    public static string[] Words(string value) =>
+        Fold(value).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+
+    // Whether two texts are the same however they were typed: the same words in the same order, without case or accents.
+    public static bool Same(string[] one, string[] other) =>
+        one.SequenceEqual(other, StringComparer.OrdinalIgnoreCase);
 }

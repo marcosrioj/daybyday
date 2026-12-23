@@ -87,6 +87,8 @@ export async function fixtures(
     }
     if (path === "/api/oauth/connections") return ok({ items: [] });
     if (path === "/api/oauth/audit") return ok({ items: [] });
+    if (path === "/api/mcp-access/settings" && req.method() === "GET")
+      return ok({ rules: "", askDays: 30 });
     if (path === "/api/mcp-access" && req.method() === "GET")
       return ok({
         address: "https://mcp.example.invalid/00000000-0000-4000-8000-000000000001",

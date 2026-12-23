@@ -175,3 +175,28 @@ it("manages task lists in the demo with the server's rules", async () => {
   expect(rest.every((task: { listId: string }) => task.listId !== id)).toBe(true);
   expect((await demo(request(lists + "/missing", "PUT", { title: "x" }))).status).toBe(404);
 });
+
+it("keeps an answer about the central memory and the rules for assistants in one page", async () => {
+  const demo = createDemo(day);
+  const read = async (path: string) => (await demo(request(path))).json();
+  const [, waiting] = (await read("/api/oauth/connections")).items;
+  expect(waiting).toMatchObject({ centralMemory: null, centralMemoryAskedUtc: null });
+  const path = "/api/oauth/connections/" + waiting.id;
+  expect((await demo(request(path + "/central-memory", "PUT", { confirmed: true }))).ok).toBe(true);
+  expect((await read("/api/oauth/connections")).items[1]).toMatchObject({ centralMemory: true });
+  expect((await read("/api/oauth/audit")).items[0]).toMatchObject({
+    event: "memory_confirmed",
+    detail: "settings",
+  });
+
+  const settings = "/api/mcp-access/settings";
+  expect(await read(settings)).toEqual({ rules: "", askDays: 30 });
+  await demo(request(settings, "PUT", { rules: " Answer in French. ", askDays: 0 }));
+  expect(await read(settings)).toEqual({ rules: "Answer in French.", askDays: 0 });
+  const [change] = (await read("/api/activity?offset=0&limit=5")).items;
+  expect(change).toMatchObject({ action: "mcp_settings_update", target: "assistants" });
+
+  expect((await demo(request(path, "DELETE"))).ok).toBe(true);
+  expect((await read("/api/oauth/connections")).items).toHaveLength(1);
+  expect((await demo(request(path, "DELETE"))).status).toBe(404);
+});

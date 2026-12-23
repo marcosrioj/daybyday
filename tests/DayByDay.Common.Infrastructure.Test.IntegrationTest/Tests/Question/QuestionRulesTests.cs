@@ -1,6 +1,6 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Knowledge.Business.Question.BusinessRules;
-using DayByDay.Knowledge.Business.Question.Queries.ListQuestions;
+using DayByDay.Knowledge.Common.Persistence.Configurations;
 using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Question;
@@ -70,9 +70,21 @@ public sealed class QuestionRulesTests
     [Fact]
     public void SearchTreatsWildcardsAndEscapeCharactersAsLiteralText()
     {
-        Assert.Equal("%100!%!_!!%", ListQuestionsQueryHandler.LiteralPattern("100%_!"));
-        Assert.Equal(@"%back\slash%", ListQuestionsQueryHandler.LiteralPattern(@"back\slash"));
+        Assert.Equal("%100!%!_!!%", QuestionSearch.Containing("100%_!"));
+        Assert.Equal(@"%back\slash%", QuestionSearch.Containing(@"back\slash"));
     }
+
+    [Theory]
+    [InlineData("Qual é o melhor horário?", " QUAL  E\to melhor\nHORA\u0301RIO? ", true)]
+    [InlineData("ΠΟΥ ΕΙΝΑΙ ΤΟ ΚΛΕΙΔΙ ΤΗΣ;", "που ειναι το κλειδι της;", true)]
+    [InlineData("Where is it?", "Where is it", false)]
+    [InlineData("Is it now?", "Is now it?", false)]
+    public void TheSameWordsAreTheSameQuestionHoweverTheyWereTyped(string one, string other, bool same) =>
+        Assert.Equal(same, AccentFolding.Same(AccentFolding.Words(one), AccentFolding.Words(other)));
+
+    [Fact]
+    public void APatternOfWordsTakesEachOneAsItIs() =>
+        Assert.Equal("50!%%off!_now!!", QuestionSearch.InOrder(["50%", "off_now!"]));
 
     private static void Reject(string code, Action action)
     {

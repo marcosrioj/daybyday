@@ -5,6 +5,7 @@ import { ApiFailure, message } from "../../platform/api";
 import { useSession, useWrite } from "../../providers/session";
 import { useRoute } from "../../shared/lib/route";
 import { ContextHint, Dialog, State } from "../../shared/ui/controls";
+import { MemoryAnswer, memoryEvent, MemoryQuestion } from "./mcp-memory";
 import { manual, permissions } from "./permissions";
 
 const titles = permissions;
@@ -36,11 +37,16 @@ export function OAuthConsent({ id }: { id: string }) {
     retry: false,
   });
   const [chosen, setChosen] = useState<string[] | null>(null);
+  const [memory, setMemory] = useState<boolean | null>(null);
   const data = request.data;
   const selected = chosen ?? data?.requested.filter((scope) => !manual.has(scope)) ?? [];
   function answer(approve: boolean) {
     void write(
-      () => api.decideOAuth(id, { approve, scopes: approve ? selected : [] }),
+      () =>
+        api.decideOAuth(
+          id,
+          approve ? { approve, scopes: selected, centralMemory: memory } : { approve, scopes: [] },
+        ),
       (location) => {
         // Only an address with a scheme the client registered can come back. Open it as given.
         if (typeof location === "string" && /^[a-z][a-z0-9+.-]*:/i.test(location))
@@ -118,15 +124,27 @@ export function OAuthConsent({ id }: { id: string }) {
             </p>
           )}
           {!selected.length && <p role="status">Select at least one permission, or decline.</p>}
+          <MemoryQuestion
+            assistant={data.clientName}
+            scopes={selected}
+            value={memory}
+            onChange={setMemory}
+            disabled={busy}
+          />
+          {memory === null && (
+            <p role="status">
+              Answer the question above to allow the connection. It adds no permission.
+            </p>
+          )}
           <ContextHint>
-            You can disconnect it at any time in Settings → MCP access. This request expires at{" "}
-            {when(data.expiresUtc)}.
+            This request expires at {when(data.expiresUtc)} if you do not answer it. You can change
+            your central memory or disconnect the assistant at any time in Settings → MCP access.
           </ContextHint>
           {error && <p role="alert">{error}</p>}
           <div className="actions">
             <button
               className="primary"
-              disabled={busy || !selected.length}
+              disabled={busy || !selected.length || memory === null}
               onClick={() => answer(true)}
             >
               <Check />
@@ -151,17 +169,29 @@ export function OAuthConnections() {
   const { api } = useSession();
   const { write, busy, error } = useWrite();
   const [ending, setEnding] = useState<string | null>(null);
+  const [saving, setSaving] = useState<{ id: string; confirmed: boolean } | null>(null);
   const connections = useQuery({ queryKey: ["oauth-connections"], queryFn: api.oauthConnections });
   const audit = useQuery({ queryKey: ["oauth-audit"], queryFn: api.oauthAudit });
   const items = Array.isArray(connections.data?.items) ? connections.data.items : [];
   const log = Array.isArray(audit.data?.items) ? audit.data.items : [];
   const target = items.find((item) => item.id === ending);
+  // The choice moves at once, and goes back when the server does not save it.
+  async function answer(id: string, confirmed: boolean) {
+    if (busy) return;
+    setSaving({ id, confirmed });
+    await write(async () => {
+      await api.setCentralMemory(id, confirmed);
+      await connections.refetch();
+    });
+    setSaving(null);
+  }
   return (
     <section className="panel stack" aria-label="Connected assistants">
       <h2>Connected assistants</h2>
       <p>
         Assistants that sign in with OAuth appear here. Tokens last 15 minutes and renew until you
-        disconnect them.
+        disconnect them. Central memory says if an assistant should look in your questions and
+        answers first and save there what you tell it.
       </p>
       <State
         pending={connections.isPending}
@@ -173,18 +203,25 @@ export function OAuthConnections() {
         ) : (
           <ul className="stack">
             {items.map((item) => (
-              <li key={item.id} className="between">
-                <div>
-                  <h3>{item.clientName}</h3>
-                  <p>{item.scopes.join(" · ")}</p>
-                  <small>
-                    Connected {when(item.createdUtc)} · Last used {when(item.lastUsedUtc)}
-                  </small>
+              <li key={item.id} className="stack">
+                <div className="between">
+                  <div>
+                    <h3>{item.clientName}</h3>
+                    <p>{item.scopes.join(" · ")}</p>
+                    <small>
+                      Connected {when(item.createdUtc)} · Last used {when(item.lastUsedUtc)}
+                    </small>
+                  </div>
+                  <button className="danger" disabled={busy} onClick={() => setEnding(item.id)}>
+                    <Unplug />
+                    Disconnect
+                  </button>
                 </div>
-                <button className="danger" disabled={busy} onClick={() => setEnding(item.id)}>
-                  <Unplug />
-                  Disconnect
-                </button>
+                <MemoryAnswer
+                  item={item}
+                  value={saving?.id === item.id ? saving.confirmed : item.centralMemory}
+                  save={(confirmed) => void answer(item.id, confirmed)}
+                />
               </li>
             ))}
           </ul>
@@ -197,7 +234,8 @@ export function OAuthConnections() {
           <ul>
             {log.map((entry, index) => (
               <li key={index}>
-                {when(entry.timeUtc)} · {events.get(entry.event) ?? entry.event}
+                {when(entry.timeUtc)} ·{" "}
+                {memoryEvent(entry) ?? events.get(entry.event) ?? entry.event}
                 {entry.clientName ? ` · ${entry.clientName}` : ""}
               </li>
             ))}

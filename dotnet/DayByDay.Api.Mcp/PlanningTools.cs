@@ -365,7 +365,8 @@ internal sealed class PlanningTools
                 + "days, where endDate is the day after the last one. colorId is 1 to 11 or default, transparency opaque or "
                 + "transparent, and reminderMode default, none or custom with reminders by email or popup. recurrence is "
                 + "none, daily, weekly, monthly or yearly, with recurrenceCount or recurrenceUntil as its end and MO to SU "
-                + "in recurrenceDays. provider and externalId name the email or the other calendar's event it comes from."
+                + "in recurrenceDays. meetingLink is the join link of a video meeting, only for one the user asked for. "
+                + "provider and externalId name the email or the other calendar's event it comes from."
         )]
             CalendarCreateRequestDto @event,
         string detail,

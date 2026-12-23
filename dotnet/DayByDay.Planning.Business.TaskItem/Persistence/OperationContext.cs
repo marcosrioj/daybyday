@@ -7,14 +7,9 @@ namespace DayByDay.Planning.Business.TaskItem.Persistence;
 // Outside a batch every write is its own operation.
 public sealed class OperationContext(IHttpContextAccessor http)
 {
-    // A create answers only an ID, so the fact that its record was already there travels beside the answer: a batch reads
-    // Existing, MCP reads the request's item and the browser reads the response header.
-    public const string ExistingKey = "dayByDay.existing";
-    public const string ExistingHeader = "DayByDay-Existing";
-
     public Guid? Current { get; private set; }
 
-    // Whether the last create answered a record that was already there.
+    // Whether the last create answered a record that was already there. A batch reads it after each item.
     public bool Existing { get; private set; }
 
     public Guid Next() => Current ?? New();
@@ -39,9 +34,9 @@ public sealed class OperationContext(IHttpContextAccessor http)
         Existing = true;
         if (http.HttpContext is { } context)
         {
-            context.Items[ExistingKey] = id;
+            context.Items[ExistingRecord.Key] = id;
         }
-        Answer(ExistingHeader, "true");
+        Answer(ExistingRecord.Header, "true");
         return id;
     }
 

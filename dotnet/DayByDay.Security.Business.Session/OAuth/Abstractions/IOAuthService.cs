@@ -15,4 +15,13 @@ public interface IOAuthService
     Task<OAuthConnectionPageDto> Connections(CancellationToken ct);
     Task<bool> Disconnect(Guid id, CancellationToken ct);
     Task<OAuthAuditPageDto> Audit(CancellationToken ct);
+
+    // The person's answer in Settings about one connected assistant.
+    Task<bool> SetCentralMemory(Guid id, CentralMemoryRequestDto request, CancellationToken ct);
+
+    // The question to put to the user, which is then marked as asked, or null when it is not time to ask.
+    Task<string?> AskCentralMemory(Guid id, bool form, CancellationToken ct);
+
+    // The answer from a form that the assistant showed. False when none was waiting for one.
+    Task<bool> AnswerCentralMemory(Guid id, bool confirmed, CancellationToken ct);
 }

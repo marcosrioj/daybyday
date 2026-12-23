@@ -25,6 +25,8 @@ internal sealed class GetConnectionsQueryHandler(
                 row.Scopes,
                 row.CreatedUtc,
                 row.LastUsedUtc,
+                row.CentralMemory,
+                row.CentralMemoryAskedUtc,
             })
             .Take(100)
             .ToListAsync(ct);
@@ -42,7 +44,9 @@ internal sealed class GetConnectionsQueryHandler(
                 names.GetValueOrDefault(grant.ClientId, "Unknown client"),
                 OAuthSecrets.SplitScopes(grant.Scopes),
                 grant.CreatedUtc,
-                grant.LastUsedUtc
+                grant.LastUsedUtc,
+                grant.CentralMemory,
+                grant.CentralMemoryAskedUtc
             )),
         ]);
     }

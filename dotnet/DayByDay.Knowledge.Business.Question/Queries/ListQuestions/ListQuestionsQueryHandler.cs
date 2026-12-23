@@ -54,13 +54,12 @@ internal sealed class ListQuestionsQueryHandler(KnowledgeDbContext db)
         }
         if (search != null)
         {
-            // Use Unicode case matching even on a database initialized with the C locale.
-            const string collation = "pg_unicode_fast";
+            const string collation = QuestionSearch.Collation;
             if (query.IgnoreAccents)
             {
                 // The database keeps a folded copy of each text, so "reuniao" finds "Reunião" without
                 // translating every row at query time.
-                var term = LiteralPattern(AccentFolding.Fold(search));
+                var term = QuestionSearch.Containing(AccentFolding.Fold(search));
                 rows = rows.Where(row =>
                     EF.Functions.ILike(
                         EF.Functions.Collate(EF.Property<string>(row, QuestionSearch.Question), collation),
@@ -78,7 +77,7 @@ internal sealed class ListQuestionsQueryHandler(KnowledgeDbContext db)
                 );
                 return rows;
             }
-            var pattern = LiteralPattern(search);
+            var pattern = QuestionSearch.Containing(search);
             rows = rows.Where(row =>
                 EF.Functions.ILike(EF.Functions.Collate(row.Question, collation), pattern, "!")
                 || (
@@ -95,7 +94,7 @@ internal sealed class ListQuestionsQueryHandler(KnowledgeDbContext db)
         sort switch
         {
             QuestionRules.SortName => rows.OrderBy(row =>
-                    EF.Functions.Collate(row.Question.ToLower(), "pg_unicode_fast")
+                    EF.Functions.Collate(row.Question.ToLower(), QuestionSearch.Collation)
                 )
                 .ThenByDescending(row => row.UpdatedUtc)
                 .ThenByDescending(row => row.Id),
@@ -104,7 +103,4 @@ internal sealed class ListQuestionsQueryHandler(KnowledgeDbContext db)
                 .ThenByDescending(row => row.Id),
             _ => rows.OrderByDescending(row => row.UpdatedUtc).ThenByDescending(row => row.Id),
         };
-
-    internal static string LiteralPattern(string search) =>
-        "%" + search.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_") + "%";
 }

@@ -151,6 +151,15 @@ public sealed class OAuthController(IOAuthService service) : ControllerBase
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]
     public Task<bool> Disconnect(Guid id, CancellationToken ct) => service.Disconnect(id, ct);
 
+    // Whether DayByDay is the user's central memory for this assistant.
+    [HttpPut("connections/{id:guid}/central-memory")]
+    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
+    public Task<bool> SetCentralMemory(
+        Guid id,
+        [FromBody] CentralMemoryRequestDto request,
+        CancellationToken ct
+    ) => service.SetCentralMemory(id, request, ct);
+
     [HttpGet("audit")]
     public Task<OAuthAuditPageDto> Audit(CancellationToken ct) => service.Audit(ct);
 

@@ -1,6 +1,7 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.Extensions;
 using DayByDay.Mail.Business.Message.Sync;
@@ -8,6 +9,8 @@ using DayByDay.Operations.Business.Backup.Archive;
 using DayByDay.Operations.Business.Backup.Settings;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
+using DayByDay.Security.Business.Session.Activity.Service;
+using DayByDay.Security.Business.Session.Extensions;
 using DayByDay.Security.Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -24,13 +27,15 @@ public sealed class BackupSettingsTests : IDisposable
     private readonly BackupConfiguration configuration;
 
     private static readonly BackupSettings Saved = new(
-        new BackupMailSettings(true, "sample-list", "America/Toronto")
+        new BackupMailSettings(true, "sample-list", "America/Toronto"),
+        new BackupAssistantSettings("Answer in French.\nKeep health out.", 7)
     );
 
     public BackupSettingsTests()
     {
         var planner = new PlannerFake();
         services = new ServiceCollection()
+            .AddSessionBusiness()
             .AddMessageBusiness()
             .AddSingleton<IUserDocuments>(documents)
             .AddSingleton(new MailStore(documents, User))
@@ -43,6 +48,8 @@ public sealed class BackupSettingsTests : IDisposable
             .AddSingleton<IActivityService>(new ActivityFake())
             .AddSingleton<IChangeLog>(new ChangeLogFake())
             .AddSingleton<DayByDay.Assistant.Business.OpenAi.Abstractions.IOpenAiService>(new OpenAiFake())
+            .AddSingleton<ICurrentUser>(new TestUser(User))
+            .AddScoped<IMcpAccessService, McpAccessService>()
             .AddScoped<BackupConfiguration>()
             .BuildServiceProvider();
         configuration = services.CreateScope().ServiceProvider.GetRequiredService<BackupConfiguration>();
@@ -51,10 +58,11 @@ public sealed class BackupSettingsTests : IDisposable
     public void Dispose() => services.Dispose();
 
     [Fact]
-    public async Task RestoredSettingsReplaceTheMailChoices()
+    public async Task RestoredSettingsReplaceTheMailChoicesAndTheRulesForAssistants()
     {
         var before = await configuration.Capture(default);
         Assert.False(before.Mail.TriageEnabled);
+        Assert.Equal(new BackupAssistantSettings("", 30), before.Assistants);
 
         await configuration.Apply(Saved, before, default);
         Assert.Equal(Saved, await configuration.Capture(default));
@@ -71,9 +79,37 @@ public sealed class BackupSettingsTests : IDisposable
         await configuration.Apply(current, current, default);
         Assert.Equal(0, documents.Count);
 
+        await configuration.Apply(Saved with { Assistants = null }, current, default);
+        Assert.Equal(1, documents.Count);
         await configuration.Apply(Saved, current, default);
         Assert.Equal(Saved, await configuration.Capture(default));
-        Assert.Equal(1, documents.Count);
+        Assert.Equal(2, documents.Count);
+    }
+
+    // An archive from before the rules for assistants says nothing about them, so a restore leaves them alone.
+    [Fact]
+    public async Task AnArchiveWithoutTheRulesForAssistantsKeepsTheCurrentOnes()
+    {
+        var before = await configuration.Capture(default);
+        await configuration.Apply(Saved, before, default);
+        var older = before with { Assistants = null };
+        await configuration.Apply(older, Saved, default);
+        Assert.Equal(before with { Assistants = Saved.Assistants }, await configuration.Capture(default));
+        Assert.True(await configuration.TryRevert(Saved, older));
+        Assert.Equal(Saved, await configuration.Capture(default));
+    }
+
+    [Fact]
+    public async Task RulesThatCannotBeWrittenAreRefusedAndTheMailChoicesGoBack()
+    {
+        var current = await configuration.Capture(default);
+        var target = Saved with { Assistants = Saved.Assistants! with { AskDays = 8 } };
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            configuration.Apply(target, current, default)
+        );
+        Assert.Equal("invalid_interval", error.Message);
+        Assert.True(await configuration.TryRevert(current, target));
+        Assert.Equal(current, await configuration.Capture(default));
     }
 
     [Fact]

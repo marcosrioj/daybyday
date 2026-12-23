@@ -49,12 +49,17 @@ public sealed partial class HandlerArchitectureTests
             "GetQuestionVersionsQuery",
             "UndoQuestionChangeCommand",
         ],
-        ["Runs around a request: who it acts for, its activity and its idempotency key"] =
+        [
+            "Runs around a request: who it acts for, what that user confirmed, its activity and its idempotency key"
+        ] =
         [
             "AbandonIdempotencyKeyCommand",
+            "AnswerCentralMemoryCommand",
+            "AskCentralMemoryCommand",
             "AuthenticateAccessTokenQuery",
             "CompleteIdempotencyKeyCommand",
             "FinishActivityCommand",
+            "HasReadMemoryQuery",
             "RecordChangesCommand",
             "ReserveIdempotencyKeyCommand",
             "StartActivityCommand",

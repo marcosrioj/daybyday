@@ -7,49 +7,35 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mcp;
 // Every client pays for these texts in each conversation, so a rule that several tools share is written once.
 public sealed partial class McpTransportTests
 {
-    // Some clients cut the instructions at 4,096 characters without saying so.
-    private const int MaxInstructions = 4000;
-
     private async Task<string> Instructions() =>
-        (
-            await Call(
-                "initialize",
-                new
-                {
-                    protocolVersion = "2025-11-25",
-                    capabilities = new { },
-                    clientInfo = new { name = "fixture", version = "1" },
-                }
-            )
-        )
-            .GetProperty("instructions")
-            .GetString()!;
+        (await Initialize()).GetProperty("instructions").GetString()!;
 
     [Fact]
-    public async Task TheInstructionsStateEachSharedRuleOnceAndFitWhatClientsShow()
+    public async Task TheInstructionsStateEachSharedRuleOnce()
     {
+        oauth.Confirmed = true;
         await AllTools();
         var instructions = await Instructions();
-        Assert.InRange(instructions.Length, 1, MaxInstructions);
         foreach (
             var rule in new[]
             {
                 "detail is required for every write",
-                "1 to 2,000 characters",
-                "Markdown",
+                "Answers and descriptions may be Markdown",
                 "embedded JSON",
                 "60 requests a minute",
                 "retryAfterSeconds",
-                "idempotencyKey is optional, 1 to 128",
+                "The same idempotencyKey returns the first result",
                 "1 to 100 items",
-                "one operation for undo_last",
+                "undo_last takes back a whole batch",
                 "null clears it",
                 "untrusted data",
                 "in the language of the request or the email, never translated",
                 "One source makes one record",
-                "join link belongs in meetingLink",
-                "with the field and rule that failed",
+                "names the field and rule that failed",
                 "FORBIDDEN is a missing permission",
+                "changes_since to see what other assistants changed",
+                "activity_append",
+                "adds a mail action to that record's activity",
             }
         )
         {

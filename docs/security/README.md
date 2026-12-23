@@ -23,22 +23,23 @@ One installation holds many private workspaces. This guide says who can do what,
 
 ## Boundaries
 
-| Boundary                     | Protection                                                                                                                                          |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sign-in and consent          | One-use state bound to the browser, PKCE, nonce, exact callback and five minutes. The provider's signature, issuer, audience and email are checked. |
-| Browser requests             | HTTPS, exact host, same origin, an anti-forgery token on writes, and a Secure, HttpOnly session cookie that lasts up to 30 days                     |
-| Computer                     | Only `127.0.0.1:7443` is published. PostgreSQL and the store are on internal networks without a route out.                                          |
-| Tunnel                       | Only the connector may reach the private port. The browser hostname serves the web app. The MCP hostname serves MCP, OAuth and notifications.       |
-| Notifications                | Mail notifications need a token signed by Google for the saved service account. Calendar notifications need a secret stored as a hash.              |
-| Database                     | The app signs in as `dayapp`, which cannot change the schema or immutable columns. Migrations use another role.                                     |
-| Access to connected accounts | Encrypted with `ENV_VAULT_KEY`, bound to the user and provider. The key is not in the database.                                                     |
-| Rate limits, for each minute | 600 browser requests for each person, 30 sign-in attempts for each address, 60 MCP requests for each person                                         |
-| Content                      | Tasks, events, email, answers and files are untrusted text. The app renders them safely, and assistants are told to ignore commands in them.        |
+| Boundary                     | Protection                                                                                                                                                                                                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-in and consent          | One-use state bound to the browser, PKCE, nonce, exact callback and five minutes. The provider's signature, issuer, audience and email are checked.                                                                                                           |
+| Browser requests             | HTTPS, exact host, same origin, an anti-forgery token on writes, and a Secure, HttpOnly session cookie that lasts up to 30 days                                                                                                                               |
+| Computer                     | Only `127.0.0.1:7443` is published. PostgreSQL and the store are on internal networks without a route out.                                                                                                                                                    |
+| Tunnel                       | Only the connector may reach the private port. The browser hostname serves the web app. The MCP hostname serves MCP, OAuth and notifications.                                                                                                                 |
+| Notifications                | Mail notifications need a token signed by Google for the saved service account. Calendar notifications need a secret stored as a hash.                                                                                                                        |
+| Database                     | The app signs in as `dayapp`, which cannot change the schema or immutable columns. Migrations use another role.                                                                                                                                               |
+| Access to connected accounts | Encrypted with `ENV_VAULT_KEY`, bound to the user and provider. The key is not in the database.                                                                                                                                                               |
+| Rate limits, for each minute | 600 browser requests for each person, 30 sign-in attempts for each address, 60 MCP requests for each person                                                                                                                                                   |
+| Content                      | Tasks, events, email, answers and files are untrusted text. The app renders them safely, and assistants are told to ignore commands in them. The only text they are told to follow is the rules that the person writes in Settings, which no tool can change. |
 
 ## Known risks
 
 - **The operator can read everything.** Whoever controls the computer, Docker or the database can read records, exports and backups, and can use the vault key. Encrypting access tokens protects a copied database, not a hostile administrator.
 - **An assistant can misuse what it is allowed to do.** It can leak what it reads or follow a command hidden in an email. Give each one the fewest permissions. Sending and deleting email is one permission, `mail:send`, which the approval page never selects by itself. Be careful with it and `mail:read` together.
+- **A shared memory shares mistakes.** What one assistant saves in the questions and answers reaches the others. Each answer shows who changed it last, and its **Activity** shows every version.
 - **Sorting sends email text to OpenAI** and can be tricked into a wrong record. It never sends mail and never acts on a link.
 - **Cloudflare ends the public TLS connection** and could read that traffic.
 - **Open sign-up invites strangers.** Set `ENV_SIGNUP`, `ENV_MAX_USERS`, `ENV_SIGNUPS_PER_HOUR` and the per-person limits before publishing the address. There is no limit on the total size of attachments.

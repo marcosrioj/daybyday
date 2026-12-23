@@ -137,7 +137,8 @@ internal sealed class GetTodayContextQueryHandler(
             events,
             unanswered,
             unread,
-            skipped.ToArray()
+            skipped.ToArray(),
+            request.Assistant
         );
     }
 

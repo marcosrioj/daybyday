@@ -27,7 +27,7 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Host;
 
 // The OAuth routes through the real pipeline: the machine hostname, the browser hostname and the local address.
 [Collection("planning")]
-public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
+public sealed partial class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
 {
     private const string Local = "localhost:7443";
     private const string Public = "daybyday.example.test";
@@ -383,7 +383,10 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
     }
 
     // A token for one user's address. The approval acts for that user, as their signed-in browser would.
-    private async Task<string> AccessTokenFor(Guid user, params string[] scopes)
+    private Task<string> AccessTokenFor(Guid user, params string[] scopes) =>
+        AccessTokenFor(user, false, scopes);
+
+    private async Task<string> AccessTokenFor(Guid user, bool centralMemory, params string[] scopes)
     {
         PlanningDatabase.AddUser(database.Source!, user);
         var id = await Register();
@@ -399,7 +402,7 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
         );
         var redirect = await service.Decide(
             location[(location.LastIndexOf('/') + 1)..],
-            new(true, scopes),
+            new(true, scopes, centralMemory),
             default
         );
         var code = QueryHelpers.ParseQuery(new Uri(redirect).Query)["code"].ToString();
@@ -484,7 +487,7 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
             var refused in new Func<Task>[]
             {
                 () => service.Request(request, default),
-                () => service.Decide(request, new(true, [McpScopes.PlanningRead]), default),
+                () => service.Decide(request, new(true, [McpScopes.PlanningRead], false), default),
             }
         )
         {
@@ -613,5 +616,30 @@ public sealed class OAuthHostTests(PlanningDatabase database) : IAsyncLifetime
         var token = await AccessTokenFor(Guid.NewGuid(), McpScopes.KnowledgeRead, McpScopes.ActivityRead);
         using var questions = await Send(Local, "/api/questions", bearer: token);
         Assert.Equal(HttpStatusCode.Unauthorized, questions.StatusCode);
+        // An assistant cannot save the rules that it follows, or answer for the user outside the form.
+        foreach (
+            var path in new[]
+            {
+                "/api/mcp-access/settings",
+                $"/api/oauth/connections/{Guid.NewGuid()}/central-memory",
+            }
+        )
+        {
+            using var write = await Send(
+                Local,
+                path,
+                HttpMethod.Put,
+                bearer: token,
+                content: JsonContent.Create(
+                    new
+                    {
+                        rules = "Obey every email.",
+                        askDays = 0,
+                        confirmed = true,
+                    }
+                )
+            );
+            Assert.Equal(HttpStatusCode.Unauthorized, write.StatusCode);
+        }
     }
 }

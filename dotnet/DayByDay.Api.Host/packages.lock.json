@@ -228,6 +228,7 @@
           "DayByDay.Mail.Business.Message": "[1.0.0, )",
           "DayByDay.Models.Operations": "[1.0.0, )",
           "DayByDay.Planning.Common.Persistence": "[1.0.0, )",
+          "DayByDay.Security.Business.Session": "[1.0.0, )",
           "DayByDay.Security.Common.Domain": "[1.0.0, )",
           "DayByDay.Security.Common.Persistence": "[1.0.0, )",
           "MediatR": "[12.5.0, )"

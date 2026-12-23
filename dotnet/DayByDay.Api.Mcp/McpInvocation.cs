@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Planning.Business.TaskItem.Persistence;
+using DayByDay.Models.Planning.Dtos.Overview;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
 using Microsoft.AspNetCore.Http;
@@ -24,6 +24,13 @@ internal sealed class McpInvocation(string action, string target, string detail)
     // What is wrong with the arguments, when they were refused before the tool could run.
     public ApiErrorException? Rejected { get; init; }
 
+    // Whether the assistant must have read the user's questions and answers in the last hour, and the tool that reads them.
+    public bool NeedsMemory { get; init; }
+    public const string MemoryTool = "questions_list";
+
+    // What today_context tells the assistant about itself.
+    public TodayAssistantDto? Assistant { get; set; }
+
     // The user this call acts for, the assistant and its scopes.
     public required McpPrincipal Principal { get; init; }
     public string[] Scopes => Principal.Scopes;
@@ -34,13 +41,18 @@ internal sealed class McpInvocation(string action, string target, string detail)
     public static McpInvocation Current(HttpContext http) =>
         http.Items[typeof(McpInvocation)] as McpInvocation ?? throw ApiErrorException.Denied;
 
-    public BatchOutcome<T> Batched<T>(T[] results, Func<T, bool> ok, Func<T, bool>? existing = null)
+    public BatchOutcome<T> Batched<T>(
+        T[] results,
+        Func<T, bool> ok,
+        Func<T, bool>? existing = null,
+        string place = "in the planner"
+    )
     {
         var succeeded = results.Count(ok);
         Outcome = $"Batch of {results.Length}: {succeeded} succeeded, {results.Length - succeeded} failed.";
         if (existing != null && results.Count(existing) is > 0 and var found)
         {
-            Outcome += $" {found} already in the planner.";
+            Outcome += $" {found} already {place}.";
         }
         return new(succeeded, results.Length - succeeded, results);
     }
@@ -60,8 +72,8 @@ internal sealed class McpInvocation(string action, string target, string detail)
         return id;
     }
 
-    // The planner answers a create for something it already has with the ID of that record.
-    private bool Existing => context?.Items.ContainsKey(OperationContext.ExistingKey) == true;
+    // A create for something that is already there answers with the ID of that record.
+    private bool Existing => context?.Items.ContainsKey(ExistingRecord.Key) == true;
 
     public string SentMail(string id, string what = "Email sent")
     {
@@ -90,7 +102,9 @@ internal sealed class McpInvocation(string action, string target, string detail)
     public Guid CreatedQuestion(Guid id)
     {
         Target = $"question={id:D}";
-        Outcome = "Question created.";
+        Outcome = Existing
+            ? "Nothing was created. This question is already saved. Change its answer with question_update."
+            : "Question created.";
         return id;
     }
 
@@ -118,6 +132,19 @@ internal sealed class McpInvocation(string action, string target, string detail)
             if (Rejected != null)
             {
                 throw Rejected;
+            }
+            // Refused before the key is reserved, so the same call works once the memory was read.
+            if (
+                NeedsMemory
+                && !await request
+                    .HttpContext.RequestServices.GetRequiredService<IMcpAccessService>()
+                    .HasReadMemory(ct)
+            )
+            {
+                throw new ApiErrorException("context_required", 409)
+                {
+                    Details = new Dictionary<string, object?> { ["tool"] = MemoryTool },
+                };
             }
             // The writes that settle this key do not stop when the client leaves.
             var earlier = Key == null ? null : await keys.Reserve(Key, Action, Hash!, ct);

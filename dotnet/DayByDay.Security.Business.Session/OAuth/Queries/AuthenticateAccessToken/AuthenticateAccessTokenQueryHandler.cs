@@ -51,6 +51,7 @@ internal sealed class AuthenticateAccessTokenQueryHandler(
                     .Select(client => client.Name)
                     .FirstOrDefault(),
                 pair.token.Scopes,
+                pair.grant.CentralMemory,
             })
             .Take(1)
             .ToListAsync(ct);
@@ -60,7 +61,8 @@ internal sealed class AuthenticateAccessTokenQueryHandler(
                 row.Id,
                 row.ClientId,
                 row.ClientName ?? "Unnamed client",
-                OAuthSecrets.SplitScopes(row.Scopes)
+                OAuthSecrets.SplitScopes(row.Scopes),
+                row.CentralMemory
             )
             : null;
     }

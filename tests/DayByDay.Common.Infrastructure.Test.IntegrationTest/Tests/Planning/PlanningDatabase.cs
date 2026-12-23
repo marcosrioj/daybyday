@@ -240,11 +240,24 @@ public sealed class PlanningCollection : ICollectionFixture<PlanningDatabase>;
 
 public sealed class PlanningFactAttribute : FactAttribute
 {
+    internal const string Missing = "Needs PostgreSQL binaries in .tools/postgres or on PATH.";
+
     public PlanningFactAttribute()
     {
         if (!PlanningDatabase.Available)
         {
-            Skip = "Needs PostgreSQL binaries in .tools/postgres or on PATH.";
+            Skip = Missing;
+        }
+    }
+}
+
+public sealed class PlanningTheoryAttribute : TheoryAttribute
+{
+    public PlanningTheoryAttribute()
+    {
+        if (!PlanningDatabase.Available)
+        {
+            Skip = PlanningFactAttribute.Missing;
         }
     }
 }

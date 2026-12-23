@@ -1,11 +1,14 @@
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Security.Dtos.OAuth;
 using DayByDay.Security.Business.Session.OAuth.Abstractions;
+using DayByDay.Security.Business.Session.OAuth.Commands.AnswerCentralMemory;
+using DayByDay.Security.Business.Session.OAuth.Commands.AskCentralMemory;
 using DayByDay.Security.Business.Session.OAuth.Commands.DecideAuthorization;
 using DayByDay.Security.Business.Session.OAuth.Commands.ExchangeToken;
 using DayByDay.Security.Business.Session.OAuth.Commands.RegisterClient;
 using DayByDay.Security.Business.Session.OAuth.Commands.RevokeConnection;
 using DayByDay.Security.Business.Session.OAuth.Commands.RevokeToken;
+using DayByDay.Security.Business.Session.OAuth.Commands.SetCentralMemory;
 using DayByDay.Security.Business.Session.OAuth.Commands.StartAuthorization;
 using DayByDay.Security.Business.Session.OAuth.Queries.AuthenticateAccessToken;
 using DayByDay.Security.Business.Session.OAuth.Queries.GetAuditLog;
@@ -82,5 +85,23 @@ internal sealed class OAuthService(ISender sender) : IOAuthService
     {
         using var activity = FeatureTelemetry.Start("OAuth.Audit");
         return await sender.Send(new GetAuditLogQuery(), ct);
+    }
+
+    public async Task<bool> SetCentralMemory(Guid id, CentralMemoryRequestDto request, CancellationToken ct)
+    {
+        using var activity = FeatureTelemetry.Start("OAuth.SetCentralMemory");
+        return await sender.Send(new SetCentralMemoryCommand(id, request.Confirmed), ct);
+    }
+
+    public async Task<string?> AskCentralMemory(Guid id, bool form, CancellationToken ct)
+    {
+        using var activity = FeatureTelemetry.Start("OAuth.AskCentralMemory");
+        return await sender.Send(new AskCentralMemoryCommand(id, form), ct);
+    }
+
+    public async Task<bool> AnswerCentralMemory(Guid id, bool confirmed, CancellationToken ct)
+    {
+        using var activity = FeatureTelemetry.Start("OAuth.AnswerCentralMemory");
+        return await sender.Send(new AnswerCentralMemoryCommand(id, confirmed), ct);
     }
 }

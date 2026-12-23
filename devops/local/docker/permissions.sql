@@ -15,7 +15,8 @@ GRANT DELETE ON security.activity TO dayapp;
 -- The OAuth server keeps only hashes of codes and tokens. A client, a grant and its scopes never change in place.
 GRANT SELECT, INSERT, DELETE, UPDATE (last_used_utc) ON security.oauth_clients TO dayapp;
 GRANT SELECT, INSERT, DELETE ON security.oauth_requests, security.oauth_audit TO dayapp;
-GRANT SELECT, INSERT, DELETE, UPDATE (last_used_utc, revoked_utc) ON security.oauth_grants TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (last_used_utc, revoked_utc, central_memory, central_memory_asked_utc)
+    ON security.oauth_grants TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (used_utc) ON security.oauth_codes, security.oauth_tokens TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (email, role, last_seen_utc, disabled_utc) ON security.users TO dayapp;
 -- How each user signs in, and the provider accounts they connected, with the grants sealed by the host's key.

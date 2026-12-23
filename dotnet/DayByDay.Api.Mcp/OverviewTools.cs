@@ -31,9 +31,9 @@ internal sealed class OverviewTools
         UseStructuredContent = true
     )]
     [Description(
-        "Read what needs attention today: open tasks that are due or late, today's events, unanswered questions "
-            + "and the unread mail of the last 7 days. "
-            + "skipped names the areas you may not read and unavailable the ones that did not answer."
+        "Call this first, before you answer or act on anything about the user: late and due tasks, today's events, "
+            + "open questions, unread mail and the user's own rules. "
+            + "skipped names the areas you may not read, and mail.connected is false if the mailbox did not answer."
     )]
     public static Task<TodayContextDto> Today(
         IOverviewService service,
@@ -44,7 +44,7 @@ internal sealed class OverviewTools
         string? detail = null
     ) =>
         Run(call, "Returned today's context.", () =>
-            service.Today(new(zone, date, Allowed(call.Scopes)), ct)
+            service.Today(new(zone, date, Allowed(call.Scopes), call.Assistant), ct)
         );
 
     [McpServerTool(
@@ -55,7 +55,7 @@ internal sealed class OverviewTools
         UseStructuredContent = true
     )]
     [Description(
-        "Find a word or phrase in tasks, events, questions and mail at once. "
+        "Find a word or phrase in tasks, events, questions and mail at once, in any case and with or without accents. "
             + "skipped names the areas you may not read and unavailable the ones that did not answer."
     )]
     public static Task<SearchEverythingDto> Search(

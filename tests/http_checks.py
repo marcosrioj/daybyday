@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from backup_checks import check_backups, sql
+from memory_checks import check_memory
 from oauth_client import connect
 from question_checks import check_questions
 
@@ -105,7 +106,7 @@ def invoke(name, arguments=None, status=200):
     return request(address, status, rpc, Authorization="Bearer " + token).get("result", {})
 
 
-def assistant(*scopes):
+def assistant(*scopes, central_memory=False):
     """Connect an assistant to the signed-in user's own MCP address and use its token from here on."""
     global token
     token = None
@@ -116,6 +117,7 @@ def assistant(*scopes):
         lambda path, body, form=False: request(path, 200, body, machine=True, form=form),
         "https://localhost:7443" + address,
         scopes,
+        central_memory,
     )[1]
     token = issued["access_token"]
 
@@ -279,6 +281,11 @@ assert {(item["source"], item["agent"]) for item in items} == {
 assert page["total"] == len(items) and not page["hasMore"]
 check_questions(request, invoke, local)
 check_backups(request, local, bearer, endpoint, root)
+disconnect()
+assistant(
+    "planning:read", "planning:write", "knowledge:read", "knowledge:write", central_memory=True
+)
+check_memory(request, address, token, invoke, local)
 disconnect()
 # Attempts with no mail account and unknown records give the disposable host real targets.
 assistant("planning:write", "mail:send")

@@ -37,7 +37,9 @@ internal sealed class QuestionTools
         OpenWorld = false,
         UseStructuredContent = true
     )]
-    [Description("Find saved questions and answers by text or tag before you plan or act.")]
+    [Description(
+        "Search the user's memory, their saved questions and answers, by text or tag before you answer, plan or act."
+    )]
     public static async Task<QuestionPageDto> List(
         IQuestionService service,
         McpInvocation call,
@@ -86,8 +88,8 @@ internal sealed class QuestionTools
         UseStructuredContent = true
     )]
     [Description(
-        "Save a question when the user asks for it, after you look for the same one. "
-            + "Leave the answer null when the user gave none."
+        "Save a lasting fact, preference or decision of the user as a question with its answer, or with a null answer "
+            + "while they gave none. When the question is already saved, it returns that one and creates nothing."
     )]
     public static async Task<Guid> Create(
         IQuestionService service,
@@ -106,9 +108,9 @@ internal sealed class QuestionTools
         UseStructuredContent = true
     )]
     [Description(
-        "Answer, correct or retag a question when the user asks for it, sending its latest version and only the "
-            + "fields to change. answerAppend adds text after the answer, tags replaces the whole list and a null "
-            + "answer reopens the question."
+        "Answer, correct or retag a question when the user says something new about it, sending its latest version and "
+            + "only the fields to change. answerAppend adds text after the answer, tags replaces the whole list and a "
+            + "null answer reopens the question."
     )]
     public static Task<bool> Update(
         IQuestionPatchService service,
@@ -131,8 +133,7 @@ internal sealed class QuestionTools
         UseStructuredContent = true
     )]
     [Description(
-        "Save 1 to 100 questions in one call when the user asks for it. "
-            + "Each item is {entry} with the fields of question_create."
+        "Save 1 to 100 questions in one call. " + "Each item is {entry} with the fields of question_create."
     )]
     public static async Task<BatchOutcome<QuestionBatchResultDto>> CreateMany(
         IQuestionService service,
@@ -141,7 +142,13 @@ internal sealed class QuestionTools
         string detail,
         CancellationToken ct,
         string? idempotencyKey = null
-    ) => call.Batched(await service.CreateBatch(items, "mcp", ct), result => result.Ok);
+    ) =>
+        call.Batched(
+            await service.CreateBatch(items, "mcp", ct),
+            result => result.Ok,
+            result => result.Existing == true,
+            "saved"
+        );
 
     [McpServerTool(
         Name = "questions_batch_update",
@@ -151,7 +158,7 @@ internal sealed class QuestionTools
         UseStructuredContent = true
     )]
     [Description(
-        "Edit 1 to 100 questions in one call when the user asks for it. "
+        "Edit 1 to 100 questions in one call. "
             + "Each item is {id, entry}, where entry is the whole question with its latest version."
     )]
     public static async Task<BatchOutcome<QuestionBatchResultDto>> UpdateMany(

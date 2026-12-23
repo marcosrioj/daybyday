@@ -11,7 +11,7 @@ export function PrivacyStatement() {
       <div>
         <h2 id="privacy-title">Privacy statement</h2>
         <p>
-          Last updated December 22, 2026. This is the privacy policy of the DayByDay application at
+          Last updated December 23, 2026. This is the privacy policy of the DayByDay application at
           this address. It says what information DayByDay accesses, including Google user data, how
           it uses, stores, protects and shares that information, and how you delete it.
         </p>
@@ -36,8 +36,9 @@ export function PrivacyStatement() {
         </li>
         <li>
           Your activity log, and the assistant (MCP) connections you approve with the permissions
-          you gave them.
+          you gave them and whether DayByDay is your central memory for each one.
         </li>
+        <li>The rules you write for your assistants under Settings, MCP access.</li>
         <li>
           If you connect an account under Integrations: an access token for it, kept encrypted. If
           you allow mail: your sorting settings, recent message IDs and notifications.
@@ -126,8 +127,9 @@ export function PrivacyStatement() {
         </li>
         <li>
           <strong>Assistants you connect</strong> receive what they read through the permissions you
-          gave them. Their own privacy policies apply to it. Disconnect them under Settings, MCP
-          access.
+          gave them, and the rules you write for them. What one of them saves in your questions and
+          answers can be read by every other one that you let read them. Their own privacy policies
+          apply to it. Disconnect them under Settings, MCP access.
         </li>
         <li>
           <strong>The network service</strong> that the host uses, for example a Cloudflare tunnel,
@@ -175,8 +177,9 @@ export function PrivacyStatement() {
         </li>
         <li>
           <strong>Remove my account</strong> under Settings, Privacy deletes your questions,
-          planning data, activity, assistant connections, access tokens, mail settings and backups.
-          An admin can also remove you from People, and you can ask for it at the support email.
+          planning data, activity, assistant connections and rules, access tokens, mail settings and
+          backups. An admin can also remove you from People, and you can ask for it at the support
+          email.
         </li>
         <li>
           Removing your account does not revoke the permission at your provider. For Google, remove
@@ -247,9 +250,9 @@ function RemoveAccount() {
         <Dialog title="Remove my account" close={() => setOpen(false)}>
           <form className="stack" onSubmit={remove} autoComplete="off">
             <p>
-              Your questions, planning data, activity, assistant connections, connected accounts,
-              mail settings and backups are deleted at once. Download a backup first if you want a
-              copy.
+              Your questions, planning data, activity, assistant connections and rules, connected
+              accounts, mail settings and backups are deleted at once. Download a backup first if
+              you want a copy.
             </p>
             <label>
               Type {email} to confirm

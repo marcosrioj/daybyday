@@ -131,8 +131,11 @@ def check_backups(request, local, bearer, interaction, root):
     fields = request(change_path)["items"][0]["changes"]
     assert fields and change["hasChanges"]
 
-    # Archives carry records, planning data and the mail settings, never credentials or user IDs.
+    # Archives carry records, planning data, the mail settings and the rules for assistants, never credentials or user
+    # IDs.
     configure_zone(request, local, "America/Toronto")
+    rules = {"rules": "Answer in French.", "askDays": 0}
+    assert request("mcp-access/settings", 200, rules, method="PUT", **local)
 
     request("backups", 401, **bearer)
     request("backups", 401, method="POST", **bearer)
@@ -158,7 +161,7 @@ def check_backups(request, local, bearer, interaction, root):
     for private in (request("session")["email"], "userId"):
         at = archive.find(private.encode())
         assert at < 0, archive[max(0, at - 300) : at + 60]
-    assert list(settings) == ["mail"]
+    assert settings["assistants"] == rules and list(settings) == ["mail", "assistants"]
     entry = next(row for row in payload["data"]["activity"] if row["id"] == change["id"])
     assert json.loads(entry["changesJson"]) == fields
     assert b"Friday afternoon" in archive
@@ -202,10 +205,13 @@ def check_backups(request, local, bearer, interaction, root):
     assert request("questions")["items"] == []
 
     configure_zone(request, local, "UTC")
+    newer = {"rules": "Answer in English.", "askDays": 90}
+    assert request("mcp-access/settings", 200, newer, method="PUT", **local)
     check_rollback(request, restore, confirmation, local, interaction, history, root)
     check_settings_recovery(request, local, restore, confirmation)
     safety = str(uuid.UUID(request(restore, 200, confirmation, **local)))
     assert request("mail")["zone"] == "America/Toronto"
+    assert request("mcp-access/settings") == rules
     safety_archive = json.loads(request(f"backups/{safety}/download", download=True))
     assert safety_archive["data"]["settings"]["mail"]["zone"] == "UTC"
     assert safety not in (uploaded, original)
@@ -226,5 +232,7 @@ def check_backups(request, local, bearer, interaction, root):
     request(task, 404)
     request(event, 404)
     assert request("mail")["zone"] == "UTC"
+    assert request("mcp-access/settings") == newer
     configure_zone(request, local, "America/Vancouver")
+    assert request("mcp-access/settings", 200, {"rules": "", "askDays": 30}, method="PUT", **local)
     print("Settings backups, file transfer, confirmed restore and safety rollback passed.")

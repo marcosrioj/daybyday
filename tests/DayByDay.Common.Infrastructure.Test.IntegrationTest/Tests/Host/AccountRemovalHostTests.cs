@@ -11,6 +11,7 @@ using DayByDay.Planning.Common.Persistence.Entities;
 using DayByDay.Planning.Common.Persistence.Storage;
 using DayByDay.Security.Business.Session.OAuth;
 using DayByDay.Security.Common.Domain;
+using DayByDay.Security.Common.Persistence.Entities;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -260,6 +261,25 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
         // The user's archive and an attachment file stand in for what the store holds for them.
         await store.Put(BackupKeys.Prefix(id) + "marker", "private"u8.ToArray(), null, default);
         await store.Put(AttachmentKeys.For(id, Guid.NewGuid()), "private"u8.ToArray(), null, default);
+        // So do their rules for assistants and an assistant with its answer about the central memory.
+        await Send(
+            "/api/mcp-access/settings",
+            200,
+            user.Cookies,
+            user.Csrf,
+            new { rules = "Answer in French.", askDays = 7 },
+            "PUT"
+        );
+        await Connect(id);
+        Assert.Superset(
+            new HashSet<string>
+            {
+                "security.user_documents",
+                "security.oauth_grants",
+                "security.oauth_audit",
+            },
+            (await Leftovers(id)).ToHashSet()
+        );
         Assert.Equal(1, await Rows(id));
         var adminRows = await Rows(adminId);
 
@@ -473,6 +493,48 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
     {
         await using var security = PlanningDatabase.SecurityContext(own.Source);
         return await security.Users.Where(user => user.Email == email).Select(user => user.Id).SingleAsync();
+    }
+
+    private async Task Connect(Guid user)
+    {
+        await using var security = PlanningDatabase.SecurityContext(own.Source);
+        var client = Guid.NewGuid().ToString("N");
+        var now = DateTimeOffset.UtcNow;
+        security.OAuthClients.Add(
+            new()
+            {
+                Id = Guid.NewGuid(),
+                ClientId = client,
+                Name = "Muse",
+                RedirectUrisJson = "[]",
+                CreatedUtc = now,
+            }
+        );
+        var grant = new OAuthGrantEntry
+        {
+            Id = Guid.NewGuid(),
+            ClientId = client,
+            UserId = user,
+            Scopes = McpScopes.KnowledgeRead,
+            Resource = "https://mcp.example.test",
+            CreatedUtc = now,
+            CentralMemory = true,
+            CentralMemoryAskedUtc = now,
+        };
+        security.OAuthGrants.Add(grant);
+        security.OAuthAudit.Add(
+            new()
+            {
+                Id = Guid.NewGuid(),
+                TimeUtc = now,
+                Event = "memory_confirmed",
+                ClientId = client,
+                GrantId = grant.Id,
+                UserId = user,
+                Detail = "approval",
+            }
+        );
+        await security.SaveChangesAsync();
     }
 
     // How many questions, tasks and lists the user holds, and nothing else, so the count shows an erase or a leak.

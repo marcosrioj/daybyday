@@ -9,6 +9,7 @@ internal sealed class MailTools
 {
     private const string QueryHint =
         "The search syntax of the mailbox. In Gmail: from:name@example.com is:unread newer_than:7d has:attachment.";
+    private const string FilesHint = "A file has a fileName and either text, in UTF-8, or base64.";
 
     [McpServerTool(
         Name = "mail_send",
@@ -23,7 +24,7 @@ internal sealed class MailTools
     public static async Task<string> Send(
         IMailService service,
         McpInvocation call,
-        MailSendRequestDto email,
+        [Description(FilesHint)] MailSendRequestDto email,
         string detail,
         CancellationToken ct,
         string? idempotencyKey = null
@@ -211,7 +212,7 @@ internal sealed class MailTools
     public static async Task<string> Reply(
         IMailService service,
         McpInvocation call,
-        MailReplyRequestDto reply,
+        [Description(FilesHint)] MailReplyRequestDto reply,
         string detail,
         CancellationToken ct,
         string? idempotencyKey = null
@@ -231,7 +232,7 @@ internal sealed class MailTools
     public static async Task<string> Forward(
         IMailService service,
         McpInvocation call,
-        MailForwardRequestDto forward,
+        [Description(FilesHint)] MailForwardRequestDto forward,
         string detail,
         CancellationToken ct,
         string? idempotencyKey = null
@@ -275,7 +276,7 @@ internal sealed class MailTools
     public static async Task<string> CreateDraft(
         IMailService service,
         McpInvocation call,
-        MailDraftCreateRequestDto draft,
+        [Description(FilesHint)] MailDraftCreateRequestDto draft,
         string detail,
         CancellationToken ct
     ) => call.CreatedDraft(await service.CreateDraft(draft, ct));
@@ -295,7 +296,7 @@ internal sealed class MailTools
         IMailService service,
         McpInvocation call,
         string draftId,
-        MailDraftUpdateRequestDto draft,
+        [Description(FilesHint)] MailDraftUpdateRequestDto draft,
         string detail,
         CancellationToken ct
     )

@@ -19,6 +19,7 @@ provider ─┘   web · API · MCP   ├── providers (Google): sign-in, syn
 - **Every row carries its user.** One database and one schema set serve everyone, with a `user_id` column and a query filter. There is no tenant catalogue and no database for each person.
 - **The application keeps no file.** Records are rows, files are objects, host settings are environment variables and run-time settings are [variables](../operations/admin.md#variables) in the database. The container has no volume, so it can be replaced or copied.
 - **One key sorts email.** OpenAI is a service of the installation. Everything else about AI belongs to the person's own assistant, over MCP.
+- **Assistants remember in Knowledge.** Their [central memory](../integrations/mcp.md#central-memory) is the person's questions and answers. There is no other table or search for it.
 
 ## Who owns what
 

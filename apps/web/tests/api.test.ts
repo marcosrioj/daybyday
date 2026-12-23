@@ -92,6 +92,11 @@ describe("API contracts", () => {
       );
       expect(message(error)).toContain("Nothing was added");
     }
+    const question = await api.createQuestion({ question: "Q?", answer: "New", tags: [] }).then(
+      () => null,
+      (reason: unknown) => reason,
+    );
+    expect(message(question)).toContain("already have this question");
     await expect(api.saveItem(task)).resolves.toMatchObject({ kind: "task", id: "held" });
     await expect(api.saveEvent({ ...event, etag: "v1" })).resolves.toMatchObject({
       kind: "event",

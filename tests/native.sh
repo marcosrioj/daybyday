@@ -95,6 +95,8 @@ SELECT bool_and(
   AND has_column_privilege('security.users', 'role', 'UPDATE')
   AND NOT has_column_privilege('security.users', 'id', 'UPDATE')
   AND has_column_privilege('security.oauth_grants', 'revoked_utc', 'UPDATE')
+  AND has_column_privilege('security.oauth_grants', 'central_memory', 'UPDATE')
+  AND has_column_privilege('security.oauth_grants', 'central_memory_asked_utc', 'UPDATE')
   AND NOT has_column_privilege('security.oauth_grants', 'scopes', 'UPDATE')
   AND NOT has_column_privilege('security.oauth_grants', 'user_id', 'UPDATE')
   AND has_column_privilege('security.oauth_tokens', 'used_utc', 'UPDATE')

@@ -248,6 +248,22 @@ public sealed class BackupArchiveTests
             {
                 Mail = settings.Mail with { Zone = new string('z', 101) },
             },
+            settings with
+            {
+                Assistants = new(new string('r', 601), 30),
+            },
+            settings with
+            {
+                Assistants = new("A null \0 character", 30),
+            },
+            settings with
+            {
+                Assistants = new("", -1),
+            },
+            settings with
+            {
+                Assistants = new("", 367),
+            },
         ];
         foreach (var value in invalid)
         {
@@ -255,6 +271,23 @@ public sealed class BackupArchiveTests
         }
         var empty = new BackupSettings(new BackupMailSettings(false, null, "UTC"));
         Assert.Equal(empty, BackupArchive.Decode(WithDigest(Sample() with { Settings = empty })).Settings);
+    }
+
+    // The digest covers the data as it is written again after reading, so a field that an older file does not have must
+    // stay out of it.
+    [Fact]
+    public void AFileFromBeforeTheRulesForAssistantsStillOpensAndANewOneKeepsThem()
+    {
+        var older = BackupArchive.Encode(Sample());
+        Assert.DoesNotContain("\"assistants\"", Encoding.UTF8.GetString(older));
+        var opened = BackupArchive.Decode(older);
+        Assert.Null(opened.Settings!.Assistants);
+        Assert.Equal(older, BackupArchive.Encode(opened));
+
+        var rules = new BackupAssistantSettings("Answer in French.\nKeep health out.", 0);
+        var data = Sample();
+        var newer = BackupArchive.Encode(data with { Settings = data.Settings! with { Assistants = rules } });
+        Assert.Equal(rules, BackupArchive.Decode(newer).Settings!.Assistants);
     }
 
     [Theory]
@@ -279,6 +312,7 @@ public sealed class BackupArchiveTests
     [InlineData("web", "variable_reset", true)]
     [InlineData("web", "storage_sweep", true)]
     [InlineData("web", "user_role", true)]
+    [InlineData("web", "mcp_settings_update", true)]
     [InlineData("mcp", "events_batch_delete", true)]
     [InlineData("web", "task_create", false)]
     [InlineData("web", "event_create", false)]

@@ -132,7 +132,8 @@ label > textarea {
 input[type="number"] {
   font-variant-numeric: tabular-nums;
 }
-input[type="checkbox"] {
+input[type="checkbox"],
+.check input[type="radio"] {
   display: inline-block;
   cursor: pointer;
   accent-color: var(--accent);

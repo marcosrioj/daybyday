@@ -6693,6 +6693,88 @@
         ]
       }
     },
+    "/api/oauth/connections/{id}/central-memory": {
+      "put": {
+        "tags": [
+          "OAuth"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CentralMemoryRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CentralMemoryRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CentralMemoryRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials or an expired session."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
     "/api/oauth/audit": {
       "get": {
         "tags": [
@@ -7761,6 +7843,135 @@
         "security": [
           {
             "Session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/mcp-access/settings": {
+      "get": {
+        "tags": [
+          "McpAccess"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpSettingsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpSettingsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpSettingsDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials or an expired session."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "McpAccess"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpSettingsDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpSettingsDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials or an expired session."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
@@ -8858,6 +9069,17 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "CentralMemoryRequestDto": {
+        "required": [
+          "confirmed"
+        ],
+        "type": "object",
+        "properties": {
+          "confirmed": {
+            "type": "boolean"
           }
         }
       },
@@ -9969,6 +10191,26 @@
           }
         }
       },
+      "McpSettingsDto": {
+        "required": [
+          "rules",
+          "askDays"
+        ],
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "string"
+          },
+          "askDays": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "OAuthAuditDto": {
         "required": [
           "timeUtc",
@@ -10013,7 +10255,9 @@
           "clientName",
           "scopes",
           "createdUtc",
-          "lastUsedUtc"
+          "lastUsedUtc",
+          "centralMemory",
+          "centralMemoryAskedUtc"
         ],
         "type": "object",
         "properties": {
@@ -10035,6 +10279,19 @@
             "format": "date-time"
           },
           "lastUsedUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "centralMemory": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "centralMemoryAskedUtc": {
             "type": [
               "null",
               "string"
@@ -10072,6 +10329,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "centralMemory": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -10220,6 +10483,12 @@
               {
                 "$ref": "#/components/schemas/QuestionBatchErrorDto"
               }
+            ]
+          },
+          "existing": {
+            "type": [
+              "null",
+              "boolean"
             ]
           }
         }
@@ -11910,6 +12179,34 @@
           }
         }
       },
+      "TodayAssistantDto": {
+        "required": [
+          "centralMemory",
+          "rules",
+          "question"
+        ],
+        "type": "object",
+        "properties": {
+          "centralMemory": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "rules": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "question": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "TodayContextDto": {
         "required": [
           "generatedUtc",
@@ -11994,6 +12291,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "assistant": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TodayAssistantDto"
+              }
+            ]
           }
         }
       },

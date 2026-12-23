@@ -8,6 +8,7 @@ using DayByDay.Knowledge.Business.Question.Extensions;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Models.Mail.Dtos.Mail;
+using DayByDay.Models.Security.Dtos.McpAccess;
 using DayByDay.Operations.Business.Backup.Archive;
 using DayByDay.Operations.Business.Backup.Commands.CreateBackup;
 using DayByDay.Operations.Business.Backup.Commands.RestoreBackup;
@@ -16,6 +17,7 @@ using DayByDay.Operations.Business.Backup.Service;
 using DayByDay.Operations.Business.Backup.Settings;
 using DayByDay.Planning.Common.Persistence.Entities;
 using DayByDay.Planning.Common.Persistence.Storage;
+using DayByDay.Security.Business.Session.Activity.Abstractions;
 using DayByDay.Security.Common.Domain;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -98,7 +100,8 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
             LastFailed: 0,
             LastError: null,
             Failures: []
-        ))
+        )),
+        FixedAnswers<IMcpAccessService>.Create(_ => new McpSettingsDto("", 30))
     );
 
     // The backup handlers of one user, as one request uses them.

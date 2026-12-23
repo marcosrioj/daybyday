@@ -16,17 +16,18 @@ The [OpenAPI document](openapi.json) is the exact contract. This guide explains 
 
 ### One source, one record
 
-A create of a task or an event that is already there returns the ID of that record and changes nothing. The response then has the header `DayByDay-Existing: true`. The rule is in the feature and in the database, so it is the same for the web app, mail sorting and MCP.
+A create of a task, an event or a question that is already there returns the ID of that record and changes nothing. The response then has the header `DayByDay-Existing: true`, and `existing` marks the item in the result of a batch. The rule is in the feature and in the database, so it is the same for the web app, mail sorting and MCP.
 
 | What the request comes from  | Its source                                                                                                              |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | An email                     | `provider` and `externalId`, such as `gmail` and the `Message-ID` without its angle brackets                            |
 | An event of another calendar | `provider` and `externalId`, such as `outlook-calendar` and the ID of the event there                                   |
-| Anything else                | The title, without case, accents or repeated spaces, with the start of an event or the dates, list and parent of a task |
+| Any other task or event      | The title, without case, accents or repeated spaces, with the start of an event or the dates, list and parent of a task |
+| A question                   | Its current words, without case, accents or repeated spaces                                                             |
 
 - A named source finds its record also after it was completed, renamed or moved. A request without one compares the current title and dates, and a completed task never blocks a new one.
 - A deleted record never blocks a new one.
-- Two requests at the same moment make one record. The unique index on the user, provider and external ID refuses the second, which then returns the first.
+- Two requests at the same moment make one record. The unique index on the user, provider and external ID refuses the second task or event, which then returns the first. The question writes of one person wait for each other.
 - A source is saved in the `provider` and `external_id` columns until a connected provider holds a copy. They then name that copy, and `external_etag` is set. The record keeps an ID made from its source, so it is still found.
 
 ## Routes
@@ -47,6 +48,7 @@ A create of a task or an event that is already there returns the ID of that reco
 | `/api/mail`                                                                                | Sorting settings, watch, notifications and sending. Only [MCP](../integrations/mcp.md) reads mail    |
 | `/api/backups`                                                                             | Create, upload, download and restore                                                                 |
 | `/api/mcp-access`, `/api/oauth/requests`, `/api/oauth/connections`, `/api/oauth/audit`     | The person's MCP address, approvals and connected assistants                                         |
+| `/api/mcp-access/settings`, `/api/oauth/connections/{id}/central-memory`                   | The rules for assistants with the days until a no is asked again, and the answer of one connection   |
 | `/api/openai`                                                                              | Whether sorting is ready                                                                             |
 | `/api/users`, `/api/admin`                                                                 | Admin only. People, variables, overview and storage                                                  |
 | `POST /{user ID}`, `/.well-known/…`, `/api/oauth/register`, `authorize`, `token`, `revoke` | Machines. [MCP and OAuth](../integrations/mcp.md#oauth-reference)                                    |

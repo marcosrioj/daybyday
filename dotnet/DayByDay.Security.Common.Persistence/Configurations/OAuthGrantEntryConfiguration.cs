@@ -18,6 +18,8 @@ internal sealed class OAuthGrantEntryConfiguration : IEntityTypeConfiguration<OA
         builder.Property(row => row.CreatedUtc).HasColumnName("created_utc");
         builder.Property(row => row.LastUsedUtc).HasColumnName("last_used_utc");
         builder.Property(row => row.RevokedUtc).HasColumnName("revoked_utc");
+        builder.Property(row => row.CentralMemory).HasColumnName("central_memory");
+        builder.Property(row => row.CentralMemoryAskedUtc).HasColumnName("central_memory_asked_utc");
         builder.HasIndex(row => new { row.UserId, row.CreatedUtc }).HasDatabaseName("oauth_grants_user");
     }
 }

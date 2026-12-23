@@ -299,7 +299,7 @@ internal static class SnapshotRules
         }
     }
 
-    // Shape checks only. Mail validates changes offline when applying a restore.
+    // Shape checks only. Each feature validates its settings when a restore applies them.
     private static void Settings(BackupSettings? settings)
     {
         if (settings == null)
@@ -310,6 +310,10 @@ internal static class SnapshotRules
         Require(mail != null);
         Require(Line(mail.TaskListId, 512) && (!mail.TriageEnabled || mail.TaskListId != null));
         Require(Line(mail.Zone, 100) && mail.Zone.Length > 0);
+        if (settings.Assistants is { } assistants)
+        {
+            Require(Text(assistants.Rules, 600) && assistants.AskDays is >= 0 and <= 366);
+        }
     }
 
     // Only an assistant's change carries a name.

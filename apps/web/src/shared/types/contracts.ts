@@ -4,6 +4,7 @@ export type Schema = components["schemas"];
 export type Session = Schema["SessionDto"];
 export type Integration = Schema["IntegrationDto"];
 export type McpAccess = Schema["McpAccessDto"];
+export type McpSettings = Schema["McpSettingsDto"];
 export type Backup = Schema["BackupDto"];
 export type BackupPage = Schema["BackupPageDto"];
 export type Activity = Schema["ActivityDto"];

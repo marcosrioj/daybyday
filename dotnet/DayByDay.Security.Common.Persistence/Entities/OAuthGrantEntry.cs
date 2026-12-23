@@ -11,4 +11,10 @@ public sealed class OAuthGrantEntry
     public DateTimeOffset CreatedUtc { get; set; }
     public DateTimeOffset? LastUsedUtc { get; set; }
     public DateTimeOffset? RevokedUtc { get; set; }
+
+    // Whether DayByDay is the user's central memory for this assistant. Null while they have not said.
+    public bool? CentralMemory { get; set; }
+
+    // When they were last asked about it or last answered.
+    public DateTimeOffset? CentralMemoryAskedUtc { get; set; }
 }

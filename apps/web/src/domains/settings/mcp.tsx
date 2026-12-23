@@ -4,6 +4,7 @@ import { localOrigin } from "../../shared/constants/app";
 import { useRoute } from "../../shared/lib/route";
 import { ContextHint, State } from "../../shared/ui/controls";
 import { CopyRow } from "../../shared/ui/copy-row";
+import { AssistantRules } from "./mcp-memory";
 import { OAuthConnections, OAuthConsent } from "./mcp-oauth";
 
 // Every user has one MCP address, made of the MCP hostname and their ID. The ID says whose data the address reaches. It
@@ -49,7 +50,12 @@ export function McpSettings() {
           </section>
         )}
       </State>
-      {current?.oAuthEnabled && <OAuthConnections />}
+      {current?.oAuthEnabled && (
+        <>
+          <OAuthConnections />
+          <AssistantRules />
+        </>
+      )}
     </>
   );
 }

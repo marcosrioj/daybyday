@@ -1,15 +1,15 @@
 # Backup and recovery
 
-| Kind                                       | Who          | Contains                                                  |
-| ------------------------------------------ | ------------ | --------------------------------------------------------- |
-| [Backup in Settings](#backups-in-settings) | Each person  | Their own questions, planning, activity and mail settings |
-| [Database export](#export-the-database)    | The operator | Everything of everybody                                   |
+| Kind                                       | Who          | Contains                                             |
+| ------------------------------------------ | ------------ | ---------------------------------------------------- |
+| [Backup in Settings](#backups-in-settings) | Each person  | Their own questions, planning, activity and settings |
+| [Database export](#export-the-database)    | The operator | Everything of everybody                              |
 
 Neither kind is encrypted. Keep the files private.
 
 ## Backups in Settings
 
-Open **Settings → Backups** and choose **Create backup**, then **Download**. The file holds questions, tasks, events, lists, checklists, attachments, their history, the activity log and the mail sorting settings. It holds no password, token, connected account, assistant connection or variable. It carries no user ID, so another person can restore it into their own account.
+Open **Settings → Backups** and choose **Create backup**, then **Download**. The file holds questions, tasks, events, lists, checklists, attachments, their history, the activity log, the mail sorting settings and the rules for assistants. It holds no password, token, connected account, assistant connection with its answer about the central memory, or variable. It carries no user ID, so another person can restore it into their own account.
 
 To restore:
 
@@ -18,7 +18,8 @@ To restore:
 3. DayByDay first saves a **Safety copy** of the current records. If you are at your backup limit, your oldest other backup is deleted to make room, and the dialog says so.
 4. Check the records. To go back, restore the safety copy.
 
-- The records are replaced in one transaction. If it fails, nothing changes. The mail settings are written separately, so check **Settings → Mail** after an error.
+- The records are replaced in one transaction. If it fails, nothing changes. The settings are written separately, so check **Settings → Mail** and **Settings → MCP access** after an error.
+- A backup from before the rules for assistants leaves the current rules as they are.
 - `backup_busy` means that your own requests, sync run or another restore are still finishing. Try again.
 - After a restore, sync reads the provider again before it sends anything, and connections stay as they were.
 - A file holds up to 32 MiB. Use the database export for more.

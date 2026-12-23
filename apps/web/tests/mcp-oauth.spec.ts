@@ -41,8 +41,11 @@ test("a user reviews an assistant's request, narrows its permissions and allows 
   // Nothing is decided until the user answers.
   expect(decision).toBeUndefined();
   await mail.uncheck();
+  await page.getByRole("radio", { name: /^No, only when I ask/ }).check();
   await page.getByRole("button", { name: "Allow" }).click();
-  await expect.poll(() => decision).toEqual({ approve: true, scopes: ["planning:read"] });
+  await expect
+    .poll(() => decision)
+    .toEqual({ approve: true, scopes: ["planning:read"], centralMemory: false });
 });
 
 test("sending and deleting email is never selected for the user, even when it is requested", async ({
@@ -79,6 +82,7 @@ test("sending and deleting email is never selected for the user, even when it is
   // The user can still give it, and the notice has nothing left to say.
   await send.check();
   await expect(notice).toHaveCount(0);
+  await page.getByRole("radio", { name: /^No, only when I ask/ }).check();
   await page.getByRole("button", { name: "Allow" }).click();
   await expect.poll(() => decision?.approve).toBe(true);
   expect(decision?.scopes.toSorted()).toEqual(scopes.toSorted());
@@ -140,6 +144,8 @@ test("connected assistants are listed and disconnecting needs a confirmation", a
       scopes: ["planning:read", "mail:read"],
       createdUtc: "2026-12-16T20:00:00Z",
       lastUsedUtc: "2026-12-17T19:50:00Z",
+      centralMemory: false,
+      centralMemoryAskedUtc: "2026-12-16T20:00:00Z",
     },
   ];
   const deleted: string[] = [];

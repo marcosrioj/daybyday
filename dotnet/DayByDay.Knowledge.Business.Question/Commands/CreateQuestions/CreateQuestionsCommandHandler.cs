@@ -20,7 +20,9 @@ internal sealed class CreateQuestionsCommandHandler(ISender sender, QuestionOper
             {
                 var entry = item?.Entry ?? throw QuestionRules.Incomplete();
                 var id = await sender.Send(new CreateQuestionCommand(entry, command.Source), ct);
-                return new QuestionBatchResultDto(index, id, true, 1);
+                return operation.Existing
+                    ? new QuestionBatchResultDto(index, id, true, Existing: true)
+                    : new QuestionBatchResultDto(index, id, true, 1);
             },
             (index, _, error) =>
                 new(index, null, false, Error: new(error.Code, error.Message, error.Details)),

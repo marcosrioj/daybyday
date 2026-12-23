@@ -27,7 +27,10 @@ def check_tag_actions(request, browser):
     assert creation["action"] == "question_create" and creation["hasChanges"]
     assert "At home." not in json.dumps(creation)
 
-    second = request("questions", 201, {**draft, "tags": ["work"]}, **browser)
+    # The same words with other tags are the same question, so this one asks something else.
+    assert request("questions", 201, {**draft, "question": " WHERE? "}, **browser) == first
+    other = {**draft, "question": "Where now?", "tags": ["work"]}
+    second = request("questions", 201, other, **browser)
     query = "questions?tagId=" + work["id"]
     assert {item["id"] for item in request(query)["items"]} == {first, second}
     assert not request(query + "&tag=other")["items"]
@@ -89,13 +92,13 @@ def check_tag_actions(request, browser):
 def check_shared_tags(request, browser):
     start = Barrier(2, timeout=10)
 
-    def create(name):
-        draft = {"question": f"How to schedule {name}?", "answer": None, "tags": [name, "team"]}
+    def create(question, name):
+        draft = {"question": question, "answer": None, "tags": [name, "team"]}
         start.wait()
         return "questions/" + request("questions", 201, draft, **browser)
 
     with ThreadPoolExecutor(max_workers=2) as workers:
-        first, second = workers.map(create, ["Planning", "planning"])
+        first, second = workers.map(create, ["When?", "Where?"], ["Planning", "planning"])
     assert tag_counts(request("questions/tags")) == [("planning", 2), ("team", 2)]
     original = request(second)
     assert original["tags"] == ["planning", "team"]

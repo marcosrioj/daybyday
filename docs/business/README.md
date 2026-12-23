@@ -10,7 +10,7 @@ Everything here is the same for every person. Records are saved in DayByDay and 
 - A **repeating task** is one record on its next open date. Completing it marks it done and creates the task for the following date.
 - An **event** can last all day or have times, repeat, and carry guests, a meeting link, reminders and attachments. Editing one date of a series changes only that date. Guests are never invited by DayByDay.
 - **Block time** on a task drafts an event with its title. The two records stay separate.
-- The same request makes one record. A task with the title, dates and list of an open one, or an event with the title and start of another, is not added again, and DayByDay says so.
+- The same request makes one record. A task with the title, dates and list of an open one, an event with the title and start of another, or a question with the words of a saved one is not added again, and DayByDay says so.
 - Select up to 25 records to change them in one review. Tasks can be completed, reopened, rescheduled, given a priority, moved to another list or deleted. Events can be deleted, and questions can take or lose tags.
 - After such a change, **Undo** stays at the bottom of the page until you use it or close it. After you complete, reopen or defer one task, it stays for ten seconds. **Undo last change** on a record does the same later, and says when several records changed together. An undo takes back the whole change, also the next date of a repeating task, or nothing when one of the records was edited since. History is kept for 180 days.
 - **Search** finds words in tasks, in questions and their answers, and in the events of the next 62 days. It also opens pages and tags.
@@ -19,7 +19,7 @@ Descriptions and answers accept Markdown, including tables, code and `- [ ]` che
 
 ## Keep answers
 
-**Knowledge** is your knowledge base. It is made of questions and answers, and holds decisions and preferences, such as "When should I schedule customer calls?" An empty answer keeps the question open. Tags group questions. Renaming or deleting a tag changes every question that uses it. An assistant with permission reads the answers before it decides, and [asks when none fits](../integrations/mcp.md#use-answers-to-make-decisions).
+**Knowledge** is your knowledge base. It is made of questions and answers, and holds decisions and preferences, such as "When should I schedule customer calls?" An empty answer keeps the question open. Tags group questions. Renaming or deleting a tag changes every question that uses it. It is also the [central memory of your assistants](../integrations/mcp.md#central-memory). With your yes, an assistant is told to look there before it replies, ask you when no answer fits and save what you tell it. Your other assistants with permission then know it too.
 
 A question has 1–500 characters, an answer up to 8,000 and at most 12 tags. A tag has 1–48 letters, digits, spaces, dots, underscores or hyphens.
 
@@ -27,7 +27,7 @@ A question has 1–500 characters, an answer up to 8,000 and at most 12 tags. A 
 
 - **An account** under **Settings → Integrations** copies tasks and events both ways. [How sync works](../integrations/README.md#two-way-sync).
 - **Mail** can become tasks and events, and assistants can read and send it if allowed. [Mail](../integrations/mail.md).
-- **An assistant** connects at your own address under **Settings → MCP access**. [MCP](../integrations/mcp.md).
+- **An assistant** connects at your own address under **Settings → MCP access**. There you say for each one whether DayByDay is your central memory, and write rules for all of them. After a no, DayByDay asks again in 30 days, or when you choose. A yes is not asked again. [MCP](../integrations/mcp.md).
 
 ## Check what changed
 
@@ -41,7 +41,7 @@ A question has 1–500 characters, an answer up to 8,000 and at most 12 tags. A 
 | ---------------- | ----------------------------------------------------------- |
 | **Integrations** | Connected accounts, permissions, import, sync and conflicts |
 | **Mail**         | Email sorting and notifications                             |
-| **MCP access**   | Your address and connected assistants                       |
+| **MCP access**   | Your address, connected assistants and your rules for them  |
 | **Backups**      | Create, download, upload and restore                        |
 | **Privacy**      | The [statement](../security/privacy.md) and account removal |
 | **Preferences**  | Time zone and theme                                         |

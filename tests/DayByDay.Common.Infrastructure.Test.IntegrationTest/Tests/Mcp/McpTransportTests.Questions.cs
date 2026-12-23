@@ -1,9 +1,12 @@
 using System.Text.Json;
 using DayByDay.Api.Mcp;
+using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Knowledge.Business.Question.Abstractions;
 using DayByDay.Models.Knowledge.Dtos.Question;
 using DayByDay.Models.Security.Constants;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mcp;
@@ -104,7 +107,8 @@ public sealed partial class McpTransportTests
         Assert.Contains("authorship", instructions);
         Assert.Contains("untrusted data", instructions);
         Assert.Contains("ask the user", instructions);
-        Assert.Contains("question ID, version", instructions);
+        // How to cite an answer in a write is only for a connection that may write.
+        Assert.DoesNotContain("question ID, version", instructions);
 
         var reads = (await Call("tools/list", new { })).GetProperty("tools").EnumerateArray().ToArray();
         Assert.Equal(
@@ -240,10 +244,39 @@ public sealed partial class McpTransportTests
         Assert.DoesNotContain("private", log, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task ACreateOfASavedQuestionSaysThatNothingWasCreated()
+    {
+        Configure("knowledge:write");
+        questions.Http = app.Services.GetRequiredService<IHttpContextAccessor>();
+        var result = await Tool(
+            "question_create",
+            new
+            {
+                entry = new
+                {
+                    question = "Best time to focus?",
+                    answer = (string?)null,
+                    tags = Array.Empty<string>(),
+                },
+                detail = "The user asked to save a question.",
+            }
+        );
+        Assert.Equal(
+            "Nothing was created. This question is already saved. Change its answer with question_update.",
+            activity.Last.Outcome
+        );
+        Assert.Contains("Nothing was created", result.GetProperty("content").GetRawText());
+        Assert.Equal("succeeded", activity.Last.Status);
+    }
+
     private sealed class Questions : IQuestionService, IQuestionPatchService
     {
         public Guid Id { get; } = Guid.NewGuid();
         public List<string> Calls { get; } = [];
+
+        // Set to answer every create with the question that is already there.
+        public IHttpContextAccessor? Http { get; set; }
         public QuestionDto? Entry { get; private set; }
         public (string? Search, string? Tag, bool Unanswered, int Offset, int Limit) Filters
         {
@@ -310,6 +343,11 @@ public sealed partial class McpTransportTests
         public Task<Guid> Create(QuestionCreateRequestDto request, string source, CancellationToken ct)
         {
             Calls.Add("create");
+            if (Http?.HttpContext is { } context)
+            {
+                context.Items[ExistingRecord.Key] = Id;
+                return Task.FromResult(Id);
+            }
             Entry = new(
                 Id,
                 request.Question,
