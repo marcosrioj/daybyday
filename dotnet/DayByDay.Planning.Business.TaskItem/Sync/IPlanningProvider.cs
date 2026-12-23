@@ -38,7 +38,7 @@ internal sealed record TaskCreate(
     bool Completed
 );
 
-// A task that goes to another list, and the task it stays under when it is a subtask.
+// A task that goes to another list, under another task or to the top level, where it has no parent.
 internal sealed record TaskMove(
     string ExternalId,
     string Etag,
@@ -116,7 +116,8 @@ internal interface IPlanningProvider
     Task<string> PushEvent(EventPush push, CancellationToken ct);
     Task DeleteEvent(string externalId, string etag, CancellationToken ct);
 
-    // Answers what the task is called in its new list. Its subtasks may go with it or stay, and the sync looks.
+    // Answers what the task is called in its new place. Its subtasks may go with it to another list or stay, and the sync
+    // looks.
     Task<Created> MoveTask(TaskMove move, CancellationToken ct);
 
     // Brings back an event that was deleted there, with the fields of the push. It keeps what this app does not send, such

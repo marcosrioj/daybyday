@@ -257,8 +257,13 @@ internal sealed class CopyProviderRecordsCommandHandler(
             .Tasks.Where(row => row.UserId == UserId && row.Provider == provider.Id && row.ExternalId != null)
             .ToDictionaryAsync(row => row.ExternalId!, ct);
         var positions = new Dictionary<string, int>();
-        // A parent before its subtasks keeps the foreign keys valid in one save.
-        foreach (var task in data.Tasks.OrderBy(item => item.ParentId != null))
+        var parents = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var task in data.Tasks)
+        {
+            parents[task.Id] = task.ParentId;
+        }
+        // A parent before its subtasks, so each of them finds it here. The provider may hold more than one level.
+        foreach (var task in data.Tasks.OrderBy(item => Depth(parents, item.ParentId)))
         {
             var position = positions[task.ListId] = positions.GetValueOrDefault(task.ListId) + 1;
             if (!lists.TryGetValue(task.ListId, out var listId))
@@ -401,6 +406,17 @@ internal sealed class CopyProviderRecordsCommandHandler(
                 $"{gone} imported task(s) are no longer in {provider.Name}. They stay here until you delete them."
             );
         }
+    }
+
+    private static int Depth(Dictionary<string, string?> parents, string? parent)
+    {
+        var depth = 0;
+        while (parent != null && depth < parents.Count)
+        {
+            parent = parents.GetValueOrDefault(parent);
+            depth++;
+        }
+        return depth;
     }
 
     // ---- events ----

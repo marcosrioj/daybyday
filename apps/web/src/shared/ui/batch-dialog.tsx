@@ -4,7 +4,7 @@ import { useWrite } from "../../providers/session";
 import { Dialog } from "./controls";
 
 // What one request changed, in words, with the operation that takes it back.
-export type BatchChange = { label: string; kind: BatchOutcome["kind"]; operation: string };
+export type SavedChange = { label: string; kind: BatchOutcome["kind"]; operation: string };
 
 type Props<T> = {
   title: string;
@@ -13,7 +13,7 @@ type Props<T> = {
   describe: (row: T) => string;
   apply: (api: Api, rows: T[]) => Promise<BatchOutcome>;
   done: (count: number) => string;
-  saved: (change: BatchChange) => void;
+  saved: (change: SavedChange) => void;
   close: (submitted: boolean) => void;
   changed: boolean;
   disabled?: boolean;

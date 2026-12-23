@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
@@ -227,6 +228,23 @@ public sealed class SyncEngineTests(PlanningDatabase database)
         );
     }
 
+    // Puts a task under another one, or takes it out when no other is named.
+    private static async Task Nest(PlanningHarness h, string title, string? parent, string? list = null)
+    {
+        await using var db = h.Db();
+        var row = await Task(h, title);
+        var edit = new TaskPatchDto { Etag = "v" + row.Version };
+        if (list != null)
+        {
+            var target = await db.TaskLists.FirstAsync(item =>
+                item.UserId == h.User.UserId && item.Title == list
+            );
+            edit.ListId = target.Id.ToString("D");
+        }
+        edit.ParentId = parent == null ? null : (await Task(h, parent)).Id.ToString("D");
+        await h.Patches.Patch(row.Id.ToString("D"), edit, default);
+    }
+
     // Google moves a task between lists with a request of its own, and does not say whether the subtasks go with it.
     [PlanningFact]
     public async Task ATaskMovedToAnotherListMovesAtTheProviderWithItsSubtasks()
@@ -345,6 +363,187 @@ public sealed class SyncEngineTests(PlanningDatabase database)
             );
             Assert.All(rows, row => Assert.Equal((kept.Id, SyncStates.Synced), (row.ListId, row.SyncState)));
         }
+    }
+
+    [PlanningFact]
+    public async Task ATaskThatBecomesASubtaskOrStopsBeingOneDoesTheSameAtTheProvider()
+    {
+        var google = new FakeGoogle();
+        google.AddTask("t1", "Plan the trip");
+        google.AddTask("t2", "Book the flight");
+        google.Tasks["t3"] = google.AddTask("t3", "Water the plants") with { ParentId = "t1" };
+        google.AddTask("t4", "Find a hotel", "list-b");
+        using var h = Start(database, google);
+        await h.RunSync();
+        string[] Moves() => google.Calls.Where(call => call.StartsWith("move:")).Order().ToArray();
+        string[] Parents() =>
+            google.Tasks.OrderBy(task => task.Key).Select(task => task.Value.ParentId ?? "none").ToArray();
+
+        await Nest(h, "Book the flight", "Plan the trip");
+        await Nest(h, "Water the plants", null);
+        // One edit can bring a task from another list too.
+        await Nest(h, "Find a hotel", "Plan the trip", "Personal");
+        var run = await h.RunSync();
+        Assert.Equal((3, 0, 0), (run.Pushed, run.Conflicts, run.Retrying));
+        Assert.Equal(["move:t2", "move:t3", "move:t4"], Moves());
+        Assert.Equal(["none", "t1", "none", "t1"], Parents());
+        Assert.All(google.Tasks.Values, task => Assert.Equal("list-a", task.ListId));
+
+        // Nothing is left to send, and another edit of the task leaves it where it is.
+        google.Calls.Clear();
+        await Edit(h, "Book the flight", "Book the train");
+        run = await h.RunSync();
+        Assert.Equal((1, 0, 0), (run.Pushed, run.Updated, run.Conflicts));
+        Assert.Empty(Moves());
+
+        // An undo goes there as well.
+        var history = h.Get<IRecordHistoryService>();
+        await history.Undo("task", (await Task(h, "Water the plants")).Id.ToString("D"), null, default);
+        Assert.Equal((1, 0), ((run = await h.RunSync()).Pushed, run.Conflicts));
+        Assert.Equal(["none", "t1", "t1", "t1"], Parents());
+    }
+
+    // The provider deletes the subtasks of a task with it. Those that left it here go out first, also to a task that is new.
+    [PlanningFact]
+    public async Task ASubtaskThatLeftATaskIsNotDeletedWithItAtTheProvider()
+    {
+        var google = new FakeGoogle();
+        google.AddTask("t1", "Plan the trip");
+        google.Tasks["t2"] = google.AddTask("t2", "Book the flight") with { ParentId = "t1" };
+        google.Tasks["t3"] = google.AddTask("t3", "Water the plants") with { ParentId = "t1" };
+        google.Tasks["t4"] = google.AddTask("t4", "Find a hotel") with { ParentId = "t1" };
+        google.AddTask("t5", "Visit Lisbon");
+        using var h = Start(database, google);
+        await h.RunSync();
+        var home = (await Task(h, "Plan the trip")).ListId.ToString("D");
+        await h.Tasks.Create(new(home, "Visit Porto", "", null, false), default);
+        await Nest(h, "Book the flight", "Visit Lisbon");
+        await Nest(h, "Water the plants", null);
+        await Nest(h, "Find a hotel", "Visit Porto");
+        var trip = await h.Tasks.Find((await Task(h, "Plan the trip")).Id.ToString("D"), default);
+        await h.Tasks.Delete(trip.Id, trip.ListId, trip.Etag, default);
+
+        var run = await h.RunSync();
+        Assert.Equal((5, 0), (run.Pushed, run.Conflicts));
+        var porto = (await Task(h, "Visit Porto")).ExternalId;
+        Assert.DoesNotContain("t1", google.Tasks.Keys);
+        Assert.Equal(
+            ("t5", null, porto),
+            (google.Tasks["t2"].ParentId, google.Tasks["t3"].ParentId, google.Tasks["t4"].ParentId)
+        );
+        Assert.False(await h.SyncDue());
+    }
+
+    // The provider still has the subtask under the task when that one goes to another list, and may take it along.
+    [PlanningFact]
+    public async Task ASubtaskThatLeftAMovedTaskIsFoundWhereTheProviderPutIt()
+    {
+        foreach (var together in new[] { true, false })
+        {
+            var google = new FakeGoogle { MovesSubtasks = together };
+            google.AddTask("t1", "Plan the trip");
+            google.Tasks["t2"] = google.AddTask("t2", "Book the flight") with { ParentId = "t1" };
+            using var h = Start(database, google);
+            await h.RunSync();
+            await Move(h, "Plan the trip", "Work");
+            h.Clock.Advance(TimeSpan.FromSeconds(1));
+            await Nest(h, "Book the flight", null);
+            var run = await h.RunSync();
+            Assert.Equal((2, 0), (run.Pushed, run.Conflicts));
+            Assert.Equal(("list-b", null), (google.Tasks["t2"].ListId, google.Tasks["t2"].ParentId));
+            run = await h.RunSync();
+            Assert.Equal((0, 0, 0), (run.Pushed, run.Updated, run.Conflicts));
+        }
+    }
+
+    // Such as a task under one that repeats there, which this app cannot know.
+    [PlanningFact]
+    public async Task ATaskThatTheProviderKeepsOutOfAnotherOneIsAConflict()
+    {
+        var google = new FakeGoogle();
+        google.AddTask("t1", "Plan the trip");
+        google.AddTask("t2", "Book the flight");
+        using var h = Start(database, google);
+        await h.RunSync();
+        await Nest(h, "Book the flight", "Plan the trip");
+        google.Failures.Enqueue(new("invalid_task"));
+        await h.RunSync();
+        var conflict = Assert.Single(await h.SyncConflicts());
+        Assert.Equal("invalid_task", conflict.Reason);
+        Assert.Equal(JsonValueKind.String, conflict.Local!.Value.GetProperty("parentId").ValueKind);
+        Assert.Equal(JsonValueKind.Null, conflict.Remote!.Value.GetProperty("parentId").ValueKind);
+
+        await h.Sync.Resolve(SyncQueues.Task, conflict.Id, "theirs", default);
+        await h.RunSync();
+        Assert.Null((await Task(h, "Book the flight")).ParentId);
+        Assert.Equal(["move:t2"], google.Calls);
+        Assert.Empty(await h.SyncConflicts());
+    }
+
+    // Another app can have nested tasks deeper than this one does, and the provider can name a task that was not copied.
+    [PlanningFact]
+    public async Task AnEditOfTheTextLeavesATaskWhereTheProviderHasIt()
+    {
+        var google = new FakeGoogle();
+        google.Tasks["t1"] = google.AddTask("t1", "Print the ticket") with { ParentId = "t2" };
+        google.Tasks["t2"] = google.AddTask("t2", "Book the flight") with { ParentId = "t3" };
+        google.AddTask("t3", "Plan the trip");
+        google.Tasks["t4"] = google.AddTask("t4", "Find a hotel") with { ParentId = "elsewhere" };
+        using var h = Start(database, google);
+        await h.RunSync();
+        Assert.Equal((await Task(h, "Book the flight")).Id, (await Task(h, "Print the ticket")).ParentId);
+        Assert.Null((await Task(h, "Find a hotel")).ParentId);
+
+        await Edit(h, "Print the ticket", "Print the tickets");
+        await Edit(h, "Find a hotel", "Find a hostel");
+        var run = await h.RunSync();
+        Assert.Equal((2, 0), (run.Pushed, run.Conflicts));
+        Assert.DoesNotContain(google.Calls, call => call.StartsWith("move:"));
+        Assert.Equal(("Print the tickets", "t2"), (google.Tasks["t1"].Title, google.Tasks["t1"].ParentId));
+        Assert.Equal(("Find a hostel", "elsewhere"), (google.Tasks["t4"].Title, google.Tasks["t4"].ParentId));
+
+        // What the user changes here still goes there.
+        await Nest(h, "Print the tickets", null);
+        await Nest(h, "Find a hostel", "Plan the trip");
+        Assert.Equal(2, (await h.RunSync()).Pushed);
+        Assert.Equal((null, "t3"), (google.Tasks["t1"].ParentId, google.Tasks["t4"].ParentId));
+    }
+
+    // What a task needs at the provider may be new here, and the provider may refuse it. The task waits for the user's
+    // choice and does not keep the worker busy meanwhile.
+    [PlanningFact]
+    public async Task ATaskWaitsUntilTheProviderHoldsItsListAndTheTaskItIsUnder()
+    {
+        var google = new FakeGoogle();
+        google.AddTask("t1", "Book the flight");
+        google.AddTask("t2", "Water the plants");
+        using var h = Start(database, google);
+        await h.RunSync();
+        var home = (await Task(h, "Book the flight")).ListId.ToString("D");
+        var above = await h.Tasks.Create(new(home, "Plan the trip", "", null, false), default);
+        await Nest(h, "Book the flight", "Plan the trip");
+        google.Failures.Enqueue(new("invalid_task"));
+        Assert.Equal((0, 1), ((await h.RunSync()).Pushed, (await h.SyncConflicts()).Length));
+        Assert.Null(google.Tasks["t1"].ParentId);
+        Assert.False(await h.SyncDue());
+
+        // It goes in the run that creates what it waited for.
+        await h.Sync.Resolve(SyncQueues.Task, above, "mine", default);
+        Assert.True(await h.SyncDue());
+        Assert.Equal(2, (await h.RunSync()).Pushed);
+        Assert.Equal((await Task(h, "Plan the trip")).ExternalId, google.Tasks["t1"].ParentId);
+        Assert.False(await h.SyncDue());
+
+        var list = await h.Get<ITaskListService>().Create("Garden", default);
+        await Move(h, "Water the plants", "Garden");
+        google.Failures.Enqueue(new("provider_denied"));
+        Assert.Equal((0, 1), ((await h.RunSync()).Pushed, (await h.SyncConflicts()).Length));
+        Assert.False(await h.SyncDue());
+        await h.Sync.Resolve(SyncQueues.List, list, "mine", default);
+        Assert.True(await h.SyncDue());
+        Assert.Equal(2, (await h.RunSync()).Pushed);
+        Assert.Equal("Garden", google.Lists[google.Tasks["t2"].ListId]);
+        Assert.False(await h.SyncDue());
     }
 
     [PlanningFact]

@@ -103,6 +103,66 @@ public sealed class SyncUndoTests(PlanningDatabase database)
         Assert.All(after, task => Assert.Equal(SyncStates.Synced, task.SyncState));
     }
 
+    // Its task stays deleted, so there is nothing that the subtask could wait for.
+    [PlanningFact]
+    public async Task ASubtaskThatComesBackWithoutItsTaskIsCreatedAtTheTopLevel()
+    {
+        var google = new FakeGoogle();
+        google.AddTask("t1", "Plan the trip");
+        google.Tasks["t2"] = google.AddTask("t2", "Book the flight") with { ParentId = "t1" };
+        using var h = Start(google);
+        await h.RunSync();
+        var subtask = (await h.Tasks.List(default)).Tasks.Single(task => task.ParentId != null);
+        await Delete(h, subtask);
+        await Delete(h, (await h.Tasks.List(default)).Tasks.Single());
+        await h.RunSync();
+        Assert.Empty(google.Tasks);
+
+        await h.Get<IRecordHistoryService>().Undo("task", subtask.Id, null, default);
+        Assert.True(await h.SyncDue());
+        var run = await h.RunSync();
+        Assert.Equal((1, 0), (run.Pushed, run.Conflicts));
+        var back = Assert.Single(google.Tasks.Values);
+        Assert.Equal(("Book the flight", null), (back.Title, back.ParentId));
+        Assert.False(await h.SyncDue());
+    }
+
+    // The provider may already have the completion and the task of the next date, or neither.
+    [PlanningFact]
+    public async Task TheUndoOfACompletedRepeatingTaskLeavesOneOpenDateAtTheProvider()
+    {
+        foreach (var sent in new[] { true, false })
+        {
+            var google = new FakeGoogle();
+            using var h = Start(google);
+            await h.RunSync();
+            var list = (await h.Tasks.List(default)).Lists.Single(row => row.Title == "Personal").Id;
+            var weekly = new TaskCreateRequestDto(list, "Water the plants", "", Monday, false)
+            {
+                Recurrence = "RRULE:FREQ=WEEKLY",
+            };
+            await h.Tasks.Create(weekly, default);
+            await h.RunSync();
+            (DateOnly?, bool)[] AtProvider() =>
+                google.Tasks.Values.Select(task => (task.DueDate, task.Completed)).Order().ToArray();
+            Assert.Equal([(Monday, false)], AtProvider());
+
+            var task = Assert.Single((await h.Tasks.List(default)).Tasks);
+            h.Clock.Advance(TimeSpan.FromSeconds(1));
+            await h.Tasks.SetCompletion(task.Id, new(task.Etag, list, Monday, true), default);
+            if (sent)
+            {
+                Assert.Equal(2, (await h.RunSync()).Pushed);
+                Assert.Equal([(Monday, true), (Monday.AddDays(7), false)], AtProvider());
+            }
+            await Undo(h, "task");
+            Assert.Equal(0, (await h.RunSync()).Conflicts);
+            Assert.Equal([(Monday, false)], AtProvider());
+            Assert.Equal(Monday, Assert.Single((await h.Tasks.List(default)).Tasks).DueDate);
+            Assert.False(await h.SyncDue());
+        }
+    }
+
     // A new event would have no guests, and an ID cannot be used twice. The deleted one is still there and comes back.
     [PlanningFact]
     public async Task DeletedEventsComeBackAsTheSameOnesWithTheirGuests()

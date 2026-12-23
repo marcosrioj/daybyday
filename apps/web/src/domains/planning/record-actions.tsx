@@ -72,24 +72,14 @@ export function RecordActions({
   const StatusIcon = item.completed ? RotateCcw : recurring ? CalendarCheck2 : CircleCheck;
 
   function complete() {
-    if (item.kind === "task") {
-      const next = { ...item, completed: !item.completed };
-      void write(
-        () => api.setTaskCompletion(item, next.completed),
-        () => remember({ previous: item, next }),
-        details,
-      );
-    } else void write(() => api.setEventCompletion(item.id, item.etag, !item.completed));
+    if (item.kind === "task")
+      void write(() => api.setTaskCompletion(item, !item.completed), remember, details);
+    else void write(() => api.setEventCompletion(item.id, item.etag, !item.completed));
   }
   function defer() {
-    if (item.kind === "task" && next) {
-      const updated = { ...item, dueDate: next };
-      void write(
-        () => api.saveItem(updated),
-        () => remember({ previous: item, next: updated }),
-        details,
-      );
-    } else if (moved) void write(() => api.saveEvent(moved));
+    if (item.kind === "task" && next)
+      void write(() => api.saveItem({ ...item, dueDate: next }), remember, details);
+    else if (moved) void write(() => api.saveEvent(moved));
   }
   function remove() {
     if (!deleting || changed || disabled) return;

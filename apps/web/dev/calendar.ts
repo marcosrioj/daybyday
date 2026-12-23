@@ -1,6 +1,6 @@
 import type { CalendarRecord, CalendarWrite, Schema } from "../src/shared/types/contracts";
 import type { demoActivity } from "./activity";
-import { demoBatches } from "./batch";
+import { demoBatch, demoOperations } from "./operations";
 import { eventDefaults } from "../src/domains/planning/calendar";
 import { defaultZone } from "../src/shared/constants/app";
 import { asInstant, dayOf, shift } from "../src/shared/lib/time";
@@ -58,7 +58,7 @@ function examples(today: string) {
 export function demoCalendar(today: string, record?: ReturnType<typeof demoActivity>["record"]) {
   const events = new Map(examples(today).map((entry) => [entry.id, entry]));
   const path = "/api/planning/calendar";
-  const batches = demoBatches(
+  const operations = demoOperations(
     () => new Map(events),
     (id, before) => {
       if (before) events.set(id, { ...before, etag: JSON.stringify(crypto.randomUUID()) });
@@ -68,15 +68,17 @@ export function demoCalendar(today: string, record?: ReturnType<typeof demoActiv
   return async function handle(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/api/planning/history/undo")
-      return batches.undo(url.searchParams.get("operation"));
+      return operations.undo(url.searchParams.get("operation"));
     if (url.pathname === path + "/batch/delete") {
       const items: Schema["CalendarBatchDeleteItemDto"][] = await request.json();
-      return batches.run(items, ({ id, etag }) =>
-        handle(
-          new Request(new URL(path + "/" + encodeURIComponent(id), url), {
-            method: "DELETE",
-            headers: { "If-Match": etag },
-          }),
+      return operations.change(() =>
+        demoBatch(items, ({ id, etag }) =>
+          handle(
+            new Request(new URL(path + "/" + encodeURIComponent(id), url), {
+              method: "DELETE",
+              headers: { "If-Match": etag },
+            }),
+          ),
         ),
       );
     }

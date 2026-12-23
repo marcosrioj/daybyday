@@ -1,6 +1,6 @@
 import type { Question, QuestionDraft, Schema, TagDetails } from "../src/shared/types/contracts";
 import type { demoActivity } from "./activity";
-import { demoBatches } from "./batch";
+import { demoBatch, demoOperations } from "./operations";
 
 type NormalizedDraft = Required<QuestionDraft>;
 
@@ -143,7 +143,7 @@ export function demoQuestions(
   }
 
   // The web only edits questions together, so each one is still there to put back.
-  const batches = demoBatches(
+  const operations = demoOperations(
     () => new Map(rows.map((row) => [row.id, row])),
     (id, before) => {
       const { question, answer, tags } = before!;
@@ -157,15 +157,17 @@ export function demoQuestions(
   return async function handle(request: Request): Promise<Response> {
     const { pathname, searchParams: q } = new URL(request.url);
     const { method } = request;
-    if (pathname === "/api/planning/history/undo") return batches.undo(q.get("operation"));
+    if (pathname === "/api/planning/history/undo") return operations.undo(q.get("operation"));
     if (pathname === "/api/questions/batch" && method === "PUT") {
       const items: Schema["QuestionBatchUpdateItemDto"][] = await request.json();
-      return batches.run(items, ({ id, entry }) =>
-        handle(
-          new Request(new URL("/api/questions/" + id, request.url), {
-            method,
-            body: JSON.stringify(entry),
-          }),
+      return operations.change(() =>
+        demoBatch(items, ({ id, entry }) =>
+          handle(
+            new Request(new URL("/api/questions/" + id, request.url), {
+              method,
+              body: JSON.stringify(entry),
+            }),
+          ),
         ),
       );
     }

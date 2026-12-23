@@ -10,7 +10,8 @@ The [OpenAPI document](openapi.json) is the exact contract. This guide explains 
 - **Conflicts** return 409. Tasks and events use an etag (`If-Match` on delete), questions use `version`.
 - **Lists** page in the database and return `total`. Instants are UTC and end in `Utc`. Dates without a time are plain dates.
 - **Results of a write** are an ID, an etag or `true`. A batch, an undo and a sync say what they did. Read the record again for its new state.
-- **Batches** take 1 to 100 items and run them in order. Each item succeeds or fails alone and has its result in the same place, and one undo reverses the whole batch. The response header `DayByDay-Operation` is the operation to undo. In the history of a record, `records` counts what an operation changed.
+- **Undo.** A write to a task, an event or a question names its operation in the response header `DayByDay-Operation`. Undoing that operation takes back everything the write changed, such as the next date that a completed repeating task opened. In the history of a record, `records` counts what an operation changed.
+- **Batches** take 1 to 100 items and run them in order. Each item succeeds or fails alone and has its result in the same place. The whole batch is one operation.
 - **Size.** A request holds up to 64 KiB, a record with a long text or a batch 2 MiB, a file or a message with files 16 MiB, and a backup 32 MiB. A larger one returns `request_too_large` (413).
 
 ### One source, one record

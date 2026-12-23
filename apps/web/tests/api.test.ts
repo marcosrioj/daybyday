@@ -62,10 +62,16 @@ describe("API contracts", () => {
 
   it("keeps a successful receipt when activity could not be confirmed", async () => {
     const warn = vi.fn();
-    const response = Response.json("ok", { headers: { "DayByDay-Activity": "unconfirmed" } });
+    const response = Response.json("ok", {
+      headers: { "DayByDay-Activity": "unconfirmed", "DayByDay-Operation": "op-1" },
+    });
     const fetch = vi.fn().mockResolvedValueOnce(response);
     vi.stubGlobal("fetch", fetch);
-    await expect(client(session, () => {}, warn).setTaskCompletion(task, true)).resolves.toBe("ok");
+    await expect(client(session, () => {}, warn).setTaskCompletion(task, true)).resolves.toEqual({
+      kind: "task",
+      id: "ok",
+      operation: "op-1",
+    });
     expect(warn).toHaveBeenCalledOnce();
     expect(fetch).toHaveBeenCalledOnce();
   });
@@ -86,8 +92,11 @@ describe("API contracts", () => {
       );
       expect(message(error)).toContain("Nothing was added");
     }
-    await expect(api.saveItem(task)).resolves.toBe("held");
-    await expect(api.saveEvent({ ...event, etag: "v1" })).resolves.toBe("held");
+    await expect(api.saveItem(task)).resolves.toMatchObject({ kind: "task", id: "held" });
+    await expect(api.saveEvent({ ...event, etag: "v1" })).resolves.toMatchObject({
+      kind: "event",
+      id: "held",
+    });
   });
 
   it("changes several records in one request and tells which ones were refused", async () => {

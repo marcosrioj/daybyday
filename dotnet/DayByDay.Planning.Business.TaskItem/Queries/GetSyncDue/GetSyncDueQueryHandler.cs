@@ -57,15 +57,14 @@ internal sealed class GetSyncDueQueryHandler(
                     && row.NextAttemptUtc <= now,
                 ct
             )
-            || await db.Tasks.AnyAsync(
-                row =>
-                    row.UserId == UserId
-                    && row.SyncState == SyncStates.PendingPush
-                    && row.ExternalEtag != null
-                    && ids.Contains(row.Provider!)
-                    && !db.SyncQueue.Any(q => q.RecordId == row.Id),
-                ct
-            )
+            || await ReadyTasks(db)
+                .AnyAsync(
+                    row =>
+                        row.SyncState == SyncStates.PendingPush
+                        && row.ExternalEtag != null
+                        && ids.Contains(row.Provider!),
+                    ct
+                )
             || await db.Events.AnyAsync(
                 row =>
                     row.UserId == UserId
@@ -78,9 +77,23 @@ internal sealed class GetSyncDueQueryHandler(
             || await NewRecordsWait(db, ids, ct);
     }
 
-    // A record without a link waits to be created, once what it needs exists at the provider: a task needs its list and
-    // its parent, an exception its series. One that is retrying or in conflict is not counted, so it never keeps
-    // every tick busy.
+    // The tasks that can be sent: a provider holds their list and the task they are under. Neither a task that waits for
+    // these nor one that is retrying or in conflict is counted, so it never keeps every tick busy.
+    private IQueryable<TaskEntry> ReadyTasks(PlanningDbContext db) =>
+        db.Tasks.Where(row =>
+            row.UserId == UserId
+            && (
+                row.DeletedUtc != null
+                || db.TaskLists.Any(list => list.Id == row.ListId && list.ExternalId != null)
+                    && !db.Tasks.Any(above =>
+                        above.Id == row.ParentId && above.DeletedUtc == null && above.ExternalEtag == null
+                    )
+            )
+            && !db.SyncQueue.Any(q => q.RecordId == row.Id)
+        );
+
+    // A record without a link waits to be created, once what it needs exists at the provider, such as the series of an
+    // exception.
     private async Task<bool> NewRecordsWait(PlanningDbContext db, string[] ids, CancellationToken ct) =>
         await db.TaskLists.AnyAsync(
             row =>
@@ -101,21 +114,15 @@ internal sealed class GetSyncDueQueryHandler(
                 && !db.SyncQueue.Any(q => q.RecordId == row.Id),
             ct
         )
-        || await db.Tasks.AnyAsync(
-            row =>
-                row.UserId == UserId
-                && row.ExternalEtag == null
-                && row.DeletedUtc == null
-                && !row.ReadOnly
-                && (row.SyncState == SyncStates.LocalOnly || row.SyncState == SyncStates.PendingPush)
-                && db.TaskLists.Any(list => list.Id == row.ListId && list.ExternalId != null)
-                && (
-                    row.ParentId == null
-                    || db.Tasks.Any(parent => parent.Id == row.ParentId && parent.ExternalEtag != null)
-                )
-                && !db.SyncQueue.Any(q => q.RecordId == row.Id),
-            ct
-        )
+        || await ReadyTasks(db)
+            .AnyAsync(
+                row =>
+                    row.ExternalEtag == null
+                    && row.DeletedUtc == null
+                    && !row.ReadOnly
+                    && (row.SyncState == SyncStates.LocalOnly || row.SyncState == SyncStates.PendingPush),
+                ct
+            )
         || await db.Events.AnyAsync(
             row =>
                 row.UserId == UserId

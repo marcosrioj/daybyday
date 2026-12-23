@@ -547,10 +547,13 @@ public sealed class GoogleTasksTests
         Assert.Equal(2, http.Calls);
     }
 
+    // Without another list Google moves the task inside its own, and without a parent to the top level.
     [Theory]
-    [InlineData(null)]
-    [InlineData("parent-1")]
-    public async Task MovesATaskToAnotherListAndAnswersItsNewEtag(string? parent)
+    [InlineData("work", null)]
+    [InlineData("work", "parent-1")]
+    [InlineData("personal", null)]
+    [InlineData("personal", "parent-1")]
+    public async Task MovesATaskAndAnswersItsNewEtag(string list, string? parent)
     {
         using var http = new Transport(
             request =>
@@ -564,13 +567,13 @@ public sealed class GoogleTasksTests
                 Assert.Equal(HttpMethod.Post, request.Method);
                 Assert.Equal("/tasks/v1/lists/personal/tasks/a/move", request.RequestUri!.AbsolutePath);
                 var query = QueryHelpers.ParseQuery(request.RequestUri.Query);
-                Assert.Equal("work", query["destinationTasklist"].ToString());
+                Assert.Equal(list == "work" ? list : null, query.GetValueOrDefault("destinationTasklist"));
                 Assert.Equal(parent, query.GetValueOrDefault("parent"));
                 Assert.Null(request.Content);
                 return Reply(new { id = "a", etag = "v2" });
             }
         );
-        var moved = await Adapter(http).Move("a", "v1", "personal", "work", parent, default);
+        var moved = await Adapter(http).Move("a", "v1", "personal", list, parent, default);
         Assert.Equal(("a", "v2"), moved);
         Assert.Equal(2, http.Calls);
     }

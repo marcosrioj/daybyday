@@ -1,6 +1,6 @@
 import { demoQuestions } from "./questions";
 import { demoActivity } from "./activity";
-import { demoBatches } from "./batch";
+import { demoBatch, demoOperations } from "./operations";
 import { demoSearch } from "./search";
 import { shift } from "../src/shared/lib/time";
 import { demoCalendar } from "./calendar";
@@ -17,6 +17,7 @@ import type {
 
 // No request leaves the demo. Each full reload starts a new sample session.
 export function createDemo(today: string) {
+  const tasks = "/api/planning/tasks";
   const lists = [
     { id: "demo", title: "Demo" },
     { id: "reading", title: "Reading" },
@@ -232,7 +233,7 @@ export function createDemo(today: string) {
     activity.record("task_update", task, records.get(id));
     return Response.json(id);
   }
-  const batches = demoBatches(
+  const operations = demoOperations(
     () => new Map(records),
     (id, before) => {
       if (before) records.set(id, { ...before, etag: newEtag() });
@@ -250,7 +251,7 @@ export function createDemo(today: string) {
     role: "admin",
     providers: [{ id: "google", name: "Google" }],
   };
-  return async function handle(request: Request): Promise<Response> {
+  async function handle(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
     if (path === "/api/session") return Response.json(session);
@@ -258,7 +259,7 @@ export function createDemo(today: string) {
       const kind = url.searchParams.get("kind");
       if (kind === "event") return calendar(request);
       if (kind === "question") return questions(request);
-      return batches.undo(url.searchParams.get("operation"));
+      return operations.undo(url.searchParams.get("operation"));
     }
     if (path === "/api/overview/search") {
       const zone = url.searchParams.get("zone")!;
@@ -333,7 +334,6 @@ export function createDemo(today: string) {
     if (path === "/api/activity") return activity(request);
 
     if (path.startsWith("/api/planning/calendar")) return calendar(request);
-    const tasks = "/api/planning/tasks";
     if (path === tasks && request.method === "GET") {
       return Response.json({ lists, tasks: [...records.values()] });
     }
@@ -343,12 +343,12 @@ export function createDemo(today: string) {
       return Response.json({ occurrences: schedule(from, to) });
     }
     if (path === tasks + "/batch" && request.method === "PATCH")
-      return batches.run<Schema["TaskPatchItemDto"]>(await request.json(), patch);
+      return demoBatch<Schema["TaskPatchItemDto"]>(await request.json(), patch);
     if (path === tasks + "/batch/delete" && request.method === "POST") {
       const items: Schema["TaskBatchDeleteItemDto"][] = await request.json();
       // A subtask that went with its task counts as deleted.
       const present = new Set(records.keys());
-      return batches.run(items, ({ id, listId, etag }) =>
+      return demoBatch(items, ({ id, listId, etag }) =>
         present.has(id) && !records.has(id)
           ? Promise.resolve(Response.json(true))
           : handle(
@@ -428,5 +428,9 @@ export function createDemo(today: string) {
     if (listRoute) return taskLists(request, listRoute[1], url);
     // Unsupported actions never fall back to a running host.
     return Response.json({}, { status: 501 });
-  };
+  }
+  return (request: Request) =>
+    request.method !== "GET" && new URL(request.url).pathname.startsWith(tasks)
+      ? operations.change(() => handle(request))
+      : handle(request);
 }

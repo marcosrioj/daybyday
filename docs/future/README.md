@@ -4,7 +4,7 @@ Only what is open. Cross an item off in the change that closes it. The [verifica
 
 ## Checks that need a real account, device or network
 
-- **Google.** Sign in, connect with and without each mail permission, sync both ways, move a task to another list, undo a deletion that was already sent, resolve conflicts, find the join links of Meet, Zoom and Teams events, delete a list, receive a calendar notification, and disconnect, with two disposable accounts. Every automated check uses synthetic answers.
+- **Google.** Sign in, connect with and without each mail permission, sync both ways, move a task to another list and under another task on each side, undo a deletion that was already sent, resolve conflicts, find the join links of Meet, Zoom and Teams events, delete a list, receive a calendar notification, and disconnect, with two disposable accounts. Every automated check uses synthetic answers.
 - **Google's app verification.** Publish the app and complete the review of the restricted mail scopes. Until then only listed test users can connect.
 - **Mail.** Pub/Sub delivery through the tunnel for two mailboxes, renewal of the watch, calendar notices and newsletters that sorting must leave alone, and the quality and cost of sorting with the chosen model.
 - **MCP.** Connect a real assistant at a personal address: discovery, registration, approval with and without sending and deleting email, renewal after 15 minutes and disconnection.

@@ -37,9 +37,13 @@ export class ApiFailure extends Error {
 }
 
 export type RecordKind = "task" | "event" | "question";
+// What one request changed. Undoing its operation takes all of it back, such as the next date that a repeating task
+// opened.
+type Change = { kind: RecordKind; operation: string | null };
+export type Receipt = Change & { id: string };
 // One request for several records. Problems has one entry per record, in the order they were sent and empty when the
-// record was saved. The operation takes back all that were saved.
-export type BatchOutcome = { kind: RecordKind; operation: string | null; problems: string[] };
+// record was saved.
+export type BatchOutcome = Change & { problems: string[] };
 
 function problem(code: string | undefined) {
   switch (code) {
@@ -310,16 +314,17 @@ export function client(
       readJson<T>,
     );
   }
-  // The same title on the same date is one record. The server answers with the one that is there, which does not hold what
-  // was typed now.
-  function create(path: string, draft: unknown) {
+  const operationOf = (response: Response) => response.headers.get("DayByDay-Operation");
+  function save(kind: RecordKind, path: string, draft: object, method = "PUT") {
     return transfer(
       path,
-      { method: "POST", body: JSON.stringify(draft), headers },
-      async (response) => {
-        if (response.headers.get("DayByDay-Existing") === "true")
+      { method, body: JSON.stringify(draft), headers },
+      async (response): Promise<Receipt> => {
+        // The same title on the same date is one record. The server answers a new one with the one that is there, which
+        // does not hold what was typed now.
+        if (method === "POST" && response.headers.get("DayByDay-Existing") === "true")
           throw new ApiFailure(409, "already_exists");
-        return readJson<string>(response);
+        return { kind, id: await readJson<string>(response), operation: operationOf(response) };
       },
     );
   }
@@ -332,7 +337,7 @@ export function client(
         const results = await readJson<Schema["TaskBatchResultDto"][]>(response);
         return {
           kind,
-          operation: response.headers.get("DayByDay-Operation"),
+          operation: operationOf(response),
           problems: items.map((_, index) =>
             results[index]?.ok ? "" : problem(results[index]?.error?.code),
           ),
@@ -539,17 +544,17 @@ export function client(
         AbortSignal.any([signal, AbortSignal.timeout(30000)]),
       ),
     setTaskCompletion: ({ id, etag, listId, dueDate }: Item, completed: boolean) =>
-      send<string>(
-        "planning/tasks/" + encodeURIComponent(id) + "/completion",
-        { etag, listId, dueDate, completed } satisfies Schema["TaskCompletionRequestDto"],
-        "PUT",
-      ),
+      save("task", "planning/tasks/" + encodeURIComponent(id) + "/completion", {
+        etag,
+        listId,
+        dueDate,
+        completed,
+      } satisfies Schema["TaskCompletionRequestDto"]),
     setEventCompletion: (id: string, etag: string, completed: boolean) =>
-      send<string>(
-        "planning/calendar/" + encodeURIComponent(id) + "/completion",
-        { etag, completed } satisfies Schema["CalendarCompletionRequestDto"],
-        "PUT",
-      ),
+      save("event", "planning/calendar/" + encodeURIComponent(id) + "/completion", {
+        etag,
+        completed,
+      } satisfies Schema["CalendarCompletionRequestDto"]),
     saveItem: (
       item: Item,
       changedDeadline?: string | null,
@@ -570,27 +575,24 @@ export function client(
         ...(priority !== undefined && { priority: Number(priority) }),
       };
       if (!id) {
-        return create("planning/tasks", {
+        const created = {
           ...draft,
           ...(item.deadline && { deadline: item.deadline }),
           ...(parentId && { parentId }),
           ...(options.recurrence &&
             options.recurrence !== "none" && { recurrence: options.recurrence }),
           ...(options.reminders && { reminders: options.reminders }),
-        } satisfies Schema["TaskCreateRequestDto"]);
+        } satisfies Schema["TaskCreateRequestDto"];
+        return save("task", "planning/tasks", created, "POST");
       }
       // A status or schedule edit must never set or clear a deadline.
-      return send<string>(
-        "planning/tasks/" + encodeURIComponent(id),
-        {
-          ...draft,
-          etag,
-          ...(changedDeadline && { deadline: changedDeadline }),
-          clearDeadline: changedDeadline === null,
-          ...options,
-        } satisfies Schema["TaskUpdateRequestDto"],
-        "PUT",
-      );
+      return save("task", "planning/tasks/" + encodeURIComponent(id), {
+        ...draft,
+        etag,
+        ...(changedDeadline && { deadline: changedDeadline }),
+        clearDeadline: changedDeadline === null,
+        ...options,
+      } satisfies Schema["TaskUpdateRequestDto"]);
     },
     // Changes the same fields of several tasks and leaves their other fields as they are.
     patchTasks: (items: Item[], change: Schema["TaskPatchDto"]) =>
@@ -654,8 +656,8 @@ export function client(
     },
     saveEvent: (draft: CalendarWrite) =>
       draft.etag
-        ? send<string>("planning/calendar/" + encodeURIComponent(draft.id), draft, "PUT")
-        : create("planning/calendar", draft),
+        ? save("event", "planning/calendar/" + encodeURIComponent(draft.id), draft)
+        : save("event", "planning/calendar", draft, "POST"),
     mailNotifications: (signal: AbortSignal) =>
       send<MailNotification[]>(
         "mail/notifications",

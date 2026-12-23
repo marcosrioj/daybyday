@@ -248,7 +248,8 @@ internal sealed class GoogleTasks(HttpClient client, IPlanningCredentials creden
             : throw Unavailable();
     }
 
-    // Moves a task to the top of another list, or of its parent's subtasks there. Answers its ID and etag after the move.
+    // Moves a task to the top of a list, or of its parent's subtasks there. Google changes the parent of a task only this
+    // way, and moves it inside its own list when no other one is named. Answers its ID and etag after the move.
     public async Task<(string Id, string Etag)> Move(
         string id,
         string etag,
@@ -266,11 +267,11 @@ internal sealed class GoogleTasks(HttpClient client, IPlanningCredentials creden
         }
         var token = await RequireToken(ct);
         await RequireEditable(resource, id, tag, token, ct);
-        var url = QueryHelpers.AddQueryString(
-            resource + "/move?fields=id,etag",
-            "destinationTasklist",
-            destination
-        );
+        var url = resource + "/move?fields=id,etag";
+        if (destination != listId)
+        {
+            url = QueryHelpers.AddQueryString(url, "destinationTasklist", destination);
+        }
         if (parent != null)
         {
             url = QueryHelpers.AddQueryString(url, "parent", parent);

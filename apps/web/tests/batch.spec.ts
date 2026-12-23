@@ -206,6 +206,45 @@ test("the undo of one task does not take the place of the undo of several", asyn
   await expect(page.locator(".undo")).toHaveText([/^2 tasks deleted/]);
 });
 
+test("the undo of one task takes back everything that its change did", async ({ page }) => {
+  const server = await demoServer(page, today);
+  const chapters = async () =>
+    (await server.tasks())
+      .filter((task) => task.title === "Read the last chapter")
+      .map(({ dueDate, completed }) => [dueDate, completed]);
+  const undone = page.getByText("Undone", { exact: true });
+  await page.goto("/#/calendar/tasks");
+  // Completing a repeating task opens it again on its next date.
+  await exact(page, "Complete or reopen · Read the last chapter").click();
+  await expect(page.locator(".undo")).toHaveText(/^Saved/);
+  expect(await chapters()).toEqual([
+    ["2026-12-18", true],
+    ["2026-12-25", false],
+  ]);
+  await exact(page, "Undo").click();
+  await expect.poll(chapters).toEqual([["2026-12-18", false]]);
+  await expect(undone).toBeVisible();
+  await expect(page.locator(".undo")).toHaveCount(0);
+
+  await page.clock.fastForward(10_000);
+  await expect(undone).toHaveCount(0);
+  await exact(page, "Defer one day · Read the last chapter").click();
+  await expect(page.locator(".undo")).toHaveText(/^Saved/);
+  expect(await chapters()).toEqual([["2026-12-19", false]]);
+  await exact(page, "Undo").click();
+  await expect.poll(chapters).toEqual([["2026-12-18", false]]);
+
+  // The task changed since, so the undo leaves it as it is and says so.
+  await exact(page, "Complete or reopen · Pick up drawing supplies").click();
+  await server.rename("supplies", "Pick up brushes");
+  await exact(page, "Undo").click();
+  await expect(page.getByText(/Nothing was undone/)).toBeVisible();
+  expect((await server.tasks()).find((task) => task.id === "supplies")).toMatchObject({
+    title: "Pick up brushes",
+    completed: true,
+  });
+});
+
 test("deleting events keeps read-only ones and other dates, and an undo brings all back", async ({
   page,
 }) => {

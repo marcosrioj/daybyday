@@ -39,7 +39,21 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
         return (results, Assert.Single(response.Headers.GetValues("DayByDay-Operation")));
     }
 
-    // Undoes one batch and answers how many records it brought back.
+    // Changes one record and answers the operation that takes the change back.
+    private static async Task<string> Change(
+        BrowserHost host,
+        BrowserHost.Browser user,
+        string method,
+        string path,
+        object body
+    )
+    {
+        using var response = await host.Send(user, method, path, body);
+        Assert.True(response.IsSuccessStatusCode);
+        return Assert.Single(response.Headers.GetValues("DayByDay-Operation"));
+    }
+
+    // Undoes one operation and answers how many records it brought back.
     private static async Task<int> Undo(
         BrowserHost host,
         BrowserHost.Browser user,
@@ -198,6 +212,73 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
         );
         history = await host.Json(user, "GET", "/api/planning/history?kind=task&recordId=" + ids[0]);
         Assert.Equal("update", history.GetProperty("versions")[0].GetProperty("operation").GetString());
+    }
+
+    // Completing a repeating task also opens its next date. Writing the earlier state again would leave both open, so the
+    // change is taken back by its operation.
+    [PlanningFact]
+    public async Task AWriteOfOneRecordNamesTheOperationThatTakesItBack()
+    {
+        await using var host = await BrowserHost.Start(database);
+        var user = await host.SignIn("planner");
+        const string tasks = "/api/planning/tasks";
+        async Task<(string? Date, bool Done)[]> Dates() =>
+            (await host.Json(user, "GET", tasks))
+                .GetProperty("tasks")
+                .EnumerateArray()
+                .Select(task =>
+                    (task.GetProperty("dueDate").GetString(), task.GetProperty("completed").GetBoolean())
+                )
+                .Order()
+                .ToArray();
+        var id = (
+            await host.Json(user, "POST", tasks, Draft("Water the plants", "2026-12-21", "FREQ=WEEKLY"))
+        ).GetString();
+        async Task<string> Complete(bool completed)
+        {
+            var task = await host.Json(user, "GET", $"{tasks}/find/{id}");
+            var body = new
+            {
+                etag = task.GetProperty("etag").GetString(),
+                listId = task.GetProperty("listId").GetString(),
+                dueDate = task.GetProperty("dueDate").GetString(),
+                completed,
+            };
+            return await Change(host, user, "PUT", $"{tasks}/{id}/completion", body);
+        }
+
+        var completed = await Complete(true);
+        (string?, bool)[] both = [("2026-12-21", true), ("2026-12-28", false)];
+        Assert.Equal(both, await Dates());
+        Assert.Equal(2, await Undo(host, user, "task", completed));
+        Assert.Equal([("2026-12-21", false)], await Dates());
+
+        // The undo of a reopening completes the task again and opens no other date.
+        await Complete(true);
+        Assert.Equal(1, await Undo(host, user, "task", await Complete(false)));
+        Assert.Equal(both, await Dates());
+
+        var draft = new
+        {
+            id = Guid.NewGuid().ToString("N"),
+            title = "Dentist",
+            description = "",
+            zone = "UTC",
+            dueDate = "2026-12-23",
+        };
+        var added = await Change(host, user, "POST", "/api/planning/calendar", draft);
+        Assert.Equal(1, await Undo(host, user, "event", added));
+        await host.Json(user, "GET", "/api/planning/calendar/" + draft.id, expected: 404);
+
+        var question = new
+        {
+            question = "Which dentist?",
+            answer = "Dr. Silva",
+            tags = new[] { "home" },
+        };
+        var asked = await Change(host, user, "POST", "/api/questions", question);
+        Assert.Equal(1, await Undo(host, user, "question", asked));
+        Assert.Empty((await host.Json(user, "GET", "/api/questions")).GetProperty("items").EnumerateArray());
     }
 
     [PlanningFact]

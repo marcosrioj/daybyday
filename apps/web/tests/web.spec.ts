@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { backupFixture, sampleArchive, sampleFileName } from "./backup-fixture";
 import { test, expect } from "@playwright/test";
+import { demoServer } from "./demo-server";
 import { fixtures, lists, pageOf } from "./fixtures";
 import { demoSearch } from "../dev/search";
 
@@ -219,8 +220,9 @@ test("mobile navigation and calendar views work by keyboard", async ({ page, con
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(812);
 });
 
-test("task completion, undo, details and private local search", async ({ context, page }) => {
-  await fixtures(context);
+test("task completion, undo, details and private local search", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-17T19:00:00Z") });
+  await demoServer(page, "2026-12-17");
   await page.goto("/");
   const input = page.getByRole("textbox", { name: "New task", exact: true });
   await input.fill("Appointment");

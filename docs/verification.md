@@ -6,20 +6,21 @@ What was checked for the current state of the code, and what was not. Replace an
 
 Checked from December 21 to 23, 2026 on Linux x86-64 with synthetic data and disposable databases, containers and accounts.
 
-| Check                                                                      | Result                                                                                              |
-| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| .NET suite (Release), with the database permissions of the installed app   | 999 passed, 12 skipped (they need an S3 service, the native fixture or a measurement switch)        |
-| Model drift for Security, Knowledge and Planning                           | No pending change                                                                                   |
-| [Native drill](quality/local-verification.md#drills)                       | Passed                                                                                              |
-| Compose drill, ports 8081 (two hostnames) and 8082 (shared)                | Passed, including the first admin command of the [setup guide](setup.md#4-make-the-first-admin)     |
-| Export and isolated restore drill                                          | Passed                                                                                              |
-| Installer and command line tests                                           | 30 and 14 passed                                                                                    |
-| Web lint, types, locale, build and Vitest                                  | Passed, 212 tests                                                                                   |
-| Playwright in Chromium and Firefox                                         | 206 passed and 1 skipped in each                                                                    |
-| Files attached in Chromium to the native host, one-time script             | PDFs of 40 KB, 900 KB and 10 MB were saved, listed and downloaded unchanged                         |
-| Changes to several records in Chromium on the native host, one-time script | Tasks, events and questions were changed, moved and deleted, and each change was undone in one step |
-| Search in Chromium on the native host, same script                         | It found a word of an answer and a task that had just been added                                    |
-| Contracts, documentation links and formatting                              | Passed                                                                                              |
+| Check                                                                      | Result                                                                                                                                   |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| .NET suite (Release), with the database permissions of the installed app   | 1,010 passed, 12 skipped (they need an S3 service, the native fixture or a measurement switch)                                           |
+| Model drift for Security, Knowledge and Planning                           | No pending change                                                                                                                        |
+| [Native drill](quality/local-verification.md#drills)                       | Passed                                                                                                                                   |
+| Compose drill, ports 8081 (two hostnames) and 8082 (shared)                | Passed, including the first admin command of the [setup guide](setup.md#4-make-the-first-admin)                                          |
+| Export and isolated restore drill                                          | Passed                                                                                                                                   |
+| Installer and command line tests                                           | 30 and 14 passed                                                                                                                         |
+| Web lint, types, locale, build and Vitest                                  | Passed, 213 tests                                                                                                                        |
+| Playwright in Chromium and Firefox                                         | 207 passed and 1 skipped in each                                                                                                         |
+| Files attached in Chromium to the native host, one-time script             | PDFs of 40 KB, 900 KB and 10 MB were saved, listed and downloaded unchanged                                                              |
+| Changes to several records in Chromium on the native host, one-time script | Tasks, events and questions were changed, moved and deleted, and each change was undone in one step                                      |
+| Search in Chromium on the native host, same script                         | It found a word of an answer and a task that had just been added                                                                         |
+| Undo of one task in Chromium on the native host, one-time script           | A weekly task went back in one step after it was completed or deferred. After an edit elsewhere the undo was refused and changed nothing |
+| Contracts, documentation links and formatting                              | Passed                                                                                                                                   |
 
 ## Not checked
 

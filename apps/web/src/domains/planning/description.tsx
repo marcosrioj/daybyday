@@ -94,11 +94,13 @@ export function useDescription(
   }
   async function complete(saved: Entry) {
     setOffer(undefined);
-    const current = await save(saved.id, (api) =>
-      saved.kind === "task"
-        ? api.setTaskCompletion(saved, true)
-        : api.setEventCompletion(saved.id, saved.etag, true),
-    );
+    const current = await save(saved.id, async (api) => {
+      const receipt =
+        saved.kind === "task"
+          ? await api.setTaskCompletion(saved, true)
+          : await api.setEventCompletion(saved.id, saved.etag, true);
+      return receipt.id;
+    });
     if (!current) {
       setWarning("Checklist saved. Completion could not be confirmed.");
       return saved.etag;
@@ -119,7 +121,10 @@ export function useDescription(
     }
     setOffer(undefined);
     setWarning("");
-    const result = await save(item.id, (api) => updateDescription(api, item, description, zone));
+    const result = await save(
+      item.id,
+      async (api) => (await updateDescription(api, item, description, zone)).id,
+    );
     if (!result) return false;
     if (result === true || !matches({ ...item, description }, result)) {
       if (finish)

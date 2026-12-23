@@ -1,28 +1,40 @@
-// Several records in one request, as the server answers it: each is saved or refused alone, and one undo takes back all
-// that were saved, or none of them when one changed afterwards.
-export function demoBatches<T>(
+const codes: Record<number, string> = {
+  403: "FORBIDDEN",
+  404: "NOT_FOUND",
+  409: "ETAG_CONFLICT",
+  422: "VALIDATION_ERROR",
+};
+
+// Several records in one request, as the server answers it: each is saved or refused alone.
+export async function demoBatch<I extends { id: string }>(
+  items: I[],
+  one: (item: I) => Promise<Response>,
+) {
+  const results = [];
+  for (const [index, item] of items.entries()) {
+    const { ok, status } = await one(item);
+    const error = { code: codes[status] ?? "INTERNAL_ERROR", message: "" };
+    results.push({ index, id: item.id, ok, ...(!ok && { error }) });
+  }
+  return Response.json(results);
+}
+
+// A write names its operation, as on the server. The undo takes back everything that the write changed, or nothing when
+// one of these records changed afterwards.
+export function demoOperations<T>(
   snapshot: () => Map<string, T>,
   restore: (id: string, before: T | undefined) => void,
 ) {
   const operations = new Map<string, { before: Map<string, T>; after: Map<string, T> }>();
-  const codes: Record<number, string> = {
-    403: "FORBIDDEN",
-    404: "NOT_FOUND",
-    409: "ETAG_CONFLICT",
-    422: "VALIDATION_ERROR",
-  };
   return {
-    async run<I extends { id: string }>(items: I[], one: (item: I) => Promise<Response>) {
+    async change(write: () => Promise<Response>) {
       const before = snapshot();
-      const results = [];
-      for (const [index, item] of items.entries()) {
-        const { ok, status } = await one(item);
-        const error = { code: codes[status] ?? "INTERNAL_ERROR", message: "" };
-        results.push({ index, id: item.id, ok, ...(!ok && { error }) });
-      }
+      const response = await write();
+      if (!response.ok) return response;
       const operation = crypto.randomUUID();
       operations.set(operation, { before, after: snapshot() });
-      return Response.json(results, { headers: { "DayByDay-Operation": operation } });
+      response.headers.set("DayByDay-Operation", operation);
+      return response;
     },
     undo(operation: string | null) {
       const change = operations.get(operation ?? "");

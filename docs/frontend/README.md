@@ -18,7 +18,8 @@ The web app is a React and TypeScript application in [apps/web](../../apps/web),
 - **Same for everyone.** Show a page or button by role only for [Admin](../operations/admin.md). The server refuses the request anyway.
 - **Provider-neutral.** Take names and capabilities from `GET /api/integrations`. Keep addresses and marks of a provider in `providers.ts` and `sign-in.tsx`.
 - **Use the shared parts.** Lists, filters, dialogs, form fields, pagination and states each have one implementation in `src/shared/ui`.
-- **Explicit changes.** Opening a link never changes anything. Deleting, bulk changes and restoring ask for confirmation. A change to several records is one batch request from the [batch dialog](../../apps/web/src/shared/ui/batch-dialog.tsx), so one undo takes it back.
+- **Explicit changes.** Opening a link never changes anything. Deleting, bulk changes and restoring ask for confirmation. A change to several records is one batch request from the [batch dialog](../../apps/web/src/shared/ui/batch-dialog.tsx).
+- **Undo.** Pass the answer of a write to [useUndo](../../apps/web/src/domains/planning/undo.tsx). It undoes the operation that the server named, so everything the write changed goes back. A second write with the old values would leave the rest, such as the next date of a repeating task.
 - **States.** Tell loading, empty, failed and read-only apart. Show a dash for a count that is not known.
 - **Errors.** Map the stable code to text in [api.ts](../../apps/web/src/platform/api.ts). Never show a server diagnostic.
 - **Text from people and email** is rendered as text or safe Markdown, never as HTML.

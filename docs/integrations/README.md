@@ -26,8 +26,8 @@ Each run reads the provider, applies what changed there, then sends what changed
 
 - **First run.** **Preview import** shows the counts without saving anything. Records that match one already at the provider are linked instead of copied twice. An event made from an email is also linked to an invitation or booking with a similar title and the same start, and takes the provider's version.
 - **New records.** Lists are created before tasks and series before their exceptions. A create that got no answer never makes a second copy.
-- **Moves.** A task that goes to another list here goes there at the provider too, with its subtasks.
-- **Deletions.** A deletion is sent like any other change, and a record that both sides deleted is no conflict. When an undo brings an event back, it comes back at the provider with its guests while the provider still keeps it. Any other record is created there again.
+- **Moves.** A task that goes to another list here goes there at the provider too, with its subtasks. A task that becomes a subtask, or stops being one, does the same there. It waits until the provider holds its list and the task it is under.
+- **Deletions.** Tasks are deleted at the provider last, so a subtask that left a deleted task stays there. A record that both sides deleted is no conflict. When an undo brings an event back, it comes back at the provider with its guests while the provider still keeps it. Any other record is created there again.
 - **What stays here.** Priority, estimates, reminders, checklists, attachments and guests are not sent. Google Tasks has no repeat API, so a repeating task is sent as a plain task and keeps its rule only here. Repeating tasks at Google arrive as plain tasks. Descriptions are cut at 8,192 characters for Google, and the full text stays here.
 - **Failures.** A temporary failure retries after 30 seconds, doubling up to six hours. The page shows how many records wait and the last error.
 - **Limits.** Records from the provider that exceed the person's [limits](../operations/admin.md#variables) are skipped and counted, and copied when there is room again.

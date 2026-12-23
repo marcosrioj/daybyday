@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace DayByDay.Planning.Business.TaskItem.Persistence;
 
-// Groups the writes of one batch under one operation ID, so a single undo reverses all of them.
+// Names the operation that takes a write back. The writes of a batch share one, so a single undo reverses all of them.
 // Outside a batch every write is its own operation.
 public sealed class OperationContext(IHttpContextAccessor http)
 {
@@ -17,14 +17,19 @@ public sealed class OperationContext(IHttpContextAccessor http)
     // Whether the last create answered a record that was already there.
     public bool Existing { get; private set; }
 
-    public Guid Next() => Current ?? Guid.NewGuid();
+    public Guid Next() => Current ?? New();
 
     public IDisposable Begin()
     {
-        var id = Guid.NewGuid();
-        Current = id;
-        Answer(Batch.OperationHeader, id.ToString("D"));
+        Current = New();
         return new Scope(this);
+    }
+
+    private Guid New()
+    {
+        var id = Guid.NewGuid();
+        Answer(Batch.OperationHeader, id.ToString("D"));
+        return id;
     }
 
     internal void Creating() => Existing = false;

@@ -8,14 +8,12 @@ import {
 } from "react";
 import { X } from "lucide-react";
 import { toast } from "sonner";
-import type { BatchChange } from "../../shared/ui/batch-dialog";
+import type { Receipt } from "../../platform/api";
+import type { SavedChange } from "../../shared/ui/batch-dialog";
 import { IconButton } from "../../shared/ui/controls";
-import type { Item } from "../../shared/types/contracts";
 import { useWrite } from "../../providers/session";
 
-import { useTasks } from "./tasks";
-type Change = { previous: Item; next: Item };
-const UndoContext = createContext<(change: Change | BatchChange) => void>(() => {});
+const UndoContext = createContext<(change: Receipt | SavedChange) => void>(() => {});
 export function useUndo() {
   return useContext(UndoContext);
 }
@@ -36,76 +34,55 @@ function Notice({ label, name, busy, undo, close }: NoticeProps & { busy: boolea
   );
 }
 
-// Never put an item (including in an action closure) in global toast history.
+// An undo names the operation of the change and never writes the old values again, so everything that the change did goes
+// back with it. Never put an item (including in an action closure) in global toast history.
 export function UndoProvider({ children }: PropsWithChildren) {
   const { api, write, busy } = useWrite();
-  const [change, setChange] = useState<Change | null>(null);
+  const [single, setSingle] = useState<SavedChange | null>(null);
   // Several records changed together can always go back while the notice is there, so it stays until it is closed.
-  const [batch, setBatch] = useState<BatchChange | null>(null);
-  const query = useTasks(!!change);
-  const previous = change?.previous;
-  const latest = query.data?.tasks.find(
-    (task) => task.id === previous?.id && task.listId === previous.listId,
-  );
-  // Only use the fresh revision when it still matches the fields we just wrote.
-  const undo =
-    change &&
-    latest &&
-    !query.isError &&
-    latest.etag !== change.previous.etag &&
-    latest.completed === change.next.completed &&
-    latest.dueDate === change.next.dueDate &&
-    latest.title === change.next.title &&
-    latest.description === change.next.description
-      ? { ...change.previous, etag: latest.etag }
-      : null;
+  const [batch, setBatch] = useState<SavedChange | null>(null);
   useEffect(() => {
-    if (!previous) return;
-    const timer = setTimeout(() => setChange(null), 10000);
+    if (!single) return;
+    const timer = setTimeout(() => setSingle(null), 10000);
     return () => clearTimeout(timer);
-  }, [previous]);
-  const remember = useCallback((next: Change | BatchChange) => {
-    if ("operation" in next) setBatch(next);
-    else setChange(next);
+  }, [single]);
+  const remember = useCallback((change: Receipt | SavedChange) => {
+    const { kind, operation } = change;
+    if ("label" in change) setBatch(change);
+    else if (operation) setSingle({ label: "Saved", kind, operation });
   }, []);
+  // A newer change may have taken the place of this one.
+  function close(change: SavedChange) {
+    const clear = (current: SavedChange | null) => (current === change ? null : current);
+    setSingle(clear);
+    setBatch(clear);
+  }
+  function undo(change: SavedChange) {
+    void write(
+      () => api.undoChange(change.kind, change.operation),
+      () => {
+        close(change);
+        toast.success("Undone");
+      },
+      false,
+    );
+  }
   return (
     <UndoContext.Provider value={remember}>
       {children}
       <div className="undo-notices">
-        {batch && (
-          <Notice
-            key={batch.operation}
-            label={batch.label}
-            name={"Undo · " + batch.label}
-            busy={busy}
-            undo={() =>
-              void write(
-                () => api.undoChange(batch.kind, batch.operation),
-                () => {
-                  setBatch((current) => (current === batch ? null : current));
-                  toast.success("Undone");
-                },
-                false,
-              )
-            }
-            close={() => setBatch(null)}
-          />
-        )}
-        {undo && (
-          <Notice
-            label="Saved"
-            busy={busy}
-            undo={() =>
-              void write(
-                () =>
-                  undo.completed !== latest?.completed
-                    ? api.setTaskCompletion(undo, undo.completed)
-                    : api.saveItem(undo),
-                () => setChange(null),
-              )
-            }
-            close={() => setChange(null)}
-          />
+        {[batch, single].map(
+          (change) =>
+            change && (
+              <Notice
+                key={change.operation}
+                label={change.label}
+                name={change === batch ? "Undo · " + change.label : undefined}
+                busy={busy}
+                undo={() => undo(change)}
+                close={() => close(change)}
+              />
+            ),
         )}
       </div>
     </UndoContext.Provider>

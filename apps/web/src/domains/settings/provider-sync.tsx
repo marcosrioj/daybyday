@@ -35,6 +35,7 @@ export function describeVersion(value: unknown): [string, string][] {
       ),
     ],
     ["Done", typeof record.completed === "boolean" ? (record.completed ? "Yes" : "No") : ""],
+    ["Subtask", record.parentId ? "Yes" : ""],
     ["Deleted here", record.deleted === true ? "Yes" : ""],
     ["Tasks there", typeof record.tasks === "number" ? String(record.tasks) : ""],
   ];

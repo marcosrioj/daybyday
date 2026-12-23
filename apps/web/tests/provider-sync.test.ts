@@ -18,6 +18,19 @@ describe("describeVersion", () => {
     ]);
   });
 
+  it("tells a subtask from the same task on its own", () => {
+    const task = { title: "Book the flight", completed: false };
+    expect(describeVersion({ ...task, parentId: "t1" })).toEqual([
+      ["Title", "Book the flight"],
+      ["Done", "No"],
+      ["Subtask", "Yes"],
+    ]);
+    expect(describeVersion({ ...task, parentId: null })).toEqual([
+      ["Title", "Book the flight"],
+      ["Done", "No"],
+    ]);
+  });
+
   it("reads a provider event by its summary and start", () => {
     expect(
       describeVersion({

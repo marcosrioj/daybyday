@@ -190,13 +190,7 @@ function TaskChip({
   const remember = useUndo();
   const title = item.title || "Untitled task";
   const editable = !item.readOnly && !!item.etag && !isScheduledItem(item);
-  function complete() {
-    const next = { ...item, completed: true };
-    void write(
-      () => api.setTaskCompletion(item, true),
-      () => remember({ previous: item, next }),
-    );
-  }
+  const complete = () => void write(() => api.setTaskCompletion(item, true), remember);
   return (
     <li className="week-task" data-overdue={overdue || undefined}>
       <button
