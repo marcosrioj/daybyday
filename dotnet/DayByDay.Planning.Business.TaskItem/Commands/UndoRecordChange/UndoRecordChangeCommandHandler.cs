@@ -151,7 +151,8 @@ internal sealed class UndoRecordChangeCommandHandler(
     }
 
     // Each restore answers the name of the record in the activity log. A step without a state before it created the
-    // record, so undoing it deletes the record.
+    // record, so undoing it deletes the record. A changed date of a series that a provider holds takes the fields of its
+    // series again instead, because deleting its copy there would cancel the date.
     private async Task<string> RestoreTask(
         PlanningDbContext db,
         RecordVersionEntry step,
@@ -217,16 +218,23 @@ internal sealed class UndoRecordChangeCommandHandler(
         var row = await db.Events.FirstAsync(item => item.UserId == UserId && item.Id == step.RecordId, ct);
         var before = EventStore.Snapshot(row);
         var version = row.Version + 1;
-        if (step.BeforeJson == null)
-        {
-            row.DeletedUtc = now;
-        }
-        else
+        if (step.BeforeJson != null)
         {
             PlanningHistory.Restore(
                 db.Entry(row),
                 JsonSerializer.Deserialize<EventEntry>(step.BeforeJson, PlanningJson.Options)!
             );
+        }
+        else if (await HeldSeries(db, row, ct) is { } series)
+        {
+            PlanningHistory.Restore(
+                db.Entry(row),
+                events.Occurrence(row.Id, series, row.OriginalStartUtc, row.OriginalStartDate, row.CreatedUtc)
+            );
+        }
+        else
+        {
+            row.DeletedUtc = now;
         }
         row.Version = version;
         row.UpdatedUtc = now;
@@ -234,4 +242,19 @@ internal sealed class UndoRecordChangeCommandHandler(
         events.Record(db, row, "undo", operation, before, now);
         return EventStore.LogTarget(row);
     }
+
+    // The series of a date, when a provider has or had a copy of it.
+    private async Task<EventEntry?> HeldSeries(PlanningDbContext db, EventEntry row, CancellationToken ct) =>
+        row.SeriesId == null
+            ? null
+            : await db
+                .Events.AsNoTracking()
+                .FirstOrDefaultAsync(
+                    item =>
+                        item.UserId == UserId
+                        && item.Id == row.SeriesId
+                        && item.Provider != null
+                        && item.LastSyncedUtc != null,
+                    ct
+                );
 }

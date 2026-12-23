@@ -146,18 +146,18 @@ test("a completed occurrence stays out of future tasks and is findable without r
 test("bulk rescheduling respects filters, locks, revisions, partial failures and deadlines", async ({
   page,
 }, info) => {
-  const writes: string[] = [];
-  await page.route("**/api/planning/tasks/*", (route) => {
-    const request = route.request();
-    const body = request.postDataJSON();
-    expect(body.etag).toBe('"v1"');
-    expect(body.dueDate).toBe("2026-12-18");
-    expect(body).not.toHaveProperty("deadline");
-    expect(body.clearDeadline).toBe(false);
-    writes.push(body.title);
-    return body.title === "Read the manuscript"
-      ? route.fulfill({ json: "reading" })
-      : route.fulfill({ status: 409, json: { errorCode: "revision_conflict" } });
+  const writes: unknown[] = [];
+  await page.route("**/api/planning/tasks/batch", (route) => {
+    const items: { id: string }[] = route.request().postDataJSON();
+    writes.push([route.request().method(), items]);
+    return route.fulfill({
+      headers: { "DayByDay-Operation": "00000000-0000-4000-8000-000000000009" },
+      json: items.map(({ id }, index) =>
+        id === "reading"
+          ? { index, id, ok: true, etag: '"v2"' }
+          : { index, id, ok: false, error: { code: "ETAG_CONFLICT", message: "" } },
+      ),
+    });
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Tasks overdue: 2" }).click();
@@ -183,14 +183,19 @@ test("bulk rescheduling respects filters, locks, revisions, partial failures and
   expect(writes).toEqual([]);
   await page.getByRole("button", { name: "Reschedule" }).click();
   await dialog.getByRole("button", { name: "Reschedule (3)" }).click();
-  await expect(dialog).toContainText("1 saved · 2 unconfirmed");
+  await expect(dialog).toContainText("1 saved · 2 not saved");
+  await expect(dialog.getByRole("listitem")).toHaveText([
+    /^Reserve a train ticket.*Changed since you selected it\.$/,
+    /^Register for art class.*Changed since you selected it\.$/,
+  ]);
+  // One request changes the scheduled dates alone, so every deadline stays.
+  const edit = { dueDate: "2026-12-18", etag: '"v1"' };
   expect(writes).toEqual([
-    "Read the manuscript",
-    "Reserve a train ticket",
-    "Register for art class",
+    ["PATCH", ["reading", "travel", "class"].map((id) => ({ id, task: edit }))],
   ]);
   await dialog.getByRole("button", { name: "Back to list" }).click();
   await expect(check).not.toBeChecked();
+  await expect(page.getByText("1 task rescheduled")).toBeVisible();
 });
 
 test("copying a selection previews titles and dates without calendar writes", async ({ page }) => {

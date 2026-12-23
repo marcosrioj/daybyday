@@ -69,7 +69,11 @@ internal sealed class GoogleCalendar(HttpClient client, IPlanningCredentials cre
         throw Limit();
     }
 
-    public async Task<GoogleEvent> Get(string id, CancellationToken ct)
+    public async Task<GoogleEvent> Get(string id, CancellationToken ct) =>
+        await Find(id, ct) is { Status: not "cancelled" } item ? item : throw Missing();
+
+    // Also answers an event that was deleted, which Google keeps for a while as a cancelled one.
+    public async Task<GoogleEvent> Find(string id, CancellationToken ct)
     {
         CheckId(id);
         ct.ThrowIfCancellationRequested();
@@ -80,11 +84,9 @@ internal sealed class GoogleCalendar(HttpClient client, IPlanningCredentials cre
         {
             throw Unavailable();
         }
-        if (item.Status == "cancelled")
-        {
-            throw new ApiErrorException("calendar_event_missing", 404);
-        }
-        return string.IsNullOrWhiteSpace(item.Etag) ? throw Unavailable() : item;
+        return item.Status != "cancelled" && string.IsNullOrWhiteSpace(item.Etag)
+            ? throw Unavailable()
+            : item;
     }
 
     public async Task<string> Create(
@@ -123,6 +125,42 @@ internal sealed class GoogleCalendar(HttpClient client, IPlanningCredentials cre
         };
         request.Headers.IfMatch.Add(tag);
         return await Save(request, token, id, ct);
+    }
+
+    // Brings a cancelled event back under its ID with its guests and its meeting. Nobody edits a cancelled event, so no
+    // etag has to match. A cancelled date of a series says nothing about itself, and it follows the visibility of its
+    // series.
+    public async Task Restore(
+        string id,
+        CalendarUpdateRequestDto draft,
+        RepeatChange? repeat,
+        CancellationToken ct
+    )
+    {
+        var body = GoogleEventBody.Update(id, draft);
+        var current = await Find(id, ct);
+        if (current.Status != "cancelled")
+        {
+            throw ApiErrorException.Conflict;
+        }
+        body["status"] = "confirmed";
+        if (current.RecurringEventId != null)
+        {
+            body.Remove("visibility");
+        }
+        else
+        {
+            GoogleEventBody.ProtectExistingSettings(body, draft, current);
+            if (repeat != null)
+            {
+                GoogleEventBody.Repeat(body, current, repeat);
+            }
+        }
+        using var request = new HttpRequestMessage(HttpMethod.Patch, $"{Events}/{id}?fields=id")
+        {
+            Content = JsonContent.Create(body),
+        };
+        await Save(request, await RequireAccess(ct), id, ct);
     }
 
     public async Task Delete(string id, string etag, CancellationToken ct)
@@ -280,6 +318,8 @@ internal sealed class GoogleCalendar(HttpClient client, IPlanningCredentials cre
             throw Unavailable();
         }
     }
+
+    private static ApiErrorException Missing() => new("calendar_event_missing", 404);
 
     private static ApiErrorException Limit() => GoogleErrors.Limit();
 

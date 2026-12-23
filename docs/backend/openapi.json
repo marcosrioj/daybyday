@@ -10541,7 +10541,8 @@
           "source",
           "createdUtc",
           "undone",
-          "fields"
+          "fields",
+          "records"
         ],
         "type": "object",
         "properties": {
@@ -10583,6 +10584,14 @@
             "items": {
               "type": "string"
             }
+          },
+          "records": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           },
           "agent": {
             "type": [

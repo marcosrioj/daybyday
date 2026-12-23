@@ -141,7 +141,9 @@ function TaskEditor({ item, open, today, lists, items }: EditorProps & { item: I
       <SearchSelect
         label="List"
         description={
-          item.id ? "A saved task stays in its original list." : "Choose the list for this task."
+          item.id
+            ? "To move a saved task, select it in Calendar and choose Move to list."
+            : "Choose the list for this task."
         }
         placeholder="Find a list"
         options={lists.map((list) => ({

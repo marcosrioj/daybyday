@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using Xunit;
@@ -20,8 +22,8 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
             recurrence,
         };
 
-    // Sends a batch and checks which of its items succeeded.
-    private static async Task<JsonElement> Batch(
+    // Sends a batch and checks which of its items succeeded. The response names the operation to undo.
+    private static async Task<(JsonElement Results, string Operation)> Batch(
         BrowserHost host,
         BrowserHost.Browser user,
         string method,
@@ -30,13 +32,47 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
         params bool[] expected
     )
     {
-        var results = await host.Json(user, method, path, body);
+        using var response = await host.Send(user, method, path, body);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var results = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(expected, results.EnumerateArray().Select(item => item.GetProperty("ok").GetBoolean()));
-        return results;
+        return (results, Assert.Single(response.Headers.GetValues("DayByDay-Operation")));
+    }
+
+    // Undoes one batch and answers how many records it brought back.
+    private static async Task<int> Undo(
+        BrowserHost host,
+        BrowserHost.Browser user,
+        string kind,
+        string operation
+    )
+    {
+        var undone = await host.Json(
+            user,
+            "POST",
+            $"/api/planning/history/undo?kind={kind}&operation={operation}"
+        );
+        return undone.GetProperty("restored").GetArrayLength();
     }
 
     private static string[] Texts(JsonElement list, string name) =>
         list.EnumerateArray().Select(item => item.GetProperty(name).GetString()!).ToArray();
+
+    // How many records changed in each step of one record's history. An undo of the step takes all of them back.
+    private static async Task<int[]> ChangedTogether(
+        BrowserHost host,
+        BrowserHost.Browser user,
+        string kind,
+        string id
+    )
+    {
+        var history = await host.Json(user, "GET", $"/api/planning/history?kind={kind}&recordId={id}");
+        return history
+            .GetProperty("versions")
+            .EnumerateArray()
+            .Select(step => step.GetProperty("records").GetInt32())
+            .ToArray();
+    }
 
     [PlanningFact]
     public async Task TasksAreCreatedEditedAndDeletedTogetherAndUndoneAsOne()
@@ -47,7 +83,7 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
         const string batch = "/api/planning/tasks/batch";
 
         // One bad item fails alone and keeps its place.
-        var created = await Batch(
+        var (created, _) = await Batch(
             host,
             user,
             "POST",
@@ -71,7 +107,7 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
         // Another user's edit of the same tasks finds nothing.
         var edit = ids.Select(id => new { id, task = new { etag = "v1", priority = 3 } }).ToArray();
         await Batch(host, other, "PATCH", batch, edit, false, false);
-        await Batch(host, user, "PATCH", batch, edit, true, true);
+        var (_, edited) = await Batch(host, user, "PATCH", batch, edit, true, true);
         Assert.Equal(
             3,
             (await host.Json(user, "GET", "/api/planning/tasks/find/" + ids[1]))
@@ -79,9 +115,16 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
                 .GetInt32()
         );
 
-        // One undo takes the whole edit back.
-        var undone = await host.Json(user, "POST", "/api/planning/history/undo?kind=task");
-        Assert.Equal(2, undone.GetProperty("restored").GetArrayLength());
+        // One undo takes the whole edit back, for its user only, and leaves what happened since alone.
+        var third = await host.Json(user, "POST", "/api/planning/tasks", Draft("Third"));
+        await host.Json(
+            other,
+            "POST",
+            "/api/planning/history/undo?kind=task&operation=" + edited,
+            expected: 404
+        );
+        Assert.Equal(2, await Undo(host, user, "task", edited));
+        await host.Json(user, "GET", "/api/planning/tasks/find/" + third.GetString());
         var restored = await host.Json(user, "GET", "/api/planning/tasks/find/" + ids[1]);
         Assert.NotEqual(3, restored.GetProperty("priority").GetInt32());
 
@@ -93,11 +136,68 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
             etag,
         });
         await Batch(host, other, "POST", batch + "/delete", delete, false, false);
-        await Batch(host, user, "POST", batch + "/delete", delete, true, true);
+        var (_, deleted) = await Batch(host, user, "POST", batch + "/delete", delete, true, true);
         await host.Json(user, "GET", "/api/planning/tasks/find/" + ids[0], expected: 404);
+        Assert.Equal(2, await Undo(host, user, "task", deleted));
+        await host.Json(user, "GET", "/api/planning/tasks/find/" + ids[0]);
 
         var empty = await host.Json(user, "POST", batch, Array.Empty<object>(), 422);
         Assert.Equal("invalid_batch", empty.GetProperty("errorCode").GetString());
+    }
+
+    [PlanningFact]
+    public async Task TasksCompletedTogetherAreCompletionsInTheirHistoryAndActivity()
+    {
+        await using var host = await BrowserHost.Start(database);
+        var user = await host.SignIn("planner");
+        var ids = new List<string>();
+        foreach (var title in new[] { "Sweep", "Mop" })
+        {
+            ids.Add((await host.Json(user, "POST", "/api/planning/tasks", Draft(title))).GetString()!);
+        }
+        Task Complete(bool completed, string etag) =>
+            Batch(
+                host,
+                user,
+                "PATCH",
+                "/api/planning/tasks/batch",
+                ids.Select(id => new { id, task = new { etag, completed } }),
+                true,
+                true
+            );
+        await Complete(true, "v1");
+        await Complete(false, "v2");
+
+        var history = await host.Json(user, "GET", "/api/planning/history?kind=task&recordId=" + ids[0]);
+        Assert.Equal(["reopen", "complete", "create"], Texts(history.GetProperty("versions"), "operation"));
+        var together = await ChangedTogether(host, user, "task", ids[0]);
+        Assert.Equal([2, 2, 1], together);
+        var activity = await host.Json(user, "GET", "/api/activity?action=task_completion");
+        Assert.Equal(4, activity.GetProperty("total").GetInt32());
+
+        // With another field in the same edit it is an ordinary one.
+        await Batch(
+            host,
+            user,
+            "PATCH",
+            "/api/planning/tasks/batch",
+            new[]
+            {
+                new
+                {
+                    id = ids[0],
+                    task = new
+                    {
+                        etag = "v3",
+                        completed = true,
+                        priority = 1,
+                    },
+                },
+            },
+            true
+        );
+        history = await host.Json(user, "GET", "/api/planning/history?kind=task&recordId=" + ids[0]);
+        Assert.Equal("update", history.GetProperty("versions")[0].GetProperty("operation").GetString());
     }
 
     [PlanningFact]
@@ -123,8 +223,10 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
         var delete = ids.Select(id => new { id, etag = "v1" }).ToArray();
         const string route = "/api/planning/calendar/batch/delete";
         await Batch(host, other, "POST", route, delete, false, false);
-        await Batch(host, user, "POST", route, delete, true, true);
+        var (_, deleted) = await Batch(host, user, "POST", route, delete, true, true);
         await host.Json(user, "GET", "/api/planning/calendar/" + ids[0], expected: 404);
+        Assert.Equal(2, await Undo(host, user, "event", deleted));
+        await host.Json(user, "GET", "/api/planning/calendar/" + ids[0]);
 
         await host.Json(
             user,
@@ -166,7 +268,7 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
                 };
 
         const string batch = "/api/questions/batch";
-        var created = await Batch(
+        var (created, _) = await Batch(
             host,
             user,
             "POST",
@@ -183,10 +285,10 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
         var update = ids.Select(id => new { id, entry = Entry("Which one is it?", "The first", 1) })
             .ToArray();
         await Batch(host, other, "PUT", batch, update, false, false);
-        await Batch(host, user, "PUT", batch, update, true, true);
+        var (_, edited) = await Batch(host, user, "PUT", batch, update, true, true);
 
         // A field that is left out stays, and a stale version is refused.
-        var path = "/api/questions/" + ids[0];
+        var path = "/api/questions/" + ids[1];
         await host.Json(other, "PATCH", path, new { version = 2, answerAppend = "Mine" }, 404);
         Assert.True(
             (await host.Json(user, "PATCH", path, new { version = 2, answerAppend = "And why" })).GetBoolean()
@@ -199,6 +301,18 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
         Assert.Equal("home", saved.GetProperty("tags")[0].GetString());
         Assert.Equal("web", saved.GetProperty("source").GetString());
         Assert.Equal(3, saved.GetProperty("version").GetInt32());
+
+        // A batch is undone whole or not at all, so one question that changed since keeps all of it.
+        var together = await ChangedTogether(host, user, "question", ids[1]);
+        Assert.Equal([1, 2, 2], together);
+        var undo = "/api/planning/history/undo?kind=question&operation=" + edited;
+        var stale = await host.Json(user, "POST", undo, expected: 409);
+        Assert.Equal("revision_conflict", stale.GetProperty("errorCode").GetString());
+        await host.Json(user, "POST", "/api/planning/history/undo?kind=question&recordId=" + ids[1]);
+        Assert.Equal(2, await Undo(host, user, "question", edited));
+        saved = await host.Json(user, "GET", path);
+        Assert.Equal("Which doctor?", saved.GetProperty("question").GetString());
+        Assert.Equal("Dr. Silva", saved.GetProperty("answer").GetString());
     }
 
     [PlanningFact]
@@ -213,6 +327,15 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
         Assert.Equal("mail", Assert.Single(start.GetProperty("skipped").EnumerateArray()).GetString());
         var cursor = "?cursor=" + start.GetProperty("cursor").GetString();
 
+        var done = await host.Json(user, "POST", "/api/planning/tasks", Draft("Find the old passport"));
+        await Batch(
+            host,
+            user,
+            "PATCH",
+            "/api/planning/tasks/batch",
+            new[] { new { id = done.GetString(), task = new { etag = "v1", completed = true } } },
+            true
+        );
         await host.Json(user, "POST", "/api/planning/tasks", Draft("Renew the passport", "2026-12-23"));
         await host.Json(user, "POST", "/api/planning/tasks", Draft("Call about the passport", "2026-12-20"));
         await host.Json(
@@ -252,7 +375,11 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
 
         const string search = "/api/overview/search?query=PASSPORT&from=2026-12-01";
         var found = await host.Json(user, "GET", search);
-        Assert.Equal(2, found.GetProperty("tasks").GetArrayLength());
+        // The completed task was made first and still comes after the work to do.
+        Assert.Equal(
+            ["Renew the passport", "Call about the passport", "Find the old passport"],
+            Texts(found.GetProperty("tasks"), "title")
+        );
         Assert.Single(found.GetProperty("events").EnumerateArray());
         Assert.Single(found.GetProperty("questions").EnumerateArray());
         Assert.Empty(found.GetProperty("mail").EnumerateArray());
@@ -262,11 +389,17 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
         Assert.Equal("mail", Assert.Single(only.GetProperty("skipped").EnumerateArray()).GetString());
 
         var since = await host.Json(user, "GET", changes + cursor);
-        var kinds = Texts(since.GetProperty("changes"), "type");
-        Assert.Equal(2, kinds.Count(kind => kind == "tasks"));
-        Assert.Contains("events", kinds);
-        Assert.Contains("questions", kinds);
-        Assert.DoesNotContain("mail", kinds);
+        var kinds = since
+            .GetProperty("changes")
+            .EnumerateArray()
+            .Select(item => item.GetProperty("type").GetString() + " " + item.GetProperty("kind").GetString())
+            .Where(kind => !kind.StartsWith("activity ", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal);
+        // A task that a batch completed is one completion, not an edit as well.
+        Assert.Equal(
+            ["events created", "questions created", "tasks completed", "tasks created", "tasks created"],
+            kinds
+        );
 
         // Another user sees none of it, and a wrong value says which one.
         Assert.Empty(Texts((await host.Json(other, "GET", today)).GetProperty("todayTasks"), "title"));

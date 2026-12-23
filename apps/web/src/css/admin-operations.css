@@ -45,6 +45,9 @@
 .selection-bar[data-selected] > small {
   color: var(--selected-ink);
 }
+.selection-actions {
+  gap: 4px;
+}
 .batch-review {
   max-height: 32dvh;
   overflow-y: auto;
@@ -57,6 +60,10 @@
 }
 .batch-review li + li {
   margin-top: 8px;
+}
+.batch-review small {
+  display: block;
+  color: var(--risk);
 }
 .question-selection {
   display: flex;
@@ -75,5 +82,8 @@
   }
   .selection-bar button:not(.icon) {
     padding-inline: 10px;
+  }
+  .selection-actions {
+    column-gap: 0;
   }
 }

@@ -547,6 +547,34 @@ public sealed class GoogleTasksTests
         Assert.Equal(2, http.Calls);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("parent-1")]
+    public async Task MovesATaskToAnotherListAndAnswersItsNewEtag(string? parent)
+    {
+        using var http = new Transport(
+            request =>
+            {
+                Assert.Equal(HttpMethod.Get, request.Method);
+                Assert.Equal("/tasks/v1/lists/personal/tasks/a", request.RequestUri!.AbsolutePath);
+                return Reply(new { id = "a", etag = "v1" });
+            },
+            request =>
+            {
+                Assert.Equal(HttpMethod.Post, request.Method);
+                Assert.Equal("/tasks/v1/lists/personal/tasks/a/move", request.RequestUri!.AbsolutePath);
+                var query = QueryHelpers.ParseQuery(request.RequestUri.Query);
+                Assert.Equal("work", query["destinationTasklist"].ToString());
+                Assert.Equal(parent, query.GetValueOrDefault("parent"));
+                Assert.Null(request.Content);
+                return Reply(new { id = "a", etag = "v2" });
+            }
+        );
+        var moved = await Adapter(http).Move("a", "v1", "personal", "work", parent, default);
+        Assert.Equal(("a", "v2"), moved);
+        Assert.Equal(2, http.Calls);
+    }
+
     [Fact]
     public async Task RejectsAssignedTasksStaleWritesAndInvalidTargets()
     {
@@ -576,9 +604,15 @@ public sealed class GoogleTasksTests
             tasks.Update("a", new("v1", "personal", "Sample", "", null, false, Draft.DueDate, true), default)
         );
         await Assert.ThrowsAsync<ApiErrorException>(() => tasks.Delete("a", "personal", "*", default));
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
+            tasks.Move("a", "v1", "personal", "work/tasks", null, default)
+        );
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
+            tasks.Move("a", "v1", "personal", "work", "b&fields=id", default)
+        );
         Assert.Equal(0, http.Calls);
         var stale = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            tasks.Update("a", new("v1", "personal", "Sample", "", null, false), default)
+            tasks.Move("a", "v1", "personal", "work", null, default)
         );
         Assert.Equal(409, stale.Status);
         var assigned = await Assert.ThrowsAsync<ApiErrorException>(() =>

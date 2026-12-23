@@ -3,4 +3,6 @@ using MediatR;
 
 namespace DayByDay.Planning.Business.TaskItem.Commands.DeleteProviderLists;
 
-internal sealed record DeleteProviderListsCommand(IPlanningProvider Provider) : IRequest<SyncStepResult>;
+// Held is what the provider holds, which says which tasks were in each list there.
+internal sealed record DeleteProviderListsCommand(IPlanningProvider Provider, ImportData Held)
+    : IRequest<SyncStepResult>;

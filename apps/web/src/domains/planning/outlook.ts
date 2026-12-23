@@ -2,7 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { shift } from "../../shared/lib/time";
 import type { CalendarRecord, Item } from "../../shared/types/contracts";
 import { eventsOnDay } from "./calendar";
-import { actionDate, isOverdue, taskKey } from "./items";
+import { actionDate, isOverdue } from "./items";
 
 export type TaskPeriod =
   "any" | "overdue" | "new" | "today" | "next" | "future" | "undated" | "deadline";
@@ -24,7 +24,7 @@ export function taskPeriods(items: Item[], today: string, fresh: ReadonlySet<str
     {
       key: "new",
       label: "New",
-      matches: (item) => fresh.has(taskKey(item)),
+      matches: (item) => fresh.has(item.id),
     },
     { key: "today", label: "Today", matches: (item) => actionDate(item) === today },
     {

@@ -1,3 +1,4 @@
+using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using Microsoft.AspNetCore.Http;
 
 namespace DayByDay.Planning.Business.TaskItem.Persistence;
@@ -20,7 +21,9 @@ public sealed class OperationContext(IHttpContextAccessor http)
 
     public IDisposable Begin()
     {
-        Current = Guid.NewGuid();
+        var id = Guid.NewGuid();
+        Current = id;
+        Answer(Batch.OperationHeader, id.ToString("D"));
         return new Scope(this);
     }
 
@@ -32,12 +35,17 @@ public sealed class OperationContext(IHttpContextAccessor http)
         if (http.HttpContext is { } context)
         {
             context.Items[ExistingKey] = id;
-            if (!context.Response.HasStarted)
-            {
-                context.Response.Headers[ExistingHeader] = "true";
-            }
         }
+        Answer(ExistingHeader, "true");
         return id;
+    }
+
+    private void Answer(string header, string value)
+    {
+        if (http.HttpContext is { Response.HasStarted: false } context)
+        {
+            context.Response.Headers[header] = value;
+        }
     }
 
     private sealed class Scope(OperationContext owner) : IDisposable

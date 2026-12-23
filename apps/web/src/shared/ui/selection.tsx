@@ -98,12 +98,12 @@ export function SelectionBar({
         {count} of {total} selected
       </small>
       {count > 0 && (
-        <>
+        <div className="actions selection-actions">
           {children}
           <IconButton label="Clear selection" disabled={disabled} onClick={clear}>
             <X />
           </IconButton>
-        </>
+        </div>
       )}
     </div>
   );

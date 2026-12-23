@@ -3,8 +3,10 @@ using DayByDay.Knowledge.Business.Question.Commands.CreateQuestion;
 using DayByDay.Knowledge.Business.Question.Commands.CreateQuestions;
 using DayByDay.Knowledge.Business.Question.Commands.UpdateQuestion;
 using DayByDay.Knowledge.Business.Question.Commands.UpdateQuestions;
+using DayByDay.Knowledge.Business.Question.Persistence;
 using DayByDay.Models.Knowledge.Dtos.Question;
 using MediatR;
+using Microsoft.AspNetCore.Http;
 using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Question;
@@ -65,15 +67,18 @@ public sealed class QuestionBatchTests
             throw new NotSupportedException();
     }
 
+    // A batch outside a request has no response to name its operation in.
+    private static QuestionOperation Outside() => new(new HttpContextAccessor());
+
     private static Task<QuestionBatchResultDto[]> Create(
         Sender sender,
         params QuestionBatchCreateItemDto[] items
-    ) => new CreateQuestionsCommandHandler(sender, new()).Handle(new(items, "mcp"), default);
+    ) => new CreateQuestionsCommandHandler(sender, Outside()).Handle(new(items, "mcp"), default);
 
     private static Task<QuestionBatchResultDto[]> Update(
         Sender sender,
         params QuestionBatchUpdateItemDto[] items
-    ) => new UpdateQuestionsCommandHandler(sender, new()).Handle(new(items, "mcp"), default);
+    ) => new UpdateQuestionsCommandHandler(sender, Outside()).Handle(new(items, "mcp"), default);
 
     private static QuestionUpdateRequestDto Entry(int version, string question = "Q?") =>
         new(question, "Answer", [], version);

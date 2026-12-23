@@ -256,11 +256,6 @@ internal sealed class CopyProviderRecordsCommandHandler(
         var existing = await db
             .Tasks.Where(row => row.UserId == UserId && row.Provider == provider.Id && row.ExternalId != null)
             .ToDictionaryAsync(row => row.ExternalId!, ct);
-        var ids = existing.ToDictionary(pair => pair.Key, pair => pair.Value.Id);
-        foreach (var task in data.Tasks)
-        {
-            ids.TryAdd(task.Id, Guid.NewGuid());
-        }
         var positions = new Dictionary<string, int>();
         // A parent before its subtasks keeps the foreign keys valid in one save.
         foreach (var task in data.Tasks.OrderBy(item => item.ParentId != null))
@@ -271,11 +266,18 @@ internal sealed class CopyProviderRecordsCommandHandler(
                 tally.Skipped++;
                 continue;
             }
-            var parent =
-                task.ParentId != null && ids.TryGetValue(task.ParentId, out var parentId)
-                    ? parentId
-                    : (Guid?)null;
-            if (!existing.TryGetValue(task.Id, out var row))
+            var above = task.ParentId == null ? null : existing.GetValueOrDefault(task.ParentId);
+            var parent = above?.Id;
+            // A subtask is in the list of its task here, which can have moved here and not there yet.
+            listId = above?.ListId ?? listId;
+            existing.TryGetValue(task.Id, out var row);
+            if (row is { ParentId: not null } && row.ParentId == parent && row.ListId != listId)
+            {
+                row.ListId = listId;
+                row.Version++;
+                row.UpdatedUtc = now;
+            }
+            if (row == null)
             {
                 // A parent that did not fit leaves no room for its subtasks either, because they are created after it.
                 if (!tally.TakeTask())
@@ -287,7 +289,7 @@ internal sealed class CopyProviderRecordsCommandHandler(
                     UserId,
                     provider.Id,
                     task,
-                    ids[task.Id],
+                    Guid.NewGuid(),
                     listId,
                     parent,
                     position,
@@ -325,7 +327,7 @@ internal sealed class CopyProviderRecordsCommandHandler(
             {
                 row.SyncState = SyncStates.Synced;
                 // The links are the provider's. A copy made before one of them was read takes it now.
-                if (PlanningJson.Links(row.LinksJson).SequenceEqual(task.Links))
+                if (task.Links.Length == 0 || PlanningJson.Links(row.LinksJson).SequenceEqual(task.Links))
                 {
                     tally.Unchanged++;
                     continue;
@@ -390,7 +392,9 @@ internal sealed class CopyProviderRecordsCommandHandler(
             }
         }
         var seen = data.Tasks.Select(task => task.Id).ToHashSet(StringComparer.Ordinal);
-        var gone = existing.Count(pair => !seen.Contains(pair.Key) && pair.Value.DeletedUtc == null);
+        var gone = existing.Count(pair =>
+            !seen.Contains(pair.Key) && pair.Value is { DeletedUtc: null, ExternalEtag: not null }
+        );
         if (gone > 0)
         {
             tally.Notes.Add(
@@ -507,6 +511,22 @@ internal sealed class CopyProviderRecordsCommandHandler(
                 }
                 series = seriesId;
             }
+            if (row is { Cancelled: true, DeletedUtc: null } && item.Cancelled)
+            {
+                // The date is deleted on both sides. What it was stays here for an undo.
+                if (row.SyncState != SyncStates.Synced)
+                {
+                    row.ExternalEtag = null;
+                    row.SyncState = SyncStates.Synced;
+                    row.LastSyncedUtc = now;
+                    if (await SyncQueues.Find(db, UserId, SyncQueues.Event, row.Id, ct) is { } entry)
+                    {
+                        db.SyncQueue.Remove(entry);
+                    }
+                }
+                tally.Unchanged++;
+                continue;
+            }
             if (row != null && SyncRules.Unpushed(row.SyncState))
             {
                 tally.Skipped++;
@@ -519,8 +539,8 @@ internal sealed class CopyProviderRecordsCommandHandler(
                         provider.Id,
                         SyncQueues.Event,
                         row.Id,
-                        PlanningJson.Write(item),
-                        SyncQueues.BothSides,
+                        item.Cancelled ? null : PlanningJson.Write(item),
+                        item.Cancelled ? "calendar_event_missing" : SyncQueues.BothSides,
                         now,
                         ct
                     );
@@ -604,7 +624,9 @@ internal sealed class CopyProviderRecordsCommandHandler(
             }
         }
         var seen = data.Events.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
-        var gone = existing.Count(pair => !seen.Contains(pair.Key) && pair.Value.DeletedUtc == null);
+        var gone = existing.Count(pair =>
+            !seen.Contains(pair.Key) && pair.Value is { DeletedUtc: null, ExternalEtag: not null }
+        );
         if (gone > 0)
         {
             tally.Notes.Add(

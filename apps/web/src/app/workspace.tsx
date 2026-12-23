@@ -165,11 +165,7 @@ export function Workspace({ outcome }: { outcome: ConsentOutcome | null }) {
   const today = Temporal.Now.plainDateISO(zone).toString();
   const { lists, items, tasksPending } = useWorkspaceData();
   const taskView = page === "today" || page === "calendar";
-  const outlook = useTaskOutlook(
-    items,
-    today,
-    lists.length > 0 && (taskView || modal === "search"),
-  );
+  const outlook = useTaskOutlook(items, today, lists.length > 0 && taskView);
 
   const focusOnNavigation = useRef(false);
 
@@ -512,7 +508,7 @@ export function Workspace({ outcome }: { outcome: ConsentOutcome | null }) {
           <Suspense fallback={null}>
             <WorkspaceSearch
               go={go}
-              planning={display}
+              planning={planning}
               close={closeModal}
               showQuestions={(tag, search) => {
                 if (!canLeaveDraft()) return;

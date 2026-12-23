@@ -19,6 +19,9 @@ internal sealed record TaskEdit(
     Opt<string?> Recurrence
 )
 {
+    // Whether the edit completes or reopens the task and changes nothing else.
+    public bool OnlyCompletes => Completed.Set && this == Completion(Completed.Value);
+
     // Only the completed state.
     public static TaskEdit Completion(bool completed) =>
         new(

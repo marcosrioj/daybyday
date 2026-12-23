@@ -1,5 +1,6 @@
 import { demoQuestions } from "../dev/questions";
 import { demoActivity } from "../dev/activity";
+import { demoSearch } from "../dev/search";
 import { expect, type BrowserContext } from "@playwright/test";
 import type { Integration, TaskRecord } from "../src/shared/types/contracts";
 
@@ -91,7 +92,17 @@ export async function fixtures(
         address: "https://mcp.example.invalid/00000000-0000-4000-8000-000000000001",
         oAuthEnabled: true,
       });
-    if (path === "/api/activity" || path.startsWith("/api/questions")) {
+    if (path === "/api/overview/search") {
+      const known = await questions(new Request(origin + "/api/questions?limit=100"));
+      const { items: answers } = await known.json();
+      return ok(demoSearch(new URL(req.url()), { tasks: items, events: [], questions: answers }));
+    }
+    // Only questions are changed together here, so an undo of several records means them.
+    if (
+      path === "/api/activity" ||
+      path === "/api/planning/history/undo" ||
+      path.startsWith("/api/questions")
+    ) {
       const handler = path === "/api/activity" ? activity : questions;
       const response = await handler(
         new Request(req.url(), {
@@ -100,7 +111,11 @@ export async function fixtures(
           body: req.postData(),
         }),
       );
-      return route.fulfill({ status: response.status, json: await response.json() });
+      return route.fulfill({
+        status: response.status,
+        headers: Object.fromEntries(response.headers),
+        json: await response.json(),
+      });
     }
     if (path === "/api/mail/notifications") {
       expect(req.method()).toBe("GET");

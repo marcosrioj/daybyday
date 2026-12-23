@@ -1,5 +1,6 @@
 using System.Globalization;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Sync;
@@ -49,14 +50,40 @@ internal sealed class GooglePlanningProvider(
     public Task DeleteTask(string externalId, string externalListId, string etag, CancellationToken ct) =>
         tasks.Delete(externalId, externalListId, etag, ct);
 
+    public async Task<Created> MoveTask(TaskMove move, CancellationToken ct)
+    {
+        var (id, etag) = await tasks.Move(
+            move.ExternalId,
+            move.Etag,
+            move.FromListId,
+            move.ToListId,
+            move.ExternalParentId,
+            ct
+        );
+        return new(id, etag);
+    }
+
     public async Task<string> PushEvent(EventPush push, CancellationToken ct)
     {
         await calendar.Update(push.ExternalId, push.Update, ct, push.Repeat);
         return (await calendar.Get(push.ExternalId, ct)).Etag;
     }
 
+    public async Task<string?> RestoreEvent(EventPush push, CancellationToken ct)
+    {
+        try
+        {
+            await calendar.Restore(push.ExternalId, push.Update, push.Repeat, ct);
+            return (await calendar.Get(push.ExternalId, ct)).Etag;
+        }
+        catch (ApiErrorException error) when (error.Message == "calendar_event_missing")
+        {
+            return null;
+        }
+    }
+
     // Google keeps the ID the draft carries. When it already exists, an earlier create reached Google and its answer
-    // was lost.
+    // was lost, or the event was deleted there and comes back.
     public async Task<Created> CreateEvent(EventCreate create, CancellationToken ct)
     {
         try
@@ -66,14 +93,39 @@ internal sealed class GooglePlanningProvider(
         }
         catch (ApiErrorException error) when (error.Status == 409)
         {
-            var held = await ReadEvent(create.Draft.Id, ct);
-            if (held == null)
+            var id = create.Draft.Id;
+            if (await ReadEvent(id, ct) is { } held)
             {
-                throw;
+                return new(id, held.Etag);
             }
-            return new(held.Id, held.Etag);
+            if (await RestoreEvent(new(id, Edit(create.Draft), new(create.Rule)), ct) is { } etag)
+            {
+                return new(id, etag);
+            }
+            throw;
         }
     }
+
+    // The draft of a new event as an edit of the event that has its ID.
+    private static CalendarUpdateRequestDto Edit(CalendarCreateRequestDto draft) =>
+        new(
+            "",
+            draft.Id,
+            draft.Title,
+            draft.Description,
+            draft.Zone,
+            draft.DueDate,
+            draft.EndDate,
+            draft.StartUtc,
+            draft.EndUtc,
+            "none",
+            draft.Location,
+            draft.Visibility,
+            draft.Transparency,
+            draft.ColorId,
+            draft.ReminderMode,
+            draft.Reminders
+        );
 
     public async Task<Created> CreateTask(TaskCreate create, CancellationToken ct)
     {
@@ -117,11 +169,14 @@ internal sealed class GooglePlanningProvider(
         }
     }
 
-    public async Task<RemoteEvent?> ReadEvent(string externalId, CancellationToken ct)
+    public async Task<RemoteEvent?> ReadEvent(string externalId, CancellationToken ct) =>
+        await Find(externalId, ct) is { Cancelled: false } item ? item : null;
+
+    private async Task<RemoteEvent?> Find(string externalId, CancellationToken ct)
     {
         try
         {
-            return Remote(await calendar.Get(externalId, ct));
+            return Remote(await calendar.Find(externalId, ct));
         }
         catch (ApiErrorException error) when (error.Message == "calendar_event_missing")
         {
@@ -137,7 +192,7 @@ internal sealed class GooglePlanningProvider(
         CancellationToken ct
     ) =>
         Occurrence(externalSeriesId, originalStartUtc, originalStartDate) is { } id
-            ? await ReadEvent(id, ct)
+            ? await Find(id, ct)
             : null;
 
     internal static string? Occurrence(string series, DateTimeOffset? startUtc, DateOnly? startDate) =>

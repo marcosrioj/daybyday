@@ -58,6 +58,7 @@ internal sealed class ProviderPush(
 
     // Settles an edit that the provider took. The edit that was pushed may not be the latest one. A newer edit keeps the
     // record waiting, with the etag the provider just assigned, so the next push passes the provider's precondition.
+    // After a deletion there is no etag, because the record has no copy to push to. An undo then waits to be created.
     public async Task Settle(
         string kind,
         Guid id,
@@ -77,7 +78,7 @@ internal sealed class ProviderPush(
         else if (kind == SyncQueues.Task)
         {
             var row = await db.Tasks.FirstAsync(item => item.UserId == userId && item.Id == id, ct);
-            row.SyncState = row.Version == version ? SyncStates.Synced : SyncStates.PendingPush;
+            row.SyncState = State(row.Version == version, etag, row.SyncState);
             row.ExternalEtag = etag;
             row.PushTruncated = truncated;
             row.LastSyncedUtc = now;
@@ -85,12 +86,53 @@ internal sealed class ProviderPush(
         else
         {
             var row = await db.Events.FirstAsync(item => item.UserId == userId && item.Id == id, ct);
-            row.SyncState = row.Version == version ? SyncStates.Synced : SyncStates.PendingPush;
+            row.SyncState = State(row.Version == version, etag, row.SyncState);
             row.ExternalEtag = etag;
             row.PushTruncated = truncated;
             row.LastSyncedUtc = now;
+            if (etag == null)
+            {
+                await UnlinkDates(db, id, ct);
+            }
         }
         await Finish(db, kind, id, truncated, ct);
+    }
+
+    private static string State(bool latest, string? etag, string current) =>
+        latest ? SyncStates.Synced : SyncStates.AfterLocalEdit(etag, current);
+
+    // A deleted series takes the dates of it that had changed, so nothing of them waits any more. A date that an undo
+    // brought back meanwhile waits to be created, like its series.
+    private async Task UnlinkDates(PlanningDbContext db, Guid series, CancellationToken ct)
+    {
+        var dates = await db
+            .Events.Where(row => row.UserId == userId && row.SeriesId == series)
+            .ToArrayAsync(ct);
+        foreach (var row in dates)
+        {
+            row.ExternalEtag = null;
+            row.SyncState = row.DeletedUtc != null ? SyncStates.Synced : SyncStates.LocalOnly;
+        }
+        var ids = dates.Select(row => row.Id).ToArray();
+        db.SyncQueue.RemoveRange(
+            await db
+                .SyncQueue.Where(entry => entry.UserId == userId && ids.Contains(entry.RecordId))
+                .ToArrayAsync(ct)
+        );
+    }
+
+    // Saves where a provider moved a task and its new etag at once, so a later failure in the run is no conflict.
+    public async Task Moved(Guid id, Created moved, CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        await db
+            .Tasks.Where(row => row.UserId == userId && row.Id == id)
+            .ExecuteUpdateAsync(
+                set =>
+                    set.SetProperty(row => row.ExternalId, moved.ExternalId)
+                        .SetProperty(row => row.ExternalEtag, moved.Etag),
+                ct
+            );
     }
 
     // Links a record that was just created. An edit made while the call ran keeps the record waiting to be pushed, with
@@ -121,17 +163,33 @@ internal sealed class ProviderPush(
             row.ExternalId = externalId;
             row.ExternalEtag = etag;
             row.PushTruncated = truncated;
-            row.SyncState = row.Version == version ? SyncStates.Synced : SyncStates.PendingPush;
+            row.SyncState = State(row.Version == version, etag, row.SyncState);
             row.LastSyncedUtc = now;
         }
         else
         {
+            // A date that was dropped with an older rule of its series can still name this copy, and gives it up.
+            await db
+                .Events.Where(item =>
+                    item.UserId == userId
+                    && item.Provider == provider.Id
+                    && item.ExternalId == externalId
+                    && item.Id != id
+                    && item.DeletedUtc != null
+                )
+                .ExecuteUpdateAsync(
+                    set =>
+                        set.SetProperty(item => item.Provider, (string?)null)
+                            .SetProperty(item => item.ExternalId, (string?)null)
+                            .SetProperty(item => item.ExternalEtag, (string?)null),
+                    ct
+                );
             var row = await db.Events.FirstAsync(item => item.UserId == userId && item.Id == id, ct);
             row.Provider = provider.Id;
             row.ExternalId = externalId;
             row.ExternalEtag = etag;
             row.PushTruncated = truncated;
-            row.SyncState = row.Version == version ? SyncStates.Synced : SyncStates.PendingPush;
+            row.SyncState = State(row.Version == version, etag, row.SyncState);
             row.LastSyncedUtc = now;
         }
         await Finish(db, kind, id, truncated, ct);
@@ -155,13 +213,15 @@ internal sealed class ProviderPush(
     }
 
     // The provider refused an edit. A refusal that will not change becomes a conflict with the provider's copy beside it,
-    // which the user settles. Anything else waits with backoff and is never dropped.
+    // which the user settles. Anything else waits with backoff and is never dropped. Deleted is the version of the record
+    // that was being deleted: a copy that is gone already is what the deletion wanted.
     public async Task Failed(
         string kind,
         Guid id,
         ApiErrorException error,
         Func<Task<string?>> readRemote,
-        CancellationToken ct
+        CancellationToken ct,
+        int? deleted = null
     )
     {
         await using var db = await factory.CreateDbContextAsync(ct);
@@ -175,6 +235,11 @@ internal sealed class ProviderPush(
         try
         {
             remote = await readRemote();
+            if (remote == null && deleted is { } version)
+            {
+                await Settle(kind, id, version, null, false, ct);
+                return;
+            }
         }
         catch (ApiErrorException)
         {

@@ -18,7 +18,7 @@ The web app is a React and TypeScript application in [apps/web](../../apps/web),
 - **Same for everyone.** Show a page or button by role only for [Admin](../operations/admin.md). The server refuses the request anyway.
 - **Provider-neutral.** Take names and capabilities from `GET /api/integrations`. Keep addresses and marks of a provider in `providers.ts` and `sign-in.tsx`.
 - **Use the shared parts.** Lists, filters, dialogs, form fields, pagination and states each have one implementation in `src/shared/ui`.
-- **Explicit changes.** Opening a link never changes anything. Deleting, bulk changes and restoring ask for confirmation.
+- **Explicit changes.** Opening a link never changes anything. Deleting, bulk changes and restoring ask for confirmation. A change to several records is one batch request from the [batch dialog](../../apps/web/src/shared/ui/batch-dialog.tsx), so one undo takes it back.
 - **States.** Tell loading, empty, failed and read-only apart. Show a dash for a count that is not known.
 - **Errors.** Map the stable code to text in [api.ts](../../apps/web/src/platform/api.ts). Never show a server diagnostic.
 - **Text from people and email** is rendered as text or safe Markdown, never as HTML.
@@ -38,7 +38,7 @@ The [router](../../apps/web/src/shared/lib/route.ts) uses the address fragment, 
 | Settings  | `#/settings/integrations`, `mail`, `mcp`, `backups`, `privacy`, `preferences`                        |
 | Admin     | `#/admin/overview`, `variables`, `people`, `storage`, `openai`                                       |
 
-Add `/edit` to a record for its editor. **Knowledge** is the name of the page. Its records are questions, so the addresses, the routes and the buttons say question.
+Add `/edit` to a record for its editor. A task is found by its ID alone, because the list in its address is where it was when the link was made. **Knowledge** is the name of the page. Its records are questions, so the addresses, the routes and the buttons say question.
 
 The [privacy statement and the terms of service](../security/privacy.md) have public addresses, `/privacy` and `/terms`. They open with or without a session, also from a link on another site. [public-page.tsx](../../apps/web/src/domains/settings/public-page.tsx) shows them, the [build](../../apps/web/vite.config.ts) writes each one as an HTML file that can be read without scripts, and [PublicPages.cs](../../dotnet/DayByDay.Api.Host/Configuration/PublicPages.cs) serves the files.
 

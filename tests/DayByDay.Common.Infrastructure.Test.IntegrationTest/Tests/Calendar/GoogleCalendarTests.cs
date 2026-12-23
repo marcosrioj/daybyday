@@ -5,6 +5,7 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Planning.Business.TaskItem.Google;
+using DayByDay.Planning.Business.TaskItem.Sync;
 using Microsoft.AspNetCore.WebUtilities;
 using Xunit;
 
@@ -770,6 +771,126 @@ public sealed class GoogleCalendarTests
         );
         Assert.Equal(409, delete.Status);
         Assert.Equal(2, http.Calls);
+    }
+
+    // Google keeps a deleted event as a cancelled one. A cancelled date of a series only says which date it was.
+    [Fact]
+    public async Task ADeletedEventComesBackWithTheFieldsThatThisAppKeeps()
+    {
+        var series = new
+        {
+            id = Id,
+            status = "cancelled",
+            recurrence = new[] { "EXDATE;VALUE=DATE:20260309", "RRULE:FREQ=DAILY" },
+        };
+        var date = new
+        {
+            id = Instance,
+            status = "cancelled",
+            recurringEventId = Id,
+            originalStartTime = new { date = Day },
+        };
+        foreach (var (id, held) in new (string, object)[] { (Id, series), (Instance, date) })
+        {
+            JsonElement? body = null;
+            using var http = new Transport(request =>
+            {
+                Assert.EndsWith("/" + id, request.RequestUri!.AbsolutePath);
+                if (request.Method == HttpMethod.Get)
+                {
+                    return Reply(held);
+                }
+                Assert.Equal(HttpMethod.Patch, request.Method);
+                Assert.Empty(request.Headers.IfMatch);
+                body = JsonSerializer.SerializeToElement(Assert.IsType<JsonContent>(request.Content).Value);
+                return Reply(new { id });
+            });
+            var edit = new CalendarUpdateRequestDto(
+                "",
+                id,
+                "Back",
+                "Notes",
+                Zone,
+                Day,
+                Visibility: "private"
+            );
+            var repeat = id == Id ? new RepeatChange("RRULE:FREQ=WEEKLY") : null;
+            await Adapter(http).Restore(id, edit, repeat, default);
+            Assert.Equal(2, http.Calls);
+            string? Text(string name) =>
+                body!.Value.TryGetProperty(name, out var value) ? value.ToString() : null;
+            Assert.Equal(
+                ("confirmed", "Back", "Notes"),
+                (Text("status"), Text("summary"), Text("description"))
+            );
+            Assert.Equal("2026-03-08", body!.Value.GetProperty("start").GetProperty("date").GetString());
+            Assert.Equal(id == Id ? "private" : null, Text("visibility"));
+            Assert.Equal(
+                id == Id ? "[\"RRULE:FREQ=WEEKLY\",\"EXDATE;VALUE=DATE:20260309\"]" : null,
+                Text("recurrence")
+            );
+            Assert.Null(Text("attendees"));
+        }
+    }
+
+    [Fact]
+    public async Task OnlyADeletedEventIsBroughtBack()
+    {
+        var calls = new List<HttpMethod>();
+        HttpResponseMessage held = Reply(
+            new
+            {
+                id = Id,
+                etag = Etag,
+                status = "confirmed",
+            }
+        );
+        using var http = new Transport(request =>
+        {
+            calls.Add(request.Method);
+            return held;
+        });
+        var credentials = new FakePlanningCredentials();
+        var provider = new GooglePlanningProvider(new(new(http), credentials), Adapter(http), credentials);
+        var push = new EventPush(Id, new("", Id, "Back", "", Zone, Day));
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() => provider.RestoreEvent(push, default));
+        Assert.Equal(409, error.Status);
+        held = new(HttpStatusCode.NotFound);
+        Assert.Null(await provider.RestoreEvent(push, default));
+        Assert.Equal([HttpMethod.Get, HttpMethod.Get], calls);
+    }
+
+    // An ID cannot be used twice. The event that has it was made by a create whose answer was lost, or was deleted.
+    [Theory]
+    [InlineData("confirmed", "POST GET")]
+    [InlineData("cancelled", "POST GET GET PATCH GET")]
+    public async Task ACreateFindsTheEventThatHasItsId(string status, string expected)
+    {
+        var calls = new List<string>();
+        using var http = new Transport(request =>
+        {
+            calls.Add(request.Method.Method);
+            if (request.Method == HttpMethod.Post)
+            {
+                return new(HttpStatusCode.Conflict);
+            }
+            if (request.Method == HttpMethod.Patch)
+            {
+                status = "confirmed";
+            }
+            return Reply(
+                new
+                {
+                    id = Id,
+                    etag = Etag,
+                    status,
+                }
+            );
+        });
+        var credentials = new FakePlanningCredentials();
+        var provider = new GooglePlanningProvider(new(new(http), credentials), Adapter(http), credentials);
+        Assert.Equal(new Created(Id, Etag), await provider.CreateEvent(new(Draft, null), default));
+        Assert.Equal(expected, string.Join(' ', calls));
     }
 
     [Theory]

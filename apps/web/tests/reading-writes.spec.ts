@@ -30,6 +30,7 @@ async function taskFixture(page: Page, text = description) {
   };
   const other = {
     ...task,
+    id: "easel",
     listId: lists[1].id,
     etag: '"v2"',
     description: checked,
@@ -153,7 +154,7 @@ test("a changed date in the refresh prevents automatic completion", async ({ con
   expect(writes).toHaveLength(1);
 });
 
-test("leaving during a save never completes the task or edits a different list", async ({
+test("leaving during a save never completes the task or edits another one", async ({
   context,
   page,
 }) => {
@@ -171,7 +172,7 @@ test("leaving during a save never completes the task or edits a different list",
   await automatic(page).check();
   await last(page).click();
   await expect(last(page)).toBeDisabled();
-  await page.goto("/#/calendar/task/view/books/chalk");
+  await page.goto("/#/calendar/task/view/books/easel");
   const record = article(page);
   await expect(record.getByRole("heading", { name: "Another list" })).toBeVisible();
   const refreshed = page.waitForResponse((response) =>

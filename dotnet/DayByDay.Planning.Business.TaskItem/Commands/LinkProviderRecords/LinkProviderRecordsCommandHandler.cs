@@ -33,6 +33,8 @@ internal sealed class LinkProviderRecordsCommandHandler(
             await Tasks(db, provider, data, ct);
             await Events(db, provider, data, ct);
             await db.SaveChangesAsync(ct);
+            await Dates(db, provider, data, ct);
+            await db.SaveChangesAsync(ct);
         }
         return switched;
     }
@@ -122,8 +124,13 @@ internal sealed class LinkProviderRecordsCommandHandler(
                 row.UserId == UserId && row.Provider == provider.Id && row.ExternalEtag != null
             )
             .ToDictionaryAsync(row => row.Id, row => row.ExternalId!, ct);
-        var held = linked.Values.ToHashSet(StringComparer.Ordinal);
-        var free = data.Tasks.Where(item => !item.ReadOnly && !held.Contains(item.Id)).ToList();
+        // An ID that a record names is only for that record, also when it was deleted.
+        var named = await db
+            .Tasks.Where(row => row.UserId == UserId && row.Provider == provider.Id && row.ExternalId != null)
+            .Select(row => row.ExternalId!)
+            .ToHashSetAsync(StringComparer.Ordinal, ct);
+        var open = data.Tasks.Where(item => !item.ReadOnly).ToList();
+        var free = open.Where(item => !named.Contains(item.Id)).ToList();
         // A task before its subtasks, so a subtask finds the external ID of its parent.
         var rows = await db
             .Tasks.Where(row =>
@@ -152,9 +159,9 @@ internal sealed class LinkProviderRecordsCommandHandler(
         TaskDto? Match(TaskEntry row)
         {
             // A task made from the provider's own copy already names it.
-            if (row.Provider == provider.Id && free.Find(item => item.Id == row.ExternalId) is { } named)
+            if (row.Provider == provider.Id && open.Find(item => item.Id == row.ExternalId) is { } own)
             {
-                return named;
+                return own;
             }
             string? parent = null;
             if (
@@ -180,17 +187,9 @@ internal sealed class LinkProviderRecordsCommandHandler(
         CancellationToken ct
     )
     {
-        var held = (
-            await db
-                .Events.Where(row =>
-                    row.UserId == UserId && row.Provider == provider.Id && row.ExternalEtag != null
-                )
-                .Select(row => row.ExternalId!)
-                .ToArrayAsync(ct)
-        ).ToHashSet(StringComparer.Ordinal);
-        var free = data
-            .Events.Where(item => !item.Cancelled && item.SeriesId == null && !held.Contains(item.Id))
-            .ToList();
+        var named = await NamedEvents(db, provider, ct);
+        var open = data.Events.Where(item => !item.Cancelled && item.SeriesId == null).ToList();
+        var free = open.Where(item => !named.Contains(item.Id)).ToList();
         var rows = await db
             .Events.Where(row =>
                 row.UserId == UserId
@@ -217,9 +216,8 @@ internal sealed class LinkProviderRecordsCommandHandler(
         // a lost answer is found by that ID. An email and the provider's own copy of an invitation or booking describe
         // one event in other words, and the email may give no end.
         RemoteEvent? Match(EventEntry row) =>
-            free.Find(item =>
-                item.Id == row.Id.ToString("N") || (row.Provider == provider.Id && item.Id == row.ExternalId)
-            )
+            (row.Provider == provider.Id ? open.Find(item => item.Id == row.ExternalId) : null)
+            ?? free.Find(item => item.Id == row.Id.ToString("N"))
             ?? free.Find(item => item.Title == row.Title && SameStart(item, row) && SameEnd(item, row))
             ?? (
                 row.Source == WriteSource.Mail
@@ -228,6 +226,74 @@ internal sealed class LinkProviderRecordsCommandHandler(
                     )
                     : null
             );
+    }
+
+    private Task<HashSet<string>> NamedEvents(
+        PlanningDbContext db,
+        IPlanningProvider provider,
+        CancellationToken ct
+    ) =>
+        db
+            .Events.Where(row =>
+                row.UserId == UserId && row.Provider == provider.Id && row.ExternalId != null
+            )
+            .Select(row => row.ExternalId!)
+            .ToHashSetAsync(StringComparer.Ordinal, ct);
+
+    // A changed date of a series that the provider has changed too. The original start says that both are one date. The
+    // pull compares the two versions. When the series itself was just linked, it takes the remote copy like the series.
+    private async Task Dates(
+        PlanningDbContext db,
+        IPlanningProvider provider,
+        ImportData data,
+        CancellationToken ct
+    )
+    {
+        var rows = await db
+            .Events.Where(row =>
+                row.UserId == UserId
+                && row.SeriesId != null
+                && row.ExternalId == null
+                && row.DeletedUtc == null
+                && !row.ReadOnly
+            )
+            .ToArrayAsync(ct);
+        if (rows.Length == 0)
+        {
+            return;
+        }
+        var held = await db
+            .Events.Where(row =>
+                row.UserId == UserId
+                && row.Provider == provider.Id
+                && row.ExternalEtag != null
+                && row.RecurrenceRule != null
+            )
+            .ToDictionaryAsync(row => row.Id, ct);
+        var named = await NamedEvents(db, provider, ct);
+        foreach (var row in rows)
+        {
+            if (!held.TryGetValue(row.SeriesId!.Value, out var series))
+            {
+                continue;
+            }
+            var match = data.Events.FirstOrDefault(item =>
+                item.SeriesId == series.ExternalId
+                && item.OriginalStart?.Utc == row.OriginalStartUtc
+                && item.OriginalStart?.Date == row.OriginalStartDate
+                && !named.Contains(item.Id)
+            );
+            if (match != null)
+            {
+                row.Provider = provider.Id;
+                row.ExternalId = match.Id;
+                row.ExternalEtag = "";
+                row.SyncState =
+                    series.ExternalEtag == ""
+                        ? SyncStates.PendingPull
+                        : SyncStates.AfterLocalEdit(row.ExternalEtag, row.SyncState);
+            }
+        }
     }
 
     private static bool SameStart(RemoteEvent item, EventEntry row) =>

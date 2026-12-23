@@ -43,12 +43,13 @@ internal sealed class SearchEverythingQueryHandler(
 
         if (use.Contains(OverviewTypes.Tasks))
         {
-            var page = await tasks.Search(
-                new TaskQueryDto(Status: "all", Search: term, Fields: "full", Limit: request.Limit),
-                ct
-            );
-            tasksHits = page
-                .Tasks.OfType<TaskDto>()
+            // Open tasks come first. Completed ones only take the places that are left, so they never hide work to do.
+            var found = await Tasks("open", request.Limit);
+            if (found.Length < request.Limit)
+            {
+                found = [.. found, .. await Tasks("completed", request.Limit - found.Length)];
+            }
+            tasksHits = found
                 .Select(task => new SearchHitDto(
                     task.Id,
                     task.Title,
@@ -125,6 +126,15 @@ internal sealed class SearchEverythingQueryHandler(
         }
 
         return new(term, tasksHits, eventHits, questionHits, mailHits, skipped, unavailable.ToArray());
+
+        async Task<TaskDto[]> Tasks(string status, int limit)
+        {
+            var page = await tasks.Search(
+                new TaskQueryDto(Status: status, Search: term, Fields: "full", Limit: limit),
+                ct
+            );
+            return [.. page.Tasks.OfType<TaskDto>()];
+        }
     }
 
     private static bool Contains(string? text, string term) =>

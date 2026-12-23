@@ -411,12 +411,26 @@ internal sealed class EventStore(
         DateTimeOffset now
     )
     {
+        var row = Occurrence(Guid.NewGuid(), master, keyUtc, keyDate, now);
+        db.Events.Add(row);
+        return row;
+    }
+
+    // One occurrence as a row of its own that says what its series says.
+    public EventEntry Occurrence(
+        Guid id,
+        EventEntry master,
+        DateTimeOffset? keyUtc,
+        DateOnly? keyDate,
+        DateTimeOffset now
+    )
+    {
         var length = master.StartUtc != null ? master.EndUtc!.Value - master.StartUtc.Value : TimeSpan.Zero;
         var span =
             master.StartDate != null ? master.EndDate!.Value.DayNumber - master.StartDate.Value.DayNumber : 0;
-        var row = new EventEntry
+        return new()
         {
-            Id = Guid.NewGuid(),
+            Id = id,
             UserId = UserId,
             CalendarId = master.CalendarId,
             Title = master.Title,
@@ -445,8 +459,6 @@ internal sealed class EventStore(
             UpdatedUtc = now,
             SyncState = master.ExternalEtag == null ? SyncStates.LocalOnly : SyncStates.PendingPush,
         };
-        db.Events.Add(row);
-        return row;
     }
 
     // Deletes the exceptions of a series, each with a history step. A change to the times or the rule of the series makes

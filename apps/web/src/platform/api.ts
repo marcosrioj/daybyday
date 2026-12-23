@@ -16,6 +16,7 @@ import type {
   ActivityAppend,
   ActivityFilters,
   CalendarPage,
+  CalendarRecord,
   CalendarWrite,
   TaskPage,
   MailStatus,
@@ -23,12 +24,37 @@ import type {
   MailSettings,
   OpenAiStatus,
 } from "../shared/types/contracts";
+// The most hits of each kind that one search answers.
+export const searchLimit = 25;
+
 export class ApiFailure extends Error {
   constructor(
     readonly status: number,
     readonly code?: string,
   ) {
     super("HTTP " + status);
+  }
+}
+
+export type RecordKind = "task" | "event" | "question";
+// One request for several records. Problems has one entry per record, in the order they were sent and empty when the
+// record was saved. The operation takes back all that were saved.
+export type BatchOutcome = { kind: RecordKind; operation: string | null; problems: string[] };
+
+function problem(code: string | undefined) {
+  switch (code) {
+    case "ETAG_CONFLICT":
+    case "VERSION_CONFLICT":
+      return "Changed since you selected it.";
+    case "TASK_NOT_FOUND":
+    case "NOT_FOUND":
+      return "No longer exists.";
+    case "FORBIDDEN":
+      return "Read-only in the connected account.";
+    case "VALIDATION_ERROR":
+      return "This record does not allow the change.";
+    default:
+      return "Could not be saved.";
   }
 }
 
@@ -99,6 +125,10 @@ export function message(error: unknown) {
         return "Choose a role from the list.";
       case "revision_conflict":
         return "Concurrent change. Refresh and review the latest version before trying again.";
+      case "undo_conflict":
+        return "Nothing was undone. A record in this change was edited afterwards.";
+      case "nothing_to_undo":
+        return "This was already undone, or it is too old to undo.";
       case "consent_invalid":
       case "consent_denied":
         return "Sign-in expired or was cancelled. Try again.";
@@ -293,6 +323,23 @@ export function client(
       },
     );
   }
+  // Each record is saved or refused alone, so one that changed meanwhile does not stop the others.
+  function batch(kind: RecordKind, path: string, items: object[], method = "POST") {
+    return transfer(
+      path,
+      { method, body: JSON.stringify(items), headers },
+      async (response): Promise<BatchOutcome> => {
+        const results = await readJson<Schema["TaskBatchResultDto"][]>(response);
+        return {
+          kind,
+          operation: response.headers.get("DayByDay-Operation"),
+          problems: items.map((_, index) =>
+            results[index]?.ok ? "" : problem(results[index]?.error?.code),
+          ),
+        };
+      },
+    );
+  }
   function filtered<T>(
     path: string,
     filters: Record<string, unknown>,
@@ -433,11 +480,28 @@ export function client(
     createQuestion: (draft: QuestionDraft) => send<string>("questions", draft),
     updateQuestion: ({ id, version }: Question, draft: QuestionDraft) =>
       send<boolean>("questions/" + encodeURIComponent(id), { ...draft, version }, "PUT"),
+    tagQuestions: (changes: { item: Question; tags: string[] }[]) =>
+      batch(
+        "question",
+        "questions/batch",
+        changes.map(({ item: { id, question, answer, version }, tags }) => ({
+          id,
+          entry: { question, answer, tags, version },
+        })) satisfies Schema["QuestionBatchUpdateItemDto"][],
+        "PUT",
+      ),
     deleteQuestion: ({ id, version }: Question) =>
       send<boolean>(
         "questions/" + encodeURIComponent(id) + "?version=" + version,
         undefined,
         "DELETE",
+      ),
+    // Finds a word in tasks, events and questions at once.
+    search: (query: string, zone: string, signal: AbortSignal) =>
+      filtered<Schema["SearchEverythingDto"]>(
+        "overview/search",
+        { query, zone, limit: searchLimit },
+        signal,
       ),
     activity: ({ target, search, ...filters }: ActivityFilters, signal: AbortSignal) =>
       // Typed text and record identifiers travel in headers so they stay out of request URLs.
@@ -446,9 +510,9 @@ export function client(
         ...(search && { "DayByDay-Search": search }),
       }),
     appendActivity: (data: ActivityAppend) => send<string>("activity", data),
-    task: (listId: string, id: string, signal: AbortSignal) =>
+    task: (id: string, signal: AbortSignal) =>
       send<Schema["TaskDto"]>(
-        "planning/tasks/" + encodeURIComponent(id) + "?" + new URLSearchParams({ listId }),
+        "planning/tasks/find/" + encodeURIComponent(id),
         undefined,
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(30000)]),
@@ -528,6 +592,27 @@ export function client(
         "PUT",
       );
     },
+    // Changes the same fields of several tasks and leaves their other fields as they are.
+    patchTasks: (items: Item[], change: Schema["TaskPatchDto"]) =>
+      batch(
+        "task",
+        "planning/tasks/batch",
+        items.map(({ id, etag }) => ({
+          id,
+          task: { ...change, etag },
+        })) satisfies Schema["TaskPatchItemDto"][],
+        "PATCH",
+      ),
+    deleteTasks: (items: Item[]) =>
+      batch(
+        "task",
+        "planning/tasks/batch/delete",
+        items.map(({ id, listId, etag }) => ({
+          id,
+          listId,
+          etag,
+        })) satisfies Schema["TaskBatchDeleteItemDto"][],
+      ),
     createTaskList: (title: string) =>
       send<string>("planning/task-lists", { title } satisfies Schema["TaskListWriteRequestDto"]),
     renameTaskList: (id: string, title: string) =>
@@ -662,13 +747,17 @@ export function client(
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(10000)]),
       ),
-    undoChange: (kind: string, recordId: string, operation?: string) =>
+    // Takes back every record of the operation, or none of them when one changed afterwards.
+    undoChange: (kind: RecordKind, operation: string) =>
       send<Schema["UndoResultDto"]>(
-        "planning/history/undo?" +
-          new URLSearchParams({ kind, recordId, ...(operation && { operation }) }),
+        "planning/history/undo?" + new URLSearchParams({ kind, operation }),
         undefined,
         "POST",
-      ),
+      ).catch((error: unknown) => {
+        throw error instanceof ApiFailure && error.code === "revision_conflict"
+          ? new ApiFailure(error.status, "undo_conflict")
+          : error;
+      }),
     syncStatus: (signal: AbortSignal) =>
       send<Schema["SyncStatusDto"]>(
         "planning/sync/status",
@@ -710,6 +799,15 @@ export function client(
           new URLSearchParams({ keep }),
         undefined,
         "POST",
+      ),
+    deleteEvents: (items: CalendarRecord[]) =>
+      batch(
+        "event",
+        "planning/calendar/batch/delete",
+        items.map(({ id, etag }) => ({
+          id,
+          etag,
+        })) satisfies Schema["CalendarBatchDeleteItemDto"][],
       ),
     deleteEvent: (id: string, etag: string) =>
       send<boolean>(

@@ -30,30 +30,31 @@ import type { PlanningProps } from "./rows";
 
 type Props = Pick<PlanningProps, "today" | "open"> & { route: RecordRoute };
 
-// The workspace already loads all ordinary tasks. Aliases and accounts above the
-// list limit need an exact read. An event may be well outside the visible month.
+// The workspace already loads all ordinary tasks. A task that is not among them, such as one that an assistant added a
+// moment ago, needs its own read, and an event may be well outside the visible month. The list in the address is only
+// where a task was when the link was made, so its ID alone finds it.
 function useRecord({ route: { ref } }: Props) {
   const { api } = useSession();
   const tasks = useTasks();
-  const direct =
-    ref.kind === "event" ||
-    ref.listId === "@default" ||
-    (tasks.error instanceof ApiFailure && tasks.error.code === "provider_limit");
+  // The workspace can still be rendering the previous page when this observer
+  // resolves. Read the revision, siblings and loading state from one snapshot.
+  const page = ref.kind === "task" && tasks.isSuccess ? tasks.data : undefined;
+  const items = useMemo(() => (page ? taskItems(page) : []), [page]);
+  const selected = (rows: Item[]) => rows.find((task) => task.id === ref.id);
+  const loaded = selected(items);
+  const direct = ref.kind === "event" || (!tasks.isPending && !loaded);
   const query = useQuery({
-    queryKey: ref.kind === "event" ? ["event", ref.id] : ["task", ref.listId, ref.id],
+    queryKey: [ref.kind, ref.id],
     queryFn: async ({ signal }): Promise<Entry> => {
       if (ref.kind === "event") {
         const event = await api.event(ref.id, signal);
         if (event.id !== ref.id) throw new ApiFailure(404);
         return { ...event, kind: "event" };
       }
-      const task = await api.task(ref.listId, ref.id, signal);
-      if (task.listId !== ref.listId || task.id !== ref.id) throw new ApiFailure(404);
-      return {
-        ...task,
-        kind: "task",
-        listName: ref.listId === "@default" ? "Default list" : "Tasks",
-      };
+      const task = await api.task(ref.id, signal);
+      if (task.id !== ref.id) throw new ApiFailure(404);
+      const list = page?.lists.find(({ id }) => id === task.listId);
+      return { ...task, kind: "task", listName: list?.title ?? "Tasks" };
     },
     enabled: direct,
     staleTime: 15000,
@@ -61,14 +62,7 @@ function useRecord({ route: { ref } }: Props) {
     retry: false,
   });
   const read = direct ? query : tasks;
-  // The workspace can still be rendering the previous page when this observer
-  // resolves. Read the revision, siblings and loading state from one snapshot.
-  const page = !direct && tasks.isSuccess ? tasks.data : undefined;
-  const items = useMemo(() => (page ? taskItems(page) : []), [page]);
-  function selected(rows: Item[]) {
-    if (ref.kind === "task") return rows.find((t) => t.id === ref.id && t.listId === ref.listId);
-  }
-  const item = direct ? query.data : selected(items);
+  const item = direct ? query.data : loaded;
   return {
     item: read.isError ? undefined : item,
     items,

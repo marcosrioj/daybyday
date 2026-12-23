@@ -25,13 +25,7 @@ internal sealed class SetTaskCompletionCommandHandler(TaskStore store, ISender s
                 throw ApiErrorException.Conflict;
             }
         }
-        var edit = new EditTaskCommand(
-            command.Id,
-            request.Etag,
-            TaskEdit.Completion(request.Completed),
-            "task_completion",
-            request.Completed ? "complete" : "reopen"
-        );
+        var edit = new EditTaskCommand(command.Id, request.Etag, TaskEdit.Completion(request.Completed));
         return (await sender.Send(edit, ct)).Id;
     }
 }

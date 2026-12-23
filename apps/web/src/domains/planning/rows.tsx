@@ -254,9 +254,7 @@ function EventRow({
   );
 }
 
-export type ResultsProps = { items: Entry[] } & CalendarProps;
-
-export function Rows({ items, ...props }: ResultsProps) {
+export function Rows({ items, ...props }: { items: Entry[] } & CalendarProps) {
   return items.map((item) =>
     item.kind === "task" ? (
       <TaskRow key={taskKey(item)} item={item} {...props} />
@@ -281,7 +279,7 @@ export function TaskRows({
     <TaskRow
       key={taskKey(item)}
       item={item}
-      fresh={fresh?.has(taskKey(item))}
+      fresh={fresh?.has(item.id)}
       updated={updated?.(item)}
       {...props}
     />

@@ -7555,6 +7555,8 @@ export interface components {
       createdUtc: string;
       undone: boolean;
       fields: string[];
+      /** Format: int32 */
+      records: number | string;
       agent?: null | string;
     };
     RecordVersionPageDto: {

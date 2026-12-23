@@ -5,7 +5,6 @@ import "../../css/pagination.css";
 const defaults = {
   calendar: 25,
   schedules: 5,
-  search: 25,
   questions: 25,
   tags: 10,
   linkedQuestions: 5,

@@ -44,14 +44,21 @@ internal sealed class EditTaskCommandHandler(
         row.Version++;
         row.UpdatedUtc = now;
         row.SyncState = SyncStates.AfterLocalEdit(row.ExternalEtag, row.SyncState);
-        store.Record(db, row, command.Operation, operationId, before, TaskStore.Snapshot(row, items), now);
+        // An edit of the completed state alone is a completion, whichever request it came from. The history and the
+        // activity of the task call it that.
+        var completion = command.Edit.OnlyCompletes;
+        var operation =
+            !completion ? "update"
+            : row.Completed ? "complete"
+            : "reopen";
+        store.Record(db, row, operation, operationId, before, TaskStore.Snapshot(row, items), now);
         await PlanningWrites.Save(db, ct);
         if (log != null)
         {
             // The task itself comes first, because it is the one the caller named.
             var list = new FieldChange("List", from.Title, to.Title);
             await log.Record(
-                command.Action,
+                completion ? "task_completion" : "task_update",
                 TaskStore.LogTarget(row),
                 [.. fields.Changes(TaskFields.Of(row)), list]
             );

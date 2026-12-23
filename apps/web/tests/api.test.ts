@@ -90,6 +90,111 @@ describe("API contracts", () => {
     await expect(api.saveEvent({ ...event, etag: "v1" })).resolves.toBe("held");
   });
 
+  it("changes several records in one request and tells which ones were refused", async () => {
+    const failed = (index: number, code: string) => ({
+      index,
+      id: null,
+      ok: false,
+      error: { code, message: "SYNTHETIC-DIAGNOSTIC" },
+    });
+    const answer = (body: unknown) =>
+      Response.json(body, { headers: { "DayByDay-Operation": "op-1" } });
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        answer([
+          { index: 0, id: "ok", ok: true, etag: "v2" },
+          failed(1, "ETAG_CONFLICT"),
+          failed(2, "TASK_NOT_FOUND"),
+          failed(3, "FORBIDDEN"),
+          failed(4, "VALIDATION_ERROR"),
+          failed(5, "INTERNAL_ERROR"),
+        ]),
+      )
+      .mockImplementation(async () => answer([{ index: 0, id: "ok", ok: true }]));
+    vi.stubGlobal("fetch", fetch);
+    const api = client(session, () => {});
+    const sent = () => {
+      const [path, { method, body }] = fetch.mock.lastCall!;
+      return [method, path, JSON.parse(body)];
+    };
+    const outcome = await api.patchTasks(Array(6).fill(task), { priority: 2 });
+    expect(outcome).toEqual({
+      kind: "task",
+      operation: "op-1",
+      problems: [
+        "",
+        "Changed since you selected it.",
+        "No longer exists.",
+        "Read-only in the connected account.",
+        "This record does not allow the change.",
+        "Could not be saved.",
+      ],
+    });
+    // Only the changed field travels, so the rest of the task stays as it is.
+    const edit = { id: "ok", task: { priority: 2, etag: "v1" } };
+    expect(sent()).toEqual(["PATCH", "/api/planning/tasks/batch", Array(6).fill(edit)]);
+
+    const saved = { operation: "op-1", problems: [""] };
+    await expect(api.deleteTasks([task])).resolves.toEqual({ kind: "task", ...saved });
+    expect(sent()).toEqual([
+      "POST",
+      "/api/planning/tasks/batch/delete",
+      [{ id: "ok", listId: "list", etag: "v1" }],
+    ]);
+    const event = { ...newEvent("2026-12-22", "Dentist"), id: "visit", etag: "v4" };
+    await expect(api.deleteEvents([event])).resolves.toEqual({ kind: "event", ...saved });
+    expect(sent()).toEqual([
+      "POST",
+      "/api/planning/calendar/batch/delete",
+      [{ id: "visit", etag: "v4" }],
+    ]);
+    const question = {
+      id: "one",
+      question: "Which hours?",
+      answer: null,
+      tags: ["work"],
+      version: 3,
+      source: "web",
+      createdUtc: "2026-12-18T00:00:00Z",
+      updatedUtc: "2026-12-18T00:00:00Z",
+    };
+    await expect(api.tagQuestions([{ item: question, tags: ["work", "hours"] }])).resolves.toEqual({
+      kind: "question",
+      ...saved,
+    });
+    expect(sent()).toEqual([
+      "PUT",
+      "/api/questions/batch",
+      [
+        {
+          id: "one",
+          entry: { question: "Which hours?", answer: null, tags: ["work", "hours"], version: 3 },
+        },
+      ],
+    ]);
+  });
+
+  it("undoes one operation and says when nothing went back", async () => {
+    const refuse = (status: number, errorCode: string) =>
+      Response.json({ errorCode, message: "SYNTHETIC-DIAGNOSTIC" }, { status });
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ operation: "op-2", restored: ["a", "b"] }))
+      .mockResolvedValueOnce(refuse(409, "revision_conflict"))
+      .mockResolvedValueOnce(refuse(404, "nothing_to_undo"));
+    vi.stubGlobal("fetch", fetch);
+    const undo = () => client(session, () => {}).undoChange("task", "op-1");
+    await expect(undo()).resolves.toMatchObject({ restored: ["a", "b"] });
+    expect(fetch).toHaveBeenLastCalledWith(
+      "/api/planning/history/undo?kind=task&operation=op-1",
+      expect.objectContaining({ method: "POST" }),
+    );
+    const problem = () => undo().catch(message);
+    expect(await problem()).toContain("Nothing was undone");
+    expect(await problem()).toContain("already undone");
+  });
+
   it("sends a write once when the connection is lost", async () => {
     const fetch = vi.fn().mockRejectedValueOnce(new Error("offline"));
     vi.stubGlobal("fetch", fetch);

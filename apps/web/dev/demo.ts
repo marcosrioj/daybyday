@@ -1,8 +1,11 @@
 import { demoQuestions } from "./questions";
 import { demoActivity } from "./activity";
+import { demoBatches } from "./batch";
+import { demoSearch } from "./search";
 import { shift } from "../src/shared/lib/time";
 import { demoCalendar } from "./calendar";
 import type {
+  Schema,
   Integration,
   McpAccess,
   TaskRecord,
@@ -182,6 +185,60 @@ export function createDemo(today: string) {
       }));
     });
   }
+  const newEtag = () => JSON.stringify(crypto.randomUUID());
+  // Like the server, completing a repeating task opens it again on its next date.
+  function complete(task: TaskRecord, completed: boolean) {
+    const now = new Date().toISOString();
+    const next =
+      completed && task.dueDate
+        ? schedule(shift(task.dueDate, 1), shift(task.dueDate, 8)).find((row) => row.id === task.id)
+        : undefined;
+    records.set(task.id, {
+      ...task,
+      completed,
+      updatedUtc: now,
+      completedUtc: completed ? now : null,
+      etag: newEtag(),
+    });
+    if (next) {
+      const id = crypto.randomUUID();
+      records.set(id, { ...task, id, dueDate: next.scheduledDate, updatedUtc: now });
+    }
+    activity.record("task_completion", task, records.get(task.id));
+  }
+  // One edit of a batch. A task moves to another list with its subtasks, and a subtask never moves alone.
+  async function patch({ id, task: { etag, ...changes } }: Schema["TaskPatchItemDto"]) {
+    const task = records.get(id);
+    const refuse = (status: number) => Response.json({}, { status });
+    if (!task) return refuse(404);
+    if (task.etag !== etag) return refuse(409);
+    if (task.readOnly) return refuse(403);
+    const { completed, listId, dueDate, priority } = changes;
+    if (completed != null) {
+      complete(task, completed);
+      return Response.json(id);
+    }
+    if ((listId && task.parentId) || (dueDate === null && task.recurrence)) return refuse(422);
+    const moved = [...records.values()].filter((row) => listId && row.parentId === id);
+    for (const row of [task, ...moved])
+      records.set(row.id, {
+        ...row,
+        ...(listId && { listId }),
+        ...(row === task && dueDate !== undefined && { dueDate }),
+        ...(row === task && priority != null && { priority }),
+        updatedUtc: new Date().toISOString(),
+        etag: newEtag(),
+      });
+    activity.record("task_update", task, records.get(id));
+    return Response.json(id);
+  }
+  const batches = demoBatches(
+    () => new Map(records),
+    (id, before) => {
+      if (before) records.set(id, { ...before, etag: newEtag() });
+      else records.delete(id);
+    },
+  );
   const activity = demoActivity(today, true);
   const calendar = demoCalendar(today, activity.record);
   const questions = demoQuestions(today, activity.recordChange);
@@ -193,10 +250,27 @@ export function createDemo(today: string) {
     role: "admin",
     providers: [{ id: "google", name: "Google" }],
   };
-  return async (request: Request) => {
+  return async function handle(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
     if (path === "/api/session") return Response.json(session);
+    if (path === "/api/planning/history/undo" && request.method === "POST") {
+      const kind = url.searchParams.get("kind");
+      if (kind === "event") return calendar(request);
+      if (kind === "question") return questions(request);
+      return batches.undo(url.searchParams.get("operation"));
+    }
+    if (path === "/api/overview/search") {
+      const zone = url.searchParams.get("zone")!;
+      const range = new URLSearchParams({ from: today, to: shift(today, 62), zone });
+      const read = async (address: string) =>
+        (await handle(new Request(new URL("/api/" + address, url)))).json();
+      const { events } = await read("planning/calendar?" + range);
+      const { items } = await read("questions?limit=100");
+      return Response.json(
+        demoSearch(url, { tasks: [...records.values()], events, questions: items }),
+      );
+    }
     if (path === "/api/mail/notifications" && request.method === "GET")
       return Response.json(notifications);
     if (path === "/api/mail/notifications/read" && request.method === "PUT") {
@@ -268,6 +342,23 @@ export function createDemo(today: string) {
       const to = url.searchParams.get("to") ?? "";
       return Response.json({ occurrences: schedule(from, to) });
     }
+    if (path === tasks + "/batch" && request.method === "PATCH")
+      return batches.run<Schema["TaskPatchItemDto"]>(await request.json(), patch);
+    if (path === tasks + "/batch/delete" && request.method === "POST") {
+      const items: Schema["TaskBatchDeleteItemDto"][] = await request.json();
+      // A subtask that went with its task counts as deleted.
+      const present = new Set(records.keys());
+      return batches.run(items, ({ id, listId, etag }) =>
+        present.has(id) && !records.has(id)
+          ? Promise.resolve(Response.json(true))
+          : handle(
+              new Request(new URL(tasks + "/" + id + "?" + new URLSearchParams({ listId }), url), {
+                method: "DELETE",
+                headers: { "If-Match": etag },
+              }),
+            ),
+      );
+    }
     const completion = path.match(/^\/api\/planning\/tasks\/([^/]+)\/completion$/);
     if (completion && request.method === "PUT") {
       const draft = await request.json();
@@ -280,36 +371,17 @@ export function createDemo(today: string) {
       )
         return Response.json({}, { status: 409 });
       if (task.readOnly) return Response.json({}, { status: 403 });
-      const now = new Date().toISOString();
-      const { completed } = draft;
-      // Like the server, completing a repeating task opens it again on its next date.
-      const next =
-        completed && task.dueDate
-          ? schedule(shift(task.dueDate, 1), shift(task.dueDate, 8))[0]
-          : undefined;
-      records.set(task.id, {
-        ...task,
-        completed,
-        updatedUtc: now,
-        completedUtc: completed ? now : null,
-        etag: JSON.stringify(crypto.randomUUID()),
-      });
-      if (next) {
-        const id = crypto.randomUUID();
-        records.set(id, { ...task, id, dueDate: next.scheduledDate, updatedUtc: now });
-      }
-      activity.record("task_completion", task, records.get(task.id));
+      complete(task, draft.completed);
       return Response.json(task.id);
     }
-    const task = path.match(/^\/api\/planning\/tasks\/([^/]+)$/);
-    if (task && request.method === "GET") {
-      const listId = url.searchParams.get("listId");
-      const record = records.get(decodeURIComponent(task[1]));
-      if (!record || record.listId !== (listId === "@default" ? lists[0].id : listId)) {
-        return Response.json({ errorCode: "task_missing" }, { status: 404 });
-      }
-      return Response.json({ ...record, listId });
+    const found = path.match(/^\/api\/planning\/tasks\/find\/([^/]+)$/);
+    if (found && request.method === "GET") {
+      const record = records.get(decodeURIComponent(found[1]));
+      return record
+        ? Response.json(record)
+        : Response.json({ errorCode: "task_missing" }, { status: 404 });
     }
+    const task = path.match(/^\/api\/planning\/tasks\/([^/]+)$/);
     if ((request.method === "POST" && path === tasks) || (request.method === "PUT" && task)) {
       const draft = await request.json();
       const id = task?.[1] ?? crypto.randomUUID();

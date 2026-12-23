@@ -20,8 +20,8 @@ internal sealed class ResolveSyncConflictCommandHandler(
 {
     private Guid UserId => user.UserId;
 
-    // What the choice makes of a task or event. A record that is not linked has no copy at the provider.
-    private sealed record Choice(string State, string? Etag, bool Linked, bool Deleted);
+    // What the choice makes of a task or event. Without an etag it has no copy at the provider.
+    private sealed record Choice(string State, string? Etag, bool Theirs);
 
     public async Task<bool> Handle(ResolveSyncConflictCommand command, CancellationToken ct)
     {
@@ -60,23 +60,19 @@ internal sealed class ResolveSyncConflictCommandHandler(
     }
 
     // "theirs" asks for the provider's copy: the record waits to be pulled with an etag that no longer matches, so the next
-    // read replaces it. When the provider deleted the record, "theirs" deletes it here and "mine" keeps it as a local
-    // record.
+    // read replaces it. When the provider deleted the record, "theirs" deletes it here and "mine" waits to be created
+    // there again.
     private static Choice Choose(string keep, string? remoteJson)
     {
+        var theirs = keep == "theirs";
         if (remoteJson == null)
         {
-            return keep == "theirs"
-                ? new(SyncStates.Synced, null, true, true)
-                : new(SyncStates.LocalOnly, null, false, false);
-        }
-        if (keep == "theirs")
-        {
-            return new(SyncStates.PendingPull, "", true, false);
+            return new(theirs ? SyncStates.Synced : SyncStates.LocalOnly, null, theirs);
         }
         using var remote = JsonDocument.Parse(remoteJson);
-        var etag = remote.RootElement.TryGetProperty("etag", out var tag) ? tag.GetString() : null;
-        return new(SyncStates.PendingPush, etag, true, false);
+        return theirs
+            ? new(SyncStates.PendingPull, "", true)
+            : new(SyncStates.PendingPush, remote.RootElement.GetProperty("etag").GetString(), false);
     }
 
     private async Task ResolveTask(
@@ -95,19 +91,17 @@ internal sealed class ResolveSyncConflictCommandHandler(
             .ToArrayAsync(ct);
         var before = TaskStore.Snapshot(row, items);
         row.SyncState = choice.State;
-        // Without its copy the record has no link. One that never had a copy keeps where it came from.
-        if (!choice.Linked && row.ExternalEtag != null)
-        {
-            row.ExternalId = null;
-            row.Provider = null;
-        }
-        row.ExternalEtag = choice.Linked ? choice.Etag ?? row.ExternalEtag : null;
-        if (choice.Deleted)
+        row.ExternalEtag = choice.Etag;
+        if (choice is { Theirs: true, Etag: null })
         {
             row.DeletedUtc = now;
             row.Version++;
             row.UpdatedUtc = now;
             Record(db, PlanningHistory.Task, id, row.Version, before, TaskStore.Snapshot(row, items), now);
+        }
+        else if (choice.Theirs)
+        {
+            row.DeletedUtc = null;
         }
     }
 
@@ -123,19 +117,34 @@ internal sealed class ResolveSyncConflictCommandHandler(
             ?? throw Missing();
         var before = EventStore.Snapshot(row);
         row.SyncState = choice.State;
-        // Without its copy the record has no link. One that never had a copy keeps where it came from.
-        if (!choice.Linked && row.ExternalEtag != null)
+        row.ExternalEtag = choice.Etag;
+        if (choice is { Theirs: true, Etag: null })
         {
-            row.ExternalId = null;
-            row.Provider = null;
-        }
-        row.ExternalEtag = choice.Linked ? choice.Etag ?? row.ExternalEtag : null;
-        if (choice.Deleted)
-        {
-            row.DeletedUtc = now;
+            // A deleted date stays as a cancelled one, so its series does not show it again.
+            row.Cancelled = row.SeriesId != null;
+            row.DeletedUtc = row.SeriesId == null ? now : null;
             row.Version++;
             row.UpdatedUtc = now;
             Record(db, PlanningHistory.Event, id, row.Version, before, EventStore.Snapshot(row), now);
+        }
+        else if (choice.Theirs && row.DeletedUtc is { } deleted)
+        {
+            // The dates that were deleted with a series come back with it.
+            row.DeletedUtc = null;
+            await db
+                .Events.Where(item =>
+                    item.UserId == UserId
+                    && item.SeriesId == id
+                    && item.DeletedUtc == deleted
+                    && item.ExternalEtag != null
+                )
+                .ExecuteUpdateAsync(
+                    set =>
+                        set.SetProperty(item => item.DeletedUtc, (DateTimeOffset?)null)
+                            .SetProperty(item => item.ExternalEtag, "")
+                            .SetProperty(item => item.SyncState, SyncStates.PendingPull),
+                    ct
+                );
         }
     }
 

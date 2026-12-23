@@ -110,6 +110,7 @@ test("a task shows its sync state, checklist, attachments and history with undo"
             createdUtc: today + "T11:00:00Z",
             undone,
             fields: ["description"],
+            records: 3,
           },
           {
             id: "h1",
@@ -122,6 +123,7 @@ test("a task shows its sync state, checklist, attachments and history with undo"
             createdUtc: today + "T09:00:00Z",
             undone: false,
             fields: [],
+            records: 1,
           },
         ],
       },
@@ -152,8 +154,11 @@ test("a task shows its sync state, checklist, attachments and history with undo"
   await expect(record.getByText("route.txt · 2.0 KB")).toBeVisible();
 
   await expect(record.getByText(/Edited · description/)).toBeVisible();
+  const together = record.getByText("The last change was made to 3 records together.");
+  await expect(together).toBeVisible();
   await record.getByRole("button", { name: "Undo last change" }).click();
   await expect.poll(() => writes.at(-1)).toBe("undo op-2");
+  await expect(together).toHaveCount(0);
 });
 
 test("a PDF of the largest size is sent whole, and a larger one is refused before it is sent", async ({

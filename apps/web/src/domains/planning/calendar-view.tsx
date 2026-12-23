@@ -23,7 +23,7 @@ import { ListFilterField, ListFilters } from "../../shared/ui/list-controls";
 import { SearchSelect } from "../../shared/ui/search-select";
 import { shift, when } from "../../shared/lib/time";
 import type { CalendarRecord, Item } from "../../shared/types/contracts";
-import { actionDate, byDate, createItem, isOverdue, search, taskKey } from "./items";
+import { actionDate, byDate, createItem, isOverdue, search } from "./items";
 import { eventsOnDay, newEvent } from "./calendar";
 import { CalendarContent, useCalendar } from "./calendar-data";
 import { TaskContent, TaskSchedules } from "./tasks";
@@ -177,8 +177,9 @@ export function CalendarView({ items, lists, today, open, tasksPending }: Props)
         ).filter((item) => item.completed).length
       : 0;
 
+  // The view alone, so that opening a review or a record from it keeps the selection.
   const scope = JSON.stringify([
-    path[0] ?? "week",
+    base[0] ?? "week",
     first,
     selected,
     period,
@@ -195,7 +196,7 @@ export function CalendarView({ items, lists, today, open, tasksPending }: Props)
   // Copying an agenda still covers all matches. Count a multi-day event only once per page.
   const selectionScope = scope + selecting;
   const selection = useAgendaSelection(foundEvents, selectionScope, selecting);
-  const taskSelection = useTaskSelection(foundTasks, selectionScope, today, selecting);
+  const taskSelection = useTaskSelection(foundTasks, selectionScope, today, selecting, lists);
   const preference = usePageSize("calendar");
   const overdueTask = (task: Item) => overduePanel && isOverdue(task, today);
   const ordered = [
@@ -275,7 +276,7 @@ export function CalendarView({ items, lists, today, open, tasksPending }: Props)
       events: eventsOnDay(matchedEvents, day, zone).length,
       tasks: dated.length,
       overdue: dated.filter((task) => isOverdue(task, today)).length,
-      fresh: dated.filter((task) => !task.completed && fresh.has(taskKey(task))).length,
+      fresh: dated.filter((task) => !task.completed && fresh.has(task.id)).length,
     };
   });
   const range =

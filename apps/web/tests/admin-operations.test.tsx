@@ -1,9 +1,9 @@
 import { afterEach, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { ApiFailure } from "../src/platform/api";
-import { runBatch } from "../src/shared/lib/batch";
 import { RowCheck, SelectionBar, useRowSelection } from "../src/shared/ui/selection";
-import type { Question } from "../src/shared/types/contracts";
+import type { Item, Question } from "../src/shared/types/contracts";
+import { createItem } from "../src/domains/planning/items";
+import { taskChanges } from "../src/domains/planning/task-batch";
 import { tagChanges } from "../src/domains/questions/bulk-tags";
 
 afterEach(cleanup);
@@ -49,28 +49,34 @@ it("keeps selection on sort, drops stale rows and clears hidden pages", () => {
   expect(selectAll.checked).toBe(false);
 });
 
-it("continues past individual conflicts and never retries writes", async () => {
-  const attempts: string[] = [];
-  const result = await runBatch(["one", "two", "three"], async (row) => {
-    attempts.push(row);
-    if (row === "two") throw new ApiFailure(409);
+it("changes only the selected tasks that the action applies to", () => {
+  const task = (title: string, day: string | null, changes: Partial<Item> = {}): Item => ({
+    ...createItem({ id: "home", title: "Home" }, day, title),
+    ...changes,
   });
-  expect(attempts).toEqual(["one", "two", "three"]);
-  expect(result).toEqual({ saved: 2, failed: ["two"], interrupted: false });
+  const items = [
+    task("open", "2026-12-18"),
+    task("done", null, { completed: true, priority: 3 }),
+    task("repeating", "2026-12-19", { recurrence: "RRULE:FREQ=DAILY" }),
+    task("subtask", "2026-12-18", { parentId: "open" }),
+    task("elsewhere", "2026-12-18", { listId: "work" }),
+  ];
+  const changed = (...options: [Parameters<typeof taskChanges>[1], string]) =>
+    taskChanges(items, ...options).map((item) => item.title);
+  expect(changed("complete", "")).toEqual(["open", "repeating", "subtask", "elsewhere"]);
+  expect(changed("reopen", "")).toEqual(["done"]);
+  expect(changed("reschedule", "2026-12-18")).toEqual(["done", "repeating"]);
+  // A repeating task keeps its date.
+  expect(changed("reschedule", "")).toEqual(["open", "subtask", "elsewhere"]);
+  expect(changed("priority", "3")).toEqual(["open", "repeating", "subtask", "elsewhere"]);
+  expect(changed("priority", "0")).toEqual(["done"]);
+  // A subtask moves with its task.
+  expect(changed("move", "work")).toEqual(["open", "done", "repeating"]);
+  expect(changed("delete", "")).toHaveLength(items.length);
+  // Nothing changes until a priority or a list is chosen.
+  expect(changed("priority", "")).toEqual([]);
+  expect(changed("move", "")).toEqual([]);
 });
-
-it.each([new ApiFailure(403), new ApiFailure(429), new ApiFailure(503), new Error("offline")])(
-  "stops on shared errors and reports unattempted writes for %s",
-  async (error) => {
-    const attempts: number[] = [];
-    const result = await runBatch([1, 2, 3], async (row) => {
-      attempts.push(row);
-      if (row === 2) throw error;
-    });
-    expect(attempts).toEqual([1, 2]);
-    expect(result).toEqual({ saved: 1, failed: [2, 3], interrupted: true });
-  },
-);
 
 it("changes only applicable tags and preserves the reviewed question and answer", () => {
   const original: Question = {

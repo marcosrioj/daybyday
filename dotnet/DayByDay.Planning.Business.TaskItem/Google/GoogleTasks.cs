@@ -248,6 +248,41 @@ internal sealed class GoogleTasks(HttpClient client, IPlanningCredentials creden
             : throw Unavailable();
     }
 
+    // Moves a task to the top of another list, or of its parent's subtasks there. Answers its ID and etag after the move.
+    public async Task<(string Id, string Etag)> Move(
+        string id,
+        string etag,
+        string listId,
+        string destination,
+        string? parent,
+        CancellationToken ct
+    )
+    {
+        var resource = Resource(listId, id);
+        var tag = StrongTag(etag);
+        if (!ValidId(destination) || (parent != null && !ValidId(parent)))
+        {
+            throw Invalid();
+        }
+        var token = await RequireToken(ct);
+        await RequireEditable(resource, id, tag, token, ct);
+        var url = QueryHelpers.AddQueryString(
+            resource + "/move?fields=id,etag",
+            "destinationTasklist",
+            destination
+        );
+        if (parent != null)
+        {
+            url = QueryHelpers.AddQueryString(url, "parent", parent);
+        }
+        using var request = new HttpRequestMessage(HttpMethod.Post, url);
+        using var response = await Send(request, token, ct);
+        var receipt = await Read<Receipt>(response, ct);
+        return ValidId(receipt.Id) && !string.IsNullOrWhiteSpace(receipt.Etag)
+            ? (receipt.Id, receipt.Etag)
+            : throw Unavailable();
+    }
+
     // Renames a task list. Google keeps no etag precondition for a list title, so the last write wins.
     public async Task RenameList(string listId, string title, CancellationToken ct)
     {

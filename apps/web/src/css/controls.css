@@ -334,11 +334,16 @@ h2 .badge {
   margin-right: 0.5em;
 }
 
-.undo {
+.undo-notices {
   position: fixed;
   right: 24px;
   bottom: 22px;
   z-index: 5;
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+}
+.undo {
   background: light-dark(var(--ink), #344258);
   color: white;
   padding: 8px 10px 8px 18px;
@@ -407,6 +412,9 @@ body:has(dialog[open]) {
 
 body:has(.undo) [data-sonner-toaster][data-y-position="bottom"] {
   bottom: calc(6rem + env(safe-area-inset-bottom));
+}
+body:has(.undo + .undo) [data-sonner-toaster][data-y-position="bottom"] {
+  bottom: calc(10rem + env(safe-area-inset-bottom));
 }
 
 button.context-trigger {

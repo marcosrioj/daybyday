@@ -1,12 +1,12 @@
 import { useState } from "react";
 import type { PlanningProps } from "../domains/planning/rows";
-import { PlanningSearchResults } from "../domains/planning/views";
 import { questionSearch } from "../domains/questions/filters";
 import { TagLookup } from "../domains/questions/tag-lookup";
 import { Dialog } from "../shared/ui/controls";
 import type { Page } from "../shared/constants/app";
 import { useSession } from "../providers/session";
 import { screens, visiblePages } from "./navigation";
+import { SearchResults } from "./search-results";
 
 type Props = {
   planning: PlanningProps;
@@ -30,11 +30,11 @@ export default function WorkspaceSearch({ planning, go, close, showQuestions }: 
       <div className="stack">
         <TagLookup
           mode="workspace"
-          label="Search pages, tasks, calendar or question tags"
-          placeholder="Search pages, tasks, calendar or #tags"
+          label="Search pages, tasks, events, questions or tags"
+          placeholder="Pages, tasks, events, answers or #tags"
           value={query}
           term={completion?.term}
-          onChange={setQuery}
+          onChange={(value) => setQuery(value.slice(0, 100))}
           select={(tag) => showQuestions(tag, completion?.prefix ?? "")}
         />
         {!completion && destinations.length > 0 && (
@@ -50,7 +50,7 @@ export default function WorkspaceSearch({ planning, go, close, showQuestions }: 
             })}
           </nav>
         )}
-        {!completion && <PlanningSearchResults {...planning} query={query} />}
+        {!completion && <SearchResults {...planning} text={query} />}
       </div>
     </Dialog>
   );

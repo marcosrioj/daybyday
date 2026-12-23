@@ -5,17 +5,8 @@ import {
   usePageSize,
   type ListName,
 } from "../../shared/ui/pagination";
-import { Rows, type ResultsProps } from "./rows";
 
-// Page through the filtered results in memory. Search text stays out of URLs.
-export function Results({ items, open, today }: ResultsProps) {
-  return (
-    <Paged name="search" label="Search pages" items={items}>
-      {(slice) => <Rows items={slice} today={today} open={open} />}
-    </Paged>
-  );
-}
-
+// Page through rows that are all loaded.
 export function Paged<T>({
   items,
   name,

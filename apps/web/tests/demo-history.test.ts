@@ -155,13 +155,10 @@ it("finds a task by its ID in any list, revealing only changed fields in an inte
   const { request, history } = planner();
   const target = "list=demo task=supplies";
   const path = "planning/tasks";
-  const task = await (await request(path + "/supplies?listId=demo")).json();
+  const task = await (await request(path + "/find/supplies")).json();
   expect(task).toMatchObject({ id: "supplies", listId: "demo" });
-  expect((await request(path + "/supplies?listId=reading")).status).toBe(404);
-  expect(await (await request(path + "/supplies?listId=@default")).json()).toMatchObject({
-    id: "supplies",
-    listId: "@default",
-  });
+  expect(await (await request(path + "/find/chapter")).json()).toMatchObject({ listId: "reading" });
+  expect((await request(path + "/find/other")).status).toBe(404);
   const title = "Pick up art supplies";
   await request(path + "/" + task.id, {
     method: "PUT",

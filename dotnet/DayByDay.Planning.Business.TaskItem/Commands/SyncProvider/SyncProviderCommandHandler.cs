@@ -47,13 +47,13 @@ internal sealed class SyncProviderCommandHandler(
         notes.AddRange(copied.Notes);
         await MarkRead(provider, ct);
 
-        // The order matters: a task needs its list at the provider, and a list is deleted there after its tasks.
+        // The order matters: a task needs its list at the provider, and a list is deleted there after its tasks left it.
         IRequest<SyncStepResult>[] steps =
         [
             new PushTaskListsCommand(provider, command.New),
-            new PushTasksCommand(provider, command.New),
+            new PushTasksCommand(provider, data, command.New),
             new PushEventsCommand(provider, command.New),
-            new DeleteProviderListsCommand(provider),
+            new DeleteProviderListsCommand(provider, data),
         ];
         var (pushed, retrying, truncated) = (0, 0, 0);
         foreach (var step in steps)

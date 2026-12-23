@@ -118,7 +118,7 @@ it("lists recently created tasks under New without hiding them from their dates"
   const created = { ...createItem(list, "2026-12-19", "Water the plants"), id: "a" };
   const undated = { ...createItem(list, null, "Book a dentist"), id: "b" };
   const older = { ...createItem(list, "2026-12-19", "Renew a pass"), id: "c" };
-  const periods = taskPeriods([created, undated, older], today, new Set(["one:a", "one:b"]));
+  const periods = taskPeriods([created, undated, older], today, new Set(["a", "b"]));
   expect(periods.find((p) => p.key === "new")?.items).toEqual([created, undated]);
   expect(periods.find((p) => p.key === "next")?.items).toEqual([created, older]);
   expect(periods.find((p) => p.key === "undated")?.items).toEqual([undated]);

@@ -251,17 +251,17 @@ export function History({ item }: { item: Entry }) {
           </li>
         ))}
       </ul>
+      {latest && latest.operation !== "create" && Number(latest.records) > 1 && (
+        <p className="hint">
+          The last change was made to {latest.records} records together. Undoing it takes all of
+          them back.
+        </p>
+      )}
       {latest && latest.operation !== "create" && (
         <div className="actions">
           <button
             disabled={busy}
-            onClick={() =>
-              void write(
-                () => api.undoChange(item.kind, item.id, latest.operationId),
-                undefined,
-                true,
-              )
-            }
+            onClick={() => void write(() => api.undoChange(item.kind, latest.operationId))}
           >
             <RotateCcw aria-hidden /> Undo last change
           </button>

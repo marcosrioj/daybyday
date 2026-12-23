@@ -14,29 +14,42 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 // or from PATH. Tests skip when no server binaries exist. Each test uses its own user ID, so none needs cleanup.
 public sealed class PlanningDatabase : IAsyncLifetime
 {
+    private const string Scripts = "devops/local/docker/";
     private static readonly string? Bin = FindBin();
     private string? root;
     private int port;
 
+    // Connects as the running app with the permissions it has when it is installed, so a write that an installation would
+    // refuse fails in a test too.
     public NpgsqlDataSource? Source { get; private set; }
 
     public static bool Available => Bin != null;
 
     private static string? FindBin()
     {
-        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder != null; folder = folder.Parent)
+        if (Above(Path.Combine(".tools", "postgres", "bin", "initdb")) is { } local)
         {
-            var local = Path.Combine(folder.FullName, ".tools", "postgres", "bin");
-            if (File.Exists(Path.Combine(local, "initdb")))
-            {
-                return local;
-            }
+            return Path.GetDirectoryName(local);
         }
         foreach (var path in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':'))
         {
             if (path.Length > 0 && File.Exists(Path.Combine(path, "initdb")))
             {
                 return path;
+            }
+        }
+        return null;
+    }
+
+    // A file of the repository, found from the folder of the built tests.
+    private static string? Above(string path)
+    {
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder != null; folder = folder.Parent)
+        {
+            var file = Path.Combine(folder.FullName, path);
+            if (File.Exists(file))
+            {
+                return file;
             }
         }
         return null;
@@ -73,16 +86,50 @@ public sealed class PlanningDatabase : IAsyncLifetime
             "start"
         );
         await Run("createdb", "-h", root, "-p", port.ToString(), "-U", "postgres", "daybyday");
-        Source = new NpgsqlDataSourceBuilder(
-            $"Host={root};Port={port};Username=postgres;Database=daybyday;Pooling=true;Maximum Pool Size=20"
+        await Script("daybyday", "roles.sql");
+        Source = await Prepare("daybyday", 20);
+    }
+
+    // Migrates an empty database as its owner and answers the connections of the running app.
+    private async Task<NpgsqlDataSource> Prepare(string database, int pool)
+    {
+        await using (var owner = Connect("postgres", database, 2))
+        {
+            await Migrate(owner);
+        }
+        await Script(database, "permissions.sql");
+        return Connect("dayapp", database, pool);
+    }
+
+    private NpgsqlDataSource Connect(string role, string database, int pool) =>
+        new NpgsqlDataSourceBuilder(
+            $"Host={root};Port={port};Username={role};Database={database};Pooling=true;Maximum Pool Size={pool}"
         ).Build();
-        await using var context = Context(Source);
-        await context.Database.MigrateAsync();
-        await using var knowledge = KnowledgeContext(Source);
+
+    private static async Task Migrate(NpgsqlDataSource owner)
+    {
+        await using var planning = Context(owner);
+        await planning.Database.MigrateAsync();
+        await using var knowledge = KnowledgeContext(owner);
         await knowledge.Database.MigrateAsync();
-        await using var security = SecurityContext(Source);
+        await using var security = SecurityContext(owner);
         await security.Database.MigrateAsync();
     }
+
+    private Task Script(string database, string name) =>
+        Run(
+            "psql",
+            "-h",
+            root!,
+            "-p",
+            port.ToString(),
+            "-U",
+            "postgres",
+            "-d",
+            database,
+            "-Xqf",
+            Above(Scripts + name)!
+        );
 
     // The account that a signed-in user has. A token or a session counts only while its account exists.
     public static void AddUser(NpgsqlDataSource source, Guid id)
@@ -111,21 +158,7 @@ public sealed class PlanningDatabase : IAsyncLifetime
     {
         var name = "iso_" + Guid.NewGuid().ToString("N");
         await Run("createdb", "-h", root!, "-p", port.ToString(), "-U", "postgres", name);
-        var source = new NpgsqlDataSourceBuilder(
-            $"Host={root};Port={port};Username=postgres;Database={name};Pooling=true;Maximum Pool Size=10"
-        ).Build();
-        await using (var planning = Context(source))
-        {
-            await planning.Database.MigrateAsync();
-        }
-        await using (var knowledge = KnowledgeContext(source))
-        {
-            await knowledge.Database.MigrateAsync();
-        }
-        await using (var security = SecurityContext(source))
-        {
-            await security.Database.MigrateAsync();
-        }
+        var source = await Prepare(name, 10);
         return new IsolatedDatabase(source, async () =>
         {
             await source.DisposeAsync();

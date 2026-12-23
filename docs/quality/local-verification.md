@@ -14,6 +14,8 @@ Run builds, tests and scans on your own machine, from the repository root, with 
 | Object store or its client  | The [object store contract](#object-store) against a real service                                                 |
 | Providers                   | The .NET suite. It uses synthetic answers. A check with a real account is separate and needs a disposable account |
 
+The .NET suite starts a disposable PostgreSQL and connects with the [permissions](../../devops/local/docker/permissions.sql) of the installed app, so a write that an installation would refuse fails there too.
+
 Record what ran and what did not in the [verification record](../verification.md).
 
 ## Documentation and contracts

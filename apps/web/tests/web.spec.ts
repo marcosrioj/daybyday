@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { backupFixture, sampleArchive, sampleFileName } from "./backup-fixture";
 import { test, expect } from "@playwright/test";
 import { fixtures, lists, pageOf } from "./fixtures";
+import { demoSearch } from "../dev/search";
 
 const sentinel = "Prepare review <script>oops()</script>";
 for (const width of [360, 768, 1440]) {
@@ -366,6 +367,15 @@ test("the calendar creates, finds, edits and deletes an event after confirmation
   page.on("request", (request) => {
     if (request.url().includes("/api/planning/tasks") && request.method() !== "GET") taskWrites++;
   });
+  await page.route("**/api/overview/search?*", (route) =>
+    route.fulfill({
+      json: demoSearch(new URL(route.request().url()), {
+        tasks: [],
+        events: event ? [event] : [],
+        questions: [],
+      }),
+    }),
+  );
   await page.route("**/api/planning/calendar**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());

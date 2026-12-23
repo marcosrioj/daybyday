@@ -574,6 +574,21 @@ public sealed class McpActivityTests(PlanningDatabase database) : IAsyncLifetime
         // It is not a task that somebody just added, so it has an action of its own.
         Assert.Equal(("task_repeat", "Next task created."), (next.Action, next.Outcome));
         Assert.Equal([new("Scheduled date", "2026-12-22", "2026-12-23")], await Changes(next));
+
+        // An update that only completes the task is the one entry of that call too.
+        id = open.GetProperty("id").GetString()!;
+        await Tool(
+            "task_update",
+            new
+            {
+                id,
+                task = new { etag = "v1", completed = true },
+                detail = Detail,
+            }
+        );
+        var entries = await OfTask(id);
+        Assert.Equal(["task_update", "task_repeat"], Actions(entries));
+        Assert.Equal([new("Status", "Open", "Completed")], await Changes(entries[0]));
     }
 
     [PlanningFact]

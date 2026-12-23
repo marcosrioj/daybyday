@@ -36,6 +36,11 @@ internal sealed class GetRecordVersionsQueryHandler(TaskStore store, IQuestionHi
             .Skip(query.Offset)
             .Take(query.Limit + 1)
             .ToArrayAsync(ct);
+        var operations = page.Select(row => row.OperationId).Distinct().ToArray();
+        var records = await db
+            .RecordVersions.Where(row => row.UserId == store.UserId && operations.Contains(row.OperationId))
+            .GroupBy(row => row.OperationId, row => row.RecordId)
+            .ToDictionaryAsync(group => group.Key, group => group.Distinct().Count(), ct);
         return new(
             page.Take(query.Limit)
                 .Select(row => new RecordVersionDto(
@@ -49,6 +54,7 @@ internal sealed class GetRecordVersionsQueryHandler(TaskStore store, IQuestionHi
                     row.CreatedUtc,
                     row.UndoneUtc != null,
                     PlanningHistory.ChangedFields(row.BeforeJson, row.AfterJson),
+                    records[row.OperationId],
                     row.Agent
                 ))
                 .ToArray(),

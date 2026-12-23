@@ -81,7 +81,8 @@ internal sealed class PushEventsCommandHandler(
         }
     }
 
-    // The event carries an ID of its own, so a retry after a lost answer finds it instead of making a second one.
+    // The event carries an ID of its own, so a retry after a lost answer finds it instead of making a second one. An event
+    // that was deleted there and then undone here had a copy, which comes back when the provider still keeps it.
     private static async Task CreateEvent(
         IPlanningProvider provider,
         ProviderPush push,
@@ -90,6 +91,24 @@ internal sealed class PushEventsCommandHandler(
     )
     {
         var text = SyncQueues.Shorten(row.Description, provider.MaxDescription, out var truncated);
+        if (row is { ExternalId: { } copy, LastSyncedUtc: not null } && row.Provider == provider.Id)
+        {
+            string? etag;
+            try
+            {
+                etag = await provider.RestoreEvent(new(copy, Fields(row, text, copy, ""), Repeat(row)), ct);
+            }
+            catch (ApiErrorException error) when (!SyncRules.Disconnected(error))
+            {
+                await push.Refused(SyncQueues.Event, row.Id, error, ct);
+                return;
+            }
+            if (etag != null)
+            {
+                await push.Link(SyncQueues.Event, row.Id, row.Version, copy, etag, truncated, ct);
+                return;
+            }
+        }
         string? rule = null;
         if (row.RecurrenceRule != null)
         {
@@ -122,7 +141,8 @@ internal sealed class PushEventsCommandHandler(
     }
 
     // An occurrence changed or cancelled here for a series the provider holds. The provider finds it by its original
-    // start, and records the exception when the occurrence is edited or deleted.
+    // start, and records the exception when the occurrence is edited or deleted. One that was cancelled there comes back
+    // when it had a copy before, because then this app cancelled it and an undo followed.
     private static async Task CreateException(
         IPlanningProvider provider,
         ProviderPush push,
@@ -132,24 +152,27 @@ internal sealed class PushEventsCommandHandler(
     )
     {
         var text = SyncQueues.Shorten(row.Description, provider.MaxDescription, out var truncated);
+        var missing = new ApiErrorException("calendar_event_missing", 404);
         RemoteEvent? held;
-        string etag;
+        string? etag = null;
         try
         {
             held = await provider.ReadOccurrence(series, row.OriginalStartUtc, row.OriginalStartDate, ct);
-            if (held == null)
+            if (held == null || (held.Cancelled && !row.Cancelled && row.ExternalId == null))
             {
-                await push.Refused(SyncQueues.Event, row.Id, new("calendar_event_missing", 404), ct);
+                await push.Refused(SyncQueues.Event, row.Id, missing, ct);
                 return;
             }
-            etag = held.Etag;
-            if (row.Cancelled)
+            if (!row.Cancelled)
             {
-                await provider.DeleteEvent(held.Id, etag, ct);
+                var edit = new EventPush(held.Id, Fields(row, text, held.Id, held.Etag));
+                etag = held.Cancelled
+                    ? await provider.RestoreEvent(edit, ct) ?? throw missing
+                    : await provider.PushEvent(edit, ct);
             }
-            else
+            else if (!held.Cancelled)
             {
-                etag = await provider.PushEvent(new(held.Id, Fields(row, text, held.Id, etag)), ct);
+                await provider.DeleteEvent(held.Id, held.Etag, ct);
             }
         }
         catch (ApiErrorException error) when (!SyncRules.Disconnected(error))
@@ -191,17 +214,25 @@ internal sealed class PushEventsCommandHandler(
                 continue;
             }
             var text = SyncQueues.Shorten(row.Description, provider.MaxDescription, out var truncated);
-            var etag = row.ExternalEtag ?? "";
+            var held = row.ExternalEtag ?? "";
+            if (row is { DeletedUtc: not null, SeriesId: not null })
+            {
+                // The date went with its series or with an older rule of it. Deleting its copy would cancel the date.
+                await push.Settle(SyncQueues.Event, id, row.Version, held, row.PushTruncated, ct);
+                continue;
+            }
+            var gone = row.DeletedUtc != null || row.Cancelled;
+            string? etag = null;
             try
             {
-                if (row.DeletedUtc != null || row.Cancelled)
+                if (gone)
                 {
-                    await provider.DeleteEvent(row.ExternalId!, etag, ct);
+                    await provider.DeleteEvent(row.ExternalId!, held, ct);
                 }
                 else
                 {
                     etag = await provider.PushEvent(
-                        new(row.ExternalId!, Fields(row, text, row.ExternalId!, etag), Repeat(row)),
+                        new(row.ExternalId!, Fields(row, text, row.ExternalId!, held), Repeat(row)),
                         ct
                     );
                 }
@@ -213,10 +244,11 @@ internal sealed class PushEventsCommandHandler(
                     id,
                     error,
                     async () =>
-                        await provider.ReadEvent(row.ExternalId!, ct) is { } held
-                            ? PlanningJson.Write(held)
+                        await provider.ReadEvent(row.ExternalId!, ct) is { } remote
+                            ? PlanningJson.Write(remote)
                             : null,
-                    ct
+                    ct,
+                    gone ? row.Version : null
                 );
                 continue;
             }

@@ -36,6 +36,9 @@ test("question selection edits only the reviewed tags and clears on filters", as
   await expect(dialog).toHaveCount(0);
   await expect(button("Filter by studio")).toHaveCount(0);
   await expect(button("Filter by work")).toHaveCount(4);
+  await button("Undo · Tags changed on 2 questions").click();
+  await expect(button("Filter by studio")).toHaveCount(2);
+  await expect(page.getByText("Tags changed on 2 questions")).toHaveCount(0);
   await page.setViewportSize({ width: 360, height: 700 });
   await select.check();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);

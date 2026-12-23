@@ -24,10 +24,7 @@ async function checkWidth(page: Page) {
   }
 }
 
-test("task details use the exact list and return to the filtered page", async ({
-  context,
-  page,
-}, info) => {
+test("task details open from a filtered page and return to it", async ({ context, page }, info) => {
   await fixtures(context);
   await page.clock.setFixedTime(new Date(today + "T20:00:00Z"));
   const task = {
@@ -39,7 +36,7 @@ test("task details use the exact list and return to the filtered page", async ({
     deadline: "2026-12-21",
   };
   const tasks = [
-    { ...task, listId: "books", title: "Other list" },
+    { ...task, id: "other", listId: "books", title: "Other list" },
     ...Array.from({ length: 25 }, (_, index) => ({
       ...task,
       id: "order-" + index,
@@ -325,14 +322,11 @@ test("an unavailable event retains its comparison and cannot be edited", async (
   await expect(page.getByRole("dialog").getByRole("region", { name: "Changes" })).toBeVisible();
 });
 
-test("Activity can open one task when the full list exceeds the provider limit", async ({
-  context,
-  page,
-}) => {
+test("Activity can open one task when the full list cannot be read", async ({ context, page }) => {
   await fixtures(context);
   await page.setViewportSize({ width: 320, height: 720 });
   await page.route("**/api/planning/tasks", (route) =>
-    route.fulfill({ status: 422, json: { errorCode: "provider_limit" } }),
+    route.fulfill({ status: 422, json: { errorCode: "invalid_page" } }),
   );
   const task = {
     ...createItem(lists[0], today, "Order drawing supplies"),
@@ -340,10 +334,7 @@ test("Activity can open one task when the full list exceeds the provider limit",
     etag: '"v1"',
     description: "Delivery reference " + "A".repeat(120),
   };
-  await page.route("**/api/planning/tasks/supplies?*", (route) => {
-    expect(new URL(route.request().url()).searchParams.get("listId")).toBe(task.listId);
-    return route.fulfill({ json: task });
-  });
+  await page.route("**/api/planning/tasks/find/supplies", (route) => route.fulfill({ json: task }));
   await page.goto("/#/activity");
   await page
     .getByRole("list", { name: "Interaction log" })

@@ -38,6 +38,15 @@ internal sealed record TaskCreate(
     bool Completed
 );
 
+// A task that goes to another list, and the task it stays under when it is a subtask.
+internal sealed record TaskMove(
+    string ExternalId,
+    string Etag,
+    string FromListId,
+    string ToListId,
+    string? ExternalParentId
+);
+
 // What the provider assigned to a new record.
 internal sealed record Created(string ExternalId, string Etag);
 
@@ -106,6 +115,14 @@ internal interface IPlanningProvider
     Task DeleteTask(string externalId, string externalListId, string etag, CancellationToken ct);
     Task<string> PushEvent(EventPush push, CancellationToken ct);
     Task DeleteEvent(string externalId, string etag, CancellationToken ct);
+
+    // Answers what the task is called in its new list. Its subtasks may go with it or stay, and the sync looks.
+    Task<Created> MoveTask(TaskMove move, CancellationToken ct);
+
+    // Brings back an event that was deleted there, with the fields of the push. It keeps what this app does not send, such
+    // as its guests. Answers its etag, or null when the provider does not keep it any more.
+    Task<string?> RestoreEvent(EventPush push, CancellationToken ct);
+
     Task RenameList(string externalId, string title, CancellationToken ct);
 
     // A new list answers the ID the provider assigned. A deleted list may take its tasks with it, so the sync counts
@@ -123,7 +140,8 @@ internal interface IPlanningProvider
     Task<TaskDto?> ReadTask(string externalId, string externalListId, CancellationToken ct);
     Task<RemoteEvent?> ReadEvent(string externalId, CancellationToken ct);
 
-    // One occurrence of a series, found by its original start. Null when the series has none there.
+    // One occurrence of a series, found by its original start, also when it was cancelled. Null when the series has none
+    // there.
     Task<RemoteEvent?> ReadOccurrence(
         string externalSeriesId,
         DateTimeOffset? originalStartUtc,

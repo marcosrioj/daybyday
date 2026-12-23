@@ -59,7 +59,8 @@ internal static class RemoteRows
         row.CompletedUtc = task.Completed ? task.CompletedUtc ?? task.UpdatedUtc ?? now : null;
         row.Position = position;
         row.ReadOnly = task.ReadOnly;
-        row.LinksJson = PlanningJson.Write(task.Links);
+        // A copy that this app made has no links there, so a provider without them says nothing about the ones here.
+        row.LinksJson = task.Links.Length > 0 ? PlanningJson.Write(task.Links) : row.LinksJson;
         row.WebLink = task.WebLink;
         row.ExternalEtag = task.Etag;
         row.SyncState = SyncStates.Synced;

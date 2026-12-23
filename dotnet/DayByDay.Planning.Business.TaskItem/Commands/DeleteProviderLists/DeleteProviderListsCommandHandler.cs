@@ -3,6 +3,7 @@ using DayByDay.Planning.Business.TaskItem.BusinessRules;
 using DayByDay.Planning.Business.TaskItem.Persistence;
 using DayByDay.Planning.Business.TaskItem.Sync;
 using DayByDay.Planning.Common.Persistence.DbContext;
+using DayByDay.Planning.Common.Persistence.Entities;
 using DayByDay.Security.Common.Domain;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -24,10 +25,15 @@ internal sealed class DeleteProviderListsCommandHandler(
     public Task<SyncStepResult> Handle(DeleteProviderListsCommand command, CancellationToken ct)
     {
         var push = new ProviderPush(factory, UserId, command.Provider, clock.GetUtcNow());
-        return push.Run(() => Delete(command.Provider, push, ct));
+        return push.Run(() => Delete(command.Provider, command.Held, push, ct));
     }
 
-    private async Task Delete(IPlanningProvider provider, ProviderPush push, CancellationToken ct)
+    private async Task Delete(
+        IPlanningProvider provider,
+        ImportData held,
+        ProviderPush push,
+        CancellationToken ct
+    )
     {
         await using var list = await factory.CreateDbContextAsync(ct);
         var ids = await list
@@ -54,7 +60,7 @@ internal sealed class DeleteProviderListsCommandHandler(
                 continue;
             }
             var (entry, due) = await push.Gate(db, SyncQueues.List, id, ct);
-            if (!due || await HoldsUnsentTasks(db, id, ct))
+            if (!due || await HoldsUnsentTasks(db, provider, held, row, ct))
             {
                 continue;
             }
@@ -92,14 +98,27 @@ internal sealed class DeleteProviderListsCommandHandler(
         }
     }
 
-    // Its tasks are deleted first. One that still waits for its own push holds the list back.
-    private Task<bool> HoldsUnsentTasks(PlanningDbContext db, Guid listId, CancellationToken ct) =>
-        db.Tasks.AnyAsync(
+    // Its tasks are deleted or moved to another list first. One that still waits for its own push holds the list back.
+    private Task<bool> HoldsUnsentTasks(
+        PlanningDbContext db,
+        IPlanningProvider provider,
+        ImportData held,
+        TaskListEntry list,
+        CancellationToken ct
+    )
+    {
+        var inside = held
+            .Tasks.Where(task => task.ListId == list.ExternalId)
+            .Select(task => task.Id)
+            .ToArray();
+        return db.Tasks.AnyAsync(
             item =>
                 item.UserId == UserId
-                && item.ListId == listId
+                && item.Provider == provider.Id
+                && (item.ListId == list.Id || inside.Contains(item.ExternalId))
                 && item.ExternalEtag != null
                 && (item.SyncState == SyncStates.PendingPush || item.SyncState == SyncStates.Conflict),
             ct
         );
+    }
 }

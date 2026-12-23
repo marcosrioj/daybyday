@@ -26,6 +26,8 @@ Each run reads the provider, applies what changed there, then sends what changed
 
 - **First run.** **Preview import** shows the counts without saving anything. Records that match one already at the provider are linked instead of copied twice. An event made from an email is also linked to an invitation or booking with a similar title and the same start, and takes the provider's version.
 - **New records.** Lists are created before tasks and series before their exceptions. A create that got no answer never makes a second copy.
+- **Moves.** A task that goes to another list here goes there at the provider too, with its subtasks.
+- **Deletions.** A deletion is sent like any other change, and a record that both sides deleted is no conflict. When an undo brings an event back, it comes back at the provider with its guests while the provider still keeps it. Any other record is created there again.
 - **What stays here.** Priority, estimates, reminders, checklists, attachments and guests are not sent. Google Tasks has no repeat API, so a repeating task is sent as a plain task and keeps its rule only here. Repeating tasks at Google arrive as plain tasks. Descriptions are cut at 8,192 characters for Google, and the full text stays here.
 - **Failures.** A temporary failure retries after 30 seconds, doubling up to six hours. The page shows how many records wait and the last error.
 - **Limits.** Records from the provider that exceed the person's [limits](../operations/admin.md#variables) are skipped and counted, and copied when there is room again.
@@ -43,6 +45,7 @@ What comes from the provider goes to the field made for it. The place and the te
 
 - A meeting link that someone adds in DayByDay is not sent to the provider and stays when the event changes there. DayByDay never asks a provider to create a meeting.
 - Events that were already copied without their link take it once, in the next run. A link that someone then removes stays removed until the event changes at the provider.
+- A task that DayByDay sent has no links at the provider, so the links it has here stay.
 - Files attached to an event at Google and dial-in numbers are not copied.
 
 ### Conflicts
@@ -52,6 +55,7 @@ A record that changed on both sides, or that the provider refuses for good, beco
 - **Keep mine** sends the version from DayByDay.
 - **Keep** the provider's version replaces the record here. **Undo last change** brings the earlier text back.
 - For a record that no longer exists at the provider, choose whether to send it again or delete it here too.
+- One date of a repeating event is a conflict of its own. The other dates stay as they are.
 - A task list deleted here that still has tasks at the provider is not deleted there until the person confirms it.
 
 Sync is not part of [MCP](mcp.md). Assistants work on the database, and the next run sends their changes like any other edit.

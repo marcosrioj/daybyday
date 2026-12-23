@@ -24,8 +24,8 @@ export function useOccurrences(from: string, days: number, enabled = true) {
   return { valid, query };
 }
 
-// Share one bounded read of the coming dates across the dashboard, task filters and workspace search. Editors and writes
-// continue to receive only the tasks themselves. Without a repeating task there is nothing to ask for.
+// Share one bounded read of the coming dates across the dashboard and task filters. Editors, writes and the workspace
+// search continue to receive only the tasks themselves. Without a repeating task there is nothing to ask for.
 export function useTaskOutlook(items: Item[], today: string, enabled: boolean) {
   const repeating = items.some((item) => item.recurrence && !item.completed);
   const { query } = useOccurrences(today, 62, enabled && repeating);

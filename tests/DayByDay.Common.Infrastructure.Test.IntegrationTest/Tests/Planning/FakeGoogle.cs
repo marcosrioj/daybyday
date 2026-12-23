@@ -1,4 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Google;
 using DayByDay.Planning.Business.TaskItem.Sync;
@@ -27,7 +28,12 @@ internal sealed class FakeGoogle : IPlanningProvider
     public Dictionary<string, string> Lists { get; } = new() { ["list-a"] = "Personal", ["list-b"] = "Work" };
     public List<string> Calls { get; } = [];
     public Queue<ApiErrorException> Failures { get; } = new();
+
+    // Called with the ID of a task or an event while a change of it is on its way.
     public Action<string>? OnPush { get; set; }
+
+    // Whether the subtasks of a task go with it to another list.
+    public bool MovesSubtasks { get; set; } = true;
 
     // Called with the ID of a new event or task just before it is created, so a test can make Google already hold it.
     public Action<string>? OnCreate { get; set; }
@@ -126,13 +132,16 @@ internal sealed class FakeGoogle : IPlanningProvider
         }
     }
 
+    // Google finds a task only in the list that holds it.
+    private TaskDto Held(string id, string list) =>
+        Tasks.TryGetValue(id, out var task) && task.ListId == list
+            ? task
+            : throw new ApiErrorException("task_missing", 404);
+
     public Task<string> PushTask(TaskPush push, CancellationToken ct)
     {
         Fail("push:" + push.ExternalId);
-        if (!Tasks.TryGetValue(push.ExternalId, out var current))
-        {
-            throw new ApiErrorException("task_missing", 404);
-        }
+        var current = Held(push.ExternalId, push.ExternalListId);
         if (current.Etag != push.Etag)
         {
             throw ApiErrorException.Conflict;
@@ -152,12 +161,62 @@ internal sealed class FakeGoogle : IPlanningProvider
     public Task DeleteTask(string externalId, string externalListId, string etag, CancellationToken ct)
     {
         Fail("delete:" + externalId);
-        if (Tasks[externalId].Etag != etag)
+        if (Held(externalId, externalListId).Etag != etag)
         {
             throw ApiErrorException.Conflict;
         }
-        Tasks.Remove(externalId);
+        OnPush?.Invoke(externalId);
+        // The subtasks go with their task.
+        foreach (
+            var id in Tasks
+                .Values.Where(task => task.Id == externalId || task.ParentId == externalId)
+                .Select(task => task.Id)
+                .ToArray()
+        )
+        {
+            Tasks.Remove(id);
+        }
         return Task.CompletedTask;
+    }
+
+    public async Task<Created> MoveTask(TaskMove move, CancellationToken ct)
+    {
+        Fail("move:" + move.ExternalId);
+        var current = Held(move.ExternalId, move.FromListId);
+        if (current.Etag != move.Etag)
+        {
+            throw ApiErrorException.Conflict;
+        }
+        if (!Lists.ContainsKey(move.ToListId))
+        {
+            throw new ApiErrorException("task_missing", 404);
+        }
+        if (move.ExternalParentId is { } parent)
+        {
+            Held(parent, move.ToListId);
+        }
+        Tasks[current.Id] = current with
+        {
+            ListId = move.ToListId,
+            ParentId = move.ExternalParentId,
+            Etag = NextEtag(),
+        };
+        foreach (var task in Tasks.Values.Where(task => task.ParentId == current.Id).ToArray())
+        {
+            // A subtask that stays behind has no parent in its list any more.
+            Tasks[task.Id] = MovesSubtasks
+                ? task with
+                {
+                    ListId = move.ToListId,
+                    Etag = NextEtag(),
+                }
+                : task with
+                {
+                    ParentId = null,
+                };
+        }
+        OnPush?.Invoke(current.Id);
+        return await Task.FromResult(new Created(current.Id, Tasks[current.Id].Etag));
     }
 
     // One occurrence of a series is named by the series ID, an underscore and its original start, as Google names it.
@@ -179,13 +238,51 @@ internal sealed class FakeGoogle : IPlanningProvider
             : new(DateOnly.ParseExact(key, "yyyyMMdd"), null, null);
     }
 
+    // A date of a series that nothing changed yet, by the ID that Google gives it.
+    public GoogleEvent Date(string id) => Instance(Events[id[..id.LastIndexOf('_')]], id);
+
+    private static GoogleEvent Instance(GoogleEvent master, string id)
+    {
+        var (start, end, original) = (master.Start!, master.End!, Original(id));
+        return master with
+        {
+            Id = id,
+            Etag = "instance",
+            Recurrence = null,
+            RecurringEventId = master.Id,
+            OriginalStartTime = original,
+            Start = start with { Date = original.Date, DateTime = original.DateTime },
+            End = end with
+            {
+                Date = original.Date?.AddDays(end.Date!.Value.DayNumber - start.Date!.Value.DayNumber),
+                DateTime = original.DateTime + (end.DateTime - start.DateTime),
+            },
+        };
+    }
+
+    // The fields of a push that the tests look at, as Google keeps them.
+    private GoogleEvent Take(GoogleEvent current, CalendarUpdateRequestDto fields)
+    {
+        var zone = fields.StartUtc != null ? fields.Zone : null;
+        return current with
+        {
+            Status = "confirmed",
+            Summary = fields.Title,
+            Description = fields.Description,
+            Start = new(fields.DueDate, fields.StartUtc, zone),
+            End = new(fields.EndDate, fields.EndUtc, zone),
+            Organizer = new(true),
+            Etag = NextEtag(),
+        };
+    }
+
     private bool TryInstance(string id, out GoogleEvent master)
     {
         master = null!;
         var cut = id.LastIndexOf('_');
         return cut > 0
             && Events.TryGetValue(id[..cut], out var found)
-            && found.Recurrence is { Length: > 0 }
+            && found is { Status: not "cancelled", Recurrence.Length: > 0 }
             && (master = found) != null;
     }
 
@@ -198,25 +295,13 @@ internal sealed class FakeGoogle : IPlanningProvider
             {
                 throw new ApiErrorException("calendar_event_missing", 404);
             }
-            current = master with
-            {
-                Id = push.ExternalId,
-                Etag = "instance",
-                Recurrence = null,
-                RecurringEventId = master.Id,
-                OriginalStartTime = Original(push.ExternalId),
-            };
+            current = Instance(master, push.ExternalId);
         }
-        if (current.Etag != push.Update.Etag)
+        if (current.Etag != push.Update.Etag || current.Status == "cancelled")
         {
             throw ApiErrorException.Conflict;
         }
-        var updated = current with
-        {
-            Summary = push.Update.Title,
-            Description = push.Update.Description,
-            Etag = NextEtag(),
-        };
+        var updated = Take(current, push.Update);
         if (push.Repeat is { } repeat && current.RecurringEventId == null)
         {
             // The same decision the Calendar adapter makes: a rule that already matches is not written again.
@@ -232,31 +317,63 @@ internal sealed class FakeGoogle : IPlanningProvider
         return Task.FromResult(updated.Etag);
     }
 
+    // Google keeps a deleted event as a cancelled one with a new etag. A series takes its exceptions with it, and a
+    // cancelled occurrence says only which one it was.
     public Task DeleteEvent(string externalId, string etag, CancellationToken ct)
     {
         Fail("delete:" + externalId);
-        if (Events.ContainsKey(externalId))
+        if (!Events.TryGetValue(externalId, out var current))
         {
-            Events.Remove(externalId);
-        }
-        else if (TryInstance(externalId, out var master))
-        {
-            // Deleting an occurrence leaves a cancelled exception.
-            Events[externalId] = master with
+            if (!TryInstance(externalId, out var master))
             {
-                Id = externalId,
-                Etag = NextEtag(),
-                Status = "cancelled",
-                Recurrence = null,
-                RecurringEventId = master.Id,
-                OriginalStartTime = Original(externalId),
-            };
+                throw new ApiErrorException("calendar_event_missing", 404);
+            }
+            current = Instance(master, externalId);
         }
-        else
+        if (current.Etag != etag || current.Status == "cancelled")
         {
-            throw new ApiErrorException("calendar_event_missing", 404);
+            throw ApiErrorException.Conflict;
+        }
+        OnPush?.Invoke(externalId);
+        Cancel(current);
+        foreach (var item in Events.Values.Where(item => item.RecurringEventId == externalId).ToArray())
+        {
+            Cancel(item);
         }
         return Task.CompletedTask;
+    }
+
+    public Task<string?> RestoreEvent(EventPush push, CancellationToken ct)
+    {
+        Fail("restore:" + push.ExternalId);
+        if (!Events.TryGetValue(push.ExternalId, out var current))
+        {
+            return Task.FromResult<string?>(null);
+        }
+        if (current.Status != "cancelled")
+        {
+            throw ApiErrorException.Conflict;
+        }
+        Events[push.ExternalId] = Take(current, push.Update);
+        return Task.FromResult<string?>(Events[push.ExternalId].Etag);
+    }
+
+    public void Cancel(GoogleEvent item)
+    {
+        var cancelled = item with { Etag = NextEtag(), Status = "cancelled" };
+        Events[item.Id] =
+            item.RecurringEventId == null
+                ? cancelled
+                : cancelled with
+                {
+                    Summary = null,
+                    Description = null,
+                    Start = null,
+                    End = null,
+                    Organizer = null,
+                    Location = null,
+                    Visibility = null,
+                };
     }
 
     // Everything created here, in order, so a test can see that a record was created once.
@@ -327,7 +444,13 @@ internal sealed class FakeGoogle : IPlanningProvider
         OnCreate?.Invoke(create.Draft.Id);
         if (Events.TryGetValue(create.Draft.Id, out var held))
         {
-            // An earlier create arrived and its answer was lost. The adapter answers with the event it finds.
+            // An earlier create arrived and its answer was lost, or the event was deleted. The adapter answers with the
+            // event it finds and brings a deleted one back.
+            if (held.Status == "cancelled")
+            {
+                held = held with { Status = "confirmed", Summary = create.Draft.Title, Etag = NextEtag() };
+                Events[held.Id] = held;
+            }
             return Task.FromResult(new Created(held.Id, held.Etag));
         }
         var draft = create.Draft;
@@ -368,29 +491,18 @@ internal sealed class FakeGoogle : IPlanningProvider
     }
 
     public Task<TaskDto?> ReadTask(string externalId, string externalListId, CancellationToken ct) =>
-        Task.FromResult(Tasks.GetValueOrDefault(externalId));
+        Task.FromResult(
+            Tasks.TryGetValue(externalId, out var task) && task.ListId == externalListId ? task : null
+        );
 
-    public Task<RemoteEvent?> ReadEvent(string externalId, CancellationToken ct)
-    {
-        if (Events.TryGetValue(externalId, out var item))
-        {
-            return Task.FromResult<RemoteEvent?>(item.ToRemote());
-        }
-        // An occurrence that was never edited reads as a copy of its series with a fixed etag.
-        if (TryInstance(externalId, out var master))
-        {
-            var copy = master with
-            {
-                Id = externalId,
-                Etag = "instance",
-                Recurrence = null,
-                RecurringEventId = master.Id,
-                OriginalStartTime = Original(externalId),
-            };
-            return Task.FromResult<RemoteEvent?>(copy.ToRemote());
-        }
-        return Task.FromResult<RemoteEvent?>(null);
-    }
+    public Task<RemoteEvent?> ReadEvent(string externalId, CancellationToken ct) =>
+        Task.FromResult(Find(externalId) is { Cancelled: false } item ? item : null);
+
+    // An occurrence that was never edited reads as a copy of its series with a fixed etag.
+    private RemoteEvent? Find(string id) =>
+        Events.TryGetValue(id, out var item) ? item.ToRemote()
+        : TryInstance(id, out var master) ? Instance(master, id).ToRemote()
+        : null;
 
     public Task<RemoteEvent?> ReadOccurrence(
         string externalSeriesId,
@@ -398,9 +510,8 @@ internal sealed class FakeGoogle : IPlanningProvider
         DateOnly? originalStartDate,
         CancellationToken ct
     ) =>
-        ReadEvent(
-            GooglePlanningProvider.Occurrence(externalSeriesId, originalStartUtc, originalStartDate)!,
-            ct
+        Task.FromResult(
+            Find(GooglePlanningProvider.Occurrence(externalSeriesId, originalStartUtc, originalStartDate)!)
         );
 
     public Task<WatchChannel> Watch(Guid channelId, string address, string token, CancellationToken ct)

@@ -34,6 +34,11 @@ internal sealed class PendingChanges(Guid id, string action)
 
     public void Add(RecordedChange change) => changes.Add(change);
 
+    // A task_update that only completes or reopens its task is saved as a completion.
+    private bool IsAbout(RecordedChange change) =>
+        change.Targets.Length == 1
+        && (change.Action == action || (action, change.Action) is ("task_update", "task_completion"));
+
     // What the entry of the call says and what is saved beside it. The entry takes the record and the comparison of the
     // change the call is about, or counts the changes of a batch. Any other change has an entry of its own, because the
     // activity of a record is found by the record. A call that failed keeps none: what it saved before that still counts.
@@ -43,7 +48,7 @@ internal sealed class PendingChanges(Guid id, string action)
         {
             return (null, null, [.. changes]);
         }
-        var own = changes.Find(change => change.Action == action && change.Targets.Length == 1)
+        var own = changes.Find(IsAbout)
             ?? (
                 changes is [{ Targets.Length: 1 }]
                 && !Array.Exists(Batches, name => action.StartsWith(name, StringComparison.Ordinal))

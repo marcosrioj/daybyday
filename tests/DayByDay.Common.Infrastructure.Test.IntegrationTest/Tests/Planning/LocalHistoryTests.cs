@@ -187,6 +187,7 @@ public sealed class LocalHistoryTests(PlanningDatabase database)
             );
         var first = await Child("First step");
         var second = await Child("Second step");
+        await h.Get<IAttachmentService>().Add("task", plain.Id, new("a.txt", Text: "Notes"), default);
         h.Clock.Advance(TimeSpan.FromMinutes(1));
 
         // The second step comes after its parent, which already took it along.
@@ -218,6 +219,7 @@ public sealed class LocalHistoryTests(PlanningDatabase database)
         var tasks = (await h.Tasks.List(default)).Tasks;
         Assert.Equal(5, tasks.Length);
         Assert.Equal(2, tasks.Count(task => task.ParentId == parent.Id));
+        Assert.Equal(1, tasks.Single(task => task.Id == plain.Id).AttachmentCount);
     }
 
     [PlanningFact]

@@ -3,13 +3,15 @@ using DayByDay.Planning.Business.TaskItem.BusinessRules;
 using DayByDay.Planning.Business.TaskItem.Persistence;
 using DayByDay.Planning.Business.TaskItem.Sync;
 using DayByDay.Planning.Common.Persistence.DbContext;
+using DayByDay.Planning.Common.Persistence.Entities;
 using DayByDay.Security.Common.Domain;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Planning.Business.TaskItem.Commands.PushTasks;
 
-// Creates the new tasks at a provider and then sends the edits and deletions of the tasks it holds.
+// Sends the edits, moves and deletions of the tasks a provider holds and then creates the new ones there. A subtask is in
+// the list of its task at the provider too, also while the task waits for its own move.
 internal sealed class PushTasksCommandHandler(
     IDbContextFactory<PlanningDbContext> factory,
     ICurrentUser user,
@@ -23,13 +25,23 @@ internal sealed class PushTasksCommandHandler(
     {
         var provider = command.Provider;
         var push = new ProviderPush(factory, UserId, provider, clock.GetUtcNow());
+        var places = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var task in command.Held.Tasks)
+        {
+            places[task.Id] = task.ListId;
+        }
         return push.Run(
-            () => command.New ? Create(provider, push, ct) : Task.CompletedTask,
-            () => Update(provider, push, ct)
+            () => Update(provider, push, places, ct),
+            () => command.New ? Create(provider, push, places, ct) : Task.CompletedTask
         );
     }
 
-    private async Task Create(IPlanningProvider provider, ProviderPush push, CancellationToken ct)
+    private async Task Create(
+        IPlanningProvider provider,
+        ProviderPush push,
+        Dictionary<string, string> places,
+        CancellationToken ct
+    )
     {
         await using var list = await factory.CreateDbContextAsync(ct);
         // A task before its subtasks, so a subtask finds the external ID of its parent.
@@ -62,17 +74,8 @@ internal sealed class PushTasksCommandHandler(
                 continue;
             }
             // A task waits for its list, and a subtask for its parent, to exist at the provider.
-            var listExternal = await ListAt(db, provider, row.ListId, ct);
-            string? parentExternal = null;
-            if (row.ParentId != null)
-            {
-                parentExternal = await db
-                    .Tasks.Where(item =>
-                        item.Id == row.ParentId && item.Provider == provider.Id && item.ExternalEtag != null
-                    )
-                    .Select(item => item.ExternalId)
-                    .FirstOrDefaultAsync(ct);
-            }
+            var parentExternal = await ParentAt(db, provider, row, ct);
+            var listExternal = await ListAt(db, provider, row, parentExternal, places, ct);
             if (listExternal == null || (row.ParentId != null && parentExternal == null))
             {
                 continue;
@@ -111,7 +114,13 @@ internal sealed class PushTasksCommandHandler(
         }
     }
 
-    private async Task Update(IPlanningProvider provider, ProviderPush push, CancellationToken ct)
+    // Places holds the list that each task is in at the provider.
+    private async Task Update(
+        IPlanningProvider provider,
+        ProviderPush push,
+        Dictionary<string, string> places,
+        CancellationToken ct
+    )
     {
         await using var list = await factory.CreateDbContextAsync(ct);
         var ids = await list
@@ -123,7 +132,8 @@ internal sealed class PushTasksCommandHandler(
                 && row.ExternalEtag != null
                 && !row.ReadOnly
             )
-            .OrderBy(row => row.UpdatedUtc)
+            .OrderBy(row => row.ParentId != null)
+            .ThenBy(row => row.UpdatedUtc)
             .Select(row => row.Id)
             .Take(options.PushBatch)
             .ToArrayAsync(ct);
@@ -141,25 +151,35 @@ internal sealed class PushTasksCommandHandler(
             {
                 continue;
             }
-            if (await ListAt(db, provider, row.ListId, ct) is not { } listExternal)
+            var parent = await ParentAt(db, provider, row, ct);
+            var target = await ListAt(db, provider, row, parent, places, ct);
+            var place = places.GetValueOrDefault(row.ExternalId!) ?? target;
+            if (place == null || (target == null && row.DeletedUtc == null))
             {
                 continue;
             }
             var text = SyncQueues.Shorten(row.Description, provider.MaxDescription, out var truncated);
-            var etag = row.ExternalEtag ?? "";
+            var held = new Created(row.ExternalId!, row.ExternalEtag ?? "");
+            string? etag = null;
             try
             {
                 if (row.DeletedUtc != null)
                 {
-                    await provider.DeleteTask(row.ExternalId!, listExternal, etag, ct);
+                    await provider.DeleteTask(held.ExternalId, place, held.Etag, ct);
                 }
                 else
                 {
+                    if (place != target)
+                    {
+                        var move = new TaskMove(held.ExternalId, held.Etag, place, target!, parent);
+                        held = await Move(db, provider, push, row, move, places, ct);
+                        place = move.ToListId;
+                    }
                     etag = await provider.PushTask(
                         new(
-                            row.ExternalId!,
-                            listExternal,
-                            etag,
+                            held.ExternalId,
+                            place,
+                            held.Etag,
                             row.Title,
                             text,
                             row.DueDate,
@@ -177,10 +197,11 @@ internal sealed class PushTasksCommandHandler(
                     id,
                     error,
                     async () =>
-                        await provider.ReadTask(row.ExternalId!, listExternal, ct) is { } held
-                            ? PlanningJson.Write(held)
+                        await provider.ReadTask(held.ExternalId, place, ct) is { } remote
+                            ? PlanningJson.Write(remote)
                             : null,
-                    ct
+                    ct,
+                    row.DeletedUtc != null ? row.Version : null
                 );
                 continue;
             }
@@ -188,14 +209,75 @@ internal sealed class PushTasksCommandHandler(
         }
     }
 
-    private static Task<string?> ListAt(
+    // Moves a task and looks for its subtasks in the new list. Those that went with it have a new etag there, which is not a
+    // change of somebody else. The others wait to be moved themselves.
+    private async Task<Created> Move(
         PlanningDbContext db,
         IPlanningProvider provider,
-        Guid listId,
+        ProviderPush push,
+        TaskEntry row,
+        TaskMove move,
+        Dictionary<string, string> places,
+        CancellationToken ct
+    )
+    {
+        var moved = await provider.MoveTask(move, ct);
+        await push.Moved(row.Id, moved, ct);
+        places[moved.ExternalId] = move.ToListId;
+        var subtasks = await db
+            .Tasks.AsNoTracking()
+            .Where(item =>
+                item.UserId == UserId
+                && item.ParentId == row.Id
+                && item.Provider == provider.Id
+                && item.ExternalEtag != null
+            )
+            .Select(item => new { item.Id, item.ExternalId })
+            .ToArrayAsync(ct);
+        foreach (var subtask in subtasks)
+        {
+            if (await provider.ReadTask(subtask.ExternalId!, move.ToListId, ct) is { } there)
+            {
+                await push.Moved(subtask.Id, new(there.Id, there.Etag), ct);
+                places[there.Id] = move.ToListId;
+                continue;
+            }
+            await db
+                .Tasks.Where(item => item.Id == subtask.Id && item.SyncState == SyncStates.Synced)
+                .ExecuteUpdateAsync(
+                    set => set.SetProperty(item => item.SyncState, SyncStates.PendingPush),
+                    ct
+                );
+        }
+        return moved;
+    }
+
+    private static Task<string?> ParentAt(
+        PlanningDbContext db,
+        IPlanningProvider provider,
+        TaskEntry row,
         CancellationToken ct
     ) =>
         db
-            .TaskLists.Where(item => item.Id == listId && item.Provider == provider.Id)
+            .Tasks.Where(item =>
+                item.Id == row.ParentId && item.Provider == provider.Id && item.ExternalEtag != null
+            )
             .Select(item => item.ExternalId)
             .FirstOrDefaultAsync(ct);
+
+    // The list that a task belongs in at the provider. A subtask belongs where the provider has its task.
+    private static async Task<string?> ListAt(
+        PlanningDbContext db,
+        IPlanningProvider provider,
+        TaskEntry row,
+        string? parent,
+        Dictionary<string, string> places,
+        CancellationToken ct
+    ) =>
+        parent != null && places.TryGetValue(parent, out var list)
+            ? list
+            : await db
+                .TaskLists.Where(item => item.Id == row.ListId && item.Provider == provider.Id)
+                .Select(item => item.ExternalId)
+                .FirstOrDefaultAsync(ct);
 }

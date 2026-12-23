@@ -70,16 +70,19 @@ internal static class PlanningHistory
         nameof(TaskEntry.PushTruncated),
     ];
 
-    // Puts the content of a snapshot back into a record and keeps the record's current user and link.
+    // Puts the content of a snapshot back into a record and keeps the record's current user and link. The values are put
+    // together first, so only what differs is written. The database refuses any write to the user of a record, even of the
+    // same value.
     public static void Restore<T>(EntityEntry<T> entry, T snapshot)
         where T : class
     {
-        var kept = Kept.Select(name => (name, value: entry.Property(name).CurrentValue)).ToArray();
-        entry.CurrentValues.SetValues(snapshot);
-        foreach (var (name, value) in kept)
+        var values = entry.CurrentValues.Clone();
+        values.SetValues(snapshot);
+        foreach (var name in Kept)
         {
-            entry.Property(name).CurrentValue = value;
+            values[name] = entry.CurrentValues[name];
         }
+        entry.CurrentValues.SetValues(values);
     }
 
     // True when two snapshots hold the same content. Counters and sync bookkeeping are not content, so a record put back

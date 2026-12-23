@@ -1,66 +1,73 @@
 import { useState, type PropsWithChildren } from "react";
-import { toast } from "sonner";
-import type { Api } from "../../platform/api";
+import type { Api, BatchOutcome } from "../../platform/api";
 import { useWrite } from "../../providers/session";
-import { runBatch, type BatchResult } from "../lib/batch";
 import { Dialog } from "./controls";
+
+// What one request changed, in words, with the operation that takes it back.
+export type BatchChange = { label: string; kind: BatchOutcome["kind"]; operation: string };
 
 type Props<T> = {
   title: string;
   action: string;
   rows: T[];
   describe: (row: T) => string;
-  apply: (api: Api, row: T) => Promise<unknown>;
+  apply: (api: Api, rows: T[]) => Promise<BatchOutcome>;
+  done: (count: number) => string;
+  saved: (change: BatchChange) => void;
   close: (submitted: boolean) => void;
   changed: boolean;
   disabled?: boolean;
+  danger?: boolean;
 };
+type Report<T> = { count: number; refused: { row: T; reason: string }[] };
 
+function Names({ items }: { items: { name: string; reason?: string }[] }) {
+  return (
+    <ul className="batch-review">
+      {items.map(({ name, reason }, index) => (
+        <li key={index}>
+          {name}
+          {reason && <small>{reason}</small>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// Review several records, then change them in one request. Each is saved or refused alone, and what was saved can be
+// undone at once.
 export function BatchDialog<T>({
   title,
   action,
   rows,
   describe,
   apply,
+  done,
+  saved,
   close,
   changed,
   disabled,
+  danger,
   children,
 }: PropsWithChildren<Props<T>>) {
   const { api, write, busy, error } = useWrite();
-  const [progress, setProgress] = useState(0);
-  const [report, setReport] = useState<BatchResult<T>>();
+  const [report, setReport] = useState<Report<T>>();
   const blocked = busy || changed || disabled || !rows.length;
 
   function submit() {
     if (blocked) return;
-    const review = location.hash;
-    let index = 0;
     void write(
-      () =>
-        runBatch(rows, (row) => {
-          if (location.hash !== review) throw new Error("Review closed");
-          setProgress(++index);
-          return apply(api, row);
-        }),
-      (result) => {
-        if (result.failed.length) setReport(result);
-        else {
-          toast.success("Changes saved (" + result.saved + ")");
-          close(true);
-        }
+      () => apply(api, rows),
+      ({ kind, operation, problems }) => {
+        const refused = rows
+          .map((row, index) => ({ row, reason: problems[index] }))
+          .filter(({ reason }) => reason);
+        const count = rows.length - refused.length;
+        if (count && operation) saved({ label: done(count), kind, operation });
+        if (refused.length) setReport({ count, refused });
+        else close(true);
       },
       false,
-    );
-  }
-
-  function names(items: T[]) {
-    return (
-      <ul className="batch-review">
-        {items.map((row, index) => (
-          <li key={index}>{describe(row)}</li>
-        ))}
-      </ul>
     );
   }
 
@@ -69,13 +76,12 @@ export function BatchDialog<T>({
       <Dialog key="report" title="Review changes" close={() => close(true)}>
         <div className="stack">
           <p role="alert">
-            {report.saved} saved · {report.failed.length} unconfirmed
+            {report.count} saved · {report.refused.length} not saved
           </p>
-          <p>
-            {report.interrupted ? "The batch stopped early. " : ""}
-            Refresh and check these records before trying again.
-          </p>
-          {names(report.failed)}
+          <p>These stay as they were. Check them before trying again.</p>
+          <Names
+            items={report.refused.map(({ row, reason }) => ({ name: describe(row), reason }))}
+          />
           <button data-focus onClick={() => close(true)}>
             Back to list
           </button>
@@ -83,6 +89,7 @@ export function BatchDialog<T>({
       </Dialog>
     );
 
+  const names = <Names items={rows.map((row) => ({ name: describe(row) }))} />;
   return (
     <Dialog
       title={title}
@@ -94,12 +101,15 @@ export function BatchDialog<T>({
         <fieldset className="stack" disabled={busy}>
           {children}
         </fieldset>
-        {!!rows.length && (
-          <details>
-            <summary>Review changes ({rows.length})</summary>
-            {names(rows)}
-          </details>
-        )}
+        {!!rows.length &&
+          (danger ? (
+            names
+          ) : (
+            <details>
+              <summary>Review changes ({rows.length})</summary>
+              {names}
+            </details>
+          ))}
         {changed && !busy && (
           <p role="alert">The selection changed. Cancel and review the updated list.</p>
         )}
@@ -108,10 +118,8 @@ export function BatchDialog<T>({
           <button data-focus disabled={busy} onClick={() => close(false)}>
             Cancel
           </button>
-          <button className="primary" disabled={blocked} onClick={submit}>
-            {busy
-              ? "Saving " + progress + " of " + rows.length + "…"
-              : action + " (" + rows.length + ")"}
+          <button className={danger ? "danger" : "primary"} disabled={blocked} onClick={submit}>
+            {busy ? (danger ? "Deleting…" : "Saving…") : action + " (" + rows.length + ")"}
           </button>
         </div>
       </div>

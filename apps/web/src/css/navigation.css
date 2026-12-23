@@ -493,6 +493,20 @@ button.brand:enabled:hover {
 .page-launcher button {
   background: var(--soft);
 }
+.search-results[aria-busy="true"] {
+  opacity: 0.6;
+}
+.search-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 520;
+}
 
 /* During resize the media query can update before the browser delivers its change event. */
 @media (min-width: 1280px) {

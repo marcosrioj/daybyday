@@ -11,8 +11,9 @@ Everything here is the same for every person. Records are saved in DayByDay and 
 - An **event** can last all day or have times, repeat, and carry guests, a meeting link, reminders and attachments. Editing one date of a series changes only that date. Guests are never invited by DayByDay.
 - **Block time** on a task drafts an event with its title. The two records stay separate.
 - The same request makes one record. A task with the title, dates and list of an open one, or an event with the title and start of another, is not added again, and DayByDay says so.
-- Select several records to change, move or complete them together, up to 25 in one review.
-- **Undo last change** on a record reverses the latest change, a whole batch at once. History is kept for 180 days.
+- Select up to 25 records to change them in one review. Tasks can be completed, reopened, rescheduled, given a priority, moved to another list or deleted. Events can be deleted, and questions can take or lose tags.
+- After such a change, **Undo** stays at the bottom of the page until you use it or close it. **Undo last change** on a record does the same later, and says when several records changed together. An undo takes back the whole change, or nothing when one of the records was edited since. History is kept for 180 days.
+- **Search** finds words in tasks, in questions and their answers, and in the events of the next 62 days. It also opens pages and tags.
 
 Descriptions and answers accept Markdown, including tables, code and `- [ ]` checklists. To edit one part in place, use the pencil beside it. In a table, choose **Edit table** first.
 

@@ -210,6 +210,166 @@ public sealed class SyncEngineTests(PlanningDatabase database)
         Assert.Equal(SyncStates.Synced, (await Task(h, "Old errand")).SyncState);
     }
 
+    private static async Task Move(PlanningHarness h, string title, string list, string? newTitle = null)
+    {
+        await using var db = h.Db();
+        var target = await db.TaskLists.FirstAsync(row => row.UserId == h.User.UserId && row.Title == list);
+        var row = await Task(h, title);
+        await h.Patches.Patch(
+            row.Id.ToString("D"),
+            new TaskPatchDto
+            {
+                Etag = "v" + row.Version,
+                ListId = target.Id.ToString("D"),
+                Title = newTitle ?? title,
+            },
+            default
+        );
+    }
+
+    // Google moves a task between lists with a request of its own, and does not say whether the subtasks go with it.
+    [PlanningFact]
+    public async Task ATaskMovedToAnotherListMovesAtTheProviderWithItsSubtasks()
+    {
+        foreach (var together in new[] { true, false })
+        {
+            var google = new FakeGoogle { MovesSubtasks = together };
+            google.AddTask("t1", "Plan the trip");
+            google.Tasks["t2"] = google.AddTask("t2", "Book the flight") with { ParentId = "t1" };
+            using var h = Start(database, google);
+            await h.RunSync();
+            await Move(h, "Plan the trip", "Work", "Plan the trip to Rio");
+
+            var run = await h.RunSync();
+            Assert.Equal((2, 0, 0), (run.Pushed, run.Conflicts, run.Retrying));
+            Assert.Equal(["t1", "t2"], google.Tasks.Keys.Order());
+            Assert.All(google.Tasks.Values, task => Assert.Equal("list-b", task.ListId));
+            Assert.Equal("Plan the trip to Rio", google.Tasks["t1"].Title);
+            Assert.Equal("t1", google.Tasks["t2"].ParentId);
+            var next = await h.RunSync();
+            Assert.Equal((0, 0, 0), (next.Pushed, next.Updated, next.Conflicts));
+        }
+    }
+
+    [PlanningFact]
+    public async Task ATaskThatMovedBeforeItWasDeletedIsDeletedWhereTheProviderHasIt()
+    {
+        var google = new FakeGoogle();
+        google.AddTask("t1", "Plan the trip");
+        google.AddTask("t2", "Water the plants", "list-b");
+        using var h = Start(database, google);
+        await h.RunSync();
+        await Move(h, "Plan the trip", "Work");
+        var row = await Task(h, "Plan the trip");
+        await h.Tasks.Delete(row.Id.ToString("D"), "", "v" + row.Version, default);
+
+        var run = await h.RunSync();
+        Assert.Equal((1, 0), (run.Pushed, run.Conflicts));
+        Assert.Equal(["t2"], google.Tasks.Keys);
+    }
+
+    // The move reached the provider and the edit after it did not. The next run goes on from there.
+    [PlanningFact]
+    public async Task AFailureAfterAMoveIsNotAConflict()
+    {
+        var google = new FakeGoogle();
+        google.AddTask("t1", "Plan the trip");
+        google.Tasks["t2"] = google.AddTask("t2", "Book the flight") with { ParentId = "t1" };
+        using var h = Start(database, google);
+        await h.RunSync();
+        await Move(h, "Plan the trip", "Work", "Plan the trip to Rio");
+        google.OnPush = _ =>
+        {
+            google.OnPush = null;
+            google.Failures.Enqueue(new("provider_busy", 503));
+        };
+
+        var run = await h.RunSync();
+        Assert.Equal((0, 1), (run.Conflicts, run.Retrying));
+        Assert.Equal(("list-b", "Plan the trip"), (google.Tasks["t1"].ListId, google.Tasks["t1"].Title));
+        h.Clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(0, (await h.RunSync()).Conflicts);
+        Assert.Equal("Plan the trip to Rio", google.Tasks["t1"].Title);
+        Assert.All(google.Tasks.Values, task => Assert.Equal("list-b", task.ListId));
+        Assert.Equal(SyncStates.Synced, (await Task(h, "Book the flight")).SyncState);
+    }
+
+    // Subtasks are sent while the move of their task waits for the user, and follow it wherever it stays.
+    [PlanningFact]
+    public async Task SubtasksStayWithATaskWhoseMoveIsAConflict()
+    {
+        foreach (
+            var (keep, list, together) in new[]
+            {
+                ("mine", "list-b", true),
+                ("mine", "list-b", false),
+                ("theirs", "list-a", true),
+            }
+        )
+        {
+            var google = new FakeGoogle { MovesSubtasks = together };
+            google.AddTask("t1", "Plan the trip");
+            google.Tasks["t2"] = google.AddTask("t2", "Book the flight") with { ParentId = "t1" };
+            using var h = Start(database, google);
+            await h.RunSync();
+            await Move(h, "Plan the trip", "Work");
+            await Edit(h, "Book the flight", "Book the train");
+            var parent = await Task(h, "Plan the trip");
+            await h.Tasks.Create(
+                new(parent.ListId.ToString("D"), "Find a hotel", "", null, false, parent.Id.ToString("D")),
+                default
+            );
+            google.Edit("t1", "Plan the holiday");
+            google.Tasks["t3"] = google.AddTask("t3", "Renew the passport") with { ParentId = "t1" };
+
+            var run = await h.RunSync();
+            Assert.Equal(1, run.Conflicts);
+            Assert.Equal(4, google.Tasks.Count);
+            Assert.All(google.Tasks.Values, task => Assert.Equal("list-a", task.ListId));
+            Assert.Equal("Book the train", google.Tasks["t2"].Title);
+
+            await h.Sync.Resolve("task", parent.Id.ToString("D"), keep, default);
+            for (var count = 0; count < 3; count++)
+            {
+                Assert.Equal(0, (await h.RunSync()).Conflicts);
+            }
+            Assert.All(google.Tasks.Values, task => Assert.Equal(list, task.ListId));
+            Assert.All(google.Tasks.Values, task =>
+                Assert.Equal(task.Id == "t1" ? null : "t1", task.ParentId)
+            );
+            await using var db = h.Db();
+            var rows = await db.Tasks.Where(row => row.UserId == h.User.UserId).ToArrayAsync();
+            Assert.Equal(4, rows.Length);
+            var kept = await db.TaskLists.SingleAsync(row =>
+                row.UserId == h.User.UserId && row.ExternalId == list
+            );
+            Assert.All(rows, row => Assert.Equal((kept.Id, SyncStates.Synced), (row.ListId, row.SyncState)));
+        }
+    }
+
+    [PlanningFact]
+    public async Task TheTasksOfADeletedListMoveBeforeTheListIsDeletedAtTheProvider()
+    {
+        var google = new FakeGoogle();
+        google.AddTask("t1", "Plan the trip", "list-b");
+        google.AddTask("t2", "Water the plants");
+        using var h = Start(database, google);
+        await h.RunSync();
+        await using (var db = h.Db())
+        {
+            var lists = await db
+                .TaskLists.Where(row => row.UserId == h.User.UserId)
+                .ToDictionaryAsync(row => row.Title, row => row.Id.ToString("D"));
+            await h.Get<ITaskListService>().Delete(lists["Work"], lists["Personal"], false, default);
+        }
+
+        var run = await h.RunSync();
+        Assert.Equal((2, 0), (run.Pushed, run.Conflicts));
+        Assert.Equal(["list-a"], google.Lists.Keys);
+        Assert.All(google.Tasks.Values, task => Assert.Equal("list-a", task.ListId));
+        Assert.Equal(2, google.Tasks.Count);
+    }
+
     [PlanningFact]
     public async Task AFailedPushWaitsWithExponentialBackoffAndIsNeverDropped()
     {
@@ -361,7 +521,7 @@ public sealed class SyncEngineTests(PlanningDatabase database)
 
         // Mine keeps the record with no Google link, which a run creates again. Google's removes it here.
         var kept = await Task(h, "Gone, edited");
-        Assert.Equal((SyncStates.LocalOnly, null), (kept.SyncState, kept.ExternalId));
+        Assert.Equal((SyncStates.LocalOnly, null), (kept.SyncState, kept.ExternalEtag));
         Assert.NotNull((await Task(h, "Also gone, edited")).DeletedUtc);
         Assert.Equal(1, (await h.RunSync()).Pushed);
         var again = await Task(h, "Gone, edited");

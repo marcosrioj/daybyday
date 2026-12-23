@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useSession } from "../../providers/session";
 import { changedRecently } from "../../shared/lib/recent";
 import type { Item } from "../../shared/types/contracts";
-import { taskKey } from "./items";
 import { activityRecord } from "./record-route";
 import { isScheduledItem } from "./scheduled-items";
 
@@ -32,13 +31,12 @@ export function useNewTasks(enabled = true) {
   const minute = Math.floor(Date.now() / 60_000);
   return useMemo(() => {
     const since = minute * 60_000 - newTaskHours * 3_600_000;
-    const keys = new Set<string>();
+    const ids = new Set<string>();
     for (const entry of query.data?.items ?? []) {
       const record = activityRecord(entry);
-      if (record?.kind === "task" && Date.parse(entry.startedUtc) >= since)
-        keys.add(record.listId + ":" + record.id);
+      if (record?.kind === "task" && Date.parse(entry.startedUtc) >= since) ids.add(record.id);
     }
-    return keys;
+    return ids;
   }, [query.data, minute]);
 }
 
@@ -48,7 +46,7 @@ export function useRecentTasks(enabled = true) {
   const updated = (item: Item) =>
     !item.completed &&
     !isScheduledItem(item) &&
-    !fresh.has(taskKey(item)) &&
+    !fresh.has(item.id) &&
     changedRecently(item.updatedUtc);
   return { fresh, updated };
 }

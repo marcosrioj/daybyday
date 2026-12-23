@@ -247,25 +247,22 @@ public sealed class OverviewTests
     public async Task SearchGroupsHitsByTypeIgnoringAccentsAndCase()
     {
         var overview = new Overview(Now);
-        TaskQueryDto? filter = null;
+        var filters = new List<TaskQueryDto>();
         CalendarQueryDto? window = null;
         overview.Tasks.Answers["Search"] = args =>
         {
-            filter = (TaskQueryDto)args[0]!;
-            return System.Threading.Tasks.Task.FromResult(
-                new TaskQueryPageDto(
-                    [],
-                    [
-                        Task(
-                            "t1",
-                            "Prepare",
-                            due: "2026-12-22",
-                            description: "Agenda for the REUNIÃO with the vendor"
-                        ),
-                    ],
-                    false
-                )
-            );
+            var filter = (TaskQueryDto)args[0]!;
+            filters.Add(filter);
+            var task =
+                filter.Status == "open"
+                    ? Task(
+                        "t1",
+                        "Prepare",
+                        due: "2026-12-22",
+                        description: "Agenda for the REUNIÃO with the vendor"
+                    )
+                    : Task("t2", "Book the reunião", due: "2026-12-01", done: true);
+            return System.Threading.Tasks.Task.FromResult(new TaskQueryPageDto([], [task], false));
         };
         overview.Calendar.Answers["Search"] = args =>
         {
@@ -293,18 +290,39 @@ public sealed class OverviewTests
         var found = await overview.Service.Search(new("reuniao", null, Everything, 5, "UTC", null), default);
 
         Assert.Equal("reuniao", found.Query);
-        var task = Assert.Single(found.Tasks);
-        Assert.Equal(("t1", "Prepare", "2026-12-22"), (task.Id, task.Title, task.Date));
-        Assert.Contains("REUNIÃO", task.Snippet);
+        Assert.Equal(["t1", "t2"], found.Tasks.Select(task => task.Id));
+        Assert.Equal(("Prepare", "2026-12-22"), (found.Tasks[0].Title, found.Tasks[0].Date));
+        Assert.Contains("REUNIÃO", found.Tasks[0].Snippet);
         Assert.Equal("Reunião trimestral", Assert.Single(found.Events).Title);
         Assert.Equal("How long is a reunião?", Assert.Single(found.Questions).Title);
         var mail = Assert.Single(found.Mail);
         Assert.Equal(("m1", "Re: reunião"), (mail.Id, mail.Title));
         Assert.Empty(found.Skipped);
         Assert.Empty(found.Unavailable);
-        Assert.Equal(("all", "full", 5), (filter!.Status, filter.Fields, filter.Limit));
+        // Completed tasks only take the places that the open ones leave.
+        Assert.Equal(
+            [("open", "full", 5), ("completed", "full", 4)],
+            filters.Select(filter => (filter.Status, filter.Fields, filter.Limit))
+        );
         Assert.Equal(new DateOnly(2026, 12, 21), window!.From);
         Assert.Equal(new DateOnly(2027, 2, 21), window.To);
+    }
+
+    [Fact]
+    public async Task ASearchFullOfOpenTasksLeavesCompletedOnesOut()
+    {
+        var overview = new Overview(Now);
+        overview.Tasks.Answers["Search"] = args =>
+        {
+            var filter = (TaskQueryDto)args[0]!;
+            Assert.Equal(("open", 2), (filter.Status, filter.Limit));
+            return System.Threading.Tasks.Task.FromResult(
+                new TaskQueryPageDto([], [Task("t1", "Pay rent"), Task("t2", "Pay taxes")], true)
+            );
+        };
+        var found = await overview.Service.Search(new("pay", ["tasks"], Everything, 2, null, null), default);
+        Assert.Equal(["t1", "t2"], found.Tasks.Select(task => task.Id));
+        Assert.Single(overview.Tasks.Calls);
     }
 
     [Fact]

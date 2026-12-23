@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Question } from "../../shared/types/contracts";
 import { BatchDialog } from "../../shared/ui/batch-dialog";
+import { useUndo } from "../planning/undo";
 import { parseTags } from "./filters";
 import { TagInput, useTagDraft } from "./tag-input";
 
@@ -31,6 +32,7 @@ function tagCounts(items: Question[]) {
 
 export function BulkTags({ items, changed, close }: Props) {
   const draft = useTagDraft([]);
+  const remember = useUndo();
   const [remove, setRemove] = useState(false);
   const parsed = parseTags(draft.tags, draft.pending);
   const changes = tagChanges(items, parsed.tags ?? [], remove);
@@ -44,9 +46,9 @@ export function BulkTags({ items, changed, close }: Props) {
       describe={({ item }) => item.question}
       changed={changed}
       disabled={overflow}
-      apply={(api, { item, tags }) =>
-        api.updateQuestion(item, { question: item.question, answer: item.answer, tags })
-      }
+      apply={(api, rows) => api.tagQuestions(rows)}
+      done={(count) => "Tags changed on " + count + (count === 1 ? " question" : " questions")}
+      saved={remember}
       close={close}
     >
       <p>

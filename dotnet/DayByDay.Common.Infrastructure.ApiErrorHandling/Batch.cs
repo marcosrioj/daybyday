@@ -8,6 +8,9 @@ public static class Batch
 {
     public const int MaxItems = 100;
 
+    // The response header with the operation of the batch, so the caller can undo that batch and nothing else.
+    public const string OperationHeader = "DayByDay-Operation";
+
     public static T[] Items<T>(T[]? items) =>
         items is { Length: >= 1 and <= MaxItems }
             ? items

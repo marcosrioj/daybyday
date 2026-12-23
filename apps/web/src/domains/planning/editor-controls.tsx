@@ -80,6 +80,10 @@ export function ProviderLink({
   );
 }
 
+export function GuestNote() {
+  return <p>DayByDay does not email guests, but a connected calendar may tell them.</p>;
+}
+
 type DeleteProps = {
   item: Entry;
   confirm: () => void;
@@ -141,7 +145,7 @@ export function DeleteConfirmation({
                 : "Delete this task and any subtasks?"}
         </p>
         {recurring && <p>All other dates in this series will stay on your calendar.</p>}
-        {event && Number(item.attendeeCount) > 0 && <p>DayByDay does not email guests.</p>}
+        {event && Number(item.attendeeCount) > 0 && <GuestNote />}
         {error ? (
           <p role="alert">{error}</p>
         ) : (

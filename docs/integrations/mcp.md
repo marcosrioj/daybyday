@@ -44,7 +44,7 @@ The server sends the rules that every tool shares once, in its instructions. Eac
 - **Catch up.** `changes_since` returns what changed after a cursor. A cursor lasts seven days.
 - **Repeating tasks.** A repeating task is one record on its next open date. Completing it creates the task for the following date.
 - **Checklists.** `task_items_batch_upsert` finds items by `key` and never changes the checked state the person chose.
-- **Undo.** `undo_last` reverses the latest change, or one `operation`. It refuses when the record changed afterwards.
+- **Undo.** `undo_last` reverses the latest change, or one `operation`, for all the records that changed together. `record_history` counts them in `records`. It refuses when one of them changed afterwards.
 
 ```json
 {

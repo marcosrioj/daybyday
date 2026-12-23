@@ -37,7 +37,7 @@ public sealed class EventEntry
     public DateTimeOffset? DeletedUtc { get; set; }
 
     // Where the record came from, such as an email by its Message-ID. Once a provider holds a copy, both name that copy and
-    // the etag is set. A record without an etag has no copy.
+    // the etag is set. A record without an etag has no copy, and one whose copy was deleted there still names it.
     public string? Provider { get; set; }
     public string? ExternalId { get; set; }
     public string? ExternalEtag { get; set; }
