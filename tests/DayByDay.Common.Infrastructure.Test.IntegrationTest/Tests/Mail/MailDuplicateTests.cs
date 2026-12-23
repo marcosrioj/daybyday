@@ -1,5 +1,6 @@
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
+using DayByDay.Mail.Business.Message.Commands.SortMail;
 using DayByDay.Mail.Business.Message.Google;
 using DayByDay.Mail.Business.Message.Mailbox;
 using DayByDay.Mail.Business.Message.Sync;
@@ -91,7 +92,7 @@ public sealed class MailDuplicateTests(PlanningDatabase database)
                 Zone = "UTC",
             };
             var store = new MailStore(documents, Harness.User.UserId);
-            return new MailTriage(
+            return new MailSorter(
                 openai,
                 Harness.Tasks,
                 Harness.Calendar,
@@ -211,7 +212,7 @@ public sealed class MailDuplicateTests(PlanningDatabase database)
         var google = new FakeGoogle();
         google.AddEvent("invite", "Interview: Dana Lee");
         using var sorter = new Sorter(database, google);
-        await sorter.Harness.Get<SyncEngine>().Run(default);
+        await sorter.Harness.RunSync();
 
         // Google put the invitation in the calendar first.
         Assert.Equal(
@@ -251,8 +252,8 @@ public sealed class MailDuplicateTests(PlanningDatabase database)
         );
         google.AddEvent("invite", "Interview: Dana Lee");
 
-        await sorter.Harness.Get<SyncEngine>().Run(default);
-        await sorter.Harness.Get<SyncEngine>().Run(default);
+        await sorter.Harness.RunSync();
+        await sorter.Harness.RunSync();
 
         Assert.Equal(["Interview: Dana Lee"], await sorter.Titles(events: true));
         Assert.Equal("invite", Assert.Single(google.Events).Key);
@@ -281,7 +282,7 @@ public sealed class MailDuplicateTests(PlanningDatabase database)
         Assert.Matches("^primary event=[0-9a-f]{32}$", last.Target);
 
         // The copy that the sync makes at the provider changes nothing about it.
-        await sorter.Harness.Get<SyncEngine>().Run(default);
+        await sorter.Harness.RunSync();
         Assert.Equal(
             TriageResult.Ignored,
             await sorter.Sort("event", "Conversa sobre a vaga", "2026-12-23", "09:00")

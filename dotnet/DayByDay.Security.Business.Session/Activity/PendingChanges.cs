@@ -1,4 +1,5 @@
 using DayByDay.Security.Common.Persistence.Activity;
+using Microsoft.AspNetCore.Http;
 
 namespace DayByDay.Security.Business.Session.Activity;
 
@@ -11,7 +12,25 @@ internal sealed class PendingChanges(Guid id, string action)
 
     private readonly List<RecordedChange> changes = [];
 
-    public Guid Id { get; } = id;
+    public static void Open(HttpContext? request, Guid id, string action)
+    {
+        if (request != null)
+        {
+            request.Items[typeof(PendingChanges)] = new PendingChanges(id, action);
+        }
+    }
+
+    public static PendingChanges? Of(HttpContext? request) =>
+        request?.Items[typeof(PendingChanges)] as PendingChanges;
+
+    // The changes of this entry, or null when it has none open. A change after this is not part of the call.
+    public static PendingChanges? Close(HttpContext? request, Guid id)
+    {
+        var pending = Of(request);
+        return pending?.Id == id && request!.Items.Remove(typeof(PendingChanges)) ? pending : null;
+    }
+
+    private Guid Id { get; } = id;
 
     public void Add(RecordedChange change) => changes.Add(change);
 

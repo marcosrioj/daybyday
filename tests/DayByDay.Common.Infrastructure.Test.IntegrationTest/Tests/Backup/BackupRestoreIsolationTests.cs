@@ -8,6 +8,8 @@ using DayByDay.Knowledge.Business.Question.Extensions;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Models.Mail.Dtos.Mail;
+using DayByDay.Operations.Business.Backup.Archive;
+using DayByDay.Operations.Business.Backup.Commands.CreateBackup;
 using DayByDay.Operations.Business.Backup.Commands.RestoreBackup;
 using DayByDay.Operations.Business.Backup.Persistence;
 using DayByDay.Operations.Business.Backup.Service;
@@ -99,19 +101,55 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         ))
     );
 
+    // The backup handlers of one user, as one request uses them.
+    private sealed class Requests(
+        KnowledgeDbContext knowledge,
+        BackupFiles files,
+        MemoryObjectStore store,
+        TimeProvider clock,
+        UserLimits? limits = null
+    )
+    {
+        private readonly BackupGate gate = new(TimeSpan.FromSeconds(5));
+        private readonly BackupCapture capture = new(knowledge, store, clock);
+        private readonly TestUser user = new(knowledge.UserScope);
+
+        public Task<Guid> Create() =>
+            new CreateBackupCommandHandler(gate, files, capture, Configuration, knowledge, user).Handle(
+                new(),
+                default
+            );
+
+        public Task<Guid> Restore(Guid id) => Restoring.Handle(new(id, "RESTORE"), default);
+
+        // An archive that came from elsewhere is uploaded first.
+        public async Task<Guid> Restore(BackupSnapshot snapshot) =>
+            await Restore(await files.Save(snapshot, BackupArchive.Encode(snapshot), "upload", default));
+
+        public RestoreBackupCommandHandler Restoring =>
+            new(
+                gate,
+                files,
+                capture,
+                Configuration,
+                knowledge,
+                store,
+                limits ?? new UserLimits(),
+                user,
+                clock
+            );
+    }
+
     private async Task<T> Backup<T>(
         Guid who,
-        Func<BackupDatabase, BackupFiles, Task<T>> action,
+        Func<Requests, BackupFiles, Task<T>> action,
         UserLimits? limits = null
     )
     {
         await using var knowledge = PlanningDatabase.KnowledgeContext(database.Source!);
         knowledge.UserScope = who;
         var files = new BackupFiles(store, who, TimeProvider.System);
-        return await action(
-            new BackupDatabase(knowledge, files, Configuration, store, TimeProvider.System, limits),
-            files
-        );
+        return await action(new Requests(knowledge, files, store, TimeProvider.System, limits), files);
     }
 
     private async Task Question(Guid who, string title)
@@ -206,7 +244,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         await Seed(restored, restoredName, 2);
         await Seed(kept, "K" + Guid.NewGuid().ToString("N")[..6], 3);
 
-        var id = await Backup(restored, (db, _) => db.Create(default));
+        var id = await Backup(restored, (db, _) => db.Create());
         var snapshot = await Backup(restored, (_, files) => files.Load(id, default));
         // An archive carries no user ID, so the rows that it holds are checked by identity.
         await using (var planning = PlanningDatabase.Context(database.Source!))
@@ -238,7 +276,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         Assert.NotEqual(atBackup, await Fingerprint(restored));
         Assert.Equal(keptBefore, await Fingerprint(kept));
 
-        await Backup(restored, (db, _) => db.Restore(snapshot, id, default));
+        await Backup(restored, (db, _) => db.Restore(id));
 
         Assert.Equal(atBackup, await Fingerprint(restored));
         Assert.Equal(keptBefore, await Fingerprint(kept));
@@ -283,7 +321,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         var neighbour = AttachmentKeys.For(other, Guid.NewGuid());
         await store.Put(neighbour, new byte[] { 7 }, null, default);
 
-        var id = await Backup(user, (db, _) => db.Create(default));
+        var id = await Backup(user, (db, _) => db.Create());
         var snapshot = await Backup(user, (_, files) => files.Load(id, default));
         var carried = Assert.Single(snapshot.Planning.Attachments);
         Assert.Equal(content, carried.Content);
@@ -292,7 +330,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         await store.Delete(key, default);
         var stray = AttachmentKeys.For(user, Guid.NewGuid());
         await store.Put(stray, new byte[] { 1 }, null, default);
-        await Backup(user, (db, _) => db.Restore(snapshot, id, default));
+        await Backup(user, (db, _) => db.Restore(id));
 
         Assert.Equal(content, await store.Get(key, default));
         Assert.Null(await store.Get(stray, default));
@@ -307,9 +345,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
 
         // A stored file that went missing stops the backup instead of producing an archive that cannot restore it.
         await store.Delete(key, default);
-        var missing = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            Backup(user, (db, _) => db.Create(default))
-        );
+        var missing = await Assert.ThrowsAsync<ApiErrorException>(() => Backup(user, (db, _) => db.Create()));
         Assert.Equal(("attachment_unavailable", 503), (missing.Message, missing.Status));
     }
 
@@ -357,30 +393,25 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         await using var knowledge = PlanningDatabase.KnowledgeContext(database.Source!);
         knowledge.UserScope = user;
         var files = new BackupFiles(store, user, clock, 3);
-        var db = new BackupDatabase(knowledge, files, Configuration, store, clock);
+        var db = new Requests(knowledge, files, store, clock);
 
         var ids = new List<Guid>();
         for (var index = 0; index < 3; index++)
         {
             clock.Advance(TimeSpan.FromMinutes(1));
-            ids.Add(await db.Create(default));
+            ids.Add(await db.Create());
         }
         var otherBefore = await Fingerprint(other);
         var atBackup = await Fingerprint(user);
         await Question(user, "later");
-        Assert.Equal(3, (await files.List(0, 20, default)).Total);
+        Assert.Equal(3, (await files.List(0, 20)).Total);
 
-        var handler = new RestoreBackupCommandHandler(
-            new BackupGate(TimeSpan.FromSeconds(5)),
-            files,
-            db,
-            new TestUser(user)
-        );
+        var handler = db.Restoring;
         clock.Advance(TimeSpan.FromMinutes(1));
         var safety = await new BackupService(new Direct(handler)).Restore(ids[1], "RESTORE", default);
 
         // The answer is the safety copy's ID alone. The deleted archive shows in the folder: the oldest other one is gone.
-        var page = await files.List(0, 20, default);
+        var page = await files.List(0, 20);
         Assert.Equal(3, page.Total);
         Assert.Equal(3, page.Limit);
         Assert.DoesNotContain(page.Items, row => row.Id == ids[0]);
@@ -394,7 +425,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
             new BackupService(new Direct(handler)).Restore(ids[1], "restore", default)
         );
         Assert.Equal("restore_confirmation", wrong.Message);
-        Assert.Equal(3, (await files.List(0, 20, default)).Total);
+        Assert.Equal(3, (await files.List(0, 20)).Total);
     }
 
     // A restore counts against the user's limits: what the archive holds becomes what they keep. An archive that would
@@ -404,8 +435,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
     {
         var user = Guid.NewGuid();
         await Seed(user, "L", 3);
-        var id = await Backup(user, (db, _) => db.Create(default));
-        var snapshot = await Backup(user, (_, files) => files.Load(id, default));
+        var id = await Backup(user, (db, _) => db.Create());
         var atBackup = await Fingerprint(user);
         await Question(user, "later");
         await Plan(user, "later");
@@ -421,36 +451,32 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         )
         {
             var refused = await Assert.ThrowsAsync<ApiErrorException>(() =>
-                Backup(user, (db, _) => db.Restore(snapshot, id, default), limits)
+                Backup(user, (db, _) => db.Restore(id), limits)
             );
             Assert.Equal((code, 409), (refused.Message, refused.Status));
             // Nothing was replaced and no safety copy was saved.
             Assert.Equal(changed, await Fingerprint(user));
             Assert.Equal(
                 1,
-                await Backup(user, (_, files) =>
-                    files.List(0, 20, default).ContinueWith(page => page.Result.Total)
-                )
+                await Backup(user, (_, files) => files.List(0, 20).ContinueWith(page => page.Result.Total))
             );
         }
 
         // Another stored archive changes nothing: the refusal still comes before any safety copy is saved.
-        var second = await Backup(user, (db, _) => db.Create(default));
+        await Backup(user, (db, _) => db.Create());
         var tight = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            Backup(user, (db, _) => db.Restore(snapshot, second, default), new UserLimits { Tasks = 2 })
+            Backup(user, (db, _) => db.Restore(id), new UserLimits { Tasks = 2 })
         );
         Assert.Equal("task_limit", tight.Message);
         Assert.Equal(
             2,
-            await Backup(user, (_, files) =>
-                files.List(0, 20, default).ContinueWith(page => page.Result.Total)
-            )
+            await Backup(user, (_, files) => files.List(0, 20).ContinueWith(page => page.Result.Total))
         );
 
         // Exactly at the limit is allowed, and so is a limit of 0.
         await Backup(
             user,
-            (db, _) => db.Restore(snapshot, id, default),
+            (db, _) => db.Restore(id),
             new UserLimits
             {
                 Questions = 3,
@@ -461,7 +487,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         Assert.Equal(atBackup, await Fingerprint(user));
         await Backup(
             user,
-            (db, _) => db.Restore(snapshot, id, default),
+            (db, _) => db.Restore(id),
             new UserLimits
             {
                 Questions = 0,
@@ -493,13 +519,13 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
             );
             await planning.SaveChangesAsync();
         }
-        var id = await Backup(before, (db, _) => db.Create(default));
+        var id = await Backup(before, (db, _) => db.Create());
         var snapshot = await Backup(before, (_, files) => files.Load(id, default));
         var expected = await Fingerprint(before);
         // The other installation has none of these rows.
-        await Backup(before, (db, _) => db.Restore(Backups.Empty(DateTimeOffset.UnixEpoch), id, default));
+        await Backup(before, (db, _) => db.Restore(Backups.Empty(DateTimeOffset.UnixEpoch)));
 
-        await Backup(after, (db, _) => db.Restore(snapshot, Guid.NewGuid(), default));
+        await Backup(after, (db, _) => db.Restore(snapshot));
 
         Assert.Equal(expected, await Fingerprint(after));
         await using (var planning = PlanningDatabase.Context(database.Source!))
@@ -524,13 +550,13 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         var other = Guid.NewGuid();
         await Seed(owner, "A", 1);
         await Seed(other, "B", 1);
-        var id = await Backup(owner, (db, _) => db.Create(default));
+        var id = await Backup(owner, (db, _) => db.Create());
         var snapshot = await Backup(owner, (_, files) => files.Load(id, default));
         var ownerBefore = await Fingerprint(owner);
         var otherBefore = await Fingerprint(other);
 
         var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
-            Backup(other, (db, _) => db.Restore(snapshot, id, default))
+            Backup(other, (db, _) => db.Restore(snapshot))
         );
         Assert.Equal("invalid_backup", error.Message);
         Assert.Equal(422, error.Status);

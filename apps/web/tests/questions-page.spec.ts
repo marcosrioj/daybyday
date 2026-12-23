@@ -11,11 +11,17 @@ async function fits(page: Page) {
 const rows = (page: Page) => page.getByRole("list", { name: "Questions and answers" });
 const tagRegion = (page: Page) => page.getByRole("region", { name: "Browse and manage tags" });
 
-test("Questions is the one place for questions and tags", async ({ context, page }) => {
+test("Knowledge is the one place for questions and tags", async ({ context, page }) => {
   await fixtures(context);
   await page.goto("/#/questions");
   const menu = page.getByRole("navigation", { name: "Main" });
-  await expect(menu.getByRole("button", { name: "Questions", exact: true })).toBeVisible();
+  await expect(menu.getByRole("button", { name: "Knowledge", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Knowledge");
+  // The page says what the knowledge base is made of, without opening a hint.
+  await expect(page.getByRole("heading", { name: "Questions and answers" })).toBeVisible();
+  await expect(
+    page.getByText(/^Your knowledge base, with one answer per question\./),
+  ).toBeVisible();
   await expect(menu.getByRole("button", { name: "Tags", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Manage tags" })).toHaveCount(0);
 
@@ -40,6 +46,22 @@ test("Questions is the one place for questions and tags", async ({ context, page
   // The same address style serves a tag that no longer exists in the menu.
   await page.goto("/#/tags");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
+});
+
+test("the search finds Knowledge by its name and by what it keeps", async ({ context, page }) => {
+  await fixtures(context);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Knowledge", exact: true })).toBeVisible();
+  for (const term of ["knowl", "Questions"]) {
+    await page.keyboard.press("Control+k");
+    const dialog = page.getByRole("dialog", { name: "Search" });
+    await dialog.getByRole("combobox").fill(term);
+    const pages = dialog.getByRole("navigation", { name: "Go to page" }).getByRole("button");
+    await expect(pages).toHaveText(["Knowledge"]);
+    await pages.click();
+    await expect(page).toHaveURL(/#\/questions$/);
+    await page.goto("/#/today");
+  }
 });
 
 test("answered, unanswered and tagged questions are easy to tell apart", async ({

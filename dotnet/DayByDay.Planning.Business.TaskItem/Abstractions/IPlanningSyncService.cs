@@ -11,9 +11,9 @@ public interface IPlanningSyncService
     // Counts per sync state for tasks and events, with the retry state of the optional sync.
     Task<SyncStatusDto> Status(CancellationToken ct);
 
-    // One run of the sync engine: pull what changed remotely, push the local edits the provider has not seen.
+    // One run of the sync: pull what changed remotely, push the local edits the provider has not seen.
     // With onlyIfDue, answers null when no poll, notification or retry is due yet.
-    Task<SyncRunDto?> Run(bool onlyIfDue, CancellationToken ct);
+    Task<SyncReportDto?> Run(bool onlyIfDue, CancellationToken ct);
 
     // Records that changed in both places. Nothing in them was overwritten.
     Task<SyncConflictPageDto> Conflicts(CancellationToken ct);

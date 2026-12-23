@@ -1,4 +1,3 @@
-using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Planning.Dtos.Planner;
@@ -22,32 +21,17 @@ public sealed class SyncController(IPlanningSyncService service) : ControllerBas
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status502BadGateway, "application/json")]
     public Task<ImportReportDto> Preview(CancellationToken ct) => service.Import(true, ct);
 
-    // Copies the connected account's tasks and calendar into the local data. The answer is the import report as JSON text.
+    // Copies the connected account's tasks and calendar into the local data.
     [HttpPost("import")]
-    [Produces("application/json")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status502BadGateway, "application/json")]
-    [ProducesResponseType<string>(StatusCodes.Status200OK)]
-    public async Task<JsonResult> Import(CancellationToken ct) =>
-        new(
-            JsonSerializer.Serialize(
-                await service.Import(false, ct),
-                new JsonSerializerOptions(JsonSerializerDefaults.Web)
-            )
-        );
+    [ProducesResponseType<ImportReportDto>(StatusCodes.Status200OK)]
+    public Task<ImportReportDto> Import(CancellationToken ct) => service.Import(false, ct);
 
-    // One run of the sync engine: pull what changed at the connected providers, then push the local edits they have not
-    // seen. The answer is the run report as JSON text.
+    // One run of the sync: pull what changed at the connected providers, then push the local edits they have not seen.
     [HttpPost("run")]
-    [Produces("application/json")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status502BadGateway, "application/json")]
-    [ProducesResponseType<string>(StatusCodes.Status200OK)]
-    public async Task<JsonResult> Run(CancellationToken ct) =>
-        new(
-            JsonSerializer.Serialize(
-                await service.Run(false, ct),
-                new JsonSerializerOptions(JsonSerializerDefaults.Web)
-            )
-        );
+    [ProducesResponseType<SyncReportDto>(StatusCodes.Status200OK)]
+    public async Task<SyncReportDto> Run(CancellationToken ct) => (await service.Run(false, ct))!;
 
     // Records that need a choice: changed on both sides, refused by the provider when created there, or a task list
     // deleted here that still holds tasks there. Each carries both versions.

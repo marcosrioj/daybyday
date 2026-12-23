@@ -7,6 +7,10 @@ namespace DayByDay.Planning.Business.TaskItem.Queries.GetChecklist;
 internal sealed class GetChecklistQueryHandler(TaskStore store)
     : IRequestHandler<GetChecklistQuery, ChecklistDto>
 {
-    public Task<ChecklistDto> Handle(GetChecklistQuery request, CancellationToken ct) =>
-        store.Checklist(request.TaskId, ct);
+    public async Task<ChecklistDto> Handle(GetChecklistQuery query, CancellationToken ct)
+    {
+        await using var db = await store.Open(ct);
+        var task = await store.FindTask(db, query.TaskId, false, ct) ?? throw TaskStore.Missing();
+        return TaskStore.ToDto(task, await store.Items(db, task.Id, ct));
+    }
 }

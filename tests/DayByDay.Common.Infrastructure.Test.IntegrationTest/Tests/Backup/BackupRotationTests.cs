@@ -41,12 +41,22 @@ public sealed class BackupRotationTests
     }
 
     private static async Task<Guid[]> Listed(BackupFiles files) =>
-        [.. (await files.List(0, 100, default)).Items.Select(row => row.Id)];
+        [.. (await files.List(0, 100)).Items.Select(row => row.Id)];
 
-    private static Task<(Guid Id, Guid? Deleted)> Safety(BackupFiles files, Guid restoring)
+    // Saves the safety copy as a restore does, and says which archive the user gave up for it.
+    private static async Task<(Guid Id, Guid? Deleted)> Safety(
+        BackupFiles files,
+        Guid restoring,
+        CancellationToken ct = default
+    )
     {
+        var before = await Listed(files);
         var snapshot = Empty();
-        return files.SaveSafety(snapshot, BackupArchive.Encode(snapshot), restoring, default);
+        var id = await files.Save(snapshot, BackupArchive.Encode(snapshot), "safety", ct, archives =>
+            RestoreRules.Oldest(archives, restoring)
+        );
+        var gone = before.Except(await Listed(files)).ToArray();
+        return (id, gone.Length == 0 ? null : Assert.Single(gone));
     }
 
     [Fact]
@@ -132,10 +142,7 @@ public sealed class BackupRotationTests
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
 
-        var snapshot = Empty();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            files.SaveSafety(snapshot, BackupArchive.Encode(snapshot), ids[2], cancelled.Token)
-        );
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Safety(files, ids[2], cancelled.Token));
         // The copy was never saved, so nothing was given up, and the archive reads and verifies as before.
         Assert.Equal(ids.Order(), (await Listed(files)).Order());
         Assert.Equal(DateTimeOffset.UnixEpoch, (await files.Load(ids[0], default)).CreatedUtc);
@@ -144,7 +151,7 @@ public sealed class BackupRotationTests
     [Fact]
     public async Task ThePageSaysTheLimit()
     {
-        Assert.Equal(10, (await Files("ana", 10).List(0, 20, default)).Limit);
-        Assert.Equal(100, (await Files("ben").List(0, 20, default)).Limit);
+        Assert.Equal(10, (await Files("ana", 10).List(0, 20)).Limit);
+        Assert.Equal(100, (await Files("ben").List(0, 20)).Limit);
     }
 }

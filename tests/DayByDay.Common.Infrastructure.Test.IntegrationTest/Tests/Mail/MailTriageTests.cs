@@ -1,6 +1,8 @@
 using System.Text;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message.Abstractions;
+using DayByDay.Mail.Business.Message.BusinessRules;
+using DayByDay.Mail.Business.Message.Commands.SortMail;
 using DayByDay.Mail.Business.Message.Google;
 using DayByDay.Mail.Business.Message.Mailbox;
 using DayByDay.Mail.Business.Message.Sync;
@@ -39,7 +41,7 @@ public sealed class MailTriageTests : IDisposable
             "fixture-token"
         );
 
-    private MailTriage Triage() =>
+    private MailSorter Triage() =>
         new(
             openai,
             planner,

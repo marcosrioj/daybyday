@@ -373,11 +373,22 @@ public sealed class LocalTasksTests(PlanningDatabase database)
     {
         using var h = new PlanningHarness(database.Source!);
         await Make(h, Draft("Stretch") with { Recurrence = "RRULE:FREQ=DAILY;INTERVAL=2" });
-        var page = await h.Tasks.Occurrences(Day, Day.AddDays(7), CancellationToken.None);
+        var page = await h.Tasks.Occurrences(Day, Day.AddDays(7), 0, null, CancellationToken.None);
         Assert.Equal(
             [Day, Day.AddDays(2), Day.AddDays(4), Day.AddDays(6)],
             page.Occurrences.Select(item => item.ScheduledDate).ToArray()
         );
+        Assert.False(page.HasMore);
+
+        // An agent reads the same dates in pages.
+        var first = await h.Tasks.Occurrences(Day, Day.AddDays(7), 0, 3, CancellationToken.None);
+        Assert.Equal((3, true), (first.Occurrences.Length, first.HasMore));
+        var rest = await h.Tasks.Occurrences(Day, Day.AddDays(7), 3, 3, CancellationToken.None);
+        Assert.Equal((Day.AddDays(6), false), (Assert.Single(rest.Occurrences).ScheduledDate, rest.HasMore));
+        var refused = await Assert.ThrowsAsync<ApiErrorException>(() =>
+            h.Tasks.Occurrences(Day, Day.AddDays(7), 0, 101, CancellationToken.None)
+        );
+        Assert.Equal("invalid_page", refused.Message);
     }
 
     [PlanningFact]

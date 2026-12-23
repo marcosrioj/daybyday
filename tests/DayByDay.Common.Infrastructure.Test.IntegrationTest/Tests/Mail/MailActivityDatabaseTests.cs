@@ -2,6 +2,7 @@ using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
+using DayByDay.Mail.Business.Message.Commands.SortMail;
 using DayByDay.Mail.Business.Message.Google;
 using DayByDay.Mail.Business.Message.Mailbox;
 using DayByDay.Mail.Business.Message.Sync;
@@ -189,7 +190,7 @@ public sealed class MailActivityDatabaseTests(PlanningDatabase database)
             )
         );
         var planner = new PlannerFake();
-        var triage = new MailTriage(
+        var triage = new MailSorter(
             openai,
             planner,
             planner,

@@ -15,7 +15,11 @@ internal sealed class MarkMailNotificationsReadCommandHandler(MailStore store)
             throw new ApiErrorException("invalid_notification_ids");
         }
         ct.ThrowIfCancellationRequested();
-        store.MarkNotificationsRead(ids.ToHashSet());
+        var read = ids.ToHashSet();
+        // A new arrival after the browser opened the list stays unread.
+        store.UpdateNotifications(current =>
+            current.Select(item => read.Contains(item.Id) ? item with { Read = true } : item).ToArray()
+        );
         return Task.FromResult(true);
     }
 }

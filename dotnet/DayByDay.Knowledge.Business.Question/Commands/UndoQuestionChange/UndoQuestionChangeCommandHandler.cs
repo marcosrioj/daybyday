@@ -4,6 +4,7 @@ using DayByDay.Knowledge.Business.Question.BusinessRules;
 using DayByDay.Knowledge.Business.Question.Persistence;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Knowledge.Common.Persistence.Entities;
+using DayByDay.Models.Knowledge.Dtos.Question;
 using MediatR;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -16,9 +17,9 @@ internal sealed class UndoQuestionChangeCommandHandler(
     TimeProvider clock,
     IHttpContextAccessor http,
     IChangeLog? log = null
-) : IRequestHandler<UndoQuestionChangeCommand, string>
+) : IRequestHandler<UndoQuestionChangeCommand, QuestionUndoResultDto>
 {
-    public async Task<string> Handle(UndoQuestionChangeCommand command, CancellationToken ct)
+    public async Task<QuestionUndoResultDto> Handle(UndoQuestionChangeCommand command, CancellationToken ct)
     {
         await using var transaction = await QuestionWrites.Begin(db, ct);
         var open = db.QuestionVersions.Where(row => row.UndoneUtc == null);
@@ -89,16 +90,16 @@ internal sealed class UndoQuestionChangeCommandHandler(
         }
         await QuestionWrites.Save(db, ct);
         await transaction.CommitAsync(ct);
+        var records = steps.Select(step => step.QuestionId).Distinct().ToArray();
         if (log != null)
         {
-            var records = steps.Select(step => step.QuestionId).Distinct().ToArray();
             await log.RecordMany(
                 "undo_last",
                 records.Select(id => $"question={id}"),
                 UndoneChange.Of(steps.Length, records.Length)
             );
         }
-        return next + "|" + string.Join(",", steps.Select(step => step.QuestionId).Distinct());
+        return new(next, records);
     }
 
     // The undo checked that the question is in the state the step left it, so any version is the right one to restore.

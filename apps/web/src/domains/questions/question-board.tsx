@@ -13,20 +13,20 @@ type Props = { pulse: QuestionPulse; today: string; open: (target: QuestionTarge
 
 const plural = (count: number, word: string) => count + " " + word + (count === 1 ? "" : "s");
 
-// Questions on Today: what changed each day, and what still needs an answer.
+// The knowledge base on Today: the questions that changed each day, and those that still need an answer.
 export function QuestionBoard({ pulse, today, open }: Props) {
   const { date, intl } = useLocale();
   const peak = Math.max(1, ...pulse.days.map(({ updated }) => updated));
   const empty = !pulse.pending && !pulse.error && !pulse.updatedWeek && !pulse.unanswered.length;
   return (
-    <section className="panel question-board" aria-label="Questions this week">
+    <section className="panel question-board" aria-label="Knowledge this week">
       <div className="between">
         <h2>
           <span className="kind-tag" data-kind="question">
             <MessagesSquare aria-hidden />
-            Questions
+            Knowledge
           </span>
-          <span className="board-title">Saved guidance</span>
+          <span className="board-title">Questions and answers</span>
         </h2>
         <div className="actions">
           <button className="inline-link" onClick={() => open("all")}>

@@ -184,9 +184,15 @@ export function QuestionsPage({
       <div className="question-browser">
         <TagPanel selected={filters.tag} select={selectTag} />
         <section className="panel question-results list-results" aria-labelledby="question-results">
-          <h2 className="sr-only" id="question-results" tabIndex={-1} ref={results}>
-            Questions and answers
-          </h2>
+          <div className="question-intro">
+            <h2 id="question-results" tabIndex={-1} ref={results}>
+              Questions and answers
+            </h2>
+            <p>
+              Your knowledge base, with one answer per question. Assistants read it before they
+              decide.
+            </p>
+          </div>
           <div className="overview-bar question-overview">
             <div className="kind-filters" role="group" aria-label="Show">
               <button

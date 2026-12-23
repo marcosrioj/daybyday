@@ -32,7 +32,7 @@ public sealed class SyncWorkerTests
         public Func<Guid?, CancellationToken, Task>? Hold { get; set; }
         public int Peak { get; private set; }
 
-        public async Task<SyncRunDto?> RunAs(Guid? user, bool onlyIfDue, CancellationToken ct)
+        public async Task<SyncReportDto?> RunAs(Guid? user, bool onlyIfDue, CancellationToken ct)
         {
             lock (sync)
             {
@@ -69,7 +69,7 @@ public sealed class SyncWorkerTests
             }
         }
 
-        public Task<SyncRunDto?> Run(bool onlyIfDue, CancellationToken ct) => RunAs(null, onlyIfDue, ct);
+        public Task<SyncReportDto?> Run(bool onlyIfDue, CancellationToken ct) => RunAs(null, onlyIfDue, ct);
 
         public Task<ImportReportDto> Import(bool dryRun, CancellationToken ct) =>
             throw new NotSupportedException();
@@ -87,7 +87,7 @@ public sealed class SyncWorkerTests
 
     private sealed class ForUser(Service service, Guid? user) : IPlanningSyncService
     {
-        public Task<SyncRunDto?> Run(bool onlyIfDue, CancellationToken ct) =>
+        public Task<SyncReportDto?> Run(bool onlyIfDue, CancellationToken ct) =>
             service.RunAs(user, onlyIfDue, ct);
 
         public Task<ImportReportDto> Import(bool dryRun, CancellationToken ct) =>

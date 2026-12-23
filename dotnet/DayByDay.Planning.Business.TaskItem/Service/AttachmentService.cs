@@ -29,15 +29,19 @@ public sealed class AttachmentService(ISender sender) : IAttachmentService
         return await sender.Send(new GetAttachmentsQuery(kind, ownerId), ct);
     }
 
-    public async Task<AttachmentContentDto> Read(string attachmentId, CancellationToken ct)
+    public async Task<AttachmentContentDto> Read(
+        string attachmentId,
+        string? missingScope,
+        CancellationToken ct
+    )
     {
         using var activity = FeatureTelemetry.Start("Attachments.Read");
-        return await sender.Send(new GetAttachmentQuery(attachmentId), ct);
+        return await sender.Send(new GetAttachmentQuery(attachmentId, missingScope), ct);
     }
 
-    public async Task<bool> Delete(string attachmentId, CancellationToken ct)
+    public async Task<bool> Delete(string attachmentId, string? missingScope, CancellationToken ct)
     {
         using var activity = FeatureTelemetry.Start("Attachments.Delete");
-        return await sender.Send(new DeleteAttachmentCommand(attachmentId), ct);
+        return await sender.Send(new DeleteAttachmentCommand(attachmentId, missingScope), ct);
     }
 }

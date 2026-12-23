@@ -1,5 +1,4 @@
 using DayByDay.Operations.Business.Backup.Archive;
-using DayByDay.Operations.Business.Backup.Persistence;
 using DayByDay.Planning.Common.Persistence.Entities;
 using Xunit;
 
@@ -101,7 +100,7 @@ public sealed class BackupSyncRebuildTests
             []
         );
 
-        BackupDatabase.Rebuild(data);
+        RestoreRules.Rebuild(data);
 
         Assert.Equal("pending_pull", data.TaskLists[0].SyncState);
         Assert.Equal("pending_pull", data.Calendars[0].SyncState);

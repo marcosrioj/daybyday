@@ -696,6 +696,219 @@ export interface paths {
     };
     options?: never;
     head?: never;
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["QuestionPatchDto"];
+          "text/json": components["schemas"]["QuestionPatchDto"];
+          "application/*+json": components["schemas"]["QuestionPatchDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
+  "/api/questions/batch": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["QuestionBatchUpdateItemDto"][];
+          "text/json": components["schemas"]["QuestionBatchUpdateItemDto"][];
+          "application/*+json": components["schemas"]["QuestionBatchUpdateItemDto"][];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["QuestionBatchResultDto"][];
+            "application/json": components["schemas"]["QuestionBatchResultDto"][];
+            "text/json": components["schemas"]["QuestionBatchResultDto"][];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["QuestionBatchCreateItemDto"][];
+          "text/json": components["schemas"]["QuestionBatchCreateItemDto"][];
+          "application/*+json": components["schemas"]["QuestionBatchCreateItemDto"][];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["QuestionBatchResultDto"][];
+            "application/json": components["schemas"]["QuestionBatchResultDto"][];
+            "text/json": components["schemas"]["QuestionBatchResultDto"][];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
     patch?: never;
     trace?: never;
   };
@@ -1642,6 +1855,224 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/overview/today": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          zone: string;
+          date?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["TodayContextDto"];
+            "application/json": components["schemas"]["TodayContextDto"];
+            "text/json": components["schemas"]["TodayContextDto"];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/overview/search": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          query: string;
+          types?: string[];
+          zone?: string;
+          from?: string;
+          limit?: number | string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["SearchEverythingDto"];
+            "application/json": components["schemas"]["SearchEverythingDto"];
+            "text/json": components["schemas"]["SearchEverythingDto"];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/overview/changes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          cursor?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["ChangesDto"];
+            "application/json": components["schemas"]["ChangesDto"];
+            "text/json": components["schemas"]["ChangesDto"];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/planning/attachments": {
     parameters: {
       query?: never;
@@ -2360,6 +2791,79 @@ export interface paths {
     };
     trace?: never;
   };
+  "/api/planning/calendar/batch/delete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["CalendarBatchDeleteItemDto"][];
+          "text/json": components["schemas"]["CalendarBatchDeleteItemDto"][];
+          "application/*+json": components["schemas"]["CalendarBatchDeleteItemDto"][];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["CalendarBatchResultDto"][];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/planning/calendar/{id}/completion": {
     parameters: {
       query?: never;
@@ -2523,9 +3027,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "text/plain": boolean;
-            "application/json": boolean;
-            "text/json": boolean;
+            "text/plain": components["schemas"]["ChecklistUpsertResultDto"];
+            "application/json": components["schemas"]["ChecklistUpsertResultDto"];
+            "text/json": components["schemas"]["ChecklistUpsertResultDto"];
           };
         };
         /** @description Missing or invalid credentials or an expired session. */
@@ -2544,6 +3048,15 @@ export interface paths {
         };
         /** @description Conflict */
         409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
           headers: {
             [name: string]: unknown;
           };
@@ -2839,7 +3352,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "application/json": string;
+            "application/json": components["schemas"]["UndoResultDto"];
           };
         };
         /** @description Missing or invalid credentials or an expired session. */
@@ -3044,7 +3557,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "application/json": string;
+            "text/plain": components["schemas"]["ImportReportDto"];
+            "application/json": components["schemas"]["ImportReportDto"];
+            "text/json": components["schemas"]["ImportReportDto"];
           };
         };
         /** @description Missing or invalid credentials or an expired session. */
@@ -3111,7 +3626,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "application/json": string;
+            "text/plain": components["schemas"]["SyncReportDto"];
+            "application/json": components["schemas"]["SyncReportDto"];
+            "text/json": components["schemas"]["SyncReportDto"];
           };
         };
         /** @description Missing or invalid credentials or an expired session. */
@@ -3831,6 +4348,136 @@ export interface paths {
     };
     trace?: never;
   };
+  "/api/planning/tasks/batch": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["TaskBatchCreateItemDto"][];
+          "text/json": components["schemas"]["TaskBatchCreateItemDto"][];
+          "application/*+json": components["schemas"]["TaskBatchCreateItemDto"][];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["TaskBatchResultDto"][];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["TaskPatchItemDto"][];
+          "text/json": components["schemas"]["TaskPatchItemDto"][];
+          "application/*+json": components["schemas"]["TaskPatchItemDto"][];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["TaskBatchResultDto"][];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
   "/api/planning/tasks": {
     parameters: {
       query?: never;
@@ -4146,6 +4793,8 @@ export interface paths {
         query: {
           from: string;
           to: string;
+          offset?: number | string;
+          limit?: number | string;
         };
         header?: never;
         path?: never;
@@ -4191,6 +4840,79 @@ export interface paths {
     };
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/planning/tasks/batch/delete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["TaskBatchDeleteItemDto"][];
+          "text/json": components["schemas"]["TaskBatchDeleteItemDto"][];
+          "application/*+json": components["schemas"]["TaskBatchDeleteItemDto"][];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["TaskBatchResultDto"][];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
     delete?: never;
     options?: never;
     head?: never;
@@ -6292,6 +7014,17 @@ export interface components {
       /** @default false */
       optional: boolean;
     };
+    CalendarBatchDeleteItemDto: {
+      id: string;
+      etag: string;
+    };
+    CalendarBatchResultDto: {
+      /** Format: int32 */
+      index: number | string;
+      id: null | string;
+      ok: boolean;
+      error?: null | components["schemas"]["TaskBatchErrorDto"];
+    };
     CalendarChangeDto: {
       id: string;
       title: string;
@@ -6425,6 +7158,25 @@ export interface components {
       attendees?: null | components["schemas"]["CalendarAttendeeDto"][];
       meetingLink?: null | string;
     };
+    ChangeDto: {
+      type: string;
+      id: string;
+      kind: string;
+      title: string;
+      /** Format: date-time */
+      atUtc: string;
+      meta?: null | {
+        [key: string]: string;
+      };
+    };
+    ChangesDto: {
+      cursor: string;
+      initial: boolean;
+      changes: components["schemas"]["ChangeDto"][];
+      hasMore: boolean;
+      skipped: string[];
+      unavailable: string[];
+    };
     ChecklistDto: {
       taskId: string;
       etag: string;
@@ -6453,6 +7205,13 @@ export interface components {
       /** Format: int32 */
       position: number | string;
     };
+    ChecklistItemResultDto: {
+      /** Format: int32 */
+      index: number | string;
+      key: string;
+      outcome: string;
+      item: components["schemas"]["ChecklistItemDto"];
+    };
     ChecklistItemUpdateRequestDto: {
       text?: null | string;
       checked?: null | boolean;
@@ -6464,6 +7223,20 @@ export interface components {
       text: string;
       /** @default false */
       checked: boolean;
+    };
+    ChecklistUpsertResultDto: {
+      /** Format: int32 */
+      created: number | string;
+      /** Format: int32 */
+      updated: number | string;
+      /** Format: int32 */
+      unchanged: number | string;
+      /** Format: int32 */
+      itemsTotal: number | string;
+      /** Format: int32 */
+      itemsChecked: number | string;
+      etag: string;
+      results: components["schemas"]["ChecklistItemResultDto"][];
     };
     DeploymentDto: {
       webOrigin: string;
@@ -6679,6 +7452,29 @@ export interface components {
       model: null | string;
       effort: null | string;
     };
+    QuestionBatchCreateItemDto: {
+      entry: components["schemas"]["QuestionCreateRequestDto"];
+    };
+    QuestionBatchErrorDto: {
+      code: string;
+      message: string;
+      details?: null | Record<string, never>;
+    };
+    QuestionBatchResultDto: {
+      /** Format: int32 */
+      index: number | string;
+      /** Format: uuid */
+      id: null | string;
+      ok: boolean;
+      /** Format: int32 */
+      version?: null | number | string;
+      error?: null | components["schemas"]["QuestionBatchErrorDto"];
+    };
+    QuestionBatchUpdateItemDto: {
+      /** Format: uuid */
+      id: string;
+      entry: components["schemas"]["QuestionUpdateRequestDto"];
+    };
     QuestionCreateRequestDto: {
       question: string;
       answer?: null | string;
@@ -6705,6 +7501,14 @@ export interface components {
       hasMore: boolean;
       /** Format: int32 */
       total: number | string;
+    };
+    QuestionPatchDto: {
+      /** Format: int32 */
+      version?: null | number | string;
+      question?: null | string;
+      answer?: null | string;
+      answerAppend?: null | string;
+      tags?: null | string[];
     };
     QuestionTagDetailDto: {
       /** Format: uuid */
@@ -6757,6 +7561,21 @@ export interface components {
       versions: components["schemas"]["RecordVersionDto"][];
       hasMore: boolean;
     };
+    SearchEverythingDto: {
+      query: string;
+      tasks: components["schemas"]["SearchHitDto"][];
+      events: components["schemas"]["SearchHitDto"][];
+      questions: components["schemas"]["SearchHitDto"][];
+      mail: components["schemas"]["SearchHitDto"][];
+      skipped: string[];
+      unavailable: string[];
+    };
+    SearchHitDto: {
+      id: string;
+      title: string;
+      date: null | string;
+      snippet: string;
+    };
     SessionDto: {
       authenticated: boolean;
       csrf: string;
@@ -6802,6 +7621,26 @@ export interface components {
     SyncConflictPageDto: {
       conflicts: components["schemas"]["SyncConflictDto"][];
     };
+    SyncReportDto: {
+      connected: boolean;
+      /** Format: int32 */
+      created: number | string;
+      /** Format: int32 */
+      updated: number | string;
+      /** Format: int32 */
+      unchanged: number | string;
+      /** Format: int32 */
+      skipped: number | string;
+      /** Format: int32 */
+      pushed: number | string;
+      /** Format: int32 */
+      retrying: number | string;
+      /** Format: int32 */
+      conflicts: number | string;
+      /** Format: int32 */
+      truncated: number | string;
+      notes: string[];
+    };
     SyncStatusDto: {
       connected: boolean;
       /** Format: date-time */
@@ -6843,6 +7682,28 @@ export interface components {
        * @default 0
        */
       overLimitEvents: number | string;
+    };
+    TaskBatchCreateItemDto: {
+      task: components["schemas"]["TaskCreateRequestDto"];
+    };
+    TaskBatchDeleteItemDto: {
+      id: string;
+      listId: string;
+      etag: string;
+    };
+    TaskBatchErrorDto: {
+      code: string;
+      message: string;
+      details?: null | Record<string, never>;
+    };
+    TaskBatchResultDto: {
+      /** Format: int32 */
+      index: number | string;
+      id: null | string;
+      ok: boolean;
+      etag?: null | string;
+      error?: null | components["schemas"]["TaskBatchErrorDto"];
+      existing?: null | boolean;
     };
     TaskChangeDto: {
       id: string;
@@ -6958,6 +7819,8 @@ export interface components {
     };
     TaskOccurrencePageDto: {
       occurrences: components["schemas"]["TaskOccurrenceDto"][];
+      /** @default false */
+      hasMore: boolean;
     };
     TaskPageDto: {
       lists: components["schemas"]["TaskListDto"][];
@@ -6982,6 +7845,10 @@ export interface components {
       reminders?: null | components["schemas"]["TaskReminderDto"][];
       parentId?: null | string;
       recurrence?: null | string;
+    };
+    TaskPatchItemDto: {
+      id: string;
+      task: components["schemas"]["TaskPatchDto"];
     };
     TaskQueryPageDto: {
       lists: components["schemas"]["TaskListDto"][];
@@ -7015,6 +7882,73 @@ export interface components {
       estimateMinutes?: null | number | string;
       reminders?: null | components["schemas"]["TaskReminderDto"][];
       recurrence?: null | string;
+    };
+    TodayContextDto: {
+      /** Format: date-time */
+      generatedUtc: string;
+      /** Format: date */
+      date: string;
+      zone: string;
+      overdueTasks: components["schemas"]["TodayTaskDto"][];
+      /** Format: int32 */
+      overdueTotal: number | string;
+      todayTasks: components["schemas"]["TodayTaskDto"][];
+      deadlineTasks: components["schemas"]["TodayTaskDto"][];
+      events: components["schemas"]["TodayEventDto"][];
+      questions: null | components["schemas"]["TodayQuestionsDto"];
+      mail: null | components["schemas"]["TodayMailDto"];
+      skipped: string[];
+    };
+    TodayEventDto: {
+      id: string;
+      title: string;
+      allDay: boolean;
+      /** Format: date-time */
+      startUtc: null | string;
+      /** Format: date-time */
+      endUtc: null | string;
+      /** Format: date */
+      dueDate: null | string;
+      /** Format: date */
+      endDate: null | string;
+      location: string;
+    };
+    TodayMailDto: {
+      connected: boolean;
+      /** Format: int32 */
+      unreadRecent: number | string;
+      hasMore: boolean;
+      subjects: components["schemas"]["TodayMailItemDto"][];
+    };
+    TodayMailItemDto: {
+      id: string;
+      subject: string;
+    };
+    TodayQuestionDto: {
+      /** Format: uuid */
+      id: string;
+      question: string;
+      /** Format: date-time */
+      updatedUtc: string;
+    };
+    TodayQuestionsDto: {
+      /** Format: int32 */
+      total: number | string;
+      items: components["schemas"]["TodayQuestionDto"][];
+    };
+    TodayTaskDto: {
+      id: string;
+      listId: string;
+      etag: string;
+      title: string;
+      /** Format: date */
+      dueDate: null | string;
+      /** Format: date */
+      deadline: null | string;
+    };
+    UndoResultDto: {
+      operation: string;
+      restored: string[];
     };
     UserDto: {
       /** Format: uuid */

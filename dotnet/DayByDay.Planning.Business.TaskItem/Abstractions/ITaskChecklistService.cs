@@ -8,7 +8,7 @@ public interface ITaskChecklistService
     Task<string> Add(string taskId, string? etag, ChecklistItemCreateRequestDto item, CancellationToken ct);
     Task<bool> Update(string taskId, string itemId, ChecklistItemUpdateRequestDto item, CancellationToken ct);
     Task<bool> Delete(string taskId, string itemId, CancellationToken ct);
-    Task<ChecklistItemResultDto[]> Upsert(
+    Task<ChecklistUpsertResultDto> Upsert(
         string taskId,
         string? etag,
         ChecklistItemUpsertDto[] items,

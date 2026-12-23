@@ -6,6 +6,8 @@ public interface IAttachmentService
 {
     Task<string> Add(string kind, string ownerId, AttachmentCreateRequestDto file, CancellationToken ct);
     Task<AttachmentDto[]> List(string kind, string ownerId, CancellationToken ct);
-    Task<AttachmentContentDto> Read(string attachmentId, CancellationToken ct);
-    Task<bool> Delete(string attachmentId, CancellationToken ct);
+
+    // missingScope is the permission that a file of a question needs and the caller does not hold.
+    Task<AttachmentContentDto> Read(string attachmentId, string? missingScope, CancellationToken ct);
+    Task<bool> Delete(string attachmentId, string? missingScope, CancellationToken ct);
 }

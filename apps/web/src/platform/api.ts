@@ -31,20 +31,6 @@ export class ApiFailure extends Error {
     super("HTTP " + status);
   }
 }
-// The run report arrives as JSON text, like the import report, so the schema has no entry for it.
-export type SyncRun = {
-  connected: boolean;
-  paused: boolean;
-  created: number;
-  updated: number;
-  unchanged: number;
-  skipped: number;
-  pushed: number;
-  retrying: number;
-  conflicts: number;
-  truncated: number;
-  notes: string[];
-};
 
 export function message(error: unknown) {
   const status = error instanceof ApiFailure ? error.status : 0;
@@ -52,6 +38,8 @@ export function message(error: unknown) {
     switch (error.code) {
       case "invalid_backup":
         return "This backup is invalid or incompatible. Choose an unchanged file from Settings.";
+      case "request_too_large":
+        return "This is too large to save. Shorten the text or choose a smaller file.";
       case "backup_too_large":
         return "The data exceeds the 32 MiB limit for Settings backups.";
       case "backup_busy":
@@ -675,7 +663,7 @@ export function client(
         AbortSignal.any([signal, AbortSignal.timeout(10000)]),
       ),
     undoChange: (kind: string, recordId: string, operation?: string) =>
-      send<string>(
+      send<Schema["UndoResultDto"]>(
         "planning/history/undo?" +
           new URLSearchParams({ kind, recordId, ...(operation && { operation }) }),
         undefined,
@@ -695,14 +683,20 @@ export function client(
         "GET",
         AbortSignal.timeout(300000),
       ),
-    importProvider: async () =>
-      JSON.parse(
-        await send<string>("planning/sync/import", undefined, "POST", AbortSignal.timeout(300000)),
-      ) as Schema["ImportReportDto"],
-    syncRun: async () =>
-      JSON.parse(
-        await send<string>("planning/sync/run", undefined, "POST", AbortSignal.timeout(300000)),
-      ) as SyncRun,
+    importProvider: () =>
+      send<Schema["ImportReportDto"]>(
+        "planning/sync/import",
+        undefined,
+        "POST",
+        AbortSignal.timeout(300000),
+      ),
+    syncRun: () =>
+      send<Schema["SyncReportDto"]>(
+        "planning/sync/run",
+        undefined,
+        "POST",
+        AbortSignal.timeout(300000),
+      ),
     syncConflicts: (signal: AbortSignal) =>
       send<Schema["SyncConflictPageDto"]>(
         "planning/sync/conflicts",

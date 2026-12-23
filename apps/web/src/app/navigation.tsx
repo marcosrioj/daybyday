@@ -31,10 +31,10 @@ export const screens = {
     detail: "Plan events and tasks by day, week or list.",
   },
   questions: {
-    title: "Questions",
+    title: "Knowledge",
     icon: MessagesSquare,
     group: "Modules",
-    detail: "Keep answers and tags that help MCP clients make decisions.",
+    detail: "Keep what assistants should know as questions and answers, grouped by tags.",
   },
   activity: {
     title: "Activity",

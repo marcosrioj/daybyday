@@ -82,7 +82,7 @@ test("question row actions preserve selection and drafts, and activity links bac
     prompts.push(prompt.message());
     await prompt.dismiss();
   });
-  await trail(page).getByRole("link", { name: "Questions", exact: true }).click();
+  await trail(page).getByRole("link", { name: "Knowledge", exact: true }).click();
   expect(prompts).toHaveLength(1);
   await expect(field).toHaveValue(answer);
   const tags = page.getByRole("combobox", { name: "Tags" });
@@ -147,7 +147,7 @@ test("renaming a tag keeps its ID, linked questions, filtered list and exact his
   await expect(activity(page)).not.toContainText("Update tag");
   await trail(page).getByRole("link", { name: "Tag details" }).click();
   await expect(page).toHaveURL(details);
-  await trail(page).getByRole("link", { name: "Questions", exact: true }).click();
+  await trail(page).getByRole("link", { name: "Knowledge", exact: true }).click();
   await expect(search).toHaveValue("plan");
   await tags.getByRole("link", { name: "View tag · planning ahead" }).click();
   await expect(page).toHaveURL(details);

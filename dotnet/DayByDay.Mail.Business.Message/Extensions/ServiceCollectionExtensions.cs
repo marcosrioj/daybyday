@@ -27,7 +27,6 @@ public static class ServiceCollectionExtensions
         ));
         services.AddScoped<IMailProvider>(provider => provider.GetRequiredService<GoogleMail>());
         services.AddScoped<Mailboxes>();
-        services.AddScoped<MailWindows>();
         services.AddSingleton<MailGate>();
         services.AddSingleton(provider => new PushToken(
             new HttpClient(
@@ -45,8 +44,6 @@ public static class ServiceCollectionExtensions
             },
             provider.GetRequiredService<TimeProvider>()
         ));
-        services.AddScoped<MailTriage>();
-        services.AddScoped<MailPushSync>();
         services.AddScoped<MailHistory>();
         services.AddScoped<IMailService, MailService>();
         services

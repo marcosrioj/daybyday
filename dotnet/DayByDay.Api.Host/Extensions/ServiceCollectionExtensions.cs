@@ -17,6 +17,7 @@ using DayByDay.Mail.Business.Message.Extensions;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Operations.Business.Backup.Controllers;
 using DayByDay.Operations.Business.Backup.Extensions;
+using DayByDay.Planning.Business.Overview.Controllers;
 using DayByDay.Planning.Business.Overview.Extensions;
 using DayByDay.Planning.Business.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
@@ -100,6 +101,7 @@ public static class ServiceCollectionExtensions
             .AddApplicationPart(typeof(CalendarController).Assembly)
             .AddApplicationPart(typeof(OpenAiController).Assembly)
             .AddApplicationPart(typeof(MailController).Assembly)
+            .AddApplicationPart(typeof(OverviewController).Assembly)
             .AddApplicationPart(typeof(QuestionController).Assembly)
             .AddApplicationPart(typeof(SessionController).Assembly)
             .AddJsonOptions(options =>

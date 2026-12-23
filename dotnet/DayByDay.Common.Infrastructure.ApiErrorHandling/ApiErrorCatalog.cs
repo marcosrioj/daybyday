@@ -81,7 +81,7 @@ public static class ApiErrorCatalog
                 "A label with this name already exists. Use mail_labels_list to find it."
             ),
             "invalid_page" => Invalid(api, "The page was rejected."),
-            "invalid_mcp" or "invalid_input" => Invalid(
+            "invalid_mcp" or "invalid_input" or "request_too_large" => Invalid(
                 api,
                 "The request was malformed or too large. Send one JSON-RPC message of at most the documented size."
             ),

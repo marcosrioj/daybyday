@@ -8,7 +8,7 @@ namespace DayByDay.Security.Business.Session.Integrations.Commands.DisconnectInt
 // Forgets the user's grant. The records already in DayByDay stay.
 internal sealed class DisconnectIntegrationCommandHandler(
     AccountProviders providers,
-    ConsentFlow consent,
+    ConsentAttempts attempts,
     IIntegrationVault vault,
     ICurrentUser user
 ) : IRequestHandler<DisconnectIntegrationCommand, bool>
@@ -17,7 +17,7 @@ internal sealed class DisconnectIntegrationCommandHandler(
     {
         var provider = providers.Find(command.Provider)
             ?? throw new ApiErrorException("provider_unknown", 404);
-        consent.Cancel(user.UserId, provider.Id);
+        attempts.Cancel(user.UserId, provider.Id);
         await vault.Remove(user.UserId, provider.Id, ct);
         return true;
     }

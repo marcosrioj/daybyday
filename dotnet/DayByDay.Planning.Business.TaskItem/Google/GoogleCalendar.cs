@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.WebUtilities;
 
 namespace DayByDay.Planning.Business.TaskItem.Google;
 
-// The Google Calendar REST API for the connected account's primary calendar. The sync engine reaches it through
+// The Google Calendar REST API for the connected account's primary calendar. The sync reaches it through
 // GooglePlanningProvider.
 internal sealed class GoogleCalendar(HttpClient client, IPlanningCredentials credentials)
 {

@@ -54,7 +54,7 @@ public sealed class NativeHttpsTests
         builder.WebHost.UseUrls("https://127.0.0.1:17443");
         builder.WebHost.ConfigureKestrel(options =>
         {
-            options.Limits.MaxRequestBodySize = 65536;
+            HostProgram.ConfigureLimits(options);
             options.ConfigureHttpsDefaults(https =>
                 https.ServerCertificate = TlsCertificate.FromEnvironment()
             );

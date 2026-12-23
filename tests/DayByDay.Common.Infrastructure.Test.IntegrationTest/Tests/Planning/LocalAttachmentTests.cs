@@ -37,7 +37,7 @@ public sealed class LocalAttachmentTests(PlanningDatabase database)
         );
         Assert.Equal(1, (await h.Tasks.Find(task.Id, default)).AttachmentCount);
 
-        var content = await Files(h).Read(id, default);
+        var content = await Files(h).Read(id, null, default);
         Assert.Equal(
             "Receipts for 2026",
             Encoding.UTF8.GetString(Convert.FromBase64String(content.ContentBase64))
@@ -50,11 +50,11 @@ public sealed class LocalAttachmentTests(PlanningDatabase database)
                 new("scan.pdf", "application/pdf", ContentBase64: Convert.ToBase64String([1, 2, 3])),
                 default
             );
-        Assert.Equal(3, (await Files(h).Read(binary, default)).Attachment.SizeBytes);
+        Assert.Equal(3, (await Files(h).Read(binary, null, default)).Attachment.SizeBytes);
 
-        Assert.True(await Files(h).Delete(id, default));
+        Assert.True(await Files(h).Delete(id, null, default));
         Assert.Single(await Files(h).List("task", task.Id, default));
-        var gone = await Assert.ThrowsAsync<ApiErrorException>(() => Files(h).Read(id, default));
+        var gone = await Assert.ThrowsAsync<ApiErrorException>(() => Files(h).Read(id, null, default));
         Assert.Equal(404, gone.Status);
     }
 
@@ -110,9 +110,9 @@ public sealed class LocalAttachmentTests(PlanningDatabase database)
         var task = await Make(owner);
         var id = await Files(owner).Add("task", task.Id, new("secret.txt", Text: "private"), default);
         using var other = new PlanningHarness(database.Source!);
-        await Assert.ThrowsAsync<ApiErrorException>(() => Files(other).Read(id, default));
+        await Assert.ThrowsAsync<ApiErrorException>(() => Files(other).Read(id, null, default));
         await Assert.ThrowsAsync<ApiErrorException>(() => Files(other).List("task", task.Id, default));
-        await Assert.ThrowsAsync<ApiErrorException>(() => Files(other).Delete(id, default));
+        await Assert.ThrowsAsync<ApiErrorException>(() => Files(other).Delete(id, null, default));
     }
 
     [PlanningFact]
@@ -131,7 +131,7 @@ public sealed class LocalAttachmentTests(PlanningDatabase database)
         );
         var id = await Files(h).Add("event", created, new("referral.txt", Text: "Referral"), default);
         Assert.Equal("event", Assert.Single(await Files(h).List("event", created, default)).Kind);
-        Assert.True(await Files(h).Delete(id, default));
+        Assert.True(await Files(h).Delete(id, null, default));
     }
 
     [PlanningFact]
@@ -152,7 +152,7 @@ public sealed class LocalAttachmentTests(PlanningDatabase database)
         Assert.Equal(key, row.StorageKey);
 
         // Deleting the row deletes the stored file, and a file nobody names can be swept.
-        Assert.True(await Files(h).Delete(id, default));
+        Assert.True(await Files(h).Delete(id, null, default));
         Assert.Null(await h.Store.Get(key, default));
     }
 
@@ -169,7 +169,7 @@ public sealed class LocalAttachmentTests(PlanningDatabase database)
             Files(h).Add("task", task.Id, new("b.txt", Text: "lost"), default)
         );
         Assert.Equal(503, failed.Status);
-        var read = await Assert.ThrowsAsync<ApiErrorException>(() => Files(h).Read(id, default));
+        var read = await Assert.ThrowsAsync<ApiErrorException>(() => Files(h).Read(id, null, default));
         Assert.Equal("storage_unavailable", read.Message);
         h.Store.Down = false;
         Assert.Equal(id, Assert.Single(await Files(h).List("task", task.Id, default)).Id);
@@ -181,7 +181,7 @@ public sealed class LocalAttachmentTests(PlanningDatabase database)
             null,
             default
         );
-        var changed = await Assert.ThrowsAsync<ApiErrorException>(() => Files(h).Read(id, default));
+        var changed = await Assert.ThrowsAsync<ApiErrorException>(() => Files(h).Read(id, null, default));
         Assert.Equal(("attachment_unavailable", 503), (changed.Message, changed.Status));
     }
 

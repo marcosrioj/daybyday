@@ -118,7 +118,7 @@ function size(bytes: number) {
       : (bytes / 1024 / 1024).toFixed(1) + " MB";
 }
 
-// Files stay in the local database and travel with Settings backups. A file may hold up to 10 MB.
+// Files stay in the storage of DayByDay and travel with Settings backups. A file may hold up to 10 MB.
 export function Attachments({ item }: { item: Entry }) {
   const { api } = useSession();
   const { write, busy, error } = useWrite();

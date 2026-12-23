@@ -19,8 +19,11 @@ export default function WorkspaceSearch({ planning, go, close, showQuestions }: 
   const [query, setQuery] = useState("");
   const completion = questionSearch(query);
   const { session } = useSession();
+  // A page also answers to its address, so "questions" finds Knowledge.
   const destinations = visiblePages(session.role === "admin").filter((page) =>
-    screens[page].title.toLowerCase().includes(query.trim().toLowerCase()),
+    [page, screens[page].title.toLowerCase()].some((name) =>
+      name.includes(query.trim().toLowerCase()),
+    ),
   );
   return (
     <Dialog title="Search" close={close}>

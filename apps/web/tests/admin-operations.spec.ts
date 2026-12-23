@@ -8,7 +8,7 @@ test("question selection edits only the reviewed tags and clears on filters", as
   await fixtures(context);
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await button("Questions").click();
+  await button("Knowledge").click();
   const select = page.getByRole("checkbox", { name: "Select this page" });
   await select.check();
   const unanswered = page.getByRole("button", { name: /^Unanswered/ });

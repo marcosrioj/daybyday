@@ -1,4 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
+using DayByDay.Models.Planning.Constants;
 using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using Microsoft.AspNetCore.Http;
@@ -12,6 +13,7 @@ public sealed class EventPatchController(IEventPatchService service) : Controlle
 {
     // A field left out is unchanged. A field sent as null is cleared. Scope picks one occurrence or the series.
     [HttpPatch("{id}")]
+    [RequestSizeLimit(PlanningLimits.MaxRecordRequestBytes)]
     [Produces("application/json")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status422UnprocessableEntity, "application/json")]

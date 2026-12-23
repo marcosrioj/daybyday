@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Mail.Business.Message.Commands.ReviewMail;
 using DayByDay.Mail.Business.Message.Google;
 using DayByDay.Mail.Business.Message.Sync;
 using MediatR;
@@ -9,8 +10,8 @@ using Microsoft.IdentityModel.Tokens;
 namespace DayByDay.Mail.Business.Message.Commands.ReceiveMail;
 
 // Gmail's notifications: verify that Pub/Sub sent this one for the subscription an admin set, then review the mailbox
-// it names. Another provider's notifications get a route of their own and use the same MailWindows.
-internal sealed class ReceiveMailCommandHandler(PushToken token, GooglePush push, MailWindows windows)
+// it names. Another provider's notifications get a route and a command of their own and send the same ReviewMail.
+internal sealed class ReceiveMailCommandHandler(PushToken token, GooglePush push, ISender sender)
     : IRequestHandler<ReceiveMailCommand, bool>
 {
     public async Task<bool> Handle(ReceiveMailCommand command, CancellationToken ct)
@@ -29,7 +30,8 @@ internal sealed class ReceiveMailCommandHandler(PushToken token, GooglePush push
             throw new ApiErrorException("invalid_origin", 403);
         }
         // Acknowledge malformed or foreign notifications so Pub/Sub does not repeat them.
-        return Read(command.Request.Message.Data) is not { } notice || await windows.Review(notice, ct);
+        return Read(command.Request.Message.Data) is not { } notice
+            || await sender.Send(new ReviewMailCommand(notice), ct);
     }
 
     private static MailNotice? Read(string data)

@@ -128,15 +128,13 @@ public sealed class GoogleImportTests(PlanningDatabase database)
             ]
         );
 
-    private static ImportStore Store(PlanningHarness h) => h.Get<ImportStore>();
-
     private static readonly FakeGoogle Google = new();
 
     [PlanningFact]
     public async Task ImportCopiesListsTasksSubtasksRecurrencesAndEventsAndReportsTheCounts()
     {
         using var h = new PlanningHarness(database.Source!);
-        var report = await Store(h).Apply(Google, Data(), false, default);
+        var report = await h.Copy(Google, Data(), false, default);
 
         Assert.True(report.Connected);
         Assert.Equal(new ImportCountsDto(0, 0, 0, 0, 0, 0, 0), report.Before);
@@ -181,13 +179,13 @@ public sealed class GoogleImportTests(PlanningDatabase database)
     public async Task RunningTheImportAgainChangesNothingUntilGoogleChanges()
     {
         using var h = new PlanningHarness(database.Source!);
-        await Store(h).Apply(Google, Data(), false, default);
-        var again = await Store(h).Apply(Google, Data(), false, default);
+        await h.Copy(Google, Data(), false, default);
+        var again = await h.Copy(Google, Data(), false, default);
         Assert.Equal((0, 0, 0), (again.Created, again.Updated, again.Skipped));
         Assert.Equal(10, again.Unchanged);
         Assert.Equal(again.Before, again.After);
 
-        var changed = await Store(h).Apply(Google, Data("e2", "g2"), false, default);
+        var changed = await h.Copy(Google, Data("e2", "g2"), false, default);
         Assert.Equal((0, 2, 8), (changed.Created, changed.Updated, changed.Unchanged));
     }
 
@@ -235,7 +233,7 @@ public sealed class GoogleImportTests(PlanningDatabase database)
                 Description = "Notes: https://docs.example.test/zoom.us/j/1 https://zoom.us.example.test/j/1",
             },
         ];
-        await Store(h).Apply(Google, Data() with { Events = events }, false, default);
+        await h.Copy(Google, Data() with { Events = events }, false, default);
 
         Assert.Equal("https://meeting.example.test/1", (await Saved(h, "field")).MeetingLink);
         Assert.Equal(Zoom, (await Saved(h, "location")).MeetingLink);
@@ -256,8 +254,7 @@ public sealed class GoogleImportTests(PlanningDatabase database)
         using var h = new PlanningHarness(database.Source!);
         var link = new TaskLinkDto("assignment", "Original task", "https://docs.example.test/d/1");
         var assigned = Task("t1", "list-a", "Review the plan") with { ReadOnly = true };
-        await Store(h)
-            .Apply(Google, Data() with { Tasks = [assigned], Events = [Meeting("call")] }, false, default);
+        await h.Copy(Google, Data() with { Tasks = [assigned], Events = [Meeting("call")] }, false, default);
         await using (var db = h.Db())
         {
             await db.SyncCursors.Where(row => row.UserId == h.User.UserId).ExecuteDeleteAsync();
@@ -268,7 +265,7 @@ public sealed class GoogleImportTests(PlanningDatabase database)
             Tasks = [assigned with { Links = [link] }],
             Events = [Meeting("call") with { MeetingLink = Zoom }],
         };
-        Assert.Equal(2, (await Store(h).Apply(Google, data, false, default)).Updated);
+        Assert.Equal(2, (await h.Copy(Google, data, false, default)).Updated);
         var call = await Saved(h, "call");
         Assert.Equal((Zoom, 2), (call.MeetingLink, call.Version));
         var task = Assert.Single((await h.Tasks.List(default)).Tasks);
@@ -281,7 +278,7 @@ public sealed class GoogleImportTests(PlanningDatabase database)
                 .Events.Where(row => row.UserId == h.User.UserId)
                 .ExecuteUpdateAsync(set => set.SetProperty(row => row.MeetingLink, (string?)null));
         }
-        Assert.Equal(0, (await Store(h).Apply(Google, data, false, default)).Updated);
+        Assert.Equal(0, (await h.Copy(Google, data, false, default)).Updated);
         Assert.Null((await Saved(h, "call")).MeetingLink);
     }
 
@@ -292,7 +289,7 @@ public sealed class GoogleImportTests(PlanningDatabase database)
         var google = new FakeGoogle();
         google.AddEvent("call", "Call");
         using var h = new PlanningHarness(database.Source!, configure: services => services.AddOnly(google));
-        await h.Get<SyncEngine>().Run(default);
+        await h.RunSync();
         var saved = await Saved(h, "Call");
         await h.Get<IEventPatchService>()
             .Patch(
@@ -300,7 +297,7 @@ public sealed class GoogleImportTests(PlanningDatabase database)
                 new() { Etag = Etags.Of(saved.Version), MeetingLink = Zoom },
                 default
             );
-        await h.Get<SyncEngine>().Run(default);
+        await h.RunSync();
 
         google.Events["call"] = google.Events["call"] with
         {
@@ -308,7 +305,7 @@ public sealed class GoogleImportTests(PlanningDatabase database)
             Etag = google.NextEtag(),
         };
         h.Clock.Advance(TimeSpan.FromHours(1));
-        await h.Get<SyncEngine>().Run(default);
+        await h.RunSync();
         Assert.Equal(Zoom, (await Saved(h, "Call moved")).MeetingLink);
 
         // A meeting that the provider adds is the one that people join.
@@ -319,7 +316,7 @@ public sealed class GoogleImportTests(PlanningDatabase database)
             Etag = google.NextEtag(),
         };
         h.Clock.Advance(TimeSpan.FromHours(1));
-        await h.Get<SyncEngine>().Run(default);
+        await h.RunSync();
         Assert.Equal("https://meet.google.com/abc-defg-hij", (await Saved(h, "Call on Meet")).MeetingLink);
     }
 
@@ -327,7 +324,7 @@ public sealed class GoogleImportTests(PlanningDatabase database)
     public async Task LocalEditsWaitingToBePushedAreNeverOverwritten()
     {
         using var h = new PlanningHarness(database.Source!);
-        await Store(h).Apply(Google, Data(), false, default);
+        await h.Copy(Google, Data(), false, default);
         var parent = (await h.Tasks.List(default)).Tasks.Single(task => task.Title == "Parent");
         await h.Patches.Patch(
             parent.Id,
@@ -336,12 +333,12 @@ public sealed class GoogleImportTests(PlanningDatabase database)
         );
 
         // Google holds the same version, so the edit keeps waiting to be pushed.
-        var same = await Store(h).Apply(Google, Data(), false, default);
+        var same = await h.Copy(Google, Data(), false, default);
         Assert.Equal(1, same.Skipped);
         Assert.Equal("pending_push", (await h.Tasks.Find(parent.Id, default)).SyncState);
 
         // Google changed it too: both versions survive, and the record becomes a conflict.
-        var report = await Store(h).Apply(Google, Data("e9"), false, default);
+        var report = await h.Copy(Google, Data("e9"), false, default);
         Assert.Equal(1, report.Skipped);
         Assert.Contains(report.Notes, note => note.Contains("Nothing was overwritten"));
         var task = await h.Tasks.Find(parent.Id, default);
@@ -353,12 +350,12 @@ public sealed class GoogleImportTests(PlanningDatabase database)
     public async Task ADryRunReportsTheChangesAndSavesNothing()
     {
         using var h = new PlanningHarness(database.Source!);
-        var report = await Store(h).Apply(Google, Data(), true, default);
+        var report = await h.Copy(Google, Data(), true, default);
         Assert.Equal(10, report.Created);
         Assert.Contains("Dry run: nothing was saved.", report.Notes);
         Assert.Equal(
             new ImportCountsDto(0, 0, 0, 0, 0, 0, 0),
-            (await Store(h).Apply(Google, Data(), true, default)).Before
+            (await h.Copy(Google, Data(), true, default)).Before
         );
         Assert.Empty((await h.Tasks.List(default)).Lists);
     }
@@ -366,12 +363,14 @@ public sealed class GoogleImportTests(PlanningDatabase database)
     [PlanningFact]
     public async Task WithoutAConnectionNothingIsReadAndTheLocalDataStaysAsItIs()
     {
-        using var h = new PlanningHarness(database.Source!);
+        using var h = new PlanningHarness(database.Source!, configure: services =>
+            services.AddOnly(new FakeGoogle { Connected = false })
+        );
         await h.Tasks.Create(new("@default", "Mine", "", null, false), default);
-        var report = await Store(h).Nothing(default);
+        var report = await h.Sync.Import(false, default);
         Assert.False(report.Connected);
         Assert.Equal(1, report.After.Tasks);
-        var status = await Store(h).Status(false, default);
+        var status = await h.Sync.Status(default);
         Assert.Equal(1, status.LocalOnly);
         Assert.False(status.Connected);
     }

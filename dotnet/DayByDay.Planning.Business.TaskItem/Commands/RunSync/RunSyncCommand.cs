@@ -1,7 +1,7 @@
+using DayByDay.Models.Planning.Dtos.Planner;
 using MediatR;
 
 namespace DayByDay.Planning.Business.TaskItem.Commands.RunSync;
 
-// Returns the run report as JSON text because a command returns a simple value. With OnlyIfDue, a run that is not due
-// yet answers the JSON text "null" and reads no provider.
-internal sealed record RunSyncCommand(bool OnlyIfDue) : IRequest<string>;
+// With OnlyIfDue, a run that is not due yet answers null and reads no provider.
+internal sealed record RunSyncCommand(bool OnlyIfDue) : IRequest<SyncReportDto?>;

@@ -46,7 +46,7 @@ internal static class McpSchemas
         var schema = JsonNode.Parse(tool.InputSchema.GetRawText())!;
         // Every tool accepts a detail. Writes require it.
         Apply(schema, new(tool.Name, "detail", Kind.Text, 1, 2000));
-        Apply(schema, new(tool.Name, "idempotencyKey", Kind.Text, 1, McpIdempotencyStore.MaxKeyLength));
+        Apply(schema, new(tool.Name, "idempotencyKey", Kind.Text, 1, McpIdempotencyRules.MaxKeyLength));
         foreach (var limit in Table.Value[tool.Name])
         {
             Apply(schema, limit);

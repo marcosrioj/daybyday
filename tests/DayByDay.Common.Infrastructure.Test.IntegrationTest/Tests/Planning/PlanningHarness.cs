@@ -2,11 +2,16 @@ using DayByDay.Common.Infrastructure.Storage.Abstractions;
 using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.GoogleTask;
+using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
+using DayByDay.Planning.Business.TaskItem.Commands.CopyProviderRecords;
 using DayByDay.Planning.Business.TaskItem.Extensions;
+using DayByDay.Planning.Business.TaskItem.Queries.GetSyncDue;
+using DayByDay.Planning.Business.TaskItem.Sync;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.Extensions;
 using DayByDay.Security.Common.Domain;
+using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -75,6 +80,23 @@ internal sealed class PlanningHarness : IDisposable
     public ITasksService Tasks => Scope.ServiceProvider.GetRequiredService<ITasksService>();
     public ITaskPatchService Patches => Scope.ServiceProvider.GetRequiredService<ITaskPatchService>();
     public ICalendarService Calendar => Scope.ServiceProvider.GetRequiredService<ICalendarService>();
+    public IPlanningSyncService Sync => Scope.ServiceProvider.GetRequiredService<IPlanningSyncService>();
+
+    // A run the user asks for, so it reads every connected provider whether it is due or not.
+    public async Task<SyncReportDto> RunSync() => (await Sync.Run(false, default))!;
+
+    public Task<bool> SyncDue() => Get<ISender>().Send(new GetSyncDueQuery());
+
+    public async Task<SyncConflictDto[]> SyncConflicts() => (await Sync.Conflicts(default)).Conflicts;
+
+    // The copy that an import and a sync share, from a provider that was already read.
+    public Task<ImportReportDto> Copy(
+        IPlanningProvider provider,
+        ImportData data,
+        bool dryRun,
+        CancellationToken ct,
+        ImportMode mode = ImportMode.Manual
+    ) => Get<ISender>().Send(new CopyProviderRecordsCommand(provider, data, dryRun, mode), ct);
 
     public T Get<T>()
         where T : notnull => Scope.ServiceProvider.GetRequiredService<T>();

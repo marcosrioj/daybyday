@@ -1,0 +1,307 @@
+using System.Text.Json;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
+using Xunit;
+
+namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Host;
+
+// What an assistant can do with several records at once, and its views across them, over the HTTP routes of the browser.
+// Each route acts for the signed-in user only.
+[Collection("planning")]
+public sealed class SharedRouteHostTests(PlanningDatabase database)
+{
+    private static object Draft(string title, string? due = null, string? recurrence = null) =>
+        new
+        {
+            listId = "@default",
+            title,
+            description = "",
+            dueDate = due,
+            completed = false,
+            recurrence,
+        };
+
+    // Sends a batch and checks which of its items succeeded.
+    private static async Task<JsonElement> Batch(
+        BrowserHost host,
+        BrowserHost.Browser user,
+        string method,
+        string path,
+        object body,
+        params bool[] expected
+    )
+    {
+        var results = await host.Json(user, method, path, body);
+        Assert.Equal(expected, results.EnumerateArray().Select(item => item.GetProperty("ok").GetBoolean()));
+        return results;
+    }
+
+    private static string[] Texts(JsonElement list, string name) =>
+        list.EnumerateArray().Select(item => item.GetProperty(name).GetString()!).ToArray();
+
+    [PlanningFact]
+    public async Task TasksAreCreatedEditedAndDeletedTogetherAndUndoneAsOne()
+    {
+        await using var host = await BrowserHost.Start(database);
+        var user = await host.SignIn("planner");
+        var other = await host.SignIn("neighbour");
+        const string batch = "/api/planning/tasks/batch";
+
+        // One bad item fails alone and keeps its place.
+        var created = await Batch(
+            host,
+            user,
+            "POST",
+            batch,
+            new[]
+            {
+                new { task = Draft("First") },
+                new { task = Draft(" ") },
+                new { task = Draft("Second") },
+            },
+            true,
+            false,
+            true
+        );
+        var ids = new[] { created[0], created[2] }
+            .Select(item => item.GetProperty("id").GetString()!)
+            .ToArray();
+        var first = await host.Json(user, "GET", "/api/planning/tasks/find/" + ids[0]);
+        var listId = first.GetProperty("listId").GetString();
+
+        // Another user's edit of the same tasks finds nothing.
+        var edit = ids.Select(id => new { id, task = new { etag = "v1", priority = 3 } }).ToArray();
+        await Batch(host, other, "PATCH", batch, edit, false, false);
+        await Batch(host, user, "PATCH", batch, edit, true, true);
+        Assert.Equal(
+            3,
+            (await host.Json(user, "GET", "/api/planning/tasks/find/" + ids[1]))
+                .GetProperty("priority")
+                .GetInt32()
+        );
+
+        // One undo takes the whole edit back.
+        var undone = await host.Json(user, "POST", "/api/planning/history/undo?kind=task");
+        Assert.Equal(2, undone.GetProperty("restored").GetArrayLength());
+        var restored = await host.Json(user, "GET", "/api/planning/tasks/find/" + ids[1]);
+        Assert.NotEqual(3, restored.GetProperty("priority").GetInt32());
+
+        var etag = restored.GetProperty("etag").GetString();
+        var delete = ids.Select(id => new
+        {
+            id,
+            listId,
+            etag,
+        });
+        await Batch(host, other, "POST", batch + "/delete", delete, false, false);
+        await Batch(host, user, "POST", batch + "/delete", delete, true, true);
+        await host.Json(user, "GET", "/api/planning/tasks/find/" + ids[0], expected: 404);
+
+        var empty = await host.Json(user, "POST", batch, Array.Empty<object>(), 422);
+        Assert.Equal("invalid_batch", empty.GetProperty("errorCode").GetString());
+    }
+
+    [PlanningFact]
+    public async Task EventsAreDeletedTogetherAndRepeatingTasksArePaged()
+    {
+        await using var host = await BrowserHost.Start(database);
+        var user = await host.SignIn("planner");
+        var other = await host.SignIn("neighbour");
+        var ids = new List<string>();
+        foreach (var title in new[] { "Breakfast", "Lunch" })
+        {
+            var id = Guid.NewGuid().ToString("N");
+            var item = new
+            {
+                id,
+                title,
+                description = "",
+                zone = "UTC",
+                dueDate = "2026-12-23",
+            };
+            ids.Add((await host.Json(user, "POST", "/api/planning/calendar", item)).GetString()!);
+        }
+        var delete = ids.Select(id => new { id, etag = "v1" }).ToArray();
+        const string route = "/api/planning/calendar/batch/delete";
+        await Batch(host, other, "POST", route, delete, false, false);
+        await Batch(host, user, "POST", route, delete, true, true);
+        await host.Json(user, "GET", "/api/planning/calendar/" + ids[0], expected: 404);
+
+        await host.Json(
+            user,
+            "POST",
+            "/api/planning/tasks",
+            Draft("Water the plants", "2026-12-01", "FREQ=DAILY")
+        );
+        const string range = "/api/planning/tasks/occurrences?from=2026-12-01&to=2026-12-08";
+        var all = await host.Json(user, "GET", range);
+        Assert.False(all.GetProperty("hasMore").GetBoolean());
+        var dates = Texts(all.GetProperty("occurrences"), "scheduledDate");
+        var page = await host.Json(user, "GET", range + "&offset=2&limit=3");
+        Assert.True(page.GetProperty("hasMore").GetBoolean());
+        Assert.Equal(dates[2..5], Texts(page.GetProperty("occurrences"), "scheduledDate"));
+        Assert.Empty(Texts((await host.Json(other, "GET", range)).GetProperty("occurrences"), "title"));
+        await host.Json(user, "GET", range + "&limit=0", expected: 422);
+    }
+
+    [PlanningFact]
+    public async Task QuestionsAreCreatedAndEditedTogetherAndPatchedInPart()
+    {
+        await using var host = await BrowserHost.Start(database);
+        var user = await host.SignIn("reader");
+        var other = await host.SignIn("neighbour");
+        static object Entry(string question, string? answer, int? version = null) =>
+            version is { } number
+                ? new
+                {
+                    question,
+                    answer,
+                    tags = new[] { "home" },
+                    version = number,
+                }
+                : new
+                {
+                    question,
+                    answer,
+                    tags = new[] { "home" },
+                };
+
+        const string batch = "/api/questions/batch";
+        var created = await Batch(
+            host,
+            user,
+            "POST",
+            batch,
+            new[]
+            {
+                new { entry = Entry("Which bank?", null) },
+                new { entry = Entry("Which doctor?", "Dr. Silva") },
+            },
+            true,
+            true
+        );
+        var ids = Texts(created, "id");
+        var update = ids.Select(id => new { id, entry = Entry("Which one is it?", "The first", 1) })
+            .ToArray();
+        await Batch(host, other, "PUT", batch, update, false, false);
+        await Batch(host, user, "PUT", batch, update, true, true);
+
+        // A field that is left out stays, and a stale version is refused.
+        var path = "/api/questions/" + ids[0];
+        await host.Json(other, "PATCH", path, new { version = 2, answerAppend = "Mine" }, 404);
+        Assert.True(
+            (await host.Json(user, "PATCH", path, new { version = 2, answerAppend = "And why" })).GetBoolean()
+        );
+        await host.Json(user, "PATCH", path, new { version = 2, answer = "Late" }, 409);
+        var saved = await host.Json(user, "GET", path);
+        Assert.Equal("Which one is it?", saved.GetProperty("question").GetString());
+        Assert.StartsWith("The first", saved.GetProperty("answer").GetString());
+        Assert.EndsWith("And why", saved.GetProperty("answer").GetString());
+        Assert.Equal("home", saved.GetProperty("tags")[0].GetString());
+        Assert.Equal("web", saved.GetProperty("source").GetString());
+        Assert.Equal(3, saved.GetProperty("version").GetInt32());
+    }
+
+    [PlanningFact]
+    public async Task TheOverviewCoversTheRecordsOfItsUserAndLeavesMailOut()
+    {
+        await using var host = await BrowserHost.Start(database);
+        var user = await host.SignIn("planner");
+        var other = await host.SignIn("neighbour");
+        const string changes = "/api/overview/changes";
+        var start = await host.Json(user, "GET", changes);
+        Assert.True(start.GetProperty("initial").GetBoolean());
+        Assert.Equal("mail", Assert.Single(start.GetProperty("skipped").EnumerateArray()).GetString());
+        var cursor = "?cursor=" + start.GetProperty("cursor").GetString();
+
+        await host.Json(user, "POST", "/api/planning/tasks", Draft("Renew the passport", "2026-12-23"));
+        await host.Json(user, "POST", "/api/planning/tasks", Draft("Call about the passport", "2026-12-20"));
+        await host.Json(
+            user,
+            "POST",
+            "/api/planning/calendar",
+            new
+            {
+                id = Guid.NewGuid().ToString("N"),
+                title = "Passport office",
+                description = "",
+                zone = "UTC",
+                dueDate = "2026-12-23",
+            }
+        );
+        await host.Json(
+            user,
+            "POST",
+            "/api/questions",
+            new
+            {
+                question = "Where is my passport?",
+                answer = (string?)null,
+                tags = Array.Empty<string>(),
+            },
+            201
+        );
+
+        const string today = "/api/overview/today?zone=UTC&date=2026-12-23";
+        var day = await host.Json(user, "GET", today);
+        Assert.Equal(["Renew the passport"], Texts(day.GetProperty("todayTasks"), "title"));
+        Assert.Equal(["Call about the passport"], Texts(day.GetProperty("overdueTasks"), "title"));
+        Assert.Equal(["Passport office"], Texts(day.GetProperty("events"), "title"));
+        Assert.Equal(1, day.GetProperty("questions").GetProperty("total").GetInt32());
+        Assert.Equal(JsonValueKind.Null, day.GetProperty("mail").ValueKind);
+        Assert.Equal("mail", Assert.Single(day.GetProperty("skipped").EnumerateArray()).GetString());
+
+        const string search = "/api/overview/search?query=PASSPORT&from=2026-12-01";
+        var found = await host.Json(user, "GET", search);
+        Assert.Equal(2, found.GetProperty("tasks").GetArrayLength());
+        Assert.Single(found.GetProperty("events").EnumerateArray());
+        Assert.Single(found.GetProperty("questions").EnumerateArray());
+        Assert.Empty(found.GetProperty("mail").EnumerateArray());
+        var only = await host.Json(user, "GET", search + "&types=questions&types=mail");
+        Assert.Empty(only.GetProperty("tasks").EnumerateArray());
+        Assert.Single(only.GetProperty("questions").EnumerateArray());
+        Assert.Equal("mail", Assert.Single(only.GetProperty("skipped").EnumerateArray()).GetString());
+
+        var since = await host.Json(user, "GET", changes + cursor);
+        var kinds = Texts(since.GetProperty("changes"), "type");
+        Assert.Equal(2, kinds.Count(kind => kind == "tasks"));
+        Assert.Contains("events", kinds);
+        Assert.Contains("questions", kinds);
+        Assert.DoesNotContain("mail", kinds);
+
+        // Another user sees none of it, and a wrong value says which one.
+        Assert.Empty(Texts((await host.Json(other, "GET", today)).GetProperty("todayTasks"), "title"));
+        Assert.Empty((await host.Json(other, "GET", search)).GetProperty("tasks").EnumerateArray());
+        Assert.Empty(
+            (await host.Json(other, "GET", changes + cursor)).GetProperty("changes").EnumerateArray()
+        );
+        await host.Json(user, "GET", "/api/overview/today?zone=Nowhere", expected: 422);
+        await host.Json(user, "GET", "/api/overview/search?query=a&types=files", expected: 422);
+        await host.Json(user, "GET", changes + "?cursor=unknown", expected: 422);
+    }
+
+    [PlanningFact]
+    public async Task ARouteNeedsASessionAndAWriteNeedsItsToken()
+    {
+        await using var host = await BrowserHost.Start(database);
+        var user = await host.SignIn("planner");
+        foreach (var path in new[] { "today?zone=UTC", "search?query=a", "changes" })
+        {
+            await host.Json(null, "GET", "/api/overview/" + path, expected: 401);
+        }
+        var writes = new[]
+        {
+            ("POST", "/api/planning/tasks/batch"),
+            ("PATCH", "/api/planning/tasks/batch"),
+            ("POST", "/api/planning/tasks/batch/delete"),
+            ("POST", "/api/planning/calendar/batch/delete"),
+            ("POST", "/api/questions/batch"),
+            ("PUT", "/api/questions/batch"),
+            ("PATCH", "/api/questions/" + Guid.NewGuid()),
+        };
+        foreach (var (method, path) in writes)
+        {
+            await host.Json(null, method, path, Array.Empty<object>(), 401);
+            await host.Json(user with { Csrf = "wrong" }, method, path, Array.Empty<object>(), 403);
+        }
+    }
+}

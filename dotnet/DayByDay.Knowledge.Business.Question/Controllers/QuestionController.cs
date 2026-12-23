@@ -1,5 +1,6 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Knowledge.Business.Question.Abstractions;
+using DayByDay.Models.Knowledge.Constants;
 using DayByDay.Models.Knowledge.Dtos.Question;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -69,6 +70,25 @@ public sealed class QuestionController(IQuestionService service) : ControllerBas
         [FromBody] QuestionCreateRequestDto request,
         CancellationToken ct
     ) => StatusCode(StatusCodes.Status201Created, await service.Create(request, Source, ct));
+
+    // Up to 100 questions, created in order. Each one succeeds or fails alone, and one undo reverses all of them.
+    [HttpPost("batch")]
+    [RequestSizeLimit(KnowledgeLimits.MaxBatchRequestBytes)]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status422UnprocessableEntity, "application/json")]
+    [ProducesResponseType<QuestionBatchResultDto[]>(StatusCodes.Status200OK)]
+    public Task<QuestionBatchResultDto[]> CreateBatch(
+        [FromBody] QuestionBatchCreateItemDto[] request,
+        CancellationToken ct
+    ) => service.CreateBatch(request, Source, ct);
+
+    [HttpPut("batch")]
+    [RequestSizeLimit(KnowledgeLimits.MaxBatchRequestBytes)]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status422UnprocessableEntity, "application/json")]
+    [ProducesResponseType<QuestionBatchResultDto[]>(StatusCodes.Status200OK)]
+    public Task<QuestionBatchResultDto[]> UpdateBatch(
+        [FromBody] QuestionBatchUpdateItemDto[] request,
+        CancellationToken ct
+    ) => service.UpdateBatch(request, Source, ct);
 
     [HttpPut("{id:guid}")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status404NotFound, "application/json")]

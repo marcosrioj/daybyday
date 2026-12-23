@@ -44,48 +44,20 @@ internal sealed class MailStore(IUserDocuments documents, Guid userId)
         }
     }
 
-    public void Notify(MailNotificationDto receipt)
+    // Changes the list that the bell shows and keeps the newest. Nothing is written when nothing changed.
+    public void UpdateNotifications(Func<MailNotificationDto[], MailNotificationDto[]> change)
     {
-        if (!MailRules.ValidNotification(receipt))
-        {
-            throw Unavailable();
-        }
         lock (gate)
         {
             var current = LoadNotifications();
-            if (
-                current.Any(item =>
-                    item.Id == receipt.Id
-                    || item.Kind == receipt.Kind
-                        && item.ListId == receipt.ListId
-                        && item.RecordId == receipt.RecordId
-                )
-            )
+            var next = change(current).Take(NotificationLimit).ToArray();
+            if (next.Any(item => !MailRules.ValidNotification(item)))
             {
-                return;
+                throw Unavailable();
             }
-            Save(NotificationName, current.Prepend(receipt).Take(NotificationLimit).ToArray());
-        }
-    }
-
-    public void MarkNotificationsRead(HashSet<Guid> ids)
-    {
-        lock (gate)
-        {
-            // A new arrival after the browser opened the list must stay unread.
-            var items = LoadNotifications();
-            var changed = false;
-            for (var i = 0; i < items.Length; i++)
+            if (!next.SequenceEqual(current))
             {
-                if (!items[i].Read && ids.Contains(items[i].Id))
-                {
-                    items[i] = items[i] with { Read = true };
-                    changed = true;
-                }
-            }
-            if (changed)
-            {
-                Save(NotificationName, items);
+                Save(NotificationName, next);
             }
         }
     }

@@ -1,4 +1,3 @@
-using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Common.Domain;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
@@ -53,60 +52,6 @@ public sealed class MemoryDocuments : IUserDocuments
             {
                 return items.Count;
             }
-        }
-    }
-}
-
-// The MCP idempotency entries in memory, in place of security.mcp_idempotency. The rules are the database store's.
-public sealed class MemoryIdempotencyRecords : IMcpIdempotencyRecords
-{
-    private readonly Dictionary<(Guid, string), McpIdempotencyStore.Entry> items = [];
-
-    // Everything the store keeps, as text, for a test that checks what is and is not in it.
-    public string Dump() => System.Text.Json.JsonSerializer.Serialize(items.Values);
-
-    public int Count => items.Count;
-
-    public McpIdempotencyStore.Entry? Reserve(
-        Guid user,
-        McpIdempotencyStore.Entry entry,
-        DateTimeOffset notBefore,
-        int keep
-    )
-    {
-        foreach (var old in items.Where(item => item.Value.CreatedUtc <= notBefore).ToArray())
-        {
-            items.Remove(old.Key);
-        }
-        if (items.TryGetValue((user, entry.Key), out var existing))
-        {
-            return existing;
-        }
-        var own = items
-            .Where(item => item.Key.Item1 == user)
-            .OrderBy(item => item.Value.CreatedUtc)
-            .ToArray();
-        foreach (var old in own.Take(Math.Max(0, own.Length - keep + 1)))
-        {
-            items.Remove(old.Key);
-        }
-        items[(user, entry.Key)] = entry;
-        return null;
-    }
-
-    public void Complete(Guid user, string key, string? result)
-    {
-        if (items.TryGetValue((user, key), out var entry))
-        {
-            items[(user, key)] = entry with { Result = result };
-        }
-    }
-
-    public void Abandon(Guid user, string key)
-    {
-        if (items.TryGetValue((user, key), out var entry) && entry.Result == null)
-        {
-            items.Remove((user, key));
         }
     }
 }

@@ -20,22 +20,7 @@ internal static class SyncCursors
     // Set once the events that were copied before DayByDay read every kind of meeting link have theirs.
     public const string MeetingLinks = "meeting_links";
 
-    public static async Task Set(
-        IDbContextFactory<PlanningDbContext> factory,
-        Guid userId,
-        string provider,
-        string name,
-        string value,
-        DateTimeOffset now,
-        CancellationToken ct
-    )
-    {
-        await using var db = await factory.CreateDbContextAsync(ct);
-        await Put(db, userId, provider, name, value, now, ct);
-        await db.SaveChangesAsync(ct);
-    }
-
-    // The same change in a context the caller saves.
+    // The caller saves.
     public static async Task Put(
         PlanningDbContext db,
         Guid userId,

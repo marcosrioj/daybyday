@@ -4,7 +4,13 @@ using DayByDay.Api.Host.Google;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Security.Business.Session.Integrations;
 using DayByDay.Security.Business.Session.Integrations.Abstractions;
+using DayByDay.Security.Business.Session.Integrations.Commands.BeginConsent;
+using DayByDay.Security.Business.Session.Integrations.Commands.CompleteConsent;
+using DayByDay.Security.Business.Session.Integrations.Commands.DisconnectIntegration;
+using DayByDay.Security.Business.Session.Users.Commands.SignInUser;
 using DayByDay.Security.Common.Domain;
+using MediatR;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Host;
@@ -23,13 +29,70 @@ public sealed class AccountConnectionTests : IDisposable
     private readonly FakeDirectory directory = new();
     private readonly GoogleAccount account;
     private readonly AccountProviders providers;
-    private readonly ConsentFlow flow;
+    private readonly Flow flow;
 
     public AccountConnectionTests()
     {
         account = google.Account(clock);
         providers = new([account, new OtherProvider()]);
         flow = new(providers, clock, directory, vault);
+    }
+
+    // Refuses a request that has no user, as the browser session does.
+    private sealed class Person : ICurrentUser
+    {
+        public Guid? Id { get; set; }
+
+        public Guid UserId => Id ?? throw ApiErrorException.Denied;
+    }
+
+    // The handlers of a server, for the user who sends the request.
+    private sealed class Flow : IDisposable
+    {
+        private readonly Person user = new();
+        private readonly ServiceProvider services;
+
+        public Flow(AccountProviders providers, Clock clock, FakeDirectory directory, MemoryVault vault) =>
+            services = new ServiceCollection()
+                .AddMediatR(config =>
+                    config.RegisterServicesFromAssemblyContaining<BeginConsentCommandHandler>()
+                )
+                .AddSingleton(providers)
+                .AddSingleton<ConsentAttempts>()
+                .AddSingleton<TimeProvider>(clock)
+                .AddSingleton<IIntegrationVault>(vault)
+                .AddSingleton<ICurrentUser>(user)
+                .AddSingleton<IRequestHandler<SignInUserCommand, Guid>>(directory)
+                .BuildServiceProvider();
+
+        public Task<string> Begin(
+            string provider,
+            ConsentPurpose purpose,
+            string browser,
+            string origin,
+            string? returnTo,
+            Guid? person
+        ) => Send(new BeginConsentCommand(provider, purpose, browser, origin, returnTo), person);
+
+        public Task<ConsentResult> Complete(
+            string provider,
+            string browser,
+            string origin,
+            string state,
+            string code
+        ) => Send(new CompleteConsentCommand(provider, browser, origin, state, code), null);
+
+        public Task<bool> Disconnect(Guid person, string provider) =>
+            Send(new DisconnectIntegrationCommand(provider), person);
+
+        private async Task<T> Send<T>(IRequest<T> request, Guid? person)
+        {
+            user.Id = person;
+            await using var scope = services.CreateAsyncScope();
+            return await scope.ServiceProvider.GetRequiredService<ISender>().Send(request);
+        }
+
+        public void Dispose() => services.Dispose();
     }
 
     // A second provider that only connects accounts. The flow treats it like any other.
@@ -68,21 +131,21 @@ public sealed class AccountConnectionTests : IDisposable
 
     private IntegrationGrant? Grant => vault.Peek(User, "google");
 
-    private string Connect(Guid? user = null)
+    private async Task<string> Connect(Guid? user = null)
     {
-        var url = flow.Begin("google", ConsentPurpose.Connect, "browser", Local, null, user ?? User);
+        var url = await flow.Begin("google", ConsentPurpose.Connect, "browser", Local, null, user ?? User);
         return google.Record(url, Local);
     }
 
-    private string Login(string origin = Local, string? returnTo = null)
+    private async Task<string> Login(string origin = Local, string? returnTo = null)
     {
-        var url = flow.Begin("google", ConsentPurpose.SignIn, "browser", origin, returnTo, null);
+        var url = await flow.Begin("google", ConsentPurpose.SignIn, "browser", origin, returnTo, null);
         Assert.DoesNotContain("questions", url);
         return google.Record(url, origin, login: true);
     }
 
     private Task<ConsentResult> Complete(string state, string browser = "browser", string origin = Local) =>
-        flow.Complete("google", browser, origin, state, state, default);
+        flow.Complete("google", browser, origin, state, state);
 
     private async Task Denied(string state, string browser = "browser")
     {
@@ -91,23 +154,23 @@ public sealed class AccountConnectionTests : IDisposable
     }
 
     [Fact]
-    public void AProviderNeedsAClientAndAPurposeItSupports()
+    public async Task AProviderNeedsAClientAndAPurposeItSupports()
     {
         using var bare = new GoogleAccount(null, clock, new HttpClient(google, false));
-        using var empty = new ConsentFlow(new([bare]), clock, directory, vault);
+        using var empty = new Flow(new([bare]), clock, directory, vault);
         foreach (var purpose in Enum.GetValues<ConsentPurpose>())
         {
-            var error = Assert.Throws<ApiErrorException>(() =>
+            var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
                 empty.Begin("google", purpose, "browser", Local, null, User)
             );
             Assert.Equal(("provider_not_configured", 409), (error.Message, error.Status));
-            var unknown = Assert.Throws<ApiErrorException>(() =>
+            var unknown = await Assert.ThrowsAsync<ApiErrorException>(() =>
                 flow.Begin("missing", purpose, "browser", Local, null, User)
             );
             Assert.Equal(("provider_unknown", 404), (unknown.Message, unknown.Status));
         }
         // A provider that only connects accounts is not a way to sign in.
-        var refused = Assert.Throws<ApiErrorException>(() =>
+        var refused = await Assert.ThrowsAsync<ApiErrorException>(() =>
             flow.Begin("other", ConsentPurpose.SignIn, "browser", Local, null, null)
         );
         Assert.Equal("provider_unknown", refused.Message);
@@ -134,13 +197,13 @@ public sealed class AccountConnectionTests : IDisposable
     [Fact]
     public async Task ASecondProviderConnectsThroughTheSameFlowBesideTheFirst()
     {
-        await Complete(Connect());
-        var url = flow.Begin("other", ConsentPurpose.Connect, "browser", Local, null, User);
+        await Complete(await Connect());
+        var url = await flow.Begin("other", ConsentPurpose.Connect, "browser", Local, null, User);
         var state = url[(url.IndexOf('=') + 1)..];
         // The callback names the provider, so one provider's answer never completes another's attempt.
         await Denied(state);
-        var done = await flow.Complete("other", "browser", Local, state, "code", default);
-        Assert.Equal(ConsentFlow.Connected, done.Destination);
+        var done = await flow.Complete("other", "browser", Local, state, "code");
+        Assert.Equal(ConsentRules.Connected, done.Destination);
         Assert.Equal("fixture-refresh", Grant!.RefreshToken);
         Assert.Equal("refresh", vault.Peek(User, "other")!.RefreshToken);
         var tokens = new ProviderTokens(vault, providers, clock);
@@ -162,7 +225,7 @@ public sealed class AccountConnectionTests : IDisposable
     )
     {
         google.Mail = mail;
-        await Complete(Connect());
+        await Complete(await Connect());
         Assert.True(Grant!.Allows(Capabilities.Tasks));
         Assert.True(Grant.Allows(Capabilities.Calendar));
         Assert.Equal(allowed, Grant.Allows(Capabilities.Mail));
@@ -172,13 +235,13 @@ public sealed class AccountConnectionTests : IDisposable
     [Fact]
     public async Task AVerifiedConnectionIsKeptOnlyInTheVaultAndEachAttemptWorksOnce()
     {
-        var state = Connect();
+        var state = await Connect();
         Assert.Null(Grant);
         await Denied(state, "other-browser");
         await Denied("wrong");
         Assert.Equal(0, google.Exchanges);
         var done = await Complete(state);
-        Assert.Equal((ConsentFlow.Connected, null), (done.Destination, done.UserId));
+        Assert.Equal((ConsentRules.Connected, null), (done.Destination, done.UserId));
         await Denied(state);
         Assert.Equal(1, google.Exchanges);
         Assert.Equal(
@@ -192,19 +255,21 @@ public sealed class AccountConnectionTests : IDisposable
     public async Task AnyGoogleAccountCanBeConnectedAndConnectingAnotherReplacesIt()
     {
         // The account does not have to be the one the person signed in with.
-        await Complete(Connect());
+        await Complete(await Connect());
         google.PersonSubject = "second-id";
         google.PersonEmail = "Person@Company.example";
-        await Complete(Connect());
+        await Complete(await Connect());
         Assert.Equal(("second-id", "person@company.example"), (Grant!.Subject, Grant.Email));
     }
 
     [Fact]
     public async Task AnAccountConnectedByOneUserIsRefusedForAnotherWithTheReason()
     {
-        await Complete(Connect());
+        await Complete(await Connect());
         var other = Guid.NewGuid();
-        var error = await Assert.ThrowsAsync<ApiErrorException>(() => Complete(Connect(other)));
+        var error = await Assert.ThrowsAsync<ApiErrorException>(async () =>
+            await Complete(await Connect(other))
+        );
         Assert.Equal(("integration_in_use", 409), (error.Message, error.Status));
         Assert.Null(vault.Peek(other, "google"));
         Assert.NotNull(Grant);
@@ -213,42 +278,38 @@ public sealed class AccountConnectionTests : IDisposable
     [Fact]
     public async Task ExpiryAndCancellationAffectOnlyTheIndividualAttempt()
     {
-        var expired = Connect();
+        var expired = await Connect();
         clock.Advance(TimeSpan.FromMinutes(5));
         await Denied(expired);
-        var independent = Connect();
-        var cancelled = Connect();
+        var independent = await Connect();
+        var cancelled = await Connect();
         // The person declined, so the provider sent no code.
         await Assert.ThrowsAsync<ApiErrorException>(() =>
-            flow.Complete("google", "browser", Local, cancelled, "", default)
+            flow.Complete("google", "browser", Local, cancelled, "")
         );
         await Denied(cancelled);
         Assert.Equal(0, google.Exchanges);
-        Assert.Equal(ConsentFlow.Connected, (await Complete(independent)).Destination);
+        Assert.Equal(ConsentRules.Connected, (await Complete(independent)).Destination);
     }
 
     [Fact]
     public async Task ADisconnectWinsOverAnAttemptThatIsOpenOrFinishing()
     {
-        var other = Connect(Guid.NewGuid());
-        var open = Connect();
-        flow.Cancel(User, "google");
+        var other = await Connect(Guid.NewGuid());
+        var open = await Connect();
+        await flow.Disconnect(User, "google");
         await Denied(open);
         Assert.Equal(0, google.Exchanges);
 
-        var finishing = Connect();
-        google.BeforeResponse = () =>
-        {
-            flow.Cancel(User, "google");
-            return Task.CompletedTask;
-        };
+        var finishing = await Connect();
+        google.BeforeResponse = () => flow.Disconnect(User, "google");
         await Denied(finishing);
         Assert.Equal(1, google.Exchanges);
         Assert.Null(Grant);
 
         // Another user's attempt is not touched.
         google.BeforeResponse = null;
-        Assert.Equal(ConsentFlow.Connected, (await Complete(other)).Destination);
+        Assert.Equal(ConsentRules.Connected, (await Complete(other)).Destination);
     }
 
     [Theory]
@@ -264,7 +325,7 @@ public sealed class AccountConnectionTests : IDisposable
     public async Task AnUnprovenIdentityNeitherSignsInNorConnects(string error)
     {
         google.Error = error;
-        foreach (var state in new[] { Login(), Connect() })
+        foreach (var state in new[] { await Login(), await Connect() })
         {
             await Denied(state);
             await Denied(state);
@@ -280,22 +341,22 @@ public sealed class AccountConnectionTests : IDisposable
     public async Task AnIncompleteConsentKeepsTheAccountThatWasConnected(string error)
     {
         google.Error = error;
-        await Denied(Connect());
+        await Denied(await Connect());
         Assert.Null(Grant);
         google.Error = null;
-        await Complete(Connect());
+        await Complete(await Connect());
         var saved = JsonSerializer.Serialize(Grant);
         google.Error = error;
-        await Denied(Connect());
+        await Denied(await Connect());
         Assert.Equal(saved, JsonSerializer.Serialize(Grant));
         // Signing in asks for no access, so neither matters there.
-        Assert.NotNull((await Complete(Login())).UserId);
+        Assert.NotNull((await Complete(await Login())).UserId);
     }
 
     [Fact]
     public async Task ASignInChecksTheExactOriginAndSaysWhoThePersonIs()
     {
-        var state = Login(Remote, "/#/questions/42");
+        var state = await Login(Remote, "/#/questions/42");
         await Denied(state);
         Assert.Equal(0, google.Exchanges);
         var done = await Complete(state, origin: Remote);
@@ -303,11 +364,11 @@ public sealed class AccountConnectionTests : IDisposable
         await Assert.ThrowsAsync<ApiErrorException>(() => Complete(state, origin: Remote));
 
         // The same account is the same user again. Another account is another user.
-        var again = await Complete(Login());
+        var again = await Complete(await Login());
         Assert.Equal((Today, done.UserId), (again.Destination, again.UserId));
         google.PersonSubject = "someone-else";
         google.PersonEmail = "else@example.test";
-        Assert.NotEqual(done.UserId, (await Complete(Login())).UserId);
+        Assert.NotEqual(done.UserId, (await Complete(await Login())).UserId);
         Assert.Null(vault.Peek(done.UserId!.Value, "google"));
     }
 
@@ -316,12 +377,12 @@ public sealed class AccountConnectionTests : IDisposable
     {
         var closed = new FakeDirectory(signupOpen: false);
         var known = closed.Add(GoogleFixture.Subject, GoogleFixture.Email);
-        using var strict = new ConsentFlow(providers, clock, closed, vault);
+        using var strict = new Flow(providers, clock, closed, vault);
         async Task<ConsentResult> SignIn()
         {
-            var url = strict.Begin("google", ConsentPurpose.SignIn, "browser", Local, null, null);
+            var url = await strict.Begin("google", ConsentPurpose.SignIn, "browser", Local, null, null);
             var state = google.Record(url, Local, login: true);
-            return await strict.Complete("google", "browser", Local, state, state, default);
+            return await strict.Complete("google", "browser", Local, state, state);
         }
         Assert.Equal(known, (await SignIn()).UserId);
         google.PersonSubject = "newcomer";
@@ -332,13 +393,13 @@ public sealed class AccountConnectionTests : IDisposable
     [Fact]
     public async Task AnExpiredGrantNeverBlocksSigningIn()
     {
-        await Complete(Connect());
+        await Complete(await Connect());
         google.Error = "expired-grant";
         var expired = await Assert.ThrowsAsync<ApiErrorException>(() =>
             new ProviderTokens(vault, providers, clock).Get(User, "google", default).AsTask()
         );
         Assert.Equal("provider_reconnect", expired.Message);
-        Assert.Equal(Today, (await Complete(Login())).Destination);
+        Assert.Equal(Today, (await Complete(await Login())).Destination);
     }
 
     // Signing in goes back to the page the person was on, so the server has to know every page of the web app.
@@ -354,7 +415,7 @@ public sealed class AccountConnectionTests : IDisposable
         foreach (var page in pages)
         {
             var destination = $"/#/{page}/sample";
-            Assert.Equal(destination, (await Complete(Login(Local, destination))).Destination);
+            Assert.Equal(destination, (await Complete(await Login(Local, destination))).Destination);
         }
     }
 
@@ -367,23 +428,23 @@ public sealed class AccountConnectionTests : IDisposable
     [InlineData("/#/today\r\nLocation: https://example.test/")]
     [InlineData("/#/today%0D%0A")]
     [InlineData("/#/not-a-page")]
-    public void ASignInRejectsUnsafeReturnDestinations(string destination) =>
-        Assert.Throws<ApiErrorException>(() => Login(Local, destination));
+    public Task ASignInRejectsUnsafeReturnDestinations(string destination) =>
+        Assert.ThrowsAsync<ApiErrorException>(() => Login(Local, destination));
 
     [Theory]
     [InlineData("http://localhost:7443")]
     [InlineData("https://localhost:7443/")]
     [InlineData("https://name@localhost:7443")]
     [InlineData("not an address")]
-    public void AnAttemptNeedsAPlainHttpsOriginABrowserAndAUserToConnect(string origin)
+    public async Task AnAttemptNeedsAPlainHttpsOriginABrowserAndAUserToConnect(string origin)
     {
-        Assert.Throws<ApiErrorException>(() =>
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
             flow.Begin("google", ConsentPurpose.SignIn, "browser", origin, null, null)
         );
-        Assert.Throws<ApiErrorException>(() =>
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
             flow.Begin("google", ConsentPurpose.SignIn, "", Local, null, null)
         );
-        Assert.Throws<ApiErrorException>(() =>
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
             flow.Begin("google", ConsentPurpose.Connect, "browser", Local, null, null)
         );
     }

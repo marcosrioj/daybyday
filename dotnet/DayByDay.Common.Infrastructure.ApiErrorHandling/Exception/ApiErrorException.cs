@@ -14,6 +14,13 @@ public sealed class ApiErrorException(string code, int status = 422) : System.Ex
             Details = new Dictionary<string, object?> { ["field"] = field, ["reason"] = reason },
         };
 
+    // An MCP connection without the permission that the call needs. The user can grant it by connecting again.
+    public static ApiErrorException MissingScope(string scope) =>
+        new("insufficient_scope", 403)
+        {
+            Details = new Dictionary<string, object?> { ["requiredScope"] = scope },
+        };
+
     public static ApiErrorException Denied => new("access_denied", 401);
     public static ApiErrorException Conflict => new("revision_conflict", 409);
 }

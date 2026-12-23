@@ -9,7 +9,9 @@ The [OpenAPI document](openapi.json) is the exact contract. This guide explains 
 - **Errors** return `errorCode`, `messageError` and `data` with a correlation ID. Codes are stable, and the web app maps them to text. A code never names a provider's internals.
 - **Conflicts** return 409. Tasks and events use an etag (`If-Match` on delete), questions use `version`.
 - **Lists** page in the database and return `total`. Instants are UTC and end in `Utc`. Dates without a time are plain dates.
-- **Results of a write** are an ID or `true`. Read the record again for its new state.
+- **Results of a write** are an ID, an etag or `true`. A batch, an undo and a sync say what they did. Read the record again for its new state.
+- **Batches** take 1 to 100 items and run them in order. Each item succeeds or fails alone and has its result in the same place, and one undo reverses the whole batch.
+- **Size.** A request holds up to 64 KiB, a record with a long text or a batch 2 MiB, a file or a message with files 16 MiB, and a backup 32 MiB. A larger one returns `request_too_large` (413).
 
 ### One source, one record
 
@@ -35,11 +37,13 @@ A create of a task or an event that is already there returns the ID of that reco
 | `POST /api/session/logout`, `POST /api/account/removal`                                    | End the session, or remove the account                                                               |
 | `/api/integrations`                                                                        | List providers with their capabilities, `POST {provider}/connect` and `DELETE {provider}`            |
 | `/api/planning/tasks`, `…/task-lists`, `…/calendar`                                        | Tasks with checklists and completion, lists, and events. `search` and `changes` page in the database |
+| `…/tasks/batch`, `…/tasks/batch/delete`, `…/calendar/batch/delete`                         | Several records at once: create (`POST`) and edit (`PATCH`) tasks, and delete tasks or events        |
 | `/api/planning/history`, `…/attachments`                                                   | The steps of a record, undo, and files up to 10 MiB                                                  |
 | `/api/planning/sync`                                                                       | Status, import preview, import, run, conflicts and their resolution                                  |
-| `/api/questions`                                                                           | Questions, tags and shared tag changes                                                               |
+| `/api/questions`                                                                           | Questions, tags and shared tag changes. `PATCH` edits a part, and `batch` creates or edits several   |
+| `/api/overview`                                                                            | `today`, `search` and `changes` across tasks, events and questions. They leave mail out              |
 | `/api/activity`                                                                            | The activity log and notes on an entry                                                               |
-| `/api/mail`                                                                                | Sorting settings, watch, notifications and sending                                                   |
+| `/api/mail`                                                                                | Sorting settings, watch, notifications and sending. Only [MCP](../integrations/mcp.md) reads mail    |
 | `/api/backups`                                                                             | Create, upload, download and restore                                                                 |
 | `/api/mcp-access`, `/api/oauth/requests`, `/api/oauth/connections`, `/api/oauth/audit`     | The person's MCP address, approvals and connected assistants                                         |
 | `/api/openai`                                                                              | Whether sorting is ready                                                                             |

@@ -12,7 +12,9 @@
   "paths": {
     "/api/openai": {
       "get": {
-        "tags": ["OpenAi"],
+        "tags": [
+          "OpenAi"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -53,14 +55,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/questions": {
       "get": {
-        "tags": ["Question"],
+        "tags": [
+          "Question"
+        ],
         "parameters": [
           {
             "name": "search",
@@ -89,7 +93,10 @@
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": ["integer", "string"],
+              "type": [
+                "integer",
+                "string"
+              ],
               "format": "int32",
               "default": 0
             }
@@ -99,7 +106,10 @@
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": ["integer", "string"],
+              "type": [
+                "integer",
+                "string"
+              ],
               "format": "int32",
               "default": 25
             }
@@ -176,12 +186,14 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       },
       "post": {
-        "tags": ["Question"],
+        "tags": [
+          "Question"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -265,15 +277,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/questions/tags": {
       "get": {
-        "tags": ["Question"],
+        "tags": [
+          "Question"
+        ],
         "parameters": [
           {
             "name": "search",
@@ -287,7 +301,10 @@
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": ["integer", "string"],
+              "type": [
+                "integer",
+                "string"
+              ],
               "format": "int32",
               "default": 0
             }
@@ -297,7 +314,10 @@
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": ["integer", "string"],
+              "type": [
+                "integer",
+                "string"
+              ],
               "format": "int32",
               "default": 50
             }
@@ -350,14 +370,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/questions/tags/{id}": {
       "get": {
-        "tags": ["Question"],
+        "tags": [
+          "Question"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -409,12 +431,14 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       },
       "put": {
-        "tags": ["Question"],
+        "tags": [
+          "Question"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -516,13 +540,15 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       },
       "delete": {
-        "tags": ["Question"],
+        "tags": [
+          "Question"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -612,15 +638,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/questions/{id}": {
       "get": {
-        "tags": ["Question"],
+        "tags": [
+          "Question"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -672,12 +700,14 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       },
       "put": {
-        "tags": ["Question"],
+        "tags": [
+          "Question"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -779,13 +809,15 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       },
       "delete": {
-        "tags": ["Question"],
+        "tags": [
+          "Question"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -802,7 +834,10 @@
             "required": true,
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": ["integer", "string"],
+              "type": [
+                "integer",
+                "string"
+              ],
               "format": "int32"
             }
           }
@@ -877,15 +912,323 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "QuestionPatch"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionPatchDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionPatchDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionPatchDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials or an expired session."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/questions/batch": {
+      "post": {
+        "tags": [
+          "Question"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/QuestionBatchCreateItemDto"
+                }
+              }
+            },
+            "text/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/QuestionBatchCreateItemDto"
+                }
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/QuestionBatchCreateItemDto"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QuestionBatchResultDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QuestionBatchResultDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QuestionBatchResultDto"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials or an expired session."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Question"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/QuestionBatchUpdateItemDto"
+                }
+              }
+            },
+            "text/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/QuestionBatchUpdateItemDto"
+                }
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/QuestionBatchUpdateItemDto"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QuestionBatchResultDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QuestionBatchResultDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QuestionBatchResultDto"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials or an expired session."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/mail": {
       "get": {
-        "tags": ["Mail"],
+        "tags": [
+          "Mail"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -926,14 +1269,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/mail/notifications": {
       "get": {
-        "tags": ["Mail"],
+        "tags": [
+          "Mail"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -993,14 +1338,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/mail/notifications/read": {
       "put": {
-        "tags": ["Mail"],
+        "tags": [
+          "Mail"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1081,15 +1428,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/mail/messages": {
       "post": {
-        "tags": ["Mail"],
+        "tags": [
+          "Mail"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1140,15 +1489,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/mail/settings": {
       "put": {
-        "tags": ["Mail"],
+        "tags": [
+          "Mail"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1209,15 +1560,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/mail/watch": {
       "post": {
-        "tags": ["Mail"],
+        "tags": [
+          "Mail"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -1258,13 +1611,15 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       },
       "delete": {
-        "tags": ["Mail"],
+        "tags": [
+          "Mail"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -1305,15 +1660,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/mail/push": {
       "post": {
-        "tags": ["Mail"],
+        "tags": [
+          "Mail"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1398,21 +1755,26 @@
         },
         "security": [
           {
-            "GooglePush": []
+            "GooglePush": [ ]
           }
         ]
       }
     },
     "/api/backups": {
       "get": {
-        "tags": ["Backup"],
+        "tags": [
+          "Backup"
+        ],
         "parameters": [
           {
             "name": "offset",
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": ["integer", "string"],
+              "type": [
+                "integer",
+                "string"
+              ],
               "format": "int32",
               "default": 0
             }
@@ -1422,7 +1784,10 @@
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": ["integer", "string"],
+              "type": [
+                "integer",
+                "string"
+              ],
               "format": "int32",
               "default": 20
             }
@@ -1468,12 +1833,14 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       },
       "post": {
-        "tags": ["Backup"],
+        "tags": [
+          "Backup"
+        ],
         "responses": {
           "201": {
             "description": "Created",
@@ -1557,15 +1924,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/backups/upload": {
       "post": {
-        "tags": ["Backup"],
+        "tags": [
+          "Backup"
+        ],
         "requestBody": {
           "description": "DayByDay Settings backup, up to 32 MiB.",
           "content": {
@@ -1661,15 +2030,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/backups/{id}/download": {
       "get": {
-        "tags": ["Backup"],
+        "tags": [
+          "Backup"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -1712,14 +2083,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/backups/{id}/restore": {
       "post": {
-        "tags": ["Backup"],
+        "tags": [
+          "Backup"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -1844,15 +2217,272 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/overview/today": {
+      "get": {
+        "tags": [
+          "Overview"
+        ],
+        "parameters": [
+          {
+            "name": "zone",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodayContextDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodayContextDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodayContextDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials or an expired session."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/overview/search": {
+      "get": {
+        "tags": [
+          "Overview"
+        ],
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "types",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "zone",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchEverythingDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchEverythingDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchEverythingDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials or an expired session."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/overview/changes": {
+      "get": {
+        "tags": [
+          "Overview"
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangesDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangesDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangesDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials or an expired session."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/planning/attachments": {
       "get": {
-        "tags": ["Attachments"],
+        "tags": [
+          "Attachments"
+        ],
         "parameters": [
           {
             "name": "kind",
@@ -1920,12 +2550,14 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       },
       "post": {
-        "tags": ["Attachments"],
+        "tags": [
+          "Attachments"
+        ],
         "parameters": [
           {
             "name": "kind",
@@ -2004,15 +2636,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/planning/attachments/{id}": {
       "get": {
-        "tags": ["Attachments"],
+        "tags": [
+          "Attachments"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -2063,12 +2697,14 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       },
       "delete": {
-        "tags": ["Attachments"],
+        "tags": [
+          "Attachments"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -2119,15 +2755,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/planning/calendar": {
       "get": {
-        "tags": ["Calendar"],
+        "tags": [
+          "Calendar"
+        ],
         "parameters": [
           {
             "name": "from",
@@ -2196,12 +2834,14 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       },
       "post": {
-        "tags": ["Calendar"],
+        "tags": [
+          "Calendar"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -2252,15 +2892,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/planning/calendar/search": {
       "get": {
-        "tags": ["Calendar"],
+        "tags": [
+          "Calendar"
+        ],
         "parameters": [
           {
             "name": "From",
@@ -2301,7 +2943,10 @@
             "required": true,
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": ["integer", "string"],
+              "type": [
+                "integer",
+                "string"
+              ],
               "format": "int32"
             }
           },
@@ -2311,7 +2956,10 @@
             "required": true,
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": ["integer", "string"],
+              "type": [
+                "integer",
+                "string"
+              ],
               "format": "int32"
             }
           }
@@ -2356,14 +3004,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/planning/calendar/changes": {
       "get": {
-        "tags": ["Calendar"],
+        "tags": [
+          "Calendar"
+        ],
         "parameters": [
           {
             "name": "since",
@@ -2415,14 +3065,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/planning/calendar/{id}": {
       "get": {
-        "tags": ["Calendar"],
+        "tags": [
+          "Calendar"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -2473,12 +3125,14 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       },
       "put": {
-        "tags": ["Calendar"],
+        "tags": [
+          "Calendar"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -2539,13 +3193,15 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       },
       "delete": {
-        "tags": ["Calendar"],
+        "tags": [
+          "Calendar"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -2624,13 +3280,15 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       },
       "patch": {
-        "tags": ["EventPatch"],
+        "tags": [
+          "EventPatch"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -2711,15 +3369,100 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/planning/calendar/batch/delete": {
+      "post": {
+        "tags": [
+          "Calendar"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CalendarBatchDeleteItemDto"
+                }
+              }
+            },
+            "text/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CalendarBatchDeleteItemDto"
+                }
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CalendarBatchDeleteItemDto"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CalendarBatchResultDto"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials or an expired session."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/planning/calendar/{id}/completion": {
       "put": {
-        "tags": ["Calendar"],
+        "tags": [
+          "Calendar"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -2800,15 +3543,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/planning/tasks/{taskId}/items": {
       "get": {
-        "tags": ["Checklist"],
+        "tags": [
+          "Checklist"
+        ],
         "parameters": [
           {
             "name": "taskId",
@@ -2859,12 +3604,14 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       },
       "post": {
-        "tags": ["Checklist"],
+        "tags": [
+          "Checklist"
+        ],
         "parameters": [
           {
             "name": "taskId",
@@ -2942,13 +3689,15 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       },
       "put": {
-        "tags": ["Checklist"],
+        "tags": [
+          "Checklist"
+        ],
         "parameters": [
           {
             "name": "taskId",
@@ -3001,23 +3750,33 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "boolean"
+                  "$ref": "#/components/schemas/ChecklistUpsertResultDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "type": "boolean"
+                  "$ref": "#/components/schemas/ChecklistUpsertResultDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "type": "boolean"
+                  "$ref": "#/components/schemas/ChecklistUpsertResultDto"
                 }
               }
             }
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
             "content": {
               "application/json": {
                 "schema": {
@@ -3045,15 +3804,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/planning/tasks/{taskId}/items/{itemId}": {
       "patch": {
-        "tags": ["Checklist"],
+        "tags": [
+          "Checklist"
+        ],
         "parameters": [
           {
             "name": "taskId",
@@ -3132,13 +3893,15 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       },
       "delete": {
-        "tags": ["Checklist"],
+        "tags": [
+          "Checklist"
+        ],
         "parameters": [
           {
             "name": "taskId",
@@ -3197,15 +3960,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/planning/history": {
       "get": {
-        "tags": ["History"],
+        "tags": [
+          "History"
+        ],
         "parameters": [
           {
             "name": "kind",
@@ -3227,7 +3992,10 @@
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": ["integer", "string"],
+              "type": [
+                "integer",
+                "string"
+              ],
               "format": "int32",
               "default": 0
             }
@@ -3237,7 +4005,10 @@
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": ["integer", "string"],
+              "type": [
+                "integer",
+                "string"
+              ],
               "format": "int32",
               "default": 20
             }
@@ -3283,14 +4054,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/planning/history/undo": {
       "post": {
-        "tags": ["History"],
+        "tags": [
+          "History"
+        ],
         "parameters": [
           {
             "name": "kind",
@@ -3320,7 +4093,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/UndoResultDto"
                 }
               }
             }
@@ -3364,15 +4137,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/planning/sync/status": {
       "get": {
-        "tags": ["Sync"],
+        "tags": [
+          "Sync"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -3413,14 +4188,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/planning/sync/import-preview": {
       "get": {
-        "tags": ["Sync"],
+        "tags": [
+          "Sync"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -3471,21 +4248,33 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/planning/sync/import": {
       "post": {
-        "tags": ["Sync"],
+        "tags": [
+          "Sync"
+        ],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReportDto"
+                }
+              },
               "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ImportReportDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReportDto"
                 }
               }
             }
@@ -3519,22 +4308,34 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/planning/sync/run": {
       "post": {
-        "tags": ["Sync"],
+        "tags": [
+          "Sync"
+        ],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncReportDto"
+                }
+              },
               "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/SyncReportDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncReportDto"
                 }
               }
             }
@@ -3568,15 +4369,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/planning/sync/conflicts": {
       "get": {
-        "tags": ["Sync"],
+        "tags": [
+          "Sync"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -3617,14 +4420,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/planning/sync/conflicts/{kind}/{id}": {
       "post": {
-        "tags": ["Sync"],
+        "tags": [
+          "Sync"
+        ],
         "parameters": [
           {
             "name": "kind",
@@ -3701,15 +4506,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/planning/sync/notify": {
       "post": {
-        "tags": ["Sync"],
+        "tags": [
+          "Sync"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -3757,14 +4564,16 @@
         },
         "security": [
           {
-            "CalendarChannel": []
+            "CalendarChannel": [ ]
           }
         ]
       }
     },
     "/api/planning/task-lists": {
       "post": {
-        "tags": ["TaskLists"],
+        "tags": [
+          "TaskLists"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -3825,15 +4634,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/planning/task-lists/{id}": {
       "put": {
-        "tags": ["TaskLists"],
+        "tags": [
+          "TaskLists"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -3914,13 +4725,15 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       },
       "delete": {
-        "tags": ["TaskLists"],
+        "tags": [
+          "TaskLists"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -4006,15 +4819,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/planning/tasks/{id}": {
       "patch": {
-        "tags": ["TaskPatch"],
+        "tags": [
+          "TaskPatch"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -4095,13 +4910,15 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       },
       "get": {
-        "tags": ["Tasks"],
+        "tags": [
+          "Tasks"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -4160,12 +4977,14 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       },
       "put": {
-        "tags": ["Tasks"],
+        "tags": [
+          "Tasks"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -4226,13 +5045,15 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       },
       "delete": {
-        "tags": ["Tasks"],
+        "tags": [
+          "Tasks"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -4319,15 +5140,181 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/planning/tasks/batch": {
+      "patch": {
+        "tags": [
+          "TaskPatch"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TaskPatchItemDto"
+                }
+              }
+            },
+            "text/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TaskPatchItemDto"
+                }
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TaskPatchItemDto"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskBatchResultDto"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials or an expired session."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Tasks"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TaskBatchCreateItemDto"
+                }
+              }
+            },
+            "text/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TaskBatchCreateItemDto"
+                }
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TaskBatchCreateItemDto"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskBatchResultDto"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials or an expired session."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/planning/tasks": {
       "get": {
-        "tags": ["Tasks"],
+        "tags": [
+          "Tasks"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -4368,12 +5355,14 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       },
       "post": {
-        "tags": ["Tasks"],
+        "tags": [
+          "Tasks"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -4424,15 +5413,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/planning/tasks/search": {
       "get": {
-        "tags": ["Tasks"],
+        "tags": [
+          "Tasks"
+        ],
         "parameters": [
           {
             "name": "ListId",
@@ -4500,7 +5491,10 @@
             "required": true,
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": ["integer", "string"],
+              "type": [
+                "integer",
+                "string"
+              ],
               "format": "int32"
             }
           },
@@ -4510,7 +5504,10 @@
             "required": true,
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": ["integer", "string"],
+              "type": [
+                "integer",
+                "string"
+              ],
               "format": "int32"
             }
           }
@@ -4555,14 +5552,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/planning/tasks/changes": {
       "get": {
-        "tags": ["Tasks"],
+        "tags": [
+          "Tasks"
+        ],
         "parameters": [
           {
             "name": "since",
@@ -4614,14 +5613,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/planning/tasks/find/{id}": {
       "get": {
-        "tags": ["Tasks"],
+        "tags": [
+          "Tasks"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -4672,14 +5673,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/planning/tasks/occurrences": {
       "get": {
-        "tags": ["Tasks"],
+        "tags": [
+          "Tasks"
+        ],
         "parameters": [
           {
             "name": "from",
@@ -4697,6 +5700,31 @@
             "schema": {
               "type": "string",
               "format": "date"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
             }
           }
         ],
@@ -4740,14 +5768,99 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/planning/tasks/batch/delete": {
+      "post": {
+        "tags": [
+          "Tasks"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TaskBatchDeleteItemDto"
+                }
+              }
+            },
+            "text/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TaskBatchDeleteItemDto"
+                }
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TaskBatchDeleteItemDto"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskBatchResultDto"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials or an expired session."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/planning/tasks/{id}/completion": {
       "put": {
-        "tags": ["Tasks"],
+        "tags": [
+          "Tasks"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -4828,15 +5941,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/account/removal": {
       "post": {
-        "tags": ["Account"],
+        "tags": [
+          "Account"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -4917,15 +6032,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/users": {
       "get": {
-        "tags": ["Users"],
+        "tags": [
+          "Users"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -4966,14 +6083,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/users/{id}/disabled": {
       "post": {
-        "tags": ["Users"],
+        "tags": [
+          "Users"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -5033,15 +6152,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/users/{id}/role": {
       "put": {
-        "tags": ["Users"],
+        "tags": [
+          "Users"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -5113,15 +6234,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/users/{id}": {
       "delete": {
-        "tags": ["Users"],
+        "tags": [
+          "Users"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -5173,15 +6296,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/oauth/authorize": {
       "get": {
-        "tags": ["OAuth"],
+        "tags": [
+          "OAuth"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -5200,12 +6325,14 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/oauth/register": {
       "post": {
-        "tags": ["OAuth"],
+        "tags": [
+          "OAuth"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -5246,12 +6373,14 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/oauth/token": {
       "post": {
-        "tags": ["OAuth"],
+        "tags": [
+          "OAuth"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -5277,12 +6406,14 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/oauth/revoke": {
       "post": {
-        "tags": ["OAuth"],
+        "tags": [
+          "OAuth"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -5318,12 +6449,14 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/oauth/requests/{id}": {
       "get": {
-        "tags": ["OAuth"],
+        "tags": [
+          "OAuth"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -5374,12 +6507,14 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       },
       "post": {
-        "tags": ["OAuth"],
+        "tags": [
+          "OAuth"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -5440,15 +6575,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/oauth/connections": {
       "get": {
-        "tags": ["OAuth"],
+        "tags": [
+          "OAuth"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -5489,14 +6626,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/oauth/connections/{id}": {
       "delete": {
-        "tags": ["OAuth"],
+        "tags": [
+          "OAuth"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -5548,15 +6687,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/oauth/audit": {
       "get": {
-        "tags": ["OAuth"],
+        "tags": [
+          "OAuth"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -5597,14 +6738,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/.well-known/oauth-protected-resource/{user}": {
       "get": {
-        "tags": ["OAuthMetadata"],
+        "tags": [
+          "OAuthMetadata"
+        ],
         "parameters": [
           {
             "name": "user",
@@ -5633,12 +6776,14 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/.well-known/oauth-authorization-server": {
       "get": {
-        "tags": ["OAuthMetadata"],
+        "tags": [
+          "OAuthMetadata"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -5657,12 +6802,14 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/integrations": {
       "get": {
-        "tags": ["Integrations"],
+        "tags": [
+          "Integrations"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -5712,14 +6859,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/integrations/{provider}/connect": {
       "post": {
-        "tags": ["Integrations"],
+        "tags": [
+          "Integrations"
+        ],
         "parameters": [
           {
             "name": "provider",
@@ -5760,15 +6909,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/integrations/{provider}": {
       "delete": {
-        "tags": ["Integrations"],
+        "tags": [
+          "Integrations"
+        ],
         "parameters": [
           {
             "name": "provider",
@@ -5819,15 +6970,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/session": {
       "get": {
-        "tags": ["Session"],
+        "tags": [
+          "Session"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -5863,12 +7016,14 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/session/login": {
       "post": {
-        "tags": ["Session"],
+        "tags": [
+          "Session"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -5916,14 +7071,16 @@
         },
         "security": [
           {
-            "Csrf": []
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/session/{provider}/callback": {
       "get": {
-        "tags": ["Session"],
+        "tags": [
+          "Session"
+        ],
         "parameters": [
           {
             "name": "provider",
@@ -5952,12 +7109,14 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/session/logout": {
       "post": {
-        "tags": ["Session"],
+        "tags": [
+          "Session"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -5998,15 +7157,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/admin/overview": {
       "get": {
-        "tags": ["Admin"],
+        "tags": [
+          "Admin"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -6047,14 +7208,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/admin/variables": {
       "get": {
-        "tags": ["Admin"],
+        "tags": [
+          "Admin"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -6095,14 +7258,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/admin/variables/{name}": {
       "put": {
-        "tags": ["Admin"],
+        "tags": [
+          "Admin"
+        ],
         "parameters": [
           {
             "name": "name",
@@ -6173,13 +7338,15 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       },
       "delete": {
-        "tags": ["Admin"],
+        "tags": [
+          "Admin"
+        ],
         "parameters": [
           {
             "name": "name",
@@ -6230,15 +7397,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/admin/storage": {
       "get": {
-        "tags": ["Admin"],
+        "tags": [
+          "Admin"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -6279,14 +7448,16 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
     },
     "/api/admin/storage/{area}/sweep": {
       "post": {
-        "tags": ["Admin"],
+        "tags": [
+          "Admin"
+        ],
         "parameters": [
           {
             "name": "area",
@@ -6337,22 +7508,27 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/activity": {
       "get": {
-        "tags": ["Activity"],
+        "tags": [
+          "Activity"
+        ],
         "parameters": [
           {
             "name": "offset",
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": ["integer", "string"],
+              "type": [
+                "integer",
+                "string"
+              ],
               "format": "int32",
               "default": 0
             }
@@ -6362,7 +7538,10 @@
             "in": "query",
             "schema": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": ["integer", "string"],
+              "type": [
+                "integer",
+                "string"
+              ],
               "format": "int32",
               "default": 50
             }
@@ -6459,12 +7638,14 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       },
       "post": {
-        "tags": ["Activity"],
+        "tags": [
+          "Activity"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -6528,15 +7709,17 @@
         },
         "security": [
           {
-            "Session": [],
-            "Csrf": []
+            "Session": [ ],
+            "Csrf": [ ]
           }
         ]
       }
     },
     "/api/mcp-access": {
       "get": {
-        "tags": ["McpAccess"],
+        "tags": [
+          "McpAccess"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -6577,7 +7760,7 @@
         },
         "security": [
           {
-            "Session": []
+            "Session": [ ]
           }
         ]
       }
@@ -6586,7 +7769,9 @@
   "components": {
     "schemas": {
       "AccountRemovalRequestDto": {
-        "required": ["confirmation"],
+        "required": [
+          "confirmation"
+        ],
         "type": "object",
         "properties": {
           "confirmation": {
@@ -6595,7 +7780,10 @@
         }
       },
       "ActivityAppendRequestDto": {
-        "required": ["interactionId", "detail"],
+        "required": [
+          "interactionId",
+          "detail"
+        ],
         "type": "object",
         "properties": {
           "interactionId": {
@@ -6608,17 +7796,27 @@
         }
       },
       "ActivityChangeDto": {
-        "required": ["field", "before", "after"],
+        "required": [
+          "field",
+          "before",
+          "after"
+        ],
         "type": "object",
         "properties": {
           "field": {
             "type": "string"
           },
           "before": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "after": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -6642,7 +7840,10 @@
             "format": "uuid"
           },
           "interactionId": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
           },
           "source": {
@@ -6668,7 +7869,10 @@
             "format": "date-time"
           },
           "finishedUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "hasChanges": {
@@ -6676,18 +7880,28 @@
             "default": false
           },
           "changes": {
-            "type": ["null", "array"],
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "$ref": "#/components/schemas/ActivityChangeDto"
             }
           },
           "agent": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
       "ActivityPageDto": {
-        "required": ["items", "hasMore", "total"],
+        "required": [
+          "items",
+          "hasMore",
+          "total"
+        ],
         "type": "object",
         "properties": {
           "items": {
@@ -6701,7 +7915,10 @@
           },
           "total": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           }
         }
@@ -6722,17 +7939,26 @@
         "properties": {
           "users": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "disabledUsers": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "assistantConnections": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "signupOpen": {
@@ -6746,7 +7972,10 @@
           },
           "savedVariables": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "deployment": {
@@ -6758,7 +7987,9 @@
         }
       },
       "ApiErrorData": {
-        "required": ["correlation"],
+        "required": [
+          "correlation"
+        ],
         "type": "object",
         "properties": {
           "correlation": {
@@ -6768,7 +7999,11 @@
         }
       },
       "ApiErrorResult": {
-        "required": ["errorCode", "messageError", "data"],
+        "required": [
+          "errorCode",
+          "messageError",
+          "data"
+        ],
         "type": "object",
         "properties": {
           "errorCode": {
@@ -6783,7 +8018,10 @@
         }
       },
       "AttachmentContentDto": {
-        "required": ["attachment", "contentBase64"],
+        "required": [
+          "attachment",
+          "contentBase64"
+        ],
         "type": "object",
         "properties": {
           "attachment": {
@@ -6795,20 +8033,31 @@
         }
       },
       "AttachmentCreateRequestDto": {
-        "required": ["fileName"],
+        "required": [
+          "fileName"
+        ],
         "type": "object",
         "properties": {
           "fileName": {
             "type": "string"
           },
           "contentType": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "text": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "contentBase64": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -6842,7 +8091,10 @@
           },
           "sizeBytes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int64"
           },
           "sha256": {
@@ -6881,7 +8133,10 @@
           },
           "sizeBytes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int64"
           },
           "source": {
@@ -6889,17 +8144,26 @@
           },
           "questions": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "tags": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "activity": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "hasSettings": {
@@ -6909,7 +8173,11 @@
         }
       },
       "BackupPageDto": {
-        "required": ["items", "hasMore", "total"],
+        "required": [
+          "items",
+          "hasMore",
+          "total"
+        ],
         "type": "object",
         "properties": {
           "items": {
@@ -6923,19 +8191,27 @@
           },
           "total": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "limit": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32",
             "default": 100
           }
         }
       },
       "BackupRestoreRequestDto": {
-        "required": ["confirmation"],
+        "required": [
+          "confirmation"
+        ],
         "type": "object",
         "properties": {
           "confirmation": {
@@ -6944,14 +8220,19 @@
         }
       },
       "CalendarAttendeeDto": {
-        "required": ["email"],
+        "required": [
+          "email"
+        ],
         "type": "object",
         "properties": {
           "email": {
             "type": "string"
           },
           "name": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "response": {
             "type": "string",
@@ -6963,8 +8244,66 @@
           }
         }
       },
+      "CalendarBatchDeleteItemDto": {
+        "required": [
+          "id",
+          "etag"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "etag": {
+            "type": "string"
+          }
+        }
+      },
+      "CalendarBatchResultDto": {
+        "required": [
+          "index",
+          "id",
+          "ok"
+        ],
+        "type": "object",
+        "properties": {
+          "index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaskBatchErrorDto"
+              }
+            ]
+          }
+        }
+      },
       "CalendarChangeDto": {
-        "required": ["id", "title", "deleted", "createdUtc", "updatedUtc"],
+        "required": [
+          "id",
+          "title",
+          "deleted",
+          "createdUtc",
+          "updatedUtc"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -6977,7 +8316,10 @@
             "type": "boolean"
           },
           "createdUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "updatedUtc": {
@@ -6987,7 +8329,9 @@
         }
       },
       "CalendarChangePageDto": {
-        "required": ["changes"],
+        "required": [
+          "changes"
+        ],
         "type": "object",
         "properties": {
           "changes": {
@@ -6999,7 +8343,10 @@
         }
       },
       "CalendarCompletionRequestDto": {
-        "required": ["etag", "completed"],
+        "required": [
+          "etag",
+          "completed"
+        ],
         "type": "object",
         "properties": {
           "etag": {
@@ -7011,7 +8358,12 @@
         }
       },
       "CalendarCreateRequestDto": {
-        "required": ["id", "title", "description", "zone"],
+        "required": [
+          "id",
+          "title",
+          "description",
+          "zone"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -7027,19 +8379,31 @@
             "type": "string"
           },
           "dueDate": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "endDate": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "startUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "endUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "recurrence": {
@@ -7047,60 +8411,104 @@
             "default": "none"
           },
           "location": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "visibility": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "transparency": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "colorId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "reminderMode": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "reminders": {
-            "type": ["null", "array"],
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "$ref": "#/components/schemas/CalendarReminderDto"
             }
           },
           "recurrenceInterval": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["null", "integer", "string"],
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "recurrenceCount": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["null", "integer", "string"],
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "recurrenceUntil": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "recurrenceDays": {
-            "type": ["null", "array"],
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "type": "string"
             }
           },
           "attendees": {
-            "type": ["null", "array"],
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "$ref": "#/components/schemas/CalendarAttendeeDto"
             }
           },
           "meetingLink": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "provider": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "externalId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -7143,19 +8551,31 @@
             "type": "string"
           },
           "dueDate": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "endDate": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "startUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "endUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "recurring": {
@@ -7168,7 +8588,10 @@
             "type": "string"
           },
           "zone": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "visibility": {
             "type": "string"
@@ -7177,7 +8600,10 @@
             "type": "string"
           },
           "colorId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "reminderMode": {
             "type": "string"
@@ -7189,17 +8615,29 @@
             }
           },
           "seriesId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "webLink": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "meetingLink": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "attendeeCount": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "completed": {
@@ -7207,35 +8645,52 @@
             "default": false
           },
           "attendees": {
-            "type": ["null", "array"],
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "$ref": "#/components/schemas/CalendarAttendeeDto"
             }
           },
           "attachmentCount": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32",
             "default": 0
           },
           "recurrence": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "syncState": {
             "type": "string",
             "default": "local_only"
           },
           "lastSyncedUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "calendarId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
       "CalendarPageDto": {
-        "required": ["events"],
+        "required": [
+          "events"
+        ],
         "type": "object",
         "properties": {
           "events": {
@@ -7247,7 +8702,10 @@
         }
       },
       "CalendarQueryPageDto": {
-        "required": ["events", "hasMore"],
+        "required": [
+          "events",
+          "hasMore"
+        ],
         "type": "object",
         "properties": {
           "events": {
@@ -7261,14 +8719,20 @@
           },
           "total": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32",
             "default": 0
           }
         }
       },
       "CalendarReminderDto": {
-        "required": ["method", "minutes"],
+        "required": [
+          "method",
+          "minutes"
+        ],
         "type": "object",
         "properties": {
           "method": {
@@ -7276,13 +8740,22 @@
           },
           "minutes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           }
         }
       },
       "CalendarUpdateRequestDto": {
-        "required": ["etag", "id", "title", "description", "zone"],
+        "required": [
+          "etag",
+          "id",
+          "title",
+          "description",
+          "zone"
+        ],
         "type": "object",
         "properties": {
           "etag": {
@@ -7301,19 +8774,31 @@
             "type": "string"
           },
           "dueDate": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "endDate": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "startUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "endUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "recurrence": {
@@ -7321,39 +8806,146 @@
             "default": "none"
           },
           "location": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "visibility": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "transparency": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "colorId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "reminderMode": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "reminders": {
-            "type": ["null", "array"],
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "$ref": "#/components/schemas/CalendarReminderDto"
             }
           },
           "attendees": {
-            "type": ["null", "array"],
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "$ref": "#/components/schemas/CalendarAttendeeDto"
             }
           },
           "meetingLink": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ChangeDto": {
+        "required": [
+          "type",
+          "id",
+          "kind",
+          "title",
+          "atUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "atUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "meta": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ChangesDto": {
+        "required": [
+          "cursor",
+          "initial",
+          "changes",
+          "hasMore",
+          "skipped",
+          "unavailable"
+        ],
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "initial": {
+            "type": "boolean"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeDto"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unavailable": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
       "ChecklistDto": {
-        "required": ["taskId", "etag", "itemsTotal", "itemsChecked", "items"],
+        "required": [
+          "taskId",
+          "etag",
+          "itemsTotal",
+          "itemsChecked",
+          "items"
+        ],
         "type": "object",
         "properties": {
           "taskId": {
@@ -7364,12 +8956,18 @@
           },
           "itemsTotal": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "itemsChecked": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "items": {
@@ -7381,14 +8979,19 @@
         }
       },
       "ChecklistItemCreateRequestDto": {
-        "required": ["text"],
+        "required": [
+          "text"
+        ],
         "type": "object",
         "properties": {
           "text": {
             "type": "string"
           },
           "key": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "checked": {
             "type": "boolean",
@@ -7396,13 +8999,25 @@
           },
           "position": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["null", "integer", "string"],
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
             "format": "int32"
           }
         }
       },
       "ChecklistItemDto": {
-        "required": ["id", "taskId", "key", "text", "checked", "checkedUtc", "position"],
+        "required": [
+          "id",
+          "taskId",
+          "key",
+          "text",
+          "checked",
+          "checkedUtc",
+          "position"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -7412,7 +9027,10 @@
             "type": "string"
           },
           "key": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "text": {
             "type": "string"
@@ -7421,13 +9039,47 @@
             "type": "boolean"
           },
           "checkedUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "position": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
+          }
+        }
+      },
+      "ChecklistItemResultDto": {
+        "required": [
+          "index",
+          "key",
+          "outcome",
+          "item"
+        ],
+        "type": "object",
+        "properties": {
+          "index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "key": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "item": {
+            "$ref": "#/components/schemas/ChecklistItemDto"
           }
         }
       },
@@ -7435,20 +9087,33 @@
         "type": "object",
         "properties": {
           "text": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "checked": {
-            "type": ["null", "boolean"]
+            "type": [
+              "null",
+              "boolean"
+            ]
           },
           "position": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["null", "integer", "string"],
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
             "format": "int32"
           }
         }
       },
       "ChecklistItemUpsertDto": {
-        "required": ["key", "text"],
+        "required": [
+          "key",
+          "text"
+        ],
         "type": "object",
         "properties": {
           "key": {
@@ -7463,8 +9128,75 @@
           }
         }
       },
+      "ChecklistUpsertResultDto": {
+        "required": [
+          "created",
+          "updated",
+          "unchanged",
+          "itemsTotal",
+          "itemsChecked",
+          "etag",
+          "results"
+        ],
+        "type": "object",
+        "properties": {
+          "created": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "updated": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "unchanged": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "itemsTotal": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "itemsChecked": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "etag": {
+            "type": "string"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChecklistItemResultDto"
+            }
+          }
+        }
+      },
       "DeploymentDto": {
-        "required": ["webOrigin", "mcpOrigin", "mcpPort"],
+        "required": [
+          "webOrigin",
+          "mcpOrigin",
+          "mcpPort"
+        ],
         "type": "object",
         "properties": {
           "webOrigin": {
@@ -7475,7 +9207,10 @@
           },
           "mcpPort": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           }
         }
@@ -7484,91 +9219,165 @@
         "type": "object",
         "properties": {
           "etag": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "id": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "scope": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "title": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "description": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "descriptionAppend": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "zone": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "dueDate": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "endDate": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "startUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "endUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "location": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "visibility": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "transparency": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "colorId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "reminderMode": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "reminders": {
-            "type": ["null", "array"],
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "$ref": "#/components/schemas/CalendarReminderDto"
             }
           },
           "attendees": {
-            "type": ["null", "array"],
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "$ref": "#/components/schemas/CalendarAttendeeDto"
             }
           },
           "meetingLink": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "recurrence": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "recurrenceInterval": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["null", "integer", "string"],
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "recurrenceCount": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["null", "integer", "string"],
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "recurrenceUntil": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "recurrenceDays": {
-            "type": ["null", "array"],
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "type": "string"
             }
@@ -7589,37 +9398,58 @@
         "properties": {
           "taskLists": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "tasks": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "subtasks": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "openTasks": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "events": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "series": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "exceptions": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           }
         }
@@ -7652,22 +9482,34 @@
           },
           "created": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "updated": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "unchanged": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "skipped": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "notes": {
@@ -7679,7 +9521,10 @@
         }
       },
       "IntegrationCapabilityDto": {
-        "required": ["id", "granted"],
+        "required": [
+          "id",
+          "granted"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -7719,10 +9564,16 @@
             "type": "boolean"
           },
           "email": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "connectedUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "capabilities": {
@@ -7733,39 +9584,59 @@
           }
         }
       },
-      "JsonElement": {},
+      "JsonElement": { },
       "LoginRequestDto": {
-        "required": ["provider"],
+        "required": [
+          "provider"
+        ],
         "type": "object",
         "properties": {
           "provider": {
             "type": "string"
           },
           "returnTo": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
       "MailAttachmentDto": {
-        "required": ["fileName"],
+        "required": [
+          "fileName"
+        ],
         "type": "object",
         "properties": {
           "fileName": {
             "type": "string"
           },
           "contentType": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "text": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "base64": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
       "MailFailureDto": {
-        "required": ["messageId", "failedUtc", "code"],
+        "required": [
+          "messageId",
+          "failedUtc",
+          "code"
+        ],
         "type": "object",
         "properties": {
           "messageId": {
@@ -7781,7 +9652,15 @@
         }
       },
       "MailNotificationDto": {
-        "required": ["id", "kind", "title", "recordId", "listId", "createdUtc", "read"],
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "recordId",
+          "listId",
+          "createdUtc",
+          "read"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -7798,7 +9677,10 @@
             "type": "string"
           },
           "listId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "createdUtc": {
             "type": "string",
@@ -7810,7 +9692,9 @@
         }
       },
       "MailNotificationsReadRequestDto": {
-        "required": ["ids"],
+        "required": [
+          "ids"
+        ],
         "type": "object",
         "properties": {
           "ids": {
@@ -7823,19 +9707,27 @@
         }
       },
       "MailPushMessageDto": {
-        "required": ["data"],
+        "required": [
+          "data"
+        ],
         "type": "object",
         "properties": {
           "data": {
             "type": "string"
           },
           "messageId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
       "MailPushRequestDto": {
-        "required": ["message", "subscription"],
+        "required": [
+          "message",
+          "subscription"
+        ],
         "type": "object",
         "properties": {
           "message": {
@@ -7847,7 +9739,11 @@
         }
       },
       "MailSendRequestDto": {
-        "required": ["to", "subject", "body"],
+        "required": [
+          "to",
+          "subject",
+          "body"
+        ],
         "type": "object",
         "properties": {
           "to": {
@@ -7863,28 +9759,46 @@
             "type": "string"
           },
           "cc": {
-            "type": ["null", "array"],
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "type": "string"
             }
           },
           "bcc": {
-            "type": ["null", "array"],
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "type": "string"
             }
           },
           "listId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "taskId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "eventId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "attachments": {
-            "type": ["null", "array"],
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "$ref": "#/components/schemas/MailAttachmentDto"
             }
@@ -7892,14 +9806,21 @@
         }
       },
       "MailSettingsRequestDto": {
-        "required": ["triageEnabled", "taskListId", "zone"],
+        "required": [
+          "triageEnabled",
+          "taskListId",
+          "zone"
+        ],
         "type": "object",
         "properties": {
           "triageEnabled": {
             "type": "boolean"
           },
           "taskListId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "zone": {
             "type": "string"
@@ -7932,10 +9853,16 @@
             "type": "boolean"
           },
           "provider": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "email": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "pushConfigured": {
             "type": "boolean"
@@ -7944,49 +9871,76 @@
             "type": "boolean"
           },
           "watchExpiresUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "triageEnabled": {
             "type": "boolean"
           },
           "taskListId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "zone": {
             "type": "string"
           },
           "lastSyncUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "lastChecked": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "lastSkipped": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "lastIgnored": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "lastCreated": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "lastFailed": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "lastError": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "failures": {
             "type": "array",
@@ -8001,7 +9955,10 @@
         }
       },
       "McpAccessDto": {
-        "required": ["address", "oAuthEnabled"],
+        "required": [
+          "address",
+          "oAuthEnabled"
+        ],
         "type": "object",
         "properties": {
           "address": {
@@ -8013,7 +9970,12 @@
         }
       },
       "OAuthAuditDto": {
-        "required": ["timeUtc", "event", "clientName", "detail"],
+        "required": [
+          "timeUtc",
+          "event",
+          "clientName",
+          "detail"
+        ],
         "type": "object",
         "properties": {
           "timeUtc": {
@@ -8032,7 +9994,9 @@
         }
       },
       "OAuthAuditPageDto": {
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "type": "object",
         "properties": {
           "items": {
@@ -8044,7 +10008,13 @@
         }
       },
       "OAuthConnectionDto": {
-        "required": ["id", "clientName", "scopes", "createdUtc", "lastUsedUtc"],
+        "required": [
+          "id",
+          "clientName",
+          "scopes",
+          "createdUtc",
+          "lastUsedUtc"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -8065,13 +10035,18 @@
             "format": "date-time"
           },
           "lastUsedUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           }
         }
       },
       "OAuthConnectionPageDto": {
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "type": "object",
         "properties": {
           "items": {
@@ -8083,7 +10058,10 @@
         }
       },
       "OAuthDecisionDto": {
-        "required": ["approve", "scopes"],
+        "required": [
+          "approve",
+          "scopes"
+        ],
         "type": "object",
         "properties": {
           "approve": {
@@ -8098,7 +10076,14 @@
         }
       },
       "OAuthRequestDto": {
-        "required": ["id", "clientName", "redirectHost", "requested", "available", "expiresUtc"],
+        "required": [
+          "id",
+          "clientName",
+          "redirectHost",
+          "requested",
+          "available",
+          "expiresUtc"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -8129,32 +10114,147 @@
         }
       },
       "OpenAiStatusDto": {
-        "required": ["ready", "problem", "model", "effort"],
+        "required": [
+          "ready",
+          "problem",
+          "model",
+          "effort"
+        ],
         "type": "object",
         "properties": {
           "ready": {
             "type": "boolean"
           },
           "problem": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "model": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "effort": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "QuestionBatchCreateItemDto": {
+        "required": [
+          "entry"
+        ],
+        "type": "object",
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/QuestionCreateRequestDto"
+          }
+        }
+      },
+      "QuestionBatchErrorDto": {
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "details": {
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        }
+      },
+      "QuestionBatchResultDto": {
+        "required": [
+          "index",
+          "id",
+          "ok"
+        ],
+        "type": "object",
+        "properties": {
+          "index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "error": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuestionBatchErrorDto"
+              }
+            ]
+          }
+        }
+      },
+      "QuestionBatchUpdateItemDto": {
+        "required": [
+          "id",
+          "entry"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/QuestionUpdateRequestDto"
           }
         }
       },
       "QuestionCreateRequestDto": {
-        "required": ["question", "tags"],
+        "required": [
+          "question",
+          "tags"
+        ],
         "type": "object",
         "properties": {
           "question": {
             "type": "string"
           },
           "answer": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "tags": {
             "type": "array",
@@ -8185,7 +10285,10 @@
             "type": "string"
           },
           "answer": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "tags": {
             "type": "array",
@@ -8195,7 +10298,10 @@
           },
           "version": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "createdUtc": {
@@ -8210,19 +10316,29 @@
             "type": "string"
           },
           "tagIds": {
-            "type": ["null", "array"],
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "type": "string",
               "format": "uuid"
             }
           },
           "agent": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
       "QuestionPageDto": {
-        "required": ["items", "hasMore", "total"],
+        "required": [
+          "items",
+          "hasMore",
+          "total"
+        ],
         "type": "object",
         "properties": {
           "items": {
@@ -8236,13 +10352,62 @@
           },
           "total": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           }
         }
       },
+      "QuestionPatchDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "question": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "answer": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "answerAppend": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tags": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "QuestionTagDetailDto": {
-        "required": ["id", "tag", "count", "revision"],
+        "required": [
+          "id",
+          "tag",
+          "count",
+          "revision"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -8254,7 +10419,10 @@
           },
           "count": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "revision": {
@@ -8263,7 +10431,11 @@
         }
       },
       "QuestionTagDto": {
-        "required": ["id", "tag", "count"],
+        "required": [
+          "id",
+          "tag",
+          "count"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -8275,13 +10447,20 @@
           },
           "count": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           }
         }
       },
       "QuestionTagPageDto": {
-        "required": ["items", "hasMore", "total"],
+        "required": [
+          "items",
+          "hasMore",
+          "total"
+        ],
         "type": "object",
         "properties": {
           "items": {
@@ -8295,13 +10474,19 @@
           },
           "total": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           }
         }
       },
       "QuestionTagUpdateRequestDto": {
-        "required": ["tag", "revision"],
+        "required": [
+          "tag",
+          "revision"
+        ],
         "type": "object",
         "properties": {
           "tag": {
@@ -8313,14 +10498,21 @@
         }
       },
       "QuestionUpdateRequestDto": {
-        "required": ["question", "tags", "version"],
+        "required": [
+          "question",
+          "tags",
+          "version"
+        ],
         "type": "object",
         "properties": {
           "question": {
             "type": "string"
           },
           "answer": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "tags": {
             "type": "array",
@@ -8330,7 +10522,10 @@
           },
           "version": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           }
         }
@@ -8361,7 +10556,10 @@
           },
           "version": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "operation": {
@@ -8387,12 +10585,18 @@
             }
           },
           "agent": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
       "RecordVersionPageDto": {
-        "required": ["versions", "hasMore"],
+        "required": [
+          "versions",
+          "hasMore"
+        ],
         "type": "object",
         "properties": {
           "versions": {
@@ -8406,8 +10610,94 @@
           }
         }
       },
+      "SearchEverythingDto": {
+        "required": [
+          "query",
+          "tasks",
+          "events",
+          "questions",
+          "mail",
+          "skipped",
+          "unavailable"
+        ],
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchHitDto"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchHitDto"
+            }
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchHitDto"
+            }
+          },
+          "mail": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchHitDto"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unavailable": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SearchHitDto": {
+        "required": [
+          "id",
+          "title",
+          "date",
+          "snippet"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "snippet": {
+            "type": "string"
+          }
+        }
+      },
       "SessionDto": {
-        "required": ["authenticated", "csrf", "expiresUtc", "email", "role", "providers"],
+        "required": [
+          "authenticated",
+          "csrf",
+          "expiresUtc",
+          "email",
+          "role",
+          "providers"
+        ],
         "type": "object",
         "properties": {
           "authenticated": {
@@ -8417,14 +10707,23 @@
             "type": "string"
           },
           "expiresUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "email": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "role": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "providers": {
             "type": "array",
@@ -8435,7 +10734,10 @@
         }
       },
       "SignInProviderDto": {
-        "required": ["id", "name"],
+        "required": [
+          "id",
+          "name"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -8447,7 +10749,12 @@
         }
       },
       "StorageAreaDto": {
-        "required": ["name", "objects", "bytes", "unreferenced"],
+        "required": [
+          "name",
+          "objects",
+          "bytes",
+          "unreferenced"
+        ],
         "type": "object",
         "properties": {
           "name": {
@@ -8455,17 +10762,26 @@
           },
           "objects": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "bytes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int64"
           },
           "unreferenced": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           }
         }
@@ -8498,7 +10814,10 @@
             "type": "boolean"
           },
           "problem": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "areas": {
             "type": "array",
@@ -8509,7 +10828,16 @@
         }
       },
       "SyncConflictDto": {
-        "required": ["kind", "id", "title", "reason", "provider", "detectedUtc", "local", "remote"],
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "reason",
+          "provider",
+          "detectedUtc",
+          "local",
+          "remote"
+        ],
         "type": "object",
         "properties": {
           "kind": {
@@ -8554,13 +10882,105 @@
         }
       },
       "SyncConflictPageDto": {
-        "required": ["conflicts"],
+        "required": [
+          "conflicts"
+        ],
         "type": "object",
         "properties": {
           "conflicts": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SyncConflictDto"
+            }
+          }
+        }
+      },
+      "SyncReportDto": {
+        "required": [
+          "connected",
+          "created",
+          "updated",
+          "unchanged",
+          "skipped",
+          "pushed",
+          "retrying",
+          "conflicts",
+          "truncated",
+          "notes"
+        ],
+        "type": "object",
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "created": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "updated": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "unchanged": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "skipped": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pushed": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "retrying": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "conflicts": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "truncated": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         }
@@ -8581,32 +11001,50 @@
             "type": "boolean"
           },
           "lastSyncedUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "synced": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "pendingPush": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "pendingPull": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "conflict": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "localOnly": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "syncEnabled": {
@@ -8615,43 +11053,172 @@
           },
           "retrying": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32",
             "default": 0
           },
           "truncated": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32",
             "default": 0
           },
           "nextAttemptUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "lastError": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "lastPullUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "overLimitTasks": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32",
             "default": 0
           },
           "overLimitEvents": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32",
             "default": 0
           }
         }
       },
+      "TaskBatchCreateItemDto": {
+        "required": [
+          "task"
+        ],
+        "type": "object",
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/TaskCreateRequestDto"
+          }
+        }
+      },
+      "TaskBatchDeleteItemDto": {
+        "required": [
+          "id",
+          "listId",
+          "etag"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "listId": {
+            "type": "string"
+          },
+          "etag": {
+            "type": "string"
+          }
+        }
+      },
+      "TaskBatchErrorDto": {
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "details": {
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        }
+      },
+      "TaskBatchResultDto": {
+        "required": [
+          "index",
+          "id",
+          "ok"
+        ],
+        "type": "object",
+        "properties": {
+          "index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "etag": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "error": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaskBatchErrorDto"
+              }
+            ]
+          },
+          "existing": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
       "TaskChangeDto": {
-        "required": ["id", "listId", "title", "completed", "deleted", "updatedUtc", "completedUtc"],
+        "required": [
+          "id",
+          "listId",
+          "title",
+          "completed",
+          "deleted",
+          "updatedUtc",
+          "completedUtc"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -8674,17 +11241,25 @@
             "format": "date-time"
           },
           "completedUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "createdUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           }
         }
       },
       "TaskChangePageDto": {
-        "required": ["changes"],
+        "required": [
+          "changes"
+        ],
         "type": "object",
         "properties": {
           "changes": {
@@ -8696,7 +11271,12 @@
         }
       },
       "TaskCompletionRequestDto": {
-        "required": ["etag", "listId", "dueDate", "completed"],
+        "required": [
+          "etag",
+          "listId",
+          "dueDate",
+          "completed"
+        ],
         "type": "object",
         "properties": {
           "etag": {
@@ -8706,7 +11286,10 @@
             "type": "string"
           },
           "dueDate": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "completed": {
@@ -8715,7 +11298,13 @@
         }
       },
       "TaskCreateRequestDto": {
-        "required": ["listId", "title", "description", "dueDate", "completed"],
+        "required": [
+          "listId",
+          "title",
+          "description",
+          "dueDate",
+          "completed"
+        ],
         "type": "object",
         "properties": {
           "listId": {
@@ -8728,43 +11317,72 @@
             "type": "string"
           },
           "dueDate": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "completed": {
             "type": "boolean"
           },
           "parentId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "deadline": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "priority": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["null", "integer", "string"],
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "estimateMinutes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["null", "integer", "string"],
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "reminders": {
-            "type": ["null", "array"],
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "$ref": "#/components/schemas/TaskReminderDto"
             }
           },
           "recurrence": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "provider": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "externalId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -8803,7 +11421,10 @@
             "type": "string"
           },
           "dueDate": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "completed": {
@@ -8813,21 +11434,36 @@
             "type": "boolean"
           },
           "parentId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "deadline": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "webLink": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "updatedUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "completedUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "links": {
@@ -8838,58 +11474,90 @@
           },
           "priority": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32",
             "default": 0
           },
           "estimateMinutes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["null", "integer", "string"],
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "reminders": {
-            "type": ["null", "array"],
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "$ref": "#/components/schemas/TaskReminderDto"
             }
           },
           "itemsTotal": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32",
             "default": 0
           },
           "itemsChecked": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32",
             "default": 0
           },
           "attachmentCount": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32",
             "default": 0
           },
           "recurrence": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "syncState": {
             "type": "string",
             "default": "local_only"
           },
           "lastSyncedUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "createdUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           }
         }
       },
       "TaskLinkDto": {
-        "required": ["type", "description", "url"],
+        "required": [
+          "type",
+          "description",
+          "url"
+        ],
         "type": "object",
         "properties": {
           "type": {
@@ -8904,7 +11572,10 @@
         }
       },
       "TaskListDto": {
-        "required": ["id", "title"],
+        "required": [
+          "id",
+          "title"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -8916,7 +11587,9 @@
         }
       },
       "TaskListWriteRequestDto": {
-        "required": ["title"],
+        "required": [
+          "title"
+        ],
         "type": "object",
         "properties": {
           "title": {
@@ -8925,7 +11598,13 @@
         }
       },
       "TaskOccurrenceDto": {
-        "required": ["id", "listId", "title", "scheduledDate", "recurrence"],
+        "required": [
+          "id",
+          "listId",
+          "title",
+          "scheduledDate",
+          "recurrence"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -8947,7 +11626,9 @@
         }
       },
       "TaskOccurrencePageDto": {
-        "required": ["occurrences"],
+        "required": [
+          "occurrences"
+        ],
         "type": "object",
         "properties": {
           "occurrences": {
@@ -8955,11 +11636,18 @@
             "items": {
               "$ref": "#/components/schemas/TaskOccurrenceDto"
             }
+          },
+          "hasMore": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
       "TaskPageDto": {
-        "required": ["lists", "tasks"],
+        "required": [
+          "lists",
+          "tasks"
+        ],
         "type": "object",
         "properties": {
           "lists": {
@@ -8980,60 +11668,123 @@
         "type": "object",
         "properties": {
           "etag": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "listId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "title": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "description": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "descriptionAppend": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "dueDate": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "deadline": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "clearDeadline": {
-            "type": ["null", "boolean"]
+            "type": [
+              "null",
+              "boolean"
+            ]
           },
           "completed": {
-            "type": ["null", "boolean"]
+            "type": [
+              "null",
+              "boolean"
+            ]
           },
           "priority": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["null", "integer", "string"],
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "estimateMinutes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["null", "integer", "string"],
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "reminders": {
-            "type": ["null", "array"],
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "$ref": "#/components/schemas/TaskReminderDto"
             }
           },
           "parentId": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "recurrence": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "TaskPatchItemDto": {
+        "required": [
+          "id",
+          "task"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskPatchDto"
           }
         }
       },
       "TaskQueryPageDto": {
-        "required": ["lists", "tasks", "hasMore"],
+        "required": [
+          "lists",
+          "tasks",
+          "hasMore"
+        ],
         "type": "object",
         "properties": {
           "lists": {
@@ -9050,14 +11801,19 @@
           },
           "total": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32",
             "default": 0
           }
         }
       },
       "TaskReminderDto": {
-        "required": ["atUtc"],
+        "required": [
+          "atUtc"
+        ],
         "type": "object",
         "properties": {
           "atUtc": {
@@ -9067,7 +11823,14 @@
         }
       },
       "TaskUpdateRequestDto": {
-        "required": ["etag", "listId", "title", "description", "dueDate", "completed"],
+        "required": [
+          "etag",
+          "listId",
+          "title",
+          "description",
+          "dueDate",
+          "completed"
+        ],
         "type": "object",
         "properties": {
           "etag": {
@@ -9083,14 +11846,20 @@
             "type": "string"
           },
           "dueDate": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "completed": {
             "type": "boolean"
           },
           "deadline": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date"
           },
           "clearDeadline": {
@@ -9099,27 +11868,337 @@
           },
           "priority": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["null", "integer", "string"],
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "estimateMinutes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["null", "integer", "string"],
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "reminders": {
-            "type": ["null", "array"],
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "$ref": "#/components/schemas/TaskReminderDto"
             }
           },
           "recurrence": {
-            "type": ["null", "string"]
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "TodayContextDto": {
+        "required": [
+          "generatedUtc",
+          "date",
+          "zone",
+          "overdueTasks",
+          "overdueTotal",
+          "todayTasks",
+          "deadlineTasks",
+          "events",
+          "questions",
+          "mail",
+          "skipped"
+        ],
+        "type": "object",
+        "properties": {
+          "generatedUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "zone": {
+            "type": "string"
+          },
+          "overdueTasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TodayTaskDto"
+            }
+          },
+          "overdueTotal": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "todayTasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TodayTaskDto"
+            }
+          },
+          "deadlineTasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TodayTaskDto"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TodayEventDto"
+            }
+          },
+          "questions": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TodayQuestionsDto"
+              }
+            ]
+          },
+          "mail": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TodayMailDto"
+              }
+            ]
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "TodayEventDto": {
+        "required": [
+          "id",
+          "title",
+          "allDay",
+          "startUtc",
+          "endUtc",
+          "dueDate",
+          "endDate",
+          "location"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "allDay": {
+            "type": "boolean"
+          },
+          "startUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "endDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "location": {
+            "type": "string"
+          }
+        }
+      },
+      "TodayMailDto": {
+        "required": [
+          "connected",
+          "unreadRecent",
+          "hasMore",
+          "subjects"
+        ],
+        "type": "object",
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "unreadRecent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TodayMailItemDto"
+            }
+          }
+        }
+      },
+      "TodayMailItemDto": {
+        "required": [
+          "id",
+          "subject"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        }
+      },
+      "TodayQuestionDto": {
+        "required": [
+          "id",
+          "question",
+          "updatedUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "question": {
+            "type": "string"
+          },
+          "updatedUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TodayQuestionsDto": {
+        "required": [
+          "total",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TodayQuestionDto"
+            }
+          }
+        }
+      },
+      "TodayTaskDto": {
+        "required": [
+          "id",
+          "listId",
+          "etag",
+          "title",
+          "dueDate",
+          "deadline"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "listId": {
+            "type": "string"
+          },
+          "etag": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "deadline": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "UndoResultDto": {
+        "required": [
+          "operation",
+          "restored"
+        ],
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string"
+          },
+          "restored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
       "UserDto": {
-        "required": ["id", "email", "role", "createdUtc", "lastSeenUtc", "disabledUtc"],
+        "required": [
+          "id",
+          "email",
+          "role",
+          "createdUtc",
+          "lastSeenUtc",
+          "disabledUtc"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -9137,17 +12216,28 @@
             "format": "date-time"
           },
           "lastSeenUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "disabledUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           }
         }
       },
       "UserPageDto": {
-        "required": ["items", "signupOpen", "maxUsers", "signupsPerHour"],
+        "required": [
+          "items",
+          "signupOpen",
+          "maxUsers",
+          "signupsPerHour"
+        ],
         "type": "object",
         "properties": {
           "items": {
@@ -9161,18 +12251,26 @@
           },
           "maxUsers": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "signupsPerHour": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           }
         }
       },
       "UserRoleRequestDto": {
-        "required": ["role"],
+        "required": [
+          "role"
+        ],
         "type": "object",
         "properties": {
           "role": {
@@ -9219,12 +12317,18 @@
           },
           "min": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "max": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": ["integer", "string"],
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "choices": {
@@ -9234,13 +12338,18 @@
             }
           },
           "updatedUtc": {
-            "type": ["null", "string"],
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           }
         }
       },
       "VariablePageDto": {
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "type": "object",
         "properties": {
           "items": {
@@ -9252,7 +12361,9 @@
         }
       },
       "VariableValueDto": {
-        "required": ["value"],
+        "required": [
+          "value"
+        ],
         "type": "object",
         "properties": {
           "value": {
@@ -9334,7 +12445,13 @@
       "name": "OpenAi"
     },
     {
+      "name": "Overview"
+    },
+    {
       "name": "Question"
+    },
+    {
+      "name": "QuestionPatch"
     },
     {
       "name": "Session"

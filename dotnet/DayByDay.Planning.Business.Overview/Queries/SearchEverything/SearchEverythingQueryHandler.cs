@@ -129,10 +129,4 @@ internal sealed class SearchEverythingQueryHandler(
 
     private static bool Contains(string? text, string term) =>
         text != null && OverviewText.Fold(text).Contains(OverviewText.Fold(term), StringComparison.Ordinal);
-
-    private static SearchHitDto[] Missing(List<string> unavailable, string type)
-    {
-        unavailable.Add(type);
-        return [];
-    }
 }

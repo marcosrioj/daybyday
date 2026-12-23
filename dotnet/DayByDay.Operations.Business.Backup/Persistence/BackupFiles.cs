@@ -4,15 +4,13 @@ using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Storage.Abstractions;
 using DayByDay.Models.Operations.Dtos.Backup;
-using DayByDay.Operations.Business.Backup.Abstractions;
 using DayByDay.Operations.Business.Backup.Archive;
 
 namespace DayByDay.Operations.Business.Backup.Persistence;
 
 // A user keeps up to MaxStored archives in the object store, each under its own prefix: the data first, then a small index
 // whose arrival commits the archive. An archive without its index is a partial write and is never listed. The default
-// limit is the page limit, and an admin may set a lower one. A user who is at the limit loses their oldest other archive
-// when a restore needs room for its safety copy.
+// limit is the page limit, and an admin may set a lower one.
 internal sealed class BackupFiles(
     IObjectStore store,
     Guid userId,
@@ -26,19 +24,10 @@ internal sealed class BackupFiles(
 
     private sealed record Entry(BackupDto Summary, string Digest);
 
-    public async Task<BackupPageDto> List(int offset, int limit, CancellationToken ct)
-    {
-        if (offset < 0 || limit is < 1 or > MaxStored)
-        {
-            throw new ApiErrorException("invalid_input");
-        }
-        var rows = (await Summaries(await Ids(ct), ct))
-            .OrderByDescending(row => row.SavedUtc)
-            .ThenByDescending(row => row.Id)
-            .ToArray();
-        var page = rows.Skip(offset).Take(limit).ToArray();
-        return new BackupPageDto(page, offset + page.Length < rows.Length, rows.Length, stored);
-    }
+    // How many archives this user may keep.
+    public int Limit => stored;
+
+    public async Task<BackupDto[]> All(CancellationToken ct) => await Summaries(await Ids(ct), ct);
 
     // A user's archives are counted and published under a lock of their own folder, so two saves at once can never pass
     // the limit, whatever calls them. The backup gate already allows one save at a time for a user, so this is the
@@ -66,45 +55,29 @@ internal sealed class BackupFiles(
         public void Dispose() => Interlocked.Exchange(ref held, null)?.Release();
     }
 
-    public async Task<Guid> Save(BackupSnapshot snapshot, byte[] data, string source, CancellationToken ct)
-    {
-        using var writing = await Writing(ct);
-        if ((await Ids(ct)).Length >= stored)
-        {
-            throw new ApiErrorException("backup_limit", 409);
-        }
-        return await Publish(snapshot, data, source, ct);
-    }
-
-    // The safety copy of a restore. A user at the limit loses their oldest archive other than the one being restored,
-    // and never anybody else's, because this folder holds only their own. The oldest is set aside first and deleted only
-    // after the copy is saved, so a failed save loses nothing. The deleted ID is returned.
-    public async Task<(Guid Id, Guid? Deleted)> SaveSafety(
+    // Saves an archive. At the limit it is refused, unless the caller names one that may go to make room. That one is
+    // deleted only after the new one is saved, so a failed save loses nothing. This folder holds only the user's own.
+    public async Task<Guid> Save(
         BackupSnapshot snapshot,
         byte[] data,
-        Guid restoring,
-        CancellationToken ct
+        string source,
+        CancellationToken ct,
+        Func<BackupDto[], Guid?>? room = null
     )
     {
         using var writing = await Writing(ct);
         var ids = await Ids(ct);
         if (ids.Length < stored)
         {
-            return (await Publish(snapshot, data, "safety", ct), null);
+            return await Publish(snapshot, data, source, ct);
         }
-        var oldest = (await Summaries(ids.Where(id => id != restoring), ct))
-            .OrderBy(row => row.SavedUtc)
-            .ThenBy(row => row.Id)
-            .Select(row => (Guid?)row.Id)
-            .FirstOrDefault();
-        if (oldest is not { } victim)
+        if (room?.Invoke(await Summaries(ids, ct)) is not { } given)
         {
             throw new ApiErrorException("backup_limit", 409);
         }
-        // The new copy is saved first and the oldest is deleted only after it, so a failed save loses nothing.
-        var id = await Publish(snapshot, data, "safety", ct);
-        await store.DeletePrefix(Folder(victim), ct);
-        return (id, victim);
+        var id = await Publish(snapshot, data, source, ct);
+        await store.DeletePrefix(Folder(given), ct);
+        return id;
     }
 
     private async Task<Guid> Publish(
@@ -154,17 +127,15 @@ internal sealed class BackupFiles(
         }
     }
 
-    public async Task<BackupDownload> Download(Guid id, CancellationToken ct)
+    // The archive exactly as it was saved. A damaged one is refused.
+    public async Task<(BackupDto Summary, byte[] Content)> Read(Guid id, CancellationToken ct)
     {
         var entry = await ReadIndex(id, ct);
-        var content = await Verified(entry, ct);
-        var name =
-            $"daybyday-{entry.Summary.CreatedUtc:yyyyMMdd-HHmmss}-{id.ToString("N")[..8]}.daybyday.json";
-        return new BackupDownload(new MemoryStream(content, writable: false), name);
+        return (entry.Summary, await Verified(entry, ct));
     }
 
     public async Task<BackupSnapshot> Load(Guid id, CancellationToken ct) =>
-        BackupArchive.Decode(await Verified(await ReadIndex(id, ct), ct));
+        BackupArchive.Decode((await Read(id, ct)).Content);
 
     // The archives that were committed: those whose index exists.
     private async Task<Guid[]> Ids(CancellationToken ct) =>

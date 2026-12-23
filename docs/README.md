@@ -24,7 +24,7 @@ Start with [setup](setup.md) to run DayByDay and with [AGENTS.md](../AGENTS.md) 
 | [Execution guide](execution-guide.md)               | Which guide to read, how to work and local commands       |
 | [Architecture](architecture/README.md)              | Decisions, data ownership and the path to several servers |
 | [Backend](backend/README.md)                        | HTTP routes, response rules and background work           |
-| [Backend conventions](backend/patterns.md)          | Projects, CQRS and persistence                            |
+| [Backend conventions](backend/patterns.md)          | Where logic lives, projects and how to add an operation   |
 | [Migrations](backend/tools/migration-tool.md)       | Schemas, the EF tool and grants                           |
 | [Object storage](backend/object-storage.md)         | Attachments and backups in S3                             |
 | [Web app](frontend/README.md)                       | Structure, interface rules, routes and contract updates   |

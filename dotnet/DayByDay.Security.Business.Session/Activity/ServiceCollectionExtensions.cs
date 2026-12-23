@@ -59,7 +59,7 @@ public static class ServiceCollectionExtensions
         ));
         services.AddSingleton<AccountProviders>();
         services.AddSingleton<ProviderTokens>();
-        services.AddSingleton<ConsentFlow>();
+        services.AddSingleton<ConsentAttempts>();
         services.AddScoped<IIntegrationService, IntegrationService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IAdminService, AdminService>();
@@ -76,13 +76,7 @@ public static class ServiceCollectionExtensions
                 provider.GetRequiredService<IDbContextFactory<SecurityDbContext>>(),
                 provider.GetRequiredService<TimeProvider>()
             ))
-            .AddSingleton<IMcpIdempotencyRecords>(provider => new McpIdempotencyRecords(
-                provider.GetRequiredService<IDbContextFactory<SecurityDbContext>>()
-            ))
-            .AddSingleton(provider => new McpIdempotencyStore(
-                provider.GetRequiredService<IMcpIdempotencyRecords>(),
-                provider.GetRequiredService<TimeProvider>()
-            ))
+            .AddScoped<IMcpIdempotencyService, McpIdempotencyService>()
             .AddScoped<IMcpAccessService, McpAccessService>()
             .AddScoped<IOAuthService, OAuthService>()
             .AddScoped<IActivityService, ActivityService>();

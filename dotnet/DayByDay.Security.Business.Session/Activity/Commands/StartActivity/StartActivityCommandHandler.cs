@@ -3,6 +3,7 @@ using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Persistence.Entities;
 using MediatR;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Security.Business.Session.Activity.Commands.StartActivity;
@@ -10,6 +11,7 @@ namespace DayByDay.Security.Business.Session.Activity.Commands.StartActivity;
 internal sealed class StartActivityCommandHandler(
     IDbContextFactory<SecurityDbContext> factory,
     ICurrentUser user,
+    IHttpContextAccessor http,
     TimeProvider clock
 ) : IRequestHandler<StartActivityCommand, Guid>
 {
@@ -38,6 +40,7 @@ internal sealed class StartActivityCommandHandler(
         };
         db.Activity.Add(entry);
         await db.SaveChangesAsync(ct);
+        PendingChanges.Open(http.HttpContext, entry.Id, command.Action);
         return entry.Id;
     }
 }

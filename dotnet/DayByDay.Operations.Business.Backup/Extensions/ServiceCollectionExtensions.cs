@@ -34,7 +34,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IUserDataEraser, BackupEraser>();
         services.AddSingleton<IStorageArea, BackupArea>();
         services.AddScoped<BackupConfiguration>();
-        services.AddScoped<BackupDatabase>();
+        services.AddScoped<BackupCapture>();
         services.AddScoped<IBackupService, BackupService>();
         return services.AddMediatR(config => config.RegisterServicesFromAssemblyContaining<BackupService>());
     }

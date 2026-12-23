@@ -1,8 +1,6 @@
-using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.Checklist;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
-using DayByDay.Planning.Business.TaskItem.BusinessRules;
 using DayByDay.Planning.Business.TaskItem.Commands.AddChecklistItem;
 using DayByDay.Planning.Business.TaskItem.Commands.DeleteChecklistItem;
 using DayByDay.Planning.Business.TaskItem.Commands.UpdateChecklistItem;
@@ -50,7 +48,7 @@ public sealed class TaskChecklistService(ISender sender) : ITaskChecklistService
         return await sender.Send(new DeleteChecklistItemCommand(taskId, itemId), ct);
     }
 
-    public async Task<ChecklistItemResultDto[]> Upsert(
+    public async Task<ChecklistUpsertResultDto> Upsert(
         string taskId,
         string? etag,
         ChecklistItemUpsertDto[] items,
@@ -58,25 +56,6 @@ public sealed class TaskChecklistService(ISender sender) : ITaskChecklistService
     )
     {
         using var activity = FeatureTelemetry.Start("Checklist.Upsert");
-        var rows = BatchRules.Items(items);
-        if (rows.GroupBy(row => row.Key?.Trim(), StringComparer.Ordinal).Any(group => group.Count() > 1))
-        {
-            throw ApiErrorException.Rejected("invalid_batch", "items", "Use each key once.");
-        }
-        var outcomes = (await sender.Send(new UpsertChecklistItemsCommand(taskId, etag, rows), ct)).Split(
-            '|'
-        );
-        var list = await sender.Send(new GetChecklistQuery(taskId), ct);
-        return outcomes
-            .Select(
-                (outcome, index) =>
-                {
-                    var parts = outcome.Split(':', 2);
-                    var item = list.Items.FirstOrDefault(row => row.Id == parts[1])
-                        ?? throw new ApiErrorException("checklist_item_missing", 404);
-                    return new ChecklistItemResultDto(index, rows[index].Key, parts[0], item);
-                }
-            )
-            .ToArray();
+        return await sender.Send(new UpsertChecklistItemsCommand(taskId, etag, items), ct);
     }
 }

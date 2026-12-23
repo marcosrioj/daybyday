@@ -1,15 +1,14 @@
-using DayByDay.Common.Infrastructure.ApiErrorHandling;
-using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Knowledge.Business.Question.Abstractions;
-using DayByDay.Knowledge.Business.Question.BusinessRules;
 using DayByDay.Knowledge.Business.Question.Commands.CreateQuestion;
+using DayByDay.Knowledge.Business.Question.Commands.CreateQuestions;
 using DayByDay.Knowledge.Business.Question.Commands.DeleteQuestion;
 using DayByDay.Knowledge.Business.Question.Commands.DeleteTag;
+using DayByDay.Knowledge.Business.Question.Commands.PatchQuestion;
 using DayByDay.Knowledge.Business.Question.Commands.UndoQuestionChange;
 using DayByDay.Knowledge.Business.Question.Commands.UpdateQuestion;
+using DayByDay.Knowledge.Business.Question.Commands.UpdateQuestions;
 using DayByDay.Knowledge.Business.Question.Commands.UpdateTag;
-using DayByDay.Knowledge.Business.Question.Persistence;
 using DayByDay.Knowledge.Business.Question.Queries.GetQuestion;
 using DayByDay.Knowledge.Business.Question.Queries.GetQuestionVersions;
 using DayByDay.Knowledge.Business.Question.Queries.GetTag;
@@ -20,7 +19,7 @@ using MediatR;
 
 namespace DayByDay.Knowledge.Business.Question.Service;
 
-internal sealed class QuestionService(ISender sender, QuestionOperation? operation = null)
+internal sealed class QuestionService(ISender sender)
     : IQuestionService,
         IQuestionPatchService,
         IQuestionHistoryService
@@ -115,9 +114,6 @@ internal sealed class QuestionService(ISender sender, QuestionOperation? operati
         return await sender.Send(new UpdateQuestionCommand(id, request, source), ct);
     }
 
-    private const string ItemHint = "An item is incomplete. Send every field that the tool names.";
-
-    // A batch dispatches the single-record action once per item, in order. One failure never stops the others.
     public async Task<QuestionBatchResultDto[]> CreateBatch(
         QuestionBatchCreateItemDto[] items,
         string source,
@@ -125,24 +121,7 @@ internal sealed class QuestionService(ISender sender, QuestionOperation? operati
     )
     {
         using var activity = FeatureTelemetry.Start("Question.CreateBatch");
-        var rows = BatchRules.Items(items);
-        operation?.Begin();
-        var results = new QuestionBatchResultDto[rows.Length];
-        for (var index = 0; index < rows.Length; index++)
-        {
-            try
-            {
-                var entry = rows[index]?.Entry
-                    ?? throw ApiErrorException.Rejected("invalid_question", "items", ItemHint);
-                var id = await sender.Send(new CreateQuestionCommand(entry, source), ct);
-                results[index] = new(index, id, true, 1);
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                results[index] = Failed(index, null, error);
-            }
-        }
-        return results;
+        return await sender.Send(new CreateQuestionsCommand(items, source), ct);
     }
 
     public async Task<QuestionBatchResultDto[]> UpdateBatch(
@@ -152,34 +131,7 @@ internal sealed class QuestionService(ISender sender, QuestionOperation? operati
     )
     {
         using var activity = FeatureTelemetry.Start("Question.UpdateBatch");
-        var rows = BatchRules.Items(items);
-        operation?.Begin();
-        var results = new QuestionBatchResultDto[rows.Length];
-        for (var index = 0; index < rows.Length; index++)
-        {
-            Guid? id = rows[index]?.Id;
-            try
-            {
-                var item = rows[index];
-                if (item?.Entry == null)
-                {
-                    throw ApiErrorException.Rejected("invalid_question", "items", ItemHint);
-                }
-                await sender.Send(new UpdateQuestionCommand(item.Id, item.Entry, source), ct);
-                results[index] = new(index, item.Id, true, item.Entry.Version + 1);
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                results[index] = Failed(index, id, error);
-            }
-        }
-        return results;
-    }
-
-    private static QuestionBatchResultDto Failed(int index, Guid? id, Exception error)
-    {
-        var body = ApiErrorCatalog.Describe(error, ApiErrorCatalog.VersionConflict);
-        return new(index, id, false, null, new(body.Code, body.Message, body.Details));
+        return await sender.Send(new UpdateQuestionsCommand(items, source), ct);
     }
 
     public async Task<bool> Delete(Guid id, int version, CancellationToken ct)
@@ -188,33 +140,10 @@ internal sealed class QuestionService(ISender sender, QuestionOperation? operati
         return await sender.Send(new DeleteQuestionCommand(id, version), ct);
     }
 
-    // A partial edit reads the question, applies the fields that were sent and saves through the same rules as an
-    // update. The version the caller sends guards against a change made in between.
     public async Task<bool> Patch(Guid id, QuestionPatchDto patch, string source, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(patch);
         using var activity = FeatureTelemetry.Start("Question.Patch");
-        var current = await sender.Send(new GetQuestionQuery(id), ct);
-        if (patch.Version is not { } version)
-        {
-            throw ApiErrorException.Rejected(
-                "invalid_question",
-                "version",
-                "Send the version of the question you read."
-            );
-        }
-        var answer = patch.Has(nameof(QuestionPatchDto.Answer)) ? patch.Answer : current.Answer;
-        if (patch.Has(nameof(QuestionPatchDto.AnswerAppend)) && !string.IsNullOrEmpty(patch.AnswerAppend))
-        {
-            answer = string.IsNullOrEmpty(answer) ? patch.AnswerAppend : answer + "\n" + patch.AnswerAppend;
-        }
-        var request = new QuestionUpdateRequestDto(
-            patch.Has(nameof(QuestionPatchDto.Question)) ? patch.Question ?? "" : current.Question,
-            answer,
-            patch.Has(nameof(QuestionPatchDto.Tags)) ? patch.Tags ?? [] : current.Tags,
-            version
-        );
-        return await sender.Send(new UpdateQuestionCommand(id, request, source), ct);
+        return await sender.Send(new PatchQuestionCommand(id, patch, source), ct);
     }
 
     public async Task<QuestionVersionPageDto> Versions(
@@ -231,11 +160,6 @@ internal sealed class QuestionService(ISender sender, QuestionOperation? operati
     public async Task<QuestionUndoResultDto> Undo(Guid? questionId, Guid? operationId, CancellationToken ct)
     {
         using var activity = FeatureTelemetry.Start("Question.Undo");
-        var text = await sender.Send(new UndoQuestionChangeCommand(questionId, operationId), ct);
-        var parts = text.Split('|');
-        return new(
-            Guid.Parse(parts[0]),
-            parts[1].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(Guid.Parse).ToArray()
-        );
+        return await sender.Send(new UndoQuestionChangeCommand(questionId, operationId), ct);
     }
 }

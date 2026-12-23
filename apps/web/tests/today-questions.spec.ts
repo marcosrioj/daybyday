@@ -27,7 +27,7 @@ async function fits(page: Page) {
   }
 }
 
-const board = (page: Page) => page.getByRole("region", { name: "Questions this week" });
+const board = (page: Page) => page.getByRole("region", { name: "Knowledge this week" });
 
 test("Today groups tasks, events and questions and shows what changed each day", async ({
   context,
@@ -38,9 +38,9 @@ test("Today groups tasks, events and questions and shows what changed each day",
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto("/");
   const overview = page.getByRole("region", { name: "Planning overview" });
-  for (const name of ["Tasks", "Events", "Questions"])
+  for (const name of ["Tasks", "Events", "Knowledge"])
     await expect(overview.getByRole("region", { name, exact: true })).toBeVisible();
-  const questions = overview.getByRole("region", { name: "Questions", exact: true });
+  const questions = overview.getByRole("region", { name: "Knowledge", exact: true });
   await expect(questions.getByRole("button", { name: "Questions unanswered: 1" })).toBeVisible();
   await expect(questions.getByRole("button", { name: "Questions updated today: 4" })).toBeVisible();
   await expect(
@@ -73,7 +73,7 @@ test("Today groups tasks, events and questions and shows what changed each day",
   await expect(page).toHaveURL(/#\/questions\/view\/[\da-f-]{36}$/);
 });
 
-test("Today opens Questions at the list, the editor or the unanswered filter", async ({
+test("Today opens Knowledge at the list, the editor or the unanswered filter", async ({
   context,
   page,
 }) => {
@@ -115,7 +115,7 @@ test("Today keeps the question context without a connected account", async ({
   await expect(board(page).getByRole("link", { name: /weekly review/ })).toHaveCount(2);
   await expect(
     page.getByRole("navigation", { name: "Quick access" }).getByRole("button", {
-      name: /Questions · 1 unanswered/,
+      name: /Knowledge · 1 unanswered/,
     }),
   ).toBeVisible();
   await page.setViewportSize({ width: 360, height: 900 });
@@ -162,7 +162,7 @@ test("Today reports when questions cannot be loaded", async ({ context, page }) 
 const list = (page: Page) =>
   page.getByRole("list", { name: "Questions and answers" }).getByRole("listitem");
 
-test("Each Updated number and bar opens Questions with the same questions", async ({
+test("Each Updated number and bar opens Knowledge with the same questions", async ({
   context,
   page,
 }) => {
@@ -204,7 +204,7 @@ test("Each Updated number and bar opens Questions with the same questions", asyn
   await expect(list(page)).toHaveCount(4);
 });
 
-test("Questions filters by the days a question was updated", async ({ context, page }) => {
+test("Knowledge filters by the days a question was updated", async ({ context, page }) => {
   await fixtures(context);
   await page.clock.setFixedTime(new Date(today + "T19:00:00Z"));
   await page.setViewportSize({ width: 1440, height: 960 });

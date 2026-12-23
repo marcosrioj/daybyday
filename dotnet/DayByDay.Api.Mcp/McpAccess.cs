@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Mail.Constants;
+using DayByDay.Models.Planning.Constants;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
@@ -26,7 +27,7 @@ public static class McpAccess
     private const int MaxQuestionBody = 72 * 1024;
 
     // A batch carries up to 100 tasks or questions. 100 entries of 8,000 characters need about 1 MiB before escaping.
-    private const int MaxBatchBody = 2 * 1024 * 1024;
+    private const int MaxBatchBody = PlanningLimits.MaxRecordRequestBytes;
 
     // Email attachments travel as base64 or escaped text. Only the tools that accept files may use this bound.
     private const int MaxMailBody = MailLimits.MaxRequestBytes;
@@ -258,15 +259,7 @@ public static class McpAccess
         var service = request.HttpContext.RequestServices.GetRequiredService<IActivityService>();
         if (!tool.Permits(scopes))
         {
-            await Reject(
-                service,
-                action,
-                new("insufficient_scope", 403)
-                {
-                    Details = new Dictionary<string, object?> { ["requiredScope"] = tool.Scope },
-                },
-                ct
-            );
+            await Reject(service, action, ApiErrorException.MissingScope(tool.Scope), ct);
         }
 
         var args = parameters.TryGetProperty("arguments", out var sent) ? sent : Nothing;
@@ -289,11 +282,11 @@ public static class McpAccess
         var rejected =
             (required || Sent(args, "detail")) && !ActivityDetail.Valid(detail)
                 ? ApiErrorException.Rejected("invalid_detail", "detail", ActivityDetail.Rule)
-            : Sent(args, "idempotencyKey") && !McpIdempotencyStore.ValidKey(key)
+            : Sent(args, "idempotencyKey") && !McpIdempotencyRules.ValidKey(key)
                 ? ApiErrorException.Rejected(
                     "invalid_idempotency_key",
                     "idempotencyKey",
-                    McpIdempotencyStore.KeyRule
+                    McpIdempotencyRules.KeyRule
                 )
             : McpArguments.Check(Schema(request, action), args);
 

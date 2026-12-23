@@ -19,6 +19,23 @@ internal sealed record TaskEdit(
     Opt<string?> Recurrence
 )
 {
+    // Only the completed state.
+    public static TaskEdit Completion(bool completed) =>
+        new(
+            Opt<string>.None,
+            Opt<string>.None,
+            Opt<string>.None,
+            Opt<string>.None,
+            Opt<DateOnly?>.None,
+            Opt<DateOnly?>.None,
+            Opt<bool>.Of(completed),
+            Opt<int?>.None,
+            Opt<int?>.None,
+            Opt<TaskReminderDto[]?>.None,
+            Opt<string?>.None,
+            Opt<string?>.None
+        );
+
     // The original full-update contract: every listed field is sent, so each one is set.
     public static TaskEdit From(TaskUpdateRequestDto request) =>
         new(

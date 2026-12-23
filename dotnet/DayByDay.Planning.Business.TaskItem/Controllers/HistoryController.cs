@@ -24,11 +24,11 @@ public sealed class HistoryController(IRecordHistoryService service) : Controlle
     [Produces("application/json")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status404NotFound, "application/json")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]
-    [ProducesResponseType<string>(StatusCodes.Status200OK)]
-    public async Task<JsonResult> Undo(
+    [ProducesResponseType<UndoResultDto>(StatusCodes.Status200OK)]
+    public Task<UndoResultDto> Undo(
         [FromQuery] string? kind,
         [FromQuery] string? recordId,
         [FromQuery] string? operation,
         CancellationToken ct
-    ) => new((await service.Undo(kind, recordId, operation, ct)).Operation);
+    ) => service.Undo(kind, recordId, operation, ct);
 }

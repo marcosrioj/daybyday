@@ -20,7 +20,7 @@ Complete the reading order in [AGENTS.md](../AGENTS.md) first. Use a checkout se
 2. Find the module that owns the data. Check existing fields and actions before adding a concept.
 3. Think through concurrent edits, retries, cancellation, a lost answer from a provider and a restore from an older backup.
 4. Ask whether it works the same for every user, for a second provider and with a second server. If not, keep the difference behind the interface that owns it.
-5. Change the rules and their tests first, then persistence, HTTP, MCP and the web app. Export the contracts when they change.
+5. Put the behaviour in a [command or query handler](backend/patterns.md#where-logic-lives). Change the rules and their tests first, then the handler, HTTP, MCP and the web app. Export the contracts when they change.
 6. Test the normal path, the refusals and the isolation between two users.
 7. Update the owning guide and the [index](README.md), then run the checks below.
 

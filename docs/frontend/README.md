@@ -33,12 +33,12 @@ The [router](../../apps/web/src/shared/lib/route.ts) uses the address fragment, 
 | --------- | ---------------------------------------------------------------------------------------------------- |
 | Today     | `#/today`, `#/today/task/new`, `#/today/task/view/{listId}/{taskId}`                                 |
 | Calendar  | `#/calendar/week/2026-12-18`, `#/calendar/tasks/overdue`, `#/calendar/day/2026-12-18/view/{eventId}` |
-| Questions | `#/questions/new`, `#/questions/view/{id}`, `#/questions/tag/view/{tagId}`                           |
+| Knowledge | `#/questions/new`, `#/questions/view/{id}`, `#/questions/tag/view/{tagId}`                           |
 | Activity  | `#/activity/view/{interactionId}`                                                                    |
 | Settings  | `#/settings/integrations`, `mail`, `mcp`, `backups`, `privacy`, `preferences`                        |
 | Admin     | `#/admin/overview`, `variables`, `people`, `storage`, `openai`                                       |
 
-Add `/edit` to a record for its editor.
+Add `/edit` to a record for its editor. **Knowledge** is the name of the page. Its records are questions, so the addresses, the routes and the buttons say question.
 
 The [privacy statement and the terms of service](../security/privacy.md) have public addresses, `/privacy` and `/terms`. They open with or without a session, also from a link on another site. [public-page.tsx](../../apps/web/src/domains/settings/public-page.tsx) shows them, the [build](../../apps/web/vite.config.ts) writes each one as an HTML file that can be read without scripts, and [PublicPages.cs](../../dotnet/DayByDay.Api.Host/Configuration/PublicPages.cs) serves the files.
 

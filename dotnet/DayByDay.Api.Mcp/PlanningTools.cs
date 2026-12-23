@@ -10,8 +10,6 @@ namespace DayByDay.Api.Mcp;
 
 internal sealed class PlanningTools
 {
-    internal sealed record TaskOccurrencePage(TaskOccurrenceDto[] Occurrences, bool HasMore);
-
     internal sealed record EventPage(CalendarEventDto[] Events, bool HasMore);
 
     [McpServerTool(
@@ -82,7 +80,7 @@ internal sealed class PlanningTools
         "Read the dates that open repeating tasks fall on, for up to 62 days. "
             + "Only a task's own dueDate can be completed: the later dates open one at a time."
     )]
-    public static async Task<TaskOccurrencePage> TaskOccurrences(
+    public static async Task<TaskOccurrencePageDto> TaskOccurrences(
         ITasksService service,
         McpInvocation call,
         [Description("First day.")] DateOnly from,
@@ -93,11 +91,9 @@ internal sealed class PlanningTools
         string? detail = null
     )
     {
-        ValidatePage(offset, limit);
-        var page = await service.Occurrences(from, to, ct);
-        var rows = page.Occurrences.Skip(offset).Take(limit).ToArray();
-        call.Outcome = $"Returned {rows.Length} task occurrences.";
-        return new(rows, page.Occurrences.Length - offset > limit);
+        var page = await service.Occurrences(from, to, offset, limit, ct);
+        call.Outcome = $"Returned {page.Occurrences.Length} task occurrences.";
+        return page;
     }
 
     [McpServerTool(
@@ -479,16 +475,4 @@ internal sealed class PlanningTools
         string detail,
         CancellationToken ct
     ) => call.Batched(await service.DeleteBatch(items, ct), result => result.Ok);
-
-    private static void ValidatePage(int offset, int limit)
-    {
-        if (offset < 0)
-        {
-            throw ApiErrorException.Rejected("invalid_page", "offset", "Use 0 or more.");
-        }
-        if (limit is < 1 or > 100)
-        {
-            throw ApiErrorException.Rejected("invalid_page", "limit", "Use 1 to 100.");
-        }
-    }
 }

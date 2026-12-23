@@ -277,9 +277,6 @@ internal sealed class PlannerFake : ITasksService, ICalendarService
     public Task<TaskBatchResultDto[]> CreateBatch(TaskBatchCreateItemDto[] items, CancellationToken ct) =>
         throw new NotSupportedException();
 
-    public Task<TaskBatchResultDto[]> UpdateBatch(TaskBatchUpdateItemDto[] items, CancellationToken ct) =>
-        throw new NotSupportedException();
-
     public Task<CalendarQueryPageDto> Search(CalendarQueryDto filter, CancellationToken ct) =>
         Task.FromResult(new CalendarQueryPageDto([], false));
 
@@ -339,8 +336,13 @@ internal sealed class PlannerFake : ITasksService, ICalendarService
     public Task<CalendarPageDto> List(DateOnly from, DateOnly to, string zone, CancellationToken ct) =>
         throw new NotSupportedException();
 
-    public Task<TaskOccurrencePageDto> Occurrences(DateOnly from, DateOnly to, CancellationToken ct) =>
-        throw new NotSupportedException();
+    public Task<TaskOccurrencePageDto> Occurrences(
+        DateOnly from,
+        DateOnly to,
+        int offset,
+        int? limit,
+        CancellationToken ct
+    ) => throw new NotSupportedException();
 
     public Task<string> Update(string id, TaskUpdateRequestDto request, CancellationToken ct) =>
         throw new NotSupportedException();

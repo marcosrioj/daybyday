@@ -2,6 +2,7 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
 using MediatR;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Security.Business.Session.Activity.Commands.FinishActivity;
@@ -9,6 +10,7 @@ namespace DayByDay.Security.Business.Session.Activity.Commands.FinishActivity;
 internal sealed class FinishActivityCommandHandler(
     IDbContextFactory<SecurityDbContext> factory,
     ICurrentUser user,
+    IHttpContextAccessor http,
     TimeProvider clock
 ) : IRequestHandler<FinishActivityCommand, bool>
 {
@@ -18,21 +20,23 @@ internal sealed class FinishActivityCommandHandler(
         {
             throw new ApiErrorException("invalid_activity_status");
         }
+        var pending = PendingChanges.Close(http.HttpContext, command.Id);
+        var (own, changes, others) = pending?.Settle(command.Status == "succeeded") ?? (null, null, []);
+        var target = string.IsNullOrEmpty(own) ? command.Target : own;
         await using var db = await factory.CreateDbContextAsync(ct);
         db.UserScope = user.UserId;
         var now = clock.GetUtcNow();
         // The call and what it changed are saved together, so an entry that says succeeded is never without them.
-        await using var transaction =
-            command.Others.Length == 0 ? null : await db.Database.BeginTransactionAsync(ct);
+        await using var transaction = others.Length == 0 ? null : await db.Database.BeginTransactionAsync(ct);
         var changed = await db
             .Activity.Where(row => row.Id == command.Id && row.Status == "started")
             .ExecuteUpdateAsync(
                 setters =>
                     setters
                         .SetProperty(row => row.Status, command.Status)
-                        .SetProperty(row => row.Target, command.Target)
+                        .SetProperty(row => row.Target, target)
                         .SetProperty(row => row.Outcome, command.Outcome)
-                        .SetProperty(row => row.ChangesJson, command.ChangesJson)
+                        .SetProperty(row => row.ChangesJson, changes)
                         .SetProperty(row => row.FinishedUtc, now),
                 ct
             );
@@ -46,7 +50,7 @@ internal sealed class FinishActivityCommandHandler(
                 .Activity.Where(row => row.Id == command.Id)
                 .Select(row => new ChangeEntries.Origin(row.Source, row.Agent, row.Detail))
                 .SingleAsync(ct);
-            foreach (var change in command.Others)
+            foreach (var change in others)
             {
                 await ChangeEntries.Add(db, change, origin, now, ct);
             }

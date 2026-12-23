@@ -22,11 +22,11 @@ test("desktop navigation opens settings directly and search preserves the page t
   await button("Collapse sidebar").click();
   await page.reload();
   await expect(button("Expand sidebar")).toBeVisible();
-  await button("Questions").click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Questions");
+  await button("Knowledge").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Knowledge");
   await expect(trail).toContainText("Modules");
   await button("About Page").focus();
-  await expect(page.getByRole("tooltip")).toContainText("MCP");
+  await expect(page.getByRole("tooltip")).toContainText("questions and answers");
   await page.keyboard.press("Escape");
   await button("Expand sidebar").click();
   await nav.getByRole("button", { name: "Settings" }).click();

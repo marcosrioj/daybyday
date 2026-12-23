@@ -7,4 +7,4 @@ internal sealed record UpsertChecklistItemsCommand(
     string TaskId,
     string? Etag,
     ChecklistItemUpsertDto[] Items
-) : IRequest<string>;
+) : IRequest<ChecklistUpsertResultDto>;

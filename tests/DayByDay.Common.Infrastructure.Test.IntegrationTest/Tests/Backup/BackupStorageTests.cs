@@ -31,13 +31,13 @@ public sealed class BackupStorageTests
         var snapshot = Empty();
         var bytes = BackupArchive.Encode(snapshot);
         var id = await files.Save(snapshot, bytes, "manual", default);
-        var saved = Assert.Single((await files.List(0, 20, default)).Items);
+        var saved = Assert.Single((await files.List(0, 20)).Items);
         Assert.Equal(id, saved.Id);
-        var first = await files.List(0, 20, default);
+        var first = await files.List(0, 20);
         Assert.Equal(1, first.Total);
         Assert.False(first.HasMore);
         // An offset past the end keeps the real total so a client can step back.
-        var beyond = await files.List(5, 20, default);
+        var beyond = await files.List(5, 20);
         Assert.Empty(beyond.Items);
         Assert.Equal(1, beyond.Total);
         Assert.False(beyond.HasMore);
@@ -50,18 +50,16 @@ public sealed class BackupStorageTests
             files.Save(snapshot, bytes, "safety", cancelled.Token)
         );
         Assert.Equal(2, (await store.List(BackupKeys.Root, default)).Length);
-        Assert.Single((await files.List(0, 20, default)).Items);
+        Assert.Single((await files.List(0, 20)).Items);
         Assert.Equal(
             404,
-            (
-                await Assert.ThrowsAsync<ApiErrorException>(() => files.Download(Guid.NewGuid(), default))
-            ).Status
+            (await Assert.ThrowsAsync<ApiErrorException>(() => files.Download(Guid.NewGuid()))).Status
         );
 
         // Data without its index is a partial write. It is never listed, and the storage check finds it.
         var partial = Guid.NewGuid();
         await store.Put(BackupKeys.Folder(User, partial) + BackupFiles.DataName, bytes, null, default);
-        Assert.Single((await files.List(0, 20, default)).Items);
+        Assert.Single((await files.List(0, 20)).Items);
         var area = new BackupArea(store);
         Assert.Equal(1, (await area.Report(default)).Unreferenced);
         Assert.Equal(1, await area.Sweep(default));
@@ -76,10 +74,7 @@ public sealed class BackupStorageTests
             (await Assert.ThrowsAsync<ApiErrorException>(() => files.Load(id, default))).Status
         );
         await store.Delete(data, default);
-        Assert.Equal(
-            503,
-            (await Assert.ThrowsAsync<ApiErrorException>(() => files.Download(id, default))).Status
-        );
+        Assert.Equal(503, (await Assert.ThrowsAsync<ApiErrorException>(() => files.Download(id))).Status);
     }
 
     [Fact]
@@ -92,16 +87,13 @@ public sealed class BackupStorageTests
         var index = BackupKeys.Folder(User, id) + BackupFiles.IndexName;
         var kept = await store.Get(index, default);
         await store.Delete(index, default);
-        Assert.Empty((await files.List(0, 20, default)).Items);
+        Assert.Empty((await files.List(0, 20)).Items);
         await store.Put(index, kept!, null, default);
-        Assert.Single((await files.List(0, 20, default)).Items);
+        Assert.Single((await files.List(0, 20)).Items);
 
         // The provider going down is reported as unavailable storage, never as an empty list.
         store.Down = true;
-        Assert.Equal(
-            503,
-            (await Assert.ThrowsAsync<ApiErrorException>(() => files.List(0, 20, default))).Status
-        );
+        Assert.Equal(503, (await Assert.ThrowsAsync<ApiErrorException>(() => files.List(0, 20))).Status);
     }
 
     [Fact]
@@ -117,7 +109,7 @@ public sealed class BackupStorageTests
         );
         Assert.Equal(("backup_limit", 409), (full.Message, full.Status));
         // The page size is not the limit: a user may still list with the usual page sizes.
-        Assert.Equal(2, (await files.List(0, 100, default)).Total);
+        Assert.Equal(2, (await files.List(0, 100)).Total);
     }
 
     [Fact]
@@ -131,16 +123,13 @@ public sealed class BackupStorageTests
         var theirs = Files(store, Guid.NewGuid());
 
         // A new user has an empty list, not an error.
-        Assert.Empty((await mine.List(0, 20, default)).Items);
+        Assert.Empty((await mine.List(0, 20)).Items);
         var id = await mine.Save(snapshot, bytes, "manual", default);
-        Assert.Equal(id, Assert.Single((await mine.List(0, 20, default)).Items).Id);
-        Assert.Empty((await theirs.List(0, 20, default)).Items);
+        Assert.Equal(id, Assert.Single((await mine.List(0, 20)).Items).Id);
+        Assert.Empty((await theirs.List(0, 20)).Items);
 
         // Another user cannot download or load an archive by its ID.
-        Assert.Equal(
-            404,
-            (await Assert.ThrowsAsync<ApiErrorException>(() => theirs.Download(id, default))).Status
-        );
+        Assert.Equal(404, (await Assert.ThrowsAsync<ApiErrorException>(() => theirs.Download(id))).Status);
         Assert.Equal(
             404,
             (await Assert.ThrowsAsync<ApiErrorException>(() => theirs.Load(id, default))).Status
@@ -150,7 +139,7 @@ public sealed class BackupStorageTests
         // Removing a user removes their archives only.
         await new BackupEraser(store).Erase(user, default);
         Assert.Empty(await store.List(BackupKeys.Prefix(user), default));
-        Assert.Single((await theirs.List(0, 20, default)).Items);
+        Assert.Single((await theirs.List(0, 20)).Items);
     }
 
     [Fact]
@@ -317,11 +306,11 @@ public sealed class BackupStorageTests
         var files = Files(new MemoryObjectStore());
         var snapshot = Empty();
         await files.Save(snapshot, BackupArchive.Encode(snapshot), "manual", default);
-        Assert.False(Assert.Single((await files.List(0, 20, default)).Items).HasSettings);
+        Assert.False(Assert.Single((await files.List(0, 20)).Items).HasSettings);
 
         var settings = new BackupSettings(new BackupMailSettings(false, null, "UTC"));
         var withSettings = snapshot with { Settings = settings };
         var id = await files.Save(withSettings, BackupArchive.Encode(withSettings), "manual", default);
-        Assert.True((await files.List(0, 20, default)).Items.Single(item => item.Id == id).HasSettings);
+        Assert.True((await files.List(0, 20)).Items.Single(item => item.Id == id).HasSettings);
     }
 }

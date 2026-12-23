@@ -2,7 +2,9 @@ using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Security.Business.Session.Integrations.Abstractions;
 using DayByDay.Security.Business.Session.Users.Abstractions;
+using DayByDay.Security.Business.Session.Users.Commands.SignInUser;
 using DayByDay.Security.Common.Domain;
+using MediatR;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Host;
 
@@ -106,9 +108,11 @@ internal sealed class MemoryVault : IIntegrationVault
         items.Select(item => (item.Key.User, JsonSerializer.Deserialize<IntegrationGrant>(item.Value)!));
 }
 
-// The sign-in rules of the user directory without a database: an account seen for the first time becomes a user while
-// sign-up is open.
-internal sealed class FakeDirectory(bool signupOpen = true) : IUserDirectory
+// The users and the sign-in rules without a database: an account seen for the first time becomes a user while sign-up is
+// open.
+internal sealed class FakeDirectory(bool signupOpen = true)
+    : IUserDirectory,
+        IRequestHandler<SignInUserCommand, Guid>
 {
     private readonly Dictionary<(string Provider, string Subject), Guid> subjects = [];
     private readonly Dictionary<Guid, UserProfile> users = [];
@@ -126,11 +130,13 @@ internal sealed class FakeDirectory(bool signupOpen = true) : IUserDirectory
     public Task<UserProfile?> Find(Guid userId, CancellationToken ct) =>
         Task.FromResult(users.GetValueOrDefault(userId));
 
-    public Task<Guid> SignIn(string provider, string subject, string email, CancellationToken ct)
+    public Task<Guid> Handle(SignInUserCommand command, CancellationToken ct)
     {
-        if (!subjects.TryGetValue((provider, subject), out var user))
+        if (!subjects.TryGetValue((command.Provider, command.Subject), out var user))
         {
-            user = signupOpen ? Add(subject, email) : throw new ApiErrorException("access_denied", 403);
+            user = signupOpen
+                ? Add(command.Subject, command.Email)
+                : throw new ApiErrorException("access_denied", 403);
         }
         return Task.FromResult(user);
     }

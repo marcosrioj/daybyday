@@ -80,8 +80,8 @@ internal sealed record RemoteEvent(
 // What one full read of a connected account returned.
 internal sealed record ImportData(TaskListDto[] Lists, TaskDto[] Tasks, RemoteEvent[] Events);
 
-// Everything the sync engine needs from a provider of tasks and calendars. A new provider implements this interface,
-// is registered beside the others, and needs no change in the engine or the stored records. An implementation maps its
+// Everything the sync needs from a provider of tasks and calendars. A new provider implements this interface,
+// is registered beside the others, and needs no change in the sync or the stored records. An implementation maps its
 // own failures to the shared codes: provider_disconnected, provider_reconnect, provider_denied, provider_busy,
 // provider_limit, provider_unavailable, task_missing, task_read_only, invalid_task, calendar_event_missing,
 // event_read_only, invalid_calendar_event, and the 409 conflict for a stale etag.
@@ -108,7 +108,7 @@ internal interface IPlanningProvider
     Task DeleteEvent(string externalId, string etag, CancellationToken ct);
     Task RenameList(string externalId, string title, CancellationToken ct);
 
-    // A new list answers the ID the provider assigned. A deleted list may take its tasks with it, so the engine counts
+    // A new list answers the ID the provider assigned. A deleted list may take its tasks with it, so the sync counts
     // first.
     Task<string> CreateList(string title, CancellationToken ct);
     Task DeleteList(string externalId, CancellationToken ct);

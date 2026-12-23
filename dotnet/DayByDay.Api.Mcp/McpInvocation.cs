@@ -107,8 +107,7 @@ internal sealed class McpInvocation(string action, string target, string detail)
             Target = "";
         }
         Id = await service.Start(Action, Target, detail, ct);
-        var store =
-            Key == null ? null : request.HttpContext.RequestServices.GetService<McpIdempotencyStore>();
+        var keys = request.HttpContext.RequestServices.GetRequiredService<IMcpIdempotencyService>();
         var reserved = false;
         var status = "failed";
         var outcome = "Tool failed. Check the current state before retrying.";
@@ -120,19 +119,12 @@ internal sealed class McpInvocation(string action, string target, string detail)
             {
                 throw Rejected;
             }
-            var decision =
-                Key == null
-                    ? null
-                    : (store ?? throw new ApiErrorException("idempotency_unavailable", 503)).Begin(
-                        Principal.UserId,
-                        Key,
-                        Action,
-                        Hash!
-                    );
-            reserved = decision != null;
-            if (decision is { Replay: true })
+            // The writes that settle this key do not stop when the client leaves.
+            var earlier = Key == null ? null : await keys.Reserve(Key, Action, Hash!, ct);
+            reserved = Key != null && earlier == null;
+            if (earlier != null)
             {
-                response = Stored.Read(decision.Result!);
+                response = Stored.Read(earlier);
                 response.Meta = new() { ["idempotentReplay"] = true };
                 status = "succeeded";
                 outcome = "Returned the result stored for this idempotencyKey. Nothing was created again.";
@@ -150,12 +142,12 @@ internal sealed class McpInvocation(string action, string target, string detail)
                     response = AsStructured(response);
                     if (reserved)
                     {
-                        store!.Abandon(Principal.UserId, Key!);
+                        await keys.Abandon(Key!, CancellationToken.None);
                     }
                 }
                 else if (reserved)
                 {
-                    store!.Complete(Principal.UserId, Key!, Stored.Write(response));
+                    await keys.Complete(Key!, Stored.Write(response), CancellationToken.None);
                 }
             }
             if (response.IsError == true)
@@ -194,7 +186,7 @@ internal sealed class McpInvocation(string action, string target, string detail)
             // A rejected request changed nothing, so its key can be used again. Any other end is uncertain.
             if (reserved && error is ApiErrorException { Status: >= 400 and < 500 and not 429 })
             {
-                store!.Abandon(Principal.UserId, Key!);
+                await keys.Abandon(Key!, CancellationToken.None);
             }
         }
         finally

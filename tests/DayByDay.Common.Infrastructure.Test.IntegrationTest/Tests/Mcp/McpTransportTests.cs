@@ -36,19 +36,20 @@ public sealed partial class McpTransportTests : IAsyncLifetime
     private readonly Mail mail = new();
     private readonly Tasks tasks;
     private readonly FakeOAuth oauth = new();
-    private readonly MemoryIdempotencyRecords records = new();
     private readonly StepClock clock = new();
+    private readonly MemoryIdempotency records;
     private readonly WebApplication app;
 
     public McpTransportTests()
     {
         tasks = new Tasks(activity);
+        records = new MemoryIdempotency(clock);
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 64 * 1024);
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddSingleton<IOAuthService>(oauth);
-        builder.Services.AddSingleton(new McpIdempotencyStore(records, clock));
+        builder.Services.AddSingleton<IMcpIdempotencyService>(records);
         builder.Services.AddScoped<RequestCorrelation>();
         builder.Services.AddSingleton<IActivityService>(activity);
         builder.Services.AddSingleton<ITasksService>(tasks);
@@ -264,17 +265,6 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         Configure("planning:read");
         var from = new DateOnly(2026, 3, 8);
         var to = from.AddDays(2);
-        var invalid = await Tool(
-            "task_occurrences",
-            new
-            {
-                from,
-                to,
-                limit = 101,
-            }
-        );
-        Assert.True(invalid.GetProperty("isError").GetBoolean());
-        Assert.Empty(tasks.Ranges);
         foreach (var offset in new[] { 0, 1 })
         {
             var result = await Tool(
@@ -297,7 +287,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             Assert.Equal("from=2026-03-08 to=2026-03-10", activity.Last.Target);
             Assert.DoesNotContain("Private", JsonSerializer.Serialize(activity.Last));
         }
-        Assert.Equal([(from, to), (from, to)], tasks.Ranges);
+        Assert.Equal([(from, to, 0, 1), (from, to, 1, 1)], tasks.Ranges);
         await Tool("task_completion", new { }, 403);
         await Tool("event_completion", new { }, 403);
 
@@ -583,7 +573,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         public ApiErrorException? CreateFailure { get; set; }
         public ApiErrorException? UpdateFailure { get; set; }
         public string? CreatedDescription { get; private set; }
-        public List<(DateOnly From, DateOnly To)> Ranges { get; } = [];
+        public List<(DateOnly From, DateOnly To, int Offset, int? Limit)> Ranges { get; } = [];
         public List<(string Id, TaskCompletionRequestDto Request)> Completions { get; } = [];
 
         public async Task<TaskPageDto> List(CancellationToken ct)
@@ -633,15 +623,21 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         public Task<TaskDto> Get(string id, string listId, CancellationToken ct) =>
             throw new NotSupportedException();
 
-        public Task<TaskOccurrencePageDto> Occurrences(DateOnly from, DateOnly to, CancellationToken ct)
+        public Task<TaskOccurrencePageDto> Occurrences(
+            DateOnly from,
+            DateOnly to,
+            int offset,
+            int? limit,
+            CancellationToken ct
+        )
         {
-            Ranges.Add((from, to));
+            Ranges.Add((from, to, offset, limit));
             TaskOccurrenceDto[] rows =
             [
                 new("0", "list", "Private", from, "RRULE:FREQ=DAILY"),
                 new("1", "list", "Private", from.AddDays(1), "RRULE:FREQ=DAILY"),
             ];
-            return Task.FromResult(new TaskOccurrencePageDto(rows));
+            return Task.FromResult(new TaskOccurrencePageDto(rows[offset..(offset + 1)], offset == 0));
         }
 
         public Task<string> Create(TaskCreateRequestDto request, CancellationToken ct)
@@ -692,9 +688,6 @@ public sealed partial class McpTransportTests : IAsyncLifetime
 
         public Task<string> Patch(string id, TaskPatchDto patch, CancellationToken ct) =>
             throw (System.Exception?)UpdateFailure ?? new NotSupportedException();
-
-        public Task<TaskBatchResultDto[]> UpdateBatch(TaskBatchUpdateItemDto[] items, CancellationToken ct) =>
-            throw new NotSupportedException();
 
         public Task<string> Update(string id, TaskUpdateRequestDto request, CancellationToken ct) =>
             throw new NotSupportedException();

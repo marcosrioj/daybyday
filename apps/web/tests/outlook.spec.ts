@@ -270,7 +270,7 @@ test("Today keeps its four totals, quick add and planning actions across screen 
     );
   await expect(metrics).toHaveCount(8);
   await expect(groups).toHaveCount(3);
-  for (const name of ["Tasks", "Events", "Questions"])
+  for (const name of ["Tasks", "Events", "Knowledge"])
     await expect(overview.getByRole("region", { name, exact: true })).toBeVisible();
   expect(await rowCounts()).toBe(1);
   await page.setViewportSize({ width: 360, height: 800 });

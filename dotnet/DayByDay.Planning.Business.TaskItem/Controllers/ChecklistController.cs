@@ -1,4 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
+using DayByDay.Models.Planning.Constants;
 using DayByDay.Models.Planning.Dtos.Checklist;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using Microsoft.AspNetCore.Http;
@@ -24,20 +25,18 @@ public sealed class ChecklistController(ITaskChecklistService service) : Control
         CancellationToken ct
     ) => new(await service.Add(taskId, etag, request, ct));
 
-    // Finds each item by its key. An existing item keeps its checked state. Read the list again for the result.
+    // Finds each item by its key and answers what it did to each one. An existing item keeps its checked state.
     [HttpPut]
+    [RequestSizeLimit(PlanningLimits.MaxRecordRequestBytes)]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]
-    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
-    public async Task<bool> Upsert(
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status422UnprocessableEntity, "application/json")]
+    [ProducesResponseType<ChecklistUpsertResultDto>(StatusCodes.Status200OK)]
+    public Task<ChecklistUpsertResultDto> Upsert(
         string taskId,
         [FromBody] ChecklistItemUpsertDto[] request,
         [FromHeader(Name = "If-Match")] string? etag,
         CancellationToken ct
-    )
-    {
-        await service.Upsert(taskId, etag, request, ct);
-        return true;
-    }
+    ) => service.Upsert(taskId, etag, request, ct);
 
     [HttpPatch("{itemId}")]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]

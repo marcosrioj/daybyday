@@ -227,7 +227,7 @@ export function ProviderSync({ name }: { name: string }) {
               (run) =>
                 setSummary(
                   run.connected
-                    ? `Pushed ${run.pushed} · read ${run.created + run.updated} changes · ${run.retrying} waiting to retry · ${run.conflicts} in conflict`
+                    ? `Pushed ${run.pushed} · read ${Number(run.created) + Number(run.updated)} changes · ${run.retrying} waiting to retry · ${run.conflicts} in conflict`
                     : `${name} is not connected.`,
                 ),
               false,

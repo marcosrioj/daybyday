@@ -12,7 +12,9 @@ using DayByDay.Operations.Business.Backup.Persistence;
 using DayByDay.Security.Business.Session.Integrations.Abstractions;
 using DayByDay.Security.Business.Session.OAuth;
 using DayByDay.Security.Business.Session.Users.Abstractions;
+using DayByDay.Security.Business.Session.Users.Commands.SignInUser;
 using DayByDay.Security.Common.Domain;
+using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -80,6 +82,7 @@ public sealed class BrowserAccessTests : IAsyncLifetime
             .AddSingleton<TimeProvider>(clock)
             .AddSingleton<IIntegrationVault>(vault)
             .AddSingleton<IUserDirectory>(directory)
+            .AddSingleton<IRequestHandler<SignInUserCommand, Guid>>(directory)
             .AddGoogle(provider, clock);
         app = builder.Build();
         // Model the two Kestrel listeners on one ephemeral test socket.
@@ -277,7 +280,7 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         using var completed = await Send(Local, start.Path, 302, start.Cookie);
         var mine = Cookie(completed, SessionCookies.Session, 2592000);
         await Send(Local, Private, cookie: mine);
-        var me = await directory.SignIn("google", GoogleFixture.Subject, GoogleFixture.Email, default);
+        var me = await directory.Handle(new("google", GoogleFixture.Subject, GoogleFixture.Email), default);
 
         var gate = app.Services.GetRequiredService<BackupGate>();
         // Another user's restore leaves this one's request alone.

@@ -20,9 +20,20 @@ public sealed class ArchitectureTests
         "*.csproj",
         SearchOption.AllDirectories
     );
-    private static readonly Assembly[] Features = Assemblies(".Business.");
+    internal static readonly Assembly[] Features = Assemblies(".Business.");
     private static readonly Assembly[] Models = Assemblies(".Models.");
     private static readonly Type[] Simple = [typeof(Guid), typeof(bool), typeof(string)];
+
+    // A command says what it did: an ID, an etag, a flag, or a small result or report. It never answers the record itself,
+    // which a query reads.
+    private static bool IsWriteResult(Type? type) =>
+        type is { IsArray: true }
+            ? IsWriteResult(type.GetElementType())
+            : type != null
+                && (
+                    Simple.Contains(type)
+                    || System.Text.RegularExpressions.Regex.IsMatch(type.Name, "(Result|Report)(Dto)?$")
+                );
 
     private static string FindRoot()
     {
@@ -43,7 +54,7 @@ public sealed class ArchitectureTests
             .Select(file => Assembly.Load(Path.GetFileNameWithoutExtension(file)))
             .ToArray();
 
-    private static string FileFor(Type type)
+    internal static string FileFor(Type type)
     {
         var project = type.Assembly.GetName().Name!;
         var relative = type.Namespace![(project.Length + 1)..].Replace('.', Path.DirectorySeparatorChar);
@@ -235,7 +246,7 @@ public sealed class ArchitectureTests
                     var response = request.GenericTypeArguments.Single();
                     if (command)
                     {
-                        Assert.Contains(response, Simple);
+                        Assert.True(IsWriteResult(response), $"{type.Name} answers {response.Name}");
                     }
 
                     handlerContract = typeof(IRequestHandler<,>).MakeGenericType(type, response);
@@ -299,7 +310,10 @@ public sealed class ArchitectureTests
                     method.GetCustomAttributes<ProducesResponseTypeAttribute>(),
                     attribute => attribute.StatusCode is >= 200 and < 300
                 );
-                Assert.Contains(response.Type, Simple);
+                Assert.True(
+                    IsWriteResult(response.Type),
+                    $"{controller.Name}.{method.Name} answers {response.Type}"
+                );
                 if (response.StatusCode is 201 or 202)
                 {
                     Assert.Equal(typeof(Guid), response.Type);

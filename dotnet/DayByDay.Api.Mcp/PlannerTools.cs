@@ -11,31 +11,19 @@ namespace DayByDay.Api.Mcp;
 // Checklists, history and undo, and attachments for tasks, events and questions.
 internal sealed class PlannerTools
 {
-    internal sealed record ItemsOutcome(
-        int Created,
-        int Updated,
-        int Unchanged,
-        int ItemsTotal,
-        int ItemsChecked,
-        string Etag,
-        ChecklistItemResultDto[] Results
-    );
-
-    // An attachment or a history step on a question needs the matching knowledge scope on top of the planning one.
-    private static void RequireKnowledge(McpInvocation call, string kind, bool write)
+    // An attachment or a history step on a question needs the matching knowledge scope on top of the planning one. This is
+    // the one that the connection does not hold, or null.
+    private static string? MissingScope(McpInvocation call, bool write)
     {
-        if (
-            kind == "question"
-            && !call.Scopes.Contains(write ? McpScopes.KnowledgeWrite : McpScopes.KnowledgeRead)
-        )
+        var scope = write ? McpScopes.KnowledgeWrite : McpScopes.KnowledgeRead;
+        return call.Scopes.Contains(scope) ? null : scope;
+    }
+
+    private static void RequireKnowledge(McpInvocation call, string? kind, bool write)
+    {
+        if (kind == "question" && MissingScope(call, write) is { } scope)
         {
-            throw new ApiErrorException("insufficient_scope", 403)
-            {
-                Details = new Dictionary<string, object?>
-                {
-                    ["requiredScope"] = write ? McpScopes.KnowledgeWrite : McpScopes.KnowledgeRead,
-                },
-            };
+            throw ApiErrorException.MissingScope(scope);
         }
     }
 
@@ -145,7 +133,7 @@ internal sealed class PlannerTools
         "Create or update 1 to 100 checklist items in one call, each found by its key. "
             + "checked counts only for a new item, so what the user ticked stays."
     )]
-    public static async Task<ItemsOutcome> UpsertItems(
+    public static async Task<ChecklistUpsertResultDto> UpsertItems(
         ITaskChecklistService service,
         McpInvocation call,
         string taskId,
@@ -156,21 +144,10 @@ internal sealed class PlannerTools
         string? idempotencyKey = null
     )
     {
-        var results = await service.Upsert(taskId, etag, items, ct);
-        var list = await service.List(taskId, ct);
-        var created = results.Count(result => result.Outcome == "created");
-        var updated = results.Count(result => result.Outcome == "updated");
+        var done = await service.Upsert(taskId, etag, items, ct);
         call.Outcome =
-            $"Checklist upsert: {created} created, {updated} updated, {results.Length - created - updated} unchanged.";
-        return new(
-            created,
-            updated,
-            results.Length - created - updated,
-            list.ItemsTotal,
-            list.ItemsChecked,
-            list.Etag,
-            results
-        );
+            $"Checklist upsert: {done.Created} created, {done.Updated} updated, {done.Unchanged} unchanged.";
+        return done;
     }
 
     // ---- history ----
@@ -226,10 +203,7 @@ internal sealed class PlannerTools
         [Description("An operation from record_history.")] string? operation = null
     )
     {
-        if (kind != null)
-        {
-            RequireKnowledge(call, kind, true);
-        }
+        RequireKnowledge(call, kind, true);
         var result = await service.Undo(kind, recordId, operation, ct);
         call.Outcome = $"Undid {result.Restored.Length} record(s).";
         return result;
@@ -276,8 +250,7 @@ internal sealed class PlannerTools
         string? detail = null
     )
     {
-        var file = await service.Read(id, ct);
-        RequireKnowledge(call, file.Attachment.Kind, false);
+        var file = await service.Read(id, MissingScope(call, false), ct);
         call.Outcome = "Returned one attachment.";
         return file;
     }
@@ -331,9 +304,7 @@ internal sealed class PlannerTools
         CancellationToken ct
     )
     {
-        var file = await service.Read(id, ct);
-        RequireKnowledge(call, file.Attachment.Kind, true);
-        var done = await service.Delete(id, ct);
+        var done = await service.Delete(id, MissingScope(call, true), ct);
         call.Outcome = "Attachment deleted.";
         return done;
     }

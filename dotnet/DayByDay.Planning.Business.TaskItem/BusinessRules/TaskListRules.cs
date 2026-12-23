@@ -18,6 +18,8 @@ internal static class TaskListRules
         return text;
     }
 
+    public static ApiErrorException Taken() => Invalid("title", "Another list already has this name.");
+
     public static ApiErrorException Invalid(string field, string reason) =>
         ApiErrorException.Rejected("invalid_task_list", field, reason);
 }

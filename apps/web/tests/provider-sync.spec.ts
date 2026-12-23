@@ -58,9 +58,8 @@ test("provider sync shows what waits, runs on demand and lets the user settle ea
   await page.route("**/api/planning/sync/run", (route) => {
     calls.push("run");
     return route.fulfill({
-      json: JSON.stringify({
+      json: {
         connected: true,
-        paused: false,
         created: 1,
         updated: 2,
         unchanged: 9,
@@ -70,7 +69,7 @@ test("provider sync shows what waits, runs on demand and lets the user settle ea
         conflicts: 2,
         truncated: 1,
         notes: [],
-      }),
+      },
     });
   });
   await page.goto("/#/settings/integrations");

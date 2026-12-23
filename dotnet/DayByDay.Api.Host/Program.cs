@@ -4,6 +4,7 @@ using DayByDay.Api.Host.Middleware;
 using DayByDay.Api.Host.Sync;
 using DayByDay.Api.Mcp;
 using DayByDay.Tools.Migration.Runners;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 
 namespace DayByDay.Api.Host;
 
@@ -62,8 +63,7 @@ internal static class Program
         builder.Services.AddSingleton(McpIngress.Configure(builder));
         builder.WebHost.ConfigureKestrel(options =>
         {
-            options.AddServerHeader = false;
-            options.Limits.MaxRequestBodySize = 65536;
+            ConfigureLimits(options);
             if (TlsCertificate.FromEnvironment() is { } certificate)
             {
                 options.ConfigureHttpsDefaults(https => https.ServerCertificate = certificate);
@@ -76,6 +76,13 @@ internal static class Program
 
         ConfigurePipeline(app);
         await app.RunAsync();
+    }
+
+    // A request holds 64 KiB. A route that takes a long text, a batch or a file raises it with RequestSizeLimit.
+    internal static void ConfigureLimits(KestrelServerOptions options)
+    {
+        options.AddServerHeader = false;
+        options.Limits.MaxRequestBodySize = 65536;
     }
 
     internal static void ConfigurePipeline(WebApplication app)

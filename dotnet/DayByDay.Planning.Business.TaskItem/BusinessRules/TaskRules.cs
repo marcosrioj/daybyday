@@ -1,5 +1,6 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Planning.Dtos.Planner;
+using DayByDay.Planning.Common.Persistence.Entities;
 
 namespace DayByDay.Planning.Business.TaskItem.BusinessRules;
 
@@ -91,6 +92,52 @@ internal static class TaskRules
         var text = rule.Trim();
         return text.StartsWith("RRULE:", StringComparison.OrdinalIgnoreCase) ? text : "RRULE:" + text;
     }
+
+    public static string ItemText(string? text)
+    {
+        var value = text?.Trim() ?? "";
+        return value.Length is >= 1 and <= MaxItemText
+            ? value
+            : throw Invalid("text", $"Use 1 to {MaxItemText} characters.");
+    }
+
+    public static string? ItemKey(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return null;
+        }
+        var value = key.Trim();
+        return value.Length <= 200 && !value.Any(char.IsControl)
+            ? value
+            : throw Invalid("key", "Use a key of at most 200 printable characters.");
+    }
+
+    public static ApiErrorException TooManyItems() =>
+        Invalid("items", $"A task holds at most {MaxItems} items.");
+
+    // Checks the parent that a new or edited task names. self is the edited task.
+    public static void Parent(TaskEntry parent, Guid listId, Guid? self)
+    {
+        if (parent.ListId != listId || parent.ParentId != null || parent.ReadOnly || parent.Id == self)
+        {
+            throw Invalid("parentId", "A subtask needs an editable top-level task in the same list.");
+        }
+    }
+
+    public static void Repeats(string? rule, DateOnly? due, DateOnly? deadline, bool subtask)
+    {
+        if (rule != null && (subtask || due == null || deadline != null))
+        {
+            throw Invalid(
+                "recurrence",
+                "A repeating task needs a scheduled date, no deadline and no parent."
+            );
+        }
+    }
+
+    public static ApiErrorException Incomplete() =>
+        Invalid("items", "An item is incomplete. Send every field that the tool names.");
 
     public static ApiErrorException Invalid(string field, string reason) =>
         ApiErrorException.Rejected("invalid_task", field, reason);

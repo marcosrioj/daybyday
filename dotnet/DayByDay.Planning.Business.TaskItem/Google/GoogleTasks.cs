@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.WebUtilities;
 
 namespace DayByDay.Planning.Business.TaskItem.Google;
 
-// The Google Tasks REST API for the connected account. The sync engine reaches it through GooglePlanningProvider.
+// The Google Tasks REST API for the connected account. The sync reaches it through GooglePlanningProvider.
 internal sealed class GoogleTasks(HttpClient client, IPlanningCredentials credentials)
 {
     private const string Root = "https://tasks.googleapis.com/tasks/v1";
@@ -282,7 +282,7 @@ internal sealed class GoogleTasks(HttpClient client, IPlanningCredentials creden
         return ValidId(receipt.Id) ? receipt.Id : throw Unavailable();
     }
 
-    // Deletes a task list. Google deletes every task in it too, so the sync engine asks CountTasks first.
+    // Deletes a task list. Google deletes every task in it too, so the sync asks CountTasks first.
     public async Task DeleteList(string listId, CancellationToken ct)
     {
         if (!ValidId(listId))

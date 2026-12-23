@@ -29,6 +29,7 @@ public static class ServiceCollectionExtensions
             return db;
         });
         services.AddScoped<QuestionOperation>();
+        services.AddScoped<TagWrites>();
         services.AddScoped<QuestionService>();
         services.AddScoped<IQuestionService>(provider => provider.GetRequiredService<QuestionService>());
         services.AddScoped<IQuestionPatchService>(provider => provider.GetRequiredService<QuestionService>());

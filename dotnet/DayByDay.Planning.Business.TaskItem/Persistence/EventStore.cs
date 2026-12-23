@@ -1,6 +1,5 @@
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Planning.Business.TaskItem.BusinessRules;
 using DayByDay.Planning.Common.Persistence.DbContext;
@@ -11,57 +10,24 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Planning.Business.TaskItem.Persistence;
 
-// Reads and writes events in the local database. Every query filters by the current user.
-internal sealed partial class EventStore(
+// What the handlers of events share: finding an event, a series or an occurrence of the current user, the events of a
+// span of days, mapping a row and the history step that every write adds. The flow of an action is in its handler.
+internal sealed class EventStore(
     IDbContextFactory<PlanningDbContext> factory,
     ICurrentUser user,
-    TimeProvider clock,
-    IHttpContextAccessor http,
-    OperationContext ops,
-    IChangeLog? log = null,
-    UserLimits? limits = null
+    IHttpContextAccessor http
 )
 {
-    private Guid UserId => user.UserId;
+    public Guid UserId => user.UserId;
+
+    // The channel of a new event: web, mcp, mail or system.
+    public string Source => WriteSource.Of(http);
 
     public async Task<PlanningDbContext> Open(CancellationToken ct) => await factory.CreateDbContextAsync(ct);
 
     internal static ApiErrorException Missing() => new("calendar_event_missing", 404);
 
-    // ---- lookup ----
-
-    // The primary calendar belongs to the user. A new installation gets one on first use.
-    internal async Task<CalendarEntry> PrimaryCalendar(
-        PlanningDbContext db,
-        bool create,
-        CancellationToken ct
-    )
-    {
-        var calendar = await db.Calendars.FirstOrDefaultAsync(
-            row => row.UserId == UserId && row.Primary && row.DeletedUtc == null,
-            ct
-        );
-        if (calendar != null || !create)
-        {
-            return calendar ?? throw Missing();
-        }
-        var now = clock.GetUtcNow();
-        calendar = new CalendarEntry
-        {
-            Id = Guid.NewGuid(),
-            UserId = UserId,
-            Title = "Calendar",
-            Zone = "UTC",
-            Primary = true,
-            Version = 1,
-            CreatedUtc = now,
-            UpdatedUtc = now,
-            SyncState = SyncStates.LocalOnly,
-        };
-        db.Calendars.Add(calendar);
-        await Save(db, ct);
-        return calendar;
-    }
+    // ---- lookups ----
 
     private IQueryable<EventEntry> Mine(PlanningDbContext db, bool tracked = false) =>
         (tracked ? db.Events : db.Events.AsNoTracking()).Where(row =>
@@ -75,9 +41,17 @@ internal sealed partial class EventStore(
         EventEntry? Series,
         DateTimeOffset? KeyUtc,
         DateOnly? KeyDate
-    );
+    )
+    {
+        // Whether the caller named the series itself rather than one of its occurrences.
+        public bool IsSeries =>
+            Series != null
+            && (Stored?.Id == Series.Id || (Stored == null && KeyUtc == null && KeyDate == null));
 
-    internal async Task<Target> Resolve(PlanningDbContext db, string id, bool tracked, CancellationToken ct)
+        public string Etag => Stored != null ? Etags.Of(Stored.Version) : "s" + (Series?.Version ?? 0);
+    }
+
+    public async Task<Target> Resolve(PlanningDbContext db, string id, bool tracked, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(id) || id.Length > 256)
         {
@@ -140,89 +114,8 @@ internal sealed partial class EventStore(
             .Any(item => keyUtc != null ? item.StartUtc == keyUtc : item.StartDate == keyDate);
     }
 
-    // ---- mapping ----
-
-    internal static string EtagOf(EventEntry? stored, EventEntry? series) =>
-        stored != null ? Etags.Of(stored.Version) : "s" + (series?.Version ?? 0);
-
-    internal CalendarEventDto ToDto(EventInstance item, int attachments)
-    {
-        var row = item.Row;
-        var recurring = item.Series != null;
-        return new(
-            item.Id,
-            item.Etag,
-            row.Title,
-            row.Description,
-            item.StartDate,
-            item.EndDate,
-            item.StartUtc,
-            item.EndUtc,
-            recurring,
-            row.ReadOnly,
-            row.Location,
-            row.Zone,
-            row.Visibility,
-            row.Transparency,
-            row.ColorId,
-            row.ReminderMode,
-            PlanningJson.EventReminders(row.RemindersJson),
-            item.Series?.Id.ToString("N"),
-            row.WebLink,
-            row.MeetingLink,
-            PlanningJson.Attendees(row.AttendeesJson).Length,
-            row.Completed,
-            PlanningJson.Attendees(row.AttendeesJson),
-            attachments,
-            (item.Series ?? row).RecurrenceRule,
-            row.SyncState,
-            row.LastSyncedUtc,
-            row.CalendarId.ToString("D")
-        );
-    }
-
-    private static EventInstance Single(EventEntry row) =>
-        new(
-            row,
-            null,
-            row.Id.ToString("N"),
-            Etags.Of(row.Version),
-            row.StartUtc,
-            row.EndUtc,
-            row.StartDate,
-            row.EndDate
-        );
-
-    private static EventInstance Generated(
-        EventEntry master,
-        (DateTimeOffset? StartUtc, DateTimeOffset? EndUtc, DateOnly? StartDate, DateOnly? EndDate) slot
-    ) =>
-        new(
-            master,
-            master,
-            EventRules.OccurrenceId(master.Id, slot.StartUtc, slot.StartDate),
-            "s" + master.Version,
-            slot.StartUtc,
-            slot.EndUtc,
-            slot.StartDate,
-            slot.EndDate
-        );
-
-    private static EventInstance Exception(EventEntry master, EventEntry row) =>
-        new(
-            row,
-            master,
-            EventRules.OccurrenceId(master.Id, row.OriginalStartUtc, row.OriginalStartDate),
-            Etags.Of(row.Version),
-            row.StartUtc,
-            row.EndUtc,
-            row.StartDate,
-            row.EndDate
-        );
-
-    // ---- reads ----
-
-    private async Task<List<EventInstance>> Window(
+    // The events, and the occurrences of every series, that touch the days from one date up to another.
+    public async Task<List<EventInstance>> Window(
         PlanningDbContext db,
         DateOnly from,
         DateOnly to,
@@ -346,58 +239,98 @@ internal sealed partial class EventStore(
                 .ToDictionaryAsync(group => group.Key, group => group.Count, ct);
     }
 
-    public async Task<CalendarPageDto> List(DateOnly from, DateOnly to, string zone, CancellationToken ct)
+    // ---- mapping ----
+
+    // An occurrence of a series shares the files of the series.
+    public async Task<CalendarEventDto[]> Dtos(
+        PlanningDbContext db,
+        IReadOnlyCollection<EventInstance> items,
+        CancellationToken ct
+    )
     {
-        await using var db = await Open(ct);
-        var items = await Window(db, from, to, zone, ct);
         var files = await AttachmentCounts(db, items, ct);
-        return new(
-            items
-                .Select(item => ToDto(item, files.GetValueOrDefault(item.Series?.Id ?? item.Row.Id)))
-                .ToArray()
-        );
-    }
-
-    public async Task<CalendarQueryPageDto> Search(CalendarQueryDto filter, CancellationToken ct)
-    {
-        TaskFilter.Page(filter.Offset, filter.Limit);
-        if (filter.Search is { Length: > PlanningText.MaxSearch })
-        {
-            throw TaskFilter.Invalid("search", $"Use at most {PlanningText.MaxSearch} characters.");
-        }
-        await using var db = await Open(ct);
-        var items = await Window(db, filter.From, filter.To, filter.Zone, ct);
-        var search = string.IsNullOrWhiteSpace(filter.Search)
-            ? null
-            : PlanningText.Fold(filter.Search.Trim());
-        var rows = items
-            .Where(item =>
-                search == null
-                || PlanningText.Matches(search, item.Row.Title, item.Row.Description, item.Row.Location)
-            )
+        return items
+            .Select(item => ToDto(item, files.GetValueOrDefault(item.Series?.Id ?? item.Row.Id)))
             .ToArray();
-        var page = rows.Skip(filter.Offset).Take(filter.Limit + 1).ToArray();
-        var visible = page.Take(filter.Limit).ToArray();
-        var files = await AttachmentCounts(db, visible, ct);
+    }
+
+    private static CalendarEventDto ToDto(EventInstance item, int attachments)
+    {
+        var row = item.Row;
+        var recurring = item.Series != null;
         return new(
-            visible
-                .Select(item => ToDto(item, files.GetValueOrDefault(item.Series?.Id ?? item.Row.Id)))
-                .ToArray(),
-            page.Length > filter.Limit,
-            rows.Length
+            item.Id,
+            item.Etag,
+            row.Title,
+            row.Description,
+            item.StartDate,
+            item.EndDate,
+            item.StartUtc,
+            item.EndUtc,
+            recurring,
+            row.ReadOnly,
+            row.Location,
+            row.Zone,
+            row.Visibility,
+            row.Transparency,
+            row.ColorId,
+            row.ReminderMode,
+            PlanningJson.EventReminders(row.RemindersJson),
+            item.Series?.Id.ToString("N"),
+            row.WebLink,
+            row.MeetingLink,
+            PlanningJson.Attendees(row.AttendeesJson).Length,
+            row.Completed,
+            PlanningJson.Attendees(row.AttendeesJson),
+            attachments,
+            (item.Series ?? row).RecurrenceRule,
+            row.SyncState,
+            row.LastSyncedUtc,
+            row.CalendarId.ToString("D")
         );
     }
 
-    public async Task<CalendarEventDto> Get(string id, CancellationToken ct)
-    {
-        await using var db = await Open(ct);
-        var target = await Resolve(db, id, false, ct);
-        var item = Instance(target);
-        var files = await AttachmentCounts(db, [item], ct);
-        return ToDto(item, files.GetValueOrDefault(item.Series?.Id ?? item.Row.Id));
-    }
+    private static EventInstance Single(EventEntry row) =>
+        new(
+            row,
+            null,
+            row.Id.ToString("N"),
+            Etags.Of(row.Version),
+            row.StartUtc,
+            row.EndUtc,
+            row.StartDate,
+            row.EndDate
+        );
 
-    private static EventInstance Instance(Target target)
+    private static EventInstance Generated(
+        EventEntry master,
+        (DateTimeOffset? StartUtc, DateTimeOffset? EndUtc, DateOnly? StartDate, DateOnly? EndDate) slot
+    ) =>
+        new(
+            master,
+            master,
+            EventRules.OccurrenceId(master.Id, slot.StartUtc, slot.StartDate),
+            "s" + master.Version,
+            slot.StartUtc,
+            slot.EndUtc,
+            slot.StartDate,
+            slot.EndDate
+        );
+
+    private static EventInstance Exception(EventEntry master, EventEntry row) =>
+        new(
+            row,
+            master,
+            EventRules.OccurrenceId(master.Id, row.OriginalStartUtc, row.OriginalStartDate),
+            Etags.Of(row.Version),
+            row.StartUtc,
+            row.EndUtc,
+            row.StartDate,
+            row.EndDate
+        );
+
+    // What a target reads as.
+    internal static EventInstance Instance(Target target)
     {
         if (target.Stored is { } stored && target.Series is { } series && stored.Id != series.Id)
         {
@@ -431,40 +364,111 @@ internal sealed partial class EventStore(
         );
     }
 
-    public async Task<CalendarChangePageDto> Changes(DateTimeOffset since, CancellationToken ct)
-    {
-        await using var db = await Open(ct);
-        var rows = await db
-            .Events.AsNoTracking()
-            .Where(row => row.UserId == UserId && row.UpdatedUtc >= since)
-            .OrderBy(row => row.UpdatedUtc)
-            .ThenBy(row => row.Id)
-            .Take(EventRules.MaxEvents + 1)
-            .ToArrayAsync(ct);
-        if (rows.Length > EventRules.MaxEvents)
-        {
-            throw EventRules.InvalidRange(
-                "since",
-                $"More than {EventRules.MaxEvents} events changed since then. Start again from now."
-            );
-        }
-        return new(
-            rows.Select(row => new CalendarChangeDto(
-                    row.SeriesId != null
-                        ? EventRules.OccurrenceId(
-                            row.SeriesId.Value,
-                            row.OriginalStartUtc,
-                            row.OriginalStartDate
-                        )
-                        : row.Id.ToString("N"),
-                    row.Title,
-                    row.DeletedUtc != null || row.Cancelled,
-                    row.CreatedUtc,
-                    row.UpdatedUtc
-                ))
-                .ToArray()
+    // ---- history ----
+
+    // The state a history step keeps, which is what an undo needs.
+    internal static string Snapshot(EventEntry row) => JsonSerializer.Serialize(row, PlanningJson.Options);
+
+    // The name of an event, or of one date of a series, in the activity log.
+    internal static string LogTarget(EventEntry row) => "primary event=" + IdOf(row);
+
+    internal static string IdOf(EventEntry row) =>
+        row.SeriesId != null
+            ? EventRules.OccurrenceId(row.SeriesId.Value, row.OriginalStartUtc, row.OriginalStartDate)
+            : row.Id.ToString("N");
+
+    public void Record(
+        PlanningDbContext db,
+        EventEntry row,
+        string operation,
+        Guid operationId,
+        string? before,
+        DateTimeOffset now
+    ) =>
+        PlanningHistory.Add(
+            db,
+            UserId,
+            PlanningHistory.Event,
+            row.Id,
+            row.Version,
+            operation,
+            operationId,
+            Source,
+            before,
+            Snapshot(row),
+            now,
+            user.Agent
         );
+
+    // ---- one series ----
+
+    // Stores one occurrence of a series as an exception, with the fields it has in the series.
+    public EventEntry Materialize(
+        PlanningDbContext db,
+        EventEntry master,
+        DateTimeOffset? keyUtc,
+        DateOnly? keyDate,
+        DateTimeOffset now
+    )
+    {
+        var length = master.StartUtc != null ? master.EndUtc!.Value - master.StartUtc.Value : TimeSpan.Zero;
+        var span =
+            master.StartDate != null ? master.EndDate!.Value.DayNumber - master.StartDate.Value.DayNumber : 0;
+        var row = new EventEntry
+        {
+            Id = Guid.NewGuid(),
+            UserId = UserId,
+            CalendarId = master.CalendarId,
+            Title = master.Title,
+            Description = master.Description,
+            Location = master.Location,
+            StartUtc = keyUtc,
+            EndUtc = keyUtc + length,
+            StartDate = keyDate,
+            EndDate = keyDate?.AddDays(span),
+            Zone = master.Zone,
+            SeriesId = master.Id,
+            OriginalStartUtc = keyUtc,
+            OriginalStartDate = keyDate,
+            Visibility = master.Visibility,
+            Transparency = master.Transparency,
+            ColorId = master.ColorId,
+            ReminderMode = master.ReminderMode,
+            RemindersJson = master.RemindersJson,
+            AttendeesJson = master.AttendeesJson,
+            MeetingLink = master.MeetingLink,
+            WebLink = master.WebLink,
+            ReadOnly = master.ReadOnly,
+            Source = Source,
+            Version = 1,
+            CreatedUtc = now,
+            UpdatedUtc = now,
+            SyncState = master.ExternalEtag == null ? SyncStates.LocalOnly : SyncStates.PendingPush,
+        };
+        db.Events.Add(row);
+        return row;
     }
 
-    internal static string Snapshot(EventEntry row) => JsonSerializer.Serialize(row, PlanningJson.Options);
+    // Deletes the exceptions of a series, each with a history step. A change to the times or the rule of the series makes
+    // them meaningless, and a deleted series takes them with it.
+    public async Task DropExceptions(
+        PlanningDbContext db,
+        EventEntry series,
+        DateTimeOffset now,
+        Guid operationId,
+        CancellationToken ct
+    )
+    {
+        var rows = await db
+            .Events.Where(row => row.UserId == UserId && row.SeriesId == series.Id && row.DeletedUtc == null)
+            .ToArrayAsync(ct);
+        foreach (var row in rows)
+        {
+            var before = Snapshot(row);
+            row.DeletedUtc = now;
+            row.Version++;
+            row.UpdatedUtc = now;
+            Record(db, row, "delete", operationId, before, now);
+        }
+    }
 }

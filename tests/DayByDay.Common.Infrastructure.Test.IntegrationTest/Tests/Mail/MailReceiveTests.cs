@@ -8,6 +8,7 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Host;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Mail.Business.Message.Abstractions;
+using DayByDay.Mail.Business.Message.BusinessRules;
 using DayByDay.Mail.Business.Message.Controllers;
 using DayByDay.Mail.Business.Message.Extensions;
 using DayByDay.Mail.Business.Message.Google;
@@ -655,21 +656,27 @@ public sealed class MailReceiveTests : IDisposable
             clock.Now,
             false
         );
-        store.Notify(first);
+        store.UpdateNotifications(current => MailRules.Notify(current, first));
         for (var i = 2; i <= 100; i++)
         {
-            store.Notify(first with { Id = Guid.NewGuid(), RecordId = $"task-{i}" });
+            store.UpdateNotifications(current =>
+                MailRules.Notify(current, first with { Id = Guid.NewGuid(), RecordId = $"task-{i}" })
+            );
         }
         var opened = await service.Notifications(default);
         Assert.Equal(100, opened.Length);
         var arrival = first with { Id = Guid.NewGuid(), RecordId = "task-101" };
-        store.Notify(arrival);
+        store.UpdateNotifications(current => MailRules.Notify(current, arrival));
         Assert.True(
             await service.MarkNotificationsRead(new(opened.Select(item => item.Id).ToArray()), default)
         );
         // A duplicate target or activity must never change what is unread.
-        store.Notify(opened[0] with { Id = Guid.NewGuid() });
-        store.Notify(arrival with { RecordId = "another-task" });
+        store.UpdateNotifications(current =>
+            MailRules.Notify(current, opened[0] with { Id = Guid.NewGuid() })
+        );
+        store.UpdateNotifications(current =>
+            MailRules.Notify(current, arrival with { RecordId = "another-task" })
+        );
         var current = await service.Notifications(default);
         Assert.Equal(100, current.Length);
         Assert.Equal(arrival, current[0]);

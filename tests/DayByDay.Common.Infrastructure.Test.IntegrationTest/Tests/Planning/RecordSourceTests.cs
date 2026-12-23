@@ -216,7 +216,7 @@ public sealed class RecordSourceTests(PlanningDatabase database)
         var lunch = await h.Calendar.Create(Event("Lunch", start: Noon.AddHours(4)), default);
         // The sync brings the first list of the provider later than the one that the tasks are in.
         h.Clock.Advance(TimeSpan.FromMinutes(1));
-        await h.Get<SyncEngine>().Run(default);
+        await h.RunSync();
         Assert.All(await Tasks(h), row =>
             Assert.Equal(("google", true), (row.Provider, row.ExternalEtag != null))
         );
@@ -235,7 +235,7 @@ public sealed class RecordSourceTests(PlanningDatabase database)
         Assert.Equal(visit, await h.Calendar.Create(Event("Other", "google", held.ExternalId), default));
 
         var made = google.Created.Count;
-        await h.Get<SyncEngine>().Run(default);
+        await h.RunSync();
         Assert.Equal(made, google.Created.Count);
         Assert.Equal(2, (await Tasks(h)).Length);
         Assert.Equal(2, (await Events(h)).Length);
@@ -266,7 +266,7 @@ public sealed class RecordSourceTests(PlanningDatabase database)
         Assert.Equal(SyncStates.LocalOnly, Assert.Single(await Events(h)).SyncState);
 
         google.Connected = true;
-        await h.Get<SyncEngine>().Run(default);
+        await h.RunSync();
         Assert.Contains("task:Send the lease", google.Created);
         Assert.Equal("Second interview", Assert.Single(google.Events.Values).Summary);
         Assert.Equal(SyncStates.Synced, Assert.Single(await Tasks(h)).SyncState);
@@ -284,7 +284,7 @@ public sealed class RecordSourceTests(PlanningDatabase database)
         var visit = await h.Calendar.Create(Event("Almoço da equipe", "google", "event1"), default);
         var task = await h.Tasks.Create(Task("Pagar o aluguel", "google", "task1"), default);
 
-        await h.Get<SyncEngine>().Run(default);
+        await h.RunSync();
         var row = Assert.Single(await Events(h));
         Assert.Equal((visit, "Team lunch"), (row.Id.ToString("N"), row.Title));
         Assert.Equal(SyncStates.Synced, row.SyncState);
@@ -327,7 +327,7 @@ public sealed class RecordSourceTests(PlanningDatabase database)
 
         // The second one is known by the email as well, before and after the sync.
         Assert.Equal(second, await h.Tasks.Create(Task(provider: "gmail", id: "c1@example.test"), default));
-        await h.Get<SyncEngine>().Run(default);
+        await h.RunSync();
         Assert.Equal(second, await h.Tasks.Create(Task(provider: "gmail", id: "c1@example.test"), default));
 
         // An undo of the first delete is a choice of the user, so both are there.

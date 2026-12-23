@@ -60,7 +60,7 @@ describe("question and tag navigation", () => {
     expect(legacyQuestion(["edit", question])).toEqual([...route.root, "edit"]);
   });
 
-  it("keeps tags inside Questions and returns to the record that linked them", () => {
+  it("keeps tags inside Knowledge and returns to the record that linked them", () => {
     const other = "00000000-0000-4000-8000-000000000004";
     const route = knowledgeRoute("questions", ["tag", "view", tag])!;
     expect(route.ref).toEqual({ kind: "tag", id: tag });

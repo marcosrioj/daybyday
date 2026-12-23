@@ -3,4 +3,5 @@ using MediatR;
 
 namespace DayByDay.Planning.Business.TaskItem.Queries.GetTask;
 
-internal sealed record GetTaskQuery(string Id, string ListId) : IRequest<TaskDto>;
+// With a list, the task has to be in it.
+internal sealed record GetTaskQuery(string Id, string? ListId = null) : IRequest<TaskDto>;

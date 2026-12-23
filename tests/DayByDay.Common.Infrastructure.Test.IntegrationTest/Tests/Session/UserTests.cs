@@ -8,11 +8,13 @@ using DayByDay.Knowledge.Common.Persistence.Entities;
 using DayByDay.Knowledge.Common.Persistence.Extensions;
 using DayByDay.Security.Business.Session.Users;
 using DayByDay.Security.Business.Session.Users.Abstractions;
+using DayByDay.Security.Business.Session.Users.Commands.SignInUser;
 using DayByDay.Security.Business.Session.Users.Service;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Persistence.Entities;
 using DayByDay.Security.Common.Persistence.Extensions;
+using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -87,6 +89,15 @@ public sealed class UserTests(PlanningDatabase database)
         public PlanningChangeLog Log { get; } = new();
         public Spy Spy { get; }
         public IUserDirectory Directory => services.GetRequiredService<IUserDirectory>();
+
+        public async Task<Guid> SignIn(string provider, string subject, string email)
+        {
+            await using var scope = services.CreateAsyncScope();
+            return await scope
+                .ServiceProvider.GetRequiredService<ISender>()
+                .Send(new SignInUserCommand(provider, subject, email));
+        }
+
         public IUserService Users =>
             services.CreateScope().ServiceProvider.GetRequiredService<IUserService>();
 
@@ -98,7 +109,7 @@ public sealed class UserTests(PlanningDatabase database)
     private static string Email() => $"person-{Guid.NewGuid():N}@example.test";
 
     private static Task<Guid> SignIn(Server server, string? subject = null, string? email = null) =>
-        server.Directory.SignIn("google", subject ?? Subject(), email ?? Email(), default);
+        server.SignIn("google", subject ?? Subject(), email ?? Email());
 
     // The way the first admin is made: whoever has access to the database sets the role.
     private static async Task MakeAdmin(NpgsqlDataSource source, Guid id)
@@ -122,10 +133,10 @@ public sealed class UserTests(PlanningDatabase database)
         );
 
         // The same subject at another provider is a different account, and its address must be free.
-        var other = await server.Directory.SignIn("other", subject, Email(), default);
+        var other = await server.SignIn("other", subject, Email());
         Assert.NotEqual(first, other);
         await Assert.ThrowsAsync<ApiErrorException>(() =>
-            server.Directory.SignIn("other", Subject(), "first@example.test", default)
+            server.SignIn("other", Subject(), "first@example.test")
         );
         Assert.Null(await server.Directory.Find(Guid.NewGuid(), default));
     }

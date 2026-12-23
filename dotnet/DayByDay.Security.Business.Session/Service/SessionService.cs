@@ -6,12 +6,11 @@ using DayByDay.Security.Business.Session.Integrations.Abstractions;
 using DayByDay.Security.Business.Session.Integrations.Commands.BeginConsent;
 using DayByDay.Security.Business.Session.Integrations.Commands.CompleteConsent;
 using DayByDay.Security.Business.Session.Queries.GetSession;
-using DayByDay.Security.Business.Session.Users;
 using MediatR;
 
 namespace DayByDay.Security.Business.Session.Service;
 
-public sealed class SessionService(ISender sender, ActingUser acting) : ISessionService
+public sealed class SessionService(ISender sender) : ISessionService
 {
     public async Task<SessionDto> Get(string csrf, DateTimeOffset? expiresUtc, CancellationToken ct)
     {
@@ -43,10 +42,6 @@ public sealed class SessionService(ISender sender, ActingUser acting) : ISession
     )
     {
         using var activity = FeatureTelemetry.Start("Session.Complete");
-        var destination = await sender.Send(
-            new CompleteConsentCommand(provider, browser, origin, state, code),
-            ct
-        );
-        return new(destination, acting.Id);
+        return await sender.Send(new CompleteConsentCommand(provider, browser, origin, state, code), ct);
     }
 }

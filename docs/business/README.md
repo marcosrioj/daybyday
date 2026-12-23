@@ -4,7 +4,7 @@ Everything here is the same for every person. Records are saved in DayByDay and 
 
 ## Plan
 
-- **Today** shows open work, overdue tasks first, the day's events and open questions. Type a title and press Enter to add a task for the day.
+- **Today** shows open work, overdue tasks first, the day's events and the questions of **Knowledge** that still need an answer. Type a title and press Enter to add a task for the day.
 - **Calendar** shows tasks and events by week, day or list. A task counts on its scheduled date or its deadline, whichever comes first.
 - A **task** can have a list, a parent, a description, a scheduled date, a deadline, a priority, an estimate, reminders, a repeat rule, a checklist and attachments.
 - A **repeating task** is one record on its next open date. Completing it marks it done and creates the task for the following date.
@@ -18,7 +18,7 @@ Descriptions and answers accept Markdown, including tables, code and `- [ ]` che
 
 ## Keep answers
 
-**Questions** holds decisions and preferences, such as "When should I schedule customer calls?" An empty answer keeps the question open. Tags group questions. Renaming or deleting a tag changes every question that uses it. An assistant with permission reads the answers before it decides, and [asks when none fits](../integrations/mcp.md#use-answers-to-make-decisions).
+**Knowledge** is your knowledge base. It is made of questions and answers, and holds decisions and preferences, such as "When should I schedule customer calls?" An empty answer keeps the question open. Tags group questions. Renaming or deleting a tag changes every question that uses it. An assistant with permission reads the answers before it decides, and [asks when none fits](../integrations/mcp.md#use-answers-to-make-decisions).
 
 A question has 1–500 characters, an answer up to 8,000 and at most 12 tags. A tag has 1–48 letters, digits, spaces, dots, underscores or hyphens.
 

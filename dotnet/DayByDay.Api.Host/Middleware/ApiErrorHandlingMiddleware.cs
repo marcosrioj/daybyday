@@ -82,6 +82,8 @@ public sealed class ApiErrorHandlingMiddleware(RequestDelegate next)
             {
                 InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }
             } => ApiErrorException.Conflict,
+            BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } =>
+                new ApiErrorException("request_too_large", StatusCodes.Status413PayloadTooLarge),
             JsonException or BadHttpRequestException => new ApiErrorException(
                 "invalid_input",
                 StatusCodes.Status400BadRequest

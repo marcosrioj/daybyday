@@ -1,7 +1,8 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Knowledge.Business.Question.Commands.CreateQuestion;
+using DayByDay.Knowledge.Business.Question.Commands.CreateQuestions;
 using DayByDay.Knowledge.Business.Question.Commands.UpdateQuestion;
-using DayByDay.Knowledge.Business.Question.Service;
+using DayByDay.Knowledge.Business.Question.Commands.UpdateQuestions;
 using DayByDay.Models.Knowledge.Dtos.Question;
 using MediatR;
 using Xunit;
@@ -64,6 +65,16 @@ public sealed class QuestionBatchTests
             throw new NotSupportedException();
     }
 
+    private static Task<QuestionBatchResultDto[]> Create(
+        Sender sender,
+        params QuestionBatchCreateItemDto[] items
+    ) => new CreateQuestionsCommandHandler(sender, new()).Handle(new(items, "mcp"), default);
+
+    private static Task<QuestionBatchResultDto[]> Update(
+        Sender sender,
+        params QuestionBatchUpdateItemDto[] items
+    ) => new UpdateQuestionsCommandHandler(sender, new()).Handle(new(items, "mcp"), default);
+
     private static QuestionUpdateRequestDto Entry(int version, string question = "Q?") =>
         new(question, "Answer", [], version);
 
@@ -79,7 +90,7 @@ public sealed class QuestionBatchTests
         var items = ids.Select((id, index) => new QuestionBatchUpdateItemDto(id, Entry(index == 12 ? 2 : 3)))
             .ToArray();
 
-        var results = await new QuestionService(sender).UpdateBatch(items, "mcp", default);
+        var results = await Update(sender, items);
 
         Assert.Equal(100, results.Length);
         Assert.Equal(ids, results.Select(result => result.Id!.Value));
@@ -99,15 +110,12 @@ public sealed class QuestionBatchTests
         var sender = new Sender();
         var known = Guid.NewGuid();
         sender.Versions[known] = 1;
-        var results = await new QuestionService(sender).UpdateBatch(
-            [
-                new(Guid.NewGuid(), Entry(1)),
-                new(known, Entry(1, new string('q', 501))),
-                new(known, null!),
-                new(known, Entry(1)),
-            ],
-            "mcp",
-            default
+        var results = await Update(
+            sender,
+            new(Guid.NewGuid(), Entry(1)),
+            new(known, Entry(1, new string('q', 501))),
+            new(known, null!),
+            new(known, Entry(1))
         );
         Assert.Equal(
             ["NOT_FOUND", "VALIDATION_ERROR", "VALIDATION_ERROR", null],
@@ -120,21 +128,16 @@ public sealed class QuestionBatchTests
     [Fact]
     public async Task CreatesStartAtVersionOneAndABatchHasBounds()
     {
-        var service = new QuestionService(new Sender());
-        var created = await service.CreateBatch(
-            [new(new("A?", null, [])), new(new("B?", "b", ["x"]))],
-            "mcp",
-            default
-        );
+        var sender = new Sender();
+        var created = await Create(sender, new(new("A?", null, [])), new(new("B?", "b", ["x"])));
         Assert.All(created, result => Assert.True(result.Ok && result.Version == 1 && result.Id != null));
         Assert.Equal(2, created.Select(result => result.Id).Distinct().Count());
         foreach (var count in new[] { 0, 101 })
         {
             var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
-                service.CreateBatch(
-                    Enumerable.Repeat(new QuestionBatchCreateItemDto(new("A?", null, [])), count).ToArray(),
-                    "mcp",
-                    default
+                Create(
+                    sender,
+                    Enumerable.Repeat(new QuestionBatchCreateItemDto(new("A?", null, [])), count).ToArray()
                 )
             );
             Assert.Equal("invalid_batch", error.Message);

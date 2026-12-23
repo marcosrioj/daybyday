@@ -302,6 +302,22 @@ internal static partial class MailRules
             }
         );
 
+    // Puts a new record first. The bell shows a record once, also when its email arrives again.
+    internal static MailNotificationDto[] Notify(
+        MailNotificationDto[] current,
+        MailNotificationDto receipt
+    ) =>
+        current.Any(item =>
+            item.Id == receipt.Id
+            || (
+                item.Kind == receipt.Kind
+                && item.ListId == receipt.ListId
+                && item.RecordId == receipt.RecordId
+            )
+        )
+            ? current
+            : [receipt, .. current];
+
     internal static ApiErrorException Invalid(string field, string reason) =>
         ApiErrorException.Rejected("invalid_mail", field, reason);
 

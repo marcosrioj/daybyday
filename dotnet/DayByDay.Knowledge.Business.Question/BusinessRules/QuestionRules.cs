@@ -106,6 +106,14 @@ internal static class QuestionRules
     public static string Source(string value) =>
         value is "web" or "mcp" ? value : throw new ApiErrorException("invalid_question");
 
+    // An item of a batch without what its action needs.
+    public static ApiErrorException Incomplete() =>
+        ApiErrorException.Rejected(
+            "invalid_question",
+            "items",
+            "An item is incomplete. Send every field that the tool names."
+        );
+
     public static void CheckVersion(int expected, int actual)
     {
         if (expected < 1 || expected != actual)

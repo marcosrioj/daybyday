@@ -6,23 +6,24 @@ What was checked for the current state of the code, and what was not. Replace an
 
 Checked on December 21 and 22, 2026 on Linux x86-64 with synthetic data and disposable databases, containers and accounts.
 
-| Check                                                       | Result                                                                                          |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| .NET suite (Release)                                        | 953 passed, 12 skipped (they need an S3 service, the native fixture or a measurement switch)    |
-| Model drift for Security, Knowledge and Planning            | No pending change                                                                               |
-| [Native drill](quality/local-verification.md#drills)        | Passed                                                                                          |
-| Compose drill, ports 8081 (two hostnames) and 8082 (shared) | Passed, including the first admin command of the [setup guide](setup.md#4-make-the-first-admin) |
-| Export and isolated restore drill                           | Passed                                                                                          |
-| Installer and command line tests                            | 30 and 14 passed                                                                                |
-| Web lint, types, locale, build and Vitest                   | Passed, 214 tests                                                                               |
-| Playwright in Chromium and Firefox                          | 193 passed and 1 skipped in each                                                                |
-| Contracts, documentation links and formatting               | Passed                                                                                          |
+| Check                                                          | Result                                                                                          |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| .NET suite (Release)                                           | 973 passed, 12 skipped (they need an S3 service, the native fixture or a measurement switch)    |
+| Model drift for Security, Knowledge and Planning               | No pending change                                                                               |
+| [Native drill](quality/local-verification.md#drills)           | Passed                                                                                          |
+| Compose drill, ports 8081 (two hostnames) and 8082 (shared)    | Passed, including the first admin command of the [setup guide](setup.md#4-make-the-first-admin) |
+| Export and isolated restore drill                              | Passed                                                                                          |
+| Installer and command line tests                               | 30 and 14 passed                                                                                |
+| Web lint, types, locale, build and Vitest                      | Passed, 214 tests                                                                               |
+| Playwright in Chromium and Firefox                             | 195 passed and 1 skipped in each                                                                |
+| Files attached in Chromium to the native host, one-time script | PDFs of 40 KB, 900 KB and 10 MB were saved, listed and downloaded unchanged                     |
+| Contracts, documentation links and formatting                  | Passed                                                                                          |
 
 ## Not checked
 
 - **The public pages in the container image.** `/privacy` and `/terms` came after the drills. The host tests, the production web build and the browser suite cover them, also without scripts.
 - **The assistant's name in the containers.** The `agent` columns and their grant came after the Compose and restore drills. The native drill covers the migration, the grant and a restore.
-- **Sources, meeting links, batch deletes, the mail permission and the activity of each record in the containers.** They came after the same drills and add no column and no grant. The .NET suite covers them on PostgreSQL, and the native drill covers MCP access and a restore.
+- **Sources, meeting links, batches, the mail permission, the activity of each record, the overview routes and the request limits in the containers.** They came after the same drills, and so did the move of every behaviour into a handler. They add no column and no grant. The .NET suite covers them on PostgreSQL, and the native drill covers MCP access and a restore.
 - **Real providers.** No request reached Google, Gmail, Pub/Sub, OpenAI or Cloudflare. Sign-in, sync, mail and sorting ran against synthetic answers.
 - **A real assistant.** OAuth and MCP were exercised by test clients only. How well a model works with the shorter tool descriptions is not measured.
 - **WebKit.** The browser does not start on the test computer, because system libraries such as `libavif.so.16` are missing.

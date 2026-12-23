@@ -119,7 +119,7 @@ for (const origin of [local, remote]) {
     await page.screenshot({ path: info.outputPath("sign-in.png") });
     await signIn(page).click();
     await continueAsUser(page).click();
-    await expect(page.getByRole("heading", { name: "Questions", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Knowledge", exact: true })).toBeVisible();
     await expect(page.getByText("Updated via MCP - Claude", { exact: true })).toBeVisible();
     const other = await context.newPage();
     await other.goto(origin + "/#/activity");

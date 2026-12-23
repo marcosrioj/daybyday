@@ -66,8 +66,12 @@ public sealed class LocalChecklistTests(PlanningDatabase database)
             [new("passport", "Check the passport"), new("tickets", "Print the tickets", true)],
             default
         );
-        Assert.Equal(["created", "created"], created.Select(result => result.Outcome));
-        Assert.True(created[1].Item.Checked);
+        Assert.Equal(["created", "created"], created.Results.Select(result => result.Outcome));
+        Assert.True(created.Results[1].Item.Checked);
+        Assert.Equal(
+            (2, 0, 0, 2, 1),
+            (created.Created, created.Updated, created.Unchanged, created.ItemsTotal, created.ItemsChecked)
+        );
 
         // The user ticks one item and unticks the other, then the agent syncs the same list again.
         var list = await items.List(task.Id, default);
@@ -84,7 +88,7 @@ public sealed class LocalChecklistTests(PlanningDatabase database)
             ],
             default
         );
-        Assert.Equal(["updated", "unchanged", "created"], again.Select(result => result.Outcome));
+        Assert.Equal(["updated", "unchanged", "created"], again.Results.Select(result => result.Outcome));
         list = await items.List(task.Id, default);
         Assert.Equal(3, list.ItemsTotal);
         Assert.True(list.Items.Single(item => item.Key == "passport").Checked);
@@ -92,7 +96,7 @@ public sealed class LocalChecklistTests(PlanningDatabase database)
         Assert.Equal("Check the passport and visa", list.Items.Single(item => item.Key == "passport").Text);
 
         var repeat = await items.Upsert(task.Id, null, [new("water", "Water")], default);
-        Assert.Equal("unchanged", repeat[0].Outcome);
+        Assert.Equal("unchanged", Assert.Single(repeat.Results).Outcome);
         Assert.Equal(3, (await items.List(task.Id, default)).ItemsTotal);
     }
 

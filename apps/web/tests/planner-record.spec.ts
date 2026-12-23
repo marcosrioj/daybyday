@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { createItem } from "../src/domains/planning/items";
 import { fixtures, lists } from "./fixtures";
@@ -129,7 +130,7 @@ test("a task shows its sync state, checklist, attachments and history with undo"
   await page.route("**/api/planning/history/undo**", (route) => {
     undone = true;
     writes.push("undo " + new URL(route.request().url()).searchParams.get("operation"));
-    return route.fulfill({ json: "op-3" });
+    return route.fulfill({ json: { operation: "op-3", restored: ["van"] } });
   });
 
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -153,6 +154,87 @@ test("a task shows its sync state, checklist, attachments and history with undo"
   await expect(record.getByText(/Edited · description/)).toBeVisible();
   await record.getByRole("button", { name: "Undo last change" }).click();
   await expect.poll(() => writes.at(-1)).toBe("undo op-2");
+});
+
+test("a PDF of the largest size is sent whole, and a larger one is refused before it is sent", async ({
+  context,
+  page,
+}) => {
+  await fixtures(context);
+  const task = { ...createItem(lists[0], today, "Read the report"), id: "report", etag: '"v1"' };
+  await page.route("**/api/planning/tasks", (route) =>
+    route.fulfill({ json: { lists, tasks: [task] } }),
+  );
+  const largest = 10 * 1024 * 1024;
+  const file = (name: string, size: number) => ({
+    name,
+    mimeType: "application/pdf",
+    buffer: Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(size - 9, "0123456789abcdef")]),
+  });
+  // Firefox gives a test no body of this size, so the page keeps what it sent.
+  await page.addInitScript(() => {
+    const sent: string[] = [];
+    const send = window.fetch;
+    Object.assign(window, { sent });
+    window.fetch = (address, init) => {
+      if (init?.method === "POST" && String(address).includes("/planning/attachments?"))
+        sent.push(String(init.body));
+      return send(address, init);
+    };
+  });
+  const sent = () =>
+    page.evaluate(async () => {
+      const hex = (byte: number) => byte.toString(16).padStart(2, "0");
+      const bodies = (window as unknown as { sent: string[] }).sent;
+      return Promise.all(
+        bodies.map(async (body) => {
+          const { fileName, contentType, contentBase64 } = JSON.parse(body);
+          const bytes = Uint8Array.from(atob(contentBase64), (c) => c.charCodeAt(0));
+          const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+          return { fileName, contentType, sha256: Array.from(digest, hex).join("") };
+        }),
+      );
+    });
+  const pdf = file("report.pdf", largest);
+  const sha256 = createHash("sha256").update(pdf.buffer).digest("hex");
+  let saved = false;
+  await page.route("**/api/planning/attachments?**", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json: saved
+          ? [
+              {
+                id: "f1",
+                kind: "task",
+                ownerId: "report",
+                fileName: pdf.name,
+                contentType: pdf.mimeType,
+                sizeBytes: largest,
+                sha256,
+                createdUtc: today + "T10:00:00Z",
+              },
+            ]
+          : [],
+      });
+    // The second file that arrives is refused for its size, as a server with a lower bound would.
+    if (saved) return route.fulfill({ status: 413, json: { errorCode: "request_too_large" } });
+    saved = true;
+    return route.fulfill({ json: "f1" });
+  });
+
+  await page.goto("/#/calendar/tasks/today/task/view/demo/report");
+  const record = page.getByRole("article");
+  const input = record.getByLabel("Attach a file");
+  await input.setInputFiles(pdf);
+  await expect(record.getByText("report.pdf · 10.0 MB")).toBeVisible();
+  expect(await sent()).toEqual([{ fileName: pdf.name, contentType: pdf.mimeType, sha256 }]);
+
+  await input.setInputFiles(file("larger.pdf", largest + 1));
+  await expect(record.getByRole("alert")).toHaveText("Choose a file of up to 10 MB.");
+  expect(await sent()).toHaveLength(1);
+
+  await input.setInputFiles(file("other.pdf", 70_000));
+  await expect(record.getByRole("alert")).toContainText("too large to save");
 });
 
 test("the import previews counts and reports what changed", async ({ context, page }) => {
@@ -193,9 +275,7 @@ test("the import previews counts and reports what changed", async ({ context, pa
   await page.route("**/api/planning/sync/import-preview", (route) =>
     route.fulfill({ json: report(false) }),
   );
-  await page.route("**/api/planning/sync/import", (route) =>
-    route.fulfill({ json: JSON.stringify(report(true)) }),
-  );
+  await page.route("**/api/planning/sync/import", (route) => route.fulfill({ json: report(true) }));
   await page.goto("/#/settings/integrations");
   const panel = page.getByRole("region", { name: "Import from Google" });
   await expect(panel.getByText("Only in DayByDay")).toBeVisible();

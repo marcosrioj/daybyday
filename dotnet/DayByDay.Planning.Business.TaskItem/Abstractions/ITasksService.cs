@@ -9,10 +9,17 @@ public interface ITasksService
     Task<TaskDto> Get(string id, string listId, CancellationToken ct);
     Task<TaskChangePageDto> Changes(DateTimeOffset sinceUtc, CancellationToken ct);
     Task<TaskDto> Find(string id, CancellationToken ct);
-    Task<TaskOccurrencePageDto> Occurrences(DateOnly from, DateOnly to, CancellationToken ct);
+
+    // Without a limit it reads every date in the range.
+    Task<TaskOccurrencePageDto> Occurrences(
+        DateOnly from,
+        DateOnly to,
+        int offset,
+        int? limit,
+        CancellationToken ct
+    );
     Task<string> Create(TaskCreateRequestDto request, CancellationToken ct);
     Task<TaskBatchResultDto[]> CreateBatch(TaskBatchCreateItemDto[] items, CancellationToken ct);
-    Task<TaskBatchResultDto[]> UpdateBatch(TaskBatchUpdateItemDto[] items, CancellationToken ct);
     Task<string> Update(string id, TaskUpdateRequestDto request, CancellationToken ct);
     Task<string> SetCompletion(string id, TaskCompletionRequestDto request, CancellationToken ct);
     Task<bool> Delete(string id, string listId, string etag, CancellationToken ct);

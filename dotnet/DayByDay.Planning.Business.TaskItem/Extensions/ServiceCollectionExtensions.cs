@@ -35,16 +35,14 @@ public static class ServiceCollectionExtensions
         services.AddScoped<EventsService>();
         services.AddScoped<ICalendarService>(provider => provider.GetRequiredService<EventsService>());
         services.AddScoped<IEventPatchService>(provider => provider.GetRequiredService<EventsService>());
-        services.AddScoped<HistoryStore>();
+        services.AddScoped<ChecklistWrites>();
         services.AddScoped<AttachmentStore>();
         services.AddScoped<ITaskChecklistService, TaskChecklistService>();
         services.AddScoped<IRecordHistoryService, RecordHistoryService>();
         services.AddScoped<IAttachmentService, AttachmentService>();
-        services.AddScoped<ImportStore>();
         services.TryAddSingleton(provider => new SyncOptions(provider.GetRequiredService<IVariables>()));
         services.TryAddSingleton<SyncRuns>();
         services.AddScoped<IPlanningProvider, GooglePlanningProvider>();
-        services.AddScoped<SyncEngine>();
         services.AddScoped<IPlanningSyncService, PlanningSyncService>();
         AddProviderClient<GoogleCalendar>(services);
         AddProviderClient<GoogleTasks>(services);

@@ -1,4 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
+using DayByDay.Models.Planning.Constants;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using Microsoft.AspNetCore.Http;
@@ -30,12 +31,24 @@ public sealed class CalendarController(ICalendarService service) : ControllerBas
     public Task<CalendarEventDto> Get(string id, CancellationToken ct) => service.Get(id, ct);
 
     [HttpPost]
+    [RequestSizeLimit(PlanningLimits.MaxRecordRequestBytes)]
     [Produces("application/json")]
     [ProducesResponseType<string>(StatusCodes.Status200OK)]
     public async Task<JsonResult> Create([FromBody] CalendarCreateRequestDto request, CancellationToken ct) =>
         new(await service.Create(request, ct));
 
+    // Up to 100 events. A deletion with a body is a POST, because a DELETE carries none.
+    [HttpPost("batch/delete")]
+    [Produces("application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status422UnprocessableEntity, "application/json")]
+    [ProducesResponseType<CalendarBatchResultDto[]>(StatusCodes.Status200OK)]
+    public Task<CalendarBatchResultDto[]> DeleteBatch(
+        [FromBody] CalendarBatchDeleteItemDto[] request,
+        CancellationToken ct
+    ) => service.DeleteBatch(request, ct);
+
     [HttpPut("{id}")]
+    [RequestSizeLimit(PlanningLimits.MaxRecordRequestBytes)]
     [Produces("application/json")]
     [ProducesResponseType<string>(StatusCodes.Status200OK)]
     public async Task<JsonResult> Update(

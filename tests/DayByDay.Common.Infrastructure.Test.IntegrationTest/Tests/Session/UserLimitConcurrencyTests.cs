@@ -210,10 +210,7 @@ public sealed class UserLimitConcurrencyTests(PlanningDatabase database)
         });
         Assert.Equal(10, created);
         Assert.All(refused, code => Assert.Equal("backup_limit", code));
-        Assert.Equal(
-            10,
-            (await new BackupFiles(store, user, TimeProvider.System, 10).List(0, 100, None)).Total
-        );
+        Assert.Equal(10, (await new BackupFiles(store, user, TimeProvider.System, 10).List(0, 100)).Total);
     }
 
     [PlanningFact]
@@ -238,7 +235,7 @@ public sealed class UserLimitConcurrencyTests(PlanningDatabase database)
         Assert.All(refused, code => Assert.Contains(code, new[] { "backup_busy", "backup_limit" }));
         Assert.Equal(
             created,
-            (await new BackupFiles(store, user, TimeProvider.System, 3).List(0, 100, None)).Total
+            (await new BackupFiles(store, user, TimeProvider.System, 3).List(0, 100)).Total
         );
     }
 }

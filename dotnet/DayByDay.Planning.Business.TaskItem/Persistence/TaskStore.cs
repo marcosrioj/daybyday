@@ -1,10 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Common.Infrastructure.Telemetry;
+using DayByDay.Models.Planning.Dtos.Checklist;
 using DayByDay.Models.Planning.Dtos.TaskItem;
-using DayByDay.Planning.Business.TaskItem.BusinessRules;
-using DayByDay.Planning.Common.Persistence.Configurations;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.Entities;
 using DayByDay.Security.Common.Domain;
@@ -13,28 +11,28 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Planning.Business.TaskItem.Persistence;
 
-// Reads and writes tasks in the local database. Every query filters by the current user.
-internal sealed partial class TaskStore(
+// What the handlers of tasks share: finding a list or a task of the current user, mapping a row and the history step that
+// every write adds. It decides nothing. The flow of an action is in its handler.
+internal sealed class TaskStore(
     IDbContextFactory<PlanningDbContext> factory,
     ICurrentUser user,
-    TimeProvider clock,
-    IHttpContextAccessor http,
-    OperationContext ops,
-    IChangeLog? log = null,
-    UserLimits? limits = null
+    IHttpContextAccessor http
 )
 {
     // The web app loads every task in one request and filters in the browser. Measured on PostgreSQL 19 with
     // synthetic data, 20,000 tasks took 102 ms and 10.5 MiB of JSON and 50,000 took 252 ms and 26 MiB, and Chromium
     // showed the list within 0.6 s. The limit sits at the largest size measured so far.
     internal const int MaxTasks = 50_000;
-    internal const int MaxPage = 100;
+    internal const long PositionStep = 1024;
 
-    private Guid UserId => user.UserId;
+    public Guid UserId => user.UserId;
+
+    // The channel of a new task: web, mcp, mail or system.
+    public string Source => WriteSource.Of(http);
 
     public async Task<PlanningDbContext> Open(CancellationToken ct) => await factory.CreateDbContextAsync(ct);
 
-    // ---- ids ----
+    // ---- lookups ----
 
     // A list is named by its local ID, by the ID it has at its provider, or by @default for the first list.
     public async Task<TaskListEntry?> FindList(
@@ -81,11 +79,47 @@ internal sealed partial class TaskStore(
             : await query.FirstOrDefaultAsync(row => row.ExternalId == id, ct);
     }
 
+    public Task<TaskItemEntry[]> Items(PlanningDbContext db, Guid taskId, CancellationToken ct) =>
+        db
+            .TaskItems.AsNoTracking()
+            .Where(item => item.UserId == UserId && item.TaskId == taskId)
+            .OrderBy(item => item.Position)
+            .ThenBy(item => item.Id)
+            .ToArrayAsync(ct);
+
+    public Task<TaskEntry[]> Subtasks(PlanningDbContext db, Guid parentId, CancellationToken ct) =>
+        db
+            .Tasks.Where(child =>
+                child.UserId == UserId && child.ParentId == parentId && child.DeletedUtc == null
+            )
+            .ToArrayAsync(ct);
+
+    public async Task<long> NextPosition(PlanningDbContext db, Guid listId, CancellationToken ct) =>
+        (
+            await db
+                .Tasks.Where(row => row.UserId == UserId && row.ListId == listId)
+                .MaxAsync(row => (long?)row.Position, ct)
+            ?? 0
+        ) + PositionStep;
+
+    public async Task<bool> TitleTaken(PlanningDbContext db, string title, Guid? self, CancellationToken ct)
+    {
+        var lower = title.ToLowerInvariant();
+        return await db.TaskLists.AnyAsync(
+            row =>
+                row.UserId == UserId
+                && row.DeletedUtc == null
+                && row.Id != self
+                && row.Title.ToLower() == lower,
+            ct
+        );
+    }
+
     internal static ApiErrorException Missing() => new("task_missing", 404);
 
     // ---- mapping ----
 
-    private async Task<TaskDto[]> Dtos(PlanningDbContext db, TaskEntry[] rows, CancellationToken ct)
+    public async Task<TaskDto[]> Dtos(PlanningDbContext db, TaskEntry[] rows, CancellationToken ct)
     {
         if (rows.Length == 0)
         {
@@ -145,36 +179,9 @@ internal sealed partial class TaskStore(
             row.CreatedUtc
         );
 
-    private static TaskListDto ToDto(TaskListEntry row) => new(row.Id.ToString("D"), row.Title);
+    internal static TaskListDto ToDto(TaskListEntry row) => new(row.Id.ToString("D"), row.Title);
 
-    // ---- reads ----
-
-    public async Task<TaskPageDto> List(CancellationToken ct)
-    {
-        await using var db = await Open(ct);
-        var lists = await ReadLists(db, ct);
-        var rows = await db
-            .Tasks.AsNoTracking()
-            .Where(row => row.UserId == UserId && row.DeletedUtc == null)
-            .OrderBy(row =>
-                db.TaskLists.Where(list => list.Id == row.ListId).Select(list => list.Position).First()
-            )
-            .ThenBy(row => row.Position)
-            .ThenBy(row => row.Id)
-            .Take(MaxTasks + 1)
-            .ToArrayAsync(ct);
-        if (rows.Length > MaxTasks)
-        {
-            throw ApiErrorException.Rejected(
-                "invalid_page",
-                "limit",
-                $"There are more than {MaxTasks} tasks. Read them in pages with the task search."
-            );
-        }
-        return new(lists, await Dtos(db, rows, ct));
-    }
-
-    private async Task<TaskListDto[]> ReadLists(PlanningDbContext db, CancellationToken ct) =>
+    public async Task<TaskListDto[]> Lists(PlanningDbContext db, CancellationToken ct) =>
         (
             await InOrder(
                     db.TaskLists.AsNoTracking().Where(row => row.UserId == UserId && row.DeletedUtc == null)
@@ -184,182 +191,32 @@ internal sealed partial class TaskStore(
             .Select(ToDto)
             .ToArray();
 
-    public async Task<TaskQueryPageDto> Search(TaskQueryDto filter, CancellationToken ct)
-    {
-        TaskFilter.Validate(filter);
-        await using var db = await Open(ct);
-        var lists = await ReadLists(db, ct);
-        var rows = db.Tasks.AsNoTracking().Where(row => row.UserId == UserId && row.DeletedUtc == null);
-        if (filter.ListId != null)
-        {
-            var list = await FindList(db, filter.ListId, false, ct);
-            if (list == null)
-            {
-                return new(lists, [], false, 0);
-            }
-            var listId = list.Id;
-            rows = rows.Where(row => row.ListId == listId);
-        }
-        if (filter.Status is "open")
-        {
-            rows = rows.Where(row => !row.Completed);
-        }
-        else if (filter.Status is "completed")
-        {
-            rows = rows.Where(row => row.Completed);
-        }
-        if (filter.DueFrom != null || filter.DueTo != null)
-        {
-            var from = filter.DueFrom ?? DateOnly.MinValue;
-            var to = filter.DueTo ?? DateOnly.MaxValue;
-            rows = rows.Where(row => row.DueDate != null && row.DueDate >= from && row.DueDate <= to);
-        }
-        if (filter.DeadlineFrom != null || filter.DeadlineTo != null)
-        {
-            var from = filter.DeadlineFrom ?? DateOnly.MinValue;
-            var to = filter.DeadlineTo ?? DateOnly.MaxValue;
-            rows = rows.Where(row => row.Deadline != null && row.Deadline >= from && row.Deadline <= to);
-        }
-        if (TaskFilter.Search(filter) != null)
-        {
-            var term = AccentFolding.Pattern(AccentFolding.Fold(filter.Search!.Trim()));
-            const string collation = "pg_unicode_fast";
-            rows = rows.Where(row =>
-                EF.Functions.ILike(
-                    EF.Functions.Collate(EF.Property<string>(row, TaskSearch.Title), collation),
-                    term,
-                    "!"
-                )
-                || EF.Functions.ILike(
-                    EF.Functions.Collate(EF.Property<string>(row, TaskSearch.Description), collation),
-                    term,
-                    "!"
-                )
-            );
-        }
-        var total = await rows.CountAsync(ct);
-        var page = await rows.OrderBy(row =>
-                db.TaskLists.Where(list => list.Id == row.ListId).Select(list => list.Position).First()
-            )
-            .ThenBy(row => row.Position)
-            .ThenBy(row => row.Id)
-            .Skip(filter.Offset)
-            .Take(filter.Limit + 1)
-            .ToArrayAsync(ct);
-        var visible = page.Take(filter.Limit).ToArray();
-        var dtos = await Dtos(db, visible, ct);
-        object[] result = TaskFilter.Summary(filter)
-            ? dtos.Select(task => (object)TaskFilter.ToSummary(task)).ToArray()
-            : dtos.Cast<object>().ToArray();
-        return new(lists, result, page.Length > filter.Limit, total);
-    }
+    private static ChecklistItemDto ToDto(TaskItemEntry row) =>
+        new(
+            row.Id.ToString("D"),
+            row.TaskId.ToString("D"),
+            row.NaturalKey,
+            row.Text,
+            row.Checked,
+            row.CheckedUtc,
+            row.Position
+        );
 
-    public async Task<TaskDto> Get(string id, string? listId, CancellationToken ct)
+    internal static ChecklistDto ToDto(TaskEntry task, IEnumerable<TaskItemEntry> items)
     {
-        await using var db = await Open(ct);
-        var row = await FindTask(db, id, false, ct) ?? throw Missing();
-        if (!string.IsNullOrEmpty(listId))
-        {
-            var list = await FindList(db, listId, false, ct);
-            if (list == null || list.Id != row.ListId)
-            {
-                throw Missing();
-            }
-        }
-        return (await Dtos(db, [row], ct))[0];
-    }
-
-    public Task<TaskDto> Find(string id, CancellationToken ct) => Get(id, null, ct);
-
-    // Tasks that changed after an instant, deletions included. A deletion keeps only the fields the tombstone holds.
-    public async Task<TaskChangePageDto> Changes(DateTimeOffset since, CancellationToken ct)
-    {
-        await using var db = await Open(ct);
-        var rows = await db
-            .Tasks.AsNoTracking()
-            .Where(row => row.UserId == UserId && row.UpdatedUtc >= since)
-            .OrderBy(row => row.UpdatedUtc)
-            .ThenBy(row => row.Id)
-            .Select(row => new
-            {
-                row.Id,
-                row.ListId,
-                row.Title,
-                row.Completed,
-                row.DeletedUtc,
-                row.UpdatedUtc,
-                row.CompletedUtc,
-                row.CreatedUtc,
-            })
-            .Take(MaxTasks + 1)
-            .ToArrayAsync(ct);
-        if (rows.Length > MaxTasks)
-        {
-            throw ApiErrorException.Rejected(
-                "invalid_page",
-                "since",
-                $"More than {MaxTasks} tasks changed since then. Start again from now."
-            );
-        }
+        var rows = items.OrderBy(item => item.Position).ThenBy(item => item.Id).Select(ToDto).ToArray();
         return new(
-            rows.Select(row => new TaskChangeDto(
-                    row.Id.ToString("D"),
-                    row.ListId.ToString("D"),
-                    row.Title,
-                    row.Completed,
-                    row.DeletedUtc != null,
-                    row.UpdatedUtc,
-                    row.CompletedUtc,
-                    row.CreatedUtc
-                ))
-                .ToArray()
+            task.Id.ToString("D"),
+            Etags.Of(task.Version),
+            rows.Length,
+            rows.Count(item => item.Checked),
+            rows
         );
     }
 
-    // A repeating task shows the dates its rule gives from the open task's scheduled date.
-    public async Task<TaskOccurrencePageDto> Occurrences(DateOnly from, DateOnly to, CancellationToken ct)
-    {
-        EventRules.Range(from, to);
-        await using var db = await Open(ct);
-        var rows = await db
-            .Tasks.AsNoTracking()
-            .Where(row =>
-                row.UserId == UserId
-                && row.DeletedUtc == null
-                && !row.Completed
-                && row.RecurrenceRule != null
-                && row.DueDate != null
-                && row.DueDate < to
-            )
-            .OrderBy(row => row.DueDate)
-            .ThenBy(row => row.Id)
-            .Take(MaxTasks)
-            .ToArrayAsync(ct);
-        var result = new List<TaskOccurrenceDto>();
-        foreach (var row in rows)
-        {
-            if (RecurrenceRule.TryParse(row.RecurrenceRule) is not { } rule)
-            {
-                continue;
-            }
-            var first = row.DueDate!.Value;
-            foreach (var date in rule.Dates(first, from, to))
-            {
-                result.Add(
-                    new(row.Id.ToString("D"), row.ListId.ToString("D"), row.Title, date, row.RecurrenceRule!)
-                );
-            }
-        }
-        return new(
-            result
-                .OrderBy(item => item.ScheduledDate)
-                .ThenBy(item => item.Title, StringComparer.Ordinal)
-                .ToArray()
-        );
-    }
+    // ---- history ----
 
-    // ---- snapshots for history and undo ----
-
+    // The state a history step keeps, which is what an undo needs.
     internal static string Snapshot(TaskEntry row, IEnumerable<TaskItemEntry> items)
     {
         var node = JsonSerializer.SerializeToNode(row, PlanningJson.Options)!.AsObject();
@@ -369,4 +226,31 @@ internal sealed partial class TaskStore(
         );
         return node.ToJsonString();
     }
+
+    // The name of a task in the activity log.
+    internal static string LogTarget(TaskEntry row) => $"list={row.ListId:D} task={row.Id:D}";
+
+    public void Record(
+        PlanningDbContext db,
+        TaskEntry row,
+        string operation,
+        Guid operationId,
+        string? before,
+        string after,
+        DateTimeOffset now
+    ) =>
+        PlanningHistory.Add(
+            db,
+            UserId,
+            PlanningHistory.Task,
+            row.Id,
+            row.Version,
+            operation,
+            operationId,
+            Source,
+            before,
+            after,
+            now,
+            user.Agent
+        );
 }

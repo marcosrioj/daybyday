@@ -39,7 +39,7 @@ internal static class GoogleEventBody
             )
         );
         body["id"] = draft.Id;
-        // A rule that was parsed and written again by the sync engine replaces the typed options.
+        // A rule that was parsed and written again by the sync replaces the typed options.
         if (rule != null)
         {
             if (draft.Recurrence != "none")

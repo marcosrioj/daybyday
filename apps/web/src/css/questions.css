@@ -20,6 +20,18 @@
   --on-kind: light-dark(#fff, #101319);
 }
 
+/* What the page keeps, for someone who opens it for the first time */
+.question-intro {
+  padding-inline: 4px;
+}
+.question-intro h2 {
+  font-size: 1.15rem;
+}
+.question-intro p {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 /* Overview row above the questions */
 .question-overview .overview-note {
   color: var(--muted);

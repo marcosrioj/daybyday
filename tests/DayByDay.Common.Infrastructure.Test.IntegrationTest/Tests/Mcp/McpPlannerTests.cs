@@ -48,9 +48,7 @@ public sealed class McpPlannerTests : IAsyncLifetime
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 64 * 1024);
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddSingleton<IOAuthService>(oauth);
-        builder.Services.AddSingleton(
-            new McpIdempotencyStore(new MemoryIdempotencyRecords(), TimeProvider.System)
-        );
+        builder.Services.AddSingleton<IMcpIdempotencyService>(new MemoryIdempotency(TimeProvider.System));
         builder.Services.AddScoped<RequestCorrelation>();
         builder.Services.AddSingleton<IActivityService>(activity);
         builder.Services.AddSingleton(database.Source);

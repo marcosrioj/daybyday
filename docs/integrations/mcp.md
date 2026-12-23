@@ -2,7 +2,7 @@
 
 Assistants use DayByDay through the [Model Context Protocol](https://modelcontextprotocol.io/). Every person has their own address and approves each assistant with OAuth. An assistant can do what the person can do with tasks, events, questions, activity and mail, and nothing for anybody else.
 
-Tasks, events, questions and activity are read and written in the DayByDay database. Only the mail tools reach a provider, using the mailbox that the person connected. [Sync](README.md#two-way-sync) with a provider happens separately and is not part of MCP.
+A tool is only another way in: it calls the same [commands and queries](../backend/patterns.md#where-logic-lives) as the web app and holds no rule of its own. Tasks, events, questions and activity are read and written in the DayByDay database. Only the mail tools reach a provider, using the mailbox that the person connected. [Sync](README.md#two-way-sync) with a provider happens separately and is not part of MCP.
 
 ## Connect an assistant
 
