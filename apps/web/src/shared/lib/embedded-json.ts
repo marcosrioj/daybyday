@@ -1,10 +1,13 @@
 // Match one complete object or array without consuming the surrounding prose.
-// Brackets in quoted strings (including escaped quotes) are data.
-export function jsonPrefix(text: string) {
+// Brackets in quoted strings (including escaped quotes) are data. A budget
+// limits the characters read by all the searches in one text, because each
+// bracket that never closes would otherwise be followed to the end.
+export function jsonPrefix(text: string, budget?: { left: number }) {
   if (!/^(?:\{\s*["}]|\[\s*["{[\]\dtfn-])/.test(text)) return;
   let depth = 0;
   let quoted = false;
   for (let index = 0; index < text.length; index++) {
+    if (budget && budget.left-- <= 0) return;
     const char = text[index];
     if (quoted && char === "\\") index++;
     else if (char === '"') quoted = !quoted;

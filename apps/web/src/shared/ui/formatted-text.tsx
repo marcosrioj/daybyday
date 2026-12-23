@@ -7,6 +7,7 @@ import { jsonPrefix, prettyJson } from "../lib/embedded-json";
 import {
   quoteSource,
   readDescription,
+  readingLimit,
   sourceMap,
   type Source,
   type ChangeText,
@@ -443,7 +444,7 @@ function Reader({
   busy = false,
   onSave,
   revision,
-  maxLength = 16_384,
+  maxLength = readingLimit,
   allowAutoComplete = false,
 }: FormattedTextProps) {
   const document = useMemo(() => readDescription(text), [text]);
@@ -500,7 +501,7 @@ function Reader({
     }
   }
 
-  const change: ChangeText | undefined = onSave && text.length <= 16_384 ? save : undefined;
+  const change: ChangeText | undefined = onSave && text.length <= readingLimit ? save : undefined;
   let formatted: ReactNode;
   if (document && !original) {
     try {

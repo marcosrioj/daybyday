@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { Api } from "../../platform/api";
 import { useLocale } from "../../providers/preferences";
 import { autoCompleteChecklist } from "../../shared/lib/checklist-preference";
+import { readingLimit } from "../../shared/lib/reading-source";
 import { useReadingWrite } from "../../shared/lib/reading-write";
 import type { Entry } from "../../shared/types/contracts";
 import { Dialog } from "../../shared/ui/controls";
@@ -149,7 +150,7 @@ export function useDescription(
           busy={disabled}
           onSave={locked ? undefined : change}
           allowAutoComplete={!locked && !item.completed}
-          maxLength={item.kind === "task" ? 8192 : 10000}
+          maxLength={item.kind === "task" ? readingLimit : 20000}
         />
       )}
       {offer === item.etag && !locked && !item.completed && (

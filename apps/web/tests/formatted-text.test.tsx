@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
+import { descriptionTokens } from "../src/shared/lib/description-tokens";
 import { FormattedText } from "../src/shared/ui/formatted-text";
 
 afterEach(cleanup);
@@ -161,7 +162,23 @@ it("avoids truncated rows and large table expansion, with the source available",
 });
 
 it("shows oversized input in full without interpreting Markdown", () => {
-  const text = "## Notes\n" + "a".repeat(20_000);
+  const text = "## Notes\n" + "a".repeat(200_000);
   const container = show(text);
   expect(container.querySelector("p")?.textContent).toBe(text);
+});
+
+it("formats a long record and keeps its parts editable", () => {
+  const line = "- 23/12 | [Example — Engineer](https://example.com/jobs/1) — Agent\n";
+  const text = "# Log\n\n" + line.repeat(400);
+  expect(text.length).toBeGreaterThan(16_384);
+  render(<FormattedText text={text} onSave={async () => true} />);
+  expect(screen.getByRole("heading", { name: "Log" })).toBeTruthy();
+  expect(document.querySelectorAll(".reading-body a")).toHaveLength(400);
+  expect(screen.getByRole("button", { name: "Edit heading" })).toBeTruthy();
+});
+
+it("limits the search for JSON in a long text with unclosed brackets", () => {
+  const started = performance.now();
+  expect(descriptionTokens("# Notes\n\n" + "[[".repeat(50_000))).toBeTruthy();
+  expect(performance.now() - started).toBeLessThan(5_000);
 });

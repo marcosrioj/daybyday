@@ -1,5 +1,8 @@
 import { checklistProgress, descriptionTokens } from "./description-tokens";
 
+// The longest description that the server keeps.
+export const  readingLimit = 50_000;
+
 export type ChangeText = (next: string, checkbox?: boolean) => Promise<boolean>;
 export type Source = { raw: string; change?: ChangeText };
 
@@ -30,8 +33,8 @@ export function sourceMap(source: Source) {
 }
 
 export function readDescription(text: string) {
-  // Provider reads may exceed the editor limits. Keep a plain text fallback.
-  if (text.length > 16_384) return;
+  // Keep a plain text fallback for anything longer.
+  if (text.length > readingLimit) return;
   try {
     const tokens = descriptionTokens(text);
     if (!tokens) return;

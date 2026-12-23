@@ -2,6 +2,9 @@ import { Marked, type Token, type Tokens } from "marked";
 import { delimitedRows } from "./delimited-text";
 import { jsonPrefix } from "./embedded-json";
 
+// Enough for every search in a text of ordinary size.
+const jsonBudget = { left: 0 };
+
 // Use the lexer only. The browser renders a small set of React elements and
 // leaves bare addresses to LinkedText, including its existing punctuation rules.
 const markdown = new Marked({
@@ -48,7 +51,7 @@ const markdown = new Marked({
       level: "block",
       tokenizer(source) {
         // An object or array can include blank lines that split paragraphs.
-        const raw = jsonPrefix(source);
+        const raw = jsonPrefix(source, jsonBudget);
         if (raw && /^[ \t]*(?:\n|$)/.test(source.slice(raw.length)))
           return { type: "code", lang: "json", text: raw, raw };
       },
@@ -61,7 +64,7 @@ const markdown = new Marked({
         if (source[0] !== "[" && source[0] !== "{") return;
         const previous = tokens.at(-1)?.raw ?? "";
         if (/(?:https?:\/\/|www\.)\S*$/i.test(previous)) return;
-        const raw = jsonPrefix(source);
+        const raw = jsonPrefix(source, jsonBudget);
         if (!raw) return;
         // Preserve numeric citations, link labels and reference definitions.
         if (raw[0] === "[") {
@@ -80,6 +83,7 @@ const markdown = new Marked({
 });
 
 export function descriptionTokens(text: string) {
+  jsonBudget.left = 50_000_000;
   const tokens = markdown.lexer(text);
   const [first] = tokens;
   if (tokens.every((token) => token.type === "space" || token.type === "def")) return null;

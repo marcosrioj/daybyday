@@ -15,7 +15,7 @@ Everything here is the same for every person. Records are saved in DayByDay and 
 - After such a change, **Undo** stays at the bottom of the page until you use it or close it. After you complete, reopen or defer one task, it stays for ten seconds. **Undo last change** on a record does the same later, and says when several records changed together. An undo takes back the whole change, also the next date of a repeating task, or nothing when one of the records was edited since. History is kept for 180 days.
 - **Search** finds words in tasks, in questions and their answers, and in the events of the next 62 days. It also opens pages and tags.
 
-Descriptions and answers accept Markdown, including tables, code and `- [ ]` checklists. To edit one part in place, use the pencil beside it. In a table, choose **Edit table** first.
+Descriptions and answers accept Markdown, including tables, code and `- [ ]` checklists. To edit one part in place, use the pencil beside it. In a table, choose **Edit table** first. A description of up to 50,000 characters is shown formatted. A longer text is shown as it is.
 
 ## Keep answers
 
