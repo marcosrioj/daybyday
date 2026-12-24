@@ -254,6 +254,7 @@ test("the sign-in invitation enables alerts while the tab is in the background",
   page,
 }) => {
   await page.clock.install();
+  await page.setViewportSize({ width: 360, height: 800 });
   const { state, bell, shown, prompts } = await notifications(page, [event], "default", [
     "granted",
   ]);
@@ -261,6 +262,7 @@ test("the sign-in invitation enables alerts while the tab is in the background",
   await expect(bell.locator('[aria-label="1 unread notification"]')).toBeVisible();
   const enable = page.getByRole("button", { name: "Enable alerts" });
   await expect(enable).toBeVisible();
+  await expect(page.locator("[data-sonner-toast]")).toBeInViewport({ ratio: 1 });
   expect(await prompts()).toBe(0);
   await enable.click();
   await expect.poll(prompts).toBe(1);

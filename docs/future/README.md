@@ -10,7 +10,7 @@ Only what is open. Cross an item off in the change that closes it. The [verifica
 - **MCP.** Connect a real assistant at a personal address: discovery, registration, approval with and without sending and deleting email, renewal after 15 minutes and disconnection.
 - **Central memory.** With ChatGPT, Claude and Codex on a disposable account, and without naming DayByDay: ask about the week, mention a dated commitment, state a lasting preference, contradict a saved answer, continue in one assistant the work started in another, and ask it not to keep something. Note which client shows the form and keeps the instructions whole.
 - **Tunnel.** Both public hostnames from another network, a file of the largest size from the browser, and the address headers that the real connector sends.
-- **Devices.** A phone, macOS with Docker Desktop, browser alerts and a screen reader.
+- **Devices.** A real phone, macOS with Docker Desktop, browser alerts and a screen reader.
 - **Quotas.** Provider quotas with many people syncing at once.
 
 ## Known limits

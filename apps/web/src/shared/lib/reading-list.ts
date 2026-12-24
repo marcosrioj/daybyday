@@ -4,7 +4,6 @@ type Row = {
   body: string;
   separator: string;
   ordinal?: string;
-  check?: number;
   start: number;
   label: string;
 };
@@ -52,7 +51,6 @@ export function listRows(source: string, list: Tokens.List): Row[] | undefined {
       body,
       separator: original.slice(body.length),
       ordinal: marker?.[1],
-      check: task ? prefix + 1 : undefined,
       start,
       label,
     });

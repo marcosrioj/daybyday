@@ -1,9 +1,18 @@
-import { Fragment, useMemo, useState, useRef, useSyncExternalStore, type ReactNode } from "react";
+import {
+  Fragment,
+  useContext,
+  useMemo,
+  useState,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { Braces, ChevronRight, CodeXml, Text, Undo2 } from "lucide-react";
 import type { MarkedToken, Token, Tokens } from "marked";
 import { delimitedFormat, delimitedRows } from "../lib/delimited-text";
 import { fieldRows, tableCheckbox } from "../lib/description-tokens";
 import { jsonPrefix, prettyJson } from "../lib/embedded-json";
+import { setChecks } from "../lib/reading-checks";
 import {
   quoteSource,
   readDescription,
@@ -17,6 +26,7 @@ import {
   setAutoCompleteChecklist,
   watchChecklistPreference,
 } from "../lib/checklist-preference";
+import { ReadingChecks } from "./reading-check";
 import { ReadingList } from "./reading-list";
 import { ReadingTable } from "./reading-table";
 import { tableLabel } from "../lib/reading-table";
@@ -52,6 +62,7 @@ function JsonBlock({ raw }: { raw: string }) {
 }
 
 function dataTable(
+  token: Token,
   rows: string[][],
   format: "csv" | "tsv",
   text: string,
@@ -61,6 +72,7 @@ function dataTable(
 ) {
   return (
     <ReadingTable
+      token={token}
       source={source?.raw ?? text}
       format={format}
       values={rows}
@@ -77,14 +89,15 @@ function dataTable(
   );
 }
 
-function codeBlock({ text, lang }: Tokens.Code, busy: boolean, source?: Source) {
+function codeBlock(token: Tokens.Code, busy: boolean, source?: Source) {
+  const { text, lang } = token;
   const language = lang?.split(/\s/)[0].toLowerCase();
   const map = source && sourceMap(source);
   const start = map?.normalized.match(/^ {0,3}(?:`{3,}|~{3,})[^\n]*\n/)?.[0].length ?? 0;
   const body = map?.range(start, text);
   if (language === "csv" || language === "tsv") {
     const rows = delimitedRows(text, language);
-    if (rows) return dataTable(rows, language, text, busy, body);
+    if (rows) return dataTable(token, rows, language, text, busy, body);
   }
   if (!language || language === "json") {
     const raw = text.trim();
@@ -106,10 +119,11 @@ function codeBlock({ text, lang }: Tokens.Code, busy: boolean, source?: Source) 
   );
 }
 
-function paragraph({ text, tokens }: Tokens.Paragraph, busy: boolean, source?: Source) {
+function paragraph(token: Tokens.Paragraph, busy: boolean, source?: Source) {
+  const { text, tokens } = token;
   const body = source && sourceMap(source).range(0, text);
   const rows = delimitedRows(text);
-  if (rows) return dataTable(rows, delimitedFormat(text), text, busy, body, true);
+  if (rows) return dataTable(token, rows, delimitedFormat(text), text, busy, body, true);
   const fields = fieldRows(tokens);
   if (fields) {
     const map = body && sourceMap(body);
@@ -240,20 +254,16 @@ function renderToken(
       return <hr />;
     case "br":
       return <br />;
-    case "list": {
-      if (source?.change)
-        return (
-          <ReadingList
-            source={source.raw}
-            token={token}
-            renderTokens={renderTokens}
-            onChange={source.change}
-            busy={busy}
-          />
-        );
-      const items = renderTokens(token.items);
-      return token.ordered ? <ol start={Number(token.start)}>{items}</ol> : <ul>{items}</ul>;
-    }
+    case "list":
+      return (
+        <ReadingList
+          source={source?.raw ?? token.raw}
+          token={token}
+          renderTokens={renderTokens}
+          onChange={source?.change}
+          busy={busy}
+        />
+      );
     case "list_item":
       return (
         <li className={token.task ? "reading-check" : undefined}>{renderTokens(token.tokens)}</li>
@@ -283,6 +293,7 @@ function renderToken(
       const rows = [token.header, ...token.rows];
       return (
         <ReadingTable
+          token={token}
           source={source?.raw ?? token.raw}
           format="markdown"
           values={rows.map((row) => row.map((cell) => cell.text))}
@@ -383,17 +394,17 @@ function renderBlocks(tokens: Token[], source: Source, busy: boolean) {
 }
 
 function Progress({
-  checked,
-  total,
+  checks,
   allowAutoComplete,
-  busy,
 }: {
-  checked: number;
-  total: number;
+  checks: { on: boolean }[];
   allowAutoComplete: boolean;
-  busy: boolean;
 }) {
   const enabled = useSyncExternalStore(watchChecklistPreference, autoCompleteChecklist);
+  const { set, busy } = useContext(ReadingChecks);
+  const total = checks.length;
+  const checked = checks.filter(({ on }) => on).length;
+  const all = checked === total;
   return (
     <div className="reading-progress">
       <div>
@@ -401,7 +412,22 @@ function Progress({
           {checked} of {total} done
         </span>
         <progress aria-label="Checklist progress" value={checked} max={total} />
-        <span>{checked === total ? 100 : Math.min(99, Math.round((checked * 100) / total))}%</span>
+        <span>{all ? 100 : Math.min(99, Math.round((checked * 100) / total))}%</span>
+        {set && total > 1 && (
+          <button
+            type="button"
+            className="quiet"
+            disabled={busy}
+            onClick={() =>
+              set(
+                checks.flatMap(({ on }, index) => (on === all ? [index] : [])),
+                !all,
+              )
+            }
+          >
+            {all ? "Uncheck all" : "Check all"}
+          </button>
+        )}
       </div>
       {allowAutoComplete && (
         <label>
@@ -452,14 +478,16 @@ function Reader({
   const [undo, setUndo] = useState<{ before: string; after: string; revision?: Revision }>();
   const [saving, setSaving] = useState(false);
   const [validation, setValidation] = useState("");
-  const pending = useRef(false);
+  const pending = useRef(0);
+  const last = useRef(0);
   const root = useRef<HTMLDivElement>(null);
   const locked = busy || saving;
   const canUndo = onSave && undo?.after === text && undo.revision === revision;
-  async function save(next: string, checkbox = false, reverting = false) {
-    if (!onSave || pending.current || busy || !next.trim()) return false;
+  // A check can follow another one at once. Any other change waits until the text is saved.
+  async function save(next: string, kind?: "undo" | "check", complete = false) {
+    if (!onSave || busy || (pending.current && kind !== "check") || !next.trim()) return false;
     if (
-      reverting &&
+      kind === "undo" &&
       root.current?.querySelector("[data-unsaved]") &&
       !window.confirm("Discard unsaved edits and undo the last text change?")
     )
@@ -474,34 +502,38 @@ function Reader({
     }
     setValidation("");
     if (next === text) return true;
-    const before = document?.progress;
-    const after = checkbox && readDescription(next)?.progress;
-    const complete = !!(
-      before &&
-      after &&
-      before.checked < before.total &&
-      after.total === before.total &&
-      after.checked === after.total
-    );
-    pending.current = true;
+    const turn = ++last.current;
+    pending.current++;
     setSaving(true);
     try {
       const result = await onSave(next, complete);
       if (result === false) return false;
-      // Undo is a new conditional text edit. Never restore over a different revision.
-      setUndo(
-        reverting || (result === true && revision !== undefined)
-          ? undefined
-          : { before: text, after: next, revision: result === true ? undefined : result },
-      );
+      // Undo is a new conditional text edit. It takes back the last change and never restores over a different revision.
+      if (turn === last.current)
+        setUndo(
+          kind === "undo" || (result === true && revision !== undefined)
+            ? undefined
+            : { before: text, after: next, revision: result === true ? undefined : result },
+        );
       return true;
     } finally {
-      pending.current = false;
-      setSaving(false);
+      pending.current--;
+      setSaving(pending.current > 0);
     }
   }
+  function check(numbers: number[], on: boolean) {
+    const checks = document?.checks ?? [];
+    const next = setChecks(text, checks.length, numbers, on);
+    if (next === undefined) {
+      setValidation("This check was not found in the original text. Use the full editor.");
+      return;
+    }
+    const complete = on && checks.every((check, index) => check.on || numbers.includes(index));
+    void save(next, "check", complete);
+  }
 
-  const change: ChangeText | undefined = onSave && text.length <= readingLimit ? save : undefined;
+  const change: ChangeText | undefined =
+    onSave && text.length <= readingLimit ? (next) => save(next) : undefined;
   let formatted: ReactNode;
   if (document && !original) {
     try {
@@ -545,49 +577,55 @@ function Reader({
     setOriginal(next);
   }
   return (
-    <div className="reading" ref={root} aria-busy={locked}>
-      <div className="reading-tools">
-        <h3>{title ?? "Answer"}</h3>
-        {saving && <small role="status">Saving…</small>}
-        {canUndo && (
+    <ReadingChecks value={{ first: document?.first ?? new Map(), set: change && check, busy }}>
+      <div className="reading" ref={root} aria-busy={locked}>
+        <div className="reading-tools">
+          <h3>{title ?? "Answer"}</h3>
+          {saving && <small role="status">Saving…</small>}
+          {canUndo && (
+            <button
+              type="button"
+              disabled={locked}
+              title="Undo text change"
+              onClick={() => void save(undo.before, "undo")}
+            >
+              <Undo2 aria-hidden />
+              <span>Undo text change</span>
+            </button>
+          )}
           <button
             type="button"
-            disabled={locked}
-            onClick={() => void save(undo.before, false, true)}
+            title={original ? "Show formatted" : "Show original"}
+            onClick={() => showSource(!original)}
           >
-            <Undo2 aria-hidden />
-            Undo text change
+            {original ? <Text aria-hidden /> : <CodeXml aria-hidden />}
+            <span>{original ? "Show formatted" : "Show original"}</span>
           </button>
-        )}
-        <button type="button" disabled={locked} onClick={() => showSource(!original)}>
-          {original ? <Text aria-hidden /> : <CodeXml aria-hidden />}
-          {original ? "Show formatted" : "Show original"}
-        </button>
-        <CopyButton label="original" value={text} showLabel onBlocked={() => showSource(true)} />
-      </div>
-      {validation && <p role="alert">{validation}</p>}
-      {original ? (
-        <pre tabIndex={0} aria-label="Original text">
-          {text}
-        </pre>
-      ) : (
-        <>
-          {document && document.progress.total > 0 && (
-            <Progress
-              {...document.progress}
-              busy={locked}
-              allowAutoComplete={!!change && document.mapped && allowAutoComplete}
-            />
-          )}
-          <div className="reading-body">
-            {formatted ?? (
-              <EditableBlock label="text" source={{ raw: text, change }} busy={locked}>
-                {plain}
-              </EditableBlock>
+          <CopyButton label="original" value={text} showLabel onBlocked={() => showSource(true)} />
+        </div>
+        {validation && <p role="alert">{validation}</p>}
+        {original ? (
+          <pre tabIndex={0} aria-label="Original text">
+            {text}
+          </pre>
+        ) : (
+          <>
+            {document && document.checks.length > 0 && (
+              <Progress
+                checks={document.checks}
+                allowAutoComplete={!!change && allowAutoComplete}
+              />
             )}
-          </div>
-        </>
-      )}
-    </div>
+            <div className="reading-body">
+              {formatted ?? (
+                <EditableBlock label="text" source={{ raw: text, change }} busy={locked}>
+                  {plain}
+                </EditableBlock>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </ReadingChecks>
   );
 }

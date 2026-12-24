@@ -97,7 +97,9 @@ export function EditableBlock({ source, context, label, busy, kind = "text", chi
 
   function close() {
     setEdit(undefined);
-    requestAnimationFrame(() => button.current?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) button.current?.focus({ preventScroll: true });
+    });
   }
 
   if (!edit)

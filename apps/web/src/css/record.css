@@ -232,6 +232,13 @@
   flex: none;
   align-self: center;
 }
+.record-children .check {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+}
 .record-history {
   container-type: inline-size;
   scroll-margin-top: 16px;

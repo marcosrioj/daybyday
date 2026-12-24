@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Tokens } from "marked";
 import { afterEach, expect, it, vi } from "vitest";
 import { descriptionTokens } from "../src/shared/lib/description-tokens";
@@ -116,6 +116,35 @@ it("edits Markdown with explicit confirmation and keeps a rejected draft", async
   expect(onSave).toHaveBeenCalledTimes(1);
 });
 
+it("takes the focus back after a save only if nothing else has it", async () => {
+  let finish!: (saved: boolean) => void;
+  const onSave = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+  render(<FormattedText text={"Old note\n\n- [ ] Tent\n- [ ] Rope"} onSave={onSave} />);
+  const grip = (item: number) => button("Reorder list item " + item);
+  const edit = () => {
+    fireEvent.click(button("Edit paragraph"));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "New note" } });
+    fireEvent.click(button("Save changes"));
+  };
+  const move = () => {
+    grip(1).focus();
+    fireEvent.keyDown(grip(1), { key: "ArrowDown" });
+  };
+  async function focusAfter(change: () => void, meanwhile?: HTMLElement) {
+    change();
+    meanwhile?.focus();
+    await act(async () => finish(true));
+    await act(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))));
+    return document.activeElement;
+  }
+  expect(await focusAfter(edit)).toBe(button("Edit paragraph"));
+  expect(await focusAfter(move)).toBe(grip(2));
+  const rope = screen.getByRole("checkbox", { name: "Rope" });
+  expect(await focusAfter(edit, rope)).toBe(rope);
+  expect(await focusAfter(move, rope)).toBe(rope);
+  expect(onSave).toHaveBeenCalledTimes(4);
+});
+
 it("protects a draft if a refresh reorders identical labels", () => {
   const { onSave, rerender } = show("- [ ] Paper\n- [ ] Paper");
   fireEvent.click(button("Edit list item 2"));
@@ -125,4 +154,85 @@ it("protects a draft if a refresh reorders identical labels", () => {
   expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Notebooks");
   fireEvent.click(button("Cancel"));
   expect(onSave).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["a list that a tab indents", "- [x] Pack\n\t- [ ] Tent\n\t- [ ] Rope\n", "Tent"],
+  [
+    "a table in a list item",
+    "- Pack\n\n  | Item | Ready |\n  | --- | --- |\n  | Tent | [ ] |",
+    "Ready, row 1",
+  ],
+  ["a list in a quote in a list item", "1. Pack\r\n\r\n   > - [ ] Tent\r\n\r\n2. Go", "Tent"],
+  ["a quote with a line that has no mark", "> - [ ] Tent\nand the pegs", "Tent"],
+])("checks %s and keeps every other character", async (_, text, name) => {
+  const { onSave } = show(text);
+  const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
+  expect(boxes.some((box) => box.disabled)).toBe(false);
+  fireEvent.click(screen.getByRole("checkbox", { name: new RegExp("^" + name) }));
+  await waitFor(() =>
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(
+      text.replace("[ ]", "[x]"),
+      text.split("[ ]").length === 2,
+    ),
+  );
+});
+
+it("finds a check among markers in code and prose that are not checks", async () => {
+  const text = [
+    "Write `[ ]` or [x] by hand.",
+    "",
+    "- Sample",
+    "",
+    "\t```",
+    "\t- [ ] Tent",
+    "\t```",
+    "",
+    "\t- [ ] Tent",
+    "\t- [X] Rope",
+    "",
+    '{"done": [ ]}',
+    "",
+    "| Item | Ready |",
+    "| --- | --- |",
+    "| see [x] | [ ] |",
+  ].join("\r\n");
+  const { onSave } = show(text);
+  expect(screen.getByText("1 of 3 done")).toBeTruthy();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Tent" }));
+  await waitFor(() =>
+    expect(onSave).toHaveBeenLastCalledWith(
+      text.replace("```\r\n\r\n\t- [ ]", "```\r\n\r\n\t- [x]"),
+      false,
+    ),
+  );
+  fireEvent.click(screen.getByRole("checkbox", { name: "Ready, row 1" }));
+  await waitFor(() =>
+    expect(onSave).toHaveBeenLastCalledWith(text.replace("| [ ] |", "| [x] |"), false),
+  );
+});
+
+it("checks a whole text at once and unchecks it again", async () => {
+  const text =
+    "- [x] Plan\n  - [ ] Book\n\n~~~\n- [ ] sample\n~~~\n\n~~~csv\nItem,Ready\nTent,[ ]\n~~~\n\n> - [ ] Go";
+  const done = text
+    .replace("[ ] Book", "[x] Book")
+    .replace("Tent,[ ]", "Tent,[x]")
+    .replace("[ ] Go", "[x] Go");
+  const { onSave, rerender } = show(text);
+  expect(screen.getByText("1 of 4 done")).toBeTruthy();
+  fireEvent.click(button("Check all"));
+  await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(done, true));
+  rerender(<FormattedText text={done} onSave={onSave} />);
+  fireEvent.click(button("Uncheck all"));
+  await waitFor(() =>
+    expect(onSave).toHaveBeenLastCalledWith(done.replaceAll("[x]", "[ ]"), false),
+  );
+});
+
+it("offers no way to set all checks of a read-only text or of a single check", () => {
+  const { rerender } = render(<FormattedText text={"- [ ] One\n- [ ] Two"} />);
+  expect(screen.queryByRole("button", { name: "Check all" })).toBeNull();
+  rerender(<FormattedText text="- [ ] One" onSave={async () => true} />);
+  expect(screen.queryByRole("button", { name: "Check all" })).toBeNull();
 });

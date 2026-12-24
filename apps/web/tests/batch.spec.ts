@@ -226,6 +226,8 @@ test("the undo of one task takes back everything that its change did", async ({ 
   await expect(undone).toBeVisible();
   await expect(page.locator(".undo")).toHaveCount(0);
 
+  // A notice stays while the pointer is on it, and it appeared where the button was.
+  await page.mouse.move(0, 0);
   await page.clock.fastForward(10_000);
   await expect(undone).toHaveCount(0);
   await exact(page, "Defer one day · Read the last chapter").click();

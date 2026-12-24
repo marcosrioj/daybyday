@@ -35,14 +35,14 @@ it("checks the original row behind a sort and filter and undoes that exact edit"
   fireEvent.click(button("Sort by Supply"));
   fireEvent.change(box("Filter rows"), { target: { value: "card" } });
   const grid = within(screen.getByRole("table"));
-  const checkbox = grid.getByRole("checkbox");
+  const checkbox = grid.getByRole("checkbox", { name: /Pack/ });
   expect(checkbox.getAttribute("aria-label")).toContain("Ready");
   expect(grid.getByText("Pack").tagName).toBe("STRONG");
   await act(async () => fireEvent.click(checkbox));
   expect(onSave).toHaveBeenCalledExactlyOnceWith(updated, true);
   rerender(<FormattedText text={updated} revision={2} onSave={onSave} />);
   expect(screen.getByText("3 of 3 done")).toBeTruthy();
-  expect((grid.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
+  expect((grid.getByRole("checkbox", { name: /Pack/ }) as HTMLInputElement).checked).toBe(true);
   fireEvent.change(box("Filter rows"), { target: { value: "" } });
   expect(visible()).toEqual(["Card", "Tape"]);
   await act(async () => fireEvent.click(button("Undo text change")));
@@ -59,24 +59,27 @@ it("unchecks a single cell and leaves headers, links, code and escaped markers a
   ].join("\n");
   const onSave = vi.fn(async () => false);
   render(<FormattedText text={original} onSave={onSave} />);
-  expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+  expect(screen.getAllByRole("checkbox", { name: /row \d$/ })).toHaveLength(3);
   expect(screen.getByRole("link").getAttribute("href")).toContain("example.org");
-  const first = screen.getAllByRole("checkbox")[0] as HTMLInputElement;
+  const first = screen.getByRole("checkbox", { name: "Ready, row 1" }) as HTMLInputElement;
   await act(async () => fireEvent.click(first));
   expect(onSave).toHaveBeenCalledExactlyOnceWith(original.replace("[X]", "[ ]"), false);
   expect(first.checked).toBe(true);
   expect(screen.queryByRole("button", { name: "Undo text change" })).toBeNull();
 });
 
-it("locks table checks while read-only, saving or editing a cell", () => {
+it("locks table checks while read-only, waiting or editing a cell", () => {
   const text = "Item | Ready\n--- | ---\nPaper | [ ]";
   const onSave = vi.fn(async () => true);
   const { rerender } = render(<FormattedText text={text} />);
   const checkbox = () => screen.getByRole("checkbox") as HTMLInputElement;
   expect(checkbox().disabled).toBe(true);
   rerender(<FormattedText text={text} onSave={onSave} busy />);
-  expect(checkbox().disabled).toBe(true);
+  expect(checkbox().getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(checkbox());
+  expect(checkbox().checked).toBe(false);
   rerender(<FormattedText text={text} onSave={onSave} />);
+  expect(checkbox().hasAttribute("aria-disabled")).toBe(false);
   expect(checkbox().disabled).toBe(false);
   editCell("Item, row 1");
   expect(checkbox().disabled).toBe(true);
@@ -301,4 +304,83 @@ it("quotes a pasted CSV value with spaces to keep it recognizable as data", () =
   expect(changeTable(block, { kind: "cell", row: 1, column: 0, value: "Draft report" })).toBe(
     source.replace("Write", '"Draft report"'),
   );
+});
+
+it("checks and edits a table that is longer than 16,384 characters", async () => {
+  const rows = Array.from(
+    { length: 240 },
+    (_, index) => `| Item ${index + 1} | [ ] | ${"A longer note. ".repeat(5)}|`,
+  );
+  const text = ["| Item | Ready | Note |", "| --- | --- | --- |", ...rows].join("\n");
+  expect(text.length).toBeGreaterThan(16_384);
+  const onSave = vi.fn(async () => true);
+  render(<FormattedText text={text} onSave={onSave} />);
+  await act(async () => fireEvent.click(screen.getByRole("checkbox", { name: "Ready, row 200" })));
+  expect(onSave).toHaveBeenLastCalledWith(
+    text.replace("| Item 200 | [ ]", "| Item 200 | [x]"),
+    false,
+  );
+  editCell("Item, row 200");
+  fireEvent.change(box("Item, row 200"), { target: { value: "Rope" } });
+  await act(async () => fireEvent.click(button("Save cell")));
+  expect(onSave).toHaveBeenLastCalledWith(text.replace("Item 200", "Rope"), false);
+});
+
+it("checks a column from its heading, limited to the rows that a filter shows", async () => {
+  const text = [
+    "| Item | Packed | Returned |",
+    "| --- | :---: | --- |",
+    "| Tent | [ ] | [x] |",
+    "| Stove | [X] | [ ] |",
+    "| Lamp | [ ] |",
+    "| Oil | later | [ ] |",
+  ].join("\r\n");
+  const onSave = vi.fn(async () => true);
+  const { rerender } = render(<FormattedText text={text} onSave={onSave} />);
+  const all = (name = "Packed") =>
+    screen.getByRole("checkbox", { name: "Check all in " + name }) as HTMLInputElement;
+  expect(screen.queryByRole("checkbox", { name: "Check all in Item" })).toBeNull();
+  expect([all().checked, all().indeterminate]).toEqual([false, true]);
+
+  await act(async () => fireEvent.click(all()));
+  const packed = text.replace("Tent | [ ]", "Tent | [x]").replace("Lamp | [ ]", "Lamp | [x]");
+  expect(onSave).toHaveBeenLastCalledWith(packed, false);
+
+  rerender(<FormattedText text={packed} onSave={onSave} />);
+  expect([all().checked, all().indeterminate]).toEqual([true, false]);
+  await act(async () => fireEvent.click(all()));
+  expect(onSave).toHaveBeenLastCalledWith(
+    packed
+      .replace("Tent | [x]", "Tent | [ ]")
+      .replace("[X]", "[ ]")
+      .replace("Lamp | [x]", "Lamp | [ ]"),
+    false,
+  );
+
+  fireEvent.change(box("Filter rows"), { target: { value: "oil" } });
+  expect(all().disabled).toBe(true);
+  expect(all("Returned").checked).toBe(false);
+  await act(async () => fireEvent.click(all("Returned")));
+  expect(onSave).toHaveBeenLastCalledWith(packed.replace("later | [ ]", "later | [x]"), false);
+  expect(onSave).toHaveBeenCalledTimes(3);
+});
+
+it("keeps the rows of a sorted table in place while their checks change", async () => {
+  const text = "Item | Ready\n--- | ---\nTent | [x]\nStove | [ ]\nLamp | [ ]";
+  const onSave = vi.fn(async () => true);
+  const { rerender } = render(<FormattedText text={text} onSave={onSave} />);
+  fireEvent.click(button("Sort by Ready"));
+  expect(visible()).toEqual(["Stove", "Lamp", "Tent"]);
+  await act(async () => fireEvent.click(screen.getByRole("checkbox", { name: "Ready, row 2" })));
+  const next = text.replace("Stove | [ ]", "Stove | [x]");
+  expect(onSave).toHaveBeenLastCalledWith(next, false);
+  rerender(<FormattedText text={next} onSave={onSave} />);
+  expect(visible()).toEqual(["Stove", "Lamp", "Tent"]);
+  fireEvent.click(button("Sort by Ready"));
+  expect(visible()).toEqual(["Tent", "Stove", "Lamp"]);
+  // A click on the box of the heading must not sort the column.
+  await act(async () =>
+    fireEvent.click(screen.getByRole("checkbox", { name: "Check all in Ready" })),
+  );
+  expect(visible()).toEqual(["Tent", "Stove", "Lamp"]);
 });

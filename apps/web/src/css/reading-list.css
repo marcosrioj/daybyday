@@ -17,12 +17,24 @@
 .reading-list-row:has(.reading-editor) .reading-list-tools {
   display: none;
 }
-.reading-list-row > input[type="checkbox"] {
-  margin-inline-end: 2px;
-  margin-top: calc((var(--list-action) - 16px) / 2);
-}
-.reading-list-row > input[type="checkbox"]:enabled {
+/* The box stays small in the margin of the list. The label around it is as large as the other actions of the row. */
+.reading-mark {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: var(--list-action);
+  height: var(--list-action);
+  margin-inline: calc((16px - var(--list-action)) / 2 - 1.35rem) calc(10px - var(--list-action) / 2);
   cursor: pointer;
+  touch-action: manipulation;
+}
+.reading-mark input[type="checkbox"] {
+  margin: 0;
+  cursor: inherit;
+}
+.reading-list-label {
+  padding-block: calc((var(--list-action) - 1lh) / 2);
 }
 .reading-list-tools {
   display: flex;

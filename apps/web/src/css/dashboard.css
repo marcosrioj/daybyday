@@ -259,6 +259,11 @@ button.week-more {
   padding: 2px 8px;
   font-size: 0.76rem;
 }
+@media (pointer: coarse) {
+  button.week-more {
+    min-height: 44px;
+  }
+}
 .week-add {
   display: flex;
   justify-content: end;

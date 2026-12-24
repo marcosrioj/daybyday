@@ -44,6 +44,10 @@
   padding: 4px;
   vertical-align: middle;
 }
+/* The heading sorts too, so its button can cover some of it and stay on the same line. */
+.reading-table .table-sort {
+  margin-inline: -4px -8px;
+}
 .reading-table :focus-visible {
   outline-offset: 1px;
 }
@@ -55,6 +59,7 @@
   min-width: 32px;
   min-height: 32px;
   cursor: pointer;
+  touch-action: manipulation;
 }
 .reading-table .table-check:has(:disabled),
 .reading-table .table-check input:disabled {
@@ -64,6 +69,9 @@
   padding: 6px 10px;
   vertical-align: middle;
   min-width: 7.5rem;
+}
+.reading-table:has(.table-sort) th {
+  vertical-align: top;
 }
 .table-cell-editor {
   min-width: 10rem;
@@ -104,5 +112,8 @@
   .reading-table button.icon {
     width: 44px;
     min-height: 44px;
+  }
+  .reading-table .table-sort {
+    margin-inline: -9px -13px;
   }
 }

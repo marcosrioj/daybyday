@@ -17,6 +17,8 @@ Everything here is the same for every person. Records are saved in DayByDay and 
 
 Descriptions and answers accept Markdown, including tables, code and `- [ ]` checklists. To edit one part in place, use the pencil beside it. In a table, choose **Edit table** first. A description of up to 50,000 characters is shown formatted. A longer text is shown as it is.
 
+A box in such a text is saved as soon as you check it, and you can go on to the next one without waiting. **Check all** sets every box of the text. In a table, the box in a column heading sets that column, or only the rows that **Filter rows** shows.
+
 ## Keep answers
 
 **Knowledge** is your knowledge base. It is made of questions and answers, and holds decisions and preferences, such as "When should I schedule customer calls?" An empty answer keeps the question open. Tags group questions. Renaming or deleting a tag changes every question that uses it. It is also the [central memory of your assistants](../integrations/mcp.md#central-memory). With your yes, an assistant is told to look there before it replies, ask you when no answer fits and save what you tell it. Your other assistants with permission then know it too.

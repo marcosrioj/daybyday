@@ -72,8 +72,8 @@ function useRecord({ route: { ref } }: Props) {
     fetching: read.isFetching,
     error: read.error,
     retry: () => void read.refetch(),
-    async refresh(): Promise<Entry | undefined> {
-      const latest = await read.refetch({ cancelRefetch: false });
+    async refresh(again = false): Promise<Entry | undefined> {
+      const latest = await read.refetch({ cancelRefetch: again });
       if (!latest.isSuccess) return;
       if ("kind" in latest.data) return latest.data;
       return selected(taskItems(latest.data));
@@ -285,7 +285,7 @@ function RecordBody({
   today: string;
   fetching: boolean;
   direct: boolean;
-  refresh: () => Promise<Entry | undefined>;
+  refresh: (again?: boolean) => Promise<Entry | undefined>;
 }) {
   const { busy, description } = useDescription(item, fetching, refresh);
   const task = item.kind === "task";

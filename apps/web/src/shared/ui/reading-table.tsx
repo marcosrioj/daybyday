@@ -1,13 +1,15 @@
 import { useContext, useId, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, Pencil, Plus, Trash2, X } from "lucide-react";
-import type { Tokens } from "marked";
+import type { Token, Tokens } from "marked";
 import { changeTable, compareCells, type TableBlock, type TableChange } from "../lib/reading-table";
 import type { ChangeText } from "../lib/reading-source";
 import { IconButton, SearchField } from "./controls";
+import { ReadingCheck, ReadingChecks } from "./reading-check";
 import { DatePicker, ReadingRevision } from "./reading-editor";
 
 type TableProps = TableBlock & {
-  cells: { content: ReactNode; check?: { offset: number; checked: boolean; label: string } }[][];
+  token: Token;
+  cells: { content: ReactNode; check?: { checked: boolean; label: string } }[][];
   labels?: string[][];
   align?: Tokens.Table["align"];
   onChange?: ChangeText;
@@ -20,7 +22,22 @@ type Draft = {
   format: TableBlock["format"];
   change: TableChange;
 };
-type Sort = { source: string; format: TableBlock["format"]; column: number; descending: boolean };
+// The rows keep their places while their checks change, so that the next tap hits the row that the person sees.
+type Sort = {
+  source: string;
+  format: TableBlock["format"];
+  column: number;
+  descending: boolean;
+  rows: number[];
+};
+
+const unchecked = (source: string) => source.replace(/\[[ xX]\]/g, "[ ]");
+
+// Checks have numbers in reading order.
+function checkNumbers(cells: TableProps["cells"], first: number) {
+  let number = first;
+  return cells.map((row) => row.map(({ check }) => (check ? number++ : undefined)));
+}
 
 type EditorProps = {
   name: string;
@@ -101,8 +118,9 @@ function CellEditor({ name, value, busy, dirty, change, close, save }: EditorPro
 
 export function ReadingTable(props: TableProps) {
   const revision = useContext(ReadingRevision);
+  const { first, set } = useContext(ReadingChecks);
   const id = useId();
-  const { values, cells, source, align, format, pasted, busy, onChange } = props;
+  const { token, values, cells, source, align, format, pasted, busy, onChange } = props;
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState<Sort>();
   const [editing, setEditing] = useState(false);
@@ -115,14 +133,12 @@ export function ReadingTable(props: TableProps) {
   const minimum = format === "markdown" ? 0 : pasted ? 2 : 1;
   const canAdd = (values.length + 1) * header.length <= 1000;
   const filter = query.trim().toLowerCase();
-  const rows = Array.from({ length: count }, (_, index) => index + 1).filter(
+  const every = Array.from({ length: count }, (_, index) => index + 1);
+  const sort = order?.source === unchecked(source) && order.format === format ? order : undefined;
+  const rows = (sort?.rows ?? every).filter(
     (row) => !filter || labels[row].some((value) => value.toLowerCase().includes(filter)),
   );
-  const sort = order?.source === source && order.format === format ? order : undefined;
-  if (sort) {
-    const { column, descending } = sort;
-    rows.sort((a, b) => (descending ? -1 : 1) * compareCells(labels[a][column], labels[b][column]));
-  }
+  const numbers = checkNumbers(cells, first.get(token) ?? 0);
   const stale =
     !!draft &&
     (draft.revision !== revision ||
@@ -148,7 +164,7 @@ export function ReadingTable(props: TableProps) {
     }
   }
 
-  async function save(next: TableChange, checkbox = false) {
+  async function save(next: TableChange) {
     if (!onChange || busy || saving.current || stale) return;
     const updated = changeTable(props, next);
     if (updated === null) {
@@ -157,10 +173,9 @@ export function ReadingTable(props: TableProps) {
     }
     saving.current = true;
     try {
-      if (updated === source || (await onChange(updated, checkbox))) {
+      if (updated === source || (await onChange(updated))) {
         edit();
-        if (updated !== source)
-          setOrder(checkbox && sort ? { ...sort, source: updated } : undefined);
+        if (updated !== source) setOrder(undefined);
         if (next.kind === "add") setQuery("");
       }
     } finally {
@@ -181,10 +196,19 @@ export function ReadingTable(props: TableProps) {
       change?.kind === "cell" && row === change.row && column === change.column ? change : null;
     function cycle() {
       setError("");
+      const sorted = every.toSorted(
+        (a, b) => (active ? -1 : 1) * compareCells(labels[a][column], labels[b][column]),
+      );
       setOrder(
-        active && sort.descending ? undefined : { source, format, column, descending: active },
+        active && sort.descending
+          ? undefined
+          : { source: unchecked(source), format, column, descending: active, rows: sorted },
       );
     }
+    // A box in the heading sets all checks of a column, or those that the filter shows.
+    const group = row ? [] : rows.filter((row) => cells[row][column].check);
+    const marked = group.filter((row) => cells[row][column].check?.checked);
+    const all = !!group.length && marked.length === group.length;
 
     return (
       <Tag
@@ -195,8 +219,8 @@ export function ReadingTable(props: TableProps) {
         data-align={align?.[column]}
         aria-sort={!row && active ? (sort.descending ? "descending" : "ascending") : undefined}
         onClick={(event) => {
-          if (!row && !locked && !(event.target as Element).closest("a, button, input, textarea"))
-            cycle();
+          const control = (event.target as Element).closest("a, button, input, label, textarea");
+          if (!row && !draft && !control) cycle();
         }}
       >
         {current ? (
@@ -212,32 +236,20 @@ export function ReadingTable(props: TableProps) {
         ) : (
           <>
             {check && (
-              <label className="table-check">
-                <input
-                  type="checkbox"
-                  aria-label={check.label.trim() ? check.label.trim() + ", " + name : name}
-                  checked={check.checked}
-                  disabled={!onChange || locked}
-                  onChange={async ({ currentTarget }) => {
-                    const next =
-                      value.slice(0, check.offset) +
-                      (currentTarget.checked ? "x" : " ") +
-                      value.slice(check.offset + 1);
-                    await save({ kind: "cell", row, column, value: next }, true);
-                    requestAnimationFrame(() => {
-                      if (document.activeElement === document.body)
-                        currentTarget.focus({ preventScroll: true });
-                    });
-                  }}
-                />
-              </label>
+              <ReadingCheck
+                className="table-check"
+                aria-label={check.label.trim() ? check.label.trim() + ", " + name : name}
+                checks={[numbers[row][column]!]}
+                checked={check.checked}
+                disabled={!!draft}
+              />
             )}
             {content}
             {!row && (
               <IconButton
                 label={"Sort by " + field}
                 className="icon table-sort"
-                disabled={locked}
+                disabled={!!draft}
                 onClick={cycle}
               >
                 <SortIcon aria-hidden />
@@ -248,6 +260,20 @@ export function ReadingTable(props: TableProps) {
                 <Pencil aria-hidden />
               </IconButton>
             )}
+            {!row && set && cells.filter((row) => row[column].check).length > 1 && (
+              <div>
+                <ReadingCheck
+                  className="table-check"
+                  aria-label={"Check all in " + field}
+                  checks={group
+                    .filter((row) => cells[row][column].check?.checked === all)
+                    .map((row) => numbers[row][column]!)}
+                  checked={all}
+                  mixed={!all && !!marked.length}
+                  disabled={!!draft || !group.length}
+                />
+              </div>
+            )}
           </>
         )}
       </Tag>
@@ -256,7 +282,7 @@ export function ReadingTable(props: TableProps) {
 
   return (
     <div className="reading-grid">
-      <fieldset className="table-controls" disabled={locked} aria-label="Table controls">
+      <fieldset className="table-controls" disabled={!!draft} aria-label="Table controls">
         <SearchField
           label="Filter rows"
           placeholder="Filter rows"

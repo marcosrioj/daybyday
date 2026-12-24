@@ -14,13 +14,15 @@ Checked from December 21 to 23, 2026 on Linux x86-64 with synthetic data and dis
 | Compose drill, ports 8081 (two hostnames) and 8082 (shared)                | Passed, including the first admin command of the [setup guide](setup.md#4-make-the-first-admin)                                          |
 | Export and isolated restore drill                                          | Passed                                                                                                                                   |
 | Installer and command line tests                                           | 30 and 14 passed                                                                                                                         |
-| Web lint, types, locale, build and Vitest                                  | Passed, 216 tests                                                                                                                        |
-| Playwright in Chromium and Firefox                                         | 214 passed and 1 skipped in each                                                                                                         |
+| Web lint, types, locale, build and Vitest                                  | Passed, 232 tests                                                                                                                        |
+| Playwright in Chromium, Firefox and WebKit                                 | 220 passed and 1 skipped in each. WebKit ran with the system libraries that it misses here unpacked in a temporary folder                |
+| Checks in a text in Chrome on an emulated Android phone, one-time script   | With touches sent through the system and requests delayed by 150 to 1,000 ms, 30 of 30 quick taps were kept and the list did not move    |
+| The same on the native host in Chromium and WebKit, one-time script        | Quick taps on a task, its steps, an answer and an event were saved. A change made elsewhere between two taps was never overwritten       |
 | Files attached in Chromium to the native host, one-time script             | PDFs of 40 KB, 900 KB and 10 MB were saved, listed and downloaded unchanged                                                              |
 | Changes to several records in Chromium on the native host, one-time script | Tasks, events and questions were changed, moved and deleted, and each change was undone in one step                                      |
 | Search in Chromium on the native host, same script                         | It found a word of an answer and a task that had just been added                                                                         |
 | Undo of one task in Chromium on the native host, one-time script           | A weekly task went back in one step after it was completed or deferred. After an edit elsewhere the undo was refused and changed nothing |
-| Contracts, documentation links and formatting                              | Passed, except for a double space that Prettier reports in [reading-source.ts](../apps/web/src/shared/lib/reading-source.ts)             |
+| Contracts, documentation links and formatting                              | Passed                                                                                                                                   |
 
 ## Not checked
 
@@ -30,7 +32,6 @@ Checked from December 21 to 23, 2026 on Linux x86-64 with synthetic data and dis
 - **The central memory in the containers.** Its two columns and their grants came after the same drills. The native drill covers the migration, the grants and a restore that brings the rules back.
 - **Real providers.** No request reached Google, Gmail, Pub/Sub, OpenAI or Cloudflare. Sign-in, sync, mail and sorting ran against synthetic answers.
 - **A real assistant.** OAuth and MCP were exercised by test clients only. How well a model works with the shorter tool descriptions, follows the instructions about the central memory and saves what a person says is not measured, and neither is which clients show the form.
-- **WebKit.** The browser does not start on the test computer, because system libraries such as `libavif.so.16` are missing.
-- **macOS, phones and screen readers.**
+- **macOS, Safari, a real phone and screen readers.** Phones were checked with the WebKit engine and an emulated Android device only.
 - **A store other than the bundled MinIO.**
 - **Image vulnerability scans.** Trivy was not installed.

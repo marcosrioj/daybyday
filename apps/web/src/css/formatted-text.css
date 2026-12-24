@@ -74,6 +74,10 @@
 .reading-check {
   list-style: none;
 }
+.reading input[aria-disabled="true"] {
+  opacity: 0.58;
+  cursor: default;
+}
 .reading-check input[type="checkbox"] {
   width: 16px;
   height: 16px;
@@ -209,13 +213,21 @@
 .reading-fields dt {
   font-weight: 700;
 }
-@container (max-width: 22rem) {
-  .reading-tools h3 {
-    flex-basis: 100%;
-  }
+/* Keep the tools on one line, so that "Saving…" and undo never move a check away from the finger. */
+@container (max-width: 32rem) {
   .reading-tools button {
-    padding-inline: 5px;
+    width: 44px;
+    padding: 0;
   }
+  .reading-tools button > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@container (max-width: 22rem) {
   .reading-fields > div {
     grid-template-columns: 1fr;
     gap: 1px;
@@ -295,6 +307,10 @@
   font-weight: 580;
   cursor: pointer;
   min-height: 32px;
+}
+.reading-progress button {
+  flex: none;
+  font-size: inherit;
 }
 .reading-progress progress {
   flex: 1;

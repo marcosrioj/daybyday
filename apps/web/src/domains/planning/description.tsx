@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import type { Api } from "../../platform/api";
+import { ApiFailure, type Api } from "../../platform/api";
 import { useLocale } from "../../providers/preferences";
 import { autoCompleteChecklist } from "../../shared/lib/checklist-preference";
 import { readingLimit } from "../../shared/lib/reading-source";
@@ -74,19 +74,29 @@ function matches(expected: Entry, current: Entry) {
 
 type GuestReview = { etag: string; complete: boolean; decide: (approved: boolean) => void };
 
+const read = (item: Entry) => ({ text: item.description, revision: item.etag });
+const hasGuests = (item: Entry) => item.kind === "event" && Number(item.attendeeCount) > 0;
+
 export function useDescription(
   item: Entry,
   fetching: boolean,
-  refresh: () => Promise<Entry | undefined>,
+  refresh: (again?: boolean) => Promise<Entry | undefined>,
 ) {
   const { zone } = useLocale();
-  const { busy, error, save } = useReadingWrite(refresh);
+  const { busy, saving, error, text, save, saveText } = useReadingWrite({
+    record: item,
+    read,
+    refresh,
+  });
   const [review, setReview] = useState<GuestReview>();
   const [offer, setOffer] = useState<string>();
   const [warning, setWarning] = useState("");
   const subject = item.kind === "event" && item.recurring ? "this occurrence" : "this " + item.kind;
   const locked = !editable(item);
-  const disabled = busy || fetching || !!review;
+  const shared = hasGuests(item);
+  // A change to a shared event needs an answer first, so it cannot follow another one at once.
+  const blocked = busy || !!review || (shared && saving);
+  const disabled = blocked || saving || fetching;
   const stale = locked || item.etag !== review?.etag;
 
   function decide(approved: boolean) {
@@ -111,10 +121,10 @@ export function useDescription(
       : true;
   }
   async function change(description: string, completedChecklist: boolean) {
-    if (disabled || locked || item.description === description) return false;
+    if (blocked || locked) return false;
     const finish = completedChecklist && !item.completed;
     const automatic = finish && autoCompleteChecklist();
-    if (item.kind === "event" && Number(item.attendeeCount) > 0) {
+    if (shared) {
       const approved = await new Promise<boolean>((decide) =>
         setReview({ etag: item.etag, complete: automatic, decide }),
       );
@@ -122,32 +132,37 @@ export function useDescription(
     }
     setOffer(undefined);
     setWarning("");
-    const result = await save(
-      item.id,
-      async (api) => (await updateDescription(api, item, description, zone)).id,
+    return saveText(
+      description,
+      async (api, current, text) => {
+        // Guests added since then need an answer too.
+        if (!shared && hasGuests(current)) throw new ApiFailure(409, "revision_conflict");
+        return (await updateDescription(api, current, text, zone)).id === item.id;
+      },
+      (saved) => {
+        if (saved === true || !matches({ ...item, description }, saved)) {
+          if (finish)
+            setWarning(
+              "Checklist saved. Review the latest details before marking " + subject + " done.",
+            );
+          return true;
+        }
+        if (automatic) return complete(saved);
+        if (finish) setOffer(saved.etag);
+        return saved.etag;
+      },
     );
-    if (!result) return false;
-    if (result === true || !matches({ ...item, description }, result)) {
-      if (finish)
-        setWarning(
-          "Checklist saved. Review the latest details before marking " + subject + " done.",
-        );
-      return true;
-    }
-    if (automatic) return complete(result);
-    if (finish) setOffer(result.etag);
-    return result.etag;
   }
 
   const description = (
     <>
-      {item.description && (
+      {text && (
         <FormattedText
           key={targetOf(item)}
           title="Description"
-          text={item.description}
+          text={text}
           revision={item.etag}
-          busy={disabled}
+          busy={blocked}
           onSave={locked ? undefined : change}
           allowAutoComplete={!locked && !item.completed}
           maxLength={item.kind === "task" ? readingLimit : 20000}
@@ -203,5 +218,5 @@ export function useDescription(
         )}
     </>
   );
-  return { busy: busy || !!review, description };
+  return { busy: busy || saving || !!review, description };
 }

@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, History as HistoryIcon, Paperclip, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useSession, useWrite } from "../../providers/session";
@@ -33,14 +33,46 @@ export function priorityName(priority: number) {
 export function Checklist({ taskId, total }: { taskId: string; total: number }) {
   const { api } = useSession();
   const { write, busy, error } = useWrite();
+  const checks = useWrite();
+  const waiting = useRef(new Map<string, boolean>());
+  const queries = useQueryClient();
   const [text, setText] = useState("");
+  const queryKey = ["task-items", taskId];
   const query = useQuery({
-    queryKey: ["task-items", taskId],
+    queryKey,
     queryFn: ({ signal }) => api.checklist(taskId, signal),
     staleTime: 10_000,
   });
   const list = query.data;
   const items = list?.items ?? [];
+  // Show a check at once. Send one after another, because each of them changes the version of the task.
+  function check(id: string, checked: boolean) {
+    void queries.cancelQueries({ queryKey });
+    queries.setQueryData<typeof list>(
+      queryKey,
+      (list) =>
+        list && {
+          ...list,
+          items: list.items.map((item) => (item.id === id ? { ...item, checked } : item)),
+        },
+    );
+    waiting.current.set(id, checked);
+    void checks.write(
+      async () => {
+        try {
+          // An item that is checked again meanwhile goes to the end of the map and is sent again.
+          for (const [itemId, on] of waiting.current) {
+            waiting.current.delete(itemId);
+            await api.updateChecklistItem(taskId, itemId, { checked: on });
+          }
+        } finally {
+          waiting.current.clear();
+        }
+      },
+      undefined,
+      false,
+    );
+  }
   function add(event: FormEvent) {
     event.preventDefault();
     const value = text.trim();
@@ -55,34 +87,31 @@ export function Checklist({ taskId, total }: { taskId: string; total: number }) 
     <section className="stack" aria-labelledby={"items-" + taskId}>
       <h3 id={"items-" + taskId}>
         Checklist
-        {list ? " · " + list.itemsChecked + " of " + list.itemsTotal : total ? " · " + total : ""}
+        {list
+          ? " · " + items.filter((item) => item.checked).length + " of " + items.length
+          : total
+            ? " · " + total
+            : ""}
       </h3>
       {query.isError && <p role="alert">{message(query.error)}</p>}
       {!!items.length && (
         <ul className="record-children">
           {items.map((item) => (
             <li key={item.id}>
-              <label>
+              <label className="check">
                 <input
                   type="checkbox"
                   checked={item.checked}
                   disabled={busy}
-                  onChange={(event) =>
-                    void write(
-                      () =>
-                        api.updateChecklistItem(taskId, item.id, { checked: event.target.checked }),
-                      undefined,
-                      false,
-                    )
-                  }
-                />{" "}
+                  onChange={(event) => check(item.id, event.target.checked)}
+                />
                 <span style={item.checked ? { textDecoration: "line-through" } : undefined}>
                   {item.text}
                 </span>
               </label>
               <IconButton
                 label={"Remove item · " + item.text}
-                disabled={busy}
+                disabled={busy || checks.busy}
                 onClick={() =>
                   void write(() => api.deleteChecklistItem(taskId, item.id), undefined, false)
                 }
@@ -101,11 +130,11 @@ export function Checklist({ taskId, total }: { taskId: string; total: number }) 
           placeholder="Add an item"
           onChange={(event) => setText(event.target.value)}
         />
-        <button disabled={busy || !text.trim() || !list}>
+        <button disabled={busy || checks.busy || !text.trim() || !list}>
           <Plus aria-hidden /> Add item
         </button>
       </form>
-      {error && <p role="alert">{error}</p>}
+      {(error || checks.error) && <p role="alert">{error || checks.error}</p>}
     </section>
   );
 }

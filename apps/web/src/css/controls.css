@@ -179,6 +179,11 @@ summary {
   font-size: 0.91rem;
   font-weight: 700;
 }
+@media (pointer: coarse) {
+  summary {
+    padding-block: 11px;
+  }
+}
 details[open] > * + * {
   margin-top: 16px;
 }
@@ -402,6 +407,12 @@ body:has(dialog[open]) {
   background: light-dark(var(--ink), #344258);
   border: none;
   font: 650 0.92rem/1.5 var(--body);
+}
+@media (max-width: 600px) {
+  /* Here the list of notices is as wide as the screen and starts after its left margin. */
+  [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+    max-width: calc(100% - 2 * var(--mobile-offset-left));
+  }
 }
 [data-sonner-toaster] [data-sonner-toast][data-type="error"] {
   background: light-dark(#882534, #992f43);

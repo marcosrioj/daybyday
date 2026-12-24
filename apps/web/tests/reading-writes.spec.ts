@@ -171,7 +171,7 @@ test("leaving during a save never completes the task or edits another one", asyn
   });
   await automatic(page).check();
   await last(page).click();
-  await expect(last(page)).toBeDisabled();
+  await expect(article(page).getByText("Saving…")).toBeVisible();
   await page.goto("/#/calendar/task/view/books/easel");
   const record = article(page);
   await expect(record.getByRole("heading", { name: "Another list" })).toBeVisible();

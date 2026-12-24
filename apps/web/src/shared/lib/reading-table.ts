@@ -1,7 +1,7 @@
 import type { Token, Tokens } from "marked";
 import { delimitedFormat, delimitedRows, delimitedTable } from "./delimited-text";
 import { descriptionTokens } from "./description-tokens";
-import { restoreBreaks } from "./reading-source";
+import { readingLimit, restoreBreaks } from "./reading-source";
 
 // Use link labels and formatted text when comparing cells. Editing still uses
 // the original Markdown, including destinations and emphasis markers.
@@ -81,7 +81,7 @@ function encode(value: string, separator: string, original = "", pasted = false)
 }
 
 function readBack(source: string, { format, pasted }: TableBlock) {
-  if (source.length > 16_384) return null;
+  if (source.length > readingLimit) return null;
   if (format !== "markdown" && !pasted) {
     // A line within a quoted field must not end its enclosing fence.
     if (/^ {0,3}(?:`{3,}|~{3,})[ \t]*$/m.test(source)) return null;

@@ -124,6 +124,9 @@ function LinkedQuestions({ tag, route }: { tag: TagDetails; route: KnowledgeRout
   );
 }
 
+const read = (item: Question | TagDetails) =>
+  "question" in item ? { text: item.answer, revision: item.version } : {};
+
 function Overview({
   item,
   route,
@@ -133,22 +136,22 @@ function Overview({
   item: Question | TagDetails;
   route: KnowledgeRoute;
   fetching: boolean;
-  refresh: () => Promise<Question | undefined>;
+  refresh: (again?: boolean) => Promise<Question | undefined>;
 }) {
-  const { busy, error, save } = useReadingWrite(refresh);
+  const { saving, error, text, saveText } = useReadingWrite({ record: item, read, refresh });
   const question = "question" in item;
   const Icon = question ? MessagesSquare : Tags;
-  async function saveAnswer(answer: string) {
-    if (!question || fetching || busy || !item.answer || answer === item.answer) return false;
-    const result = await save(true, (api) =>
-      api.updateQuestion(item, { question: item.question, tags: item.tags, answer }),
+  function saveAnswer(answer: string) {
+    return saveText(
+      answer,
+      async (api, current, answer) => {
+        if (!("question" in current)) return false;
+        const { question, tags } = current;
+        return api.updateQuestion(current, { question, tags, answer });
+      },
+      (saved) =>
+        saved !== true && "question" in saved && saved.answer === answer ? saved.version : true,
     );
-    if (typeof result === "boolean") return result;
-    return result.id === item.id &&
-      result.answer === answer &&
-      Number(result.version) === Number(item.version) + 1
-      ? result.version
-      : true;
   }
   return (
     <>
@@ -168,15 +171,14 @@ function Overview({
           <h2>{question ? item.question : "#" + item.tag}</h2>
         </div>
       </div>
-      <KnowledgeActions item={item} route={route} fetching={fetching || busy} />
-      {question && item.answer && (
+      <KnowledgeActions item={item} route={route} fetching={fetching || saving} />
+      {question && text && (
         <FormattedText
           key={item.id}
           title="Answer"
-          text={item.answer}
+          text={text}
           revision={item.version}
           onSave={saveAnswer}
-          busy={busy || fetching}
           maxLength={8000}
         />
       )}
@@ -225,8 +227,8 @@ export default function KnowledgeDetails({ route }: { route: KnowledgeRoute }) {
                 item={query.data}
                 route={route}
                 fetching={query.isFetching}
-                refresh={async () => {
-                  const latest = await query.refetch({ cancelRefetch: false });
+                refresh={async (again = false) => {
+                  const latest = await query.refetch({ cancelRefetch: again });
                   if (latest.isSuccess && "question" in latest.data) return latest.data;
                 }}
               />

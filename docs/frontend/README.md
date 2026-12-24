@@ -24,6 +24,7 @@ The web app is a React and TypeScript application in [apps/web](../../apps/web),
 - **Errors.** Map the stable code to text in [api.ts](../../apps/web/src/platform/api.ts). Never show a server diagnostic.
 - **Text from people and email** is rendered as text or safe Markdown, never as HTML.
 - **Layout.** Pages work from 320 px wide, by keyboard, and in light and dark themes with sufficient contrast. The colours and sizes are tokens in [app.css](../../apps/web/src/css/app.css).
+- **Touch.** A tap answers at once, also while an earlier change is being saved. For a text, [useReadingWrite](../../apps/web/src/shared/lib/reading-write.ts) shows the change and sends one write at a time. Nothing that appears during a save, such as "Saving…", may move what is under the finger. Give a new control at least 44 px on a touch screen.
 - **Privacy.** Keep search text, drafts and credentials out of the address and out of browser storage.
 
 ## Routes
@@ -63,7 +64,7 @@ npx --no-install playwright install chromium firefox webkit
 npm run e2e
 ```
 
-Browser tests run the production build and answer every API request with synthetic data. Screenshots go to `test-results`, which Git ignores.
+Browser tests run the production build and answer every API request with synthetic data. Screenshots go to `test-results`, which Git ignores. WebKit also needs system libraries, which `npx playwright install-deps webkit` installs as an administrator.
 
 ## Update the API contract
 

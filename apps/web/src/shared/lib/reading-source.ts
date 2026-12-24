@@ -1,9 +1,10 @@
-import { checklistProgress, descriptionTokens } from "./description-tokens";
+import type { Token } from "marked";
+import { checklistMarks, descriptionTokens } from "./description-tokens";
 
 // The longest description that the server keeps.
-export const  readingLimit = 50_000;
+export const readingLimit = 50_000;
 
-export type ChangeText = (next: string, checkbox?: boolean) => Promise<boolean>;
+export type ChangeText = (next: string) => Promise<boolean>;
 export type Source = { raw: string; change?: ChangeText };
 
 // Marked counts LF positions. Map them to the original string once so that a
@@ -25,8 +26,7 @@ export function sourceMap(source: Source) {
       const last = offsets[start + expected.length];
       return {
         raw: raw.slice(first, last),
-        change:
-          change && ((next, check) => change(raw.slice(0, first) + next + raw.slice(last), check)),
+        change: change && ((next) => change(raw.slice(0, first) + next + raw.slice(last))),
       };
     },
   };
@@ -38,9 +38,13 @@ export function readDescription(text: string) {
   try {
     const tokens = descriptionTokens(text);
     if (!tokens) return;
-    const progress = checklistProgress(tokens);
+    const checks = checklistMarks(tokens).map(({ token, mark }) => ({ token, on: mark !== " " }));
+    // A table or code block can hold many checks. Keep the number of its first one.
+    const first = new Map<Token, number>();
+    for (const [index, { token }] of checks.entries())
+      if (!first.has(token)) first.set(token, index);
     const mapped = tokens.map((token) => token.raw).join("") === text.replace(/\r\n?/g, "\n");
-    return { tokens, progress, mapped };
+    return { tokens, checks, first, mapped };
   } catch {
     return;
   }
@@ -70,7 +74,6 @@ export function quoteSource(
   if (text.replace(/\r\n?/g, "\n") !== tokens.map((token) => token.raw).join("")) return;
   return {
     raw: text,
-    change: (next, checkbox) =>
-      change(prefix + next.replace(/\r\n?|\n/g, (br) => br + prefix) + end, checkbox),
+    change: (next) => change(prefix + next.replace(/\r\n?|\n/g, (br) => br + prefix) + end),
   };
 }

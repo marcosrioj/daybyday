@@ -144,29 +144,26 @@ export function tableCheckbox(value: string, tokens?: Token[]) {
   return { checked, offset, label, tokens: tail };
 }
 
-export function checklistProgress(tokens: Token[]) {
-  let checked = 0;
-  let total = 0;
-  function count(check?: { checked: boolean }) {
-    if (check) {
-      total++;
-      if (check.checked) checked++;
-    }
+/** Lists every check in reading order, with the token that shows it and the character between its brackets. */
+export function checklistMarks(tokens: Token[]) {
+  const marks: { token: Token; mark: string }[] = [];
+  function cell(token: Token, value: string, inline?: Token[]) {
+    const check = tableCheckbox(value, inline);
+    if (check) marks.push({ token, mark: value[check.offset] });
   }
   markdown.walkTokens(tokens, (token) => {
-    if (token.type === "checkbox") count(token as Tokens.Checkbox);
+    if (token.type === "checkbox") marks.push({ token, mark: token.raw[1] });
     if (token.type === "table") {
       for (const row of (token as Tokens.Table).rows)
-        for (const cell of row) count(tableCheckbox(cell.text, cell.tokens));
+        for (const { text, tokens } of row) cell(token, text, tokens);
     }
     if (token.type === "code") {
       const language = token.lang?.split(/\s/)[0].toLowerCase();
       if (language === "csv" || language === "tsv") {
         const rows = delimitedRows(token.text, language);
-        for (const row of rows?.slice(1) ?? [])
-          for (const value of row) count(tableCheckbox(value));
+        for (const row of rows?.slice(1) ?? []) for (const value of row) cell(token, value);
       }
     }
   });
-  return { checked, total };
+  return marks;
 }

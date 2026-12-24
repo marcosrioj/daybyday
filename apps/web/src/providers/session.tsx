@@ -31,9 +31,12 @@ export function useWrite() {
   const { api } = useSession();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
+  // A handler of an earlier render still has the earlier state.
+  const pending = useRef(false);
   const [failure, setFailure] = useState<{ text: string; code?: string }>();
   async function write<T>(action: () => Promise<T>, success?: (result: T) => void, notice = true) {
-    if (busy || api.disposed()) return;
+    if (pending.current || api.disposed()) return;
+    pending.current = true;
     setBusy(true);
     setFailure(undefined);
     try {
@@ -50,6 +53,7 @@ export function useWrite() {
         void qc.invalidateQueries();
       }
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   }
